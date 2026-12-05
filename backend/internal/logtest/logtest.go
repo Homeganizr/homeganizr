@@ -50,6 +50,10 @@ func NewAt(t testing.TB, level slog.Leveler) (*slog.Logger, *Recorder) {
 	return observability.NewLogger(r, level), r
 }
 
+// Discard returns a logger that writes nothing, for a test that does not
+// look at the log.
+func Discard() *slog.Logger { return slog.New(slog.DiscardHandler) }
+
 // Context returns ctx carrying a recording logger, and the recorder.
 func Context(t testing.TB, ctx context.Context) (context.Context, *Recorder) {
 	t.Helper()

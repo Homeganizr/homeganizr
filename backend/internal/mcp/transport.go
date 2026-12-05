@@ -205,9 +205,11 @@ func standardErrors(next http.Handler) http.Handler {
 			message = text
 		}
 		if ew.status >= http.StatusInternalServerError {
-			// The SDK logs the cause itself (its logger is this server's, at
-			// Warn and above); its answer text is one of its fixed strings.
-			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "mcp transport failed",
+			// The SDK logs the failure itself, at Error, through this
+			// server's logger ("failed to connect", with the cause), and that
+			// line cannot be turned off: this one is Debug, so the failure is
+			// logged at Error once. The request line records the 500.
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelDebug, "mcp transport failed",
 				slog.Int(observability.KeyStatus, ew.status))
 		} else {
 			// Only the SDK's fixed messages are logged: the others can quote

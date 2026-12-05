@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -60,7 +59,7 @@ func startAPI(t *testing.T, impl gen.StrictServerInterface, policy ToolPolicy, m
 	cfg := Config{
 		API:        h,
 		Policy:     policy,
-		Logger:     slog.New(slog.DiscardHandler),
+		Logger:     logtest.Discard(),
 		Registerer: reg,
 		Version:    "test",
 	}

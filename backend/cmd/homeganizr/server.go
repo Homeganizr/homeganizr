@@ -101,7 +101,9 @@ func newMetricsServer(ctx context.Context, metrics *observability.Metrics, cfg c
 // logged at Warn through the context's logger instead of the standard log.
 func newServer(ctx context.Context, h http.Handler, cfg config.HTTPConfig) *http.Server {
 	return &http.Server{
-		ErrorLog:          slog.NewLogLogger(observability.FromContext(ctx).Handler(), slog.LevelWarn),
+		// The one bridge to the standard log package: net/http only takes a
+		// *log.Logger. It writes through the context logger's handler.
+		ErrorLog:          slog.NewLogLogger(observability.FromContext(ctx).Handler(), slog.LevelWarn), //nolint:forbidigo // net/http's ErrorLog bridge, the single exception
 		Handler:           h,
 		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
 		ReadTimeout:       cfg.ReadTimeout,

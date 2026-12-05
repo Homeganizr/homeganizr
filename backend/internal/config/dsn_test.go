@@ -1,0 +1,116 @@
+package config_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/homeganizr/homeganizr/backend/internal/config"
+)
+
+const pw = "s3cretmarker"
+
+// The password never appears in a printed DSN, whatever the string: an
+// unusual character in the password, a missing scheme, the key=value form,
+// or anything that does not parse. What cannot be parsed with confidence is
+// the fixed placeholder, never part of the input.
+func TestDSNNeverPrintsThePassword(t *testing.T) {
+	for _, tc := range []struct{ raw, want string }{
+		{"postgres://u:" + pw + "@db:5432/app?sslmode=require", "postgres://db:5432/app?sslmode=require"},
+		{"postgres://u:5432/" + pw + "@127.0.0.1:1/db", "postgres://127.0.0.1:1/db"},
+		{"postgres://u:1234#" + pw + "@127.0.0.1:1/db", "postgres://127.0.0.1:1/db"},
+		{"postgres://u:12?" + pw + "@127.0.0.1:1/db", "postgres://127.0.0.1:1/db"},
+		{"postgres://u:a@" + pw + "@127.0.0.1:1/db", "postgres://127.0.0.1:1/db"},
+		{"postgres://u:" + pw + "@h1:5432,h2:5433/app", "postgres://h1:5432,h2:5433/app"},
+		{"postgres://u:" + pw + "@[::1]:5432/app", "postgres://[::1]:5432/app"},
+		{"postgres://u:" + pw + "@db/app?password=" + pw + "&sslmode=disable", "postgres://db/app?password=redacted&sslmode=disable"},
+		{"redis://:" + pw + "@cache:6379/0", "redis://cache:6379/0"},
+		{"postgres://db/app", "postgres://db/app"},
+		{"u:" + pw + "@db:5432/app", config.HiddenDSN},
+		{"//u:" + pw + "@db/app", config.HiddenDSN},
+		{"host=db user=u password=" + pw, config.HiddenDSN},
+		{"host=db password='" + pw + " x' user=u", config.HiddenDSN},
+		{"postgres://u:" + pw + "@[::1/app", config.HiddenDSN},
+		{"postgres://u:" + pw + "@db:port/app", config.HiddenDSN},
+		{"postgres://u:" + pw, config.HiddenDSN},
+		{"postgres://u:" + pw + "@db/app#" + pw, config.HiddenDSN},
+		{"postgres://u:" + pw + "@db/app\n" + pw, config.HiddenDSN},
+		{"postgres://u:" + pw + "@db/a pp", config.HiddenDSN},
+		{"postgres://u:" + pw + "@db/app?" + pw, config.HiddenDSN},
+	} {
+		d := config.DSN(tc.raw)
+		assert.Equal(t, tc.want, d.String(), tc.raw)
+		for _, out := range []string{d.String(), d.LogValue().String(), fmt.Sprintf("%v %s %q %+v", d, d, d, d)} {
+			assert.NotContains(t, out, pw, tc.raw)
+		}
+		b, err := json.Marshal(struct{ D config.DSN }{d})
+		assert.NoError(t, err)
+		assert.NotContains(t, string(b), pw, tc.raw)
+	}
+	assert.Empty(t, config.DSN("").String())
+}
+
+// A marker placed in the password position never appears in the output,
+// whatever surrounds it.
+func FuzzDSNHidesThePassword(f *testing.F) {
+	for _, s := range []string{"5432/", "1234#", "a@b", "?x", "", "%", "[", "]:", "/@", " ", "\n"} {
+		f.Add("postgres", "u", s, "db:5432/app?sslmode=require")
+	}
+	f.Fuzz(func(t *testing.T, scheme, user, around, rest string) {
+		const marker = "zqxjmarkerzqxj"
+		for _, raw := range []string{
+			scheme + "://" + user + ":" + around + marker + around + "@" + rest,
+			scheme + "://" + user + ":" + marker + around + "@" + rest,
+			"host=h password=" + around + marker + around + " " + rest,
+		} {
+			if strings.Contains(scheme+user+rest, marker) {
+				t.Skip()
+			}
+			if out := config.DSN(raw).String(); strings.Contains(out, marker) {
+				t.Fatalf("%q printed as %q", raw, out)
+			}
+		}
+	})
+}
+
+// A URL whose password holds an unescaped "/", "?" or "#" does not mean what
+// it looks like: the driver reads the rest of the password as the database
+// name, a query or a fragment, and would then print it in its errors. Such a
+// URL is refused at start-up, and the refusal does not quote it.
+func TestAnAmbiguousURLIsRefused(t *testing.T) {
+	for _, raw := range []string{
+		"postgres://u:5432/" + pw + "@127.0.0.1:1/db",
+		"postgres://u:1234#" + pw + "@127.0.0.1:1/db",
+		"postgres://u:12?" + pw + "@127.0.0.1:1/db",
+	} {
+		clearEnv(t)
+		t.Setenv("HOMEGANIZR_DATABASE_URL", raw)
+		_, err := config.Load(newFlags(t))
+		if assert.Error(t, err, raw) {
+			assert.Contains(t, err.Error(), "database-url")
+			assert.Contains(t, err.Error(), "percent-encoded")
+			assert.NotContains(t, err.Error(), pw)
+		}
+	}
+	for _, raw := range []string{
+		"postgres://u:a%2Fb@db:5432/app?sslmode=disable",
+		"postgres://u:a@b@db/app",
+		"host=db user=u password=x",
+	} {
+		clearEnv(t)
+		t.Setenv("HOMEGANIZR_DATABASE_URL", raw)
+		_, err := config.Load(newFlags(t))
+		assert.NoError(t, err, raw)
+	}
+	clearEnv(t)
+	t.Setenv("HOMEGANIZR_DATABASE_URL", "postgres://db/app")
+	t.Setenv("HOMEGANIZR_VALKEY_URL", "redis://:5/"+pw+"@cache:6379/0")
+	_, err := config.Load(newFlags(t))
+	if assert.Error(t, err) {
+		assert.Contains(t, err.Error(), "valkey-url")
+		assert.NotContains(t, err.Error(), pw)
+	}
+}

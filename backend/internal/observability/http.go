@@ -147,6 +147,7 @@ func (m *Metrics) Recoverer() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx := r.Context()
+			sw := statusWriter(w, r)
 			defer func() {
 				rec := recover()
 				if rec == nil {
@@ -156,33 +157,63 @@ func (m *Metrics) Recoverer() func(http.Handler) http.Handler {
 					panic(rec)
 				}
 				m.RecordPanic(ctx, rec)
-				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusInternalServerError)
-				// A failed write means the client is gone: the panic is
-				// logged above and there is no one left to answer.
-				_, _ = w.Write([]byte(`{"code":"internal","message":"internal error"}` + "\n"))
+				if sw.Status() != 0 {
+					// Already answered (a 504 from Timeout, or a handler that
+					// panicked mid-response): a second answer cannot be sent.
+					return
+				}
+				writeError(sw, http.StatusInternalServerError, internalBody)
 			}()
-			next.ServeHTTP(w, r)
+			next.ServeHTTP(sw, r)
 		})
 	}
 }
 
-// Timeout gives every request a context with deadline d. A handler still
-// running when it passes is answered 504 (if it has not answered yet) and
-// logged at Warn: the failure itself, if any, is logged at Error where it was
-// handled, by whoever saw the expired context.
+// Bodies of the errors the middleware answers, in the standard Error shape.
+const (
+	internalBody = `{"code":"internal","message":"internal error"}` + "\n"
+	timeoutBody  = `{"code":"timeout","message":"the request took too long"}` + "\n"
+)
+
+// statusWriter returns w if it already reports the status it sent (the
+// request middleware's writer), or wraps it so that it does.
+func statusWriter(w http.ResponseWriter, r *http.Request) middleware.WrapResponseWriter {
+	if sw, ok := w.(middleware.WrapResponseWriter); ok {
+		return sw
+	}
+	return middleware.NewWrapResponseWriter(w, r.ProtoMajor)
+}
+
+// writeError answers status with body, a JSON error in the standard shape.
+func writeError(w http.ResponseWriter, status int, body string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	// A failed write means the client is gone: there is no one left to
+	// answer, and whatever led here is logged by the caller.
+	_, _ = w.Write([]byte(body))
+}
+
+// Timeout gives every request a context with deadline d. A request still
+// running when it passes is logged at Warn, and answered 504 with the timeout
+// error if its handler has not answered yet; that holds when the handler
+// panicked after the deadline too (the panic is then logged and counted by
+// Recoverer, which sees the answer already sent). The failure itself, if any,
+// is logged at Error where it was handled, by whoever saw the expired context.
 func Timeout(d time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ctx, cancel := context.WithTimeout(r.Context(), d)
+			sw := statusWriter(w, r)
 			defer func() {
 				cancel()
 				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 					FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "request deadline exceeded", Millis(KeyTimeoutMS, d))
-					w.WriteHeader(http.StatusGatewayTimeout)
+					if sw.Status() == 0 {
+						writeError(sw, http.StatusGatewayTimeout, timeoutBody)
+					}
 				}
 			}()
-			next.ServeHTTP(w, r.WithContext(ctx))
+			next.ServeHTTP(sw, r.WithContext(ctx))
 		})
 	}
 }

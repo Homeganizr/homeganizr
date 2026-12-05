@@ -49,18 +49,42 @@ func Millis(key string, d time.Duration) slog.Attr {
 	return slog.Int64(key, d.Milliseconds()) //nolint:sloglint // the caller passes one of the key constants
 }
 
-// Err is the error attribute: the whole wrapped chain, as text.
+// Err is the error attribute: the whole wrapped chain, as text, without the
+// parts that may carry member content or a secret (see errorText).
 func Err(err error) slog.Attr {
 	if err == nil {
 		return slog.String(KeyError, "")
 	}
-	return slog.String(KeyError, err.Error())
+	return slog.String(KeyError, errorText(err))
 }
 
 // NewLogger is the application's logger: JSON lines on w, at level, with the
 // request id of the context added to every line logged with a context.
 func NewLogger(w io.Writer, level slog.Leveler) *slog.Logger {
 	return slog.New(NewContextHandler(slog.NewJSONHandler(w, &slog.HandlerOptions{Level: level})))
+}
+
+// AtLeast is l without the lines below level: for a library whose routine
+// lines are noise (the MCP SDK's connect and disconnect per call).
+func AtLeast(l *slog.Logger, level slog.Level) *slog.Logger {
+	return slog.New(minLevel{Handler: l.Handler(), level: level})
+}
+
+type minLevel struct {
+	slog.Handler
+	level slog.Level
+}
+
+func (h minLevel) Enabled(ctx context.Context, l slog.Level) bool {
+	return l >= h.level && h.Handler.Enabled(ctx, l)
+}
+
+func (h minLevel) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return minLevel{Handler: h.Handler.WithAttrs(attrs), level: h.level}
+}
+
+func (h minLevel) WithGroup(name string) slog.Handler {
+	return minLevel{Handler: h.Handler.WithGroup(name), level: h.level}
 }
 
 // NewContextHandler wraps h so that every record logged with a context gets

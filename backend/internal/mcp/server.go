@@ -221,15 +221,27 @@ func (s *Server) logMethod(next sdk.MethodHandler) sdk.MethodHandler {
 		log := observability.FromContext(ctx)
 		switch {
 		case err != nil:
-			// The SDK's message can quote the request (the unknown tool's
-			// name): only the method and the JSON-RPC code are logged.
 			code := int64(jsonrpc.CodeInternalError)
 			var rpcErr *jsonrpc.Error
-			if errors.As(err, &rpcErr) {
+			isRPC := errors.As(err, &rpcErr)
+			if isRPC {
 				code = rpcErr.Code
 			}
-			log.LogAttrs(ctx, slog.LevelWarn, "mcp request refused",
-				slog.String(keyMCPMethod, methodLabel(method)), slog.Int64(keyRPCCode, code))
+			attrs := []slog.Attr{slog.String(keyMCPMethod, methodLabel(method)), slog.Int64(keyRPCCode, code)}
+			if code != jsonrpc.CodeInternalError {
+				// A refusal. The SDK's message can quote the request (the
+				// unknown tool's name): only the method and the code are
+				// logged.
+				log.LogAttrs(ctx, slog.LevelWarn, "mcp request refused", attrs...)
+				break
+			}
+			// A failure, not a refusal. A Go error (not a JSON-RPC answer)
+			// is the server's own and is logged with its chain; a JSON-RPC
+			// error's message is the SDK's and is not.
+			if !isRPC {
+				attrs = append(attrs, observability.Err(err))
+			}
+			log.LogAttrs(ctx, slog.LevelError, "mcp method failed", attrs...)
 		case method == "initialize" || method == "server/discover":
 			log.LogAttrs(ctx, slog.LevelInfo, "mcp session opened", slog.String(keyMCPMethod, method))
 		}
@@ -386,23 +398,4 @@ func toolError(code, message string) *sdk.CallToolResult {
 
 // warnAndAbove keeps the SDK's routine Info lines (one connect and one
 // disconnect per stateless call) out of the log.
-func warnAndAbove(l *slog.Logger) *slog.Logger {
-	return slog.New(minLevel{Handler: l.Handler(), level: slog.LevelWarn})
-}
-
-type minLevel struct {
-	slog.Handler
-	level slog.Level
-}
-
-func (h minLevel) Enabled(ctx context.Context, l slog.Level) bool {
-	return l >= h.level && h.Handler.Enabled(ctx, l)
-}
-
-func (h minLevel) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return minLevel{Handler: h.Handler.WithAttrs(attrs), level: h.level}
-}
-
-func (h minLevel) WithGroup(name string) slog.Handler {
-	return minLevel{Handler: h.Handler.WithGroup(name), level: h.level}
-}
+func warnAndAbove(l *slog.Logger) *slog.Logger { return observability.AtLeast(l, slog.LevelWarn) }

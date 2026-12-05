@@ -138,7 +138,7 @@ func TestQuietRoutesAreLoggedAtDebug(t *testing.T) {
 func TestFromContextNeverReturnsNil(t *testing.T) {
 	assert.NotNil(t, observability.FromContext(t.Context()))
 	assert.Same(t, observability.Fallback(), observability.FromContext(t.Context()))
-	l := slog.New(slog.DiscardHandler)
+	l := logtest.Discard()
 	assert.Same(t, l, observability.FromContext(observability.WithLogger(t.Context(), l)))
 	assert.False(t, observability.HasLogger(t.Context()))
 }
@@ -179,10 +179,71 @@ func TestTimeoutAnswers504AndWarns(t *testing.T) {
 	res := httptest.NewRecorder()
 	r.ServeHTTP(res, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slow", nil))
 	assert.Equal(t, http.StatusGatewayTimeout, res.Code)
+	assert.JSONEq(t, timeoutBody, res.Body.String())
+	assert.Equal(t, "application/json", res.Header().Get("Content-Type"))
 	warn := rec.One("request deadline exceeded")
 	assert.Equal(t, "WARN", warn.Level)
 	assert.InDelta(t, 20, warn.Attrs[observability.KeyTimeoutMS], 0)
 	assert.InDelta(t, 504, rec.One("request").Attrs[observability.KeyStatus], 0)
+}
+
+const timeoutBody = `{"code":"timeout","message":"the request took too long"}`
+
+// A handler that panics after its deadline is still answered with the
+// timeout error, not the internal one; the panic is logged and counted.
+func TestPanicAfterTheDeadlineIsAnswered504(t *testing.T) {
+	logger, rec := logtest.New(t)
+	m := observability.NewMetrics()
+	r := chi.NewRouter()
+	r.Use(m.Middleware(logger), m.Recoverer(), observability.Timeout(20*time.Millisecond))
+	r.Get("/slow", func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+		panic("late kaboom")
+	})
+
+	res := httptest.NewRecorder()
+	r.ServeHTTP(res, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slow", nil))
+
+	assert.Equal(t, http.StatusGatewayTimeout, res.Code)
+	assert.JSONEq(t, timeoutBody, res.Body.String())
+	rec.One("request deadline exceeded")
+	errs := rec.AtLevel("ERROR")
+	require.Len(t, errs, 1)
+	assert.Equal(t, "panic in handler", errs[0].Message)
+	assert.InDelta(t, 504, rec.One("request").Attrs[observability.KeyStatus], 0)
+	assert.Contains(t, scrape(t, m), "homeganizr_http_panics_total 1")
+}
+
+// A handler that answered before its deadline keeps its answer; running
+// past the deadline is still logged at Warn.
+func TestAnsweredRequestKeepsItsStatusPastTheDeadline(t *testing.T) {
+	logger, rec := logtest.New(t)
+	m := observability.NewMetrics()
+	r := chi.NewRouter()
+	r.Use(m.Middleware(logger), m.Recoverer(), observability.Timeout(20*time.Millisecond))
+	r.Get("/slow", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+		<-r.Context().Done()
+	})
+
+	res := httptest.NewRecorder()
+	r.ServeHTTP(res, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slow", nil))
+
+	assert.Equal(t, http.StatusAccepted, res.Code)
+	assert.Empty(t, res.Body.String())
+	assert.Equal(t, "WARN", rec.One("request deadline exceeded").Level)
+	assert.InDelta(t, 202, rec.One("request").Attrs[observability.KeyStatus], 0)
+}
+
+// Without the request middleware above it, Timeout still answers once.
+func TestTimeoutAloneAnswers504(t *testing.T) {
+	h := observability.Timeout(10 * time.Millisecond)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	res := httptest.NewRecorder()
+	h.ServeHTTP(res, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+	assert.Equal(t, http.StatusGatewayTimeout, res.Code)
+	assert.JSONEq(t, timeoutBody, res.Body.String())
 }
 
 func TestPanicLineCarriesTheStack(t *testing.T) {

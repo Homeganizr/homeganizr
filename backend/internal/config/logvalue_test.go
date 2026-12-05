@@ -1,7 +1,6 @@
 package config_test
 
 import (
-	"bytes"
 	"log/slog"
 	"reflect"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/config"
+	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 )
 
 // plainStrings are the configuration's string fields that hold no maskedValue and
@@ -54,9 +54,9 @@ func fill(t *testing.T, v reflect.Value, prefix string) []string {
 
 func logged(t *testing.T, cfg config.Config) string {
 	t.Helper()
-	var buf bytes.Buffer
-	slog.New(slog.NewJSONHandler(&buf, nil)).LogAttrs(t.Context(), slog.LevelInfo, "configuration loaded", slog.Any(keyConfig, cfg))
-	return buf.String()
+	logger, rec := logtest.New(t)
+	logger.LogAttrs(t.Context(), slog.LevelInfo, "configuration loaded", slog.Any(keyConfig, cfg))
+	return rec.Text()
 }
 
 // Every string field is either known to be harmless or masked: a field added

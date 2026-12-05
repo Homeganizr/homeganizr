@@ -68,15 +68,23 @@ func TestStatusWritesTheTableAndLogsASummary(t *testing.T) {
 	assert.InDelta(t, 1, rec.One("migration status").Attrs["pending"], 0)
 }
 
-// goose's own output goes nowhere but slog: nothing reaches the standard
-// library's log, and every line written is JSON (logtest fails otherwise).
-func TestNothingButJSONIsWritten(t *testing.T) {
+// goose's own output goes nowhere but slog: made to write its lines, goose
+// writes them as JSON through the run's logger, and nothing reaches the
+// standard library's log (where goose writes when it has no slog logger).
+func TestGooseWritesOnlyThroughSlog(t *testing.T) {
 	url := testdb.New(t)
 	var std bytes.Buffer
-	log.SetOutput(&std)
-	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+	log.SetOutput(&std) //nolint:forbidigo // capturing what goose would write to the standard log
+	t.Cleanup(func() { log.SetOutput(os.Stderr) }) //nolint:forbidigo // restoring it
+	migrate.VerboseGoose(t)
 	rec := run(t, url, migrate.Up)
-	rec.Lines()
+	var fromGoose int
+	for _, l := range rec.Lines() {
+		if l.Str("logger") == "goose" {
+			fromGoose++
+		}
+	}
+	assert.Positive(t, fromGoose, "goose's lines arrive in the run's logger")
 	assert.Empty(t, std.String())
 }
 

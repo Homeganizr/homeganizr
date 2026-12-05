@@ -57,6 +57,9 @@ func OpenDB(databaseURL string, lockTimeout time.Duration) (*sql.DB, error) {
 // Warn says it is waiting for another run.
 const LockWaitWarning = time.Second
 
+// gooseVerbose makes goose write its own lines. Off outside tests.
+var gooseVerbose = false
+
 // Keys of the migration lines.
 const (
 	keyMigrationVersion = "migration_version"
@@ -96,8 +99,10 @@ func Run(ctx context.Context, databaseURL string, action Action, out io.Writer) 
 	}
 	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations,
 		goose.WithSessionLocker(loggingLocker{SessionLocker: locker, warnAfter: LockWaitWarning}),
-		// goose writes nothing unless verbose; anything it does write goes
-		// through slog, never to the standard library's log.
+		// goose writes nothing unless verbose (tests only: this package
+		// logs each migration itself); anything it does write goes through
+		// slog, never to the standard library's log.
+		goose.WithVerbose(gooseVerbose),
 		goose.WithSlog(log))
 	if err != nil {
 		return err
@@ -139,6 +144,9 @@ func Run(ctx context.Context, databaseURL string, action Action, out io.Writer) 
 			if s.State == goose.StatePending {
 				pending++
 			}
+			// The deliberate exception to "everything goes through the
+			// logger": the status table is the command's output, for a
+			// person, written to the command's stdout (cmd.OutOrStdout).
 			if _, err := fmt.Fprintf(out, "%-8s %s\n", s.State, s.Source.Path); err != nil {
 				return fmt.Errorf("write status: %w", err)
 			}

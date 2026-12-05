@@ -136,6 +136,12 @@ func (c Config) Validate() error {
 	if c.DatabaseURL == "" {
 		errs = append(errs, errors.New("database-url is required (flag --database-url or HOMEGANIZR_DATABASE_URL)"))
 	}
+	// The message never quotes the URL: it may hold a password.
+	for name, d := range map[string]DSN{"database-url": c.DatabaseURL, "valkey-url": c.ValkeyURL} {
+		if d.ambiguous() {
+			errs = append(errs, fmt.Errorf("%s is ambiguous: a /, ?, # or @ in its user or password must be percent-encoded (%%2F, %%3F, %%23, %%40)", name))
+		}
+	}
 	return errors.Join(errs...)
 }
 

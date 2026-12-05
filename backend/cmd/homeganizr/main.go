@@ -3,12 +3,14 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/postgres"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -37,11 +39,23 @@ func run() int {
 	stopWatching := watchSignals(ctx, cancel)
 	defer stopWatching()
 
-	if err := newRootCmd(version, level).ExecuteContext(ctx); err != nil {
+	return exitCode(ctx, logger, newRootCmd(version, level).ExecuteContext(ctx))
+}
+
+// exitCode logs how the command ended and returns the exit code. A failure is
+// logged once at Error. Ctrl-C while the startup check waits for the database
+// is a clean stop, not a failure: nothing was started.
+func exitCode(ctx context.Context, logger *slog.Logger, err error) int {
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, postgres.ErrInterrupted):
+		logger.LogAttrs(ctx, slog.LevelInfo, "start-up interrupted")
+		return 0
+	default:
 		logger.LogAttrs(ctx, slog.LevelError, "command failed", observability.Err(err))
 		return 1
 	}
-	return 0
 }
 
 // watchSignals cancels the root context on the first SIGINT or SIGTERM, and

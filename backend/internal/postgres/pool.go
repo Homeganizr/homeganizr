@@ -53,8 +53,9 @@ const (
 // NewPool opens the pool and checks that the database answers, so that a
 // wrong URL or password stops the process at startup instead of failing the
 // first request. The check retries while the database is unreachable (it may
-// still be starting), within PingTimeout; an answer that is an error (a wrong
-// password, a missing database) is not retried. The DSN is never logged.
+// still be starting) or answers that it is starting or shutting down, within
+// PingTimeout; any other answer that is an error (a wrong password, a missing
+// database, too many connections) is not retried. The DSN is never logged.
 func NewPool(ctx context.Context, databaseURL string, c PoolConfig) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
@@ -94,13 +95,33 @@ func NewPool(ctx context.Context, databaseURL string, c PoolConfig) (*pgxpool.Po
 	return pool, nil
 }
 
-// ping checks the database until it answers, it answers with an error, or
-// timeout passes. It returns the number of attempts made.
-func ping(ctx context.Context, pool *pgxpool.Pool, timeout time.Duration) (int, error) {
-	log := observability.FromContext(ctx)
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+// ErrInterrupted is wrapped by the startup check's error when the caller
+// cancelled it (Ctrl-C), as opposed to the check giving up. The error also
+// wraps context.Canceled.
+var ErrInterrupted = errors.New("database startup check interrupted")
+
+// SQLSTATE codes of a database that is starting up or shutting down: the
+// answer is an error, but waiting fixes it, so the startup check retries it.
+var retriedCodes = map[string]bool{
+	"57P03": true, // cannot_connect_now: starting up or in recovery
+	"57P01": true, // admin_shutdown
+	"57P02": true, // crash_shutdown
+}
+
+// ping checks the database until it answers, it answers with an error that
+// waiting does not fix, timeout passes, or the caller cancels. It returns the
+// number of attempts made.
+func ping(parent context.Context, pool *pgxpool.Pool, timeout time.Duration) (int, error) {
+	log := observability.FromContext(parent)
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 	wait := firstRetry
+	stop := func(attempt int, err error) (int, error) {
+		if parent.Err() != nil {
+			return attempt, fmt.Errorf("ping database: %w after %d attempts: %w", ErrInterrupted, attempt, context.Cause(parent))
+		}
+		return attempt, fmt.Errorf("ping database: gave up after %d attempts in %s: %w", attempt, timeout, err)
+	}
 	for attempt := 1; ; attempt++ {
 		log.LogAttrs(ctx, slog.LevelDebug, "database ping attempt", slog.Int(observability.KeyAttempt, attempt))
 		err := pool.Ping(ctx)
@@ -108,11 +129,11 @@ func ping(ctx context.Context, pool *pgxpool.Pool, timeout time.Duration) (int, 
 			return attempt, nil
 		}
 		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) {
+		if errors.As(err, &pgErr) && !retriedCodes[pgErr.Code] {
 			return attempt, fmt.Errorf("ping database: %w", err)
 		}
 		if ctx.Err() != nil {
-			return attempt, fmt.Errorf("ping database: gave up after %d attempts in %s: %w", attempt, timeout, err)
+			return stop(attempt, err)
 		}
 		// pgconn's errors name the host, the user and the database, never
 		// the password.
@@ -120,7 +141,7 @@ func ping(ctx context.Context, pool *pgxpool.Pool, timeout time.Duration) (int, 
 			slog.Int(observability.KeyAttempt, attempt), observability.Millis(keyRetryInMS, wait), observability.Err(err))
 		select {
 		case <-ctx.Done():
-			return attempt, fmt.Errorf("ping database: gave up after %d attempts in %s: %w", attempt, timeout, err)
+			return stop(attempt, err)
 		case <-time.After(wait):
 		}
 		wait = min(2*wait, maxRetry)

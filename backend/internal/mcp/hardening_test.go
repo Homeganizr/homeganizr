@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
+	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
@@ -66,7 +66,7 @@ func TestAToolReachesOnlyItsOwnOperation(t *testing.T) {
 		m.Router.With(m.RouteMiddlewares...).Get("/tokens/all", answer("exportAllTokens"))
 	})
 	require.NoError(t, err)
-	srv, err := New(Config{API: h, Tools: []Tool{getToken}, Logger: slog.New(slog.DiscardHandler)})
+	srv, err := New(Config{API: h, Tools: []Tool{getToken}, Logger: logtest.Discard()})
 	require.NoError(t, err)
 
 	call := func(id string) *sdk.CallToolResult {
@@ -140,7 +140,7 @@ func healthServer(t *testing.T, policy ToolPolicy, metrics *observability.Metric
 	t.Helper()
 	h, err := api.NewHandler(handler.New(stubHealth{}), api.PipelineConfig{MaxBodyBytes: 1 << 20})
 	require.NoError(t, err)
-	cfg := Config{API: h, Policy: policy, Logger: slog.New(slog.DiscardHandler)}
+	cfg := Config{API: h, Policy: policy, Logger: logtest.Discard()}
 	if metrics != nil {
 		cfg.RecordPanic = metrics.RecordPanic
 	}
