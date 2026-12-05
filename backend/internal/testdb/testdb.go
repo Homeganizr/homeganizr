@@ -20,19 +20,21 @@ import (
 const EnvURL = "HOMEGANIZR_DATABASE_URL"
 
 // New creates a fresh database, drops it when the test ends and returns its
-// URL. The test is skipped when no server answers: storage tests need a real
-// PostgreSQL (`mise run db:up`) and CI has none yet.
+// URL. Outside CI the test is skipped when no server answers: storage tests
+// need a real PostgreSQL (`mise run db:up`). With CI=true (GitHub Actions sets
+// it) a missing or unreachable server fails the test instead, so CI can never
+// pass by skipping.
 func New(t *testing.T) string {
 	t.Helper()
 	adminURL := os.Getenv(EnvURL)
 	if adminURL == "" {
-		t.Skipf("%s is not set: start PostgreSQL with `mise run db:up`", EnvURL)
+		unavailable(t, "%s is not set: start PostgreSQL with `mise run db:up`", EnvURL)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	admin, err := pgx.Connect(ctx, adminURL)
 	if err != nil {
-		t.Skipf("PostgreSQL is not reachable (`mise run db:up`): %v", err)
+		unavailable(t, "PostgreSQL is not reachable (`mise run db:up`): %v", err)
 	}
 
 	var suffix [6]byte
@@ -51,4 +53,13 @@ func New(t *testing.T) string {
 	require.NoError(t, err)
 	u.Path = "/" + name
 	return u.String()
+}
+
+// unavailable skips the test, or fails it when CI=true.
+func unavailable(t *testing.T, format string, args ...any) {
+	t.Helper()
+	if os.Getenv("CI") == "true" {
+		t.Fatalf("CI requires PostgreSQL: "+format, args...)
+	}
+	t.Skipf(format, args...)
 }
