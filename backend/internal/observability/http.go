@@ -4,6 +4,7 @@ package observability
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -77,12 +78,21 @@ func routePattern(r *http.Request) string {
 	return "unmatched"
 }
 
-// Middleware records metrics and writes one structured log line per request.
-func (m *Metrics) Middleware(logger *slog.Logger) func(http.Handler) http.Handler {
+// Middleware records metrics and writes one log line per request, when it
+// completes: method, route pattern, status, duration and response bytes; the
+// request id comes from the context. The line is at Info, or at Debug for a
+// quiet route (the health check, so that probes do not flood the log) that
+// answered below 400.
+//
+// It puts logger in the request's context, for everything below it.
+func (m *Metrics) Middleware(logger *slog.Logger, quietRoutes ...string) func(http.Handler) http.Handler {
+	quiet := make(map[string]bool, len(quietRoutes))
+	for _, r := range quietRoutes {
+		quiet[r] = true
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			logger := logger.With(slog.String("request_id", RequestIDFrom(r.Context())))
 			ctx := WithLogger(r.Context(), logger)
 			r = r.WithContext(ctx)
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
@@ -99,12 +109,17 @@ func (m *Metrics) Middleware(logger *slog.Logger) func(http.Handler) http.Handle
 			m.requests.WithLabelValues(labels...).Inc()
 			m.duration.WithLabelValues(labels...).Observe(elapsed.Seconds())
 
-			logger.LogAttrs(ctx, slog.LevelInfo, "request",
-				slog.String("method", method),
-				slog.String("route", route),
-				slog.Int("status", status),
-				slog.Float64("duration_ms", float64(elapsed.Microseconds())/1000),
-				slog.String("household_id", ""), // filled in once tenancy exists
+			level := slog.LevelInfo
+			if quiet[route] && status < http.StatusBadRequest {
+				// A probe that fails is worth seeing; one that succeeds is not.
+				level = slog.LevelDebug
+			}
+			logger.LogAttrs(ctx, level, "request",
+				slog.String(KeyMethod, method),
+				slog.String(KeyRoute, route),
+				slog.Int(KeyStatus, status),
+				DurationMS(elapsed),
+				slog.Int(KeyBytes, ww.BytesWritten()),
 			)
 		})
 	}
@@ -115,8 +130,14 @@ func (m *Metrics) Middleware(logger *slog.Logger) func(http.Handler) http.Handle
 // shows where the panic happened. HTTP handlers and MCP tool calls share it.
 func (m *Metrics) RecordPanic(ctx context.Context, recovered any) {
 	m.panics.Inc()
-	Logger(ctx).ErrorContext(ctx, "panic in handler",
-		slog.Any("panic", recovered), slog.String("stack", string(debug.Stack())))
+	LogPanic(ctx, recovered)
+}
+
+// LogPanic logs a recovered panic at Error, with its value and stack. Call it
+// from the deferred function that recovered.
+func LogPanic(ctx context.Context, recovered any) {
+	FromContext(ctx).LogAttrs(ctx, slog.LevelError, "panic in handler",
+		slog.Any(KeyPanic, recovered), slog.String(KeyStack, string(debug.Stack())))
 }
 
 // Recoverer turns a handler panic into a logged, counted 500 in the standard
@@ -137,9 +158,31 @@ func (m *Metrics) Recoverer() func(http.Handler) http.Handler {
 				m.RecordPanic(ctx, rec)
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusInternalServerError)
+				// A failed write means the client is gone: the panic is
+				// logged above and there is no one left to answer.
 				_, _ = w.Write([]byte(`{"code":"internal","message":"internal error"}` + "\n"))
 			}()
 			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// Timeout gives every request a context with deadline d. A handler still
+// running when it passes is answered 504 (if it has not answered yet) and
+// logged at Warn: the failure itself, if any, is logged at Error where it was
+// handled, by whoever saw the expired context.
+func Timeout(d time.Duration) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx, cancel := context.WithTimeout(r.Context(), d)
+			defer func() {
+				cancel()
+				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+					FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "request deadline exceeded", Millis(KeyTimeoutMS, d))
+					w.WriteHeader(http.StatusGatewayTimeout)
+				}
+			}()
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }

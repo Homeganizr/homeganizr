@@ -6,13 +6,43 @@ linters:
     - containedctx
     - fatcontext
     - forbidigo
+    - sloglint
   settings:
     forbidigo:
       forbid:
         - pattern: ^context\.(Background|TODO)$
           msg: derive from the context you were given; only main and tests create root contexts
+        - pattern: ^fmt\.Print(f|ln)?$
+          msg: log through the context's logger (observability.FromContext); command output goes to cmd.OutOrStdout()
+        - pattern: ^log\.(Print|Fatal|Panic)(f|ln)?$
+          msg: log through the context's logger (observability.FromContext) with log/slog
+        - pattern: ^print(ln)?$
+          msg: log through the context's logger (observability.FromContext) with log/slog
+        - pattern: ^slog\.(Default|SetDefault)$
+          msg: no global logger; take it from the context (observability.FromContext). main alone sets the default
+    sloglint:
+      # One argument style: slog.Attr values only (slog.String, slog.Int, ...).
+      attr-only: true
+      # No global logger: slog.Info and friends are refused.
+      no-global: all
+      # Every call takes the context, which carries the request id.
+      context: all
+      # Messages are constant strings; the variable parts are attributes.
+      static-msg: true
+      # Keys are constants (observability.Key*, or a package's own), snake_case.
+      no-raw-keys: true
+      key-naming-case: snake
+      forbidden-keys: [time, level, msg, source]
   exclusions:
     generated: strict
     rules:
       - path: (cmd/homeganizr/main\.go|_test\.go)
         linters: [forbidigo]
+        text: context\.(Background|TODO)
+      - path: cmd/homeganizr/main\.go
+        linters: [forbidigo]
+        text: slog\.SetDefault
+      # The generators are command-line tools: they print.
+      - path: ^tools/
+        linters: [forbidigo]
+        text: (fmt\.Print|log\.|print)

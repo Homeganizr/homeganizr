@@ -1,13 +1,14 @@
 package main
 
 import (
+	"log/slog"
+
 	"github.com/spf13/cobra"
 
-	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/migrate"
 )
 
-func newMigrateCmd() *cobra.Command {
+func newMigrateCmd(level *slog.LevelVar) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "migrate",
 		Short: "Run database migrations",
@@ -25,11 +26,11 @@ func newMigrateCmd() *cobra.Command {
 			Short: a.short,
 			Args:  cobra.NoArgs,
 			RunE: func(c *cobra.Command, _ []string) error {
-				cfg, err := config.Load(c.Flags())
+				cfg, err := loadConfig(c, level)
 				if err != nil {
 					return err
 				}
-				return migrate.Run(c.Context(), cfg.DatabaseURL, a.action, c.OutOrStdout())
+				return migrate.Run(c.Context(), string(cfg.DatabaseURL), a.action, c.OutOrStdout())
 			},
 		})
 	}

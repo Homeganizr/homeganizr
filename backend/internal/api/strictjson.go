@@ -63,12 +63,13 @@ var registerStrictJSON = sync.OnceFunc(func() {
 })
 
 // bodyError is a refused JSON body. Its message names no value and no key
-// the client chose, only the contract's property names.
-type bodyError struct{ message string }
+// the client chose, only the contract's property names; rule and field are
+// what the refusal is logged with.
+type bodyError struct{ rule, field, message string }
 
 func (e *bodyError) Error() string { return e.message }
 
-func refuse(format string, a ...any) error { return &bodyError{fmt.Sprintf(format, a...)} }
+func refuse(rule, message string) error { return &bodyError{rule: rule, message: message} }
 
 // decodeStrictJSON is the openapi3filter body decoder for JSON media types.
 func decodeStrictJSON(body io.Reader, _ http.Header, schema *openapi3.SchemaRef, _ openapi3filter.EncodingFn) (any, error) {
@@ -79,7 +80,11 @@ func decodeStrictJSON(body io.Reader, _ http.Header, schema *openapi3.SchemaRef,
 	value, err := parseStrictJSON(data)
 	if err == nil && schema != nil && schema.Value != nil {
 		if field := inexactKey(value, []*openapi3.Schema{schema.Value}, ""); field != "" {
-			err = refuse("the request body field %q must be spelled exactly as in the contract", field)
+			err = &bodyError{
+				rule:    "exact_key",
+				field:   field,
+				message: fmt.Sprintf("the request body field %q must be spelled exactly as in the contract", field),
+			}
 		}
 	}
 	if err != nil {
@@ -89,12 +94,12 @@ func decodeStrictJSON(body io.Reader, _ http.Header, schema *openapi3.SchemaRef,
 }
 
 var (
-	errNotJSON       = refuse("the request body is not valid JSON")
-	errNotUTF8       = refuse("the request body is not valid UTF-8")
-	errTrailing      = refuse("the request body must hold exactly one JSON value")
-	errDuplicateKey  = refuse("the request body has the same key twice in one object")
-	errNumberRange   = refuse("the request body has a number out of range")
-	errNestedTooDeep = refuse("the request body is nested too deeply")
+	errNotJSON       = refuse("not_json", "the request body is not valid JSON")
+	errNotUTF8       = refuse("not_utf8", "the request body is not valid UTF-8")
+	errTrailing      = refuse("trailing_data", "the request body must hold exactly one JSON value")
+	errDuplicateKey  = refuse("duplicate_key", "the request body has the same key twice in one object")
+	errNumberRange   = refuse("number_range", "the request body has a number out of range")
+	errNestedTooDeep = refuse("too_deep", "the request body is nested too deeply")
 )
 
 // parseStrictJSON returns the one JSON value data holds, with numbers as

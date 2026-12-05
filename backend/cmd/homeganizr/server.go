@@ -3,13 +3,13 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 	"golang.org/x/sync/errgroup"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
@@ -23,8 +23,10 @@ import (
 // endpoint. /metrics is deliberately not here; see newMetricsServer.
 //
 // Every request gets, in this order: a server-generated request id; request
-// logging and metrics; a panic recoverer (inside the metrics so that a panic
-// is still logged and counted as a 500); and the per-request deadline. These
+// logging and metrics (one line per request, at Debug for the health check so
+// that probes do not flood the log); a panic recoverer (inside the metrics so
+// that a panic is still logged and counted as a 500); and the per-request
+// deadline. These
 // are the transport's concerns, done once per request; authentication and
 // household resolution will join them and put their result in the context.
 //
@@ -45,9 +47,9 @@ func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *o
 	r.MethodNotAllowed(api.MethodNotAllowed)
 	r.Use(
 		observability.RequestID,
-		metrics.Middleware(logger),
+		metrics.Middleware(logger, healthRoute),
 		metrics.Recoverer(),
-		middleware.Timeout(cfg.RequestTimeout),
+		observability.Timeout(cfg.RequestTimeout),
 	)
 	// Inline middleware runs after routing, so a refused body is still
 	// recorded under the route.
@@ -55,6 +57,16 @@ func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *o
 	r.Mount("/", apiHandler)
 	return r
 }
+
+// healthRoute is the health check's route pattern (operation getHealth),
+// polled by probes: its request line is logged at Debug.
+const healthRoute = "/api/v1/health"
+
+// Listener names, in the server attribute of their log lines.
+const (
+	serverAPI     = "api"
+	serverMetrics = "metrics"
+)
 
 // newAPI builds the API pipeline and the MCP server that sends its tool calls
 // through it.
@@ -84,9 +96,12 @@ func newMetricsServer(ctx context.Context, metrics *observability.Metrics, cfg c
 	return newServer(ctx, mux, cfg)
 }
 
-// newServer applies the connection limits shared by both listeners.
+// newServer applies the connection limits shared by both listeners. What
+// net/http itself reports (a failed TLS handshake, a broken connection) is
+// logged at Warn through the context's logger instead of the standard log.
 func newServer(ctx context.Context, h http.Handler, cfg config.HTTPConfig) *http.Server {
 	return &http.Server{
+		ErrorLog:          slog.NewLogLogger(observability.FromContext(ctx).Handler(), slog.LevelWarn),
 		Handler:           h,
 		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
 		ReadTimeout:       cfg.ReadTimeout,
@@ -109,31 +124,51 @@ type boundServer struct {
 }
 
 // runServers serves every server until ctx is cancelled or one fails, then
-// drains in-flight requests for at most shutdownTimeout and force-closes
-// whatever is left.
-func runServers(ctx context.Context, logger *slog.Logger, shutdownTimeout time.Duration, servers ...boundServer) error {
+// drains in-flight requests for at most shutdownTimeout. A server still busy
+// when the time is up is closed, cutting its requests off, with a Warn: the
+// shutdown is then complete, not failed.
+func runServers(ctx context.Context, shutdownTimeout time.Duration, servers ...boundServer) error {
+	log := observability.FromContext(ctx)
 	g, gctx := errgroup.WithContext(ctx)
 	for _, s := range servers {
+		server := slog.String(observability.KeyServer, s.name)
 		g.Go(func() error {
-			logger.InfoContext(gctx, "listening", "server", s.name, "addr", s.ln.Addr().String())
+			log.LogAttrs(gctx, slog.LevelDebug, "server goroutine started", server)
+			defer log.LogAttrs(gctx, slog.LevelDebug, "server goroutine stopped", server)
 			if err := s.srv.Serve(s.ln); !errors.Is(err, http.ErrServerClosed) {
-				return err
+				// Returned, and logged once by the command.
+				return fmt.Errorf("%s server: %w", s.name, err)
 			}
 			return nil
 		})
 	}
 	g.Go(func() error {
+		log.LogAttrs(gctx, slog.LevelDebug, "shutdown goroutine started")
+		defer log.LogAttrs(ctx, slog.LevelDebug, "shutdown goroutine stopped")
 		<-gctx.Done()
-		logger.InfoContext(ctx, "shutting down")
+		log.LogAttrs(ctx, slog.LevelInfo, "shutdown started: draining in-flight requests", observability.Millis(observability.KeyTimeoutMS, shutdownTimeout))
 		// Detach from cancellation: the drain must outlive the signal.
 		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
 		defer cancel()
 		var errs []error
 		for _, s := range servers {
-			if err := s.srv.Shutdown(shutdownCtx); err != nil {
-				errs = append(errs, err)
-				_ = s.srv.Close() // the drain ran out of time: cut what is left
+			server := slog.String(observability.KeyServer, s.name)
+			err := s.srv.Shutdown(shutdownCtx)
+			if err == nil {
+				log.LogAttrs(ctx, slog.LevelInfo, "server stopped", server)
+				continue
 			}
+			if errors.Is(err, context.DeadlineExceeded) {
+				log.LogAttrs(ctx, slog.LevelWarn, "shutdown timeout reached: closing the requests still running", server,
+					observability.Millis(observability.KeyTimeoutMS, shutdownTimeout))
+			} else {
+				errs = append(errs, fmt.Errorf("%s server shutdown: %w", s.name, err))
+			}
+			if err := s.srv.Close(); err != nil {
+				errs = append(errs, fmt.Errorf("%s server close: %w", s.name, err))
+				continue
+			}
+			log.LogAttrs(ctx, slog.LevelInfo, "server stopped", server)
 		}
 		return errors.Join(errs...)
 	})

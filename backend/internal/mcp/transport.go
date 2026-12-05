@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -20,6 +21,8 @@ func writeErrorResponse(w http.ResponseWriter, status int, code, message string)
 	h.Del("X-Content-Type-Options")
 	h.Set("Content-Type", "application/json")
 	w.WriteHeader(status)
+	// Encoding a struct of two strings cannot fail; a write error means the
+	// client is gone, and the refusal is already logged.
 	_ = json.NewEncoder(w).Encode(gen.Error{Code: code, Message: message})
 }
 
@@ -43,11 +46,12 @@ func refuseBatches(next http.Handler) http.Handler {
 			if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
 				continue // white space before a JSON value means nothing
 			}
+			// Unreading the byte just read cannot fail.
 			_ = br.UnreadByte()
 			if c == '[' {
-				ctx := r.Context()
-				observability.Logger(ctx).WarnContext(ctx, "mcp request refused", "reason", "batch")
-				writeErrorResponse(w, http.StatusBadRequest, "invalid_request", "JSON-RPC batches are not supported: send one message per request")
+				message := "JSON-RPC batches are not supported: send one message per request"
+				observability.Refused(r.Context(), http.StatusBadRequest, "batch", "", message)
+				writeErrorResponse(w, http.StatusBadRequest, "invalid_request", message)
 				return
 			}
 			break
@@ -135,6 +139,8 @@ func (w *rpcWriter) finish() {
 			Code int `json:"code"`
 		}
 		if json.Unmarshal(out, &msg) == nil && msg["error"] != nil && json.Unmarshal(msg["error"], &rpcErr) == nil {
+			// msg["error"] was just decoded as an object above, and
+			// re-encoding decoded JSON values cannot fail.
 			var full map[string]json.RawMessage
 			_ = json.Unmarshal(msg["error"], &full)
 			text, ok := rpcMessages[rpcErr.Code]
@@ -152,6 +158,7 @@ func (w *rpcWriter) finish() {
 	h.Del("Content-Length")
 	h.Set("Content-Length", strconv.Itoa(len(out)))
 	w.ResponseWriter.WriteHeader(w.status)
+	// A failed write means the client is gone; the request line records the status.
 	_, _ = w.ResponseWriter.Write(out)
 }
 
@@ -179,24 +186,33 @@ func standardErrors(next http.Handler) http.Handler {
 		}
 		text := strings.TrimSpace(ew.body.String())
 		ctx := r.Context()
-		observability.Logger(ctx).DebugContext(ctx, "mcp transport refused the request", "status", ew.status, "error", text)
-		code, message := "invalid_request", "the request is not a valid MCP request"
+		code, message, rule := "invalid_request", "the request is not a valid MCP request", "mcp_transport"
 		switch {
 		case ew.status >= http.StatusInternalServerError:
 			code, message = "internal", "internal error"
 		case ew.status == http.StatusNotFound:
-			code, message = "not_found", "session not found"
+			code, message, rule = "not_found", "session not found", "session_not_found"
 		case ew.status == http.StatusMethodNotAllowed:
-			code, message = "method_not_allowed", "this method is not allowed on this path"
+			code, message, rule = "method_not_allowed", "this method is not allowed on this path", observability.RuleMethodNotAllowed
 		case ew.status == http.StatusRequestEntityTooLarge:
-			code, message = "payload_too_large", "the request body is too large"
+			code, message, rule = "payload_too_large", "the request body is too large", observability.RuleBodyTooLarge
 		case ew.status == http.StatusUnsupportedMediaType:
-			code = "unsupported_media_type"
+			code, rule = "unsupported_media_type", observability.RuleContentType
 		case ew.status == http.StatusForbidden:
-			code, message = "forbidden", "the request was refused"
+			code, message, rule = "forbidden", "the request was refused", "forbidden"
 		}
 		if sdkMessages[text] && ew.status < http.StatusInternalServerError {
 			message = text
+		}
+		if ew.status >= http.StatusInternalServerError {
+			// The SDK logs the cause itself (its logger is this server's, at
+			// Warn and above); its answer text is one of its fixed strings.
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "mcp transport failed",
+				slog.Int(observability.KeyStatus, ew.status))
+		} else {
+			// Only the SDK's fixed messages are logged: the others can quote
+			// the request.
+			observability.Refused(ctx, ew.status, rule, "", message)
 		}
 		writeErrorResponse(w, ew.status, code, message)
 	})

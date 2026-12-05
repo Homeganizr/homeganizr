@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"reflect"
 	"strings"
@@ -16,6 +17,8 @@ import (
 func writeJSONError(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
+	// Encoding a struct of two strings cannot fail; a write error means the
+	// client is gone, and the refusal or failure is already logged.
 	_ = json.NewEncoder(w).Encode(gen.Error{Code: code, Message: message})
 }
 
@@ -36,25 +39,27 @@ func RequestError(w http.ResponseWriter, r *http.Request, err error) {
 	ctx := r.Context()
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		observability.Logger(ctx).WarnContext(ctx, "request body too large")
-		writeJSONError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "the request body is too large")
+		message := "the request body is too large"
+		observability.Refused(ctx, http.StatusRequestEntityTooLarge, observability.RuleBodyTooLarge, "", message)
+		writeJSONError(w, http.StatusRequestEntityTooLarge, "payload_too_large", message)
 		return
 	}
-	message := "the request body could not be decoded"
+	rule, field, message := "body_decode", "", "the request body could not be decoded"
 	var typeErr *json.UnmarshalTypeError
 	if errors.As(err, &typeErr) && typeErr.Field != "" {
 		// Field is the JSON path of the property, from the contract's names.
-		message = fmt.Sprintf("the request body field %q has the wrong type", "/"+strings.ReplaceAll(typeErr.Field, ".", "/"))
+		field = "/" + strings.ReplaceAll(typeErr.Field, ".", "/")
+		rule, message = "type", fmt.Sprintf("the request body field %q has the wrong type", field)
 	}
-	// The decoder's message can quote the input: it goes to the debug log only.
-	observability.Logger(ctx).WarnContext(ctx, "request body could not be decoded", "reason", message)
-	observability.Logger(ctx).DebugContext(ctx, "request body could not be decoded", "error", err)
+	// The decoder's own message can quote the input: it is never logged.
+	observability.Refused(ctx, http.StatusBadRequest, rule, field, message)
 	writeJSONError(w, http.StatusBadRequest, "invalid_request", message)
 }
 
 // ResponseError answers a handler that failed.
 func ResponseError(w http.ResponseWriter, r *http.Request, err error) {
-	observability.Logger(r.Context()).ErrorContext(r.Context(), "handler failed", "error", err)
+	ctx := r.Context()
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "handler failed", observability.Err(err))
 	writeJSONError(w, http.StatusInternalServerError, "internal", "internal error")
 }
 
@@ -65,15 +70,15 @@ func ResponseError(w http.ResponseWriter, r *http.Request, err error) {
 func BindError(w http.ResponseWriter, r *http.Request, err error) {
 	ctx := r.Context()
 	name, kind := paramName(err)
-	message := "a request parameter could not be read"
+	rule, message := "parameter", "a request parameter could not be read"
 	switch {
 	case name != "" && kind == "RequiredParamError":
-		message = fmt.Sprintf("parameter %q is required", name)
+		rule, message = "required", fmt.Sprintf("parameter %q is required", name)
 	case name != "":
 		message = fmt.Sprintf("parameter %q could not be read", name)
 	}
-	observability.Logger(ctx).WarnContext(ctx, "request parameter could not be read", "reason", message)
-	observability.Logger(ctx).DebugContext(ctx, "request parameter could not be read", "error", err)
+	// The binder's own message quotes the rejected value: it is never logged.
+	observability.Refused(ctx, http.StatusBadRequest, rule, name, message)
 	writeJSONError(w, http.StatusBadRequest, "invalid_request", message)
 }
 
@@ -96,12 +101,16 @@ func paramName(err error) (string, string) {
 }
 
 // NotFound answers a path the contract does not have.
-func NotFound(w http.ResponseWriter, _ *http.Request) {
+func NotFound(w http.ResponseWriter, r *http.Request) {
+	// The path is never logged: it is raw client input. The request line
+	// records the route as "unmatched".
+	observability.Refused(r.Context(), http.StatusNotFound, observability.RuleUnknownRoute, "", "no such path")
 	writeJSONError(w, http.StatusNotFound, "not_found", "no such path")
 }
 
 // MethodNotAllowed answers a method the contract does not have for a path.
-func MethodNotAllowed(w http.ResponseWriter, _ *http.Request) {
+func MethodNotAllowed(w http.ResponseWriter, r *http.Request) {
+	observability.Refused(r.Context(), http.StatusMethodNotAllowed, observability.RuleMethodNotAllowed, "", "this method is not allowed on this path")
 	writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed", "this method is not allowed on this path")
 }
 
@@ -112,6 +121,7 @@ func MaxBody(n int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.ContentLength > n {
+				observability.Refused(r.Context(), http.StatusRequestEntityTooLarge, observability.RuleBodyTooLarge, "", "the request body is too large")
 				writeJSONError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "the request body is too large")
 				return
 			}

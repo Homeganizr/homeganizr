@@ -44,9 +44,18 @@ func New(t *testing.T) string {
 	_, err = admin.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize())
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		defer func() { _ = admin.Close(context.WithoutCancel(t.Context())) }()
+		ctx := context.WithoutCancel(t.Context())
+		defer func() {
+			if err := admin.Close(ctx); err != nil {
+				t.Logf("closing the admin connection: %v", err)
+			}
+		}()
 		drop := "DROP DATABASE IF EXISTS " + pgx.Identifier{name}.Sanitize() + " WITH (FORCE)"
-		_, _ = admin.Exec(context.WithoutCancel(t.Context()), drop)
+		if _, err := admin.Exec(ctx, drop); err != nil {
+			// Not a failure of the test: the database is left behind, named
+			// hz_test_*, for the operator to drop.
+			t.Logf("dropping test database %s: %v", name, err)
+		}
 	})
 
 	u, err := url.Parse(adminURL)

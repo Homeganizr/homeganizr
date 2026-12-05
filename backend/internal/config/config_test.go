@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -41,7 +42,7 @@ func TestLoadPrecedence(t *testing.T) {
 
 	cfg, err := config.Load(newFlags(t, "--addr", ":2222"))
 	require.NoError(t, err)
-	assert.Equal(t, "postgres://env", cfg.DatabaseURL, "env applied")
+	assert.Equal(t, config.DSN("postgres://env"), cfg.DatabaseURL, "env applied")
 	assert.Equal(t, ":2222", cfg.Addr, "flag beats env")
 	assert.False(t, cfg.Repository.Cache.Enabled, "nested env var applied")
 }
@@ -70,6 +71,28 @@ func TestDefaultsAreSane(t *testing.T) {
 	assert.EqualValues(t, 1<<20, cfg.HTTP.MaxBodyBytes)
 	assert.Equal(t, 10*time.Second, cfg.Database.StatementTimeout)
 	assert.Equal(t, 30*time.Second, cfg.Database.IdleInTransactionTimeout)
+	assert.Equal(t, 200*time.Millisecond, cfg.Database.SlowQueryThreshold)
+	assert.Equal(t, "info", cfg.Log.Level)
+	assert.Equal(t, slog.LevelInfo, cfg.Log.SlogLevel())
+}
+
+func TestLogLevelFromEnvironment(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("HOMEGANIZR_DATABASE_URL", "postgres://env")
+	t.Setenv("HOMEGANIZR_LOG_LEVEL", "debug")
+	t.Setenv("HOMEGANIZR_DATABASE_SLOW_QUERY_THRESHOLD", "50ms")
+	cfg, err := config.Load(newFlags(t))
+	require.NoError(t, err)
+	assert.Equal(t, slog.LevelDebug, cfg.Log.SlogLevel())
+	assert.Equal(t, 50*time.Millisecond, cfg.Database.SlowQueryThreshold)
+}
+
+func TestAnUnknownLogLevelIsRejected(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("HOMEGANIZR_DATABASE_URL", "postgres://env")
+	_, err := config.Load(newFlags(t, "--log.level", "verbose"))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "log.level")
 }
 
 func TestMetricsAndHTTPSettingsFromEnvironment(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -75,21 +76,23 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 		if route == nil {
 			// A route the router has and the contract does not: never let it
 			// through unchecked.
-			observability.Logger(ctx).ErrorContext(ctx, "route not in the contract", "method", r.Method, "route", pattern)
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "route not in the contract",
+				slog.String(observability.KeyMethod, observability.MethodLabel(r.Method)), slog.String(observability.KeyRoute, pattern))
 			writeJSONError(w, http.StatusInternalServerError, "internal", "internal error")
 			return
 		}
 		if want, ok := operationFrom(ctx); ok && !sameOperation(want, route.Operation.OperationID) {
 			message := "the path arguments lead to another operation"
-			observability.Logger(ctx).WarnContext(ctx, "request rejected by validation", "status", http.StatusBadRequest, "reason", message, "route", pattern)
+			observability.Refused(ctx, http.StatusBadRequest, "other_operation", "", message)
 			writeJSONError(w, http.StatusBadRequest, "invalid_request", message)
 			return
 		}
 		// The API takes JSON bodies only (see strictjson.go). A body without
 		// a Content-Type is left to the validator, which refuses it too.
 		if ct := r.Header.Get("Content-Type"); ct != "" && hasBody(r) && !isJSONContentType(ct) {
-			observability.Logger(ctx).WarnContext(ctx, "request rejected by validation", "status", http.StatusUnsupportedMediaType, "reason", "request body is not JSON", "route", pattern)
-			writeJSONError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "the request body must be JSON (Content-Type: application/json)")
+			message := "the request body must be JSON (Content-Type: application/json)"
+			observability.Refused(ctx, http.StatusUnsupportedMediaType, observability.RuleContentType, "", message)
+			writeJSONError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", message)
 			return
 		}
 		params := map[string]string{}
@@ -167,40 +170,46 @@ func writeError(ctx context.Context, err error, w http.ResponseWriter, status in
 		status = http.StatusRequestEntityTooLarge
 	}
 	if status >= http.StatusInternalServerError {
-		observability.Logger(ctx).ErrorContext(ctx, "request validation failed", "error", err)
+		// Not a refusal: the validator itself failed. Its error is about the
+		// contract, not the request, so it is logged whole.
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "request validation failed", observability.Err(err))
 		writeJSONError(w, http.StatusInternalServerError, "internal", "internal error")
 		return
 	}
-	var message string
+	var ref refusal
 	switch status {
 	case http.StatusUnauthorized:
-		code, message = "unauthorized", "authentication is required"
+		code, ref = "unauthorized", refusal{rule: "unauthorized", message: "authentication is required"}
 	case http.StatusRequestEntityTooLarge:
-		code, message = "payload_too_large", "the request body is too large"
+		code, ref = "payload_too_large", refusal{rule: observability.RuleBodyTooLarge, message: "the request body is too large"}
 	default:
-		message = describe(err)
+		ref = describe(err)
 	}
 	// kin-openapi's own message carries the schema and the rejected value: it
-	// is kept for the debug log, never sent, never logged above debug.
-	observability.Logger(ctx).WarnContext(ctx, "request rejected by validation", "status", status, "reason", message)
-	observability.Logger(ctx).DebugContext(ctx, "request rejected by validation", "error", err)
-	writeJSONError(w, status, code, message)
+	// is never sent and never logged, at any level.
+	observability.Refused(ctx, status, ref.rule, ref.field, ref.message)
+	writeJSONError(w, status, code, ref.message)
 }
+
+// refusal is what a refused request is answered and logged with: the rule it
+// broke, the field it is about (a JSON pointer into the body, or a parameter
+// name) and the client-safe message. None of it quotes the request.
+type refusal struct{ rule, field, message string }
 
 // describe says which part of the request broke which rule of the contract,
 // and nothing else: no schema, no value, no name the client chose.
-func describe(err error) string {
+func describe(err error) refusal {
 	var be *bodyError
 	if errors.As(err, &be) {
-		return be.message
+		return refusal{rule: be.rule, field: be.field, message: be.message}
 	}
-	where := "the request"
+	where, field := "the request", ""
 	var schema *openapi3.Schema
 	var re *openapi3filter.RequestError
 	if errors.As(err, &re) {
 		switch {
 		case re.Parameter != nil:
-			where = fmt.Sprintf("%s parameter %q", re.Parameter.In, re.Parameter.Name)
+			where, field = fmt.Sprintf("%s parameter %q", re.Parameter.In, re.Parameter.Name), re.Parameter.Name
 			if re.Parameter.Schema != nil {
 				schema = re.Parameter.Schema.Value
 			}
@@ -228,23 +237,29 @@ func describe(err error) string {
 			if schema == nil {
 				schema = &openapi3.Schema{}
 			}
-			where += fmt.Sprintf(" field %q", contractPointer(schema, p))
+			pointer := contractPointer(schema, p)
+			where += fmt.Sprintf(" field %q", pointer)
+			if field == "" {
+				field = pointer
+			} else {
+				field += pointer
+			}
 		}
 		if se.SchemaField != "" {
-			return fmt.Sprintf("%s does not satisfy %q", where, se.SchemaField)
+			return refusal{rule: se.SchemaField, field: field, message: fmt.Sprintf("%s does not satisfy %q", where, se.SchemaField)}
 		}
-		return where + " does not match the contract"
+		return refusal{rule: "contract", field: field, message: where + " does not match the contract"}
 	}
 	var pe *openapi3filter.ParseError
 	switch {
 	case errors.Is(err, openapi3filter.ErrInvalidRequired):
-		return where + " is required"
+		return refusal{rule: "required", field: field, message: where + " is required"}
 	case errors.Is(err, openapi3filter.ErrInvalidEmptyValue):
-		return where + " must not be empty"
+		return refusal{rule: "not_empty", field: field, message: where + " must not be empty"}
 	case errors.As(err, &pe):
-		return where + " could not be parsed"
+		return refusal{rule: "parse", field: field, message: where + " could not be parsed"}
 	case re != nil && re.RequestBody != nil:
-		return where + " could not be decoded"
+		return refusal{rule: "body_decode", field: field, message: where + " could not be decoded"}
 	}
-	return where + " does not match the contract"
+	return refusal{rule: "contract", field: field, message: where + " does not match the contract"}
 }

@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"log/slog"
@@ -17,6 +16,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/api"
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
+	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
@@ -192,17 +192,20 @@ func TestAPanicFailsTheCallNotTheProcess(t *testing.T) {
 }
 
 func TestAPanicIsLoggedWithItsStack(t *testing.T) {
-	var logs bytes.Buffer
 	h, err := api.NewHandler(panicking{}, api.PipelineConfig{MaxBodyBytes: 1 << 20})
 	require.NoError(t, err)
-	srv, err := New(Config{API: h, Logger: slog.New(slog.NewJSONHandler(&logs, nil))})
+	logger, logs := logtest.New(t)
+	srv, err := New(Config{API: h, Logger: logger})
 	require.NoError(t, err)
 	tool := generatedTools()[0]
 	res, err := srv.handler(tool)(t.Context(), &sdk.CallToolRequest{Params: &sdk.CallToolParamsRaw{Name: tool.Name}})
 	require.NoError(t, err)
 	assert.True(t, res.IsError)
-	assert.Contains(t, logs.String(), `"level":"ERROR","msg":"panic in handler"`)
-	assert.Contains(t, logs.String(), "panicking.GetHealth", "the stack shows where it happened")
+	errs := logs.AtLevel("ERROR")
+	require.Len(t, errs, 1, "the panic is logged once")
+	assert.Equal(t, "panic in handler", errs[0].Message)
+	assert.Contains(t, errs[0].Str(observability.KeyStack), "panicking.GetHealth", "the stack shows where it happened")
+	assert.Equal(t, "error", logs.One("mcp tool call").Str(observability.KeyOutcome))
 }
 
 func scrape(t *testing.T, m *observability.Metrics) string {
