@@ -34,6 +34,54 @@ test.describe("navigation at 375px", () => {
   });
 });
 
+test.describe("keyboard and screen readers at 375px", () => {
+  test.use({ viewport: phone });
+
+  test("tab order follows the visual order: skip link, logo, House, page, then the bottom bar", async ({ page }) => {
+    await page.goto("/now");
+    const seen: { name: string; y: number }[] = [];
+    for (let i = 0; i < 6; i++) {
+      await page.keyboard.press("Tab");
+      seen.push(
+        await page.evaluate(() => {
+          const el = document.activeElement as HTMLElement;
+          return { name: (el.getAttribute("aria-label") ?? el.textContent ?? "").trim(), y: el.getBoundingClientRect().y };
+        }),
+      );
+    }
+    const names = seen.map((s) => s.name);
+    expect(names[0]).toBe("Skip to content");
+    expect(names[1]).toContain("Homeganizr");
+    expect(names[2]).toBe("House");
+    expect(names.slice(3)).toEqual(["Now", "Upcoming", "All tasks"]);
+    expect(seen[2].y).toBeLessThan(60); // House is in the top bar
+    expect(seen[3].y).toBeGreaterThan(phone.height - 120); // the bar is last
+  });
+
+  test("a route change sets the title and moves focus to the page heading", async ({ page }) => {
+    await page.goto("/now");
+    await expect(page).toHaveTitle("Now · Homeganizr");
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Upcoming" }).click();
+    await expect(page).toHaveTitle("Upcoming · Homeganizr");
+    await expect(page.getByRole("heading", { level: 1, name: "Upcoming" })).toBeFocused();
+  });
+
+  test("the skip link moves focus to the main content", async ({ page }) => {
+    await page.goto("/now");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("link", { name: "Skip to content" })).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("main")).toBeFocused();
+  });
+
+  test("the editor heading is the plain page title", async ({ page }) => {
+    await page.goto("/tasks/new");
+    const h1 = page.getByRole("heading", { level: 1, name: "New task" });
+    expect(await h1.evaluate((el) => getComputedStyle(el).fontSize)).toBe("28px");
+    expect(await h1.evaluate((el) => getComputedStyle(el).textShadow)).toBe("none");
+  });
+});
+
 test.describe("navigation at 1280px", () => {
   test.use({ viewport: computer });
 
@@ -129,5 +177,29 @@ test.describe("dialog", () => {
     await page.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
     await expect(opener).toBeFocused();
+  });
+
+  test("Escape closes it after a click on the dimmed backdrop", async ({ page }) => {
+    await page.goto("/components");
+    await page.getByRole("button", { name: "Open it for real" }).click();
+    const dialog = page.getByRole("dialog", { name: "Delete this task?" });
+    await expect(dialog).toBeVisible();
+    await page.mouse.click(5, 5);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });
+});
+
+test.describe("component sheet", () => {
+  test.use({ viewport: computer });
+
+  test("the phone bar specimen keeps its phone layout at 1280px", async ({ page }) => {
+    await page.goto("/components#nav");
+    const bar = page.getByRole("navigation", { name: "Navigation example" });
+    const add = bar.getByRole("link", { name: "Add" });
+    await expect(add).toBeVisible();
+    expect((await add.boundingBox())!.width).toBeGreaterThan(60);
+    const upcoming = bar.getByRole("link", { name: "Upcoming" });
+    expect(await upcoming.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 });

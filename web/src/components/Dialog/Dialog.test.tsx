@@ -72,3 +72,23 @@ test("Escape closes it and focus returns to the opener", async () => {
   expect(opener).toHaveFocus();
   expect(opener.closest("[inert]")).toBeNull();
 });
+
+test("Escape still closes it after a click on the backdrop", async () => {
+  const user = userEvent.setup();
+  render(<Harness />);
+  await user.click(screen.getByRole("button", { name: "Open" }));
+  const overlay = screen.getByRole("dialog").parentElement as HTMLElement;
+  await user.click(overlay);
+  expect(document.body).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+});
+
+test("Tab after a click on the backdrop brings focus back into the dialog", async () => {
+  const user = userEvent.setup();
+  render(<Harness />);
+  await user.click(screen.getByRole("button", { name: "Open" }));
+  await user.click(screen.getByRole("dialog").parentElement as HTMLElement);
+  await user.tab();
+  expect(screen.getByRole("button", { name: "Keep it" })).toHaveFocus();
+});

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useId, useRef, type HTMLAttributes, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { Heading } from "../Type/Type";
 import styles from "./Dialog.module.css";
@@ -81,7 +81,40 @@ export function Dialog({ open, onClose, ...surface }: DialogProps) {
       panel.current;
     first?.focus();
 
+    // On the document, not on the overlay: a click on the dimmed backdrop moves focus to body,
+    // and Escape and the Tab trap must keep working from there.
+    function onKeyDown(e: KeyboardEvent) {
+      const root = panel.current;
+      if (!root) return;
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const items = Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE));
+      if (items.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const firstEl = items[0];
+      const lastEl = items[items.length - 1];
+      const active = document.activeElement;
+      if (!active || !root.contains(active)) {
+        e.preventDefault();
+        (e.shiftKey ? lastEl : firstEl).focus();
+      } else if (e.shiftKey && (active === firstEl || active === root)) {
+        e.preventDefault();
+        lastEl.focus();
+      } else if (!e.shiftKey && active === lastEl) {
+        e.preventDefault();
+        firstEl.focus();
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+
     return () => {
+      document.removeEventListener("keydown", onKeyDown);
       for (const el of inerted) el.removeAttribute("inert");
       document.body.style.overflow = scroll;
       returnTo?.focus?.();
@@ -90,32 +123,8 @@ export function Dialog({ open, onClose, ...surface }: DialogProps) {
 
   if (!open) return null;
 
-  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.key === "Escape") {
-      e.stopPropagation();
-      onCloseRef.current();
-      return;
-    }
-    if (e.key !== "Tab" || !panel.current) return;
-    const items = Array.from(panel.current.querySelectorAll<HTMLElement>(FOCUSABLE));
-    if (items.length === 0) {
-      e.preventDefault();
-      return;
-    }
-    const firstEl = items[0];
-    const lastEl = items[items.length - 1];
-    const active = document.activeElement;
-    if (e.shiftKey && (active === firstEl || active === panel.current)) {
-      e.preventDefault();
-      lastEl.focus();
-    } else if (!e.shiftKey && active === lastEl) {
-      e.preventDefault();
-      firstEl.focus();
-    }
-  }
-
   return createPortal(
-    <div className={styles.overlay} onKeyDown={onKeyDown}>
+    <div className={styles.overlay}>
       <DialogSurface
         {...surface}
         titleId={titleId}

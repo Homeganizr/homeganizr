@@ -23,7 +23,8 @@ export function TextInput(props: TextInputProps) {
   const id = (rest as { id?: string }).id ?? autoId;
   const hintId = hint ? `${id}-hint` : undefined;
   const cls = [styles.input, multiline && styles.multiline, look && styles[look]].filter(Boolean).join(" ");
-  const common = { id, className: cls, "aria-describedby": hintId, "data-preview": previewState };
+  const describedBy = [(rest as { "aria-describedby"?: string })["aria-describedby"], hintId].filter(Boolean).join(" ") || undefined;
+  const common = { id, className: cls, "aria-describedby": describedBy, "data-preview": previewState };
 
   return (
     <div className={styles.field}>

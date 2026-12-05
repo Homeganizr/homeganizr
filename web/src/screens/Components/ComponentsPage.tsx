@@ -14,6 +14,7 @@ import { Toggle } from "../../components/Toggle/Toggle";
 import { Heading, Label, Logo } from "../../components/Type/Type";
 import { UndoRow } from "../../components/UndoRow/UndoRow";
 import type { PreviewState } from "../../components/preview";
+import { Health } from "../../Health";
 import { Icon } from "../../shell/icons";
 import navStyles from "../../shell/AppShell.module.css";
 import styles from "./ComponentsPage.module.css";
@@ -33,6 +34,7 @@ const toc = [
   ["section", "Section header"],
   ["nav", "Navigation"],
   ["dialog", "Dialog"],
+  ["server", "Server link"],
 ] as const;
 
 type Variant = [label: string, state?: PreviewState, disabled?: boolean];
@@ -111,7 +113,7 @@ function ButtonStates({ variant, children }: { variant: ButtonVariant; children:
   );
 }
 
-export function ComponentsPage() {
+export default function ComponentsPage() {
   const [who, setWho] = useState("all");
   const [days, setDays] = useState<string[]>(["mo", "th"]);
   const [room, setRoom] = useState("garage");
@@ -383,11 +385,7 @@ export function ComponentsPage() {
 
         <Spec id="nav" title="Navigation" note="On the phone the bottom bar holds Now, Upcoming, All tasks and the magenta Add key at the thumb end; House is a key in the top bar. On the computer all four stack in the left rail and Add task sits in each page header. The current screen is the key held down.">
           <div className={`${styles.specimen} ${styles.onPage}`}>
-            <nav
-              className={styles.navSpecimen}
-              aria-label="Navigation example"
-              style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr)) 76px", gap: 8, padding: "10px 14px 14px 10px", background: "var(--surface-card)" }}
-            >
+            <nav className={styles.navSpecimen} aria-label="Navigation example">
               <a href="#nav" className={navStyles.item} aria-current="page"><Icon name="now" />Now</a>
               <a href="#nav" className={navStyles.item}><Icon name="upcoming" />Upcoming</a>
               <a href="#nav" className={navStyles.item}><Icon name="tasks" />All tasks</a>
@@ -437,6 +435,12 @@ export function ComponentsPage() {
           >
             <p>This is a demonstration; nothing is deleted.</p>
           </Dialog>
+        </Spec>
+
+        <Spec id="server" title="Server link" note="Development only. Proves the link to the API; it is not part of any screen.">
+          <div className={`${styles.specimen} ${styles.onPage}`}>
+            <Health />
+          </div>
         </Spec>
       </main>
     </div>

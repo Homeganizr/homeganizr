@@ -8,10 +8,12 @@ export type PageHeadProps = {
   sub?: string;
   /** Show the "Add task" key (computer only; the phone has it in the bottom bar). */
   showAdd?: boolean;
+  /** "mega" for the four main screens; "h1" (plain page title) for the editor and other inner screens. */
+  look?: "mega" | "h1";
 };
 
 /** The mega page title with its small label, line of explanation and, on the computer, Add task. */
-export function PageHead({ eyebrow, title, sub, showAdd = true }: PageHeadProps) {
+export function PageHead({ eyebrow, title, sub, showAdd = true, look = "mega" }: PageHeadProps) {
   return (
     <div className={styles.head}>
       <div>
@@ -20,7 +22,7 @@ export function PageHead({ eyebrow, title, sub, showAdd = true }: PageHeadProps)
             {eyebrow}
           </Label>
         ) : null}
-        <Heading look="mega">{title}</Heading>
+        <Heading look={look}>{title}</Heading>
         {sub ? <p className={styles.sub}>{sub}</p> : null}
       </div>
       {showAdd ? (
