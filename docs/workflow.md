@@ -23,9 +23,9 @@ A feature is not done until a person can see it and try it in the app. Work is n
 
 ## Order of work
 
-1. The foundation stack (issue #1), then the pending local work on top of it: MCP generator, app shell, review fixes.
-2. **Logging** to the standard in `architecture.md`, across everything already built.
-3. **Translations**, front and back, across everything already built.
+1. The foundation pull request (#17, for issues #1, #2 and #3): docs, mockups, skeleton, scheduling engine, MCP generator, app shell and the fixes from the first reviews. It was first opened as a stack of nine pull requests and merged into one when the repository was recreated on 2026-12-05.
+2. **Logging** (#15) to the standard in `architecture.md`, across everything already built.
+3. **Translations** (#16), front and back, across everything already built.
 4. The slices, in issue order. From here on, every slice arrives logged and translated; a pull request with literal text or silent code paths is sent back.
 
 Logging and translations come first because both touch every file: the later they are added, the more there is to rework.
@@ -68,7 +68,7 @@ Rules:
 - A review runs in three steps. The orchestrator picks the reviewers from the rule below and launches them in parallel. Each reviewer writes its report, in the template in [`review-report.md`](review-report.md), to a file. The `review-summarizer` reads those files and posts **one** consolidated report per pull request.
 - The orchestrator does not read the individual reports; it works from the summarizer's short summary. This keeps the orchestrator's attention for decisions. The full evidence is in the posted comment for anyone who needs it.
 - Report files are working files, kept outside the repository and not committed.
-- The four individual reports posted on #17 and #18 on 2026-12-05 predate this rule.
+- The four individual reports posted on #17 on 2026-12-05 (three on the skeleton, one on the scheduling engine) predate this rule.
 - Which reviews a pull request gets depends on what it touches: Go → backend review; `web/` → frontend review, and design review if a screen changed; migrations or SQL → database review; auth, tenancy, tokens, MCP or anything reading request input → security review. QA runs once per slice, on the top of the stack. The translator runs after any change that adds or alters text a person reads, before QA.
 - The orchestrator does no hands-on work (owner's rule, 2026-12-05): it chooses, briefs and coordinates agents. Code, configuration, git and GitHub mechanics all go to a role.
 - The orchestrator owns product decisions and all documentation, and updates the docs in the same stack as the change.
