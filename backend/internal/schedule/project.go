@@ -45,48 +45,40 @@ func Project(t Task, open *Occurrence, from, to Date, limit int) ([]Date, error)
 	return out, nil
 }
 
-// Preview returns up to n dates for a schedule as it would run if created on
-// today: the editor's "next three dates". Dates before today are left out.
+// Preview returns up to n dates for a task as it would run if created on
+// today: the editor's "next three dates". It starts from Create, so it shows
+// exactly what saving would do, and returns Create's error when saving
+// would be refused (such as a first due date in the past).
 //
-//   - One-off: its date (even if past), or nothing when undated.
-//   - After completion: FirstDue, then one interval after each previous date,
-//     as if each were done on its due day.
-//   - Calendar: the first n rule dates on or after max(From, today).
-func Preview(s Schedule, today Date, n int) ([]Date, error) {
-	if err := s.Validate(); err != nil {
+//   - One-off: its date, or nothing when undated.
+//   - After completion: the first due date, then one interval after each
+//     previous date, as if each were done on its due day.
+//   - Calendar: the first occurrence, then the following rule dates.
+//
+// It is also the preview for an edit that changes the schedule, since such
+// an edit starts the new schedule as if the task had just been created.
+func Preview(t Task, today Date, n int) ([]Date, error) {
+	res, err := Create(t, today)
+	if err != nil {
 		return nil, err
 	}
-	if err := validDay("today", today); err != nil {
-		return nil, err
-	}
-	if n <= 0 {
+	if n <= 0 || res.Open == nil || res.Open.Due.IsZero() {
 		return nil, nil
 	}
-	var out []Date
-	switch s.Kind {
-	case OneOffKind:
-		if !s.OneOff.Date.IsZero() {
-			out = append(out, s.OneOff.Date)
+	out := []Date{res.Open.Due}
+	r := res.Open.Due
+	for len(out) < n {
+		var ok bool
+		switch t.Schedule.Kind {
+		case AfterCompletionKind:
+			r, ok = t.Schedule.AfterCompletion.next(r)
+		case CalendarKind:
+			r, ok = t.Schedule.Calendar.after(r)
 		}
-	case AfterCompletionKind:
-		a := s.AfterCompletion
-		r, ok := a.FirstDue, true
-		if step := a.Interval.fixedDays(); step > 0 && r.Before(today) {
-			r = a.Interval.add(r, ceilDiv(r.DaysUntil(today), step))
-			ok = r.Valid() && (a.End.IsZero() || !r.After(a.End))
+		if !ok {
+			break
 		}
-		for ok && len(out) < n {
-			if !r.Before(today) {
-				out = append(out, r)
-			}
-			r, ok = a.next(r)
-		}
-	case CalendarKind:
-		r, ok := s.Calendar.onOrAfter(today)
-		for ok && len(out) < n {
-			out = append(out, r)
-			r, ok = s.Calendar.after(r)
-		}
+		out = append(out, r)
 	}
 	return out, nil
 }
@@ -116,11 +108,15 @@ func (s Section) String() string {
 	}
 }
 
-// NowSection returns the Now screen section of an open occurrence on today.
-// A deadline one-off is in Any time before its deadline and moves to Today
-// on the deadline day; any dated occurrence is in Today on its date and in
-// Still open after it.
-func NowSection(s Schedule, open Occurrence, today Date) Section {
+// NowSection returns the Now screen section of a task's open occurrence on
+// today (NotNow when open is nil). A deadline one-off is in Any time before
+// its deadline and moves to Today on the deadline day; any dated occurrence
+// is in Today on its date and in Still open after it.
+func NowSection(t Task, open *Occurrence, today Date) Section {
+	if open == nil {
+		return NotNow
+	}
+	s := t.Schedule
 	if open.Due.IsZero() {
 		return AnyTime
 	}

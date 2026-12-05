@@ -85,7 +85,10 @@ func TestNowSection(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, NowSection(tt.s, Occurrence{Due: day(tt.due)}, today))
+			assert.Equal(t, tt.want, NowSection(task(tt.s, StaysUntilHandled), occ(tt.due), today))
 		})
 	}
+	t.Run("no open occurrence", func(t *testing.T) {
+		assert.Equal(t, NotNow, NowSection(task(oneOff(NoDate, ""), StaysUntilHandled), nil, today))
+	})
 }

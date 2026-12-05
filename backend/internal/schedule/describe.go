@@ -20,7 +20,7 @@ import (
 //	The 15th of the month, every 2 months.
 //	The 31st of the month, every month. In shorter months, the last day.
 //	The first Wednesday of the month, every 3 months.
-//	The fifth Friday of the month, every month. Months without one are skipped.
+//	The last Friday of the month, every month.
 //
 // A repeating schedule with an end date gets " Until Friday 31 December
 // 2027." appended.
@@ -62,9 +62,6 @@ func Describe(s Schedule) (string, error) {
 		case NthWeekday:
 			b.WriteString("The " + ordinalWord(c.Ordinal) + " " + c.Weekday.String() +
 				" of the month, " + every(c.Every, "month") + ".")
-			if c.Ordinal == 5 {
-				b.WriteString(" Months without one are skipped.")
-			}
 		}
 	}
 	if !end.IsZero() {
@@ -152,8 +149,6 @@ func ordinalWord(n int) string {
 		return "third"
 	case 4:
 		return "fourth"
-	case 5:
-		return "fifth"
 	default:
 		return "last"
 	}

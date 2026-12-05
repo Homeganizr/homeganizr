@@ -18,11 +18,8 @@ type fuzzCase struct {
 	from, end, open, today, span uint16
 }
 
-func (f fuzzCase) build() (Task, *Occurrence, Date) {
-	base := day("2000-01-01")
-	from := base.AddDays(int(f.from) % 20000)
-	today := base.AddDays(int(f.today) % 22000)
-	var s Schedule
+// schedule builds the case's schedule counted from (or first due on) from.
+func (f fuzzCase) schedule(from Date) Schedule {
 	every := 1 + int(f.every)%30
 	end := Date{}
 	if f.end%3 == 0 {
@@ -35,9 +32,9 @@ func (f fuzzCase) build() (Task, *Occurrence, Date) {
 		if mode != NoDate {
 			d = from
 		}
-		s = Schedule{Kind: OneOffKind, OneOff: OneOff{Mode: mode, Date: d}}
+		return Schedule{Kind: OneOffKind, OneOff: OneOff{Mode: mode, Date: d}}
 	case 1:
-		s = Schedule{Kind: AfterCompletionKind, AfterCompletion: AfterCompletion{
+		return Schedule{Kind: AfterCompletionKind, AfterCompletion: AfterCompletion{
 			Interval: Interval{Every: every, Unit: Unit(1 + f.unit%4)}, FirstDue: from, End: end,
 		}}
 	default:
@@ -55,16 +52,22 @@ func (f fuzzCase) build() (Task, *Occurrence, Date) {
 		case DayOfMonth:
 			c.DayOfMonth = 1 + int(f.dom)%31
 		case NthWeekday:
-			c.Ordinal = []int{1, 2, 3, 4, 5, Last}[f.ordinal%6]
-			c.Weekday = time.Weekday(f.wd % 7)
+			c.Ordinal = []int{1, 2, 3, 4, Last}[f.ordinal%5]
+			c.Weekday = ptr(time.Weekday(f.wd % 7))
 		}
-		s = Schedule{Kind: CalendarKind, Calendar: c}
+		return Schedule{Kind: CalendarKind, Calendar: c}
 	}
+}
+
+func (f fuzzCase) build() (Task, *Occurrence, Date) {
+	base := day("2000-01-01")
+	from := base.AddDays(int(f.from) % 20000)
+	today := base.AddDays(int(f.today) % 22000)
+	s := f.schedule(from)
 	t := Task{Schedule: s, Policy: MissPolicy(1 + f.policy%2)}
 
 	// The open occurrence: the first one, or a rule-consistent later one.
-	first, _ := First(s, from)
-	open := first
+	open := first(s, from)
 	if open != nil && s.Kind == CalendarKind {
 		if d, ok := s.Calendar.onOrAfter(from.AddDays(int(f.open) % 8000)); ok {
 			open = &Occurrence{Due: d}
@@ -115,13 +118,24 @@ func checkInvariants(t *testing.T, f fuzzCase) {
 	if once.Open != nil && tk.Schedule.Kind == CalendarKind {
 		require.True(t, matches(tk.Schedule.Calendar, once.Open.Due), "open is a rule date")
 	}
+	if open != nil && tk.Policy == StaysUntilHandled {
+		require.NotNil(t, once.Open, "stays until handled keeps something on the list however long the absence")
+	}
 
-	// Next is strictly after the previous date (and after the action day).
+	// Act refuses exactly the occurrences that rolling forward closes.
+	_, err = Act(tk, open, Done, today)
+	if open == nil || len(once.Closed) > 0 {
+		require.ErrorIs(t, err, ErrStale)
+	} else {
+		require.NoError(t, err)
+	}
+
+	// The next occurrence is strictly after the previous date (and after
+	// the action day).
 	if once.Open != nil && tk.Schedule.Kind.Repeating() {
 		prev := once.Open.Due
 		for _, how := range []State{Done, Discarded, Expired} {
-			next, err := Next(tk.Schedule, prev, how, today)
-			require.NoError(t, err)
+			next := nextAfter(tk.Schedule, prev, how, today)
 			if next == nil {
 				continue
 			}
@@ -133,8 +147,9 @@ func checkInvariants(t *testing.T, f fuzzCase) {
 			}
 			require.True(t, next.Due.After(after), "%s: next %s after %s", how, next.Due, after)
 		}
-		res, err := Act(tk, *once.Open, Done, today)
+		res, err := Act(tk, once.Open, Done, today)
 		require.NoError(t, err)
+		require.Len(t, res.Closed, 1)
 		if res.Open != nil {
 			if tk.Schedule.Kind == CalendarKind {
 				require.True(t, res.Open.Due.After(prev))
@@ -165,19 +180,8 @@ func checkInvariants(t *testing.T, f fuzzCase) {
 	require.NoError(t, err)
 	require.Equal(t, proj[:min(3, len(proj))], limited)
 
-	// Previews are sorted and not before today (dated one-offs excepted).
-	prev, err := Preview(tk.Schedule, today, 5)
-	require.NoError(t, err)
-	require.LessOrEqual(t, len(prev), 5)
-	require.True(t, slices.IsSortedFunc(prev, Date.Compare))
-	if tk.Schedule.Kind != OneOffKind {
-		for i, d := range prev {
-			require.False(t, d.Before(today))
-			if i > 0 {
-				require.True(t, d.After(prev[i-1]))
-			}
-		}
-	}
+	checkCreate(t, tk, today)
+	checkEdit(t, f, tk, open, today, once)
 
 	// Pausing then resuming leaves a consistent state.
 	if tk.Schedule.Kind.Repeating() {
@@ -194,6 +198,94 @@ func checkInvariants(t *testing.T, f fuzzCase) {
 
 	_, err = Describe(tk.Schedule)
 	require.NoError(t, err)
+}
+
+// checkCreate checks Create and Preview for the task created on today.
+func checkCreate(t *testing.T, tk Task, today Date) {
+	t.Helper()
+	created, err := Create(tk, today)
+	prev, prevErr := Preview(tk, today, 5)
+	require.Equal(t, err, prevErr, "Preview refuses exactly what Create refuses")
+	if err != nil {
+		var ve *ValidationError
+		require.ErrorAs(t, err, &ve)
+		s := tk.Schedule
+		switch ve.Field {
+		case "oneOff.date":
+			require.True(t, s.OneOff.Date.Before(today))
+		case "afterCompletion.firstDue":
+			require.True(t, s.AfterCompletion.FirstDue.Before(today))
+		case "calendar.end":
+			require.Nil(t, first(s, today))
+		default:
+			t.Fatalf("unexpected creation error %v", err)
+		}
+		return
+	}
+	require.Empty(t, created.Closed)
+	require.NotNil(t, created.Open)
+	again, err := RollForward(tk, created.Open, today)
+	require.NoError(t, err)
+	require.Empty(t, again.Closed, "a new task needs no roll forward")
+
+	if created.Open.Due.IsZero() {
+		require.Empty(t, prev)
+		return
+	}
+	require.False(t, created.Open.Due.Before(today), "no dates in the past when creating")
+	require.Equal(t, created.Open.Due, prev[0], "Preview starts with the date the task will really be due")
+	require.True(t, slices.IsSortedFunc(prev, Date.Compare))
+	for i, d := range prev[1:] {
+		require.True(t, d.After(prev[i]))
+	}
+	if tk.Schedule.Kind == CalendarKind {
+		proj, err := Project(tk, created.Open, today, Date{Year: maxYear, Month: time.December, Day: 31}, 5)
+		require.NoError(t, err)
+		require.Equal(t, proj, prev, "Preview of a calendar task equals its projection once created")
+	}
+}
+
+// checkEdit checks Edit for an unchanged task, a policy change and a
+// schedule change.
+func checkEdit(t *testing.T, f fuzzCase, tk Task, open *Occurrence, today Date, rolled Result) {
+	t.Helper()
+	same, err := Edit(tk, open, tk, today)
+	require.NoError(t, err)
+	require.Equal(t, rolled, same, "editing anything else leaves the occurrence alone")
+
+	other := tk
+	other.Policy = AutoDiscard + StaysUntilHandled - tk.Policy
+	pol, err := Edit(tk, open, other, today)
+	require.NoError(t, err)
+	again, err := RollForward(other, pol.Open, today)
+	require.NoError(t, err)
+	require.Empty(t, again.Closed, "the new policy applies at once")
+	require.GreaterOrEqual(t, len(pol.Closed), len(rolled.Closed))
+	for i, c := range rolled.Closed {
+		require.Equal(t, c, pol.Closed[i], "history under the old policy comes first")
+	}
+	for i, c := range pol.Closed {
+		require.Equal(t, i == 0, c.Existing)
+	}
+
+	updated := tk
+	updated.Schedule = f.schedule(today.AddDays(int(f.span) % 50))
+	if updated.Schedule.Equal(tk.Schedule) {
+		return
+	}
+	edited, err := Edit(tk, open, updated, today)
+	created, createErr := Create(updated, today)
+	if createErr != nil {
+		require.Equal(t, createErr, err, "a schedule change follows the creation rules")
+		return
+	}
+	require.NoError(t, err)
+	require.Equal(t, created.Open, edited.Open, "the new schedule starts as if just created")
+	want := slices.Clone(rolled.Closed)
+	if rolled.Open != nil {
+		want = append(want, Closed{Due: rolled.Open.Due, State: Superseded, On: today, Existing: len(rolled.Closed) == 0})
+	}
+	require.Equal(t, want, edited.Closed)
 }
 
 func randomFuzzCase(r *rand.Rand) fuzzCase {

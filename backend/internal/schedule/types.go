@@ -14,6 +14,10 @@ var (
 	ErrPaused            = errors.New("task is paused")
 	ErrNotPaused         = errors.New("task is not paused")
 	ErrInvalidTransition = errors.New("invalid occurrence transition")
+	// ErrStale: the occurrence given is no longer the task's open one (it
+	// has expired or been superseded since it was read). Roll forward,
+	// store the result and read the task again.
+	ErrStale = errors.New("occurrence is no longer the open one")
 )
 
 // MaxEvery is the largest accepted "every N" count.
@@ -190,9 +194,8 @@ const (
 	// DayOfMonth: a day of the month, every N months; the last day of the
 	// month when the month is shorter. The month of From is month 0.
 	DayOfMonth
-	// NthWeekday: the Nth (1 to 5) or last weekday of the month, every N
-	// months. The month of From is month 0. A month without a fifth such
-	// weekday is skipped.
+	// NthWeekday: the first to fourth, or last, weekday of the month, every
+	// N months. The month of From is month 0.
 	NthWeekday
 )
 
@@ -217,17 +220,21 @@ const Last = -1
 // Calendar is a rule fixed to the calendar. Every is the N of "every N":
 // in Unit for EveryInterval, in weeks for ChosenWeekdays, in months for
 // DayOfMonth and NthWeekday. Fields that do not belong to Pattern must be
-// left at their zero value (Weekday excepted, whose zero is Sunday).
+// left at their zero value (nil for Weekday); Validate rejects them
+// otherwise.
 type Calendar struct {
 	Pattern    Pattern
 	Every      int
 	Unit       Unit           // EveryInterval only
 	Weekdays   []time.Weekday // ChosenWeekdays only; at least one, no repeats
 	DayOfMonth int            // DayOfMonth only; 1 to 31
-	Ordinal    int            // NthWeekday only; 1 to 5, or Last
-	Weekday    time.Weekday   // NthWeekday only
-	From       Date           // the counted-from date; required
-	End        Date           // optional, inclusive; zero means no end
+	Ordinal    int            // NthWeekday only; 1 to 4, or Last
+	// Weekday is required for NthWeekday and must be nil otherwise. It is a
+	// pointer because the zero time.Weekday is Sunday, so "unset" could not
+	// be told apart from a stray Sunday.
+	Weekday *time.Weekday
+	From    Date // the counted-from date; required
+	End     Date // optional, inclusive; zero means no end
 }
 
 // Schedule is a task's schedule. Exactly the member matching Kind is used;
@@ -280,7 +287,7 @@ const (
 	Done                        // completed by a member
 	Discarded                   // discarded by a member (also used when pausing)
 	Expired                     // auto-discarded at the end of its day
-	Superseded                  // replaced by a newer calendar occurrence
+	Superseded                  // replaced by a newer calendar occurrence, or closed by a schedule edit
 )
 
 func (s State) String() string {
@@ -324,12 +331,14 @@ type Closed struct {
 	State State // Done, Discarded, Expired or Superseded
 	// On is the day the change took effect: the action day for Done and
 	// Discarded, the occurrence's own date for Expired (it expired at the
-	// end of that day), and the date of the replacing occurrence for
-	// Superseded (it was replaced at the start of that day).
+	// end of that day), and for Superseded either the date of the replacing
+	// occurrence (it was replaced at the start of that day) or the day of
+	// the schedule edit that closed it.
 	On Date
 	// Existing is true when this closes the open occurrence passed in, which
 	// is already stored and must be updated. False means the occurrence was
-	// never stored and must be inserted directly in its closed state.
+	// never stored and must be inserted directly in its closed state. Create
+	// never returns an Existing entry.
 	Existing bool
 }
 
@@ -411,7 +420,7 @@ func validateEnd(field string, end, start Date) error {
 
 func (c Calendar) isZero() bool {
 	return c.Pattern == 0 && c.Every == 0 && c.Unit == 0 && len(c.Weekdays) == 0 &&
-		c.DayOfMonth == 0 && c.Ordinal == 0 && c.Weekday == 0 && c.From.IsZero() && c.End.IsZero()
+		c.DayOfMonth == 0 && c.Ordinal == 0 && c.Weekday == nil && c.From.IsZero() && c.End.IsZero()
 }
 
 func (c Calendar) validate() error {
@@ -442,6 +451,9 @@ func (c Calendar) validate() error {
 	if c.Pattern != NthWeekday && c.Ordinal != 0 {
 		return invalid("calendar.ordinal", "is only used by the nth-weekday pattern")
 	}
+	if c.Pattern != NthWeekday && c.Weekday != nil {
+		return invalid("calendar.weekday", "is only used by the nth-weekday pattern")
+	}
 	switch c.Pattern {
 	case EveryInterval:
 		if !c.Unit.valid() {
@@ -466,10 +478,13 @@ func (c Calendar) validate() error {
 			return invalid("calendar.dayOfMonth", "must be between 1 and 31")
 		}
 	case NthWeekday:
-		if (c.Ordinal < 1 || c.Ordinal > 5) && c.Ordinal != Last {
-			return invalid("calendar.ordinal", "must be 1 to 5, or last")
+		if (c.Ordinal < 1 || c.Ordinal > 4) && c.Ordinal != Last {
+			return invalid("calendar.ordinal", "must be first, second, third, fourth or last")
 		}
-		if c.Weekday < time.Sunday || c.Weekday > time.Saturday {
+		if c.Weekday == nil {
+			return invalid("calendar.weekday", "is required")
+		}
+		if *c.Weekday < time.Sunday || *c.Weekday > time.Saturday {
 			return invalid("calendar.weekday", "is not a weekday")
 		}
 	}

@@ -43,7 +43,7 @@ func TestDescribe(t *testing.T) {
 			"Counted from Sunday 1 March 2026. Fixed to the calendar: doing it early or late never moves the next one."},
 		{withEnd(calNth(Last, time.Friday, 1, "2026-03-01"), "2028-12-31"), "The last Friday of the month, every month. Until Sunday 31 December 2028.",
 			"Counted from Sunday 1 March 2026. Fixed to the calendar: doing it early or late never moves the next one."},
-		{calNth(5, time.Friday, 1, "2026-03-01"), "The fifth Friday of the month, every month. Months without one are skipped.",
+		{calNth(4, time.Sunday, 1, "2026-03-01"), "The fourth Sunday of the month, every month.",
 			"Counted from Sunday 1 March 2026. Fixed to the calendar: doing it early or late never moves the next one."},
 	}
 	for _, tt := range tests {

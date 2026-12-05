@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestFirst(t *testing.T) {
+func TestCreate(t *testing.T) {
 	tests := []struct {
 		name  string
 		s     Schedule
@@ -16,26 +16,65 @@ func TestFirst(t *testing.T) {
 		want  *Occurrence
 	}{
 		{"one-off on a day", oneOff(ScheduledDay, "2026-12-12"), "2026-12-05", occ("2026-12-12")},
+		{"one-off on today", oneOff(ScheduledDay, "2026-12-05"), "2026-12-05", occ("2026-12-05")},
 		{"one-off by a deadline", oneOff(Deadline, "2027-03-14"), "2026-12-05", occ("2027-03-14")},
 		{"one-off with no date", oneOff(NoDate, ""), "2026-12-05", &Occurrence{}},
 		{"after completion, first due in the future", afterDone(1, Months, "2026-12-12"), "2026-12-05", occ("2026-12-12")},
-		{"after completion, first due in the past is kept", afterDone(1, Months, "2026-11-12"), "2026-12-05", occ("2026-11-12")},
+		{"after completion, first due today", afterDone(1, Months, "2026-12-05"), "2026-12-05", occ("2026-12-05")},
 		{"calendar, counted-from in the past starts from today", calNth(1, time.Wednesday, 3, "2026-03-01"), "2026-12-02", occ("2026-12-02")},
 		{"calendar, counted-from in the past, next match", calNth(1, time.Wednesday, 3, "2026-03-01"), "2026-12-03", occ("2027-03-03")},
+		{"calendar, counted-from years ago", calInterval(1, Weeks, "2020-01-01"), "2026-12-05", occ("2026-12-09")},
 		{"calendar, counted-from in the future", calWeekdays(1, "2027-01-01", time.Monday), "2026-12-05", occ("2027-01-04")},
-		{"calendar, end date before the first match", withEnd(calDayOfMonth(15, 1, "2027-01-01"), "2027-01-10"), "2026-12-05", nil},
-		{"calendar, rule that never matches", calNth(5, time.Monday, 48, "2025-02-01"), "2025-01-01", nil},
+		{"calendar, end date on the first match", withEnd(calDayOfMonth(15, 1, "2027-01-01"), "2027-01-15"), "2026-12-05", occ("2027-01-15")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := First(tt.s, day(tt.today))
-			require.NoError(t, err)
-			assert.Equal(t, tt.want, got)
+			for _, p := range []MissPolicy{AutoDiscard, StaysUntilHandled} {
+				got, err := Create(task(tt.s, p), day(tt.today))
+				require.NoError(t, err)
+				assert.Empty(t, got.Closed)
+				assert.Equal(t, tt.want, got.Open)
+			}
 		})
 	}
 }
 
-func TestNext(t *testing.T) {
+// "No dates in the past when creating" (product.md, Scheduling details).
+func TestCreateRefusesPastDates(t *testing.T) {
+	today := day("2026-12-05")
+	tests := []struct {
+		name  string
+		task  Task
+		field string
+	}{
+		{"one-off scheduled day yesterday", task(oneOff(ScheduledDay, "2026-12-04"), StaysUntilHandled), "oneOff.date"},
+		{"one-off deadline last month", task(oneOff(Deadline, "2026-11-01"), AutoDiscard), "oneOff.date"},
+		{"after completion first due yesterday", task(afterDone(1, Weeks, "2026-12-04"), StaysUntilHandled), "afterCompletion.firstDue"},
+		{"after completion first due long ago, auto-discard", task(afterDone(1, Weeks, "2026-10-01"), AutoDiscard), "afterCompletion.firstDue"},
+		{"calendar end date in the past", task(withEnd(calInterval(1, Weeks, "2026-01-07"), "2026-12-01"), AutoDiscard), "calendar.end"},
+		{"calendar with no date between today and its end", task(withEnd(calInterval(1, Years, "2026-06-01"), "2026-12-31"), AutoDiscard), "calendar.end"},
+		{"a new task cannot be paused", paused(task(calInterval(1, Weeks, "2026-12-09"), AutoDiscard)), "paused"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Create(tt.task, today)
+			require.ErrorIs(t, err, ErrInvalid)
+			var ve *ValidationError
+			require.ErrorAs(t, err, &ve)
+			assert.Equal(t, tt.field, ve.Field)
+			// The rule needs today, so Validate alone accepts the schedule.
+			if tt.field != "paused" {
+				assert.NoError(t, tt.task.Validate())
+			}
+		})
+	}
+	t.Run("invalid today", func(t *testing.T) {
+		_, err := Create(task(oneOff(NoDate, ""), StaysUntilHandled), Date{})
+		require.ErrorIs(t, err, ErrInvalidDate)
+	})
+}
+
+func TestNextAfter(t *testing.T) {
 	monthly := afterDone(1, Months, "2026-12-01")
 	weekly := calInterval(1, Weeks, "2026-12-02") // Wednesdays
 	tests := []struct {
@@ -65,29 +104,13 @@ func TestNext(t *testing.T) {
 		{"calendar, done late keeps the calendar", weekly, "2026-12-09", Done, "2026-12-11", occ("2026-12-16")},
 		{"calendar, discarded", weekly, "2026-12-09", Discarded, "2026-12-03", occ("2026-12-16")},
 		{"calendar, expired", weekly, "2026-12-09", Expired, "2026-12-09", occ("2026-12-16")},
-		{"calendar, superseded", weekly, "2026-12-09", Superseded, "2026-12-16", occ("2026-12-16")},
 		{"calendar, end date before the next", withEnd(weekly, "2026-12-15"), "2026-12-09", Done, "2026-12-09", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Next(tt.s, day(tt.prev), tt.how, day(tt.on))
-			require.NoError(t, err)
-			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.want, nextAfter(tt.s, day(tt.prev), tt.how, day(tt.on)))
 		})
 	}
-
-	t.Run("after completion is never superseded", func(t *testing.T) {
-		_, err := Next(monthly, day("2026-12-01"), Superseded, day("2026-12-05"))
-		require.ErrorIs(t, err, ErrInvalidTransition)
-	})
-	t.Run("open is not a closing state", func(t *testing.T) {
-		_, err := Next(weekly, day("2026-12-09"), Open, day("2026-12-05"))
-		require.ErrorIs(t, err, ErrInvalidTransition)
-	})
-	t.Run("repeating needs a previous date", func(t *testing.T) {
-		_, err := Next(weekly, Date{}, Done, day("2026-12-05"))
-		require.ErrorIs(t, err, ErrInvalidDate)
-	})
 }
 
 func TestRollForward(t *testing.T) {
@@ -319,7 +342,7 @@ func TestDecidedEdgeCases(t *testing.T) {
 	t.Run("completing early, calendar: closes the upcoming one, the one after stays on its date", func(t *testing.T) {
 		for _, p := range []MissPolicy{AutoDiscard, StaysUntilHandled} {
 			tk := task(calNth(1, time.Wednesday, 3, "2026-03-01"), p)
-			res, err := Act(tk, Occurrence{Due: day("2027-03-03")}, Done, day("2026-12-20"))
+			res, err := Act(tk, occ("2027-03-03"), Done, day("2026-12-20"))
 			require.NoError(t, err)
 			assert.Equal(t, []Closed{{day("2027-03-03"), Done, day("2026-12-20"), true}}, res.Closed)
 			assert.Equal(t, occ("2027-06-02"), res.Open)
@@ -327,7 +350,7 @@ func TestDecidedEdgeCases(t *testing.T) {
 	})
 	t.Run("completing early, after completion: next counts from the day done", func(t *testing.T) {
 		tk := task(afterDone(2, Weeks, "2026-12-20"), StaysUntilHandled)
-		res, err := Act(tk, Occurrence{Due: day("2026-12-20")}, Done, day("2026-12-05"))
+		res, err := Act(tk, occ("2026-12-20"), Done, day("2026-12-05"))
 		require.NoError(t, err)
 		assert.Equal(t, occ("2026-12-19"), res.Open)
 	})
@@ -338,32 +361,33 @@ func TestAct(t *testing.T) {
 	tests := []struct {
 		name   string
 		task   Task
-		open   Occurrence
+		open   *Occurrence
 		how    State
 		today  string
 		closed []Closed
 		want   *Occurrence
 	}{
-		{"one-off done", task(oneOff(ScheduledDay, "2026-12-12"), StaysUntilHandled), Occurrence{Due: day("2026-12-12")}, Done, "2026-12-10",
+		{"one-off done", task(oneOff(ScheduledDay, "2026-12-12"), StaysUntilHandled), occ("2026-12-12"), Done, "2026-12-10",
 			[]Closed{{day("2026-12-12"), Done, day("2026-12-10"), true}}, nil},
-		{"undated one-off discarded", task(oneOff(NoDate, ""), StaysUntilHandled), Occurrence{}, Discarded, "2026-12-10",
+		{"undated one-off discarded", task(oneOff(NoDate, ""), StaysUntilHandled), &Occurrence{}, Discarded, "2026-12-10",
 			[]Closed{{Date{}, Discarded, day("2026-12-10"), true}}, nil},
-		{"after completion, done late", task(afterDone(1, Months, "2026-12-01"), StaysUntilHandled), Occurrence{Due: day("2026-12-01")}, Done, "2026-12-05",
+		{"after completion, done late", task(afterDone(1, Months, "2026-12-01"), StaysUntilHandled), occ("2026-12-01"), Done, "2026-12-05",
 			[]Closed{{day("2026-12-01"), Done, day("2026-12-05"), true}}, occ("2027-01-05")},
-		{"after completion, discarded counts from the discard day", task(afterDone(1, Months, "2026-12-01"), AutoDiscard), Occurrence{Due: day("2026-12-01")}, Discarded, "2026-12-01",
+		{"after completion, discarded counts from the discard day", task(afterDone(1, Months, "2026-12-01"), AutoDiscard), occ("2026-12-01"), Discarded, "2026-12-01",
 			[]Closed{{day("2026-12-01"), Discarded, day("2026-12-01"), true}}, occ("2027-01-01")},
-		{"after completion, done, next beyond end date", task(withEnd(afterDone(1, Months, "2026-12-01"), "2026-12-31"), StaysUntilHandled), Occurrence{Due: day("2026-12-01")}, Done, "2026-12-03",
+		{"after completion, done, next beyond end date", task(withEnd(afterDone(1, Months, "2026-12-01"), "2026-12-31"), StaysUntilHandled), occ("2026-12-01"), Done, "2026-12-03",
 			[]Closed{{day("2026-12-01"), Done, day("2026-12-03"), true}}, nil},
-		{"calendar, done on the day", task(weekly, AutoDiscard), Occurrence{Due: day("2026-12-09")}, Done, "2026-12-09",
+		{"calendar, done on the day", task(weekly, AutoDiscard), occ("2026-12-09"), Done, "2026-12-09",
 			[]Closed{{day("2026-12-09"), Done, day("2026-12-09"), true}}, occ("2026-12-16")},
-		{"calendar, stays, done late before the next arrives", task(weekly, StaysUntilHandled), Occurrence{Due: day("2026-12-02")}, Done, "2026-12-08",
+		{"calendar, stays, done late before the next arrives", task(weekly, StaysUntilHandled), occ("2026-12-02"), Done, "2026-12-08",
 			[]Closed{{day("2026-12-02"), Done, day("2026-12-08"), true}}, occ("2026-12-09")},
-		{"calendar, stale occurrence: dates in between are closed too", task(weekly, StaysUntilHandled), Occurrence{Due: day("2026-12-02")}, Done, "2026-12-20",
-			[]Closed{
-				{day("2026-12-02"), Done, day("2026-12-20"), true},
-				{day("2026-12-09"), Superseded, day("2026-12-16"), false},
-			}, occ("2026-12-16")},
-		{"calendar, discarded, end date before the next", task(withEnd(weekly, "2026-12-15"), AutoDiscard), Occurrence{Due: day("2026-12-09")}, Discarded, "2026-12-05",
+		{"after completion, stays, done long after its date", task(afterDone(1, Weeks, "2026-01-01"), StaysUntilHandled), occ("2026-01-01"), Done, "2026-12-05",
+			[]Closed{{day("2026-01-01"), Done, day("2026-12-05"), true}}, occ("2026-12-12")},
+		{"calendar, auto-discard, done on its last day", task(weekly, AutoDiscard), occ("2026-12-02"), Done, "2026-12-02",
+			[]Closed{{day("2026-12-02"), Done, day("2026-12-02"), true}}, occ("2026-12-09")},
+		{"calendar, stays, done after its date, next not yet arrived", task(weekly, StaysUntilHandled), occ("2026-12-09"), Discarded, "2026-12-15",
+			[]Closed{{day("2026-12-09"), Discarded, day("2026-12-15"), true}}, occ("2026-12-16")},
+		{"calendar, discarded, end date before the next", task(withEnd(weekly, "2026-12-15"), AutoDiscard), occ("2026-12-09"), Discarded, "2026-12-05",
 			[]Closed{{day("2026-12-09"), Discarded, day("2026-12-05"), true}}, nil},
 	}
 	for _, tt := range tests {
@@ -377,16 +401,60 @@ func TestAct(t *testing.T) {
 
 	t.Run("a member cannot expire or supersede", func(t *testing.T) {
 		for _, how := range []State{Open, Expired, Superseded, State(0)} {
-			_, err := Act(task(weekly, AutoDiscard), Occurrence{Due: day("2026-12-09")}, how, day("2026-12-09"))
+			_, err := Act(task(weekly, AutoDiscard), occ("2026-12-09"), how, day("2026-12-09"))
 			require.ErrorIs(t, err, ErrInvalidTransition, how)
 		}
 	})
 	t.Run("paused", func(t *testing.T) {
-		tk := task(weekly, AutoDiscard)
-		tk.Paused = true
-		_, err := Act(tk, Occurrence{Due: day("2026-12-09")}, Done, day("2026-12-09"))
+		_, err := Act(paused(task(weekly, AutoDiscard)), occ("2026-12-09"), Done, day("2026-12-09"))
 		require.ErrorIs(t, err, ErrPaused)
 	})
+	t.Run("repeating occurrence without a date", func(t *testing.T) {
+		_, err := Act(task(weekly, AutoDiscard), &Occurrence{}, Done, day("2026-12-09"))
+		require.ErrorIs(t, err, ErrInvalidTransition)
+	})
+}
+
+// Act rolls forward itself and refuses an occurrence that is no longer the
+// open one (review of #18, finding 2).
+func TestActOnStale(t *testing.T) {
+	weekly := calInterval(1, Weeks, "2026-12-02")
+	tests := []struct {
+		name  string
+		task  Task
+		open  *Occurrence
+		today string
+	}{
+		// Reviewer probe TestProbeActOnStaleAutoDiscard.
+		{"calendar, auto-discard, day passed", task(weekly, AutoDiscard), occ("2026-12-02"), "2026-12-20"},
+		{"calendar, auto-discard, day after", task(weekly, AutoDiscard), occ("2026-12-02"), "2026-12-03"},
+		{"after completion, auto-discard, day passed", task(afterDone(1, Weeks, "2026-12-01"), AutoDiscard), occ("2026-12-01"), "2026-12-05"},
+		{"one-off, auto-discard, day passed", task(oneOff(ScheduledDay, "2026-12-01"), AutoDiscard), occ("2026-12-01"), "2026-12-05"},
+		{"calendar, stays, superseded by a newer one", task(weekly, StaysUntilHandled), occ("2026-12-02"), "2026-12-10"},
+		{"calendar, stays, superseded twice", task(weekly, StaysUntilHandled), occ("2026-12-02"), "2026-12-20"},
+		{"no open occurrence", task(weekly, AutoDiscard), nil, "2026-12-20"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, how := range []State{Done, Discarded} {
+				res, err := Act(tt.task, tt.open, how, day(tt.today))
+				require.ErrorIs(t, err, ErrStale)
+				assert.Empty(t, res.Closed)
+				assert.Nil(t, res.Open)
+			}
+			if tt.open == nil {
+				return
+			}
+			// The service's recovery: roll forward, store, act on the new one.
+			rolled, err := RollForward(tt.task, tt.open, day(tt.today))
+			require.NoError(t, err)
+			require.NotEmpty(t, rolled.Closed)
+			if rolled.Open != nil {
+				_, err = Act(tt.task, rolled.Open, Done, day(tt.today))
+				require.NoError(t, err)
+			}
+		})
+	}
 }
 
 func TestPauseAndResume(t *testing.T) {
@@ -432,19 +500,19 @@ func TestPauseAndResume(t *testing.T) {
 		require.ErrorIs(t, err, ErrPaused)
 	})
 
-	paused := func(s Schedule) Task { return Task{Schedule: s, Policy: StaysUntilHandled, Paused: true} }
+	pausedStays := func(s Schedule) Task { return paused(task(s, StaysUntilHandled)) }
 	resumes := []struct {
 		name  string
 		task  Task
 		today string
 		want  *Occurrence
 	}{
-		{"calendar resumes on its calendar, on the day", paused(weekly), "2026-12-16", occ("2026-12-16")},
-		{"calendar resumes on its calendar, next rule date", paused(weekly), "2026-12-17", occ("2026-12-23")},
-		{"calendar resumes before its counted-from date", paused(calWeekdays(1, "2027-01-04", time.Monday)), "2026-12-17", occ("2027-01-04")},
-		{"calendar resumes after its end date", paused(withEnd(weekly, "2026-12-20")), "2026-12-24", nil},
-		{"after completion is due on the resume day", paused(afterDone(1, Months, "2026-11-01")), "2027-02-14", occ("2027-02-14")},
-		{"after completion resumes after its end date", paused(withEnd(afterDone(1, Months, "2026-11-01"), "2027-01-01")), "2027-02-14", nil},
+		{"calendar resumes on its calendar, on the day", pausedStays(weekly), "2026-12-16", occ("2026-12-16")},
+		{"calendar resumes on its calendar, next rule date", pausedStays(weekly), "2026-12-17", occ("2026-12-23")},
+		{"calendar resumes before its counted-from date", pausedStays(calWeekdays(1, "2027-01-04", time.Monday)), "2026-12-17", occ("2027-01-04")},
+		{"calendar resumes after its end date", pausedStays(withEnd(weekly, "2026-12-20")), "2026-12-24", nil},
+		{"after completion is due on the resume day", pausedStays(afterDone(1, Months, "2026-11-01")), "2027-02-14", occ("2027-02-14")},
+		{"after completion resumes after its end date", pausedStays(withEnd(afterDone(1, Months, "2026-11-01"), "2027-01-01")), "2027-02-14", nil},
 	}
 	for _, tt := range resumes {
 		t.Run(tt.name, func(t *testing.T) {

@@ -47,7 +47,15 @@ func TestScheduleValidate(t *testing.T) {
 		{"day of month 32", calDayOfMonth(32, 1, "2026-12-02"), "calendar.dayOfMonth"},
 		{"day of month with weekdays", mod(calDayOfMonth(3, 1, "2026-12-02"), func(s *Schedule) { s.Calendar.Weekdays = []time.Weekday{time.Monday} }), "calendar.weekdays"},
 		{"nth weekday ordinal 0", calNth(0, time.Monday, 1, "2026-12-02"), "calendar.ordinal"},
+		{"nth weekday ordinal 5: there is no fifth", calNth(5, time.Monday, 1, "2026-12-02"), "calendar.ordinal"},
 		{"nth weekday ordinal 6", calNth(6, time.Monday, 1, "2026-12-02"), "calendar.ordinal"},
+		{"nth weekday without weekday", mod(calNth(1, time.Monday, 1, "2026-12-02"), func(s *Schedule) { s.Calendar.Weekday = nil }), "calendar.weekday"},
+		{"nth weekday weekday 7", calNth(1, time.Weekday(7), 1, "2026-12-02"), "calendar.weekday"},
+		{"day of month with a weekday", mod(calDayOfMonth(15, 1, "2026-12-01"), func(s *Schedule) { s.Calendar.Weekday = ptr(time.Friday) }), "calendar.weekday"},
+		{"day of month with a stray Sunday", mod(calDayOfMonth(15, 1, "2026-12-01"), func(s *Schedule) { s.Calendar.Weekday = ptr(time.Sunday) }), "calendar.weekday"},
+		{"interval with a weekday", mod(cal, func(s *Schedule) { s.Calendar.Weekday = ptr(time.Monday) }), "calendar.weekday"},
+		{"weekdays with a weekday", mod(calWeekdays(1, "2026-12-02", time.Monday), func(s *Schedule) { s.Calendar.Weekday = ptr(time.Monday) }), "calendar.weekday"},
+		{"one-off with only a calendar weekday", mod(oneOff(NoDate, ""), func(s *Schedule) { s.Calendar.Weekday = ptr(time.Sunday) }), "kind"},
 		{"nth weekday ordinal -2", calNth(-2, time.Monday, 1, "2026-12-02"), "calendar.ordinal"},
 		{"nth weekday bad weekday", calNth(1, time.Weekday(-1), 1, "2026-12-02"), "calendar.weekday"},
 		{"nth weekday with day of month", mod(calNth(1, time.Monday, 1, "2026-12-02"), func(s *Schedule) { s.Calendar.DayOfMonth = 3 }), "calendar.dayOfMonth"},
@@ -64,11 +72,19 @@ func TestScheduleValidate(t *testing.T) {
 
 			// Every entry point rejects it.
 			today := day("2026-12-05")
-			_, err = First(tt.s, today)
+			tk := task(tt.s, AutoDiscard)
+			good := task(oneOff(NoDate, ""), AutoDiscard)
+			_, err = Create(tk, today)
 			assert.ErrorIs(t, err, ErrInvalid)
-			_, err = Preview(tt.s, today, 3)
+			_, err = Preview(tk, today, 3)
 			assert.ErrorIs(t, err, ErrInvalid)
-			_, err = RollForward(task(tt.s, AutoDiscard), occ("2026-12-02"), today)
+			_, err = RollForward(tk, occ("2026-12-02"), today)
+			assert.ErrorIs(t, err, ErrInvalid)
+			_, err = Act(tk, occ("2026-12-02"), Done, today)
+			assert.ErrorIs(t, err, ErrInvalid)
+			_, err = Edit(good, &Occurrence{}, tk, today)
+			assert.ErrorIs(t, err, ErrInvalid)
+			_, err = Edit(tk, occ("2026-12-02"), good, today)
 			assert.ErrorIs(t, err, ErrInvalid)
 		})
 	}
@@ -77,7 +93,8 @@ func TestScheduleValidate(t *testing.T) {
 		oneOff(ScheduledDay, "2026-12-02"), oneOff(Deadline, "2026-12-02"), oneOff(NoDate, ""),
 		afterDone(MaxEvery, Years, "2026-12-02"), withEnd(afterDone(1, Days, "2026-12-02"), "2026-12-02"),
 		cal, calWeekdays(1, "2026-12-02", time.Sunday, time.Saturday), calDayOfMonth(31, 1, "2026-12-02"),
-		calNth(Last, time.Sunday, 1, "2026-12-02"), calNth(5, time.Saturday, 12, "2026-12-02"),
+		calNth(Last, time.Sunday, 1, "2026-12-02"), calNth(4, time.Saturday, 12, "2026-12-02"),
+		calNth(1, time.Sunday, 1, "2026-12-02"),
 	}
 	for _, s := range valid {
 		assert.NoError(t, s.Validate(), "%+v", s)

@@ -57,7 +57,7 @@ func calDayOfMonth(dom, every int, from string) Schedule {
 
 func calNth(ordinal int, wd time.Weekday, every int, from string) Schedule {
 	return Schedule{Kind: CalendarKind, Calendar: Calendar{
-		Pattern: NthWeekday, Every: every, Ordinal: ordinal, Weekday: wd, From: day(from),
+		Pattern: NthWeekday, Every: every, Ordinal: ordinal, Weekday: &wd, From: day(from),
 	}}
 }
 
@@ -72,3 +72,10 @@ func withEnd(s Schedule, end string) Schedule {
 }
 
 func task(s Schedule, p MissPolicy) Task { return Task{Schedule: s, Policy: p} }
+
+func paused(t Task) Task {
+	t.Paused = true
+	return t
+}
+
+func ptr[T any](v T) *T { return &v }
