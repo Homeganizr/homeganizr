@@ -21,7 +21,7 @@ POSTGRES_PORT = "{{ env.POSTGRES_PORT | default(value='5432') }}"
 VALKEY_PORT = "{{ env.VALKEY_PORT | default(value='6379') }}"
 BACKEND_PORT = "{{ env.BACKEND_PORT | default(value='8080') }}"
 METRICS_PORT = "{{ env.METRICS_PORT | default(value='9090') }}"
-WEB_PORT = "{{ env.WEB_PORT | default(value='5173') }}"
+# WEB_PORT has no default here: Vite uses 5173 and may fall back to a free port; set in a worktree it is strict.
 E2E_PORT = "{{ env.E2E_PORT | default(value='5199') }}"
 SCREENSHOT_PORT = "{{ env.SCREENSHOT_PORT | default(value='5198') }}"
 HOMEGANIZR_ADDR = "{{ env.HOMEGANIZR_ADDR | default(value=':' ~ env.BACKEND_PORT) }}"
@@ -43,20 +43,17 @@ run = [
 ]
 
 [tasks."worktree:env"]
-description = "In a linked git worktree, write its own Compose project name and ports to .env (kept on re-run); does nothing in the main checkout"
-run = "go run ./ops/worktree-env.go"
+description = "In a linked git worktree, write or repair its block in .env (Compose project, ports); does nothing in the main checkout"
+run = "cd backend && go run ./tools/worktreeenv ensure"
+
+[tasks."worktree:guard"]
+description = "Linked worktree only: fail unless the .env block is complete, belongs to this path and is what the environment carries. Tasks that use Compose or the ports depend on it."
+run = "cd backend && go run ./tools/worktreeenv guard"
 
 [tasks."worktree:clean"]
 description = "Linked worktree only: remove this worktree's containers, network and volumes. Run it before deleting the worktree."
-run = """
-set -e
-if [ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-common-dir)" ]; then
-  echo "worktree:clean refuses to run in the main checkout (it would delete the shared development data)" >&2
-  exit 1
-fi
-echo "removing containers, network and volumes of compose project $COMPOSE_PROJECT_NAME"
-docker compose --profile app down --volumes --remove-orphans
-"""
+depends = ["worktree:guard"]
+run = "cd backend && go run ./tools/worktreeenv clean"
 
 [tasks.generate]
 description = "Generate server code, MCP tools, sqlc code and client types"
@@ -73,17 +70,19 @@ run = [
 
 [tasks."db:up"]
 description = "Start PostgreSQL and Valkey and wait until healthy"
+depends = ["worktree:guard"]
 run = "docker compose up -d --wait postgres valkey"
 
 [tasks."db:down"]
-description = "Stop this checkout's compose services (keeps the data volumes; in a worktree only that worktree's)"
+description = "Stop this checkout's compose services (keeps the data volumes; in a worktree only that worktree's, and it refuses without a valid worktree block)"
+depends = ["worktree:guard"]
 run = "docker compose --profile app down"
 
 [tasks."obs:up"]
 description = "Start the shared observability stack (Prometheus, Loki, Alloy, Grafana); main checkout only"
 run = """
 if [ "$(git rev-parse --git-dir)" != "$(git rev-parse --git-common-dir)" ]; then
-  echo "obs:up does nothing in a linked worktree: the observability stack is one shared set, started from the main checkout with 'mise run obs:up'." >&2
+  echo "obs:up does nothing in a linked worktree: the observability stack is one shared set, started from the main checkout with 'mise run obs:up'. Worktree backends are not scraped or logged by it." >&2
   exit 0
 fi
 docker compose up -d --wait prometheus loki alloy grafana
@@ -91,10 +90,12 @@ docker compose up -d --wait prometheus loki alloy grafana
 
 [tasks.migrate]
 description = "Apply database migrations (homeganizr migrate up)"
+depends = ["worktree:guard"]
 run = "cd backend && go run ./cmd/homeganizr migrate up"
 
 [tasks.dev]
 description = "Run backend and web dev server"
+depends = ["worktree:guard"]
 run = "sh -c 'trap \"kill 0\" EXIT INT TERM; npm --prefix web run dev & (cd backend && go run ./cmd/homeganizr serve) & wait'"
 
 [tasks.build]
@@ -106,6 +107,7 @@ run = [
 
 [tasks.test]
 description = "Run backend and web tests"
+depends = ["worktree:guard"]
 run = [
   "cd backend && go test ./...",
   "npm --prefix web test",
@@ -151,8 +153,10 @@ run = "npm --prefix web run e2e:install"
 
 [tasks.e2e]
 description = "Run the Playwright end-to-end specs against the web dev server"
+depends = ["worktree:guard"]
 run = "npm --prefix web run e2e"
 
 [tasks.screenshots]
 description = "Screenshot /components and every shell route at 375px and 1280px into web/screenshots (git-ignored)"
+depends = ["worktree:guard"]
 run = "npm --prefix web run screenshots"

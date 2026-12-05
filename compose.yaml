@@ -1,6 +1,6 @@
 # The project name does not depend on the directory name: "homeganizr" in the main
 # checkout (Alloy collects logs only from that project, label com.docker.compose.project),
-# "homeganizr-<folder>" in a linked git worktree (mise run worktree:env writes
+# "homeganizr-<folder>-<path hash>" in a linked git worktree (mise run worktree:env writes
 # COMPOSE_PROJECT_NAME and the ports below into that worktree's .env).
 name: ${COMPOSE_PROJECT_NAME:-homeganizr}
 
