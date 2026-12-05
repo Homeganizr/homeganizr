@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 	"testing"
 
@@ -9,42 +10,55 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestCaptureRecordsStatusAndBody(t *testing.T) {
-	res, err := capture(func(w http.ResponseWriter) error {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusCreated)
-		_, err := w.Write([]byte(`{"a":1}` + "\n"))
-		return err
-	})
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusCreated, res.status)
-	assert.JSONEq(t, `{"a":1}`, string(res.body))
-
-	res, err = capture(func(w http.ResponseWriter) error {
-		w.WriteHeader(http.StatusNoContent)
-		return nil
-	})
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusNoContent, res.status)
-	assert.Empty(t, res.body)
+var things = Tool{
+	Name:        "update_thing",
+	Method:      http.MethodPut,
+	Path:        "/things/{thingId}",
+	PathParams:  []string{"thingId"},
+	QueryParams: []string{"dryRun", "tag", "limit"},
+	Body:        true,
 }
 
-func TestDecodeArgumentsMatchesJSONNames(t *testing.T) {
-	var req struct {
-		ThingID string `json:"thingId"`
-		Body    *struct {
-			Name string `json:"name"`
-		}
+func TestRequestIsTheOperationsHTTPRequest(t *testing.T) {
+	req, err := things.request(t.Context(), json.RawMessage(`{"thingId":"a/b c","dryRun":true,"tag":["x","y"],"limit":5.0,"body":{"name":"lamp","NAME":1}}`))
+	require.NoError(t, err)
+	assert.Equal(t, http.MethodPut, req.Method)
+	assert.Equal(t, "/things/a%2Fb%20c", req.URL.EscapedPath())
+	assert.Equal(t, []string{"true"}, req.URL.Query()["dryRun"])
+	assert.Equal(t, []string{"x", "y"}, req.URL.Query()["tag"])
+	assert.Equal(t, []string{"5.0"}, req.URL.Query()["limit"], "numbers keep their exact text")
+	assert.Equal(t, "application/json", req.Header.Get("Content-Type"))
+	body, err := io.ReadAll(req.Body)
+	require.NoError(t, err)
+	assert.Equal(t, `{"name":"lamp","NAME":1}`, string(body), "the body is passed on byte for byte")
+}
+
+func TestRequestWithoutOptionalArguments(t *testing.T) {
+	req, err := things.request(t.Context(), json.RawMessage(`{"thingId":"t1","dryRun":null}`))
+	require.NoError(t, err)
+	assert.Equal(t, "/things/t1", req.URL.RequestURI())
+	assert.Equal(t, http.NoBody, req.Body)
+	assert.Empty(t, req.Header.Get("Content-Type"))
+}
+
+func TestArgumentsThatCannotBecomeARequest(t *testing.T) {
+	for _, args := range []string{
+		`[]`, `"x"`, `null`,
+		`{}`,                              // missing path parameter
+		`{"thingId":"t","other":1}`,       // unknown name
+		`{"thingid":"t"}`,                 // names are exact
+		`{"thingId":{"a":1}}`,             // not a scalar
+		`{"thingId":"t","tag":[{"a":1}]}`, // not a list of scalars
+	} {
+		_, err := things.request(t.Context(), json.RawMessage(args))
+		var argErr *argumentError
+		assert.ErrorAs(t, err, &argErr, args)
 	}
-	var params struct {
-		DryRun *bool `json:"dryRun,omitempty"`
-	}
-	args := json.RawMessage(`{"thingId":"t1","dryRun":true,"body":{"name":"lamp"}}`)
-	require.NoError(t, decodeArguments(args, &req))
-	require.NoError(t, decodeArguments(args, &params))
-	assert.Equal(t, "t1", req.ThingID)
-	require.NotNil(t, req.Body)
-	assert.Equal(t, "lamp", req.Body.Name)
-	require.NotNil(t, params.DryRun)
-	assert.True(t, *params.DryRun)
+}
+
+func TestStructuredContentOnlyForObjects(t *testing.T) {
+	assert.NotNil(t, jsonResult([]byte(`{"a":1}`), false).StructuredContent)
+	assert.Nil(t, jsonResult([]byte(`[{"a":1}]`), false).StructuredContent)
+	assert.Nil(t, jsonResult([]byte(`3`), false).StructuredContent)
+	assert.Nil(t, jsonResult([]byte(`"x"`), false).StructuredContent)
 }

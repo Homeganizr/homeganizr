@@ -18,7 +18,14 @@ type PoolConfig struct {
 	// IdleInTransactionTimeout is idle_in_transaction_session_timeout on every
 	// connection: a transaction left open is ended by the server.
 	IdleInTransactionTimeout time.Duration
+	// PingTimeout bounds the startup ping, connection included, so that an
+	// unroutable host stops the process instead of hanging it. Zero means
+	// DefaultPingTimeout.
+	PingTimeout time.Duration
 }
+
+// DefaultPingTimeout is the startup ping's bound when PingTimeout is zero.
+const DefaultPingTimeout = 10 * time.Second
 
 // NewPool opens the pool and pings the database, so that a wrong URL or
 // password stops the process at startup instead of failing the first request.
@@ -40,7 +47,13 @@ func NewPool(ctx context.Context, databaseURL string, c PoolConfig) (*pgxpool.Po
 	if err != nil {
 		return nil, fmt.Errorf("open pool: %w", err)
 	}
-	if err := pool.Ping(ctx); err != nil {
+	pingTimeout := c.PingTimeout
+	if pingTimeout <= 0 {
+		pingTimeout = DefaultPingTimeout
+	}
+	pingCtx, cancel := context.WithTimeout(ctx, pingTimeout)
+	defer cancel()
+	if err := pool.Ping(pingCtx); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("ping database: %w", err)
 	}

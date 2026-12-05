@@ -33,6 +33,9 @@ description = "Generate server code, MCP tools, sqlc code and client types"
 run = [
   "oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml",
   "cd backend && go run ./tools/mcpgen",
+  # The MCP tests' fixture contract: real oapi-codegen and mcpgen output for tools/mcpgen/testdata/spec.yaml.
+  "oapi-codegen -config backend/internal/mcp/fixture/oapi-codegen.yaml backend/tools/mcpgen/testdata/spec.yaml",
+  "cd backend && go run ./tools/mcpgen -spec tools/mcpgen/testdata/spec.yaml -out internal/mcp/fixture/tools_gen.go -package fixture -runtime github.com/homeganizr/homeganizr/backend/internal/mcp",
   "sqlc generate -f backend/sqlc.yaml",
   "cd backend && go run ./tools/repogen",
   "npm --prefix web run generate",
@@ -84,7 +87,7 @@ run = [
 description = "Regenerate and fail if generated files change (content hash and git diff) or a storage stub remains"
 run = """
 set -e
-gen='backend/internal/api/gen backend/internal/postgres/gen web/src/api/gen'
+gen='backend/internal/api/gen backend/internal/postgres/gen web/src/api/gen backend/internal/mcp/fixture/gen backend/internal/mcp/fixture/tools_gen.go'
 # every *_gen.go directly in a backend/internal package: repogen's layers and mcpgen's backend/internal/mcp/tools_gen.go
 repogen() { find backend/internal -maxdepth 2 -name '*_gen.go' | sort; }
 sum() { { find $gen -type f; repogen; } | sort | xargs shasum; }

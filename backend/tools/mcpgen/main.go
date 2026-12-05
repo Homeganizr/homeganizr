@@ -4,8 +4,9 @@
 // operation not marked "x-mcp: false", a tool named after the operationId
 // (snake_case), described by the operation's summary and description, with a
 // JSON input schema built from its path and query parameters and its JSON
-// request body, and a dispatch that calls the same generated strict-server
-// method the HTTP route calls.
+// request body (properties marked readOnly left out, as a request must not
+// send them), and the operation's method, path and parameter names, from
+// which the runtime builds the HTTP request it sends through the API pipeline.
 //
 // Run it from the backend directory (mise run generate does):
 //
@@ -23,12 +24,11 @@ import (
 func main() {
 	spec := flag.String("spec", "../api/openapi.yaml", "path to the OpenAPI document")
 	out := flag.String("out", "internal/mcp/tools_gen.go", "path of the generated Go file")
+	pkg := flag.String("package", "mcp", "package of the generated file")
+	runtime := flag.String("runtime", "", "import path of the MCP runtime package, when generating outside it")
 	flag.Parse()
 
-	src, err := Generate(*spec, Options{
-		Package:   "mcp",
-		GenImport: "github.com/homeganizr/homeganizr/backend/internal/api/gen",
-	})
+	src, err := Generate(*spec, Options{Package: *pkg, RuntimeImport: *runtime})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "mcpgen:", err)
 		os.Exit(1)

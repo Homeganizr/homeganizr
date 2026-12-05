@@ -3,11 +3,13 @@ package api
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -46,11 +48,51 @@ func TestStrictRequestErrorIsGeneric(t *testing.T) {
 	rec := httptest.NewRecorder()
 	h(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil), errors.New("invalid character 'x' in /home/secret/path"))
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.JSONEq(t, `{"code":"invalid_request","message":"the request could not be understood"}`, rec.Body.String())
+	assert.JSONEq(t, `{"code":"invalid_request","message":"the request body could not be decoded"}`, rec.Body.String())
 
 	rec = httptest.NewRecorder()
 	h(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil), &http.MaxBytesError{Limit: 1})
 	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+}
+
+type stubAPI struct{}
+
+func (stubAPI) GetHealth(context.Context, gen.GetHealthRequestObject) (gen.GetHealthResponseObject, error) {
+	return gen.GetHealth200JSONResponse{Status: gen.Ok, Version: "t"}, nil
+}
+
+// The generated router's default answers a parameter it cannot bind with
+// text/plain and err.Error(): Go internals and the rejected value.
+func TestBindErrorsUseTheErrorShape(t *testing.T) {
+	cause := errors.New("error unmarshaling 'SECRET' text as *uuid.UUID: invalid UUID length: 6")
+	for _, tc := range []struct {
+		err  error
+		want string
+	}{
+		{&gen.InvalidParamFormatError{ParamName: "taskId", Err: cause}, `parameter "taskId" could not be read`},
+		{&gen.RequiredParamError{ParamName: "tag"}, `parameter "tag" is required`},
+		{cause, "a request parameter could not be read"},
+	} {
+		rec := httptest.NewRecorder()
+		BindError(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), tc.err)
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+		assert.Equal(t, "application/json", rec.Header().Get("Content-Type"))
+		assert.JSONEq(t, `{"code":"invalid_request","message":`+strconv.Quote(tc.want)+`}`, rec.Body.String())
+	}
+}
+
+func TestDecodeErrorsNameTheFieldNotTheValue(t *testing.T) {
+	var target struct {
+		Room struct {
+			Count int `json:"count"`
+		} `json:"room"`
+	}
+	err := json.Unmarshal([]byte(`{"room":{"count":5.5}}`), &target)
+	require.Error(t, err)
+	rec := httptest.NewRecorder()
+	RequestError(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil), err)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.JSONEq(t, `{"code":"invalid_request","message":"the request body field \"/room/count\" has the wrong type"}`, rec.Body.String())
 }
 
 func TestValidatorServerErrorsAreGeneric(t *testing.T) {

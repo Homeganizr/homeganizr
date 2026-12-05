@@ -15,8 +15,12 @@ import (
 
 // Options configures the generated file.
 type Options struct {
-	Package   string // package clause of the generated file
-	GenImport string // import path of the oapi-codegen package
+	Package string // package clause of the generated file
+	// RuntimeImport is the import path of the MCP runtime package (the one
+	// that declares Tool). Empty means the generated file is part of that
+	// package and declares the unexported generatedTools; otherwise it
+	// imports it and declares an exported Tools.
+	RuntimeImport string
 }
 
 const (
@@ -29,11 +33,14 @@ var operationIDPattern = regexp.MustCompile(`^[a-z][a-zA-Z0-9]*$`)
 
 type tool struct {
 	name        string // snake_case tool name
-	goName      string // oapi-codegen operation name, e.g. GetHealth
 	description string
 	inputSchema string
-	hasParams   bool // the request object has a Params field (query parameters)
 	readOnly    bool // GET and HEAD operations change nothing
+	method      string
+	path        string // the contract's path template
+	pathParams  []string
+	queryParams []string
+	body        bool
 }
 
 // Generate reads the OpenAPI document at specPath and returns the source of
@@ -71,7 +78,7 @@ func Generate(specPath string, opts Options) ([]byte, error) {
 			if skip {
 				continue
 			}
-			t, err := buildTool(method, op, item.Parameters, comps)
+			t, err := buildTool(method, p, op, item.Parameters, comps)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", where, err)
 			}
@@ -99,7 +106,7 @@ func optedOut(op *openapi3.Operation) (bool, error) {
 	return !b, nil
 }
 
-func buildTool(method string, op *openapi3.Operation, pathParams openapi3.Parameters, comps openapi3.Schemas) (tool, error) {
+func buildTool(method, path string, op *openapi3.Operation, pathParams openapi3.Parameters, comps openapi3.Schemas) (tool, error) {
 	if op.OperationID == "" {
 		return tool{}, fmt.Errorf("missing operationId (add one, or mark the operation \"%s: false\")", extension)
 	}
@@ -108,8 +115,9 @@ func buildTool(method string, op *openapi3.Operation, pathParams openapi3.Parame
 	}
 	t := tool{
 		name:     snakeCase(op.OperationID),
-		goName:   strings.ToUpper(op.OperationID[:1]) + op.OperationID[1:],
 		readOnly: method == http.MethodGet || method == http.MethodHead,
+		method:   method,
+		path:     path,
 	}
 	if len(t.name) > maxName {
 		return tool{}, fmt.Errorf("tool name %q is longer than %d characters", t.name, maxName)
@@ -149,7 +157,7 @@ func buildTool(method string, op *openapi3.Operation, pathParams openapi3.Parame
 			return tool{}, fmt.Errorf("parameter %q is in %q: only path and query parameters are supported", pv.Name, pv.In)
 		}
 		lower := strings.ToLower(pv.Name)
-		if lower == "body" || lower == "params" {
+		if lower == "body" {
 			return tool{}, fmt.Errorf("parameter name %q is reserved by the generated tool input (\"body\" holds the request body)", pv.Name)
 		}
 		if other, dup := seen[lower]; dup {
@@ -158,6 +166,9 @@ func buildTool(method string, op *openapi3.Operation, pathParams openapi3.Parame
 		seen[lower] = pv.Name
 		if pv.Schema == nil {
 			return tool{}, fmt.Errorf("parameter %q has no schema (content-based parameters are not supported)", pv.Name)
+		}
+		if err := checkSerialization(pv); err != nil {
+			return tool{}, fmt.Errorf("parameter %q: %w", pv.Name, err)
 		}
 		s, err := b.convert(pv.Schema)
 		if err != nil {
@@ -171,7 +182,9 @@ func buildTool(method string, op *openapi3.Operation, pathParams openapi3.Parame
 			required = append(required, pv.Name)
 		}
 		if pv.In == openapi3.ParameterInQuery {
-			t.hasParams = true
+			t.queryParams = append(t.queryParams, pv.Name)
+		} else {
+			t.pathParams = append(t.pathParams, pv.Name)
 		}
 	}
 
@@ -193,6 +206,7 @@ func buildTool(method string, op *openapi3.Operation, pathParams openapi3.Parame
 			s["description"] = rb.Value.Description
 		}
 		props["body"] = s
+		t.body = true
 		if rb.Value.Required {
 			required = append(required, "body")
 		}
@@ -221,6 +235,45 @@ func buildTool(method string, op *openapi3.Operation, pathParams openapi3.Parame
 	}
 	t.inputSchema = js
 	return t, nil
+}
+
+// checkSerialization accepts the parameters a tool argument can be turned
+// into faithfully: scalars in the path (style simple), and scalars or arrays
+// of scalars in the query (style form, exploded), which are the defaults.
+func checkSerialization(pv *openapi3.Parameter) error {
+	v := pv.Schema.Value
+	if v == nil {
+		return fmt.Errorf("schema is not resolved")
+	}
+	scalar := func(s *openapi3.Schema) bool {
+		return s != nil && s.Type != nil && len(s.Type.Slice()) == 1 &&
+			(s.Type.Is(openapi3.TypeString) || s.Type.Is(openapi3.TypeInteger) ||
+				s.Type.Is(openapi3.TypeNumber) || s.Type.Is(openapi3.TypeBoolean))
+	}
+	switch pv.In {
+	case openapi3.ParameterInPath:
+		if pv.Style != "" && pv.Style != openapi3.SerializationSimple {
+			return fmt.Errorf("style %q is not supported: only %q", pv.Style, openapi3.SerializationSimple)
+		}
+		if !scalar(v) {
+			return fmt.Errorf("only string, integer, number and boolean path parameters are supported")
+		}
+	case openapi3.ParameterInQuery:
+		if pv.Style != "" && pv.Style != openapi3.SerializationForm {
+			return fmt.Errorf("style %q is not supported: only %q", pv.Style, openapi3.SerializationForm)
+		}
+		if pv.Explode != nil && !*pv.Explode {
+			return fmt.Errorf("explode: false is not supported")
+		}
+		if v.Type != nil && v.Type.Is(openapi3.TypeArray) {
+			if v.Items == nil || !scalar(v.Items.Value) {
+				return fmt.Errorf("only arrays of string, integer, number or boolean are supported")
+			}
+		} else if !scalar(v) {
+			return fmt.Errorf("only string, integer, number, boolean and arrays of them are supported in the query")
+		}
+	}
+	return nil
 }
 
 // checkResponses rejects responses whose body is not JSON, since tool output
@@ -269,33 +322,37 @@ func render(opts Options, tools []tool) ([]byte, error) {
 	var b bytes.Buffer
 	w := func(format string, a ...any) { fmt.Fprintf(&b, format, a...) }
 
+	qual, fn := "", "generatedTools"
+	if opts.RuntimeImport != "" {
+		qual, fn = "mcp.", "Tools"
+	}
 	w("// Code generated by mcpgen. DO NOT EDIT.\n\n")
 	w("package %s\n\n", opts.Package)
-	if len(tools) > 0 { // with no tools the imports would be unused
-		w("import (\n\t\"context\"\n\t\"encoding/json\"\n\n\t%q\n)\n\n", opts.GenImport)
+	if opts.RuntimeImport != "" {
+		w("import %q\n\n", opts.RuntimeImport)
 	}
-	w("// generatedTools lists one tool per API operation not marked %q.\n", extension+": false")
-	w("// Each tool calls the same strict-server method as the HTTP route.\n")
-	w("func generatedTools() []generatedTool {\n\treturn []generatedTool{\n")
+	w("// %s lists one tool per API operation not marked %q.\n", fn, extension+": false")
+	w("// A call is sent through the API pipeline as the operation's HTTP request.\n")
+	w("func %s() []%sTool {\n\treturn []%sTool{\n", fn, qual, qual)
 	for _, t := range tools {
 		w("\t\t{\n")
-		w("\t\t\tname:        %s,\n", strconv.Quote(t.name))
-		w("\t\t\tdescription: %s,\n", goString(t.description))
-		w("\t\t\tinputSchema: %s,\n", goString(t.inputSchema))
+		w("\t\t\tName:        %s,\n", strconv.Quote(t.name))
+		w("\t\t\tDescription: %s,\n", goString(t.description))
+		w("\t\t\tInputSchema: %s,\n", goString(t.inputSchema))
 		if t.readOnly {
-			w("\t\t\treadOnly:    true,\n")
+			w("\t\t\tReadOnly:    true,\n")
 		}
-		w("\t\t\tcall: func(ctx context.Context, api gen.StrictServerInterface, args json.RawMessage) (apiResult, error) {\n")
-		w("\t\t\t\tvar req gen.%sRequestObject\n", t.goName)
-		w("\t\t\t\tif err := decodeArguments(args, &req); err != nil {\n\t\t\t\t\treturn apiResult{}, err\n\t\t\t\t}\n")
-		if t.hasParams {
-			w("\t\t\t\tif err := decodeArguments(args, &req.Params); err != nil {\n\t\t\t\t\treturn apiResult{}, err\n\t\t\t\t}\n")
+		w("\t\t\tMethod:      %s,\n", strconv.Quote(t.method))
+		w("\t\t\tPath:        %s,\n", strconv.Quote(t.path))
+		if len(t.pathParams) > 0 {
+			w("\t\t\tPathParams:  %s,\n", goStrings(t.pathParams))
 		}
-		w("\t\t\t\tresp, err := api.%s(ctx, req)\n", t.goName)
-		w("\t\t\t\tif err != nil {\n\t\t\t\t\treturn apiResult{}, err\n\t\t\t\t}\n")
-		w("\t\t\t\tif resp == nil {\n\t\t\t\t\treturn apiResult{}, errNoResponse\n\t\t\t\t}\n")
-		w("\t\t\t\treturn capture(resp.Visit%sResponse)\n", t.goName)
-		w("\t\t\t},\n")
+		if len(t.queryParams) > 0 {
+			w("\t\t\tQueryParams: %s,\n", goStrings(t.queryParams))
+		}
+		if t.body {
+			w("\t\t\tBody:        true,\n")
+		}
 		w("\t\t},\n")
 	}
 	w("\t}\n}\n")
@@ -305,4 +362,12 @@ func render(opts Options, tools []tool) ([]byte, error) {
 		return nil, fmt.Errorf("format generated code: %w\n%s", err, b.String())
 	}
 	return src, nil
+}
+
+func goStrings(list []string) string {
+	quoted := make([]string, len(list))
+	for i, s := range list {
+		quoted[i] = strconv.Quote(s)
+	}
+	return "[]string{" + strings.Join(quoted, ", ") + "}"
 }

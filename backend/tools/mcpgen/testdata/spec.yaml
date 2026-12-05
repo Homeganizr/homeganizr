@@ -17,6 +17,9 @@ paths:
           in: query
           required: true
           schema: {type: array, items: {type: string}}
+        - name: since
+          in: query
+          schema: {type: string, format: date}
       responses:
         "200":
           description: ok
@@ -94,9 +97,11 @@ components:
   schemas:
     Thing:
       type: object
-      required: [name]
+      required: [id, name]
       properties:
-        name: {type: string, example: lamp}
+        id: {type: string, format: uuid, readOnly: true}
+        name: {type: string, maxLength: 10, example: lamp}
+        count: {type: integer}
         note: {type: string, nullable: true}
         room: {$ref: "#/components/schemas/Room"}
     Room:

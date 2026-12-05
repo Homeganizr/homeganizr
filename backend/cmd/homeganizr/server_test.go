@@ -18,7 +18,6 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
-	"github.com/homeganizr/homeganizr/backend/internal/mcp"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
@@ -56,11 +55,9 @@ func newStack(t *testing.T, cfg config.HTTPConfig) stack {
 	m := observability.NewMetrics()
 	p := &pinger{}
 	h := handler.New(service.NewHealthService(p, "t"))
-	srv, err := mcp.New(mcp.Config{API: h, Logger: logger, Registerer: m.Registerer(), Version: "t"})
+	apiHandler, srv, err := newAPI(h, m, cfg, logger, "t")
 	require.NoError(t, err)
-	public, err := newPublicHandler(h, srv, m, cfg, logger)
-	require.NoError(t, err)
-	return stack{public: public, metrics: m, pinger: p}
+	return stack{public: newPublicHandler(apiHandler, srv, m, cfg, logger), metrics: m, pinger: p}
 }
 
 func (s stack) do(t *testing.T, method, target, body string) *httptest.ResponseRecorder {
@@ -128,8 +125,47 @@ func TestBodyLimitOnThePublicRouter(t *testing.T) {
 	assert.JSONEq(t, `{"code":"payload_too_large","message":"the request body is too large"}`, rec.Body.String())
 }
 
+// Requests refused after routing (body limit, validation) are recorded under
+// their route; only paths that match nothing are "unmatched".
+func TestRefusedRequestsKeepTheirRouteLabel(t *testing.T) {
+	s := newStack(t, testHTTPConfig())
+	assert.Equal(t, http.StatusRequestEntityTooLarge, s.do(t, http.MethodPost, "/mcp", strings.Repeat("x", 2048)).Code)
+	assert.Equal(t, http.StatusMethodNotAllowed, s.do(t, http.MethodPost, "/api/v1/health", "").Code)
+	rec := s.do(t, http.MethodGet, "/mcp/x", "")
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.JSONEq(t, `{"code":"not_found","message":"no such path"}`, rec.Body.String())
+	assert.Equal(t, http.StatusOK, s.do(t, http.MethodGet, "/api/v1/health", "").Code)
+
+	out := s.scrape(t)
+	assert.Contains(t, out, `homeganizr_http_requests_total{method="POST",route="/mcp",status="413"} 1`)
+	assert.Contains(t, out, `homeganizr_http_requests_total{method="GET",route="unmatched",status="404"} 1`)
+	assert.Contains(t, out, `homeganizr_http_requests_total{method="GET",route="/api/v1/health",status="200"} 1`)
+}
+
+// An MCP tool call goes through the API pipeline inside the /mcp request: it
+// must not add a request of its own to the HTTP metrics nor change the route.
+func TestMCPCallsAreRecordedOnceUnderMCP(t *testing.T) {
+	cfg := testHTTPConfig()
+	cfg.MaxBodyBytes = 64 << 10
+	s := newStack(t, cfg)
+	ts := httptest.NewServer(s.public)
+	t.Cleanup(ts.Close)
+	client := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "0"}, nil)
+	session, err := client.Connect(t.Context(), &sdk.StreamableClientTransport{Endpoint: ts.URL + "/mcp"}, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = session.Close() })
+	_, err = session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_health"})
+	require.NoError(t, err)
+
+	out := s.scrape(t)
+	assert.NotContains(t, out, `route="/api/v1/health"`)
+	assert.NotContains(t, out, `route="/mcp/api/v1/health"`)
+	assert.Contains(t, out, `route="/mcp"`)
+}
+
 // The MCP endpoint has to keep working through the whole stack: limits,
-// deadline, recoverer, request id.
+// deadline, request id. A panic inside a tool is recovered by the tool call
+// itself (see mcp.Server.handler), since the SDK runs it on its own goroutine.
 func TestMCPWorksThroughTheFullStack(t *testing.T) {
 	cfg := testHTTPConfig()
 	cfg.MaxBodyBytes = 64 << 10

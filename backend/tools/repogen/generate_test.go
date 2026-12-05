@@ -133,6 +133,15 @@ func TestErrors(t *testing.T) {
 			"postgres/p.go":   pg,
 			"cache/c.go":      ca + "func (c *XRepository) Old(ctx context.Context) error { return nil }\n",
 		}, "hand-written method cache.XRepository.Old is not in the interface"},
+		{"embedded queries", map[string]string{
+			"repository/r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
+			"postgres/p.go": "package postgres\n\nimport \"context\"\n\ntype Queries struct{}\n\n" +
+				"func (*Queries) Ping(ctx context.Context) error { return nil }\n\n" +
+				"func (*XRepository) Get(ctx context.Context) error { return nil }\n\n" +
+				"type XRepository struct{ *Queries }\n",
+			"cache/c.go": ca,
+		}, "method postgres.XRepository.Ping is promoted from the embedded field Queries and is not in the interface repository.XRepository: " +
+			"hold sqlc's Queries and other helpers in a named field, never embedded"},
 		{"no context", map[string]string{
 			"repository/r.go": repoHead + "type XRepository interface{ Get(id string) error }\n",
 			"postgres/p.go":   pg, "cache/c.go": ca,

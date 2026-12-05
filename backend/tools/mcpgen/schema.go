@@ -64,6 +64,7 @@ func (b *schemaBuilder) resolveDefs() error {
 
 func (b *schemaBuilder) schema(m map[string]any) (map[string]any, error) {
 	out := make(map[string]any, len(m))
+	readOnly := map[string]bool{} // properties left out of a request
 	for k, v := range m {
 		switch {
 		case k == "$ref":
@@ -92,6 +93,13 @@ func (b *schemaBuilder) schema(m map[string]any) (map[string]any, error) {
 				pm, ok := p.(map[string]any)
 				if !ok {
 					return nil, fmt.Errorf("%s.%s: not a schema", k, name)
+				}
+				if k == "properties" && b.isReadOnly(pm) {
+					// OpenAPI 3.0: a readOnly property is not sent in a
+					// request, even when required, and the validator
+					// refuses it. Tool input is always a request.
+					readOnly[name] = true
+					continue
 				}
 				c, err := b.schema(pm)
 				if err != nil {
@@ -133,6 +141,20 @@ func (b *schemaBuilder) schema(m map[string]any) (map[string]any, error) {
 		}
 	}
 
+	if req, ok := out["required"].([]any); ok && len(readOnly) > 0 {
+		kept := make([]any, 0, len(req))
+		for _, r := range req {
+			if name, _ := r.(string); !readOnly[name] {
+				kept = append(kept, r)
+			}
+		}
+		if len(kept) == 0 {
+			delete(out, "required")
+		} else {
+			out["required"] = kept
+		}
+	}
+
 	// OpenAPI 3.0 "nullable" becomes a type union.
 	if n, _ := m["nullable"].(bool); n {
 		switch t := out["type"].(type) {
@@ -164,6 +186,20 @@ func (b *schemaBuilder) schema(m map[string]any) (map[string]any, error) {
 		}
 	}
 	return out, nil
+}
+
+// isReadOnly reports whether a property schema, or the component it
+// references, is marked readOnly.
+func (b *schemaBuilder) isReadOnly(m map[string]any) bool {
+	if ro, _ := m["readOnly"].(bool); ro {
+		return true
+	}
+	if ref, _ := m["$ref"].(string); strings.HasPrefix(ref, componentsPrefix) {
+		if c, ok := b.components[strings.TrimPrefix(ref, componentsPrefix)]; ok && c.Value != nil {
+			return c.Value.ReadOnly
+		}
+	}
+	return false
 }
 
 // marshalSorted marshals with sorted keys and no HTML escaping.

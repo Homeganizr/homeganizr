@@ -10,7 +10,6 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/cache"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
-	"github.com/homeganizr/homeganizr/backend/internal/mcp"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/postgres"
 	"github.com/homeganizr/homeganizr/backend/internal/repometrics"
@@ -57,19 +56,11 @@ func serve(ctx context.Context, cfg config.Config, version string, logger *slog.
 		repo = cache.NewHealthRepository(repo)
 	}
 	h := handler.New(service.NewHealthService(repo, version))
-	mcpServer, err := mcp.New(mcp.Config{
-		API:        h,
-		Logger:     logger,
-		Registerer: metrics.Registerer(),
-		Version:    version,
-	})
+	apiHandler, mcpServer, err := newAPI(h, metrics, cfg.HTTP, logger, version)
 	if err != nil {
 		return err
 	}
-	public, err := newPublicHandler(h, mcpServer, metrics, cfg.HTTP, logger)
-	if err != nil {
-		return err
-	}
+	public := newPublicHandler(apiHandler, mcpServer, metrics, cfg.HTTP, logger)
 
 	var lc net.ListenConfig
 	publicLn, err := lc.Listen(ctx, "tcp", cfg.Addr)

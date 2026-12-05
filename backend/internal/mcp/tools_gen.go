@@ -2,38 +2,19 @@
 
 package mcp
 
-import (
-	"context"
-	"encoding/json"
-
-	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
-)
-
 // generatedTools lists one tool per API operation not marked "x-mcp: false".
-// Each tool calls the same strict-server method as the HTTP route.
-func generatedTools() []generatedTool {
-	return []generatedTool{
+// A call is sent through the API pipeline as the operation's HTTP request.
+func generatedTools() []Tool {
+	return []Tool{
 		{
-			name: "get_health",
-			description: `Health check
+			Name: "get_health",
+			Description: `Health check
 
 Reports the service status and version, and pings the database.`,
-			inputSchema: `{"additionalProperties":false,"type":"object"}`,
-			readOnly:    true,
-			call: func(ctx context.Context, api gen.StrictServerInterface, args json.RawMessage) (apiResult, error) {
-				var req gen.GetHealthRequestObject
-				if err := decodeArguments(args, &req); err != nil {
-					return apiResult{}, err
-				}
-				resp, err := api.GetHealth(ctx, req)
-				if err != nil {
-					return apiResult{}, err
-				}
-				if resp == nil {
-					return apiResult{}, errNoResponse
-				}
-				return capture(resp.VisitGetHealthResponse)
-			},
+			InputSchema: `{"additionalProperties":false,"type":"object"}`,
+			ReadOnly:    true,
+			Method:      "GET",
+			Path:        "/api/v1/health",
 		},
 	}
 }

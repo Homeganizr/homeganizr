@@ -23,6 +23,7 @@ paths:
       operationId: listThings
       parameters:
         - {name: limit, in: query, required: true, schema: {type: integer, minimum: 1}}
+        - {name: q, in: query, schema: {type: string, maxLength: 5}}
       responses: {"204": {description: ok}}
     post:
       operationId: createThing
@@ -30,22 +31,43 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [name]
-              properties: {name: {type: string}}
+            schema: {$ref: "#/components/schemas/Thing"}
       responses: {"204": {description: ok}}
+components:
+  schemas:
+    Thing:
+      allOf:
+        - type: object
+          required: [name]
+          properties:
+            name: {type: string, maxLength: 5}
+            role: {type: string, enum: [member]}
+        - type: object
+          properties:
+            parts: {type: array, items: {$ref: "#/components/schemas/Part"}}
+            labels: {type: object, additionalProperties: {$ref: "#/components/schemas/Part"}}
+    Part:
+      type: object
+      properties:
+        size: {type: integer, maximum: 3}
 `
 
+// serve runs a request through the pipeline for the test contract, with the
+// routes registered by hand the way generated code registers them.
 func serve(t *testing.T, method, target, body string) (int, gen.Error) {
 	t.Helper()
 	doc, err := openapi3.NewLoader().LoadFromData([]byte(spec))
 	require.NoError(t, err)
 	reached := false
-	h := ValidatorFor(doc, "/metrics", "/mcp")(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		reached = true
 		w.WriteHeader(http.StatusNoContent)
-	}))
+	})
+	h, err := NewPipeline(doc, PipelineConfig{MaxBodyBytes: 1024}, func(m Mount) {
+		m.Router.With(m.RouteMiddlewares...).Get("/things", ok)
+		m.Router.With(m.RouteMiddlewares...).Post("/things", ok)
+	})
+	require.NoError(t, err)
 
 	req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
 	if body != "" {
@@ -66,19 +88,14 @@ func serve(t *testing.T, method, target, body string) (int, gen.Error) {
 }
 
 func TestValidRequestsPass(t *testing.T) {
-	code, _ := serve(t, http.MethodGet, "/things?limit=3", "")
-	assert.Equal(t, http.StatusNoContent, code)
-	code, _ = serve(t, http.MethodPost, "/things", `{"name":"lamp"}`)
-	assert.Equal(t, http.StatusNoContent, code)
-}
-
-func TestPathsOutsideTheContractAreNotValidated(t *testing.T) {
-	for _, path := range []string{"/metrics", "/mcp", "/mcp/anything"} {
-		code, _ := serve(t, http.MethodPost, path, "")
-		assert.Equal(t, http.StatusNoContent, code, path)
+	for _, tc := range []struct{ method, target, body string }{
+		{http.MethodGet, "/things?limit=3&q=abc", ""},
+		{http.MethodPost, "/things", `{"name":"lamp"}`},
+		{http.MethodPost, "/things", `{"name":"lamp","role":"member","parts":[{"size":1}],"labels":{"Any-Key":{"size":2}}}`},
+	} {
+		code, e := serve(t, tc.method, tc.target, tc.body)
+		assert.Equal(t, http.StatusNoContent, code, e.Message)
 	}
-	code, _ := serve(t, http.MethodGet, "/mcpx", "")
-	assert.Equal(t, http.StatusNotFound, code)
 }
 
 func TestInvalidRequestsGetTheErrorSchema(t *testing.T) {
@@ -88,44 +105,84 @@ func TestInvalidRequestsGetTheErrorSchema(t *testing.T) {
 		body         string
 		status       int
 		code         string
+		message      string
 	}{
-		{"missing required query parameter", http.MethodGet, "/things", "", 400, "invalid_request"},
-		{"query parameter of the wrong type", http.MethodGet, "/things?limit=abc", "", 400, "invalid_request"},
-		{"query parameter out of range", http.MethodGet, "/things?limit=0", "", 400, "invalid_request"},
-		{"body missing a required field", http.MethodPost, "/things", `{}`, 400, "invalid_request"},
-		{"body that is not JSON", http.MethodPost, "/things", `{nope`, 400, "invalid_request"},
-		{"missing body", http.MethodPost, "/things", ``, 400, "invalid_request"},
-		{"unknown path", http.MethodGet, "/nothing", "", 404, "not_found"},
-		{"method not in the contract", http.MethodDelete, "/things", "", 405, "method_not_allowed"},
+		{"missing required query parameter", http.MethodGet, "/things", "", 400, "invalid_request", `query parameter "limit" is required`},
+		{"query parameter of the wrong type", http.MethodGet, "/things?limit=abc", "", 400, "invalid_request", `query parameter "limit"`},
+		{"query parameter out of range", http.MethodGet, "/things?limit=0", "", 400, "invalid_request", `query parameter "limit" does not satisfy "minimum"`},
+		{"body missing a required field", http.MethodPost, "/things", `{}`, 400, "invalid_request", `the request body field "/name" does not satisfy "required"`},
+		{"body that is not JSON", http.MethodPost, "/things", `{nope`, 400, "invalid_request", "the request body"},
+		{"missing body", http.MethodPost, "/things", ``, 400, "invalid_request", "the request body is required"},
+		{"unknown path", http.MethodGet, "/nothing", "", 404, "not_found", "no such path"},
+		{"method not in the contract", http.MethodDelete, "/things", "", 405, "method_not_allowed", "this method is not allowed on this path"},
+		{"body too large", http.MethodPost, "/things", `{"name":"` + strings.Repeat("x", 2000) + `"}`, 413, "payload_too_large", "the request body is too large"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			status, e := serve(t, tt.method, tt.path, tt.body)
 			assert.Equal(t, tt.status, status)
 			assert.Equal(t, tt.code, e.Code)
-			assert.NotEmpty(t, e.Message)
+			assert.Contains(t, e.Message, tt.message)
 		})
 	}
 }
 
-func TestValidatorForTheRealContract(t *testing.T) {
-	v, err := Validator()
+// A validation error says which field broke which rule: never the schema,
+// never the rejected value.
+func TestValidationErrorsDoNotEchoTheValueOrTheSchema(t *testing.T) {
+	for _, tc := range []struct{ name, method, target, body, want string }{
+		{"query", http.MethodGet, "/things?limit=1&q=SECRETVALUE123", "", `query parameter "q" does not satisfy "maxLength"`},
+		{"body", http.MethodPost, "/things", `{"name":"SECRET-hunter2"}`, `the request body field "/name" does not satisfy "maxLength"`},
+		{"enum", http.MethodPost, "/things", `{"name":"a","role":"SECRET-owner"}`, `the request body field "/role" does not satisfy "enum"`},
+		{"nested", http.MethodPost, "/things", `{"name":"a","parts":[{"size":99}]}`, `the request body field "/parts/0/size" does not satisfy "maximum"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			status, e := serve(t, tc.method, tc.target, tc.body)
+			assert.Equal(t, http.StatusBadRequest, status)
+			assert.Equal(t, tc.want, e.Message)
+			assert.NotContains(t, e.Message, "SECRET")
+			assert.NotContains(t, e.Message, "Schema")
+			assert.NotContains(t, e.Message, "99")
+		})
+	}
+}
+
+// Go's JSON decoder matches property names case-insensitively, the last
+// match winning; the validator does not. A differently cased key must not
+// carry an unvalidated value past it.
+func TestDifferentlyCasedPropertiesAreRefused(t *testing.T) {
+	for _, tc := range []struct{ name, body, field string }{
+		{"top level", `{"name":"ok","NAME":"WAY-TOO-LONG-bypasses-maxLength"}`, "/name"},
+		{"alone", `{"name":"ok","Role":"owner"}`, "/role"},
+		{"from another allOf branch", `{"name":"ok","Parts":[]}`, "/parts"},
+		{"inside an array", `{"name":"ok","parts":[{"Size":99}]}`, "/parts/0/size"},
+		{"inside a map value", `{"name":"ok","labels":{"k":{"SIZE":99}}}`, "/labels/k/size"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			status, e := serve(t, http.MethodPost, "/things", tc.body)
+			assert.Equal(t, http.StatusBadRequest, status)
+			assert.Equal(t, "invalid_request", e.Code)
+			assert.Equal(t, `the request body field "`+tc.field+`" must be spelled exactly as in the contract`, e.Message)
+			assert.NotContains(t, e.Message, "WAY-TOO-LONG")
+		})
+	}
+}
+
+func TestTheRealContractsPipeline(t *testing.T) {
+	h, err := NewHandler(stubAPI{}, PipelineConfig{MaxBodyBytes: 1024})
 	require.NoError(t, err)
-	h := v(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/health", nil))
-	assert.Equal(t, http.StatusNoContent, rec.Code)
+	assert.Equal(t, http.StatusOK, rec.Code)
 
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/health", nil))
 	assert.Equal(t, http.StatusMethodNotAllowed, rec.Code)
-	assert.JSONEq(t, `{"code":"method_not_allowed","message":"`+jsonMessage(t, rec.Body.Bytes())+`"}`, rec.Body.String())
-}
+	assert.JSONEq(t, `{"code":"method_not_allowed","message":"this method is not allowed on this path"}`, rec.Body.String())
 
-func jsonMessage(t *testing.T, b []byte) string {
-	t.Helper()
-	var e gen.Error
-	require.NoError(t, json.Unmarshal(b, &e))
-	return e.Message
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/mcp/x", nil))
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.JSONEq(t, `{"code":"not_found","message":"no such path"}`, rec.Body.String())
 }

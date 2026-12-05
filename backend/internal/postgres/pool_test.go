@@ -44,10 +44,23 @@ func TestPoolStatementTimeoutCancelsASlowQuery(t *testing.T) {
 
 func TestPoolFailsFastOnAnUnreachableDatabase(t *testing.T) {
 	// Port 1 refuses connections: no database is needed for this test.
-	_, err := postgres.NewPool(t.Context(), "postgres://u:secret-pw@127.0.0.1:1/db?sslmode=disable&connect_timeout=2", poolCfg)
+	_, err := postgres.NewPool(t.Context(), "postgres://u:secret-pw@127.0.0.1:1/db?sslmode=disable", poolCfg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "ping database")
 	assert.False(t, strings.Contains(err.Error(), "secret-pw"), "the password must not appear in the error")
+}
+
+func TestPoolStartupPingIsBoundedOnAnUnroutableHost(t *testing.T) {
+	// 10.255.255.1 is not routed: without a bound the connection attempt
+	// hangs for as long as the operating system lets it. No connect_timeout in
+	// the URL: the bound must come from the pool itself.
+	cfg := poolCfg
+	cfg.PingTimeout = 500 * time.Millisecond
+	start := time.Now()
+	_, err := postgres.NewPool(t.Context(), "postgres://u:secret-pw@10.255.255.1:5432/db?sslmode=disable", cfg)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "ping database")
+	assert.Less(t, time.Since(start), 5*time.Second)
 }
 
 func TestPoolRejectsAMalformedURL(t *testing.T) {

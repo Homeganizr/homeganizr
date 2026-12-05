@@ -5,52 +5,176 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
 
-	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/go-chi/chi/v5"
 )
 
-// generatedTool is one entry of the generated tool list (tools_gen.go).
-type generatedTool struct {
-	name        string
-	description string
-	inputSchema string // JSON Schema for the arguments object
-	readOnly    bool   // the operation changes nothing
-	call        func(ctx context.Context, api gen.StrictServerInterface, args json.RawMessage) (apiResult, error)
+// Tool is one API operation as an MCP tool. The generated tools file
+// (tools_gen.go, by tools/mcpgen) lists one per operation of the contract.
+//
+// A tool holds no logic of its own: a call is turned into the HTTP request
+// for its operation and sent through the API pipeline, so MCP accepts exactly
+// what HTTP accepts and runs exactly the same checks.
+type Tool struct {
+	Name        string
+	Description string
+	// InputSchema is the JSON Schema of the arguments object, published to
+	// agents. It describes the request; the pipeline is what enforces it.
+	InputSchema string
+	// ReadOnly marks operations that change nothing (GET and HEAD).
+	ReadOnly bool
+	// Method and Path are the operation's, Path as the contract's template
+	// ("/api/v1/tasks/{taskId}").
+	Method string
+	Path   string
+	// PathParams and QueryParams are the parameter names, which are also the
+	// argument names. The request body, if any, is the "body" argument.
+	PathParams  []string
+	QueryParams []string
+	Body        bool
 }
 
-// apiResult is what the HTTP route would have written: a status and a JSON body.
-type apiResult struct {
-	status int
-	body   []byte
-}
+// argumentError means the arguments cannot be turned into a request at all
+// (not an object, an unknown name, an object where a parameter needs a
+// value). Everything else is the pipeline's to judge.
+type argumentError struct{ message string }
 
-var errNoResponse = errors.New("operation returned no response")
+func (e *argumentError) Error() string { return e.message }
 
-// decodeArguments fills the generated request object (or its Params) from the
-// tool arguments. Fields are matched on their JSON names; unrelated keys are ignored.
-func decodeArguments(args json.RawMessage, dst any) error {
-	return json.Unmarshal(args, dst)
-}
+func argError(format string, a ...any) error { return &argumentError{fmt.Sprintf(format, a...)} }
 
-// capture runs a generated response visitor against an in-memory writer.
-func capture(visit func(http.ResponseWriter) error) (apiResult, error) {
-	w := &bufferedWriter{header: http.Header{}}
-	if err := visit(w); err != nil {
-		return apiResult{}, err
+// request builds the HTTP request for a call. It carries ctx, and with it
+// everything the transport put there (request id, logger, and later the
+// authenticated member and the household), and nothing else from the MCP
+// request: no headers, so nothing is authenticated twice.
+func (t Tool) request(ctx context.Context, raw json.RawMessage) (*http.Request, error) {
+	args := map[string]json.RawMessage{}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		if err := json.Unmarshal(raw, &args); err != nil || args == nil {
+			return nil, argError("the arguments must be a JSON object")
+		}
 	}
-	status := w.status
-	if status == 0 {
-		status = http.StatusOK
+	known := map[string]bool{}
+	for _, p := range t.PathParams {
+		known[p] = true
 	}
-	return apiResult{status: status, body: bytes.TrimSpace(w.body.Bytes())}, nil
+	for _, p := range t.QueryParams {
+		known[p] = true
+	}
+	if t.Body {
+		known["body"] = true
+	}
+	for k := range args {
+		// Exact names only: a differently cased key is not an argument.
+		if !known[k] {
+			return nil, argError("the arguments contain a name this tool does not accept")
+		}
+	}
+
+	path := t.Path
+	for _, p := range t.PathParams {
+		v, ok, err := scalar(args[p])
+		if err != nil {
+			return nil, argError("argument %q must be a string, a number or a boolean", p)
+		}
+		if !ok {
+			return nil, argError("argument %q is required", p)
+		}
+		path = strings.ReplaceAll(path, "{"+p+"}", url.PathEscape(v))
+	}
+
+	query := url.Values{}
+	for _, p := range t.QueryParams {
+		raw, present := args[p]
+		if !present {
+			continue
+		}
+		var list []json.RawMessage
+		if json.Unmarshal(raw, &list) == nil && list != nil {
+			for _, item := range list {
+				v, ok, err := scalar(item)
+				if err != nil || !ok {
+					return nil, argError("argument %q must hold strings, numbers or booleans", p)
+				}
+				query.Add(p, v)
+			}
+			continue
+		}
+		v, ok, err := scalar(raw)
+		if err != nil {
+			return nil, argError("argument %q must be a string, a number, a boolean or a list of them", p)
+		}
+		if ok {
+			query.Add(p, v)
+		}
+	}
+	target := path
+	if len(query) > 0 {
+		target += "?" + query.Encode()
+	}
+
+	var body io.Reader = http.NoBody
+	b, hasBody := args["body"]
+	hasBody = hasBody && !bytes.Equal(bytes.TrimSpace(b), []byte("null"))
+	if hasBody {
+		// Sent as given, byte for byte, so the pipeline sees what an HTTP
+		// client would have sent.
+		body = bytes.NewReader(b)
+	}
+
+	// The MCP request's chi routing state must not leak into the pipeline's
+	// router: it would route on it and rewrite the MCP request's route label.
+	ctx = context.WithValue(ctx, chi.RouteCtxKey, (*chi.Context)(nil))
+	req, err := http.NewRequestWithContext(ctx, t.Method, target, body)
+	if err != nil {
+		return nil, fmt.Errorf("tool %s: build request: %w", t.Name, err)
+	}
+	if hasBody {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return req, nil
 }
 
+// scalar turns a JSON string, number or boolean into its query or path form.
+// Numbers keep their exact text, so 5.0 stays 5.0 and the pipeline refuses it
+// for an integer as it would over HTTP. Absent and null are not present.
+func scalar(raw json.RawMessage) (string, bool, error) {
+	if len(raw) == 0 {
+		return "", false, nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return "", false, err
+	}
+	switch x := v.(type) {
+	case nil:
+		return "", false, nil
+	case string:
+		return x, true, nil
+	case json.Number:
+		return x.String(), true, nil
+	case bool:
+		return strconv.FormatBool(x), true, nil
+	}
+	return "", false, errors.New("not a scalar")
+}
+
+// bufferedWriter records what the pipeline answers.
 type bufferedWriter struct {
 	header http.Header
 	status int
 	body   bytes.Buffer
 }
+
+func newBufferedWriter() *bufferedWriter { return &bufferedWriter{header: http.Header{}} }
 
 func (w *bufferedWriter) Header() http.Header { return w.header }
 
@@ -65,4 +189,13 @@ func (w *bufferedWriter) Write(p []byte) (int, error) {
 		w.status = http.StatusOK
 	}
 	return w.body.Write(p)
+}
+
+// result returns the status (200 if nothing was written) and the trimmed body.
+func (w *bufferedWriter) result() (int, []byte) {
+	status := w.status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	return status, bytes.TrimSpace(w.body.Bytes())
 }

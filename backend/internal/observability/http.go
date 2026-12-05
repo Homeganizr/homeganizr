@@ -3,6 +3,7 @@
 package observability
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -38,7 +39,7 @@ func NewMetrics() *Metrics {
 	}
 	m.panics = prometheus.NewCounter(prometheus.CounterOpts{
 		Name: "homeganizr_http_panics_total",
-		Help: "Handler panics recovered and answered with a 500.",
+		Help: "Panics recovered and answered with an internal error, in HTTP handlers and MCP tool calls.",
 	})
 	m.registry.MustRegister(m.requests, m.duration, m.panics)
 	return m
@@ -64,10 +65,12 @@ func MethodLabel(method string) string {
 	return "OTHER"
 }
 
-// routePattern returns the matched chi route pattern, or "unmatched".
+// routePattern returns the matched chi route pattern, or "unmatched". A
+// request that reached a mounted router without matching a route there has
+// only the mount's catch-all pattern ("/*"), which is not a route either.
 func routePattern(r *http.Request) string {
 	if rc := chi.RouteContext(r.Context()); rc != nil {
-		if p := rc.RoutePattern(); p != "" {
+		if p := rc.RoutePattern(); p != "" && p != "/*" {
 			return p
 		}
 	}
@@ -107,6 +110,15 @@ func (m *Metrics) Middleware(logger *slog.Logger) func(http.Handler) http.Handle
 	}
 }
 
+// RecordPanic counts a recovered panic and logs it at Error with the stack.
+// Call it from the deferred function that recovered, so that the stack still
+// shows where the panic happened. HTTP handlers and MCP tool calls share it.
+func (m *Metrics) RecordPanic(ctx context.Context, recovered any) {
+	m.panics.Inc()
+	Logger(ctx).ErrorContext(ctx, "panic in handler",
+		slog.Any("panic", recovered), slog.String("stack", string(debug.Stack())))
+}
+
 // Recoverer turns a handler panic into a logged, counted 500 in the standard
 // Error shape. Place it inside Middleware, so the request is still logged and
 // recorded with status 500.
@@ -122,9 +134,7 @@ func (m *Metrics) Recoverer() func(http.Handler) http.Handler {
 				if rec == http.ErrAbortHandler { //nolint:errorlint // sentinel panic value, not an error chain
 					panic(rec)
 				}
-				m.panics.Inc()
-				Logger(ctx).ErrorContext(ctx, "panic in handler",
-					slog.Any("panic", rec), slog.String("stack", string(debug.Stack())))
+				m.RecordPanic(ctx, rec)
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusInternalServerError)
 				_, _ = w.Write([]byte(`{"code":"internal","message":"internal error"}` + "\n"))

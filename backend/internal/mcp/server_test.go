@@ -1,9 +1,11 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"testing"
 
@@ -12,7 +14,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/api"
+	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
@@ -26,7 +31,15 @@ func (s stubHealth) Check(context.Context) (service.HealthStatus, error) {
 
 type denyTool string
 
-func (d denyTool) ToolEnabled(_ context.Context, tool string) bool { return tool != string(d) }
+func (d denyTool) ToolEnabled(_ context.Context, tool string) (bool, error) {
+	return tool != string(d), nil
+}
+
+type failingPolicy struct{}
+
+func (failingPolicy) ToolEnabled(context.Context, string) (bool, error) {
+	return true, errors.New("settings unavailable")
+}
 
 type fixture struct {
 	session *sdk.ClientSession
@@ -35,14 +48,26 @@ type fixture struct {
 
 func start(t *testing.T, health stubHealth, policy ToolPolicy) fixture {
 	t.Helper()
+	return startAPI(t, handler.New(health), policy, nil)
+}
+
+// startAPI serves the real contract's tools over the real pipeline for impl.
+func startAPI(t *testing.T, impl gen.StrictServerInterface, policy ToolPolicy, metrics *observability.Metrics, strict ...api.StrictMiddleware) fixture {
+	t.Helper()
 	reg := prometheus.NewRegistry()
-	srv, err := New(Config{
-		API:        handler.New(health),
+	h, err := api.NewHandler(impl, api.PipelineConfig{MaxBodyBytes: 1 << 20, Strict: strict})
+	require.NoError(t, err)
+	cfg := Config{
+		API:        h,
 		Policy:     policy,
 		Logger:     slog.New(slog.DiscardHandler),
 		Registerer: reg,
 		Version:    "test",
-	})
+	}
+	if metrics != nil {
+		cfg.RecordPanic = metrics.RecordPanic
+	}
+	srv, err := New(cfg)
 	require.NoError(t, err)
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
@@ -127,6 +152,80 @@ func TestPolicyHidesAndRefusesTools(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "tool_disabled", sc["code"])
 	assert.Equal(t, 1.0, count(t, f, "get_health", "disabled"))
+}
+
+func TestAPolicyErrorRefuses(t *testing.T) {
+	f := start(t, stubHealth{}, failingPolicy{})
+	assert.Empty(t, toolNames(t, f.session))
+	call, err := f.session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_health"})
+	require.NoError(t, err)
+	assert.True(t, call.IsError)
+	assert.Equal(t, 1.0, count(t, f, "get_health", "disabled"))
+}
+
+type panicking struct{}
+
+func (panicking) GetHealth(context.Context, gen.GetHealthRequestObject) (gen.GetHealthResponseObject, error) {
+	panic("boom")
+}
+
+// The SDK runs tool handlers on its own goroutine, where the HTTP recoverer
+// cannot reach. A panic in a handler must fail the call, not kill the process
+// (before the fix this test took the whole test binary down), and be counted
+// in the same panic counter as HTTP.
+func TestAPanicFailsTheCallNotTheProcess(t *testing.T) {
+	metrics := observability.NewMetrics()
+	f := startAPI(t, panicking{}, nil, metrics)
+
+	call, err := f.session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_health"})
+	require.NoError(t, err)
+	assert.True(t, call.IsError)
+	assert.Equal(t, map[string]any{"code": "internal", "message": "internal error"}, call.StructuredContent)
+	assert.Equal(t, 1.0, count(t, f, "get_health", "error"))
+	assert.Contains(t, scrape(t, metrics), "homeganizr_http_panics_total 1")
+
+	// The server still answers.
+	call, err = f.session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_health"})
+	require.NoError(t, err)
+	assert.True(t, call.IsError)
+	assert.Contains(t, scrape(t, metrics), "homeganizr_http_panics_total 2")
+}
+
+func TestAPanicIsLoggedWithItsStack(t *testing.T) {
+	var logs bytes.Buffer
+	h, err := api.NewHandler(panicking{}, api.PipelineConfig{MaxBodyBytes: 1 << 20})
+	require.NoError(t, err)
+	srv, err := New(Config{API: h, Logger: slog.New(slog.NewJSONHandler(&logs, nil))})
+	require.NoError(t, err)
+	tool := generatedTools()[0]
+	res, err := srv.handler(tool)(t.Context(), &sdk.CallToolRequest{Params: &sdk.CallToolParamsRaw{Name: tool.Name}})
+	require.NoError(t, err)
+	assert.True(t, res.IsError)
+	assert.Contains(t, logs.String(), `"level":"ERROR","msg":"panic in handler"`)
+	assert.Contains(t, logs.String(), "panicking.GetHealth", "the stack shows where it happened")
+}
+
+func scrape(t *testing.T, m *observability.Metrics) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
+	return rec.Body.String()
+}
+
+// A strict middleware registered on the pipeline runs for MCP calls, with the
+// operation name, exactly as for HTTP.
+func TestStrictMiddlewaresRunForTools(t *testing.T) {
+	var ops []string
+	seen := func(next api.StrictHandler, op string) api.StrictHandler {
+		return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
+			ops = append(ops, op)
+			return next(ctx, w, r, req)
+		}
+	}
+	f := startAPI(t, handler.New(stubHealth{}), nil, nil, seen)
+	_, err := f.session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_health"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"GetHealth"}, ops)
 }
 
 func TestAllowAllByDefault(t *testing.T) {

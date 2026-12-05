@@ -409,12 +409,22 @@ func checkStruct(pkg *packages.Package, pkgName string, in *iface, needNext bool
 	// embedded fields: an implementation that comes from a helper is real too.
 	mset := types.NewMethodSet(types.NewPointer(named))
 	for i := 0; i < mset.Len(); i++ {
-		fn, ok := mset.At(i).Obj().(*types.Func)
+		sel := mset.At(i)
+		fn, ok := sel.Obj().(*types.Func)
 		if !ok || !fn.Exported() {
 			continue // unexported helpers are the struct's own business
 		}
 		pos := fset.Position(fn.Pos())
 		m := want[fn.Name()]
+		if m == nil && len(sel.Index()) > 1 {
+			// Promoted methods count as hand-written, so an embedded sqlc
+			// Queries (every query, plus WithTx) would put methods on the
+			// struct that the interface does not have. Say so plainly.
+			errs = append(errs, fmt.Errorf("%s: method %s is promoted from the embedded field %s and is not in the interface %s.%s: "+
+				"hold sqlc's Queries and other helpers in a named field, never embedded (promoted methods count as hand-written methods)",
+				pos, where+"."+fn.Name(), st.Field(sel.Index()[0]).Name(), packageRepository, in.name))
+			continue
+		}
 		if m == nil {
 			errs = append(errs, fmt.Errorf("%s: hand-written method %s is not in the interface %s.%s (renamed or removed?)",
 				pos, where+"."+fn.Name(), packageRepository, in.name))
