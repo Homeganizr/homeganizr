@@ -68,8 +68,15 @@ test.describe("keyboard and screen readers at 375px", () => {
 
   test("the skip link moves focus to the main content", async ({ page }) => {
     await page.goto("/now");
-    await page.keyboard.press("Tab");
-    await expect(page.getByRole("link", { name: "Skip to content" })).toBeVisible();
+    // Wait for the app to be interactive, and prove the link really has focus before pressing Enter. Visible is not
+    // focused: on a cold dev server Vite can reload the page after optimising dependencies, which drops focus.
+    await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
+    const skip = page.getByRole("link", { name: "Skip to content" });
+    await expect(async () => {
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.keyboard.press("Tab");
+      await expect(skip).toBeFocused({ timeout: 500 });
+    }).toPass();
     await page.keyboard.press("Enter");
     await expect(page.getByRole("main")).toBeFocused();
   });
