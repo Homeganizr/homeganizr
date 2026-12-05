@@ -1,0 +1,9 @@
+# The only build context the Dockerfile uses is backend/. Send nothing else to
+# the daemon (or a remote BuildKit cache), and never any secret file.
+*
+!backend/
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
+backend/bin

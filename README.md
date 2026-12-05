@@ -4,7 +4,7 @@
 
 A web app for running a house: household tasks with flexible scheduling, and no blame.
 
-Status: early development. The design is chosen and mocked up; the application is a skeleton with a single health-check endpoint. No product feature works yet. The skeleton and the mockups are arriving on `main` through the first pull requests (issue #1); until they are merged, the commands below have nothing to run.
+Status: early development. The design is chosen and mocked up; the application is a skeleton with a single health-check endpoint. No product feature works yet. Everything described here is in the open foundation pull request; until it is merged, `main` holds only the documentation and the commands below have nothing to run.
 
 ## Getting started
 
@@ -24,7 +24,8 @@ mise run dev        # backend on :8080, web on :5173
 | `mise run generate` | Regenerates server code, typed queries and client types from `api/openapi.yaml` and the SQL files. |
 | `mise run test` / `lint` / `build` | Tests, linters and builds for backend and web. |
 | `mise run check-generated` | Fails if generated code is out of step with its sources. |
-| `mise run secrets` | Scans the repository for secrets. The same scan runs before every commit. |
+| `mise run secrets` | Scans the repository for secrets. The same scan runs before every commit once `mise run setup` has enabled the hook. |
+| `mise run e2e:install`, `mise run e2e` | Installs the test browser inside the project, then runs the browser tests. |
 | `mise run obs:up` | Starts Prometheus, Loki, Alloy and Grafana. |
 | `mise run db:down` | Stops every service; data volumes are kept. |
 
@@ -32,10 +33,14 @@ The backend binary has three subcommands: `serve`, `migrate` (`up`, `down`, `sta
 
 ## Documentation
 
+The `docs/` folder is an Obsidian vault and plain Markdown; start at [docs/index.md](docs/index.md).
+
 - [Product specification](docs/product.md) — what the app does and the scheduling rules.
 - [Design brief](docs/design-brief.md) — the retro neon direction and its constraints.
 - [Architecture](docs/architecture.md) — requirements, layers, tenancy, real-time events and open decisions.
+- [Deployment](docs/deployment.md) — what an operator must prepare, starting with the two database users.
 - [How work is organised](docs/workflow.md) — vertical slices, stacked pull requests, agent roles.
+- [Review report template](docs/review-report.md) — the format every reviewing agent must use.
 - [Rules for agents](AGENTS.md) — what any agent working here must follow.
 
 ## Layout
@@ -49,5 +54,9 @@ The backend binary has three subcommands: `serve`, `migrate` (`up`, `down`, `sta
 | `docs/` | Product and design documentation. |
 | `design/mockups/` | Static HTML mockups, one folder per design direction. |
 | `assets/` | Project icon. |
+
+## Licence
+
+[MIT](LICENSE).
 
 Created in [T3 Code](https://t3.codes).

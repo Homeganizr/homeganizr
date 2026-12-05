@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homeganizr mockups — arcade</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bungee&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="doc">
+  <header class="doc__top">
+    <span class="logo">HOME<b>GANIZR</b></span>
+    <span class="px">Mockups · static HTML</span>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <p class="px" style="color:var(--yellow);margin-bottom:12px">Retro neon · the chosen direction</p>
+        <h1 class="mega">Arcade</h1>
+        <p class="hero__lede">An 80s cabinet for the house. Every control is a key on a hard slab: press it and it goes down flush with the page, let go and it pops back. What is on stays pressed in and lit.</p>
+      </div>
+      <div class="floor floor--page" aria-hidden="true"></div>
+    </div>
+
+    <nav class="tiles" aria-label="Mockup pages">
+      <a class="tile tile--yellow" href="signin.html">
+        <span class="px">Screen</span>
+        <span class="h2">Sign in</span>
+        <p>The first thing anyone sees: the cabinet marquee and the member sign-in.</p>
+        <span class="px tile__go">Open ►</span>
+      </a>
+      <a class="tile" href="now.html">
+        <span class="px">Screen · home</span>
+        <span class="h2">Now</span>
+        <p>Today, still open and any time. Complete or discard, then Undo for a few seconds.</p>
+        <span class="px tile__go">Open ►</span>
+      </a>
+      <a class="tile tile--cyan" href="upcoming.html">
+        <span class="px">Screen</span>
+        <span class="h2">Upcoming</span>
+        <p>What is coming, grouped by day, with the same filters and a month to jump around.</p>
+        <span class="px tile__go">Open ►</span>
+      </a>
+      <a class="tile tile--cyan" href="tasks.html">
+        <span class="px">Screen</span>
+        <span class="h2">All tasks</span>
+        <p>Every task with its schedule in words, its next date, people, rooms and paused ones.</p>
+        <span class="px tile__go">Open ►</span>
+      </a>
+      <a class="tile" href="editor.html">
+        <span class="px">Screen</span>
+        <span class="h2">Task editor</span>
+        <p>Editing an existing task: rules, the next three dates, history, pause and delete.</p>
+        <span class="px tile__go">Open ►</span>
+      </a>
+      <a class="tile" href="editor.html?new=1">
+        <span class="px">Screen</span>
+        <span class="h2">New task</span>
+        <p>The same editor, empty, as opened by Add task.</p>
+        <span class="px tile__go">Open ►</span>
+      </a>
+      <a class="tile tile--cyan" href="house.html">
+        <span class="px">Screen</span>
+        <span class="h2">Rooms and members</span>
+        <p>Add, rename and remove rooms. Members, their colour markers, and adding someone new.</p>
+        <span class="px tile__go">Open ►</span>
+      </a>
+      <a class="tile tile--yellow" href="components.html">
+        <span class="px">Sheet</span>
+        <span class="h2">Components</span>
+        <p>Tokens, type scale and every control in each of its states.</p>
+        <span class="px tile__go">Open ►</span>
+      </a>
+    </nav>
+
+    <ul class="notes">
+      <li><b>Raised means pressable.</b> Buttons, keys, the complete control, selects and navigation stand on a slab. Text inputs are sunk. Cards and chips lie flat.</li>
+      <li><b>Three neons, three jobs.</b> Magenta is the main action. Cyan is state: selected, done, current. Yellow is focus and small labels. People wear their own marker colour.</li>
+      <li><b>No alarm.</b> A task from an earlier day looks like any other task, with its date in plain words. There is no red in the palette.</li>
+      <li><b>Nothing asks twice.</b> Completing or discarding keeps the row in place for six seconds with an Undo key, then it leaves. Only things that cannot be undone (deleting a task, removing a room) use a dialog.</li>
+      <li><b>Try it at both sizes.</b> Phone: bottom key bar with the Add key at the thumb end, House in the top bar, sticky Save in the editor. Desktop: left rail, Add task in the page header, two-column board, schedule sentence and next dates pinned beside the form.</li>
+      <li><b>Today is Wednesday 2 December 2026</b> on every page of the mockup.</li>
+    </ul>
+  </main>
+</div>
+</body>
+</html>

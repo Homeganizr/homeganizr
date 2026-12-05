@@ -1,0 +1,212 @@
+.app { min-height: 100vh; }
+
+/* ---------- Top bar on the phone, left rail on the computer ---------- */
+.rail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 14px 16px;
+  border-bottom: 2px solid var(--border-line);
+  background: var(--surface-card);
+}
+.floor { display: none; }
+.railLogo { display: block; margin-right: auto; line-height: 1; text-decoration: none; }
+
+/* ---------- Navigation keys ---------- */
+.nav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 76px;
+  gap: 8px;
+  padding: 10px 14px calc(14px + env(safe-area-inset-bottom, 0px)) 10px;
+  border-top: 2px solid var(--border-line);
+  background: var(--surface-card);
+}
+.item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 58px;
+  padding: 4px;
+  border: 2px solid var(--border-key);
+  border-radius: var(--radius-sm);
+  background: var(--surface-key);
+  color: var(--text-strong);
+  font-family: var(--font-pixel);
+  font-size: 0.6875rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: inset 0 2px 0 var(--key-bevel), var(--depth) var(--depth) 0 0 var(--key-slab);
+  transition: transform var(--motion-press) ease-out, box-shadow var(--motion-press) ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.item svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
+@media (hover: hover) {
+  .item:hover:not([aria-current]):not(:active) {
+    transform: translate(-1px, -1px);
+    box-shadow: inset 0 2px 0 var(--key-bevel), calc(var(--depth) + 1px) calc(var(--depth) + 1px) 0 0 var(--key-slab);
+  }
+}
+.item:active { transform: translate(var(--depth), var(--depth)); box-shadow: 0 0 0 0 var(--key-slab); }
+.houseItem { display: none; }
+
+/* Add task: the magenta key at the thumb end of the phone bar */
+.addItem {
+  border-color: var(--action-face);
+  background: var(--action-face);
+  color: var(--action-label);
+  font-weight: 700;
+  box-shadow: inset 0 2px 0 var(--key-bevel-action), var(--depth) var(--depth) 0 0 var(--action-slab);
+}
+.addItem svg { width: 20px; height: 20px; }
+@media (hover: hover) {
+  .addItem:hover:not(:active) {
+    box-shadow: inset 0 2px 0 var(--key-bevel-action), calc(var(--depth) + 1px) calc(var(--depth) + 1px) 0 0 var(--action-slab);
+  }
+}
+.addItem:active { box-shadow: 0 0 0 0 var(--action-slab); }
+
+/* the current screen is the key held down */
+.item[aria-current="page"] {
+  transform: translate(var(--depth), var(--depth));
+  border-color: var(--state-lit);
+  background: var(--surface-well);
+  color: var(--state-lit);
+  box-shadow: 0 0 14px var(--state-glow);
+}
+
+/* Phone header: House is a rare, admin destination, so it lives up here */
+.railEnd { display: flex; align-items: center; gap: 12px; padding-right: var(--depth-sm); }
+.railHouse { gap: 6px; padding: 0 10px; }
+.railHouse svg { width: 14px; height: 14px; fill: currentColor; }
+.railHouse[aria-current="page"] {
+  transform: translate(var(--depth-sm), var(--depth-sm));
+  border-color: var(--state-lit);
+  background: var(--surface-well);
+  color: var(--state-lit);
+  box-shadow: 0 0 14px var(--state-glow);
+}
+
+/* ---------- Main ---------- */
+.main { padding: 22px 16px 120px; min-width: 0; }
+.editor .nav { display: none; }
+
+.main:focus { outline: none; }
+
+/* Skip link: first in the tab order, visible only while it has focus */
+.skip {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 40;
+  padding: 10px 14px;
+  border: 2px solid var(--border-key);
+  border-radius: var(--radius-sm);
+  background: var(--surface-key);
+  color: var(--text-strong);
+  font-family: var(--font-pixel);
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.skip:focus { transform: none; }
+
+@media (min-width: 640px) {
+  .main { padding-left: 32px; padding-right: 32px; }
+}
+
+/* ---------- Desktop: left rail ---------- */
+@media (min-width: 1000px) {
+  /* Where the keys start: the rail's top padding, the wordmark and the gap below it */
+  .app { --rail-head: 82px; display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); }
+
+  .rail {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: var(--space-6);
+    padding: 28px 0 0;
+    border-bottom: 0;
+    border-right: 2px solid var(--border-line);
+    overflow: hidden;
+  }
+  .railLogo { margin-right: 0; padding: 0 24px; --logo-size: 1.375rem; }
+  .railEnd { display: none; }
+  .houseItem { display: flex; }
+  .addItem { display: none; }
+  /* The keys come after the page in the document (tab order) and are drawn in the rail */
+  .nav,
+  .editor .nav {
+    position: fixed;
+    top: var(--rail-head);
+    right: auto;
+    bottom: auto;
+    width: var(--rail-width);
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-auto-rows: min-content;
+    gap: 12px;
+    padding: 0 calc(20px + var(--depth)) 0 20px;
+    border: 0;
+    background: none;
+  }
+  .item {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 46px;
+    padding: 0 14px;
+    font-family: var(--font-display);
+    font-size: 0.875rem;
+    letter-spacing: 0.03em;
+    text-transform: none;
+  }
+
+  /* Synthwave floor: straight lines only */
+  .floor {
+    display: block;
+    position: relative;
+    margin-top: auto;
+    flex: none;
+    height: 130px;
+    overflow: hidden;
+    perspective: 260px;
+  }
+  .floor::before {
+    content: "";
+    position: absolute;
+    left: -60%;
+    right: -60%;
+    top: 0;
+    height: 260%;
+    transform-origin: 50% 0;
+    transform: rotateX(68deg);
+    background-image:
+      linear-gradient(var(--action-face) 2px, transparent 2px),
+      linear-gradient(90deg, var(--action-face) 2px, transparent 2px);
+    background-size: 36px 36px;
+    opacity: 0.55;
+  }
+  .floor::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, var(--surface-card) 0%, transparent 70%);
+  }
+
+  .main { width: 100%; max-width: 1240px; padding: 44px 48px 72px; }
+}

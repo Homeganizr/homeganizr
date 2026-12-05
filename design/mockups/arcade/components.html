@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Components — Homeganizr (arcade)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bungee&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="doc doc--sheet">
+
+  <header class="doc__top">
+    <div>
+      <a class="logo" href="index.html">HOME<b>GANIZR</b></a>
+      <p class="px" style="margin-top:10px;color:var(--yellow)">Component sheet · direction arcade</p>
+    </div>
+    <nav class="doc__links" aria-label="Mockup pages">
+      <a class="btn btn--quiet btn--sm" href="index.html">Hub</a>
+      <a class="btn btn--quiet btn--sm" href="signin.html">Sign in</a>
+      <a class="btn btn--quiet btn--sm" href="now.html">Now</a>
+      <a class="btn btn--quiet btn--sm" href="upcoming.html">Upcoming</a>
+      <a class="btn btn--quiet btn--sm" href="tasks.html">All tasks</a>
+      <a class="btn btn--quiet btn--sm" href="editor.html">Editor</a>
+      <a class="btn btn--quiet btn--sm" href="house.html">House</a>
+    </nav>
+  </header>
+
+  <nav class="doc__toc" aria-label="On this page">
+    <span class="px">On this page</span>
+    <a href="#colour">Colour</a>
+    <a href="#type">Type</a>
+    <a href="#buttons">Buttons</a>
+    <a href="#check">Complete control</a>
+    <a href="#toggle">Toggle</a>
+    <a href="#seg">Segmented</a>
+    <a href="#fields">Input and select</a>
+    <a href="#chips">Chips</a>
+    <a href="#task">Task row</a>
+    <a href="#undo">Undo window</a>
+    <a href="#empty">Empty state</a>
+    <a href="#dayhead">Date header</a>
+    <a href="#tdef">Task definition</a>
+    <a href="#preview">Date preview</a>
+    <a href="#lrow">Rooms and members</a>
+    <a href="#tags">Tags and notice</a>
+    <a href="#nav">Navigation</a>
+    <a href="#dialog">Dialog</a>
+  </nav>
+
+  <main>
+    <!-- Colour -->
+    <section class="spec" id="colour">
+      <div class="spec__head">
+        <h2 class="h2">Colour</h2>
+        <p class="spec__note">Indigo surfaces carry everything. Magenta is the one main action, cyan is state (selected, done, current), yellow is kept for focus and small labels. People carry a marker colour; cyan is never a person's colour.</p>
+      </div>
+      <h3 class="px spec__sub">Surfaces</h3>
+      <div class="swatches">
+        <div class="swatch"><div class="swatch__chip" style="background:#07061a"></div><div class="swatch__text"><span class="swatch__name">ink-950 · well</span><span class="swatch__hex">#07061a</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#0d0b26"></div><div class="swatch__text"><span class="swatch__name">ink-900 · page</span><span class="swatch__hex">#0d0b26</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#15123a"></div><div class="swatch__text"><span class="swatch__name">ink-800 · surface</span><span class="swatch__hex">#15123a</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#1f1b52"></div><div class="swatch__text"><span class="swatch__name">ink-700 · key face</span><span class="swatch__hex">#1f1b52</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#2e2873"></div><div class="swatch__text"><span class="swatch__name">ink-600 · line</span><span class="swatch__hex">#2e2873</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#463fa0"></div><div class="swatch__text"><span class="swatch__name">ink-500 · edge</span><span class="swatch__hex">#463fa0</span></div></div>
+      </div>
+      <h3 class="px spec__sub">Neons and their slabs</h3>
+      <div class="swatches">
+        <div class="swatch"><div class="swatch__chip" style="background:#ff2e9a"></div><div class="swatch__text"><span class="swatch__name">magenta</span><span class="swatch__hex">#ff2e9a</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#a1105e"></div><div class="swatch__text"><span class="swatch__name">magenta-deep</span><span class="swatch__hex">#a1105e</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#22e5ff"></div><div class="swatch__text"><span class="swatch__name">cyan</span><span class="swatch__hex">#22e5ff</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#0c7f99"></div><div class="swatch__text"><span class="swatch__name">cyan-deep</span><span class="swatch__hex">#0c7f99</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#a5f4ff"></div><div class="swatch__text"><span class="swatch__name">cyan-soft</span><span class="swatch__hex">#a5f4ff</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#ffe345"></div><div class="swatch__text"><span class="swatch__name">yellow</span><span class="swatch__hex">#ffe345</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#a38c00"></div><div class="swatch__text"><span class="swatch__name">yellow-deep</span><span class="swatch__hex">#a38c00</span></div></div>
+      </div>
+      <h3 class="px spec__sub">Member markers · people only, never state</h3>
+      <div class="swatches">
+        <div class="swatch"><div class="swatch__chip" style="background:#ff2e9a"></div><div class="swatch__text"><span class="swatch__name">mark-magenta</span><span class="swatch__hex">= magenta</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#ffe345"></div><div class="swatch__text"><span class="swatch__name">mark-yellow</span><span class="swatch__hex">= yellow</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#b6ff3b"></div><div class="swatch__text"><span class="swatch__name">mark-lime · new</span><span class="swatch__hex">#b6ff3b</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#b99bff"></div><div class="swatch__text"><span class="swatch__name">mark-violet · new</span><span class="swatch__hex">#b99bff</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#8fb4ff"></div><div class="swatch__text"><span class="swatch__name">mark-sky · new</span><span class="swatch__hex">#8fb4ff</span></div></div>
+      </div>
+      <h3 class="px spec__sub">Text</h3>
+      <div class="swatches">
+        <div class="swatch"><div class="swatch__chip" style="background:#f4f1ff"></div><div class="swatch__text"><span class="swatch__name">text</span><span class="swatch__hex">#f4f1ff</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#b8b2e8"></div><div class="swatch__text"><span class="swatch__name">text-dim</span><span class="swatch__hex">#b8b2e8</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#8d87c7"></div><div class="swatch__text"><span class="swatch__name">text-faint</span><span class="swatch__hex">#8d87c7</span></div></div>
+        <div class="swatch"><div class="swatch__chip" style="background:#6a659c"></div><div class="swatch__text"><span class="swatch__name">text-off · disabled</span><span class="swatch__hex">#6a659c</span></div></div>
+      </div>
+    </section>
+
+    <!-- Type -->
+    <section class="spec" id="type">
+      <div class="spec__head">
+        <h2 class="h2">Type</h2>
+        <p class="spec__note">Bungee for headings and key labels, Atkinson Hyperlegible for everything you read, Silkscreen for small cabinet labels.</p>
+      </div>
+      <div class="typerow"><span class="px">Mega · Bungee 44–72</span><p class="mega">Now</p></div>
+      <div class="typerow"><span class="px">H1 · Bungee 28–40</span><p class="h1">Task editor</p></div>
+      <div class="typerow"><span class="px">H2 · Bungee 20</span><p class="h2 t-cyan">Still open</p></div>
+      <div class="typerow"><span class="px">H3 · Bungee 16</span><p class="h3">If the day passes</p></div>
+      <div class="typerow"><span class="px">Task title · Atkinson 17 bold</span><p style="font-size:1.0625rem;font-weight:700">Water the fiddle-leaf</p></div>
+      <div class="typerow"><span class="px">Body · Atkinson 16</span><p>The first Wednesday of the month, every 3 months. Old paint cans go to the depot, not the curb.</p></div>
+      <div class="typerow"><span class="px">Small · Atkinson 14</span><p class="small dim">Every month after it's done</p></div>
+      <div class="typerow"><span class="px">Label · Silkscreen 12</span><p class="px">Wed 02 Dec 2026 · From earlier days</p></div>
+    </section>
+
+    <!-- Buttons -->
+    <section class="spec" id="buttons">
+      <div class="spec__head">
+        <h2 class="h2">Buttons</h2>
+        <p class="spec__note">Raised on a hard slab at rest. Pressing slides the face down onto the page and the slab disappears; release pops it back. Disabled sits flush and unlit. Press the "rest" ones.</p>
+      </div>
+
+      <h3 class="px spec__sub">Primary</h3>
+      <div class="specimen specimen--page states">
+        <div class="state"><div class="state__demo"><button class="btn btn--primary" type="button">Save task</button></div><span class="px">Rest</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--primary is-hover" type="button" tabindex="-1">Save task</button></div><span class="px">Hover</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--primary is-pressed" type="button" tabindex="-1">Save task</button></div><span class="px">Pressed</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--primary is-focus" type="button" tabindex="-1">Save task</button></div><span class="px">Focus</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--primary" type="button" disabled>Save task</button></div><span class="px">Disabled</span></div>
+      </div>
+
+      <h3 class="px spec__sub">Secondary</h3>
+      <div class="specimen specimen--page states">
+        <div class="state"><div class="state__demo"><button class="btn btn--secondary" type="button">Edit task</button></div><span class="px">Rest</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--secondary is-hover" type="button" tabindex="-1">Edit task</button></div><span class="px">Hover</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--secondary is-pressed" type="button" tabindex="-1">Edit task</button></div><span class="px">Pressed</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--secondary is-focus" type="button" tabindex="-1">Edit task</button></div><span class="px">Focus</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--secondary" type="button" disabled>Edit task</button></div><span class="px">Disabled</span></div>
+      </div>
+
+      <h3 class="px spec__sub">Quiet</h3>
+      <div class="specimen specimen--page states">
+        <div class="state"><div class="state__demo"><button class="btn btn--quiet" type="button">Cancel</button></div><span class="px">Rest</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--quiet is-hover" type="button" tabindex="-1">Cancel</button></div><span class="px">Hover</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--quiet is-pressed" type="button" tabindex="-1">Cancel</button></div><span class="px">Pressed</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--quiet is-focus" type="button" tabindex="-1">Cancel</button></div><span class="px">Focus</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--quiet" type="button" disabled>Cancel</button></div><span class="px">Disabled</span></div>
+      </div>
+
+      <h3 class="px spec__sub">Discard · never red, never loud</h3>
+      <div class="specimen specimen--page states">
+        <div class="state"><div class="state__demo"><button class="btn btn--discard" type="button">Discard</button></div><span class="px">Rest</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--discard is-hover" type="button" tabindex="-1">Discard</button></div><span class="px">Hover</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--discard is-pressed" type="button" tabindex="-1">Discard</button></div><span class="px">Pressed</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--discard is-focus" type="button" tabindex="-1">Discard</button></div><span class="px">Focus</span></div>
+        <div class="state"><div class="state__demo"><button class="btn btn--discard" type="button" disabled>Discard</button></div><span class="px">Disabled</span></div>
+      </div>
+
+      <h3 class="px spec__sub">Sizes</h3>
+      <div class="specimen specimen--page row">
+        <button class="btn btn--primary btn--lg" type="button"><span class="btn__plus" aria-hidden="true">+</span> Add task</button>
+        <button class="btn btn--secondary" type="button">Default</button>
+        <button class="btn btn--quiet btn--sm" type="button">Small</button>
+      </div>
+    </section>
+
+    <!-- Checkbox -->
+    <section class="spec" id="check">
+      <div class="spec__head">
+        <h2 class="h2">Complete control</h2>
+        <p class="spec__note">A raised square key. Done means it stays pressed in and lights up cyan.</p>
+      </div>
+      <div class="specimen states">
+        <div class="state"><div class="state__demo"><label class="check"><input class="check__input" type="checkbox"><span class="check__box"></span><span class="sr-only">Example, rest</span></label></div><span class="px">Rest</span></div>
+        <div class="state"><div class="state__demo"><label class="check is-hover"><input class="check__input" type="checkbox" tabindex="-1"><span class="check__box"></span><span class="sr-only">Example, hover</span></label></div><span class="px">Hover</span></div>
+        <div class="state"><div class="state__demo"><label class="check is-pressed"><input class="check__input" type="checkbox" tabindex="-1"><span class="check__box"></span><span class="sr-only">Example, pressed</span></label></div><span class="px">Pressed</span></div>
+        <div class="state"><div class="state__demo"><label class="check"><input class="check__input" type="checkbox" checked><span class="check__box"></span><span class="sr-only">Example, done</span></label></div><span class="px">Done</span></div>
+        <div class="state"><div class="state__demo"><label class="check is-focus"><input class="check__input" type="checkbox" tabindex="-1"><span class="check__box"></span><span class="sr-only">Example, focus</span></label></div><span class="px">Focus</span></div>
+        <div class="state"><div class="state__demo"><label class="check"><input class="check__input" type="checkbox" disabled><span class="check__box"></span><span class="sr-only">Example, disabled</span></label></div><span class="px">Disabled</span></div>
+      </div>
+    </section>
+
+    <!-- Toggle -->
+    <section class="spec" id="toggle">
+      <div class="spec__head">
+        <h2 class="h2">Toggle</h2>
+        <p class="spec__note">A raised block riding in a sunk track. On: it slides right and the track lights magenta.</p>
+      </div>
+      <div class="specimen states states--wide">
+        <div class="state"><div class="state__demo"><label class="toggle"><input class="toggle__input" type="checkbox" role="switch"><span class="toggle__track"><span class="toggle__thumb"></span></span><span class="toggle__label">Ends on a date</span></label></div><span class="px">Off</span></div>
+        <div class="state"><div class="state__demo"><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track"><span class="toggle__thumb"></span></span><span class="toggle__label">Ends on a date</span></label></div><span class="px">On</span></div>
+        <div class="state"><div class="state__demo"><label class="toggle is-pressed"><input class="toggle__input" type="checkbox" role="switch" tabindex="-1"><span class="toggle__track"><span class="toggle__thumb"></span></span><span class="toggle__label">Ends on a date</span></label></div><span class="px">Pressed</span></div>
+        <div class="state"><div class="state__demo"><label class="toggle is-focus"><input class="toggle__input" type="checkbox" role="switch" tabindex="-1"><span class="toggle__track"><span class="toggle__thumb"></span></span><span class="toggle__label">Ends on a date</span></label></div><span class="px">Focus</span></div>
+        <div class="state"><div class="state__demo"><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" disabled><span class="toggle__track"><span class="toggle__thumb"></span></span><span class="toggle__label">Ends on a date</span></label></div><span class="px">Disabled</span></div>
+      </div>
+    </section>
+
+    <!-- Segmented -->
+    <section class="spec" id="seg">
+      <div class="spec__head">
+        <h2 class="h2">Segmented control</h2>
+        <p class="spec__note">A row of separate keys. The chosen one is latched down and lit; the others stand proud.</p>
+      </div>
+      <div class="specimen">
+        <div class="cols cols--2">
+          <fieldset>
+            <legend class="px" style="margin-bottom:10px">Default</legend>
+            <div class="seg">
+              <label class="seg__opt"><input type="radio" name="demo-a" checked><span class="seg__key">Everyone</span></label>
+              <label class="seg__opt"><input type="radio" name="demo-a"><span class="seg__key">Mine</span></label>
+              <label class="seg__opt"><input type="radio" name="demo-a"><span class="seg__key">Sam</span></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend class="px" style="margin-bottom:10px">Small · weekdays (multi-select)</legend>
+            <div class="seg seg--days">
+              <label class="seg__opt"><input type="checkbox" checked><span class="seg__key" aria-hidden="true">Mo</span><span class="sr-only">Monday</span></label>
+              <label class="seg__opt"><input type="checkbox"><span class="seg__key" aria-hidden="true">Tu</span><span class="sr-only">Tuesday</span></label>
+              <label class="seg__opt"><input type="checkbox"><span class="seg__key" aria-hidden="true">We</span><span class="sr-only">Wednesday</span></label>
+              <label class="seg__opt"><input type="checkbox" checked><span class="seg__key" aria-hidden="true">Th</span><span class="sr-only">Thursday</span></label>
+              <label class="seg__opt"><input type="checkbox"><span class="seg__key" aria-hidden="true">Fr</span><span class="sr-only">Friday</span></label>
+            </div>
+          </fieldset>
+        </div>
+      </div>
+      <div class="specimen states">
+        <div class="state"><div class="state__demo"><label class="seg__opt"><input type="radio" name="demo-s1" tabindex="-1"><span class="seg__key">Garage</span></label></div><span class="px">Rest</span></div>
+        <div class="state"><div class="state__demo"><label class="seg__opt is-hover"><input type="radio" name="demo-s2" tabindex="-1"><span class="seg__key">Garage</span></label></div><span class="px">Hover</span></div>
+        <div class="state"><div class="state__demo"><label class="seg__opt is-pressed"><input type="radio" name="demo-s3" tabindex="-1"><span class="seg__key">Garage</span></label></div><span class="px">Pressed</span></div>
+        <div class="state"><div class="state__demo"><label class="seg__opt"><input type="radio" name="demo-s4" checked tabindex="-1"><span class="seg__key">Garage</span></label></div><span class="px">Selected</span></div>
+        <div class="state"><div class="state__demo"><label class="seg__opt is-focus"><input type="radio" name="demo-s5" tabindex="-1"><span class="seg__key">Garage</span></label></div><span class="px">Focus</span></div>
+        <div class="state"><div class="state__demo"><label class="seg__opt"><input type="radio" name="demo-s6" disabled><span class="seg__key">Garage</span></label></div><span class="px">Disabled</span></div>
+      </div>
+      <div class="specimen">
+        <p class="px" style="margin-bottom:10px">Option cards · for choices that need a sentence</p>
+        <div class="optgrid optgrid--2">
+          <label class="optcard"><input type="radio" name="demo-p" checked><span class="optcard__face"><span class="optcard__lamp"></span><span class="optcard__title">Auto-discard</span><span class="optcard__text">It drops off the list on its own at the end of its day.</span></span></label>
+          <label class="optcard"><input type="radio" name="demo-p"><span class="optcard__face"><span class="optcard__lamp"></span><span class="optcard__title">Stays until handled</span><span class="optcard__text">It stays on the list until someone completes or discards it.</span></span></label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Fields -->
+    <section class="spec" id="fields">
+      <div class="spec__head">
+        <h2 class="h2">Input and select</h2>
+        <p class="spec__note">You type into a well, so text inputs are sunk into the page. You press a select, so it is raised like a key.</p>
+      </div>
+      <div class="specimen">
+        <div class="cols cols--2">
+          <label class="field"><span class="field__label">Title</span><input class="input" type="text" value="Clean gutters"></label>
+          <label class="field"><span class="field__label">Title · empty</span><input class="input" type="text" placeholder="What needs doing?"></label>
+          <label class="field"><span class="field__label">Focus</span><input class="input is-focus" type="text" value="Test smoke detectors" tabindex="-1"></label>
+          <label class="field"><span class="field__label">Disabled</span><input class="input" type="text" value="Change AC filter" disabled></label>
+          <label class="field"><span class="field__label">Notes</span><textarea class="textarea" rows="3">Filters are on the shelf above the dryer.</textarea><span class="field__hint">Optional. Shown when the task is opened.</span></label>
+          <div class="field">
+            <span class="field__label">Number and date</span>
+            <div class="rule"><span>Every</span><input class="input input--num" type="number" value="3" aria-label="Interval"><span>months from</span><input class="input input--date" type="date" value="2026-12-02" aria-label="Start date"></div>
+          </div>
+        </div>
+      </div>
+      <div class="specimen states">
+        <div class="state"><div class="state__demo"><select class="select" aria-label="Room, rest"><option>Garage</option><option>Kitchen</option><option>Attic</option><option>Garden</option></select></div><span class="px">Rest</span></div>
+        <div class="state"><div class="state__demo"><select class="select is-hover" aria-label="Room, hover" tabindex="-1"><option>Garage</option></select></div><span class="px">Hover</span></div>
+        <div class="state"><div class="state__demo"><select class="select is-pressed" aria-label="Room, pressed" tabindex="-1"><option>Garage</option></select></div><span class="px">Pressed</span></div>
+        <div class="state"><div class="state__demo"><select class="select is-focus" aria-label="Room, focus" tabindex="-1"><option>Garage</option></select></div><span class="px">Focus</span></div>
+        <div class="state"><div class="state__demo"><select class="select" aria-label="Room, disabled" disabled><option>Garage</option></select></div><span class="px">Disabled</span></div>
+      </div>
+    </section>
+
+    <!-- Chips -->
+    <section class="spec" id="chips">
+      <div class="spec__head">
+        <h2 class="h2">Chips</h2>
+        <p class="spec__note">Chips are information, not controls, so they lie flat. People carry a coloured initial block; rooms carry a cyan outline.</p>
+      </div>
+      <div class="specimen row">
+        <span class="chip chip--julien"><span class="chip__mark" aria-hidden="true">J</span>Julien</span>
+        <span class="chip chip--sam"><span class="chip__mark" aria-hidden="true">S</span>Sam</span>
+        <span class="chip chip--room">Kitchen</span>
+        <span class="chip chip--room">Garage</span>
+        <span class="chip chip--room">Attic</span>
+        <span class="chip chip--room">Garden</span>
+        <span class="chip chip--none">None</span>
+      </div>
+    </section>
+
+    <!-- Task row -->
+    <section class="spec" id="task">
+      <div class="spec__head">
+        <h2 class="h2">Task row</h2>
+        <p class="spec__note">Same row whether the task is for today or still open from an earlier day: the date is stated in plain text and nothing changes colour. Completing or discarding opens the undo window below; there is no "done today" list.</p>
+      </div>
+      <div class="specimen specimen--page">
+        <ul class="tasklist" style="max-width:560px">
+          <li class="task">
+            <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Bulk trash to the curb</span></label>
+            <div class="task__body">
+              <a class="task__title" href="editor.html">Bulk trash to the curb</a>
+              <p class="task__meta">First Wednesday, every 3 months</p>
+              <div class="task__foot">
+                <div class="task__chips"><span class="chip chip--julien"><span class="chip__mark" aria-hidden="true">J</span>Julien</span><span class="chip chip--room">Garage</span></div>
+                <button class="btn btn--discard btn--sm task__discard" type="button">Discard</button>
+              </div>
+            </div>
+          </li>
+          <li class="task">
+            <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Clean gutters</span></label>
+            <div class="task__body">
+              <a class="task__title" href="editor.html">Clean gutters</a>
+              <p class="task__meta">Since Sun 29 Nov · one-off</p>
+              <div class="task__foot">
+                <div class="task__chips"><span class="chip chip--room">Garden</span></div>
+                <button class="btn btn--discard btn--sm task__discard" type="button">Discard</button>
+              </div>
+            </div>
+          </li>
+          <li class="task">
+            <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Test smoke detectors</span></label>
+            <div class="task__body">
+              <a class="task__title" href="editor.html">Test smoke detectors</a>
+              <p class="task__meta">The 2nd, every 6 months · nobody, no room</p>
+              <div class="task__foot"><button class="btn btn--discard btn--sm task__discard" type="button">Discard</button></div>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+
+    <!-- Undo window -->
+    <section class="spec" id="undo">
+      <div class="spec__head">
+        <h2 class="h2">Undo window</h2>
+        <p class="spec__note">Completing or discarding never asks first. The row stays where it is for six seconds with an Undo key, a thin bar drains along its bottom edge, then the row folds away. Discarded rows go dashed and quiet, and leave no trace afterwards. With reduced motion the bar is not shown and the row leaves without folding.</p>
+      </div>
+      <div class="specimen specimen--page">
+        <ul class="tasklist" style="max-width:560px">
+          <li class="task is-pending is-done">
+            <label class="check"><input class="check__input" type="checkbox" checked tabindex="-1"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Water the fiddle-leaf</span></label>
+            <div class="task__body">
+              <a class="task__title" href="editor.html">Water the fiddle-leaf</a>
+              <p class="task__meta">Done by Julien just now</p>
+              <div class="task__foot"><div class="task__chips"><span class="chip chip--sam"><span class="chip__mark" aria-hidden="true">S</span>Sam</span></div></div>
+            </div>
+            <div class="undobar"><p class="undobar__text">Done<span class="px">Leaves the list in a few seconds</span></p><button type="button" class="btn btn--secondary btn--sm undobar__btn" tabindex="-1">Undo</button><span class="undobar__timer" aria-hidden="true" style="animation:none;transform:scaleX(.6)"></span></div>
+          </li>
+          <li class="task is-pending is-discarded">
+            <label class="check"><input class="check__input" type="checkbox" tabindex="-1"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Clean gutters</span></label>
+            <div class="task__body">
+              <a class="task__title" href="editor.html">Clean gutters</a>
+              <p class="task__meta">Since Sun 29 Nov · one-off</p>
+              <div class="task__foot"><div class="task__chips"><span class="chip chip--room">Garden</span></div></div>
+            </div>
+            <div class="undobar"><p class="undobar__text">Discarded<span class="px">Leaves the list in a few seconds</span></p><button type="button" class="btn btn--secondary btn--sm undobar__btn" tabindex="-1">Undo</button><span class="undobar__timer" aria-hidden="true" style="animation:none;transform:scaleX(.35)"></span></div>
+          </li>
+        </ul>
+        <div class="row" style="margin:14px 0 0"><span class="px">Above: done, pending · discarded, pending</span></div>
+      </div>
+      <h3 class="px spec__sub">Try it for real</h3>
+      <div class="specimen specimen--page">
+        <ul class="tasklist" style="max-width:560px" id="undo-demo" data-group="keep"></ul>
+        <p style="margin-top:18px;padding-right:var(--depth-sm)"><button class="btn btn--quiet btn--sm" type="button" id="undo-reset">Put the rows back</button></p>
+      </div>
+    </section>
+
+    <!-- Empty state -->
+    <section class="spec" id="empty">
+      <div class="spec__head">
+        <h2 class="h2">Empty state</h2>
+        <p class="spec__note">Neutral and warm. It says what is (not) there and, when a filter caused it, offers a way back. It never congratulates, counts or keeps score. Reachable on Now, Upcoming and All tasks by filtering to something that matches nothing (for example Sam + Garden), and on House by removing every room.</p>
+      </div>
+      <div class="cols cols--2">
+        <div class="empty">
+          <svg class="empty__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>
+          <span class="empty__title">Nothing planned for today</span>
+          <p>The house can look after itself for a bit.</p>
+        </div>
+        <div class="empty">
+          <svg class="empty__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>
+          <span class="empty__title">No tasks match</span>
+          <p>Try another word, or clear the filters to see every task.</p>
+          <button class="btn btn--quiet btn--sm" type="button">Show every task</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Date header -->
+    <section class="spec" id="dayhead">
+      <div class="spec__head">
+        <h2 class="h2">Date group header</h2>
+        <p class="spec__note">Heads each day on Upcoming and sticks to the top while its tasks scroll past. Tomorrow is lit cyan (current); later days are plain. Only days with something planned get a header.</p>
+      </div>
+      <div class="specimen specimen--page" style="max-width:600px">
+        <div class="dayhead dayhead--soon" style="position:static;margin:0 0 12px;padding:10px 0">
+          <span class="dayhead__tile" aria-hidden="true"><span class="dayhead__dow">Thu</span><span class="dayhead__num">3</span></span>
+          <span><span class="dayhead__title">Tomorrow</span><span class="px dayhead__sub">Thursday 3 December</span></span>
+        </div>
+        <div class="dayhead" style="position:static;margin:0;padding:10px 0">
+          <span class="dayhead__tile" aria-hidden="true"><span class="dayhead__dow">Sat</span><span class="dayhead__num">12</span></span>
+          <span><span class="dayhead__title">Saturday</span><span class="px dayhead__sub">12 December · next week</span></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Task definition -->
+    <section class="spec" id="tdef">
+      <div class="spec__head">
+        <h2 class="h2">Task definition row</h2>
+        <p class="spec__note">All tasks: the task itself rather than one date. A card on the phone, a table row from 1000px. Paused tasks go dashed and say so in place of a date.</p>
+      </div>
+      <div class="tdefs">
+        <ul class="tdefs__list">
+          <li class="tdef">
+            <a class="task__title tdef__title" href="editor.html">Top up the softener salt</a>
+            <p class="tdef__sched">The 15th of the month, every 2 months</p>
+            <p class="tdef__next"><span class="px">Next</span>Tue 15 Dec</p>
+            <div class="tdef__chips"><span class="chip chip--julien"><span class="chip__mark" aria-hidden="true">J</span>Julien</span><span class="chip chip--room">Garage</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Top up the softener salt">Edit</a>
+          </li>
+          <li class="tdef is-paused">
+            <a class="task__title tdef__title" href="editor.html">Mow the lawn</a>
+            <p class="tdef__sched">Every 2 weeks, counted from when it's done</p>
+            <p class="tdef__next"><span class="px">Next</span><span class="tag">Paused</span></p>
+            <div class="tdef__chips"><span class="chip chip--room">Garden</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Mow the lawn">Edit</a>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Date preview -->
+    <section class="spec" id="preview">
+      <div class="spec__head">
+        <h2 class="h2">Date preview</h2>
+        <p class="spec__note">Sits under the plain-language sentence in the editor and recomputes on every change. Today's date is lit.</p>
+      </div>
+      <div class="plain" style="max-width:380px">
+        <p class="px plain__label">In plain words</p>
+        <p class="plain__sentence">The first Wednesday of the month, every 3 months.</p>
+        <div class="preview">
+          <p class="px">Next three dates</p>
+          <ol class="preview__list">
+            <li class="preview__item is-today"><span class="preview__dow">Wed</span><span>2 Dec 2026 · today</span></li>
+            <li class="preview__item"><span class="preview__dow">Wed</span><span>3 Mar 2027</span></li>
+            <li class="preview__item"><span class="preview__dow">Wed</span><span>2 Jun 2027</span></li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- Rooms and members -->
+    <section class="spec" id="lrow">
+      <div class="spec__head">
+        <h2 class="h2">Room and member rows</h2>
+        <p class="spec__note">Flat rows with their keys on the right. Rename and edit happen in place; removing a room confirms with the dialog. Colour keys latch like any segmented key; a colour someone else uses is unavailable.</p>
+      </div>
+      <div class="specimen">
+        <ul class="lrows" style="max-width:560px">
+          <li class="lrow"><span class="lrow__mark" aria-hidden="true"></span><span class="lrow__main"><span class="lrow__name">Kitchen</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button">Rename</button><button class="btn btn--discard btn--sm" type="button">Remove</button></span></li>
+          <li class="lrow lrow--edit"><div class="lrow__form"><label class="field"><span class="field__label">Room name</span><input class="input" value="Garage"></label><span class="lrow__keys"><button class="btn btn--primary btn--sm" type="button">Save</button><button class="btn btn--quiet btn--sm" type="button">Cancel</button></span></div></li>
+          <li class="lrow"><span class="avatar avatar--sam" aria-hidden="true">S</span><span class="lrow__main"><span class="lrow__name">Sam</span><span class="lrow__sub">sam@example.com</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button">Edit</button></span></li>
+          <li class="lrow is-pending"><span class="avatar avatar--lime" aria-hidden="true">N</span><span class="lrow__main"><span class="lrow__name">Noor</span> <span class="tag">Invited</span><span class="lrow__sub">Has not signed in yet</span></span><span class="lrow__keys"><button class="btn btn--secondary btn--sm" type="button">Copy invite link</button></span></li>
+        </ul>
+        <fieldset style="margin-top:22px">
+          <legend class="px" style="margin-bottom:10px">Colour marker · magenta and yellow taken</legend>
+          <div class="seg colorpick">
+            <label class="seg__opt"><input type="radio" name="demo-c" disabled><span class="seg__key"><span class="colorpick__dot" style="background:var(--mark-magenta)"></span></span><span class="sr-only">Magenta, used by Julien</span></label>
+            <label class="seg__opt"><input type="radio" name="demo-c" disabled><span class="seg__key"><span class="colorpick__dot" style="background:var(--mark-yellow)"></span></span><span class="sr-only">Yellow, used by Sam</span></label>
+            <label class="seg__opt"><input type="radio" name="demo-c" checked><span class="seg__key"><span class="colorpick__dot" style="background:var(--mark-lime)"></span></span><span class="sr-only">Lime</span></label>
+            <label class="seg__opt"><input type="radio" name="demo-c"><span class="seg__key"><span class="colorpick__dot" style="background:var(--mark-violet)"></span></span><span class="sr-only">Violet</span></label>
+            <label class="seg__opt"><input type="radio" name="demo-c"><span class="seg__key"><span class="colorpick__dot" style="background:var(--mark-sky)"></span></span><span class="sr-only">Sky blue</span></label>
+          </div>
+        </fieldset>
+      </div>
+    </section>
+
+    <!-- Tags and notice -->
+    <section class="spec" id="tags">
+      <div class="spec__head">
+        <h2 class="h2">Tags, search and notice</h2>
+        <p class="spec__note">Tags are tiny flat labels. The notice is how a form says something went wrong: plain words on a well, a cyan edge, nothing red and no warning icon.</p>
+      </div>
+      <div class="specimen">
+        <div class="row"><span class="tag">Paused</span><span class="tag">Invited</span><span class="tag tag--dim">You</span></div>
+        <label class="field" style="margin-top:20px;max-width:420px"><span class="px">Find</span><span class="search"><svg class="search__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h8v2H4v6H2zM4 10h6v2H4zM10 4h2v6h-2zM12 12h2v2h-2zM10 10h2v2h-2z"/></svg><input class="input" type="search" placeholder="Task name"></span></label>
+        <div class="notice" style="margin-top:20px;max-width:460px"><span>That email and password don't go together. Check them and try again.</span></div>
+      </div>
+    </section>
+
+    <!-- Navigation -->
+    <section class="spec" id="nav">
+      <div class="spec__head">
+        <h2 class="h2">Navigation</h2>
+        <p class="spec__note">Four destinations. On the phone the bottom bar holds Now, Upcoming, All tasks and the magenta Add key at the thumb end; House, used rarely, is a key in the top bar. On desktop all four stack in the left rail and Add task sits in each page header. The current screen is the key that is held down.</p>
+      </div>
+      <div class="specimen specimen--page">
+        <nav class="nav nav--specimen" aria-label="Navigation example" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 76px;padding:10px 14px 14px 10px;background:var(--surface);gap:8px">
+          <a class="nav__item" href="#nav" aria-current="page" style="flex-direction:column;justify-content:center;gap:5px;min-height:50px;padding:4px;font-family:var(--font-pixel);font-size:.6875rem;letter-spacing:.02em">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM6 6h4v4H6z"/></svg>Now</a>
+          <a class="nav__item" href="#nav" style="flex-direction:column;justify-content:center;gap:5px;min-height:50px;padding:4px;font-family:var(--font-pixel);font-size:.6875rem;letter-spacing:.02em">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z"/></svg>Upcoming</a>
+          <a class="nav__item" href="#nav" style="flex-direction:column;justify-content:center;gap:5px;min-height:50px;padding:4px;font-family:var(--font-pixel);font-size:.6875rem;letter-spacing:.02em">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>All tasks</a>
+          <a class="nav__item nav__add" href="#nav" style="display:flex;flex-direction:column;justify-content:center;gap:5px;min-height:50px;padding:4px;font-family:var(--font-pixel);font-size:.6875rem;letter-spacing:.02em">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z"/></svg>Add</a>
+        </nav>
+        <div class="row" style="margin-top:18px"><span class="px">Phone top bar:</span><a class="btn btn--quiet btn--sm rail__house" href="#nav"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>House</a><a class="btn btn--quiet btn--sm rail__house" href="#nav" aria-current="page"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>House</a><span class="px">rest · current</span></div>
+      </div>
+    </section>
+
+    <!-- Dialog -->
+    <section class="spec" id="dialog">
+      <div class="spec__head">
+        <h2 class="h2">Dialog</h2>
+        <p class="spec__note">Floats on a magenta slab above a dimmed page. Kept for actions that cannot be undone: deleting a task in the editor, removing a room. Completing and discarding never use it. The safe choice is the plain key; the copy states what happens and nothing else.</p>
+      </div>
+      <div class="specimen specimen--page">
+        <div class="dialog dialog--specimen" role="group" aria-label="Dialog example">
+          <div class="dialog__bar"><span>Delete task</span><span aria-hidden="true">■ ■</span></div>
+          <div class="dialog__body">
+            <h3 class="h2">Delete this task?</h3>
+            <p><b style="color:var(--text)">Bulk trash to the curb</b> leaves every list and nothing new turns up. This cannot be undone. If you only need a break from it, pause it instead.</p>
+          </div>
+          <div class="dialog__actions">
+            <button class="btn btn--quiet" type="button">Keep it</button>
+            <button class="btn btn--discard" type="button">Delete task</button>
+          </div>
+        </div>
+        <p style="margin-top:22px"><button class="btn btn--secondary" type="button" id="open-dialog">Open it for real</button></p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog class="dialog" id="live-dialog" aria-labelledby="ld-title">
+  <div class="dialog__bar"><span>Delete task</span><span aria-hidden="true">■ ■</span></div>
+  <div class="dialog__body">
+    <h2 class="h2" id="ld-title">Delete this task?</h2>
+    <p><b style="color:var(--text)">Bulk trash to the curb</b> leaves every list and nothing new turns up. This cannot be undone. If you only need a break from it, pause it instead.</p>
+  </div>
+  <form class="dialog__actions" method="dialog">
+    <button class="btn btn--quiet">Keep it</button>
+    <button class="btn btn--discard">Delete task</button>
+  </form>
+</dialog>
+<script src="app.js"></script>
+<script>
+(function () {
+  var demo = document.getElementById('undo-demo');
+  var rows = '<li class="task" data-item data-person="" data-room="kitchen"><label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Wipe the fridge shelves</span></label><div class="task__body"><a class="task__title" href="editor.html">Wipe the fridge shelves</a><p class="task__meta">Every 2 weeks after it\'s done</p><div class="task__foot"><div class="task__chips"><span class="chip chip--room">Kitchen</span></div><button class="btn btn--discard btn--sm task__discard" type="button">Discard<span class="sr-only">: Wipe the fridge shelves</span></button></div></div></li>' +
+    '<li class="task" data-item data-person="julien" data-room="attic"><label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Change AC filter</span></label><div class="task__body"><a class="task__title" href="editor.html">Change AC filter</a><p class="task__meta">Since Sat 28 Nov · every month after it\'s done</p><div class="task__foot"><div class="task__chips"><span class="chip chip--julien"><span class="chip__mark" aria-hidden="true">J</span>Julien</span><span class="chip chip--room">Attic</span></div><button class="btn btn--discard btn--sm task__discard" type="button">Discard<span class="sr-only">: Change AC filter</span></button></div></div></li>' +
+    '<li class="empty" hidden><span class="empty__title">Both rows have left</span><p>Press "Put the rows back" to try again.</p></li>';
+  function reset() { demo.innerHTML = rows; HG.refresh(); }
+  document.getElementById('undo-reset').addEventListener('click', reset);
+  reset();
+})();
+document.getElementById('open-dialog').addEventListener('click', function () {
+  document.getElementById('live-dialog').showModal();
+});
+</script>
+</body>
+</html>

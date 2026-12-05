@@ -1,0 +1,53 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    env:
+      # Throwaway credentials for the job's own database container, which is
+      # discarded with the job. Read by the tests (internal/testdb) and by
+      # `mise run migrate`; mise.toml leaves a variable already set alone.
+      HOMEGANIZR_DATABASE_URL: postgres://homeganizr_ci:ci-only-not-a-secret@localhost:5432/homeganizr_ci?sslmode=disable
+    services:
+      postgres:
+        image: postgres:18.7 # same version as compose.yaml
+        env:
+          POSTGRES_USER: homeganizr_ci
+          POSTGRES_PASSWORD: ci-only-not-a-secret
+          POSTGRES_DB: homeganizr_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U homeganizr_ci -d homeganizr_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0 # gitleaks scans history
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
+        with:
+          version: 2026.12.3 # keep in step with the mise that wrote mise.lock; with mise.lock present the action installs tools with --locked
+      - run: mise run setup
+      - run: mise run lint
+      - name: Migrations apply, revert and apply again
+        run: |
+          mise run migrate
+          (cd backend && go run ./cmd/homeganizr migrate down)
+          mise run migrate
+      - run: mise run test
+      - run: mise run build
+      - run: mise run check-generated
+      - run: mise run secrets

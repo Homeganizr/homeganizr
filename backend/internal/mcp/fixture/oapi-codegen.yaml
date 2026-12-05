@@ -1,0 +1,9 @@
+# Generates the fixture API (backend/tools/mcpgen/testdata/spec.yaml) that the
+# MCP tests run generated tools against. Same settings as api/oapi-codegen.yaml.
+package: gen
+output: backend/internal/mcp/fixture/gen/api.gen.go
+generate:
+  chi-server: true
+  strict-server: true
+  models: true
+  embedded-spec: true

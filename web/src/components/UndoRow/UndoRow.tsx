@@ -1,0 +1,33 @@
+import { Button } from "../Button/Button";
+import { Label } from "../Type/Type";
+import styles from "./UndoRow.module.css";
+
+export type UndoRowProps = {
+  kind: "done" | "discarded";
+  onUndo?: () => void;
+  /** Review page only: freeze the draining bar at this fraction (0 to 1) left. */
+  frozenAt?: number;
+};
+
+/**
+ * The undo state of a task row: what happened, an Undo key and a bar that runs down over 6 seconds.
+ * Render it inside a TaskCard (its `undo` slot). The card owns the timeout that removes the row.
+ */
+export function UndoRow({ kind, onUndo, frozenAt }: UndoRowProps) {
+  return (
+    <div className={[styles.undo, kind === "discarded" && styles.discarded].filter(Boolean).join(" ")}>
+      <p className={styles.text}>
+        {kind === "done" ? "Done" : "Discarded"}
+        <Label>Leaves the list in a few seconds</Label>
+      </p>
+      <Button variant="secondary" size="sm" className={styles.button} onClick={onUndo}>
+        Undo
+      </Button>
+      <span
+        className={styles.timer}
+        aria-hidden="true"
+        style={frozenAt === undefined ? undefined : { animation: "none", transform: `scaleX(${frozenAt})` }}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,18 @@
+version: "2"
+linters:
+  enable:
+    - contextcheck
+    - noctx
+    - containedctx
+    - fatcontext
+    - forbidigo
+  settings:
+    forbidigo:
+      forbid:
+        - pattern: ^context\.(Background|TODO)$
+          msg: derive from the context you were given; only main and tests create root contexts
+  exclusions:
+    generated: strict
+    rules:
+      - path: (cmd/homeganizr/main\.go|_test\.go)
+        linters: [forbidigo]

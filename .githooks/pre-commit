@@ -1,0 +1,9 @@
+#!/bin/sh
+# Blocks the commit if gitleaks finds a secret in staged changes.
+set -e
+cd "$(git rev-parse --show-toplevel)"
+if ! command -v mise >/dev/null 2>&1; then
+  echo "pre-commit: mise is required (https://mise.jdx.dev)" >&2
+  exit 1
+fi
+exec mise exec -- gitleaks protect --staged --no-banner --redact --verbose

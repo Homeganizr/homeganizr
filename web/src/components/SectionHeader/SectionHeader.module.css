@@ -1,0 +1,10 @@
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--border-line);
+}
+.note { text-align: right; }

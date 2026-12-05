@@ -1,0 +1,51 @@
+import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
+import type { PreviewState } from "../preview";
+import styles from "./TextInput.module.css";
+
+type Common = {
+  /** The visible label. */
+  label: string;
+  /** Short help shown under the field. */
+  hint?: ReactNode;
+  previewState?: PreviewState;
+};
+
+export type TextInputProps = Common &
+  (
+    | ({ multiline?: false; look?: "num" | "date" | "title" } & Omit<InputHTMLAttributes<HTMLInputElement>, "className">)
+    | ({ multiline: true; look?: undefined } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "className">)
+  );
+
+/** A well sunk into the page: you type into it. */
+export function TextInput(props: TextInputProps) {
+  const autoId = useId();
+  const { label, hint, previewState, multiline, look, ...rest } = props;
+  const id = (rest as { id?: string }).id ?? autoId;
+  const hintId = hint ? `${id}-hint` : undefined;
+  const cls = [styles.input, multiline && styles.multiline, look && styles[look]].filter(Boolean).join(" ");
+  const describedBy = [(rest as { "aria-describedby"?: string })["aria-describedby"], hintId].filter(Boolean).join(" ") || undefined;
+  const common = { id, className: cls, "aria-describedby": describedBy, "data-preview": previewState };
+
+  return (
+    <div className={styles.field}>
+      <label className={styles.label} htmlFor={id}>
+        {label}
+      </label>
+      {multiline ? (
+        <textarea rows={3} {...(rest as TextareaHTMLAttributes<HTMLTextAreaElement>)} {...common} />
+      ) : (
+        <input
+          type="text"
+          {...(rest as InputHTMLAttributes<HTMLInputElement>)}
+          {...common}
+          tabIndex={previewState ? -1 : (rest as InputHTMLAttributes<HTMLInputElement>).tabIndex}
+        />
+      )}
+      {hint ? (
+        <span className={styles.hint} id={hintId}>
+          {hint}
+        </span>
+      ) : null}
+    </div>
+  );
+}

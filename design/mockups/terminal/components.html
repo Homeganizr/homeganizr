@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Components — Homeganizr (terminal)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="sheet">
+  <header class="sheet__head">
+    <div class="stack" style="gap:var(--s-2)">
+      <p class="label">Homeganizr / terminal</p>
+      <h1 class="display">Components</h1>
+    </div>
+    <nav class="row" aria-label="Mockup pages" style="gap:var(--s-3)">
+      <a class="key key--quiet key--sm" href="index.html">Hub</a>
+      <a class="key key--quiet key--sm" href="now.html">Now</a>
+      <a class="key key--quiet key--sm" href="editor.html">Editor</a>
+    </nav>
+  </header>
+
+  <section aria-labelledby="c-colour">
+    <h2 class="rule-head" id="c-colour">Colour tokens</h2>
+    <p>Green means "you can act on this" or "this is done". Amber means "the app is reading something back to you". The cool blue appears only on focus rings and the room marker. No colour is reserved for lateness; there is no red.</p>
+    <div class="swatches">
+        <div class="swatch"><i style="background:#060504"></i><b>--well</b><code>#060504</code><span class="muted">recessed slots</span></div>
+        <div class="swatch"><i style="background:#0d0c0a"></i><b>--page</b><code>#0d0c0a</code><span class="muted">page</span></div>
+        <div class="swatch"><i style="background:#151310"></i><b>--panel</b><code>#151310</code><span class="muted">panels</span></div>
+        <div class="swatch"><i style="background:#1c1a16"></i><b>--panel-2</b><code>#1c1a16</code><span class="muted">raised panel</span></div>
+        <div class="swatch"><i style="background:#2a2721"></i><b>--key-face</b><code>#2a2721</code><span class="muted">key top face</span></div>
+        <div class="swatch"><i style="background:#36322a"></i><b>--key-face-hi</b><code>#36322a</code><span class="muted">key face, hover</span></div>
+        <div class="swatch"><i style="background:#17150f"></i><b>--key-wall</b><code>#17150f</code><span class="muted">key side wall</span></div>
+        <div class="swatch"><i style="background:#2f2b25"></i><b>--line</b><code>#2f2b25</code><span class="muted">ruled lines</span></div>
+        <div class="swatch"><i style="background:#4d473c"></i><b>--line-strong</b><code>#4d473c</code><span class="muted">key and field edges</span></div>
+        <div class="swatch"><i style="background:#efe8d8"></i><b>--ink</b><code>#efe8d8</code><span class="muted">body text</span></div>
+        <div class="swatch"><i style="background:#bdb4a0"></i><b>--ink-2</b><code>#bdb4a0</code><span class="muted">secondary text</span></div>
+        <div class="swatch"><i style="background:#958c79"></i><b>--ink-3</b><code>#958c79</code><span class="muted">tertiary text</span></div>
+        <div class="swatch"><i style="background:#45ff8f"></i><b>--green</b><code>#45ff8f</code><span class="muted">lead neon: actions, done</span></div>
+        <div class="swatch"><i style="background:#0c7d3d"></i><b>--green-wall</b><code>#0c7d3d</code><span class="muted">green key wall</span></div>
+        <div class="swatch"><i style="background:#12301f"></i><b>--green-dim</b><code>#12301f</code><span class="muted">lit key tint</span></div>
+        <div class="swatch"><i style="background:#03170b"></i><b>--green-ink</b><code>#03170b</code><span class="muted">legend on green</span></div>
+        <div class="swatch"><i style="background:#ffb62e"></i><b>--amber</b><code>#ffb62e</code><span class="muted">second neon: readouts, people</span></div>
+        <div class="swatch"><i style="background:#94640c"></i><b>--amber-wall</b><code>#94640c</code><span class="muted">readout edge</span></div>
+        <div class="swatch"><i style="background:#33260e"></i><b>--amber-dim</b><code>#33260e</code><span class="muted">amber tint</span></div>
+        <div class="swatch"><i style="background:#1c1202"></i><b>--amber-ink</b><code>#1c1202</code><span class="muted">legend on amber</span></div>
+        <div class="swatch"><i style="background:#74dcff"></i><b>--cool</b><code>#74dcff</code><span class="muted">focus ring, room marker</span></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="c-type">
+    <h2 class="rule-head" id="c-type">Type</h2>
+    <div>
+      <div class="typerow"><span class="label">Display / Doto 900 / 64</span><span class="display" style="font-size:var(--fs-64)">Sat 05 Dec</span></div>
+      <div class="typerow"><span class="label">Display / Doto 900 / 40</span><span class="display" style="font-size:var(--fs-40)">Wed 06 Jan</span></div>
+      <div class="typerow"><span class="label">Heading / IBM Plex Mono 600 / 24</span><span style="font-size:var(--fs-24);font-weight:600;line-height:1.15">Edit task</span></div>
+      <div class="typerow"><span class="label">Readout / IBM Plex Mono 500 / 18</span><span style="font-size:var(--fs-18);font-weight:500">The first Wednesday of the month, every 3 months.</span></div>
+      <div class="typerow"><span class="label">Body / IBM Plex Mono 400 / 15</span><span>Out by 7 the evening before. Mattress and the old shelf go this time.</span></div>
+      <div class="typerow"><span class="label">Small / IBM Plex Mono 400 / 13</span><span class="muted" style="font-size:var(--fs-13)">It stays on the list until someone completes it or discards it.</span></div>
+      <div class="typerow"><span class="label">Meta / IBM Plex Mono 400 / 12</span><span class="muted" style="font-size:var(--fs-12)">Every month after it is done</span></div>
+      <div class="typerow"><span class="label">Label / IBM Plex Mono 600 / 11 / caps +0.12em</span><span class="label" style="color:var(--ink-2)">Still open</span></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="c-keys">
+    <h2 class="rule-head" id="c-keys">Keys (buttons)</h2>
+    <p>A key is a top face and a side wall. At rest the face stands 4px off the page (3px for quiet keys). Pressed, the face travels down the full height of the wall and sits flush; released, it comes back. Press and hold any key in the Rest column to feel it.</p>
+    <div class="states">
+        <div class="states__name label">Primary</div>
+        <div class="state"><span class="label">Rest</span><button class="key key--primary " type="button" >Save task</button></div>
+        <div class="state"><span class="label">Hover</span><button class="key key--primary is-hover" type="button" >Save task</button></div>
+        <div class="state"><span class="label">Pressed</span><button class="key key--primary is-pressed" type="button" >Save task</button></div>
+        <div class="state"><span class="label">Focus</span><button class="key key--primary is-focus" type="button" >Save task</button></div>
+        <div class="state"><span class="label">Disabled</span><button class="key key--primary " type="button" disabled>Save task</button></div>
+        <div class="states__name label">Secondary</div>
+        <div class="state"><span class="label">Rest</span><button class="key key--secondary " type="button" >Add room</button></div>
+        <div class="state"><span class="label">Hover</span><button class="key key--secondary is-hover" type="button" >Add room</button></div>
+        <div class="state"><span class="label">Pressed</span><button class="key key--secondary is-pressed" type="button" >Add room</button></div>
+        <div class="state"><span class="label">Focus</span><button class="key key--secondary is-focus" type="button" >Add room</button></div>
+        <div class="state"><span class="label">Disabled</span><button class="key key--secondary " type="button" disabled>Add room</button></div>
+        <div class="states__name label">Quiet</div>
+        <div class="state"><span class="label">Rest</span><button class="key key--quiet " type="button" >Cancel</button></div>
+        <div class="state"><span class="label">Hover</span><button class="key key--quiet is-hover" type="button" >Cancel</button></div>
+        <div class="state"><span class="label">Pressed</span><button class="key key--quiet is-pressed" type="button" >Cancel</button></div>
+        <div class="state"><span class="label">Focus</span><button class="key key--quiet is-focus" type="button" >Cancel</button></div>
+        <div class="state"><span class="label">Disabled</span><button class="key key--quiet " type="button" disabled>Cancel</button></div>
+        <div class="states__name label">Discard</div>
+        <div class="state"><span class="label">Rest</span><button class="key key--discard " type="button" >Discard</button></div>
+        <div class="state"><span class="label">Hover</span><button class="key key--discard is-hover" type="button" >Discard</button></div>
+        <div class="state"><span class="label">Pressed</span><button class="key key--discard is-pressed" type="button" >Discard</button></div>
+        <div class="state"><span class="label">Focus</span><button class="key key--discard is-focus" type="button" >Discard</button></div>
+        <div class="state"><span class="label">Disabled</span><button class="key key--discard " type="button" disabled>Discard</button></div>
+    </div>
+    <div class="row">
+      <button class="key key--primary key--lg" type="button">Large</button>
+      <button class="key key--primary" type="button">Default</button>
+      <button class="key key--primary key--sm" type="button">Small</button>
+      <button class="key key--secondary" type="button"><span aria-hidden="true">+</span> With glyph</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="c-check">
+    <h2 class="rule-head" id="c-check">Complete control</h2>
+    <p>The same key, square. Done is a key that stays down and lights up.</p>
+    <div class="states">
+        <div class="states__name label">Open</div>
+        <div class="state"><span class="label">Rest</span><input class="check " type="checkbox" aria-label="Complete" ></div>
+        <div class="state"><span class="label">Hover</span><input class="check is-hover" type="checkbox" aria-label="Complete" ></div>
+        <div class="state"><span class="label">Pressed</span><input class="check is-pressed" type="checkbox" aria-label="Complete" ></div>
+        <div class="state"><span class="label">Focus</span><input class="check is-focus" type="checkbox" aria-label="Complete" ></div>
+        <div class="state"><span class="label">Disabled</span><input class="check " type="checkbox" aria-label="Complete" disabled></div>
+        <div class="states__name label">Done</div>
+        <div class="state"><span class="label">Rest</span><input class="check " type="checkbox" aria-label="Complete" checked ></div>
+        <div class="state"><span class="label">Hover</span><input class="check is-hover" type="checkbox" aria-label="Complete" checked ></div>
+        <div class="state"><span class="label">Pressed</span><input class="check is-pressed" type="checkbox" aria-label="Complete" checked ></div>
+        <div class="state"><span class="label">Focus</span><input class="check is-focus" type="checkbox" aria-label="Complete" checked ></div>
+        <div class="state"><span class="label">Disabled</span><input class="check " type="checkbox" aria-label="Complete" checked disabled></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="c-toggle">
+    <h2 class="rule-head" id="c-toggle">Toggle</h2>
+    <p>A cap riding in a slot. It dips when pressed, then slides.</p>
+    <div class="states">
+        <div class="states__name label">Off</div>
+        <div class="state"><span class="label">Rest</span><label class="switch "><input type="checkbox" role="switch" ><span class="switch__track"><span class="switch__thumb"></span></span><span class="vh">Paused</span></label></div>
+        <div class="state"><span class="label">Hover</span><label class="switch is-hover"><input type="checkbox" role="switch" ><span class="switch__track"><span class="switch__thumb"></span></span><span class="vh">Paused</span></label></div>
+        <div class="state"><span class="label">Pressed</span><label class="switch is-pressed"><input type="checkbox" role="switch" ><span class="switch__track"><span class="switch__thumb"></span></span><span class="vh">Paused</span></label></div>
+        <div class="state"><span class="label">Focus</span><label class="switch is-focus"><input type="checkbox" role="switch" ><span class="switch__track"><span class="switch__thumb"></span></span><span class="vh">Paused</span></label></div>
+        <div class="state"><span class="label">Disabled</span><label class="switch "><input type="checkbox" role="switch" disabled><span class="switch__track"><span class="switch__thumb"></span></span><span class="vh">Paused</span></label></div>
+        <div class="states__name label">On</div>
+        <div class="state"><span class="label">Rest</span><label class="switch "><input type="checkbox" role="switch" checked ><span class="switch__track"><span class="switch__thumb"></span></span><span class="vh">Paused</span></label></div>
+        <div class="state"><span class="label">Hover</span><label class="switch is-hover"><input type="checkbox" role="switch" checked ><span class="switch__track"><span class="switch__thumb"></span></span><span class="vh">Paused</span></label></div>
+        <div class="state"><span class="label">Pressed</span><label class="switch is-pressed"><input type="checkbox" role="switch" checked ><span class="switch__track"><span class="switch__thumb"></span></span><span class="vh">Paused</span></label></div>
+        <div class="state"><span class="label">Focus</span><label class="switch is-focus"><input type="checkbox" role="switch" checked ><span class="switch__track"><span class="switch__thumb"></span></span><span class="vh">Paused</span></label></div>
+        <div class="state"><span class="label">Disabled</span><label class="switch "><input type="checkbox" role="switch" checked disabled><span class="switch__track"><span class="switch__thumb"></span></span><span class="vh">Paused</span></label></div>
+    </div>
+    <label class="switch"><input type="checkbox" role="switch"><span class="switch__track"><span class="switch__thumb"></span></span><span>Stop repeating on a date</span></label>
+  </section>
+
+  <section aria-labelledby="c-seg">
+    <h2 class="rule-head" id="c-seg">Segmented control</h2>
+    <p>Latching keys on a recessed plate: the chosen one stays down, lit; the others stand up. Arrow keys move the choice.</p>
+    <div class="cols">
+      <div class="stack">
+        <span class="label">Single choice</span>
+        <div class="seg seg--block" role="radiogroup" aria-label="Schedule type" style="max-width:520px">
+          <label class="seg__opt"><input type="radio" name="s1" checked><span class="key">One-off</span></label>
+          <label class="seg__opt"><input type="radio" name="s1"><span class="key">After done</span></label>
+          <label class="seg__opt"><input type="radio" name="s1"><span class="key">Calendar</span></label>
+        </div>
+        <span class="label">With a disabled option</span>
+        <div class="seg" role="radiogroup" aria-label="Who" style="justify-self:start">
+          <label class="seg__opt"><input type="radio" name="s2" checked><span class="key">All</span></label>
+          <label class="seg__opt"><input type="radio" name="s2"><span class="key">Mine</span></label>
+          <label class="seg__opt"><input type="radio" name="s2" disabled><span class="key">Sam</span></label>
+        </div>
+      </div>
+      <div class="stack">
+        <span class="label">Several at once: weekdays</span>
+        <div class="seg seg--days" role="group" aria-label="Weekdays">
+          <label class="seg__opt"><input type="checkbox" checked><span class="key">Mo</span></label>
+          <label class="seg__opt"><input type="checkbox"><span class="key">Tu</span></label>
+          <label class="seg__opt"><input type="checkbox"><span class="key">We</span></label>
+          <label class="seg__opt"><input type="checkbox" checked><span class="key">Th</span></label>
+          <label class="seg__opt"><input type="checkbox"><span class="key">Fr</span></label>
+          <label class="seg__opt"><input type="checkbox"><span class="key">Sa</span></label>
+          <label class="seg__opt"><input type="checkbox"><span class="key">Su</span></label>
+        </div>
+        <span class="label">Loose keys: room filter</span>
+        <div class="seg seg--loose" role="radiogroup" aria-label="Room">
+          <label class="seg__opt"><input type="radio" name="s3" checked><span class="key key--sm">Any</span></label>
+          <label class="seg__opt"><input type="radio" name="s3"><span class="key key--sm">Kitchen</span></label>
+          <label class="seg__opt"><input type="radio" name="s3"><span class="key key--sm">Garage</span></label>
+          <label class="seg__opt"><input type="radio" name="s3"><span class="key key--sm">Attic</span></label>
+          <label class="seg__opt"><input type="radio" name="s3"><span class="key key--sm">Garden</span></label>
+        </div>
+      </div>
+    </div>
+    <span class="label">Choice cards: miss policy</span>
+    <div class="choices" role="radiogroup" aria-label="If the day passes" style="max-width:760px">
+      <label class="choice"><input type="radio" name="s4" checked><span class="key"><span class="choice__led"></span><span class="choice__name">Auto-discard</span><span class="choice__desc">It leaves the list on its own at the end of its day.</span></span></label>
+      <label class="choice"><input type="radio" name="s4"><span class="key"><span class="choice__led"></span><span class="choice__name">Stays until handled</span><span class="choice__desc">It stays on the list until someone completes it or discards it.</span></span></label>
+    </div>
+  </section>
+
+  <section aria-labelledby="c-fields">
+    <h2 class="rule-head" id="c-fields">Fields</h2>
+    <p>Fields are the opposite of keys: wells cut into the page. You type into them, you do not press them.</p>
+    <div class="cols cols--3">
+      <label class="field"><span class="label">Text, rest</span><input class="input" type="text" value="Change AC filter"></label>
+      <label class="field"><span class="label">Text, hover</span><input class="input is-hover" type="text" value="Change AC filter"></label>
+      <label class="field"><span class="label">Text, focus</span><input class="input is-focus" type="text" value="Change AC filter"></label>
+      <label class="field"><span class="label">Text, empty</span><input class="input" type="text" placeholder="What needs doing?"><span class="field__hint">Hint text sits under the field.</span></label>
+      <label class="field"><span class="label">Text, disabled</span><input class="input" type="text" value="Change AC filter" disabled></label>
+      <label class="field"><span class="label">Select</span><select class="select"><option>No room</option><option selected>Kitchen</option><option>Garage</option><option>Attic</option><option>Garden</option></select></label>
+      <label class="field"><span class="label">Date</span><input class="input" type="date" value="2026-12-12"></label>
+      <label class="field"><span class="label">Select, disabled</span><select class="select" disabled><option>Garden</option></select></label>
+      <label class="field"><span class="label">Notes</span><textarea class="textarea" rows="3">Filter size 16x25x1. Spares on the attic shelf.</textarea></label>
+    </div>
+    <span class="label">Rule phrase</span>
+    <div class="phrase">
+      <span>The</span>
+      <select class="select" aria-label="Which one"><option>first</option><option>last</option></select>
+      <select class="select" aria-label="Weekday"><option>Wednesday</option><option>Friday</option></select>
+      <span>of the month, every</span>
+      <input class="input input--num" type="number" value="3" min="1" aria-label="Months">
+      <span>months</span>
+    </div>
+  </section>
+
+  <section aria-labelledby="c-chips">
+    <h2 class="rule-head" id="c-chips">Chips</h2>
+    <p>Chips name a person or a room. They are labels, so they are flat: only things you can press stand off the page.</p>
+    <div class="row">
+      <span class="chip chip--person"><span class="chip__glyph">J</span>Julien</span>
+      <span class="chip chip--person"><span class="chip__glyph">S</span>Sam</span>
+      <span class="chip chip--room"><span class="chip__glyph"></span>Kitchen</span>
+      <span class="chip chip--room"><span class="chip__glyph"></span>Garage</span>
+      <span class="chip chip--room"><span class="chip__glyph"></span>Attic</span>
+      <span class="chip chip--room"><span class="chip__glyph"></span>Garden</span>
+    </div>
+    <p>A task with no person or room simply shows no chip. Nothing is flagged as missing.</p>
+  </section>
+
+  <section aria-labelledby="c-task">
+    <h2 class="rule-head" id="c-task">Task row</h2>
+    <p>Today's task, a task still open from an earlier day, and a task just completed. The earlier one differs only by its date; it carries no colour, icon or count.</p>
+    <ul class="tasks">
+      <li class="task">
+        <input class="check" type="checkbox" aria-label="Complete: Change AC filter">
+        <div class="task__body"><a class="task__title" href="editor.html">Change AC filter</a>
+          <div class="task__meta"><span class="task__rule">Every month after it is done</span><span class="chip chip--person"><span class="chip__glyph">J</span>Julien</span><span class="chip chip--room"><span class="chip__glyph"></span>Attic</span></div></div>
+        <div class="task__when">Today</div>
+        <div class="task__actions"><a class="key key--quiet key--sm" href="editor.html">Edit</a><button class="key key--discard key--sm" type="button">Discard</button></div>
+      </li>
+      <li class="task">
+        <input class="check" type="checkbox" aria-label="Complete: Clean gutters">
+        <div class="task__body"><a class="task__title" href="editor.html">Clean gutters</a>
+          <div class="task__meta"><span class="task__rule">Once</span><span class="chip chip--room"><span class="chip__glyph"></span>Garden</span></div></div>
+        <div class="task__when">By Sun 29 Nov</div>
+        <div class="task__actions"><a class="key key--quiet key--sm" href="editor.html">Edit</a><button class="key key--discard key--sm" type="button">Discard</button></div>
+      </li>
+      <li class="task is-done">
+        <input class="check" type="checkbox" checked aria-label="Complete: Test smoke detectors">
+        <div class="task__body"><a class="task__title" href="editor.html">Test smoke detectors</a>
+          <div class="task__meta"><span class="task__rule">The 5th, every 6 months</span></div></div>
+        <div class="task__when">Done</div>
+        <div class="task__actions"><button class="key key--quiet key--sm" type="button">Undo</button></div>
+      </li>
+      <li class="empty">Nothing left for today.</li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="c-nav">
+    <h2 class="rule-head" id="c-nav">Navigation</h2>
+    <p>Four latching keys. On a computer they stack in a left rail with their number shortcuts; on a phone they sit in a bar at the bottom of the screen.</p>
+    <div class="cols">
+      <div class="stack">
+        <span class="label">Computer: rail</span>
+        <div class="panel demo" style="max-width:232px">
+          <nav class="nav" aria-label="Rail example" style="grid-template-columns:1fr">
+            <a class="key" href="#c-nav" aria-current="page" style="justify-content:space-between;padding:0 var(--s-3);font-size:var(--fs-13);min-height:40px"><span>Now</span><kbd style="display:inline">1</kbd></a>
+            <a class="key" href="#c-nav" style="justify-content:space-between;padding:0 var(--s-3);font-size:var(--fs-13);min-height:40px"><span>Upcoming</span><kbd style="display:inline">2</kbd></a>
+            <a class="key" href="#c-nav" style="justify-content:space-between;padding:0 var(--s-3);font-size:var(--fs-13);min-height:40px"><span>All tasks</span><kbd style="display:inline">3</kbd></a>
+            <a class="key" href="#c-nav" style="justify-content:space-between;padding:0 var(--s-3);font-size:var(--fs-13);min-height:40px"><span>Rooms &amp; members</span><kbd style="display:inline">4</kbd></a>
+          </nav>
+        </div>
+      </div>
+      <div class="stack">
+        <span class="label">Phone: bottom bar</span>
+        <div class="panel demo" style="max-width:375px;padding:var(--s-2) var(--s-2) var(--s-1)">
+          <nav class="nav" aria-label="Bar example" style="grid-template-columns:repeat(4,minmax(0,1fr))">
+            <a class="key" href="#c-nav" aria-current="page" style="min-height:48px;padding:0 4px;font-size:var(--fs-11)">Now</a>
+            <a class="key" href="#c-nav" style="min-height:48px;padding:0 4px;font-size:var(--fs-11)">Upcoming</a>
+            <a class="key" href="#c-nav" style="min-height:48px;padding:0 4px;font-size:var(--fs-11)">Tasks</a>
+            <a class="key" href="#c-nav" style="min-height:48px;padding:0 4px;font-size:var(--fs-11)">House</a>
+          </nav>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="c-dialog">
+    <h2 class="rule-head" id="c-dialog">Dialog</h2>
+    <p>Shown in place below; the key opens the real modal. The safe choice comes first and takes focus.</p>
+    <div class="dialog" role="group" aria-label="Dialog example" style="position:static">
+      <div class="dialog__bar"><span class="label">Discard</span></div>
+      <div class="dialog__body">
+        <h3 class="dialog__title">Discard “Clean gutters”?</h3>
+        <p class="muted">It leaves the list for everyone. Nothing else changes.</p>
+      </div>
+      <div class="dialog__foot">
+        <button class="key key--quiet" type="button">Keep it</button>
+        <button class="key key--discard" type="button">Discard</button>
+      </div>
+    </div>
+    <div><button class="key key--secondary" type="button" id="open-dialog">Open as modal</button></div>
+  </section>
+</main>
+
+<dialog class="dialog" id="demo-dialog" aria-labelledby="dlg-t">
+  <div class="dialog__bar"><span class="label">Discard</span></div>
+  <div class="dialog__body">
+    <h2 class="dialog__title" id="dlg-t">Discard “Clean gutters”?</h2>
+    <p class="muted">It leaves the list for everyone. Nothing else changes.</p>
+  </div>
+  <form method="dialog" class="dialog__foot">
+    <button class="key key--quiet">Keep it</button>
+    <button class="key key--discard">Discard</button>
+  </form>
+</dialog>
+<script>
+  document.getElementById('open-dialog').addEventListener('click', function () { document.getElementById('demo-dialog').showModal(); });
+</script>
+</body>
+</html>

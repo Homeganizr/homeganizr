@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>All tasks — Homeganizr (arcade)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bungee&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="rail">
+    <a class="logo" href="index.html">HOME<b>GANIZR</b></a>
+
+    <nav class="nav" aria-label="Main">
+      <a class="nav__item" href="now.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM6 6h4v4H6z"/></svg>
+        Now
+      </a>
+      <a class="nav__item" href="upcoming.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z"/></svg>
+        Upcoming
+      </a>
+      <a class="nav__item" href="tasks.html" aria-current="page">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>
+        All tasks
+      </a>
+      <a class="nav__item nav__item--house" href="house.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>
+        House
+      </a>
+      <a class="nav__item nav__add" href="editor.html?new=1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z"/></svg>
+        Add<span class="sr-only"> task</span>
+      </a>
+    </nav>
+
+    <div class="rail__end">
+      <a class="btn btn--quiet btn--sm rail__house" href="house.html"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>House</a>
+    </div>
+    <div class="who">
+      <span class="avatar" aria-hidden="true">J</span>
+      <span class="rail__who-text"><b>Julien</b><a class="rail__signout" href="signin.html">Sign out</a></span>
+      <span class="sr-only">Signed in as Julien</span>
+    </div>
+    <div class="floor rail__floor" aria-hidden="true"></div>
+  </header>
+
+  <main class="main">
+    <div class="pagehead">
+      <div>
+        <p class="px pagehead__eyebrow">Every job in the house</p>
+        <h1 class="mega">All tasks</h1>
+        <p class="pagehead__sub">Each task, how often it comes round and when it is next on the list.</p>
+      </div>
+      <a class="btn btn--primary btn--lg addtask" href="editor.html?new=1"><span class="btn__plus" aria-hidden="true">+</span> Add task</a>
+    </div>
+
+    <form class="filters" aria-label="Find and filter tasks" data-filters>
+      <div class="filters__group filters__group--search">
+        <label class="px" for="q">Find</label>
+        <span class="search">
+          <svg class="search__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h8v2H4v6H2zM4 10h6v2H4zM10 4h2v6h-2zM12 12h2v2h-2zM10 10h2v2h-2z"/></svg>
+          <input class="input" type="search" id="q" name="q" placeholder="Task name" autocomplete="off">
+        </span>
+      </div>
+      <fieldset class="filters__group">
+        <legend class="px">Who</legend>
+        <div class="seg seg--sm">
+          <label class="seg__opt"><input type="radio" name="who" value="all" checked><span class="seg__key">Everyone</span></label>
+          <label class="seg__opt"><input type="radio" name="who" value="julien"><span class="seg__key">Mine</span></label>
+          <label class="seg__opt"><input type="radio" name="who" value="sam"><span class="seg__key">Sam</span></label>
+          <label class="seg__opt"><input type="radio" name="who" value="none"><span class="seg__key">Nobody's</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="filters__group">
+        <legend class="px">Room</legend>
+        <div class="filters__scroll">
+          <div class="seg seg--sm">
+            <label class="seg__opt"><input type="radio" name="room" value="all" checked><span class="seg__key">Any room</span></label>
+            <label class="seg__opt"><input type="radio" name="room" value="kitchen"><span class="seg__key">Kitchen</span></label>
+            <label class="seg__opt"><input type="radio" name="room" value="garage"><span class="seg__key">Garage</span></label>
+            <label class="seg__opt"><input type="radio" name="room" value="attic"><span class="seg__key">Attic</span></label>
+            <label class="seg__opt"><input type="radio" name="room" value="garden"><span class="seg__key">Garden</span></label>
+          </div>
+        </div>
+      </fieldset>
+    </form>
+
+    <section class="sect" aria-labelledby="h-running" data-group="keep">
+      <div class="toolbar">
+        <h2 class="h2 t-cyan" id="h-running">Running</h2>
+        <fieldset class="toolbar__sort">
+          <legend class="sr-only">Sort tasks</legend>
+          <span class="px" aria-hidden="true">Sort</span>
+          <div class="seg seg--sm">
+            <label class="seg__opt"><input type="radio" name="sort" value="next" checked><span class="seg__key">Next date</span></label>
+            <label class="seg__opt"><input type="radio" name="sort" value="az"><span class="seg__key">A to Z</span></label>
+          </div>
+        </fieldset>
+      </div>
+      <div class="tdefs" id="running">
+        <div class="tdefs__head" aria-hidden="true">
+          <span class="px">Task</span><span class="px">Schedule</span><span class="px">Next</span><span class="px">Who and where</span><span></span>
+        </div>
+        <ul class="tdefs__list" id="running-list">
+          <li class="tdef" data-item data-title="Bulk trash to the curb" data-person="julien" data-room="garage" data-next="0">
+            <a class="task__title tdef__title" href="editor.html">Bulk trash to the curb</a>
+            <p class="tdef__sched">First Wednesday of the month, every 3 months</p>
+            <p class="tdef__next"><span class="px">Next</span><span class="tdef__soon">Today</span></p>
+            <div class="tdef__chips"><span class="chip chip--julien"><span class="chip__mark" aria-hidden="true">J</span>Julien</span><span class="chip chip--room">Garage</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Bulk trash to the curb">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Water the fiddle-leaf" data-person="sam" data-room="" data-next="0">
+            <a class="task__title tdef__title" href="editor.html">Water the fiddle-leaf</a>
+            <p class="tdef__sched">Every week, counted from when it's done</p>
+            <p class="tdef__next"><span class="px">Next</span><span class="tdef__soon">Today</span></p>
+            <div class="tdef__chips"><span class="chip chip--sam"><span class="chip__mark" aria-hidden="true">S</span>Sam</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Water the fiddle-leaf">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Test smoke detectors" data-person="" data-room="" data-next="0">
+            <a class="task__title tdef__title" href="editor.html">Test smoke detectors</a>
+            <p class="tdef__sched">The 2nd of the month, every 6 months</p>
+            <p class="tdef__next"><span class="px">Next</span><span class="tdef__soon">Today</span></p>
+            <div class="tdef__chips"></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Test smoke detectors">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Wipe the fridge shelves" data-person="" data-room="kitchen" data-next="0">
+            <a class="task__title tdef__title" href="editor.html">Wipe the fridge shelves</a>
+            <p class="tdef__sched">Every 2 weeks, counted from when it's done</p>
+            <p class="tdef__next"><span class="px">Next</span><span class="tdef__soon">Today</span></p>
+            <div class="tdef__chips"><span class="chip chip--room">Kitchen</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Wipe the fridge shelves">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Change AC filter" data-person="julien" data-room="attic" data-next="-1">
+            <a class="task__title tdef__title" href="editor.html">Change AC filter</a>
+            <p class="tdef__sched">Every month, counted from when it's done</p>
+            <p class="tdef__next"><span class="px">Next</span><span class="tdef__soon">On the list now</span></p>
+            <div class="tdef__chips"><span class="chip chip--julien"><span class="chip__mark" aria-hidden="true">J</span>Julien</span><span class="chip chip--room">Attic</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Change AC filter">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Clean gutters" data-person="" data-room="garden" data-next="-1">
+            <a class="task__title tdef__title" href="editor.html">Clean gutters</a>
+            <p class="tdef__sched">Once, on Sun 29 Nov 2026</p>
+            <p class="tdef__next"><span class="px">Next</span><span class="tdef__soon">On the list now</span></p>
+            <div class="tdef__chips"><span class="chip chip--room">Garden</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Clean gutters">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Vacuum the stairs" data-person="" data-room="" data-next="1">
+            <a class="task__title tdef__title" href="editor.html">Vacuum the stairs</a>
+            <p class="tdef__sched">Every 2 weeks, counted from Thu 19 Nov 2026</p>
+            <p class="tdef__next"><span class="px">Next</span>Tomorrow</p>
+            <div class="tdef__chips"></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Vacuum the stairs">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Change the bedsheets" data-person="" data-room="" data-next="3">
+            <a class="task__title tdef__title" href="editor.html">Change the bedsheets</a>
+            <p class="tdef__sched">Saturday, every week</p>
+            <p class="tdef__next"><span class="px">Next</span>Sat 5 Dec</p>
+            <div class="tdef__chips"></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Change the bedsheets">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Take out the recycling" data-person="sam" data-room="kitchen" data-next="5">
+            <a class="task__title tdef__title" href="editor.html">Take out the recycling</a>
+            <p class="tdef__sched">Monday and Wednesday, every week</p>
+            <p class="tdef__next"><span class="px">Next</span>Mon 7 Dec</p>
+            <div class="tdef__chips"><span class="chip chip--sam"><span class="chip__mark" aria-hidden="true">S</span>Sam</span><span class="chip chip--room">Kitchen</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Take out the recycling">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Put the bins out" data-person="sam" data-room="garage" data-next="6">
+            <a class="task__title tdef__title" href="editor.html">Put the bins out</a>
+            <p class="tdef__sched">Tuesday, every week</p>
+            <p class="tdef__next"><span class="px">Next</span>Tue 8 Dec</p>
+            <div class="tdef__chips"><span class="chip chip--sam"><span class="chip__mark" aria-hidden="true">S</span>Sam</span><span class="chip chip--room">Garage</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Put the bins out">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Book the boiler service" data-person="julien" data-room="" data-next="9">
+            <a class="task__title tdef__title" href="editor.html">Book the boiler service</a>
+            <p class="tdef__sched">Once, by Fri 11 Dec 2026</p>
+            <p class="tdef__next"><span class="px">Next</span>By Fri 11 Dec</p>
+            <div class="tdef__chips"><span class="chip chip--julien"><span class="chip__mark" aria-hidden="true">J</span>Julien</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Book the boiler service">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Put up the lights" data-person="julien" data-room="garden" data-next="10">
+            <a class="task__title tdef__title" href="editor.html">Put up the lights</a>
+            <p class="tdef__sched">Once, on Sat 12 Dec 2026</p>
+            <p class="tdef__next"><span class="px">Next</span>Sat 12 Dec</p>
+            <div class="tdef__chips"><span class="chip chip--julien"><span class="chip__mark" aria-hidden="true">J</span>Julien</span><span class="chip chip--room">Garden</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Put up the lights">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Top up the softener salt" data-person="julien" data-room="garage" data-next="13">
+            <a class="task__title tdef__title" href="editor.html">Top up the softener salt</a>
+            <p class="tdef__sched">The 15th of the month, every 2 months</p>
+            <p class="tdef__next"><span class="px">Next</span>Tue 15 Dec</p>
+            <div class="tdef__chips"><span class="chip chip--julien"><span class="chip__mark" aria-hidden="true">J</span>Julien</span><span class="chip chip--room">Garage</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Top up the softener salt">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Clean the oven" data-person="sam" data-room="kitchen" data-next="17">
+            <a class="task__title tdef__title" href="editor.html">Clean the oven</a>
+            <p class="tdef__sched">Every 3 months, counted from when it's done</p>
+            <p class="tdef__next"><span class="px">Next</span>Sat 19 Dec</p>
+            <div class="tdef__chips"><span class="chip chip--sam"><span class="chip__mark" aria-hidden="true">S</span>Sam</span><span class="chip chip--room">Kitchen</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Clean the oven">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Descale the kettle" data-person="" data-room="kitchen" data-next="23">
+            <a class="task__title tdef__title" href="editor.html">Descale the kettle</a>
+            <p class="tdef__sched">Last Friday of the month, every month</p>
+            <p class="tdef__next"><span class="px">Next</span>Fri 25 Dec</p>
+            <div class="tdef__chips"><span class="chip chip--room">Kitchen</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Descale the kettle">Edit</a>
+          </li>
+          <li class="tdef" data-item data-title="Fix the squeaky door" data-person="" data-room="" data-next="900">
+            <a class="task__title tdef__title" href="editor.html">Fix the squeaky door</a>
+            <p class="tdef__sched">Once, whenever it gets done</p>
+            <p class="tdef__next"><span class="px">Next</span>Any time</p>
+            <div class="tdef__chips"></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Fix the squeaky door">Edit</a>
+          </li>
+        </ul>
+      </div>
+      <div class="empty" hidden>
+        <svg class="empty__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>
+        <span class="empty__title" data-when="base">No tasks yet</span>
+        <p data-when="base">Add the first job around the house and it will live here.</p>
+        <span class="empty__title" data-when="filtered">No tasks match</span>
+        <p data-when="filtered">Try another word, or clear the filters to see every task.</p>
+        <button class="btn btn--quiet btn--sm" type="button" data-when="filtered" data-reset-filters>Show every task</button>
+      </div>
+    </section>
+
+    <section class="sect" aria-labelledby="h-paused" data-group>
+      <div class="sect__head">
+        <h2 class="h2" id="h-paused">Paused</h2>
+        <span class="px">Nothing new until resumed</span>
+      </div>
+      <div class="tdefs">
+        <ul class="tdefs__list">
+          <li class="tdef is-paused" data-item data-title="Mow the lawn" data-person="julien" data-room="garden" data-next="999">
+            <a class="task__title tdef__title" href="editor.html">Mow the lawn</a>
+            <p class="tdef__sched">Every 2 weeks, counted from when it's done</p>
+            <p class="tdef__next"><span class="px">Next</span><span class="tag">Paused</span></p>
+            <div class="tdef__chips"><span class="chip chip--julien"><span class="chip__mark" aria-hidden="true">J</span>Julien</span><span class="chip chip--room">Garden</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Mow the lawn">Edit</a>
+          </li>
+          <li class="tdef is-paused" data-item data-title="Water the garden beds" data-person="sam" data-room="garden" data-next="999">
+            <a class="task__title tdef__title" href="editor.html">Water the garden beds</a>
+            <p class="tdef__sched">Every 3 days, counted from when it's done</p>
+            <p class="tdef__next"><span class="px">Next</span><span class="tag">Paused</span></p>
+            <div class="tdef__chips"><span class="chip chip--sam"><span class="chip__mark" aria-hidden="true">S</span>Sam</span><span class="chip chip--room">Garden</span></div>
+            <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Water the garden beds">Edit</a>
+          </li>
+        </ul>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  var list = document.getElementById('running-list');
+  function sort() {
+    var by = document.querySelector('input[name=sort]:checked').value;
+    var rows = Array.prototype.slice.call(list.children);
+    rows.sort(function (a, b) {
+      var ta = a.getAttribute('data-title'), tb = b.getAttribute('data-title');
+      if (by === 'next') { var d = a.getAttribute('data-next') - b.getAttribute('data-next'); if (d) return d; }
+      return ta.localeCompare(tb);
+    });
+    rows.forEach(function (r) { list.appendChild(r); });
+  }
+  document.querySelectorAll('input[name=sort]').forEach(function (i) { i.addEventListener('change', sort); });
+  document.addEventListener('hg:refresh', function () {
+    var any = list.querySelectorAll('[data-item]:not([hidden])').length > 0;
+    document.getElementById('running').hidden = !any;
+  });
+  sort();
+  HG.refresh();
+})();
+</script>
+</body>
+</html>

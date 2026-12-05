@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rooms and members — Homeganizr (arcade)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bungee&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="rail">
+    <a class="logo" href="index.html">HOME<b>GANIZR</b></a>
+
+    <nav class="nav" aria-label="Main">
+      <a class="nav__item" href="now.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM6 6h4v4H6z"/></svg>
+        Now
+      </a>
+      <a class="nav__item" href="upcoming.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z"/></svg>
+        Upcoming
+      </a>
+      <a class="nav__item" href="tasks.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>
+        All tasks
+      </a>
+      <a class="nav__item nav__item--house" href="house.html" aria-current="page">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>
+        House
+      </a>
+      <a class="nav__item nav__add" href="editor.html?new=1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z"/></svg>
+        Add<span class="sr-only"> task</span>
+      </a>
+    </nav>
+
+    <div class="rail__end">
+      <a class="btn btn--quiet btn--sm rail__house" href="house.html" aria-current="page"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>House</a>
+    </div>
+    <div class="who">
+      <span class="avatar" aria-hidden="true">J</span>
+      <span class="rail__who-text"><b>Julien</b><a class="rail__signout" href="signin.html">Sign out</a></span>
+      <span class="sr-only">Signed in as Julien</span>
+    </div>
+    <div class="floor rail__floor" aria-hidden="true"></div>
+  </header>
+
+  <main class="main">
+    <div class="pagehead">
+      <div>
+        <p class="px pagehead__eyebrow">Rooms and members</p>
+        <h1 class="mega">House</h1>
+        <p class="pagehead__sub">The rooms a task can belong to, and the people who share the list.</p>
+      </div>
+    </div>
+
+    <div class="house">
+      <!-- Rooms -->
+      <section class="panel" aria-labelledby="h-rooms">
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">01</span><h2 class="h3" id="h-rooms">Rooms</h2></div>
+        <p class="field__hint" style="margin-bottom:16px">Giving a task a room is always optional. Rooms are what the room filter offers.</p>
+        <ul class="lrows" id="rooms">
+          <li class="lrow"><span class="lrow__mark" aria-hidden="true"></span><span class="lrow__main"><span class="lrow__name">Kitchen</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="rename">Rename<span class="sr-only"> Kitchen</span></button><button class="btn btn--discard btn--sm" type="button" data-act="remove">Remove<span class="sr-only"> Kitchen</span></button></span></li>
+          <li class="lrow"><span class="lrow__mark" aria-hidden="true"></span><span class="lrow__main"><span class="lrow__name">Garage</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="rename">Rename<span class="sr-only"> Garage</span></button><button class="btn btn--discard btn--sm" type="button" data-act="remove">Remove<span class="sr-only"> Garage</span></button></span></li>
+          <li class="lrow"><span class="lrow__mark" aria-hidden="true"></span><span class="lrow__main"><span class="lrow__name">Attic</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="rename">Rename<span class="sr-only"> Attic</span></button><button class="btn btn--discard btn--sm" type="button" data-act="remove">Remove<span class="sr-only"> Attic</span></button></span></li>
+          <li class="lrow"><span class="lrow__mark" aria-hidden="true"></span><span class="lrow__main"><span class="lrow__name">Garden</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="rename">Rename<span class="sr-only"> Garden</span></button><button class="btn btn--discard btn--sm" type="button" data-act="remove">Remove<span class="sr-only"> Garden</span></button></span></li>
+        </ul>
+        <div class="empty" id="rooms-empty" hidden>
+          <svg class="empty__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>
+          <span class="empty__title">No rooms yet</span>
+          <p>Rooms are optional. Add one if it helps to sort the jobs.</p>
+        </div>
+        <form class="addrow" id="add-room">
+          <label class="px" for="new-room">Add a room</label>
+          <div class="addrow__line">
+            <input class="input" id="new-room" name="room" placeholder="Bathroom, Hallway…" autocomplete="off" required>
+            <button class="btn btn--secondary" type="submit">Add</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Members -->
+      <section class="panel" aria-labelledby="h-members">
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">02</span><h2 class="h3" id="h-members">Members</h2></div>
+        <p class="field__hint" style="margin-bottom:16px">Everyone signs in with their own account and sees every task in the house.</p>
+        <ul class="lrows" id="members">
+          <li class="lrow" data-colour="magenta">
+            <span class="avatar" aria-hidden="true">J</span>
+            <span class="lrow__main"><span class="lrow__name">Julien</span> <span class="tag tag--dim">You</span><span class="lrow__sub">julien@example.com</span></span>
+            <span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="edit">Edit<span class="sr-only"> Julien</span></button></span>
+          </li>
+          <li class="lrow" data-colour="yellow">
+            <span class="avatar avatar--sam" aria-hidden="true">S</span>
+            <span class="lrow__main"><span class="lrow__name">Sam</span><span class="lrow__sub">sam@example.com</span></span>
+            <span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="edit">Edit<span class="sr-only"> Sam</span></button></span>
+          </li>
+          <li class="lrow is-pending" data-colour="lime">
+            <span class="avatar avatar--lime" aria-hidden="true">N</span>
+            <span class="lrow__main"><span class="lrow__name">Noor</span> <span class="tag">Invited</span><span class="lrow__sub">Has not signed in yet</span></span>
+            <span class="lrow__keys"><button class="btn btn--secondary btn--sm" type="button" data-act="copy">Copy invite link</button><button class="btn btn--discard btn--sm" type="button" data-act="cancel">Cancel invite<span class="sr-only"> for Noor</span></button></span>
+          </li>
+        </ul>
+
+        <form class="addrow" id="add-member">
+          <span class="px">Add a member</span>
+          <label class="field"><span class="field__label">Name</span><input class="input" name="name" autocomplete="off" required></label>
+          <label class="field"><span class="field__label">Email</span><input class="input" type="email" name="email" autocomplete="off" required><span class="field__hint">They sign in with it. You get a link to send them.</span></label>
+          <fieldset class="field">
+            <legend class="field__label" style="margin-bottom:8px">Colour marker</legend>
+            <div class="seg colorpick" data-colours></div>
+          </fieldset>
+          <div style="padding:0 var(--depth) var(--depth) 0"><button class="btn btn--primary" type="submit">Add member</button></div>
+        </form>
+      </section>
+    </div>
+
+    <div class="house__foot">
+      <span>Signed in as <b>Julien</b></span>
+      <a class="btn btn--quiet btn--sm" href="signin.html">Sign out</a>
+    </div>
+  </main>
+</div>
+
+<dialog class="dialog" id="remove-dialog" aria-labelledby="rm-title">
+  <div class="dialog__bar"><span>Remove room</span><span aria-hidden="true">■ ■</span></div>
+  <div class="dialog__body">
+    <h2 class="h2" id="rm-title">Remove the <span id="rm-name"></span>?</h2>
+    <p>Tasks in this room keep going, just without a room.</p>
+  </div>
+  <form class="dialog__actions" method="dialog">
+    <button class="btn btn--quiet" value="keep">Keep it</button>
+    <button class="btn btn--discard" value="remove">Remove room</button>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  var COLOURS = [['magenta', 'Magenta'], ['yellow', 'Yellow'], ['lime', 'Lime'], ['violet', 'Violet'], ['sky', 'Sky blue']];
+  var AVATAR = { magenta: 'avatar', yellow: 'avatar avatar--sam', lime: 'avatar avatar--lime', violet: 'avatar avatar--violet', sky: 'avatar avatar--sky' };
+  var rooms = document.getElementById('rooms');
+  var members = document.getElementById('members');
+  var n = 0;
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  /* colour keys: a colour in use by someone else is unavailable */
+  function picker(container, current, self) {
+    var name = 'colour-' + (++n);
+    var taken = {};
+    members.querySelectorAll('.lrow').forEach(function (li) { if (li !== self) taken[li.getAttribute('data-colour')] = li.querySelector('.lrow__name').textContent; });
+    var first = current || COLOURS.filter(function (c) { return !taken[c[0]]; })[0][0];
+    container.innerHTML = COLOURS.map(function (c) {
+      var who = taken[c[0]];
+      return '<label class="seg__opt"><input type="radio" name="' + name + '" value="' + c[0] + '"' + (c[0] === first ? ' checked' : '') + (who ? ' disabled' : '') + '>' +
+        '<span class="seg__key"><span class="colorpick__dot" style="background:var(--mark-' + c[0] + ')"></span></span>' +
+        '<span class="sr-only">' + c[1] + (who ? ', used by ' + esc(who) : '') + '</span></label>';
+    }).join('');
+  }
+  picker(document.querySelector('[data-colours]'));
+
+  function roomRow(name) {
+    return '<span class="lrow__mark" aria-hidden="true"></span><span class="lrow__main"><span class="lrow__name">' + esc(name) + '</span></span>' +
+      '<span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="rename">Rename<span class="sr-only"> ' + esc(name) + '</span></button>' +
+      '<button class="btn btn--discard btn--sm" type="button" data-act="remove">Remove<span class="sr-only"> ' + esc(name) + '</span></button></span>';
+  }
+  function syncRooms() { document.getElementById('rooms-empty').hidden = rooms.children.length > 0; }
+
+  /* rename in place */
+  function renameForm(li) {
+    var name = li.querySelector('.lrow__name').textContent;
+    li.classList.add('lrow--edit');
+    li.innerHTML = '<form class="lrow__form"><label class="field"><span class="field__label">Room name</span><input class="input" value="' + esc(name) + '" required autocomplete="off"></label>' +
+      '<span class="lrow__keys"><button class="btn btn--primary btn--sm" type="submit">Save</button><button class="btn btn--quiet btn--sm" type="button" data-act="cancel-rename">Cancel</button></span></form>';
+    li.setAttribute('data-was', name);
+    var input = li.querySelector('input'); input.focus(); input.select();
+  }
+  function closeRename(li, name) {
+    li.classList.remove('lrow--edit');
+    li.innerHTML = roomRow(name);
+    li.querySelector('[data-act=rename]').focus();
+  }
+
+  /* edit member in place */
+  function memberForm(li) {
+    var name = li.querySelector('.lrow__name').textContent;
+    li.setAttribute('data-html', li.innerHTML);
+    li.classList.add('lrow--edit');
+    li.innerHTML = '<form class="lrow__form"><label class="field"><span class="field__label">Name</span><input class="input" value="' + esc(name) + '" required autocomplete="off"></label>' +
+      '<fieldset class="field"><legend class="field__label" style="margin-bottom:8px">Colour marker</legend><div class="seg colorpick"></div></fieldset>' +
+      '<span class="lrow__keys"><button class="btn btn--primary btn--sm" type="submit">Save</button><button class="btn btn--quiet btn--sm" type="button" data-act="cancel-edit">Cancel</button></span></form>';
+    picker(li.querySelector('.colorpick'), li.getAttribute('data-colour'), li);
+    li.querySelector('input').focus();
+  }
+  function closeMember(li, name, colour) {
+    li.classList.remove('lrow--edit');
+    li.innerHTML = li.getAttribute('data-html');
+    if (name) {
+      li.querySelector('.lrow__name').textContent = name;
+      li.querySelector('.avatar').textContent = name.charAt(0).toUpperCase();
+      li.querySelector('.avatar').className = AVATAR[colour];
+      li.setAttribute('data-colour', colour);
+      li.querySelector('[data-act=edit] .sr-only').textContent = ' ' + name;
+    }
+    li.querySelector('[data-act=edit]').focus();
+  }
+
+  var dialog = document.getElementById('remove-dialog');
+  var pending = null;
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-act]');
+    if (!b) return;
+    var li = b.closest('.lrow');
+    var act = b.getAttribute('data-act');
+    if (act === 'rename') renameForm(li);
+    else if (act === 'cancel-rename') closeRename(li, li.getAttribute('data-was'));
+    else if (act === 'remove') {
+      pending = li;
+      document.getElementById('rm-name').textContent = li.querySelector('.lrow__name').textContent;
+      dialog.showModal();
+    } else if (act === 'edit') memberForm(li);
+    else if (act === 'cancel-edit') closeMember(li);
+    else if (act === 'copy') {
+      b.textContent = 'Link copied';
+      HG.say('Invite link copied.');
+      setTimeout(function () { b.textContent = 'Copy invite link'; }, 2200);
+    } else if (act === 'cancel') {
+      var who = li.querySelector('.lrow__name').textContent;
+      li.remove();
+      document.querySelector('#add-member input').focus();
+      HG.say('Invite for ' + who + ' cancelled.');
+    }
+  });
+  dialog.addEventListener('close', function () {
+    if (dialog.returnValue === 'remove' && pending) {
+      var name = pending.querySelector('.lrow__name').textContent;
+      var next = pending.nextElementSibling || pending.previousElementSibling;
+      pending.remove();
+      syncRooms();
+      (next ? next.querySelector('button') : document.getElementById('new-room')).focus();
+      HG.say(name + ' removed.');
+    }
+    pending = null;
+    dialog.returnValue = '';
+  });
+
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (f.getAttribute('method') === 'dialog') return;
+    e.preventDefault();
+    if (f.id === 'add-room') {
+      var input = f.querySelector('input');
+      var name = input.value.trim();
+      if (!name) return;
+      var li = document.createElement('li');
+      li.className = 'lrow';
+      li.innerHTML = roomRow(name);
+      rooms.appendChild(li);
+      input.value = '';
+      syncRooms();
+      HG.say(name + ' added.');
+    } else if (f.id === 'add-member') {
+      var nm = f.elements.name.value.trim();
+      var colour = (f.querySelector('input[type=radio]:checked') || {}).value || 'violet';
+      var row = document.createElement('li');
+      row.className = 'lrow is-pending';
+      row.setAttribute('data-colour', colour);
+      row.innerHTML = '<span class="' + AVATAR[colour] + '" aria-hidden="true">' + esc(nm.charAt(0).toUpperCase()) + '</span>' +
+        '<span class="lrow__main"><span class="lrow__name">' + esc(nm) + '</span> <span class="tag">Invited</span><span class="lrow__sub">Has not signed in yet</span></span>' +
+        '<span class="lrow__keys"><button class="btn btn--secondary btn--sm" type="button" data-act="copy">Copy invite link</button><button class="btn btn--discard btn--sm" type="button" data-act="cancel">Cancel invite<span class="sr-only"> for ' + esc(nm) + '</span></button></span>';
+      members.appendChild(row);
+      f.reset();
+      picker(f.querySelector('[data-colours]'));
+      row.querySelector('[data-act=copy]').focus();
+      HG.say(nm + ' added. Copy the invite link and send it to them.');
+    } else if (f.closest('.lrow')) {
+      var li2 = f.closest('.lrow');
+      var val = f.querySelector('input.input').value.trim();
+      if (!val) return;
+      if (li2.closest('#rooms')) closeRename(li2, val);
+      else closeMember(li2, val, f.querySelector('input[type=radio]:checked').value);
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    var li = e.target.closest && e.target.closest('.lrow--edit');
+    if (!li) return;
+    if (li.closest('#rooms')) closeRename(li, li.getAttribute('data-was')); else closeMember(li);
+  });
+})();
+</script>
+</body>
+</html>

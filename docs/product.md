@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Nothing is built yet.
+Status: v1 scope agreed on 2026-12-05. Of what is described here, only the scheduling rules exist in code, as an engine that no screen uses yet.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -46,7 +46,7 @@ Example: change the AC filter every month.
 Example: bulk trash, the first Wednesday of the month, every three months.
 
 - The next occurrence is fixed by the calendar. Completing, missing or discarding an occurrence never moves it.
-- Every calendar rule has a **counted-from date**. It anchors the cycle: for "every 3 months" it decides which months, for "every 2 weeks" which weeks. The first occurrence is the first date on or after it that matches the rule.
+- Every calendar rule has a **counted-from date**. It anchors the cycle: for "every 3 months" it decides which months, for "every 2 weeks" which weeks. The first occurrence is the first date matching the rule that is on or after both the counted-from date and the day the task is created.
 - Supported rules:
   - every N days, weeks, months or years, counted from a start date;
   - chosen weekdays, every N weeks ("Monday and Thursday, every week");
@@ -68,7 +68,8 @@ A repeating task runs until it is paused or deleted. It can optionally have an e
 ## Pausing
 
 - Only repeating tasks can be paused.
-- Pausing closes the task's open occurrence silently and removes the task from Now and Upcoming. It stays in All tasks, in a "Paused" section.
+- Pausing closes the task's open occurrence silently (recorded as discarded by the member who paused) and removes the task from Now and Upcoming.
+- Resuming after the task's end date produces no occurrence. It stays in All tasks, in a "Paused" section.
 - Resuming a calendar task continues on its calendar: the next occurrence is the first rule date on or after the day it is resumed.
 - Resuming a repeats-after-completion task makes it due on the day it is resumed.
 
@@ -89,6 +90,36 @@ Defaults: calendar tasks default to auto-discard; all other tasks default to sta
 - **Repeats after completion with auto-discard:** the next occurrence is due one interval after the missed date.
 - **Completing early:** allowed for any occurrence. For a calendar task it closes the upcoming occurrence and the one after stays on its calendar date.
 
+### Scheduling details (decided)
+
+- **One open occurrence.** A task has at most one open occurrence. An active repeating task always has exactly one, which may be dated in the future. Later calendar dates are projections and are not stored.
+- **Counted-from date in the past.** A calendar task's first occurrence is the first rule date on or after both its counted-from date and the day the task was created. A past date selects the cycle; it creates nothing from before the task existed.
+- **No dates in the past when creating.** The first due date of a repeats-after-completion task, and the scheduled day or deadline of a one-off task, must be today or later. A calendar task's counted-from date may be in the past, since it only selects the cycle.
+- **End dates** are inclusive. An end date before the counted-from or first due date is refused.
+- **Weeks** run Monday to Sunday. For "every N weeks", the week containing the counted-from date is the first week.
+- **Month cycles** count from the month of the counted-from date. A rule date in that month but before the counted-from date does not count.
+- **No drift.** "Every N months" and "every N years" are always computed from the counted-from date, never from the previous occurrence. The 31st stays the 31st where the month has one; 29 February gives the 28th in other years.
+- **Nth weekday.** The choices are first, second, third, fourth and last. There is no "fifth".
+- **Repeats after completion with auto-discard, missed several times:** each next date is counted from the previous missed date.
+- **Completing very early** a repeats-after-completion task counts from the completion day like any other completion, so the next date can be earlier than the one just completed.
+- **After a long absence** (the app was not running), each task is brought up to date in one step, following its miss policy: an auto-discard occurrence whose day has passed is closed, and a stays-until-handled occurrence stays on the list however long the absence. Missed occurrences in between are recorded only for the last 366 days.
+- **Stays until handled, calendar task, past its end date:** the last occurrence stays open until handled.
+- **Editing a task's schedule** while an occurrence is open closes that occurrence silently, recorded as superseded, and starts the new schedule as if the task had just been created. One exception follows: changing only the interval or end date of a repeats-after-completion task.
+- **Changing a task's miss policy** applies at once to the occurrence on the list: switching to auto-discard makes an occurrence whose day has passed disappear.
+- Editing anything else leaves the occurrence alone.
+- **Creating a task that can never occur** is refused: a calendar rule with no date between today and its end date, or an end date already in the past.
+- **A new task cannot be created paused.**
+- **Editing dates.** A schedule change follows the same date rules as creating a task. An unchanged schedule is never checked again, so a task whose first due date has passed can still be renamed or have its miss policy changed.
+- **Changing only the interval or end date of a repeats-after-completion task** (owner's decision, 2026-12-05). The first due date is not checked again, so this is allowed even when that date has passed. The occurrence on the list is kept as it is, not superseded; the new interval counts from the next completion or discard. If nothing is on the list because the series had ended, and the new end date is today or later, the task comes back due on the day of the edit. The new end date itself follows the usual rules: not in the past. An end date that is left unchanged is not checked again, even if it has passed; changing only the interval of an ended series leaves it ended. An occurrence kept on the list that falls after the new end date stays until handled or expires on its own day, and nothing follows it. Under auto-discard, an occurrence whose day has already passed expires as it was scheduled; the new interval applies after that. A paused task stays paused.
+- **Editing with nothing open.** A schedule change starts the new schedule even when the task had nothing on the list: a finished one-off given a new date comes back, and a series past its end date given a later end date restarts.
+- **Editing a paused task.** Its schedule can be changed; it stays paused. Pausing and resuming are their own actions, not part of an edit.
+- **Reordering the chosen weekdays** is not a schedule change.
+- **Acting too late.** Completing or discarding an occurrence that has meanwhile expired or been replaced is refused, and the screen refreshes to show the current state. The request says which occurrence the member saw (its date), so a replacement they never saw is not completed in its place.
+- **Previewing a paused task.** The editor of a paused task previews the dates it would have if it were resumed today. The task stays paused.
+- **Resuming a calendar task before its counted-from date** gives the first rule date on or after both the resume day and the counted-from date.
+- **Dates recorded for a state change:** done and discarded carry the day of the action; expired carries the occurrence's own date; superseded carries the date of the occurrence that replaced it, or the day of the edit.
+- **"Every N"** accepts 1 to 999.
+
 ## Occurrence states
 
 | State | Set by | Visible in the UI |
@@ -97,7 +128,7 @@ Defaults: calendar tasks default to auto-discard; all other tasks default to sta
 | Done | A member | Yes, briefly, as confirmation and in the task's own history of completions |
 | Discarded | A member | No |
 | Expired | Auto-discard | No |
-| Superseded | A newer occurrence replacing an open one | No |
+| Superseded | A newer occurrence replacing an open one, or an edit of the task's schedule | No |
 
 All states are kept in the database with their timestamp and the member who acted. Only open and done are ever displayed.
 
@@ -124,12 +155,18 @@ All states are kept in the database with their timestamp and the member who acte
 |---|---|
 | Sign in | Member login. |
 | Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. |
-| Upcoming | What is coming, grouped by date. Nothing from the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
+| Upcoming | What is coming from tomorrow on, grouped by date. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
 | All tasks | Every task definition, with its schedule in words and its next date ("On the list now" when an occurrence is open). Search by name; sort by next date or by name. Paused tasks in their own section. |
 | Task editor | Create and edit a task: title, notes, schedule, miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. |
 | House | Manage the list of rooms and the household's members. |
 
 Phone and computer layouts carry equal weight.
+
+## Languages
+
+The app is translated. Each member chooses their language; before sign-in the browser's language is used. Everything a person reads follows it: screens, the schedule sentence, dates, error messages.
+
+English is the source language. French and Spanish are offered from the first version.
 
 ## Agent access
 
@@ -149,4 +186,5 @@ Agent access carries the same weight as the app's own API: every operation the a
 - Hosting. The app runs locally during development and is built so that cloud or home hosting both remain possible.
 - Belonging to more than one household. The system itself holds many households (see `architecture.md`), but a member belongs to exactly one.
 - Colour variants. The design is built on CSS variables so they can be added later.
+- Dormant households. Planned for later: when a household has not been used for a set length of time, scheduling stops for it and its undone tasks are cleared. The length of time and what "cleared" records are not decided.
 - Times of day.

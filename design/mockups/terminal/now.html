@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Now — Homeganizr (terminal)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Doto:wght@700;900&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+
+  <aside class="rail">
+    <a class="brand" href="index.html"><span class="brand__mark" aria-hidden="true">H</span><span class="brand__name">Homeganizr</span></a>
+    <nav class="nav" aria-label="Main">
+      <a class="key" href="now.html" aria-current="page"><span>Now</span><kbd aria-hidden="true">1</kbd></a>
+      <a class="key" href="#"><span>Upcoming</span><kbd aria-hidden="true">2</kbd></a>
+      <a class="key" href="#"><span class="nav__short">Tasks</span><span class="nav__long">All tasks</span><kbd aria-hidden="true">3</kbd></a>
+      <a class="key" href="#"><span class="nav__short">House</span><span class="nav__long">Rooms &amp; members</span><kbd aria-hidden="true">4</kbd></a>
+    </nav>
+    <div class="rail__foot">
+      <span class="label">Signed in</span>
+      <span class="chip chip--person" style="justify-self:start"><span class="chip__glyph">J</span>Julien</span>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <a class="brand" href="index.html"><span class="brand__mark" aria-hidden="true">H</span><span class="brand__name">Homeganizr</span></a>
+      <span class="chip chip--person"><span class="chip__glyph">J</span>Julien</span>
+    </header>
+
+    <div class="wrap">
+      <header class="pagehead">
+        <div class="pagehead__text">
+          <h1 class="label">Now</h1>
+          <p class="display pagehead__date"><time datetime="2026-12-05">Sat 05 Dec</time></p>
+          <p class="pagehead__sub">Saturday, 5 December 2026</p>
+        </div>
+        <a class="key key--primary key--lg addkey" href="editor.html"><span aria-hidden="true">+</span> Add task</a>
+      </header>
+
+      <div class="now-grid">
+        <aside class="now-side">
+          <form class="filters" aria-label="Filters">
+            <div class="filters__group">
+              <span class="label" id="f-who">Who</span>
+              <div class="seg seg--block" role="radiogroup" aria-labelledby="f-who">
+                <label class="seg__opt"><input type="radio" name="who" value="all" checked><span class="key">All</span></label>
+                <label class="seg__opt"><input type="radio" name="who" value="julien"><span class="key">Mine</span></label>
+                <label class="seg__opt"><input type="radio" name="who" value="sam"><span class="key">Sam</span></label>
+              </div>
+            </div>
+            <div class="filters__group">
+              <span class="label" id="f-room">Room</span>
+              <div class="seg seg--loose" role="radiogroup" aria-labelledby="f-room">
+                <label class="seg__opt"><input type="radio" name="room" value="all" checked><span class="key key--sm">Any</span></label>
+                <label class="seg__opt"><input type="radio" name="room" value="kitchen"><span class="key key--sm">Kitchen</span></label>
+                <label class="seg__opt"><input type="radio" name="room" value="garage"><span class="key key--sm">Garage</span></label>
+                <label class="seg__opt"><input type="radio" name="room" value="attic"><span class="key key--sm">Attic</span></label>
+                <label class="seg__opt"><input type="radio" name="room" value="garden"><span class="key key--sm">Garden</span></label>
+              </div>
+            </div>
+          </form>
+
+          <section class="panel aside-next" aria-labelledby="next-h">
+            <h2 class="label" id="next-h">Coming up</h2>
+            <ul>
+              <li><time datetime="2026-12-07">Mon 07 Dec</time><span>Descale the kettle</span></li>
+              <li><time datetime="2026-12-12">Sat 12 Dec</time><span>Water the fiddle-leaf</span></li>
+              <li><time datetime="2027-01-06">Wed 06 Jan</time><span>Bulk trash to the curb</span></li>
+            </ul>
+            <a class="key key--quiet key--sm" href="#" style="justify-self:start">Open upcoming</a>
+          </section>
+        </aside>
+
+        <div class="now-lists">
+          <section class="now-list" aria-labelledby="today-h">
+            <h2 class="rule-head" id="today-h">Today</h2>
+            <ul class="tasks" data-empty="Nothing left for today.">
+              <li class="task" data-who="julien" data-room="attic">
+                <input class="check" type="checkbox" aria-label="Complete: Change AC filter">
+                <div class="task__body">
+                  <a class="task__title" href="editor.html">Change AC filter</a>
+                  <div class="task__meta">
+                    <span class="task__rule">Every month after it is done</span>
+                    <span class="chip chip--person"><span class="chip__glyph">J</span>Julien</span>
+                    <span class="chip chip--room"><span class="chip__glyph"></span>Attic</span>
+                  </div>
+                </div>
+                <div class="task__when" data-when="Today">Today</div>
+                <div class="task__actions">
+                  <a class="key key--quiet key--sm task__edit" href="editor.html">Edit</a>
+                  <button class="key key--discard key--sm task__discard" type="button">Discard</button>
+                  <button class="key key--quiet key--sm task__undo" type="button">Undo</button>
+                </div>
+              </li>
+              <li class="task" data-who="sam" data-room="">
+                <input class="check" type="checkbox" aria-label="Complete: Water the fiddle-leaf">
+                <div class="task__body">
+                  <a class="task__title" href="editor.html">Water the fiddle-leaf</a>
+                  <div class="task__meta">
+                    <span class="task__rule">Every Saturday</span>
+                    <span class="chip chip--person"><span class="chip__glyph">S</span>Sam</span>
+                  </div>
+                </div>
+                <div class="task__when" data-when="Today">Today</div>
+                <div class="task__actions">
+                  <a class="key key--quiet key--sm task__edit" href="editor.html">Edit</a>
+                  <button class="key key--discard key--sm task__discard" type="button">Discard</button>
+                  <button class="key key--quiet key--sm task__undo" type="button">Undo</button>
+                </div>
+              </li>
+              <li class="task" data-who="" data-room="">
+                <input class="check" type="checkbox" aria-label="Complete: Test smoke detectors">
+                <div class="task__body">
+                  <a class="task__title" href="editor.html">Test smoke detectors</a>
+                  <div class="task__meta">
+                    <span class="task__rule">The 5th, every 6 months</span>
+                  </div>
+                </div>
+                <div class="task__when" data-when="Today">Today</div>
+                <div class="task__actions">
+                  <a class="key key--quiet key--sm task__edit" href="editor.html">Edit</a>
+                  <button class="key key--discard key--sm task__discard" type="button">Discard</button>
+                  <button class="key key--quiet key--sm task__undo" type="button">Undo</button>
+                </div>
+              </li>
+              <li class="task" data-who="" data-room="kitchen">
+                <input class="check" type="checkbox" aria-label="Complete: Wipe down the fridge shelves">
+                <div class="task__body">
+                  <a class="task__title" href="editor.html">Wipe down the fridge shelves</a>
+                  <div class="task__meta">
+                    <span class="task__rule">Once</span>
+                    <span class="chip chip--room"><span class="chip__glyph"></span>Kitchen</span>
+                  </div>
+                </div>
+                <div class="task__when" data-when="Today">Today</div>
+                <div class="task__actions">
+                  <a class="key key--quiet key--sm task__edit" href="editor.html">Edit</a>
+                  <button class="key key--discard key--sm task__discard" type="button">Discard</button>
+                  <button class="key key--quiet key--sm task__undo" type="button">Undo</button>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          <section class="now-list" aria-labelledby="open-h">
+            <h2 class="rule-head" id="open-h">Still open</h2>
+            <ul class="tasks" data-empty="Nothing else open.">
+              <li class="task" data-who="julien" data-room="garden">
+                <input class="check" type="checkbox" aria-label="Complete: Clean gutters">
+                <div class="task__body">
+                  <a class="task__title" href="editor.html">Clean gutters</a>
+                  <div class="task__meta">
+                    <span class="task__rule">Once</span>
+                    <span class="chip chip--person"><span class="chip__glyph">J</span>Julien</span>
+                    <span class="chip chip--room"><span class="chip__glyph"></span>Garden</span>
+                  </div>
+                </div>
+                <div class="task__when" data-when="By Sun 29 Nov"><time datetime="2026-11-29">By Sun 29 Nov</time></div>
+                <div class="task__actions">
+                  <a class="key key--quiet key--sm task__edit" href="editor.html">Edit</a>
+                  <button class="key key--discard key--sm task__discard" type="button">Discard</button>
+                  <button class="key key--quiet key--sm task__undo" type="button">Undo</button>
+                </div>
+              </li>
+              <li class="task" data-who="" data-room="garage">
+                <input class="check" type="checkbox" aria-label="Complete: Sharpen the mower blade">
+                <div class="task__body">
+                  <a class="task__title" href="editor.html">Sharpen the mower blade</a>
+                  <div class="task__meta">
+                    <span class="task__rule">Every year after it is done</span>
+                    <span class="chip chip--room"><span class="chip__glyph"></span>Garage</span>
+                  </div>
+                </div>
+                <div class="task__when" data-when="Tue 01 Dec"><time datetime="2026-12-01">Tue 01 Dec</time></div>
+                <div class="task__actions">
+                  <a class="key key--quiet key--sm task__edit" href="editor.html">Edit</a>
+                  <button class="key key--discard key--sm task__discard" type="button">Discard</button>
+                  <button class="key key--quiet key--sm task__undo" type="button">Undo</button>
+                </div>
+              </li>
+            </ul>
+          </section>
+          <p class="vh" role="status" aria-live="polite" id="status"></p>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  var LINGER = 4500; // a done row stays as confirmation, then leaves
+  var status = document.getElementById('status');
+  var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var who = 'all', room = 'all';
+
+  function title(row) { return row.querySelector('.task__title').textContent; }
+
+  function refresh() {
+    document.querySelectorAll('.tasks').forEach(function (list) {
+      var shown = 0;
+      list.querySelectorAll('.task').forEach(function (row) {
+        var ok = (who === 'all' || row.dataset.who === who) && (room === 'all' || row.dataset.room === room);
+        row.hidden = !ok;
+        if (ok) shown++;
+      });
+      var empty = list.querySelector('.empty');
+      if (!shown && !empty) {
+        empty = document.createElement('li');
+        empty.className = 'empty';
+        empty.textContent = list.dataset.empty;
+        list.appendChild(empty);
+      } else if (shown && empty) { empty.remove(); }
+    });
+  }
+
+  function leave(row) {
+    function gone() { row.remove(); refresh(); }
+    if (reduce) return gone();
+    row.style.maxHeight = row.offsetHeight + 'px';
+    requestAnimationFrame(function () { requestAnimationFrame(function () { row.classList.add('is-leaving'); }); });
+    setTimeout(gone, 320);
+  }
+
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.name === 'who') { who = t.value; return refresh(); }
+    if (t.name === 'room') { room = t.value; return refresh(); }
+    if (!t.classList.contains('check')) return;
+    var row = t.closest('.task'), when = row.querySelector('.task__when');
+    clearTimeout(row._timer);
+    if (t.checked) {
+      row.classList.add('is-done');
+      when.textContent = 'Done';
+      status.textContent = 'Done: ' + title(row);
+      row._timer = setTimeout(function () { leave(row); }, LINGER);
+    } else {
+      row.classList.remove('is-done');
+      when.textContent = when.dataset.when;
+      status.textContent = 'Open again: ' + title(row);
+    }
+  });
+
+  document.addEventListener('click', function (e) {
+    var undo = e.target.closest('.task__undo'), discard = e.target.closest('.task__discard');
+    if (undo) {
+      var box = undo.closest('.task').querySelector('.check');
+      box.checked = false;
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+      box.focus();
+    }
+    if (discard) leave(discard.closest('.task')); // leaves without a trace, by design
+  });
+})();
+</script>
+</body>
+</html>

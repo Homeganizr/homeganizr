@@ -1,0 +1,90 @@
+import type { ReactNode } from "react";
+import { Label } from "../Type/Type";
+import type { PreviewState } from "../preview";
+import styles from "./SegmentedControl.module.css";
+
+export type SegmentedOption = {
+  value: string;
+  /** What is drawn on the key. */
+  label: ReactNode;
+  /** Accessible name when the label is an icon or abbreviation (for example "Mo" for Monday). */
+  accessibleName?: string;
+  disabled?: boolean;
+  previewState?: PreviewState;
+};
+
+type Base = {
+  /** Names the group for assistive technology and is shown as a small label unless hideLegend is set. */
+  legend: string;
+  hideLegend?: boolean;
+  name: string;
+  options: SegmentedOption[];
+  size?: "md" | "sm";
+  /** Keys share the width equally. */
+  fill?: boolean;
+  /** Draw keys as weekday-style square keys. */
+  days?: boolean;
+  /** Sideways scrolling row on the phone (filter keys). */
+  scroll?: boolean;
+};
+
+export type SegmentedControlProps = Base &
+  (
+    | { multiple?: false; value: string; onChange: (value: string) => void }
+    | { multiple: true; value: string[]; onChange: (value: string[]) => void }
+  );
+
+/**
+ * A row of separate keys. The chosen one is latched down and lit; the others stand proud.
+ * Single choice is a radio group (arrow keys move the choice), multiple is a group of checkboxes.
+ */
+export function SegmentedControl(props: SegmentedControlProps) {
+  const { legend, hideLegend, name, options, size = "md", fill, days, scroll } = props;
+  const isOn = (v: string) => (props.multiple ? props.value.includes(v) : props.value === v);
+
+  function toggle(v: string) {
+    if (props.multiple) {
+      props.onChange(props.value.includes(v) ? props.value.filter((x) => x !== v) : [...props.value, v]);
+    } else {
+      props.onChange(v);
+    }
+  }
+
+  const row = (
+    <div className={[styles.seg, size === "sm" && styles.sm, fill && styles.fill, days && styles.days].filter(Boolean).join(" ")}>
+      {options.map((o) => (
+        <label key={o.value} className={styles.opt} data-preview={o.previewState}>
+          <input
+            type={props.multiple ? "checkbox" : "radio"}
+            name={name}
+            value={o.value}
+            checked={isOn(o.value)}
+            disabled={o.disabled}
+            tabIndex={o.previewState ? -1 : undefined}
+            onChange={() => toggle(o.value)}
+          />
+          <span className={styles.key} aria-hidden={o.accessibleName ? true : undefined}>
+            {o.label}
+          </span>
+          {o.accessibleName ? <span className="sr-only">{o.accessibleName}</span> : null}
+        </label>
+      ))}
+    </div>
+  );
+
+  return (
+    <fieldset className={styles.group}>
+      <legend className={hideLegend ? "sr-only" : styles.legend}>
+        {hideLegend ? legend : <Label>{legend}</Label>}
+      </legend>
+      {scroll ? <div className={styles.scroll}>{row}</div> : row}
+    </fieldset>
+  );
+}
+
+export type FilterKeysProps = Omit<SegmentedControlProps, "size" | "scroll">;
+
+/** Filter keys: small segmented keys in a row that scrolls sideways on the phone. */
+export function FilterKeys(props: FilterKeysProps) {
+  return <SegmentedControl {...(props as SegmentedControlProps)} size="sm" scroll />;
+}

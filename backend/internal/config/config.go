@@ -1,0 +1,165 @@
+// Package config is the only place that reads flags, environment variables and
+// config files. Everything else receives the typed Config explicitly.
+//
+// Precedence, highest first: flags, environment variables (prefix HOMEGANIZR_,
+// dots and dashes become underscores), config file, defaults.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/spf13/pflag"
+	"github.com/spf13/viper"
+)
+
+const envPrefix = "HOMEGANIZR"
+
+// Config is the validated application configuration.
+type Config struct {
+	Addr        string `mapstructure:"addr"`
+	DatabaseURL string `mapstructure:"database-url"`
+	// ValkeyURL is read but not used yet; the cache is a pass-through.
+	ValkeyURL  string           `mapstructure:"valkey-url"`
+	Metrics    MetricsConfig    `mapstructure:"metrics"`
+	HTTP       HTTPConfig       `mapstructure:"http"`
+	Database   DatabaseConfig   `mapstructure:"database"`
+	Repository RepositoryConfig `mapstructure:"repository"`
+}
+
+// MetricsConfig is the operator-only metrics listener. /metrics is never
+// served on the public address.
+type MetricsConfig struct {
+	Addr string `mapstructure:"addr"`
+}
+
+// HTTPConfig bounds what a client can make the public server do.
+type HTTPConfig struct {
+	ReadHeaderTimeout time.Duration `mapstructure:"read-header-timeout"`
+	ReadTimeout       time.Duration `mapstructure:"read-timeout"`
+	WriteTimeout      time.Duration `mapstructure:"write-timeout"`
+	IdleTimeout       time.Duration `mapstructure:"idle-timeout"`
+	// RequestTimeout is the deadline of the context every handler receives,
+	// the MCP endpoint included (its calls are plain request/response).
+	RequestTimeout  time.Duration `mapstructure:"request-timeout"`
+	ShutdownTimeout time.Duration `mapstructure:"shutdown-timeout"`
+	MaxHeaderBytes  int           `mapstructure:"max-header-bytes"`
+	MaxBodyBytes    int64         `mapstructure:"max-body-bytes"`
+}
+
+// DatabaseConfig is the application's connection pool.
+type DatabaseConfig struct {
+	MaxConns int `mapstructure:"max-conns"`
+	// MaxConnLifetime recycles connections so a failover or a changed
+	// credential is picked up.
+	MaxConnLifetime time.Duration `mapstructure:"max-conn-lifetime"`
+	// StatementTimeout is set on every connection (statement_timeout).
+	StatementTimeout time.Duration `mapstructure:"statement-timeout"`
+	// IdleInTransactionTimeout is set on every connection
+	// (idle_in_transaction_session_timeout): a transaction left open is ended.
+	IdleInTransactionTimeout time.Duration `mapstructure:"idle-in-transaction-timeout"`
+}
+
+type RepositoryConfig struct {
+	Cache   Switch `mapstructure:"cache"`
+	Metrics Switch `mapstructure:"metrics"`
+}
+
+type Switch struct {
+	Enabled bool `mapstructure:"enabled"`
+}
+
+// Validate checks the configuration at startup.
+func (c Config) Validate() error {
+	var errs []error
+	if c.Addr == "" {
+		errs = append(errs, errors.New("addr must not be empty"))
+	}
+	if c.Metrics.Addr == "" {
+		errs = append(errs, errors.New("metrics.addr must not be empty"))
+	}
+	for name, d := range map[string]time.Duration{
+		"http.read-header-timeout":             c.HTTP.ReadHeaderTimeout,
+		"http.read-timeout":                    c.HTTP.ReadTimeout,
+		"http.write-timeout":                   c.HTTP.WriteTimeout,
+		"http.idle-timeout":                    c.HTTP.IdleTimeout,
+		"http.request-timeout":                 c.HTTP.RequestTimeout,
+		"http.shutdown-timeout":                c.HTTP.ShutdownTimeout,
+		"database.max-conn-lifetime":           c.Database.MaxConnLifetime,
+		"database.statement-timeout":           c.Database.StatementTimeout,
+		"database.idle-in-transaction-timeout": c.Database.IdleInTransactionTimeout,
+	} {
+		if d <= 0 {
+			errs = append(errs, fmt.Errorf("%s must be positive", name))
+		}
+	}
+	if c.HTTP.MaxHeaderBytes <= 0 {
+		errs = append(errs, errors.New("http.max-header-bytes must be positive"))
+	}
+	if c.HTTP.MaxBodyBytes <= 0 {
+		errs = append(errs, errors.New("http.max-body-bytes must be positive"))
+	}
+	if c.Database.MaxConns <= 0 {
+		errs = append(errs, errors.New("database.max-conns must be positive"))
+	}
+	if c.DatabaseURL == "" {
+		errs = append(errs, errors.New("database-url is required (flag --database-url or HOMEGANIZR_DATABASE_URL)"))
+	}
+	return errors.Join(errs...)
+}
+
+// AddFlags registers every configuration flag, plus --config, on fs.
+func AddFlags(fs *pflag.FlagSet) {
+	fs.String("config", "", "path to an optional config file (yaml, toml or json)")
+	fs.String("addr", ":8080", "HTTP listen address")
+	fs.String("metrics.addr", "127.0.0.1:9090", "listen address of the operator-only /metrics endpoint (never the public address)")
+	fs.Duration("http.read-header-timeout", 5*time.Second, "time allowed to read request headers")
+	fs.Duration("http.read-timeout", 30*time.Second, "time allowed to read a whole request, body included")
+	fs.Duration("http.write-timeout", 30*time.Second, "time allowed to write a response")
+	fs.Duration("http.idle-timeout", 2*time.Minute, "how long an idle keep-alive connection is kept")
+	fs.Duration("http.request-timeout", 15*time.Second, "deadline of the context handed to every handler")
+	fs.Duration("http.shutdown-timeout", 10*time.Second, "how long in-flight requests may drain on shutdown")
+	fs.Int("http.max-header-bytes", 64<<10, "maximum size of request headers")
+	fs.Int64("http.max-body-bytes", 1<<20, "maximum size of a request body")
+	fs.Int("database.max-conns", 10, "maximum connections in the pool")
+	fs.Duration("database.max-conn-lifetime", 30*time.Minute, "recycle pooled connections after this long")
+	fs.Duration("database.statement-timeout", 10*time.Second, "PostgreSQL statement_timeout for every connection")
+	fs.Duration("database.idle-in-transaction-timeout", 30*time.Second, "PostgreSQL idle_in_transaction_session_timeout for every connection")
+	fs.String("database-url", "", "PostgreSQL connection URL")
+	fs.String("valkey-url", "", "Valkey connection URL (unused for now)")
+	fs.Bool("repository.cache.enabled", true, "wrap repositories with the cache layer")
+	fs.Bool("repository.metrics.enabled", true, "record repository call metrics")
+}
+
+// Load builds the configuration from fs (flags), the environment and the
+// optional config file, then validates it.
+func Load(fs *pflag.FlagSet) (Config, error) {
+	v := viper.New()
+	v.SetEnvPrefix(envPrefix)
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_", "-", "_"))
+	v.AutomaticEnv()
+
+	// Every key must be known so that environment variables reach Unmarshal.
+	// Flag defaults serve as the defaults.
+	if err := v.BindPFlags(fs); err != nil {
+		return Config{}, fmt.Errorf("bind flags: %w", err)
+	}
+
+	if path := v.GetString("config"); path != "" {
+		v.SetConfigFile(path)
+		if err := v.ReadInConfig(); err != nil {
+			return Config{}, fmt.Errorf("read config file: %w", err)
+		}
+	}
+
+	var c Config
+	if err := v.Unmarshal(&c); err != nil {
+		return Config{}, fmt.Errorf("decode config: %w", err)
+	}
+	if err := c.Validate(); err != nil {
+		return Config{}, fmt.Errorf("invalid configuration: %w", err)
+	}
+	return c, nil
+}

@@ -1,6 +1,6 @@
 # Homeganizr — how work is organised
 
-Status: process set by the owner on 2026-12-05. The issues and milestones exist on GitHub. The project board and the stacked-PR tool are not set up yet (see "Not set up yet").
+Status: process set by the owner on 2026-12-05. The issues, the `v0.1.0` milestone and the project board (https://github.com/orgs/Homeganizr/projects/1) exist, and `gh stack` is installed (`gh extension install github/gh-stack`).
 
 Everything is tracked with GitHub's own tools, in `Homeganizr/homeganizr`.
 
@@ -21,6 +21,15 @@ A feature is not done until a person can see it and try it in the app. Work is n
 | Project board | One board for the repository: Backlog, Ready, In progress, In review, Done. |
 | Releases | A version is a git tag `vX.Y.Z` with a GitHub release and generated notes. Versions follow semantic versioning. |
 
+## Order of work
+
+1. The foundation pull request: docs, mockups, skeleton, scheduling engine, MCP generator, app shell and the fixes from the first reviews.
+2. **Logging** to the standard in `architecture.md`, across everything already built.
+3. **Translations**, front and back, across everything already built.
+4. The slices, in issue order. From here on, every slice arrives logged and translated; a pull request with literal text or silent code paths is sent back.
+
+Logging and translations come first because both touch every file: the later they are added, the more there is to rework.
+
 ## Pull requests and stacks
 
 - Nothing lands on `main` except through a pull request.
@@ -31,12 +40,13 @@ A feature is not done until a person can see it and try it in the app. Work is n
   4. the screen;
   5. end-to-end tests.
 - The stack is managed with GitHub's stacked pull requests (`gh stack`).
-- Every pull request links its issue, says how to try the change, and includes a screenshot or recording when it touches the UI.
+- Issue and pull request numbers are never written into files, commit messages, descriptions or comments (owner's rule, 2026-12-05): numbers change, as they did when the repository was recreated. Refer to work by its title. A pull request is tied to its issue through GitHub's linked-issues field, not by a number in its text.
+- Every pull request is linked to its issue that way, says how to try the change, and includes a screenshot or recording when it touches the UI.
 - The owner merges. Agents never merge.
 
 ## Agents
 
-The orchestrator hands each piece of work to a role. Role definitions are in `.claude/agents/`; the rules common to all are in `AGENTS.md`.
+The orchestrator hands each piece of work to a role. Role definitions are in `.claude/agents/`; the rules common to all are in `AGENTS.md`. How to orchestrate (briefs, model choice, running a slice and a review) is the `orchestrator` skill in `.claude/skills/orchestrator/`.
 
 | Role | Does | Model |
 |---|---|---|
@@ -46,20 +56,39 @@ The orchestrator hands each piece of work to a role. Role definitions are in `.c
 | `frontend-reviewer` | Reviews React changes: data flow, accessibility, tokens, tests | Sonnet |
 | `database-reviewer` | Reviews migrations and SQL: safety, indexes, tenancy rules | Opus |
 | `security-reviewer` | Reviews a change for auth, tenancy isolation, input handling, secrets | Opus |
+| `review-summarizer` | Reads the reviewers' report files, merges them into one consolidated report, posts a single comment, and gives the orchestrator a short summary | Sonnet |
 | `qa` | Runs the app, tries the slice as a member would, writes end-to-end tests | Sonnet |
 | `design-reviewer` | Screenshots the built screen in a browser and compares it with the mockup | Sonnet |
+| `translator` | Fills in missing French and Spanish text after each change, looking at the screen each text appears on | Sonnet |
+| `integrator` | Git and GitHub mechanics: commits, stacks, pull request descriptions, pre-push checks, issue and board upkeep | Sonnet |
 | `docs-checker` | Compares code with the docs and reports mismatches to the orchestrator | Haiku |
 
 Rules:
 
 - The author of a change never reviews it. Reviewers report findings; the author role fixes them.
-- Which reviews a pull request gets depends on what it touches: Go → backend review; `web/` → frontend review, and design review if a screen changed; migrations or SQL → database review; auth, tenancy, tokens, MCP or anything reading request input → security review. QA runs once per slice, on the top of the stack.
+- A review runs in three steps. The orchestrator picks the reviewers from the rule below and launches them in parallel. Each reviewer writes its report, in the template in [`review-report.md`](review-report.md), to a file. The `review-summarizer` reads those files and posts **one** consolidated report per pull request.
+- The orchestrator does not read the individual reports; it works from the summarizer's short summary. This keeps the orchestrator's attention for decisions. The full evidence is in the posted comment for anyone who needs it.
+- Report files are working files, kept outside the repository and not committed.
+- The first reviews, on the skeleton and the scheduling engine, were posted as four individual reports and predate this rule.
+- Which reviews a pull request gets depends on what it touches: Go → backend review; `web/` → frontend review, and design review if a screen changed; migrations or SQL → database review; auth, tenancy, tokens, MCP or anything reading request input → security review. QA runs once per slice, on the top of the stack. The translator runs after any change that adds or alters text a person reads, before QA.
+- The orchestrator does no hands-on work (owner's rule, 2026-12-05): it chooses, briefs and coordinates agents. Code, configuration, git and GitHub mechanics all go to a role.
 - The orchestrator owns product decisions and all documentation, and updates the docs in the same stack as the change.
 - The orchestrator picks a stronger model for a hard piece of work, and never the top-tier model.
 
+## Repository settings
+
+The repository is public, under the MIT licence.
+
+| Setting | State |
+|---|---|
+| `main` | Protected by the ruleset "Protect main": changes arrive through a pull request (no approval required, since the owner authors them), no force push, no deletion. |
+| Secret scanning and push protection | On. GitHub blocks a push that contains a recognised secret. |
+| Browser tests | The `e2e` workflow runs the Playwright specs on every push to `main`. On a pull request they run only on request: add the label `run-e2e`; the workflow removes the label and runs the tests once. Add it again to run them again. (Owner's rule, 2026-12-05.) |
+| Dependabot alerts | On. Automatic security updates are off. |
+| CI | The `ci` workflow runs lint, tests, build, the generated-code check and the secret scan once per pull request update and on every push to `main`; a newer push cancels the run before it. It starts a PostgreSQL service, runs the migrations up, down and up again, and runs the database tests against it. In CI (`CI=true`) a database test that cannot reach PostgreSQL fails; locally, without Docker, it is skipped. |
+
 ## Not set up yet
 
-- The project board: the command-line login lacks the permission to manage projects.
-- `gh stack`: GitHub's official extension is not installed.
-- No code is on GitHub yet. The work done so far is local and uncommitted.
-- Branch protection on `main`.
+- Requiring the CI check before a merge. CI runs on every push and pull request, but the rule protecting `main` does not require it to pass yet.
+- The board's columns are GitHub's defaults (Todo, In progress, Done), not yet the five listed above.
+- The `qa`, `translator`, `database-reviewer` and `docs-checker` roles have not been exercised yet.

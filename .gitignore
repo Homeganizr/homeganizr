@@ -1,0 +1,22 @@
+.env
+.env.*
+!.env.example
+bin/
+# Binaries from a bare `go build` inside backend/ (not the source under backend/tools or backend/cmd)
+/backend/mcpgen
+/backend/homeganizr
+node_modules/
+web/dist/
+web/coverage/
+*.test
+*.out
+.DS_Store
+.idea/
+.vscode/
+*.log
+
+# Obsidian: keep shared settings, ignore per-user state
+docs/.obsidian/workspace*.json
+docs/.obsidian/appearance.json
+docs/.obsidian/cache
+docs/.trash/

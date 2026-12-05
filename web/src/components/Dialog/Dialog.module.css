@@ -1,0 +1,37 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--surface-backdrop);
+}
+.dialog {
+  width: min(440px, calc(100vw - 40px));
+  max-height: calc(100vh - 40px);
+  overflow: auto;
+  border: 2px solid var(--state-lit);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  color: var(--text-strong);
+  box-shadow: var(--depth-lg) var(--depth-lg) 0 0 var(--action-face);
+  margin: 0 var(--depth-lg) var(--depth-lg) 0;
+}
+.dialog:focus { outline: none; }
+.bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background: var(--state-lit);
+  color: var(--text-on-lit);
+  font-family: var(--font-pixel);
+  font-weight: 700;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.body { padding: 20px 18px 6px; }
+.body p { margin-top: 10px; color: var(--text-dim); }
+.actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 14px; padding: 18px 22px 22px 18px; }

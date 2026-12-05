@@ -1,0 +1,122 @@
+[tools]
+go = "1.27.4"
+node = "26.14.0"
+"go:github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen" = "2.9.0"
+"aqua:sqlc-dev/sqlc" = "1.31.1"
+"aqua:pressly/goose" = "3.30.2"
+"aqua:gitleaks/gitleaks" = "8.30.1"
+"aqua:golangci/golangci-lint" = "2.15.0"
+
+[env]
+# .env (copy of .env.example) is loaded first; each default below applies only
+# when .env and the shell leave the variable unset. The defaults are the values
+# in .env.example and compose.yaml: change them in all three together.
+_.file = ".env"
+POSTGRES_USER = "{{ env.POSTGRES_USER | default(value='homeganizr') }}"
+POSTGRES_PASSWORD = "{{ env.POSTGRES_PASSWORD | default(value='homeganizr') }}"
+POSTGRES_DB = "{{ env.POSTGRES_DB | default(value='homeganizr') }}"
+POSTGRES_PORT = "{{ env.POSTGRES_PORT | default(value='5432') }}"
+# Built from the POSTGRES_* values above, so changing the password or the port in .env is enough.
+HOMEGANIZR_DATABASE_URL = "{{ env.HOMEGANIZR_DATABASE_URL | default(value='postgres://' ~ env.POSTGRES_USER ~ ':' ~ env.POSTGRES_PASSWORD ~ '@localhost:' ~ env.POSTGRES_PORT ~ '/' ~ env.POSTGRES_DB ~ '?sslmode=disable') }}"
+
+[tasks.setup]
+description = "Enable git hooks and Git LFS, fetch LFS files, install web dependencies"
+run = [
+  "git config core.hooksPath .githooks",
+  "git lfs install --local --skip-repo",
+  "git lfs pull",
+  "npm --prefix web ci",
+]
+
+[tasks.generate]
+description = "Generate server code, MCP tools, sqlc code and client types"
+run = [
+  "oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml",
+  "cd backend && go run ./tools/mcpgen",
+  # The MCP tests' fixture contract: real oapi-codegen and mcpgen output for tools/mcpgen/testdata/spec.yaml.
+  "oapi-codegen -config backend/internal/mcp/fixture/oapi-codegen.yaml backend/tools/mcpgen/testdata/spec.yaml",
+  "cd backend && go run ./tools/mcpgen -spec tools/mcpgen/testdata/spec.yaml -out internal/mcp/fixture/tools_gen.go -package fixture -runtime github.com/homeganizr/homeganizr/backend/internal/mcp",
+  "sqlc generate -f backend/sqlc.yaml",
+  "cd backend && go run ./tools/repogen",
+  "npm --prefix web run generate",
+]
+
+[tasks."db:up"]
+description = "Start PostgreSQL and Valkey and wait until healthy"
+run = "docker compose up -d --wait postgres valkey"
+
+[tasks."db:down"]
+description = "Stop all compose services (keeps the data volumes)"
+run = "docker compose --profile app down"
+
+[tasks."obs:up"]
+description = "Start the observability stack (Prometheus, Loki, Alloy, Grafana)"
+run = "docker compose up -d --wait prometheus loki alloy grafana"
+
+[tasks.migrate]
+description = "Apply database migrations (homeganizr migrate up)"
+run = "cd backend && go run ./cmd/homeganizr migrate up"
+
+[tasks.dev]
+description = "Run backend and web dev server"
+run = "sh -c 'trap \"kill 0\" EXIT INT TERM; npm --prefix web run dev & (cd backend && go run ./cmd/homeganizr serve) & wait'"
+
+[tasks.build]
+description = "Build backend binary and web bundle"
+run = [
+  "cd backend && go build -ldflags \"-X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)\" -o ../bin/homeganizr ./cmd/homeganizr",
+  "npm --prefix web run build",
+]
+
+[tasks.test]
+description = "Run backend and web tests"
+run = [
+  "cd backend && go test ./...",
+  "npm --prefix web test",
+]
+
+[tasks.lint]
+description = "Lint backend and web"
+run = [
+  "cd backend && golangci-lint run ./...",
+  "npm --prefix web run lint",
+  "npm --prefix web run typecheck",
+]
+
+[tasks."check-generated"]
+description = "Regenerate and fail if generated files change (content hash and git diff) or a storage stub remains"
+run = """
+set -e
+gen='backend/internal/api/gen backend/internal/postgres/gen web/src/api/gen backend/internal/mcp/fixture/gen backend/internal/mcp/fixture/tools_gen.go'
+# every *_gen.go directly in a backend/internal package: repogen's layers and mcpgen's backend/internal/mcp/tools_gen.go
+repogen() { find backend/internal -maxdepth 2 -name '*_gen.go' | sort; }
+sum() { { find $gen -type f; repogen; } | sort | xargs shasum; }
+before=$(sum)
+mise run generate
+after=$(sum)
+if [ "$before" != "$after" ]; then
+  echo "generated files changed after regeneration: run 'mise run generate' and commit the result" >&2
+  exit 1
+fi
+git diff --exit-code -- $gen $(repogen)
+(cd backend && go run ./tools/repogen -check)
+"""
+
+[tasks.secrets]
+description = "Scan the repository for secrets"
+run = [
+  "gitleaks git --no-banner --redact --log-opts=HEAD .",
+  "gitleaks dir --no-banner --redact .",
+]
+
+[tasks."e2e:install"]
+description = "Download the Playwright browser into web/node_modules (project-local, run once)"
+run = "npm --prefix web run e2e:install"
+
+[tasks.e2e]
+description = "Run the Playwright end-to-end specs against the web dev server"
+run = "npm --prefix web run e2e"
+
+[tasks.screenshots]
+description = "Screenshot /components and every shell route at 375px and 1280px into web/screenshots (git-ignored)"
+run = "npm --prefix web run screenshots"

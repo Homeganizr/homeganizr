@@ -1,0 +1,69 @@
+/* Room for the slab, so neighbours do not clip it. */
+.wrap {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  margin: 0 var(--depth) var(--depth) 0;
+}
+.select {
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 40px 0 12px;
+  border: 2px solid var(--border-key);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-key);
+  color: var(--text-strong);
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: inset 0 2px 0 var(--key-bevel), var(--depth) var(--depth) 0 0 var(--key-slab);
+  transition: transform var(--motion-press) ease-out, box-shadow var(--motion-press) ease-out;
+}
+.arrow {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 14px;
+  height: 10px;
+  margin-top: -5px;
+  fill: var(--state-lit);
+  pointer-events: none;
+  transition: transform var(--motion-press) ease-out;
+}
+.select[data-preview="hover"] {
+  transform: translate(-1px, -1px);
+  box-shadow: inset 0 2px 0 var(--key-bevel), calc(var(--depth) + 1px) calc(var(--depth) + 1px) 0 0 var(--key-slab);
+}
+@media (hover: hover) {
+  .select:hover:not(:disabled) {
+    transform: translate(-1px, -1px);
+    box-shadow: inset 0 2px 0 var(--key-bevel), calc(var(--depth) + 1px) calc(var(--depth) + 1px) 0 0 var(--key-slab);
+  }
+}
+.select:active:not(:disabled),
+.select[data-preview="pressed"] {
+  transform: translate(var(--depth), var(--depth));
+  box-shadow: 0 0 0 0 var(--key-slab);
+}
+.select[data-preview="focus"] { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.select:disabled {
+  transform: translate(var(--depth), var(--depth));
+  background-color: var(--surface-card);
+  border-color: var(--border-line);
+  color: var(--text-off);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.block { display: block; width: calc(100% - var(--depth)); }
+.block .select { width: 100%; }
+
+/* The arrow rides with the face. */
+.select[data-preview="hover"] + .arrow { transform: translate(-1px, -1px); }
+@media (hover: hover) {
+  .select:hover:not(:disabled) + .arrow { transform: translate(-1px, -1px); }
+}
+.select:active:not(:disabled) + .arrow,
+.select[data-preview="pressed"] + .arrow,
+.select:disabled + .arrow { transform: translate(var(--depth), var(--depth)); }

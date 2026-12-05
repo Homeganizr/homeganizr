@@ -1,0 +1,74 @@
+.check {
+  position: relative;
+  display: inline-block;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.input {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  z-index: 1;
+}
+.box {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--state-lit);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  box-shadow: var(--depth-sm) var(--depth-sm) 0 0 var(--state-slab);
+  transition: transform var(--motion-press) ease-out, box-shadow var(--motion-press) ease-out,
+    background-color var(--motion-press);
+}
+.box::after { /* chunky tick */
+  content: "";
+  position: absolute;
+  inset: 5px;
+  background: var(--text-on-lit);
+  clip-path: polygon(0 52%, 16% 36%, 38% 58%, 84% 10%, 100% 26%, 38% 92%);
+  opacity: 0;
+}
+@media (hover: hover) {
+  .input:hover:not(:disabled):not(:checked):not(:active) + .box {
+    transform: translate(-1px, -1px);
+    box-shadow: calc(var(--depth-sm) + 1px) calc(var(--depth-sm) + 1px) 0 0 var(--state-slab);
+  }
+}
+.check[data-preview="hover"] .box {
+  transform: translate(-1px, -1px);
+  box-shadow: calc(var(--depth-sm) + 1px) calc(var(--depth-sm) + 1px) 0 0 var(--state-slab);
+}
+.input:active:not(:disabled) + .box,
+.check[data-preview="pressed"] .box {
+  transform: translate(var(--depth-sm), var(--depth-sm));
+  box-shadow: 0 0 0 0 var(--state-slab);
+}
+/* done: stays pressed in, lit */
+.input:checked + .box {
+  transform: translate(var(--depth-sm), var(--depth-sm));
+  background: var(--state-lit);
+  box-shadow: 0 0 14px var(--state-glow);
+}
+.input:checked + .box::after { opacity: 1; }
+.input:focus-visible + .box,
+.check[data-preview="focus"] .box {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+.input:disabled { cursor: not-allowed; }
+.input:disabled + .box {
+  border-color: var(--border-line);
+  background: var(--surface-card);
+  box-shadow: none;
+  transform: translate(var(--depth-sm), var(--depth-sm));
+}
