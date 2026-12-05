@@ -1,6 +1,6 @@
 package schedule
 
-// The probes from the backend review of pull request #18, kept as tests.
+// The probes from the backend review of the scheduling engine, kept as tests.
 // The four that failed are adapted to the API that fixes them.
 
 import (

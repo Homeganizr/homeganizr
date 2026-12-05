@@ -416,7 +416,7 @@ func TestAct(t *testing.T) {
 }
 
 // Act rolls forward itself and refuses an occurrence that is no longer the
-// open one (review of #18, finding 2).
+// open one (finding 2 of the scheduling engine review).
 func TestActOnStale(t *testing.T) {
 	weekly := calInterval(1, Weeks, "2026-12-02")
 	tests := []struct {
