@@ -7,7 +7,8 @@ package mcp
 func generatedTools() []Tool {
 	return []Tool{
 		{
-			Name: "get_health",
+			Name:        "get_health",
+			OperationID: "getHealth",
 			Description: `Health check
 
 Reports the service status and version, and pings the database.`,

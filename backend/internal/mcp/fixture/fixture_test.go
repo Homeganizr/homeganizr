@@ -90,6 +90,7 @@ type env struct {
 	fake    *fake
 	reg     *prometheus.Registry
 	ops     *[]string // operations seen by the strict middleware
+	url     string    // the MCP endpoint
 }
 
 func start(t *testing.T) env {
@@ -118,7 +119,7 @@ func start(t *testing.T) env {
 	session, err := client.Connect(t.Context(), &sdk.StreamableClientTransport{Endpoint: ts.URL}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = session.Close() })
-	return env{api: h, session: session, fake: f, reg: reg, ops: ops}
+	return env{api: h, session: session, fake: f, reg: reg, ops: ops, url: ts.URL}
 }
 
 func (e env) call(t *testing.T, tool string, args string) *sdk.CallToolResult {

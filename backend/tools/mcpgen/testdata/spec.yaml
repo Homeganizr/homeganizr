@@ -103,11 +103,13 @@ components:
         name: {type: string, maxLength: 10, example: lamp}
         count: {type: integer}
         note: {type: string, nullable: true}
+        kind: {type: string, enum: [lamp, chair]}
         room: {$ref: "#/components/schemas/Room"}
     Room:
       type: object
       properties:
         name: {type: string}
+        size: {type: integer, maximum: 3}
         parent: {$ref: "#/components/schemas/Room"}
     Error:
       type: object

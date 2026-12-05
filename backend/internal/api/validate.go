@@ -8,34 +8,137 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/getkin/kin-openapi/routers"
-	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
+	"github.com/go-chi/chi/v5"
 
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
-// ValidatorFor returns middleware that checks a request against the contract
-// (path, query parameters and JSON body) before it reaches a handler. A
-// request that does not match is answered with the standard Error schema.
-func ValidatorFor(spec *openapi3.T) func(http.Handler) http.Handler {
-	return nethttpmiddleware.OapiRequestValidatorWithOptions(spec, &nethttpmiddleware.Options{
-		// The document's single server is "/": there is no host to check.
-		DoNotValidateServers: true,
-		ErrorHandlerWithOpts: writeError,
+// operationKey marks a request built for one operation.
+type operationKey struct{}
+
+// WithOperation marks ctx as carrying a request built for the operation with
+// this operationId (an MCP tool call). The pipeline refuses the request if
+// it routes to any other operation: a path argument equal to a static
+// segment of a sibling route ("all" in /tokens/{tokenId} next to /tokens/all)
+// must not reach that sibling.
+func WithOperation(ctx context.Context, operationID string) context.Context {
+	return context.WithValue(ctx, operationKey{}, operationID)
+}
+
+func operationFrom(ctx context.Context) (string, bool) {
+	id, ok := ctx.Value(operationKey{}).(string)
+	return id, ok
+}
+
+// contract checks a request against the operation the pipeline's router
+// chose for it, and against no other: the router decides once, and the
+// validator, the binding and the handler all follow that decision.
+type contract struct {
+	routes  map[string]*routers.Route // by "METHOD /path/{template}"
+	options *openapi3filter.Options
+}
+
+func newContract(spec *openapi3.T) *contract {
+	registerStrictJSON()
+	c := &contract{
+		routes: map[string]*routers.Route{},
+		// The validated value is what the handler binds (see strictjson.go).
+		options: &openapi3filter.Options{KeepValidatedValue: true},
+	}
+	for path, item := range spec.Paths.Map() {
+		for method, op := range item.Operations() {
+			c.routes[method+" "+path] = &routers.Route{Spec: spec, Path: path, PathItem: item, Method: method, Operation: op}
+		}
+	}
+	return c
+}
+
+// middleware runs after routing, around each operation: path, query
+// parameters and body against the contract. A request that does not match is
+// answered with the standard Error schema.
+func (c *contract) middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := r.Context()
+		rctx := chi.RouteContext(ctx)
+		var pattern string
+		if rctx != nil && len(rctx.RoutePatterns) > 0 {
+			pattern = rctx.RoutePatterns[len(rctx.RoutePatterns)-1]
+		}
+		route := c.routes[r.Method+" "+pattern]
+		if route == nil {
+			// A route the router has and the contract does not: never let it
+			// through unchecked.
+			observability.Logger(ctx).ErrorContext(ctx, "route not in the contract", "method", r.Method, "route", pattern)
+			writeJSONError(w, http.StatusInternalServerError, "internal", "internal error")
+			return
+		}
+		if want, ok := operationFrom(ctx); ok && !sameOperation(want, route.Operation.OperationID) {
+			message := "the path arguments lead to another operation"
+			observability.Logger(ctx).WarnContext(ctx, "request rejected by validation", "status", http.StatusBadRequest, "reason", message, "route", pattern)
+			writeJSONError(w, http.StatusBadRequest, "invalid_request", message)
+			return
+		}
+		params := map[string]string{}
+		if rctx != nil {
+			for i, name := range rctx.URLParams.Keys {
+				v := rctx.URLParams.Values[i]
+				// The values are the generated binder's: chi routes on the
+				// escaped path when there is one, and the binder unescapes it.
+				if r.URL.RawPath != "" {
+					u, err := url.PathUnescape(v)
+					if err != nil {
+						BindError(w, r, err)
+						return
+					}
+					v = u
+				}
+				params[name] = v
+			}
+		}
+		err := openapi3filter.ValidateRequest(ctx, &openapi3filter.RequestValidationInput{
+			Request:     r,
+			PathParams:  params,
+			QueryParams: r.URL.Query(),
+			Route:       route,
+			Options:     c.options,
+		})
+		if err != nil {
+			status := http.StatusInternalServerError
+			var secErr *openapi3filter.SecurityRequirementsError
+			var reqErr *openapi3filter.RequestError
+			switch {
+			case errors.As(err, &secErr):
+				status = http.StatusUnauthorized
+			case errors.As(err, &reqErr):
+				status = http.StatusBadRequest
+			}
+			writeError(ctx, err, w, status)
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
-func writeError(ctx context.Context, err error, w http.ResponseWriter, _ *http.Request, opts nethttpmiddleware.ErrorHandlerOpts) {
-	status := opts.StatusCode
-	code := "invalid_request"
-	// The middleware suggests 404 for a known path used with an unknown method.
-	if errors.Is(err, routers.ErrMethodNotAllowed) {
-		status = http.StatusMethodNotAllowed
+// sameOperation compares operationIds. oapi-codegen's embedded copy of the
+// contract carries them as Go names ("GetHealth" for "getHealth"), so the
+// first letter is compared without regard to case. mcpgen accepts only
+// lowerCamelCase ids, and two ids that differ only there would give two
+// tools the same name, which it refuses.
+func sameOperation(a, b string) bool {
+	if a == "" || b == "" {
+		return a == b
 	}
+	return strings.EqualFold(a[:1], b[:1]) && a[1:] == b[1:]
+}
+
+func writeError(ctx context.Context, err error, w http.ResponseWriter, status int) {
+	code := "invalid_request"
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
 		status = http.StatusRequestEntityTooLarge
@@ -47,10 +150,6 @@ func writeError(ctx context.Context, err error, w http.ResponseWriter, _ *http.R
 	}
 	var message string
 	switch status {
-	case http.StatusNotFound:
-		code, message = "not_found", "no such path"
-	case http.StatusMethodNotAllowed:
-		code, message = "method_not_allowed", "this method is not allowed on this path"
 	case http.StatusUnauthorized:
 		code, message = "unauthorized", "authentication is required"
 	case http.StatusRequestEntityTooLarge:
@@ -66,16 +165,29 @@ func writeError(ctx context.Context, err error, w http.ResponseWriter, _ *http.R
 }
 
 // describe says which part of the request broke which rule of the contract,
-// and nothing else: no schema, no value.
+// and nothing else: no schema, no value, no name the client chose.
 func describe(err error) string {
+	var be *bodyError
+	if errors.As(err, &be) {
+		return be.message
+	}
 	where := "the request"
+	var schema *openapi3.Schema
 	var re *openapi3filter.RequestError
 	if errors.As(err, &re) {
 		switch {
 		case re.Parameter != nil:
 			where = fmt.Sprintf("%s parameter %q", re.Parameter.In, re.Parameter.Name)
+			if re.Parameter.Schema != nil {
+				schema = re.Parameter.Schema.Value
+			}
 		case re.RequestBody != nil:
 			where = "the request body"
+			if re.Input != nil && re.Input.Request != nil {
+				if mt := re.RequestBody.Content.Get(re.Input.Request.Header.Get("Content-Type")); mt != nil && mt.Schema != nil {
+					schema = mt.Schema.Value
+				}
+			}
 		}
 	}
 	var se *openapi3.SchemaError
@@ -90,7 +202,10 @@ func describe(err error) string {
 			se = inner
 		}
 		if p := se.JSONPointer(); len(p) > 0 {
-			where += fmt.Sprintf(" field %q", "/"+strings.Join(p, "/"))
+			if schema == nil {
+				schema = &openapi3.Schema{}
+			}
+			where += fmt.Sprintf(" field %q", contractPointer(schema, p))
 		}
 		if se.SchemaField != "" {
 			return fmt.Sprintf("%s does not satisfy %q", where, se.SchemaField)

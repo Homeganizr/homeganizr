@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/homeganizr/homeganizr/backend/internal/api"
 )
 
 // Tool is one API operation as an MCP tool. The generated tools file
@@ -22,7 +24,11 @@ import (
 // for its operation and sent through the API pipeline, so MCP accepts exactly
 // what HTTP accepts and runs exactly the same checks.
 type Tool struct {
-	Name        string
+	Name string
+	// OperationID is the contract's operationId. The request a call builds
+	// is marked with it, and the pipeline refuses the call if that request
+	// routes to any other operation.
+	OperationID string
 	Description string
 	// InputSchema is the JSON Schema of the arguments object, published to
 	// agents. It describes the request; the pipeline is what enforces it.
@@ -86,6 +92,14 @@ func (t Tool) request(ctx context.Context, raw json.RawMessage) (*http.Request, 
 		if !ok {
 			return nil, argError("argument %q is required", p)
 		}
+		if v == "" {
+			// An empty segment would make another path ("/things/" for
+			// "/things/{thingId}").
+			return nil, argError("argument %q must not be empty", p)
+		}
+		// Escaped, "/" included, so a value stays one path segment. "." and
+		// ".." stay as they are: neither router cleans dot segments, and the
+		// pipeline refuses a request that routes to another operation.
 		path = strings.ReplaceAll(path, "{"+p+"}", url.PathEscape(v))
 	}
 
@@ -131,6 +145,7 @@ func (t Tool) request(ctx context.Context, raw json.RawMessage) (*http.Request, 
 	// The MCP request's chi routing state must not leak into the pipeline's
 	// router: it would route on it and rewrite the MCP request's route label.
 	ctx = context.WithValue(ctx, chi.RouteCtxKey, (*chi.Context)(nil))
+	ctx = api.WithOperation(ctx, t.OperationID)
 	req, err := http.NewRequestWithContext(ctx, t.Method, target, body)
 	if err != nil {
 		return nil, fmt.Errorf("tool %s: build request: %w", t.Name, err)

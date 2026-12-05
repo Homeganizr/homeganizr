@@ -10,14 +10,16 @@ func Tools() []mcp.Tool {
 	return []mcp.Tool{
 		{
 			Name:        "create_thing",
+			OperationID: "createThing",
 			Description: `Create a thing`,
-			InputSchema: `{"$defs":{"Room":{"properties":{"name":{"type":"string"},"parent":{"$ref":"#/$defs/Room"}},"type":"object"},"Thing":{"properties":{"count":{"type":"integer"},"name":{"maxLength":10,"type":"string"},"note":{"type":["string","null"]},"room":{"$ref":"#/$defs/Room"}},"required":["name"],"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/Thing"}},"required":["body"],"type":"object"}`,
+			InputSchema: `{"$defs":{"Room":{"properties":{"name":{"type":"string"},"parent":{"$ref":"#/$defs/Room"},"size":{"maximum":3,"type":"integer"}},"type":"object"},"Thing":{"properties":{"count":{"type":"integer"},"kind":{"enum":["lamp","chair"],"type":"string"},"name":{"maxLength":10,"type":"string"},"note":{"type":["string","null"]},"room":{"$ref":"#/$defs/Room"}},"required":["name"],"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/Thing"}},"required":["body"],"type":"object"}`,
 			Method:      "POST",
 			Path:        "/things",
 			Body:        true,
 		},
 		{
 			Name:        "delete_thing",
+			OperationID: "deleteThing",
 			Description: `Delete a thing`,
 			InputSchema: `{"additionalProperties":false,"properties":{"thingId":{"format":"uuid","type":"string"}},"required":["thingId"],"type":"object"}`,
 			Method:      "DELETE",
@@ -26,6 +28,7 @@ func Tools() []mcp.Tool {
 		},
 		{
 			Name:        "get_thing_by_id",
+			OperationID: "getThingByID",
 			Description: `Get one thing`,
 			InputSchema: `{"additionalProperties":false,"properties":{"thingId":{"format":"uuid","type":"string"}},"required":["thingId"],"type":"object"}`,
 			ReadOnly:    true,
@@ -34,7 +37,8 @@ func Tools() []mcp.Tool {
 			PathParams:  []string{"thingId"},
 		},
 		{
-			Name: "list_things",
+			Name:        "list_things",
+			OperationID: "listThings",
 			Description: `List things
 
 Returns things, newest first.`,
@@ -45,11 +49,12 @@ Returns things, newest first.`,
 			QueryParams: []string{"limit", "since", "tag"},
 		},
 		{
-			Name: "update_thing",
+			Name:        "update_thing",
+			OperationID: "updateThing",
 			Description: `Update a thing
 
 Replaces the thing.`,
-			InputSchema: `{"$defs":{"Room":{"properties":{"name":{"type":"string"},"parent":{"$ref":"#/$defs/Room"}},"type":"object"},"Thing":{"properties":{"count":{"type":"integer"},"name":{"maxLength":10,"type":"string"},"note":{"type":["string","null"]},"room":{"$ref":"#/$defs/Room"}},"required":["name"],"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/Thing"},"dryRun":{"type":"boolean"},"thingId":{"format":"uuid","type":"string"}},"required":["thingId"],"type":"object"}`,
+			InputSchema: `{"$defs":{"Room":{"properties":{"name":{"type":"string"},"parent":{"$ref":"#/$defs/Room"},"size":{"maximum":3,"type":"integer"}},"type":"object"},"Thing":{"properties":{"count":{"type":"integer"},"kind":{"enum":["lamp","chair"],"type":"string"},"name":{"maxLength":10,"type":"string"},"note":{"type":["string","null"]},"room":{"$ref":"#/$defs/Room"}},"required":["name"],"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/Thing"},"dryRun":{"type":"boolean"},"thingId":{"format":"uuid","type":"string"}},"required":["thingId"],"type":"object"}`,
 			Method:      "PUT",
 			Path:        "/things/{thingId}",
 			PathParams:  []string{"thingId"},

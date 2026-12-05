@@ -22,6 +22,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for ThingKind.
+const (
+	Chair ThingKind = "chair"
+	Lamp  ThingKind = "lamp"
+)
+
+// Valid indicates whether the value is a known member of the ThingKind enum.
+func (e ThingKind) Valid() bool {
+	switch e {
+	case Chair:
+		return true
+	case Lamp:
+		return true
+	default:
+		return false
+	}
+}
+
 // Error defines model for Error.
 type Error struct {
 	Code    string `json:"code"`
@@ -32,18 +50,23 @@ type Error struct {
 type Room struct {
 	Name   *string `json:"name,omitempty"`
 	Parent *Room   `json:"parent,omitempty"`
+	Size   *int    `json:"size,omitempty"`
 }
 
 // Thing defines model for Thing.
 type Thing struct {
 	Count *int                `json:"count,omitempty"`
 	Id    *openapi_types.UUID `json:"id,omitempty"`
+	Kind  *ThingKind          `json:"kind,omitempty"`
 
 	// Name Example: lamp
 	Name string  `json:"name"`
 	Note *string `json:"note"`
 	Room *Room   `json:"room,omitempty"`
 }
+
+// ThingKind defines model for Thing.Kind.
+type ThingKind string
 
 // SignInFormdataBody defines body for SignIn for application/x-www-form-urlencoded ContentType.
 type SignInFormdataBody = struct {
@@ -838,19 +861,20 @@ func (sh *strictHandler) UpdateThing(w http.ResponseWriter, r *http.Request, thi
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"NuFd9+8A",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -34,8 +34,9 @@ import (
 // requests of their own (see mcp.Tool), so the two cannot drift apart.
 //
 // The MCP endpoint is not exempt from the body limit and the deadline: it runs
-// stateless with plain JSON responses (see mcp.Server.Handler), so each call is
-// an ordinary request/response and there is no long-lived stream to protect.
+// stateless with plain JSON responses and refuses JSON-RPC batches (see
+// mcp.Server.Handler), so each request carries one message, answered in the
+// same response, and there is no long-lived stream to protect.
 // If a tool ever needs more time, raise http.request-timeout for everything
 // rather than exempting the endpoint silently.
 func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *observability.Metrics, cfg config.HTTPConfig, logger *slog.Logger) http.Handler {

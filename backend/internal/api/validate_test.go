@@ -156,7 +156,7 @@ func TestDifferentlyCasedPropertiesAreRefused(t *testing.T) {
 		{"alone", `{"name":"ok","Role":"owner"}`, "/role"},
 		{"from another allOf branch", `{"name":"ok","Parts":[]}`, "/parts"},
 		{"inside an array", `{"name":"ok","parts":[{"Size":99}]}`, "/parts/0/size"},
-		{"inside a map value", `{"name":"ok","labels":{"k":{"SIZE":99}}}`, "/labels/k/size"},
+		{"inside a map value", `{"name":"ok","labels":{"SECRET-key":{"SIZE":99}}}`, "/labels/*/size"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			status, e := serve(t, http.MethodPost, "/things", tc.body)
@@ -164,8 +164,34 @@ func TestDifferentlyCasedPropertiesAreRefused(t *testing.T) {
 			assert.Equal(t, "invalid_request", e.Code)
 			assert.Equal(t, `the request body field "`+tc.field+`" must be spelled exactly as in the contract`, e.Message)
 			assert.NotContains(t, e.Message, "WAY-TOO-LONG")
+			assert.NotContains(t, e.Message, "SECRET")
 		})
 	}
+}
+
+// An answer names only what the contract names: a key the client chose (of
+// an additionalProperties map) is "*", and property names are escaped as
+// JSON pointer tokens.
+func TestErrorPointersNameOnlyTheContract(t *testing.T) {
+	status, e := serve(t, http.MethodPost, "/things", `{"name":"a","labels":{"SECRET-key":{"size":99}}}`)
+	assert.Equal(t, http.StatusBadRequest, status)
+	assert.Equal(t, `the request body field "/labels/*/size" does not satisfy "maximum"`, e.Message)
+
+	odd := &openapi3.Schema{Properties: openapi3.Schemas{"a/b~c": {Value: &openapi3.Schema{
+		Items: &openapi3.SchemaRef{Value: &openapi3.Schema{}},
+	}}}}
+	assert.Equal(t, "/a~1b~0c/0", contractPointer(odd, []string{"a/b~c", "0"}))
+	assert.Equal(t, "/*/*", contractPointer(odd, []string{"SECRET", "x"}))
+	assert.Equal(t, "/a~1b~0c", inexactKey(map[string]any{"A/B~C": 1}, []*openapi3.Schema{odd}, ""))
+}
+
+func TestLooselyEqualIsWiderThanEveryDecoder(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"name", "NAME"}, {"kind", "\u212aind"}, {"size", "\u017fize"}, {"na_me", "name"}, {"na-me", "NAME"}, {"id", "\u0130d"},
+	} {
+		assert.True(t, looselyEqual(pair[0], pair[1]), pair)
+	}
+	assert.False(t, looselyEqual("name", "names"))
 }
 
 func TestTheRealContractsPipeline(t *testing.T) {

@@ -50,25 +50,24 @@ type Mount struct {
 }
 
 // NewPipeline builds the one handler every API operation goes through, over
-// HTTP and over MCP alike: body limit, contract validation, exact property
-// names, parameter binding, strict middlewares, then the handler. Errors are
-// answered in the standard Error shape. A check added here applies to both
-// transports; neither can reach an operation any other way.
+// HTTP and over MCP alike: routing, body limit, contract validation of the
+// operation the router chose (a JSON body read once, strictly, with exact
+// property names; see strictjson.go), parameter binding, strict middlewares,
+// then the handler, which receives the validated body. Errors are answered in
+// the standard Error shape. A check added here applies to both transports;
+// neither can reach an operation any other way.
 //
 // Transport concerns (request id, logging, metrics, panic recovery, the
 // request deadline, and later authentication and household resolution) are
 // not here: each transport does them once and puts the result in the context.
 func NewPipeline(spec *openapi3.T, cfg PipelineConfig, mount func(Mount)) (http.Handler, error) {
-	keys, err := ExactKeys(spec)
-	if err != nil {
-		return nil, err
-	}
+	c := newContract(spec)
 	r := chi.NewRouter()
 	r.NotFound(NotFound)
 	r.MethodNotAllowed(MethodNotAllowed)
 	mount(Mount{
 		Router:           r,
-		RouteMiddlewares: []func(http.Handler) http.Handler{MaxBody(cfg.MaxBodyBytes), ValidatorFor(spec), keys},
+		RouteMiddlewares: []func(http.Handler) http.Handler{MaxBody(cfg.MaxBodyBytes), c.middleware},
 		BindError:        BindError,
 		Strict:           cfg.Strict,
 		RequestError:     RequestError,

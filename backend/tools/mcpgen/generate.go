@@ -33,6 +33,7 @@ var operationIDPattern = regexp.MustCompile(`^[a-z][a-zA-Z0-9]*$`)
 
 type tool struct {
 	name        string // snake_case tool name
+	operationID string
 	description string
 	inputSchema string
 	readOnly    bool // GET and HEAD operations change nothing
@@ -82,6 +83,9 @@ func Generate(specPath string, opts Options) ([]byte, error) {
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", where, err)
 			}
+			if other := shadowedBy(method, p, paths); other != "" {
+				return nil, fmt.Errorf("%s: a path argument could reach %s %s instead (the router prefers static segments): rename one of the paths, or mark this operation \"%s: false\"", where, method, other, extension)
+			}
 			if prev, dup := byName[t.name]; dup {
 				return nil, fmt.Errorf("%s: tool name %q is already used by %s", where, t.name, prev)
 			}
@@ -91,6 +95,50 @@ func Generate(specPath string, opts Options) ([]byte, error) {
 	}
 	sort.Slice(tools, func(i, j int) bool { return tools[i].name < tools[j].name })
 	return render(opts, tools)
+}
+
+// shadowedBy returns another path of the contract with an operation for
+// method that a request built from path's template could reach, or "". A
+// tool fills the template's parameters with its arguments, and the router
+// prefers a static segment to a parameter: with GET /tokens/{tokenId} and
+// GET /tokens/all, the argument "all" would reach the second operation, even
+// one kept off MCP. The pipeline refuses such a call at run time as well;
+// this keeps such a pair out of the contract to begin with.
+func shadowedBy(method, path string, paths map[string]*openapi3.PathItem) string {
+	if !strings.Contains(path, "{") {
+		return "" // no argument goes into the path
+	}
+	segs := strings.Split(path, "/")
+	for _, other := range sortedKeys(paths) {
+		if other == path || paths[other].GetOperation(method) == nil {
+			continue
+		}
+		os := strings.Split(other, "/")
+		if len(os) != len(segs) {
+			continue
+		}
+		// Some request matches both, and at the first segment where they
+		// differ the other path is static where this one takes an argument.
+		overlap, preferred, decided := true, false, false
+		for i := range segs {
+			a, b := segs[i], os[i]
+			ap, bp := strings.Contains(a, "{"), strings.Contains(b, "{")
+			if a == b || (ap && bp) {
+				continue
+			}
+			if !ap && !bp {
+				overlap = false
+				break
+			}
+			if !decided {
+				preferred, decided = ap && !bp, true
+			}
+		}
+		if overlap && preferred {
+			return other
+		}
+	}
+	return ""
 }
 
 // optedOut reports whether the operation is marked "x-mcp: false".
@@ -114,10 +162,11 @@ func buildTool(method, path string, op *openapi3.Operation, pathParams openapi3.
 		return tool{}, fmt.Errorf("operationId %q must be lowerCamelCase letters and digits", op.OperationID)
 	}
 	t := tool{
-		name:     snakeCase(op.OperationID),
-		readOnly: method == http.MethodGet || method == http.MethodHead,
-		method:   method,
-		path:     path,
+		name:        snakeCase(op.OperationID),
+		operationID: op.OperationID,
+		readOnly:    method == http.MethodGet || method == http.MethodHead,
+		method:      method,
+		path:        path,
 	}
 	if len(t.name) > maxName {
 		return tool{}, fmt.Errorf("tool name %q is longer than %d characters", t.name, maxName)
@@ -337,6 +386,7 @@ func render(opts Options, tools []tool) ([]byte, error) {
 	for _, t := range tools {
 		w("\t\t{\n")
 		w("\t\t\tName:        %s,\n", strconv.Quote(t.name))
+		w("\t\t\tOperationID: %s,\n", strconv.Quote(t.operationID))
 		w("\t\t\tDescription: %s,\n", goString(t.description))
 		w("\t\t\tInputSchema: %s,\n", goString(t.inputSchema))
 		if t.readOnly {

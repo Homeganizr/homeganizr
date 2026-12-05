@@ -48,6 +48,7 @@ func TestArgumentsThatCannotBecomeARequest(t *testing.T) {
 		`{"thingId":"t","other":1}`,       // unknown name
 		`{"thingid":"t"}`,                 // names are exact
 		`{"thingId":{"a":1}}`,             // not a scalar
+		`{"thingId":""}`,                  // an empty segment makes another path
 		`{"thingId":"t","tag":[{"a":1}]}`, // not a list of scalars
 	} {
 		_, err := things.request(t.Context(), json.RawMessage(args))

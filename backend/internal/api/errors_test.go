@@ -14,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
-	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -97,9 +96,7 @@ func TestDecodeErrorsNameTheFieldNotTheValue(t *testing.T) {
 
 func TestValidatorServerErrorsAreGeneric(t *testing.T) {
 	rec := httptest.NewRecorder()
-	writeError(t.Context(), errors.New("dial tcp 10.0.0.5:5432: refused"), rec,
-		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil),
-		nethttpmiddleware.ErrorHandlerOpts{StatusCode: http.StatusInternalServerError})
+	writeError(t.Context(), errors.New("dial tcp 10.0.0.5:5432: refused"), rec, http.StatusInternalServerError)
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.JSONEq(t, `{"code":"internal","message":"internal error"}`, rec.Body.String())
 }
@@ -109,6 +106,16 @@ func loadSpec(t *testing.T) *openapi3.T {
 	doc, err := openapi3.NewLoader().LoadFromData([]byte(spec))
 	require.NoError(t, err)
 	return doc
+}
+
+// pipelineFor is the pipeline for the test contract with h as every operation.
+func pipelineFor(t *testing.T, maxBody int64, h http.Handler) http.Handler {
+	t.Helper()
+	p, err := NewPipeline(loadSpec(t), PipelineConfig{MaxBodyBytes: maxBody}, func(m Mount) {
+		m.Router.With(m.RouteMiddlewares...).Post("/things", h.ServeHTTP)
+	})
+	require.NoError(t, err)
+	return p
 }
 
 func TestMaxBodyAnnouncedSize(t *testing.T) {
@@ -125,9 +132,9 @@ func TestMaxBodyAnnouncedSize(t *testing.T) {
 func TestMaxBodyUnannouncedSizeIsCutOff(t *testing.T) {
 	// A chunked body has no Content-Length: the limit is enforced while reading,
 	// and the validator turns the read error into 413.
-	h := MaxBody(32)(ValidatorFor(loadSpec(t))(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	h := pipelineFor(t, 32, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		t.Fatal("must not reach the handler")
-	})))
+	}))
 	body := `{"name":"` + strings.Repeat("x", 100) + `"}`
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/things", io.NopCloser(strings.NewReader(body)))
 	req.ContentLength = -1
@@ -139,9 +146,9 @@ func TestMaxBodyUnannouncedSizeIsCutOff(t *testing.T) {
 }
 
 func TestMaxBodyAllowsSmallBodies(t *testing.T) {
-	h := MaxBody(1024)(ValidatorFor(loadSpec(t))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	h := pipelineFor(t, 1024, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
-	})))
+	}))
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/things", strings.NewReader(`{"name":"a"}`))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()

@@ -17,6 +17,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/prometheus/client_golang/prometheus"
 
@@ -108,6 +109,9 @@ func New(cfg Config) (*Server, error) {
 		tools = generatedTools()
 	}
 	for _, t := range tools {
+		if t.OperationID == "" {
+			return nil, fmt.Errorf("tool %s: no operation id", t.Name)
+		}
 		var schema map[string]any
 		if err := json.Unmarshal([]byte(t.InputSchema), &schema); err != nil {
 			return nil, fmt.Errorf("tool %s: input schema: %w", t.Name, err)
@@ -126,12 +130,19 @@ func New(cfg Config) (*Server, error) {
 		s.sdk.AddTool(tool, s.handler(t))
 	}
 	s.sdk.AddReceivingMiddleware(s.filterToolList)
+	// Added last, so it is the outermost: it covers the policy and every
+	// method, not only tool calls.
+	s.sdk.AddReceivingMiddleware(s.recoverMethod)
 	return s, nil
 }
 
 // Handler serves MCP over streamable HTTP. Mount it at /mcp.
+//
+// One HTTP request carries one JSON-RPC message: batches are refused (see
+// refuseBatches), so a request is one call, one pipeline run, and one
+// request for whatever limits requests at the edge.
 func (s *Server) Handler() http.Handler {
-	return sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return s.sdk }, &sdk.StreamableHTTPOptions{
+	h := sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return s.sdk }, &sdk.StreamableHTTPOptions{
 		// Tools are plain request/response: no session state to keep, and any
 		// backend instance can answer any call.
 		Stateless:                    true,
@@ -139,6 +150,25 @@ func (s *Server) Handler() http.Handler {
 		PropagateRequestCancellation: true,
 		Logger:                       warnAndAbove(s.logger),
 	})
+	return refuseBatches(standardErrors(h))
+}
+
+// recoverMethod recovers a panic in any MCP method (tools/list, which asks
+// the policy, initialize, and the rest). The SDK runs methods on its own
+// goroutine, out of reach of the HTTP recoverer, so without it a panic kills
+// the process. Tool calls recover in handler as well, to record their
+// outcome; a panic there never reaches this one.
+func (s *Server) recoverMethod(next sdk.MethodHandler) sdk.MethodHandler {
+	return func(ctx context.Context, method string, req sdk.Request) (res sdk.Result, err error) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				s.recordPanic(ctx, rec)
+				data, _ := json.Marshal(gen.Error{Code: "internal", Message: "internal error"})
+				res, err = nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "internal error", Data: data}
+			}
+		}()
+		return next(ctx, method, req)
+	}
 }
 
 // log is the call's logger (request id attached), or the configured one.

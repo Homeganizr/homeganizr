@@ -26,11 +26,19 @@ type pinger struct {
 	mu       sync.Mutex
 	deadline time.Time
 	hasDL    bool
+	pings    int
+}
+
+func (p *pinger) calls() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.pings
 }
 
 func (p *pinger) Ping(ctx context.Context) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.pings++
 	p.deadline, p.hasDL = ctx.Deadline()
 	return nil
 }
@@ -182,6 +190,22 @@ func TestMCPWorksThroughTheFullStack(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, call.IsError)
 	assert.Equal(t, map[string]any{"status": "ok", "version": "t"}, call.StructuredContent)
+}
+
+// One /mcp request carries one call: a JSON-RPC batch is refused through the
+// whole stack, in the standard Error shape, and recorded as a 400.
+func TestMCPBatchesAreRefused(t *testing.T) {
+	s := newStack(t, testHTTPConfig())
+	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_health"}}`
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/mcp", strings.NewReader("["+call+","+call+"]"))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	rec := httptest.NewRecorder()
+	s.public.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.JSONEq(t, `{"code":"invalid_request","message":"JSON-RPC batches are not supported: send one message per request"}`, rec.Body.String())
+	assert.Contains(t, s.scrape(t), `homeganizr_http_requests_total{method="POST",route="/mcp",status="400"} 1`)
+	assert.Zero(t, s.pinger.calls(), "no call of the batch ran")
 }
 
 // A request that is in flight when shutdown starts must complete, not be

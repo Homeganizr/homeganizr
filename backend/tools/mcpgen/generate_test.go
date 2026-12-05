@@ -286,3 +286,59 @@ func TestNoToolsStillProducesValidGo(t *testing.T) {
 	assert.NotContains(t, string(got), "import")
 	assert.Contains(t, string(got), "return []Tool{}")
 }
+
+// The router prefers a static segment to a parameter, so a path argument
+// equal to a static sibling's segment would reach the sibling's operation.
+func TestPathsAPathArgumentCouldLeave(t *testing.T) {
+	op := func(path, method, id string, extra string) string {
+		return "  " + path + ":\n    " + method + ":\n      operationId: " + id + "\n      summary: S\n" + extra +
+			"      responses: {\"204\": {description: ok}}\n"
+	}
+	param := func(name string) string {
+		return "      parameters: [{name: " + name + ", in: path, required: true, schema: {type: string}}]\n"
+	}
+	tests := []struct {
+		name, spec, message string
+	}{
+		{"static sibling kept off MCP",
+			op("/tokens/{tokenId}", "get", "getToken", param("tokenId")) + op("/tokens/all", "get", "exportTokens", "      x-mcp: false\n"),
+			"GET /tokens/{tokenId}: a path argument could reach GET /tokens/all instead"},
+		{"static sibling exposed",
+			op("/tokens/{tokenId}", "get", "getToken", param("tokenId")) + op("/tokens/all", "get", "exportTokens", ""),
+			"GET /tokens/{tokenId}: a path argument could reach GET /tokens/all instead"},
+		{"deeper template",
+			op("/a/{x}/b", "get", "getB", param("x")) + op("/a/c/{y}", "get", "getC", param("y")),
+			"GET /a/{x}/b: a path argument could reach GET /a/c/{y} instead"},
+		{"static segment later",
+			op("/a/{x}/b", "get", "getB", param("x")) + op("/a/{y}/{z}", "get", "getZ", "      parameters: [{name: y, in: path, required: true, schema: {type: string}}, {name: z, in: path, required: true, schema: {type: string}}]\n"),
+			"GET /a/{y}/{z}: a path argument could reach GET /a/{x}/b instead"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "spec.yaml")
+			require.NoError(t, os.WriteFile(path, []byte(header+tt.spec), 0o644))
+			_, err := Generate(path, testOptions)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.message)
+		})
+	}
+
+	// Pairs no argument can cross: another method, another length, a static
+	// static segment that differs.
+	for _, spec := range []string{
+		op("/tokens/{tokenId}", "get", "getToken", param("tokenId")) + op("/tokens/all", "delete", "deleteTokens", ""),
+		op("/tokens/{tokenId}", "get", "getToken", param("tokenId")) + op("/tokens/all/x", "get", "getX", ""),
+		op("/a/{x}/b", "get", "getB", param("x")) + op("/a/{y}/c", "get", "getC", param("y")),
+	} {
+		path := filepath.Join(t.TempDir(), "spec.yaml")
+		require.NoError(t, os.WriteFile(path, []byte(header+spec), 0o644))
+		_, err := Generate(path, testOptions)
+		assert.NoError(t, err, spec)
+	}
+}
+
+func TestToolsNameTheirOperation(t *testing.T) {
+	got, err := Generate("testdata/spec.yaml", testOptions)
+	require.NoError(t, err)
+	assert.Contains(t, string(got), `OperationID: "getThingByID",`)
+}
