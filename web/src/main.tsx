@@ -11,13 +11,11 @@ import "@fontsource/atkinson-hyperlegible/latin-ext-400.css";
 import "@fontsource/atkinson-hyperlegible/latin-ext-700.css";
 import { App } from "./App";
 import { ErrorBoundary } from "./lib/ErrorBoundary";
-import { createQueryClient } from "./lib/query-client";
-import { installGlobalErrorReporting } from "./lib/report-error";
+import { startErrorReporting } from "./lib/start";
 import "./styles/tokens.css";
 import "./styles/base.css";
 
-installGlobalErrorReporting();
-const queryClient = createQueryClient();
+const queryClient = startErrorReporting(import.meta.hot);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
