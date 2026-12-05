@@ -246,6 +246,8 @@ Notes:
 - Playwright's browser is downloaded into `web/node_modules` by `mise run e2e:install`; `mise run e2e` runs the browser tests and `mise run screenshots` captures every route at 375px and 1280px into `web/screenshots/` (not committed).
 - Fonts are bundled with the app from npm packages; nothing is loaded from Google at runtime.
 - Tests that need PostgreSQL skip when none is reachable; run `mise run db:up` first. CI starts a PostgreSQL service, and there (`CI=true`) a test that cannot reach it fails.
+- `mise run test` runs the Go tests through gotestsum (`gotestsum --format pkgname -- ./...`), with the same `go test` flags and database settings as a plain `go test ./...`. To run a subset, call it directly from `backend/`, with `go test` arguments after the `--`: `gotestsum -- ./internal/schedule/... -run TestName`.
+- CI runs the same task. There, gotestsum also writes a JUnit report and a JSON log (through `GOTESTSUM_JUNITFILE` and `GOTESTSUM_JSONFILE`, outside the checkout); the job summary shows the totals, any failed tests and the slowest tests, and the JUnit file is kept for 7 days as the `go-test-report` artifact.
 - Go's module cache and npm's cache stay in their default locations in the home directory. They are caches, not installed tools.
 - The backend on the host and the backend in a container (compose profile `app`, needed for its logs to reach Loki) both use port 8080; run one at a time.
 
@@ -283,6 +285,7 @@ None at the moment.
 | Process lifecycle | `golang.org/x/sync/errgroup` |
 | Valkey client (when needed) | `github.com/valkey-io/valkey-go` |
 | Go tests | Standard `testing` with `github.com/stretchr/testify` (assert and require); testcontainers-go for tests against a real PostgreSQL |
+| Go test runner | gotestsum, a wrapper around `go test`, pinned in `mise.toml`. It prints one line per package and groups failures at the end, and writes the JUnit report CI publishes. |
 | Go lint | golangci-lint |
 | Frontend routing | React Router |
 | Frontend styling | Plain CSS with variables, in CSS modules. No component library. |

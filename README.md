@@ -22,7 +22,8 @@ mise run dev        # backend on :8080, web on :5173
 | Task | What it does |
 |---|---|
 | `mise run generate` | Regenerates server code, typed queries and client types from `api/openapi.yaml` and the SQL files. |
-| `mise run test` / `lint` / `build` | Tests, linters and builds for backend and web. |
+| `mise run test` | Runs the backend tests through gotestsum (one line per package, failures grouped at the end), then the web tests. |
+| `mise run lint` / `build` | Linters and builds for backend and web. |
 | `mise run check-generated` | Fails if generated code is out of step with its sources. |
 | `mise run secrets` | Scans the repository for secrets. The same scan runs before every commit once `mise run setup` has enabled the hook. |
 | `mise run e2e:install`, `mise run e2e` | Installs the test browser inside the project, then runs the browser tests. |

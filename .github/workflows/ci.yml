@@ -48,6 +48,71 @@ jobs:
           (cd backend && go run ./cmd/homeganizr migrate down)
           mise run migrate
       - run: mise run test
+        env:
+          # gotestsum writes the reports outside the checkout (check-generated and the secret scan read the tree).
+          GOTESTSUM_JUNITFILE: ${{ runner.temp }}/go-tests.xml
+          GOTESTSUM_JSONFILE: ${{ runner.temp }}/go-tests.json
+      - name: Go test summary
+        if: ${{ !cancelled() }}
+        env:
+          GO_TEST_JUNIT: ${{ runner.temp }}/go-tests.xml
+          GO_TEST_JSON: ${{ runner.temp }}/go-tests.json
+        run: |
+          if [ ! -f "$GO_TEST_JUNIT" ] || [ ! -f "$GO_TEST_JSON" ]; then
+            echo "### Go tests" >> "$GITHUB_STEP_SUMMARY"
+            echo "" >> "$GITHUB_STEP_SUMMARY"
+            echo "No Go test report was written: the Go tests did not run." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 - "$GO_TEST_JUNIT" >> "$GITHUB_STEP_SUMMARY" <<'PY' || echo "Could not read the Go test report." >> "$GITHUB_STEP_SUMMARY"
+          import sys
+          import xml.etree.ElementTree as ET
+
+          cases = list(ET.parse(sys.argv[1]).getroot().iter("testcase"))
+
+          def has(case, tag):
+              return case.find(tag) is not None
+
+          failed = [c for c in cases if has(c, "failure") or has(c, "error")]
+
+          print("### Go tests")
+          print("")
+          print("| Tests | Failures | Errors | Skipped |")
+          print("|---|---|---|---|")
+          print(f"| {len(cases)} | {sum(has(c, 'failure') for c in cases)} | {sum(has(c, 'error') for c in cases)} | {sum(has(c, 'skipped') for c in cases)} |")
+          print("")
+          print("#### Failed tests")
+          print("")
+          if failed:
+              for case in failed:
+                  print(f"- `{case.get('classname')} {case.get('name')}`")
+          else:
+              print("None.")
+          PY
+          {
+            echo ""
+            echo "#### Slowest tests (over 500ms)"
+            echo ""
+            echo '```text'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if slowest=$(mise exec -- gotestsum tool slowest --jsonfile "$GO_TEST_JSON" --threshold 500ms 2>/dev/null); then
+            if [ -n "$slowest" ]; then
+              printf '%s\n' "$slowest" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "No test took longer than 500ms." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            echo "Could not read the slowest tests." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the JUnit report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: go-test-report
+          path: ${{ runner.temp }}/go-tests.xml
+          if-no-files-found: ignore
+          retention-days: 7
       - run: mise run build
       - run: mise run check-generated
       - run: mise run secrets
