@@ -29,7 +29,7 @@ mise run dev        # backend on :8080, web on :5173
 | `mise run obs:up` | Starts Prometheus, Loki, Alloy and Grafana. |
 | `mise run db:down` | Stops every service; data volumes are kept. |
 
-Seeing the logs: `mise run dev` prints the backend's log in the terminal, one JSON line per event, at `debug` level (set `HOMEGANIZR_LOG_LEVEL=info` for what production writes). To read them in Grafana, the backend must run as a container, because the collector reads container output: stop `mise run dev`, then `mise run obs:up` and `docker compose --profile app up -d --build backend`, and open Grafana's Explore view on the Loki data source. The standard the log follows is in [`docs/architecture.md`](docs/architecture.md), "Logging".
+Seeing the logs: `mise run dev` prints the backend's log in the terminal, one JSON line per event, at `debug` level (set `HOMEGANIZR_LOG_LEVEL=info` for what production writes). To read them in Grafana, the backend must run as a container, because the collector reads container output: stop `mise run dev`, then `mise run obs:up` and `docker compose --profile app up -d --build backend`, and open Grafana at http://localhost:3000 (development login `admin` / `admin`), then Explore, and choose the Loki data source. The container also runs at `debug` unless `HOMEGANIZR_LOG_LEVEL` is set. The standard the log follows is in [`docs/architecture.md`](docs/architecture.md), "Logging".
 
 The backend binary has three subcommands: `serve`, `migrate` (`up`, `down`, `status`) and `version`. It is configured by flags, by `HOMEGANIZR_*` environment variables, or by a file given with `--config`.
 

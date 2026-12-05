@@ -81,7 +81,7 @@ Wiring, at startup, from configuration:
 - **Context everywhere.** One root context is created in `main`, cancelled on interrupt or termination, and passed down to every component. Every function that does I/O or can block takes `ctx` as its first parameter, from the handler through service, cache, metrics and repository to the database call. Goroutines are started with a context and stop when it is cancelled.
 - `context.Background()` and `context.TODO()` appear only in `main` and in tests. A context is never stored in a struct.
 - The request id, the tenant context and logger attributes travel in the context.
-- The linter enforces these rules (contextcheck, noctx, containedctx, fatcontext), and the logging rules: sloglint requires the context-aware `slog` calls, constant messages and constant snake_case keys, and forbidigo bans `fmt.Print*`, the standard `log` package, `println` and the global `slog` logger in `backend/internal/` and `backend/cmd/`. Generators under `backend/tools/` are command-line tools and may print.
+- The linter enforces these rules (contextcheck, noctx, containedctx, fatcontext), and the logging rules: sloglint requires the context-aware `slog` calls, constant messages and constant snake_case keys, global `slog` calls are banned, and so are printing (`fmt.Print*`, `print`, `println`, writing to standard output or error directly), the standard `log` package and building a logger anywhere but in the logging package and its test helper, in `backend/internal/` and `backend/cmd/`. The one marked exception is the bridge that sends net/http's own error log through `slog`. Generators under `backend/tools/` are command-line tools and may print.
 - Configuration is read once, by Viper, from flags, then environment variables prefixed `HOMEGANIZR_`, then an optional file, into one typed struct validated at startup. Nothing else reads the environment.
 
 ## Agent access (MCP)
@@ -94,7 +94,7 @@ Members can connect their own AI agent to their household through the Model Cont
 - The backend serves MCP over streamable HTTP at `/mcp`, in the same process as the API, using the official Go SDK (`github.com/modelcontextprotocol/go-sdk`).
 - MCP tools contain no business rules of their own. A tool call goes through the same contract validation and the same strict middlewares as the HTTP operation, in one shared pipeline, so MCP accepts exactly what HTTP accepts and a check added for one cannot be missing from the other.
 - Authentication and household resolution are done once per transport (HTTP middleware; the MCP connection) and placed in the context. Authorisation, such as owner-only settings, lives in the services, which both transports call.
-- Each tool call gets its own request id; the id of the HTTP request that carried it is logged beside it as `parent_request_id`. A call logs one Info line when it completes, with the tool, the outcome and the duration, and never its arguments or its result. The server is stateless, so a connection's opening is logged and there is no closing to log.
+- Each tool call gets its own request id; the id of the HTTP request that carried it is logged beside it as `parent_request_id`. A call logs one Info line when it completes, with the tool, the outcome and the duration, and never its arguments or its result. The server is stateless, so a session's opening (`initialize` or `server/discover`) is logged as `mcp session opened` and there is no closing to log. An MCP method that fails inside the server logs an Error, `mcp method failed`. A transport failure is logged at Error once, by the SDK through our logger; our own line for it is at Debug.
 - A panic in any MCP method (a tool call, the tool list, the household policy) is recovered, logged and counted like an HTTP panic, and answered with the standard error. Invalid arguments are reported as invalid, the equivalent of HTTP 400.
 - A tool result that is a JSON object is returned as structured content; a list is returned as text only.
 - One deliberate difference: an unknown argument name is refused over MCP, so the published input schema stays truthful, while HTTP ignores an unknown query parameter.
@@ -164,7 +164,7 @@ The owner must be able to track the app's performance.
 
 | Signal | Produced by | Stored in | Viewed in |
 |---|---|---|---|
-| Logs | The backend, as structured JSON on standard output, one line per request with method, route, status, duration, size and request id (and the household id once tenancy exists) | Loki, collected from the containers by Grafana Alloy | Grafana |
+| Logs | The backend, as structured JSON on standard output, one line per request with `method`, `route`, `status`, `duration_ms`, `bytes` and `request_id` (and the household id once tenancy exists) | Loki, collected from the containers by Grafana Alloy | Grafana |
 | Metrics | The backend's `/metrics` endpoint: request rate, duration and errors per route, database query duration, open WebSocket connections, events delivered | Prometheus | Grafana |
 
 - Grafana, Loki, Alloy and Prometheus run in the compose file, with the data sources and a starter dashboard provisioned from files in `ops/`.
@@ -182,7 +182,7 @@ Valkey (the open-source fork of Redis) runs in the compose file. It is the inten
 
 ## Logging
 
-Built to this standard across everything that exists (start-up and shutdown, configuration, the request pipeline, handler, service and repository layers, migrations, the connection pool, MCP). Every later slice arrives logged.
+Built to this standard across everything that exists (start-up and shutdown, configuration, the request pipeline, handler and repository layers, migrations, the connection pool, MCP). The only service so far, the health check, takes no decision and logs nothing; its handler logs its failures. Every later slice arrives logged. The examples in the table describe the standard: those for features not built yet (sign-in, tokens, WebSocket, jobs) are not logged yet.
 
 Everything that happens is logged, with `log/slog`, as JSON, through the logger carried in the context (which already holds the request id and, once tenancy exists, the household id).
 
@@ -203,18 +203,19 @@ Rules:
 
 How it is done:
 
-- Code takes its logger from the context with `observability.FromContext(ctx)` and uses the context-aware `slog` calls. The request id is added to every line when it is written. If a context carries no logger, a fallback logger is used and marks each line `fallback_logger: true`, so a lost logger is visible and not silent.
-- Keys that recur are constants in `backend/internal/observability/` (`request_id`, `route`, `method`, `status`, `duration_ms`, `repository`, `operation`, `tool`, `outcome`, `error`, ...). A duration is always `duration_ms`, a number of milliseconds with fractions. Messages are short constant strings.
+- Code takes its logger from the context with `observability.FromContext(ctx)` and uses the context-aware `slog` calls. The request id is added to every line when it is written. If a context carries no logger, a fallback logger is used: it writes at Info whatever `log.level` says and marks each line `fallback_logger: true`, so a lost logger is visible and not silent.
+- Keys that recur are constants in `backend/internal/observability/` (`request_id`, `route`, `method`, `status`, `duration_ms`, `repository`, `operation`, `tool`, `outcome`, `error`, ...). Elapsed time is always `duration_ms`, a number of milliseconds with fractions. A configured limit or delay uses a key that names its unit (`timeout_ms`, `threshold_ms`, `retry_in_ms`); the configuration logged at start-up shows durations as text (`200ms`). Messages are short constant strings.
 - **Requests.** Each HTTP request logs one `request` line when it completes: Info, or Debug for a health check that succeeded so probes do not fill the log. A request with no matching route is logged with the route `unmatched`, never its raw path.
-- **Refusals.** A request the app refuses (validation, unknown route, wrong method, body too large, wrong content type, strict JSON, disabled MCP tool, invalid tool arguments) logs one Warn, `request refused` or `mcp tool refused`, with the `rule` that was broken, the `field` when there is one, and a fixed `reason`. Never the rejected value, the body or the schema.
+- **Refusals.** A request the app refuses (validation, unknown route, wrong method, body too large, wrong content type, strict JSON, a path routed to another operation, a JSON-RPC batch, disabled MCP tool, invalid tool arguments, an MCP method that is not accepted) logs one Warn: `request refused`, `mcp tool refused` for a tool call, or `mcp request refused` for an MCP method. It carries the `rule` that was broken, the `field` when there is one, and a fixed `reason` when there is one. Never the rejected value, the body or the schema.
 - **Repositories.** The generated query-log layer (see "Repository layers and their generator") logs each call at Debug and a `slow query` Warn over `database.slow-query-threshold` (default `200ms`). There is no database driver tracer: SQL text and arguments are never logged.
-- **Start-up and shutdown.** Start-up logs the effective configuration, the database pool's limits, the repository chain as wired, each listener with its address, then that it is ready. Shutdown logs the signal, the start of the drain, each component stopped, and completion. A command that fails logs one Error with the cause and exits with a non-zero status.
-- **Secrets are masked by type.** Database and Valkey addresses have the type `config.DSN`, which prints without user, password or query values. The configuration logs itself field by field, and a test fails when a text field is added that is neither a masking type nor on the list of fields known to be harmless.
-- **Migrations** log each migration applied or rolled back, a summary, a Warn when they wait for or give up on a lock, and an Error naming the migration that failed. `migrate status` still prints its table.
+- **Start-up and shutdown.** Start-up logs the effective configuration, the database pool's limits, the repository chain as wired, each listener with its address, then that it is ready. Shutdown logs the signal, the start of the drain, each component stopped, and completion. A command that fails logs one Error with the cause and exits with a non-zero status. A start-up interrupted while it waits for the database is not a failure: it logs an Info line and exits cleanly.
+- **Secrets are masked by type.** Database and Valkey addresses have the type `config.DSN`, which prints without user or password, and without query values except a few harmless ones such as `sslmode`. A value it cannot parse with confidence is hidden whole, and an address whose user or password contains an unescaped `/`, `?` or `#` is refused at start-up, without being quoted. The configuration logs itself field by field, and a test fails when a field is added that is neither a masking type nor on the list of fields known to be harmless; a kind of field the code cannot classify is masked, and so is any text inside a list or a map.
+- **Errors from the database carry no content either.** "Never content" wins over "the wrapped chain": for a PostgreSQL error the log has the error code, the constraint, the table and the column, and the context added by our own code, never the message or detail the database wrote, which can quote values. A connection error may name the host, the database and the database user, never the password.
+- **Migrations** log each migration applied or rolled back, a summary after `up` and `status`, a Warn when they wait for the advisory lock or give up on a lock, and an Error naming the migration that failed. `migrate status` still prints its table.
 - **The scheduling engine** stays free of logging, being pure; the services that call it log its decisions.
 - **Not logged on purpose:** scrapes of `/metrics`; the generated cache pass-throughs (cache hits and misses are logged when real caching exists).
 - **Tests assert the log lines that matter**, through the capturing helper in `backend/internal/logtest/`, including that a rejected value or a secret is absent from the log.
-- **In the web app**, every unexpected error goes through one function, `reportError` in `web/src/lib/report-error.ts`: render errors (a top-level error boundary), uncaught exceptions, unhandled promise rejections, and failed queries and mutations. In development it writes to the console; in production it does nothing yet, and it is the single place errors would be shipped from. The error boundary shows no fallback screen yet: that needs a design and translated text, and is tracked as its own issue.
+- **In the web app**, every unexpected error goes through one function, `reportError` in `web/src/lib/report-error.ts`: render errors (a top-level error boundary), uncaught exceptions, unhandled promise rejections, and failed queries and mutations. In development it writes to the console; in production it does nothing yet, and it is the single place errors would be shipped from. The error boundary shows no fallback screen yet: that needs a design and translated text, and is tracked as its own issue, "Show a fallback screen when the app crashes". Once the API has its own error type, `reportError` logs that error's name, status and code and not the whole value.
 
 ## Translations
 
@@ -245,8 +246,8 @@ Translating is a role of its own (`translator`, see `workflow.md`): after each p
 - Errors sent to clients never carry internal detail; the detail goes to the log. A validation error names the field and the rule it broke, and never echoes the schema or the rejected value.
 - Request bodies are JSON only. A body with any other content type is refused with 415, and generation fails if the contract declares a non-JSON request body. This is what guarantees the handler receives exactly the value that was validated.
 - JSON keys must match the contract exactly, including case. The strict decoder refuses, with 400: a key that matches a contract property only loosely (case, Unicode folding, `-` and `_`), duplicate keys, anything after the first value, invalid UTF-8, numbers out of range, and nesting deeper than 64.
-- The database pool sets a statement timeout and an idle-in-transaction timeout (`database.*`), and the server refuses to start if the database is unreachable: the startup check retries an unreachable database, with a growing pause, and gives up after 10 seconds. A database that answers with an error, such as a wrong password, is not retried.
-- A request that passes its deadline is answered with 504 and logged at Warn.
+- The database pool sets a statement timeout and an idle-in-transaction timeout (`database.*`), and the server refuses to start if the database is unreachable: the startup check retries an unreachable database, with a growing pause, and gives up after 10 seconds. A database that says it is starting up or shutting down is retried too. Any other error answer, such as a wrong password, is not retried.
+- A request still running at its deadline is logged at Warn, and answered with 504, in the standard error shape with the code `timeout`, if its handler has not answered yet.
 - A shutdown that has to cut requests off at the shutdown timeout logs a Warn and still exits cleanly.
 - Storage code keeps PostgreSQL `date` values as `pgtype.Date`; repositories convert them to the engine's `schedule.Date`.
 
@@ -329,8 +330,8 @@ None at the moment.
 | `backend/internal/schedule/` | The scheduling engine: pure functions, no I/O. |
 | `backend/internal/repository/` | Repository interfaces and domain types. |
 | `backend/internal/cache/` | Cache wrappers around repositories (pass-through). |
-| `backend/internal/repometrics/` | Query-metrics wrappers around repositories. Fully generated. |
-| `backend/internal/repolog/` | Query-log wrappers around repositories. Fully generated. |
+| `backend/internal/repometrics/` | Query-metrics wrappers around repositories, generated; the shared collectors are hand-written. |
+| `backend/internal/repolog/` | Query-log wrappers around repositories, generated; the shared `QueryLog` they call is hand-written. |
 | `backend/internal/observability/` | The logger, the request id, the shared log keys, HTTP metrics. |
 | `backend/internal/logtest/` | Test helper that captures log lines so tests can assert them. |
 | `backend/internal/api/` | The request pipeline shared by HTTP and MCP: validation, exact property names, error answers. |
