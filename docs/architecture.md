@@ -2,9 +2,9 @@
 
 Status: requirements and stack set on 2026-12-05. This document describes the target. What exists today is the skeleton: tooling, the Docker services, configuration, logging to the standard below, HTTP metrics, and one health-check endpoint running through handler, service, cache, query metrics, query log and storage.
 
-Also built, reviewed, with the review's fixes applied: the MCP server with its generator (`mcpgen`), request validation against the contract, the React app shell with the arcade components, and the fixes from the first reviews (server limits and timeouts, separate metrics listener, pool settings, migration locking).
+Also built, reviewed, with the review's fixes applied: the MCP server with its generator (`mcpgen`), request validation against the contract, the React app shell with the arcade components, and the fixes from the first reviews (server limits and timeouts, separate metrics listener, pool settings, migration locking). Translations are built (see "Translations"), with the schedule preview endpoint as the first caller of the scheduling engine.
 
-Also built: the repository generator (`repogen`) with the query-metrics and query-log layers, and the scheduling engine (`backend/internal/schedule/`), which nothing calls yet.
+Also built: the repository generator (`repogen`) with the query-metrics and query-log layers, and the scheduling engine (`backend/internal/schedule/`), called so far only by the schedule preview endpoint.
 
 Not built yet: tenancy and the two database roles, the WebSocket hub, authentication, and every product feature.
 
@@ -219,23 +219,25 @@ How it is done:
 
 ## Translations
 
-Not built yet; scheduled right after logging.
+Built for everything that exists today. Every later slice arrives translated.
 
 Every piece of text a person reads is translated, in the app and from the server.
 
 | Where | How |
 |---|---|
-| Frontend | i18next with react-i18next. One JSON catalogue per language in `web/src/locales/`. No literal text in components; a lint rule enforces it. Dates, numbers and plurals go through the browser's `Intl`. |
-| Backend | go-i18n (`github.com/nicksnyder/go-i18n`) with `golang.org/x/text/language`. One catalogue per language in `backend/internal/i18n/locales/`, embedded in the binary. |
-| Which language | The member's saved preference; before sign-in, or if none, the request's `Accept-Language`; otherwise English. The language travels in the context. |
-| API errors | Carry a stable `code` for programs and a `message` translated for people. |
-| Schedule sentences | The scheduling engine returns the sentence in the requested language. Today it is English only and must be reworked: weekday and month names, ordinals and plurals differ per language. |
-| MCP | Tool names and descriptions stay in English, since they are read by agents. Text returned inside results follows the member's language. |
-| Checks | A test fails if a key is missing from any catalogue, or if a catalogue has a key no code uses. |
+| Frontend | i18next with react-i18next. One JSON catalogue per language in `web/src/locales/`, bundled with the app; keys are typed from the English catalogue. No literal text in components: the ESLint rule `i18next/no-literal-string` fails on it. Plurals use i18next's plural keys. |
+| Dates and numbers in the browser | Weekday names, month names and numbers come from the browser's `Intl`. The arrangement of a date is set per language in `web/src/i18n/format.ts`, so that the app and the server write a date the same way: English is day-first without commas ("Saturday 12 December 2026"), French writes "1er" for the first of the month, Spanish has no comma after the weekday. No component formats a date or number by hand. |
+| Backend | go-i18n (`github.com/nicksnyder/go-i18n`) with `golang.org/x/text/language`. One TOML catalogue per language in `backend/internal/i18n/locales/`, embedded in the binary and loaded once at startup; a catalogue that does not load stops the program. Message ids are constants in `backend/internal/i18n/messages.go`. |
+| Which language | The member's saved preference; before sign-in, or if none, the request's `Accept-Language`; otherwise English. The language travels in the context. Until members exist, only `Accept-Language` is used: the app keeps the chosen language as a device preference (browser storage, key `homeganizr.language`; first visit: the browser's languages) and sends it as `Accept-Language` on every request. When the language changes, every query is refetched, so server-made text follows. |
+| API errors | Carry a stable `code` for programs and a `message` translated for people. Log lines stay in English and never carry the translated text. |
+| Schedule sentences | `schedule.Describe`, `Note` and `LongDate` take the language. Each schedule pattern is a whole message, plural on the interval, so that "every month" and "every 3 months" can be two different sentences in a language ("Le 15 de chaque mois." and "Le 15 du mois, tous les 3 mois."). Weekdays have three forms in the catalogue: as in a date, repeating ("le lundi"), and plural ("lundis"). A schedule the engine refuses carries a stable reason and a translated message. |
+| Fallback | A text missing in a language is shown in English. A sentence built from several messages falls back as a whole, never half in each language. |
+| MCP | Tool names and descriptions stay in English, since they are read by agents, and so do JSON-RPC protocol errors. Text returned inside results follows the language of the request, the same way as the API. |
+| Checks | Missing or unused text fails the build. Frontend: `npm --prefix web run i18n:check`, also run by the web tests, fails on a key missing from a language (including the plural forms that language needs), a key that English lacks, a key no code uses, a key built at run time, and a translation whose variables or tags differ from English. Backend: tests in `backend/internal/i18n` fail on the same things for message ids. Both run under `mise run test` and in CI. |
 
 English is the source language. French and Spanish ship with it (owner's decision, 2026-12-05).
 
-Translating is a role of its own (`translator`, see `workflow.md`): after each piece of work it lists the missing keys, looks at the screen each text appears on, and chooses the translation in that context. Developers add the English text and the key; they do not translate.
+Translating is a role of its own (`translator`, see `workflow.md`): after each piece of work it lists the missing keys, looks at the screen each text appears on, and chooses the translation in that context. Developers add the English text and the key; they do not translate. When a developer renames a key or message id, the translated text moves with it; when the meaning changes, the old translation is removed so the check reports it. The terms chosen for each concept are in `web/src/locales/GLOSSARY.md`, for the app and the server.
 
 ## HTTP server rules
 
@@ -244,6 +246,7 @@ Translating is a role of its own (`translator`, see `workflow.md`): after each p
 - In-flight requests are allowed to finish on shutdown, up to the shutdown timeout.
 - A panic is logged with its stack, counted, and answered with the standard error shape.
 - Errors sent to clients never carry internal detail; the detail goes to the log. A validation error names the field and the rule it broke, and never echoes the schema or the rejected value.
+- A request that fits the contract but that a domain rule refuses is answered with 422 and a code of its own (`invalid_schedule` for a schedule the engine refuses). 400 is for a request that breaks the contract.
 - Request bodies are JSON only. A body with any other content type is refused with 415, and generation fails if the contract declares a non-JSON request body. This is what guarantees the handler receives exactly the value that was validated.
 - JSON keys must match the contract exactly, including case. The strict decoder refuses, with 400: a key that matches a contract property only loosely (case, Unicode folding, `-` and `_`), duplicate keys, anything after the first value, invalid UTF-8, numbers out of range, and nesting deeper than 64.
 - The database pool sets a statement timeout and an idle-in-transaction timeout (`database.*`), and the server refuses to start if the database is unreachable: the startup check retries an unreachable database, with a growing pause, and gives up after 10 seconds. A database that says it is starting up or shutting down is retried too. Any other error answer, such as a wrong password, is not retried.
@@ -358,8 +361,8 @@ None at the moment.
 | Member actions (complete, discard, undo) | Sent to the server at once and applied to the cache optimistically, rolled back if the server refuses. Undo is a second call that reverses the first. |
 | Filters and current view | The URL, so that back, reload and shared links work. |
 | Form input | Local to the form until saved. |
-| Device preferences (later: colour variant) | Browser storage. |
+| Device preferences (the language, until members exist; later: colour variant) | Browser storage. |
 
-Scheduling rules exist only on the server. The editor's plain sentence and next-dates preview come from a preview endpoint, so the rules are never written twice.
+Scheduling rules exist only on the server. The editor's plain sentence and next-dates preview come from a preview endpoint, so the rules are never written twice. The endpoint is `POST /api/v1/schedule/preview` (MCP tool `preview_schedule`): it takes a schedule and returns the sentence, the note under it and up to three next dates. "Today" is the server's date until households bring a time zone. Until the task editor exists, the development component sheet shows it.
 
 The app is a single-page app served as static files; there is no server-side rendering, since every screen is behind sign-in.

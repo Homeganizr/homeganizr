@@ -62,3 +62,5 @@ Known gaps in the arcade mockups:
 - The editor's pause panel does not explain what pausing does to an open occurrence.
 - Members cannot be removed on the House screen.
 - The House screen predates the owner role: it shows no owner marker, no household settings (agent access), and offers "add member" to everyone.
+- There is no mockup of the language choice. It is built as a three-key segmented control (English, Français, Español) in a "Language" section of the House screen, and a small one on the sign-in screen.
+- Dates in the mockups are English, day first ("Sun 29 Nov"); the app arranges dates per language. Translated labels are longer than English ones: a layout must hold French and Spanish text at 320px without clipping.
