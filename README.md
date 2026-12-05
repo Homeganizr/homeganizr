@@ -31,7 +31,12 @@ mise run dev        # backend on :8080, web on :5173
 
 ### Working in several worktrees
 
-Each linked git worktree gets its own PostgreSQL, Valkey and ports, so several can run at once. `mise run setup` runs `worktree:env`, which writes a block to `.env` with a Compose project named `homeganizr-<folder>` and a set of ports above 20000, and prints the URLs. The main checkout keeps 5432, 6379, 8080, 9090 and 5173. Run `mise run worktree:clean` before deleting a worktree to remove its containers and volumes. Grafana, Loki and Prometheus are one shared set, started from the main checkout.
+Each linked git worktree gets its own PostgreSQL, Valkey and ports, so several can run at once. `mise run setup` runs `worktree:env`, which writes a block to `.env` with a Compose project named `homeganizr-<folder>-<path hash>` and a set of ports above 20000, and prints the URLs. The main checkout keeps 5432, 6379, 8080, 9090 and 5173.
+
+- In a worktree, every task that uses Docker or the ports refuses to run until `mise run setup` has run there. A worktree created before this existed must be rebased and set up again.
+- The block owns its variables: an earlier line in `.env` setting one of them (a port, an address, the database URL) is commented out and reported.
+- Run `mise run worktree:clean` before deleting a worktree to remove its containers and volumes. It never touches the main checkout's.
+- Grafana, Loki and Prometheus are one shared set, started from the main checkout. A worktree's backend does not appear there.
 
 The backend binary has three subcommands: `serve`, `migrate` (`up`, `down`, `status`) and `version`. It is configured by flags, by `HOMEGANIZR_*` environment variables, or by a file given with `--config`.
 
