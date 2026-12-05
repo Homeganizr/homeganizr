@@ -3,13 +3,13 @@ package api
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"reflect"
 	"strings"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
@@ -39,28 +39,28 @@ func RequestError(w http.ResponseWriter, r *http.Request, err error) {
 	ctx := r.Context()
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		message := "the request body is too large"
-		observability.Refused(ctx, http.StatusRequestEntityTooLarge, observability.RuleBodyTooLarge, "", message)
-		writeJSONError(w, http.StatusRequestEntityTooLarge, "payload_too_large", message)
+		reason := i18n.Render(i18n.English, i18n.ErrorPayloadTooLargeBody, nil)
+		observability.Refused(ctx, http.StatusRequestEntityTooLarge, observability.RuleBodyTooLarge, "", reason)
+		writeJSONError(w, http.StatusRequestEntityTooLarge, "payload_too_large", i18n.RenderContext(ctx, i18n.ErrorPayloadTooLargeBody, nil))
 		return
 	}
-	rule, field, message := "body_decode", "", "the request body could not be decoded"
+	rule, field, id, data := "body_decode", "", i18n.ErrorInvalidRequestBodyUndecodable, i18n.Data(nil)
 	var typeErr *json.UnmarshalTypeError
 	if errors.As(err, &typeErr) && typeErr.Field != "" {
 		// Field is the JSON path of the property, from the contract's names.
 		field = "/" + strings.ReplaceAll(typeErr.Field, ".", "/")
-		rule, message = "type", fmt.Sprintf("the request body field %q has the wrong type", field)
+		rule, id, data = "type", i18n.ErrorInvalidRequestBodyFieldWrongType, i18n.Data{"Field": field}
 	}
 	// The decoder's own message can quote the input: it is never logged.
-	observability.Refused(ctx, http.StatusBadRequest, rule, field, message)
-	writeJSONError(w, http.StatusBadRequest, "invalid_request", message)
+	observability.Refused(ctx, http.StatusBadRequest, rule, field, i18n.Render(i18n.English, id, data))
+	writeJSONError(w, http.StatusBadRequest, "invalid_request", i18n.RenderContext(ctx, id, data))
 }
 
 // ResponseError answers a handler that failed.
 func ResponseError(w http.ResponseWriter, r *http.Request, err error) {
 	ctx := r.Context()
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "handler failed", observability.Err(err))
-	writeJSONError(w, http.StatusInternalServerError, "internal", "internal error")
+	writeJSONError(w, http.StatusInternalServerError, "internal", i18n.RenderContext(ctx, i18n.ErrorInternalUnexpected, nil))
 }
 
 // BindError answers a path or query parameter that the generated router
@@ -70,16 +70,16 @@ func ResponseError(w http.ResponseWriter, r *http.Request, err error) {
 func BindError(w http.ResponseWriter, r *http.Request, err error) {
 	ctx := r.Context()
 	name, kind := paramName(err)
-	rule, message := "parameter", "a request parameter could not be read"
+	rule, id, data := "parameter", i18n.ErrorInvalidRequestParameterUnreadable, i18n.Data(nil)
 	switch {
 	case name != "" && kind == "RequiredParamError":
-		rule, message = "required", fmt.Sprintf("parameter %q is required", name)
+		rule, id, data = "required", i18n.ErrorInvalidRequestNamedParameterRequired, i18n.Data{"Name": name}
 	case name != "":
-		message = fmt.Sprintf("parameter %q could not be read", name)
+		id, data = i18n.ErrorInvalidRequestNamedParameterUnread, i18n.Data{"Name": name}
 	}
 	// The binder's own message quotes the rejected value: it is never logged.
-	observability.Refused(ctx, http.StatusBadRequest, rule, name, message)
-	writeJSONError(w, http.StatusBadRequest, "invalid_request", message)
+	observability.Refused(ctx, http.StatusBadRequest, rule, name, i18n.Render(i18n.English, id, data))
+	writeJSONError(w, http.StatusBadRequest, "invalid_request", i18n.RenderContext(ctx, id, data))
 }
 
 // paramName returns the ParamName field of the generated binding error types
@@ -104,14 +104,16 @@ func paramName(err error) (string, string) {
 func NotFound(w http.ResponseWriter, r *http.Request) {
 	// The path is never logged: it is raw client input. The request line
 	// records the route as "unmatched".
-	observability.Refused(r.Context(), http.StatusNotFound, observability.RuleUnknownRoute, "", "no such path")
-	writeJSONError(w, http.StatusNotFound, "not_found", "no such path")
+	ctx := r.Context()
+	observability.Refused(ctx, http.StatusNotFound, observability.RuleUnknownRoute, "", i18n.Render(i18n.English, i18n.ErrorNotFoundPath, nil))
+	writeJSONError(w, http.StatusNotFound, "not_found", i18n.RenderContext(ctx, i18n.ErrorNotFoundPath, nil))
 }
 
 // MethodNotAllowed answers a method the contract does not have for a path.
 func MethodNotAllowed(w http.ResponseWriter, r *http.Request) {
-	observability.Refused(r.Context(), http.StatusMethodNotAllowed, observability.RuleMethodNotAllowed, "", "this method is not allowed on this path")
-	writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed", "this method is not allowed on this path")
+	ctx := r.Context()
+	observability.Refused(ctx, http.StatusMethodNotAllowed, observability.RuleMethodNotAllowed, "", i18n.Render(i18n.English, i18n.ErrorMethodNotAllowedPath, nil))
+	writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed", i18n.RenderContext(ctx, i18n.ErrorMethodNotAllowedPath, nil))
 }
 
 // MaxBody limits request bodies to n bytes. A request that announces more is
@@ -121,8 +123,9 @@ func MaxBody(n int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.ContentLength > n {
-				observability.Refused(r.Context(), http.StatusRequestEntityTooLarge, observability.RuleBodyTooLarge, "", "the request body is too large")
-				writeJSONError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "the request body is too large")
+				ctx := r.Context()
+				observability.Refused(ctx, http.StatusRequestEntityTooLarge, observability.RuleBodyTooLarge, "", i18n.Render(i18n.English, i18n.ErrorPayloadTooLargeBody, nil))
+				writeJSONError(w, http.StatusRequestEntityTooLarge, "payload_too_large", i18n.RenderContext(ctx, i18n.ErrorPayloadTooLargeBody, nil))
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, n)

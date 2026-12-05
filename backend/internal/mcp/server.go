@@ -21,6 +21,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
@@ -177,7 +178,7 @@ func (s *Server) recoverMethod(next sdk.MethodHandler) sdk.MethodHandler {
 			if rec := recover(); rec != nil {
 				s.recordPanic(ctx, rec)
 				// Marshalling a struct of two strings cannot fail.
-				data, _ := json.Marshal(gen.Error{Code: "internal", Message: "internal error"})
+				data, _ := json.Marshal(gen.Error{Code: "internal", Message: i18n.RenderContext(ctx, i18n.ErrorInternalUnexpected, nil)})
 				res, err = nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "internal error", Data: data}
 			}
 		}()
@@ -310,7 +311,7 @@ func (s *Server) handler(t Tool) sdk.ToolHandler {
 		defer func() {
 			if rec := recover(); rec != nil {
 				s.recordPanic(ctx, rec)
-				result, outcome = toolError("internal", "internal error"), outcomeError
+				result, outcome = toolError(ctx, "internal", i18n.RenderContext(ctx, i18n.ErrorInternalUnexpected, nil)), outcomeError
 			}
 			s.calls.WithLabelValues(t.Name, outcome).Inc()
 			log.LogAttrs(ctx, slog.LevelInfo, "mcp tool call",
@@ -333,49 +334,51 @@ func (s *Server) run(ctx context.Context, t Tool, args json.RawMessage) (*sdk.Ca
 	if !s.enabled(ctx, t.Name) {
 		log.LogAttrs(ctx, slog.LevelWarn, "mcp tool refused",
 			slog.String(observability.KeyTool, t.Name), slog.String(observability.KeyRule, "tool_disabled"))
-		return toolError("tool_disabled", "this tool is not enabled"), outcomeDisabled
+		return toolError(ctx, "tool_disabled", i18n.RenderContext(ctx, i18n.ErrorToolDisabled, nil)), outcomeDisabled
 	}
 	httpReq, err := t.request(ctx, args)
 	if err != nil {
 		var argErr *argumentError
 		if errors.As(err, &argErr) {
-			// The message names the argument, from the contract, never its value.
+			// The message names the argument, from the contract, never its
+			// value. The reason logged is its English text.
 			log.LogAttrs(ctx, slog.LevelWarn, "mcp tool refused",
 				slog.String(observability.KeyTool, t.Name), slog.String(observability.KeyRule, "invalid_arguments"),
-				slog.String(observability.KeyReason, argErr.message))
-			return toolError("invalid_arguments", argErr.message), outcomeInvalid
+				slog.String(observability.KeyReason, argErr.Error()))
+			return toolError(ctx, "invalid_arguments", i18n.RenderContext(ctx, argErr.id, argErr.data)), outcomeInvalid
 		}
 		log.LogAttrs(ctx, slog.LevelError, "mcp tool failed", slog.String(observability.KeyTool, t.Name), observability.Err(err))
-		return toolError("internal", "internal error"), outcomeError
+		return toolError(ctx, "internal", i18n.RenderContext(ctx, i18n.ErrorInternalUnexpected, nil)), outcomeError
 	}
 	w := newBufferedWriter()
 	s.api.ServeHTTP(w, httpReq)
 	status, body := w.result()
 	switch {
 	case status >= 200 && status <= 299:
-		return jsonResult(body, false), outcomeOK
+		return jsonResult(ctx, body, false), outcomeOK
 	case status == http.StatusBadRequest || status == http.StatusRequestEntityTooLarge:
 		// What HTTP answers 400 (or 413) for: the arguments are wrong. The
 		// pipeline already logged why.
-		message := "the arguments were refused"
+		message := i18n.RenderContext(ctx, i18n.ErrorInvalidArgumentsRefused, nil)
 		var e gen.Error
 		if json.Unmarshal(body, &e) == nil && e.Message != "" {
 			message = e.Message
 		}
-		return toolError("invalid_arguments", message), outcomeInvalid
+		return toolError(ctx, "invalid_arguments", message), outcomeInvalid
 	default:
-		return jsonResult(body, true), outcomeError
+		return jsonResult(ctx, body, true), outcomeError
 	}
 }
 
 // jsonResult wraps an API response body. The JSON is always sent as text; it
 // is also structured content when it is a JSON object, the only kind MCP
-// allows there. Arrays and scalars (list operations) are text only.
-func jsonResult(body []byte, isError bool) *sdk.CallToolResult {
+// allows there. Arrays and scalars (list operations) are text only. A body
+// that is not JSON is replaced by a text in the call's language.
+func jsonResult(ctx context.Context, body []byte, isError bool) *sdk.CallToolResult {
 	if len(body) == 0 || !json.Valid(body) {
-		text := "No content."
+		text := i18n.RenderContext(ctx, i18n.MCPResultNoContent, nil)
 		if isError {
-			text = "The operation failed."
+			text = i18n.RenderContext(ctx, i18n.MCPResultFailed, nil)
 		}
 		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: text}}, IsError: isError}
 	}
@@ -390,10 +393,10 @@ func jsonResult(body []byte, isError bool) *sdk.CallToolResult {
 }
 
 // toolError reports a failure in the API's standard Error shape.
-func toolError(code, message string) *sdk.CallToolResult {
+func toolError(ctx context.Context, code, message string) *sdk.CallToolResult {
 	// Marshalling a struct of two strings cannot fail.
 	body, _ := json.Marshal(gen.Error{Code: code, Message: message})
-	return jsonResult(body, true)
+	return jsonResult(ctx, body, true)
 }
 
 // warnAndAbove keeps the SDK's routine Info lines (one connect and one

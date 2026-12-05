@@ -8,6 +8,8 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -17,7 +19,53 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-chi/chi/v5"
 	"github.com/oapi-codegen/runtime"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for AfterCompletionScheduleKind.
+const (
+	AfterCompletion AfterCompletionScheduleKind = "afterCompletion"
+)
+
+// Valid indicates whether the value is a known member of the AfterCompletionScheduleKind enum.
+func (e AfterCompletionScheduleKind) Valid() bool {
+	switch e {
+	case AfterCompletion:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CalendarScheduleKind.
+const (
+	Calendar CalendarScheduleKind = "calendar"
+)
+
+// Valid indicates whether the value is a known member of the CalendarScheduleKind enum.
+func (e CalendarScheduleKind) Valid() bool {
+	switch e {
+	case Calendar:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DayOfMonthRulePattern.
+const (
+	DayOfMonth DayOfMonthRulePattern = "dayOfMonth"
+)
+
+// Valid indicates whether the value is a known member of the DayOfMonthRulePattern enum.
+func (e DayOfMonthRulePattern) Valid() bool {
+	switch e {
+	case DayOfMonth:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for HealthStatus.
 const (
@@ -34,6 +82,243 @@ func (e HealthStatus) Valid() bool {
 	}
 }
 
+// Defines values for IntervalRulePattern.
+const (
+	Interval IntervalRulePattern = "interval"
+)
+
+// Valid indicates whether the value is a known member of the IntervalRulePattern enum.
+func (e IntervalRulePattern) Valid() bool {
+	switch e {
+	case Interval:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for IntervalUnit.
+const (
+	Days   IntervalUnit = "days"
+	Months IntervalUnit = "months"
+	Weeks  IntervalUnit = "weeks"
+	Years  IntervalUnit = "years"
+)
+
+// Valid indicates whether the value is a known member of the IntervalUnit enum.
+func (e IntervalUnit) Valid() bool {
+	switch e {
+	case Days:
+		return true
+	case Months:
+		return true
+	case Weeks:
+		return true
+	case Years:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NthWeekdayRuleOrdinal.
+const (
+	First  NthWeekdayRuleOrdinal = "first"
+	Fourth NthWeekdayRuleOrdinal = "fourth"
+	Last   NthWeekdayRuleOrdinal = "last"
+	Second NthWeekdayRuleOrdinal = "second"
+	Third  NthWeekdayRuleOrdinal = "third"
+)
+
+// Valid indicates whether the value is a known member of the NthWeekdayRuleOrdinal enum.
+func (e NthWeekdayRuleOrdinal) Valid() bool {
+	switch e {
+	case First:
+		return true
+	case Fourth:
+		return true
+	case Last:
+		return true
+	case Second:
+		return true
+	case Third:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NthWeekdayRulePattern.
+const (
+	NthWeekday NthWeekdayRulePattern = "nthWeekday"
+)
+
+// Valid indicates whether the value is a known member of the NthWeekdayRulePattern enum.
+func (e NthWeekdayRulePattern) Valid() bool {
+	switch e {
+	case NthWeekday:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OneOffByDeadlineMode.
+const (
+	Deadline OneOffByDeadlineMode = "deadline"
+)
+
+// Valid indicates whether the value is a known member of the OneOffByDeadlineMode enum.
+func (e OneOffByDeadlineMode) Valid() bool {
+	switch e {
+	case Deadline:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OneOffNoDateMode.
+const (
+	NoDate OneOffNoDateMode = "noDate"
+)
+
+// Valid indicates whether the value is a known member of the OneOffNoDateMode enum.
+func (e OneOffNoDateMode) Valid() bool {
+	switch e {
+	case NoDate:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OneOffOnDayMode.
+const (
+	ScheduledDay OneOffOnDayMode = "scheduledDay"
+)
+
+// Valid indicates whether the value is a known member of the OneOffOnDayMode enum.
+func (e OneOffOnDayMode) Valid() bool {
+	switch e {
+	case ScheduledDay:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OneOffScheduleKind.
+const (
+	OneOff OneOffScheduleKind = "oneOff"
+)
+
+// Valid indicates whether the value is a known member of the OneOffScheduleKind enum.
+func (e OneOffScheduleKind) Valid() bool {
+	switch e {
+	case OneOff:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Weekday.
+const (
+	Friday    Weekday = "friday"
+	Monday    Weekday = "monday"
+	Saturday  Weekday = "saturday"
+	Sunday    Weekday = "sunday"
+	Thursday  Weekday = "thursday"
+	Tuesday   Weekday = "tuesday"
+	Wednesday Weekday = "wednesday"
+)
+
+// Valid indicates whether the value is a known member of the Weekday enum.
+func (e Weekday) Valid() bool {
+	switch e {
+	case Friday:
+		return true
+	case Monday:
+		return true
+	case Saturday:
+		return true
+	case Sunday:
+		return true
+	case Thursday:
+		return true
+	case Tuesday:
+		return true
+	case Wednesday:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WeekdaysRulePattern.
+const (
+	Weekdays WeekdaysRulePattern = "weekdays"
+)
+
+// Valid indicates whether the value is a known member of the WeekdaysRulePattern enum.
+func (e WeekdaysRulePattern) Valid() bool {
+	switch e {
+	case Weekdays:
+		return true
+	default:
+		return false
+	}
+}
+
+// AfterCompletionSchedule Repeats a set time after the day it was last done (or discarded), first due on firstDue, until the optional end date (inclusive).
+type AfterCompletionSchedule struct {
+	// End Last possible day, inclusive. Absent when the task never ends.
+	End *openapi_types.Date `json:"end,omitempty"`
+
+	// Every The N of "every N".
+	Every    Every                       `json:"every"`
+	FirstDue openapi_types.Date          `json:"firstDue"`
+	Kind     AfterCompletionScheduleKind `json:"kind"`
+	Unit     IntervalUnit                `json:"unit"`
+}
+
+// AfterCompletionScheduleKind defines model for AfterCompletionSchedule.Kind.
+type AfterCompletionScheduleKind string
+
+// CalendarRule The calendar pattern.
+type CalendarRule struct {
+	union json.RawMessage
+}
+
+// CalendarSchedule Fixed to the calendar: the dates of the rule, counted from the date "from", until the optional end date (inclusive).
+type CalendarSchedule struct {
+	// End Last possible day, inclusive. Absent when the task never ends.
+	End *openapi_types.Date `json:"end,omitempty"`
+
+	// From The date the rule counts from.
+	From openapi_types.Date   `json:"from"`
+	Kind CalendarScheduleKind `json:"kind"`
+
+	// Rule The calendar pattern.
+	Rule CalendarRule `json:"rule"`
+}
+
+// CalendarScheduleKind defines model for CalendarSchedule.Kind.
+type CalendarScheduleKind string
+
+// DayOfMonthRule A day of the month, every N months; the last day of a month that is shorter. The month of the start date is the first.
+type DayOfMonthRule struct {
+	Day int `json:"day"`
+
+	// Every The N of "every N".
+	Every   Every                 `json:"every"`
+	Pattern DayOfMonthRulePattern `json:"pattern"`
+}
+
+// DayOfMonthRulePattern defines model for DayOfMonthRule.Pattern.
+type DayOfMonthRulePattern string
+
 // Error defines model for Error.
 type Error struct {
 	// Code Stable machine-readable error code.
@@ -44,6 +329,9 @@ type Error struct {
 	// Message Human-readable explanation.
 	Message string `json:"message"`
 }
+
+// Every The N of "every N".
+type Every = int
 
 // Health defines model for Health.
 type Health struct {
@@ -56,11 +344,570 @@ type Health struct {
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
 
+// IntervalRule Every N days, weeks, months or years from the start date.
+type IntervalRule struct {
+	// Every The N of "every N".
+	Every   Every               `json:"every"`
+	Pattern IntervalRulePattern `json:"pattern"`
+	Unit    IntervalUnit        `json:"unit"`
+}
+
+// IntervalRulePattern defines model for IntervalRule.Pattern.
+type IntervalRulePattern string
+
+// IntervalUnit defines model for IntervalUnit.
+type IntervalUnit string
+
+// NthWeekdayRule The first to fourth, or last, given weekday of the month, every N months. The month of the start date is the first.
+type NthWeekdayRule struct {
+	// Every The N of "every N".
+	Every   Every                 `json:"every"`
+	Ordinal NthWeekdayRuleOrdinal `json:"ordinal"`
+	Pattern NthWeekdayRulePattern `json:"pattern"`
+	Weekday Weekday               `json:"weekday"`
+}
+
+// NthWeekdayRuleOrdinal defines model for NthWeekdayRule.Ordinal.
+type NthWeekdayRuleOrdinal string
+
+// NthWeekdayRulePattern defines model for NthWeekdayRule.Pattern.
+type NthWeekdayRulePattern string
+
+// OneOffByDeadline Done at any time up to this day.
+type OneOffByDeadline struct {
+	Date openapi_types.Date   `json:"date"`
+	Mode OneOffByDeadlineMode `json:"mode"`
+}
+
+// OneOffByDeadlineMode defines model for OneOffByDeadline.Mode.
+type OneOffByDeadlineMode string
+
+// OneOffNoDate Done whenever; it has no date.
+type OneOffNoDate struct {
+	Mode OneOffNoDateMode `json:"mode"`
+}
+
+// OneOffNoDateMode defines model for OneOffNoDate.Mode.
+type OneOffNoDateMode string
+
+// OneOffOnDay Done on this day.
+type OneOffOnDay struct {
+	Date openapi_types.Date `json:"date"`
+	Mode OneOffOnDayMode    `json:"mode"`
+}
+
+// OneOffOnDayMode defines model for OneOffOnDay.Mode.
+type OneOffOnDayMode string
+
+// OneOffSchedule Done once.
+type OneOffSchedule struct {
+	Kind OneOffScheduleKind `json:"kind"`
+
+	// When On a chosen day, at the latest by a deadline, or whenever (no date).
+	When OneOffWhen `json:"when"`
+}
+
+// OneOffScheduleKind defines model for OneOffSchedule.Kind.
+type OneOffScheduleKind string
+
+// OneOffWhen On a chosen day, at the latest by a deadline, or whenever (no date).
+type OneOffWhen struct {
+	union json.RawMessage
+}
+
+// Schedule When a task happens. Exactly one kind: once, repeating a set time after it was last done, or fixed to the calendar.
+type Schedule struct {
+	union json.RawMessage
+}
+
+// SchedulePreview defines model for SchedulePreview.
+type SchedulePreview struct {
+	// NextDates Up to three upcoming dates, soonest first, as the schedule would run if created today. Empty for a task with no date.
+	NextDates []openapi_types.Date `json:"nextDates"`
+
+	// Note The secondary line under the sentence, in the request's language. Absent when there is none.
+	//
+	// Example: Fixed to the calendar: doing it early or late never moves the next one.
+	Note *string `json:"note,omitempty"`
+
+	// Sentence The schedule restated as plain sentences, in the request's language.
+	//
+	// Example: Monday and Thursday, every week.
+	Sentence string `json:"sentence"`
+}
+
+// Weekday defines model for Weekday.
+type Weekday string
+
+// WeekdaysRule The chosen weekdays, every N weeks. Weeks run Monday to Sunday; the week holding the start date is the first.
+type WeekdaysRule struct {
+	// Every The N of "every N".
+	Every    Every               `json:"every"`
+	Pattern  WeekdaysRulePattern `json:"pattern"`
+	Weekdays []Weekday           `json:"weekdays"`
+}
+
+// WeekdaysRulePattern defines model for WeekdaysRule.Pattern.
+type WeekdaysRulePattern string
+
+// PreviewScheduleJSONRequestBody defines body for PreviewSchedule for application/json ContentType.
+type PreviewScheduleJSONRequestBody = Schedule
+
+// AsIntervalRule returns the union data inside the CalendarRule as a IntervalRule
+func (t CalendarRule) AsIntervalRule() (IntervalRule, error) {
+	var body IntervalRule
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromIntervalRule overwrites any union data inside the CalendarRule as the provided IntervalRule
+func (t *CalendarRule) FromIntervalRule(v IntervalRule) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"pattern":"interval"}`))
+	t.union = b
+	return err
+}
+
+// MergeIntervalRule performs a merge with any union data inside the CalendarRule, using the provided IntervalRule
+func (t *CalendarRule) MergeIntervalRule(v IntervalRule) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"pattern":"interval"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsWeekdaysRule returns the union data inside the CalendarRule as a WeekdaysRule
+func (t CalendarRule) AsWeekdaysRule() (WeekdaysRule, error) {
+	var body WeekdaysRule
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromWeekdaysRule overwrites any union data inside the CalendarRule as the provided WeekdaysRule
+func (t *CalendarRule) FromWeekdaysRule(v WeekdaysRule) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"pattern":"weekdays"}`))
+	t.union = b
+	return err
+}
+
+// MergeWeekdaysRule performs a merge with any union data inside the CalendarRule, using the provided WeekdaysRule
+func (t *CalendarRule) MergeWeekdaysRule(v WeekdaysRule) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"pattern":"weekdays"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDayOfMonthRule returns the union data inside the CalendarRule as a DayOfMonthRule
+func (t CalendarRule) AsDayOfMonthRule() (DayOfMonthRule, error) {
+	var body DayOfMonthRule
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDayOfMonthRule overwrites any union data inside the CalendarRule as the provided DayOfMonthRule
+func (t *CalendarRule) FromDayOfMonthRule(v DayOfMonthRule) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"pattern":"dayOfMonth"}`))
+	t.union = b
+	return err
+}
+
+// MergeDayOfMonthRule performs a merge with any union data inside the CalendarRule, using the provided DayOfMonthRule
+func (t *CalendarRule) MergeDayOfMonthRule(v DayOfMonthRule) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"pattern":"dayOfMonth"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsNthWeekdayRule returns the union data inside the CalendarRule as a NthWeekdayRule
+func (t CalendarRule) AsNthWeekdayRule() (NthWeekdayRule, error) {
+	var body NthWeekdayRule
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromNthWeekdayRule overwrites any union data inside the CalendarRule as the provided NthWeekdayRule
+func (t *CalendarRule) FromNthWeekdayRule(v NthWeekdayRule) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"pattern":"nthWeekday"}`))
+	t.union = b
+	return err
+}
+
+// MergeNthWeekdayRule performs a merge with any union data inside the CalendarRule, using the provided NthWeekdayRule
+func (t *CalendarRule) MergeNthWeekdayRule(v NthWeekdayRule) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"pattern":"nthWeekday"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CalendarRule) Discriminator() (string, error) {
+	var discriminator struct {
+		Discriminator string `json:"pattern"`
+	}
+	err := runtime.JSONUnmarshal(t.union, &discriminator)
+	return discriminator.Discriminator, err
+}
+
+func (t CalendarRule) ValueByDiscriminator() (any, error) {
+	discriminator, err := t.Discriminator()
+	if err != nil {
+		return nil, err
+	}
+	switch discriminator {
+	case "dayOfMonth":
+		return t.AsDayOfMonthRule()
+	case "interval":
+		return t.AsIntervalRule()
+	case "nthWeekday":
+		return t.AsNthWeekdayRule()
+	case "weekdays":
+		return t.AsWeekdaysRule()
+	default:
+		return nil, errors.New("unknown discriminator value: " + discriminator)
+	}
+}
+
+func (t CalendarRule) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CalendarRule) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsOneOffOnDay returns the union data inside the OneOffWhen as a OneOffOnDay
+func (t OneOffWhen) AsOneOffOnDay() (OneOffOnDay, error) {
+	var body OneOffOnDay
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromOneOffOnDay overwrites any union data inside the OneOffWhen as the provided OneOffOnDay
+func (t *OneOffWhen) FromOneOffOnDay(v OneOffOnDay) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"mode":"scheduledDay"}`))
+	t.union = b
+	return err
+}
+
+// MergeOneOffOnDay performs a merge with any union data inside the OneOffWhen, using the provided OneOffOnDay
+func (t *OneOffWhen) MergeOneOffOnDay(v OneOffOnDay) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"mode":"scheduledDay"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsOneOffByDeadline returns the union data inside the OneOffWhen as a OneOffByDeadline
+func (t OneOffWhen) AsOneOffByDeadline() (OneOffByDeadline, error) {
+	var body OneOffByDeadline
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromOneOffByDeadline overwrites any union data inside the OneOffWhen as the provided OneOffByDeadline
+func (t *OneOffWhen) FromOneOffByDeadline(v OneOffByDeadline) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"mode":"deadline"}`))
+	t.union = b
+	return err
+}
+
+// MergeOneOffByDeadline performs a merge with any union data inside the OneOffWhen, using the provided OneOffByDeadline
+func (t *OneOffWhen) MergeOneOffByDeadline(v OneOffByDeadline) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"mode":"deadline"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsOneOffNoDate returns the union data inside the OneOffWhen as a OneOffNoDate
+func (t OneOffWhen) AsOneOffNoDate() (OneOffNoDate, error) {
+	var body OneOffNoDate
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromOneOffNoDate overwrites any union data inside the OneOffWhen as the provided OneOffNoDate
+func (t *OneOffWhen) FromOneOffNoDate(v OneOffNoDate) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"mode":"noDate"}`))
+	t.union = b
+	return err
+}
+
+// MergeOneOffNoDate performs a merge with any union data inside the OneOffWhen, using the provided OneOffNoDate
+func (t *OneOffWhen) MergeOneOffNoDate(v OneOffNoDate) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"mode":"noDate"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t OneOffWhen) Discriminator() (string, error) {
+	var discriminator struct {
+		Discriminator string `json:"mode"`
+	}
+	err := runtime.JSONUnmarshal(t.union, &discriminator)
+	return discriminator.Discriminator, err
+}
+
+func (t OneOffWhen) ValueByDiscriminator() (any, error) {
+	discriminator, err := t.Discriminator()
+	if err != nil {
+		return nil, err
+	}
+	switch discriminator {
+	case "deadline":
+		return t.AsOneOffByDeadline()
+	case "noDate":
+		return t.AsOneOffNoDate()
+	case "scheduledDay":
+		return t.AsOneOffOnDay()
+	default:
+		return nil, errors.New("unknown discriminator value: " + discriminator)
+	}
+}
+
+func (t OneOffWhen) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *OneOffWhen) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsOneOffSchedule returns the union data inside the Schedule as a OneOffSchedule
+func (t Schedule) AsOneOffSchedule() (OneOffSchedule, error) {
+	var body OneOffSchedule
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromOneOffSchedule overwrites any union data inside the Schedule as the provided OneOffSchedule
+func (t *Schedule) FromOneOffSchedule(v OneOffSchedule) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"kind":"oneOff"}`))
+	t.union = b
+	return err
+}
+
+// MergeOneOffSchedule performs a merge with any union data inside the Schedule, using the provided OneOffSchedule
+func (t *Schedule) MergeOneOffSchedule(v OneOffSchedule) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"kind":"oneOff"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsAfterCompletionSchedule returns the union data inside the Schedule as a AfterCompletionSchedule
+func (t Schedule) AsAfterCompletionSchedule() (AfterCompletionSchedule, error) {
+	var body AfterCompletionSchedule
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromAfterCompletionSchedule overwrites any union data inside the Schedule as the provided AfterCompletionSchedule
+func (t *Schedule) FromAfterCompletionSchedule(v AfterCompletionSchedule) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"kind":"afterCompletion"}`))
+	t.union = b
+	return err
+}
+
+// MergeAfterCompletionSchedule performs a merge with any union data inside the Schedule, using the provided AfterCompletionSchedule
+func (t *Schedule) MergeAfterCompletionSchedule(v AfterCompletionSchedule) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"kind":"afterCompletion"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCalendarSchedule returns the union data inside the Schedule as a CalendarSchedule
+func (t Schedule) AsCalendarSchedule() (CalendarSchedule, error) {
+	var body CalendarSchedule
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCalendarSchedule overwrites any union data inside the Schedule as the provided CalendarSchedule
+func (t *Schedule) FromCalendarSchedule(v CalendarSchedule) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"kind":"calendar"}`))
+	t.union = b
+	return err
+}
+
+// MergeCalendarSchedule performs a merge with any union data inside the Schedule, using the provided CalendarSchedule
+func (t *Schedule) MergeCalendarSchedule(v CalendarSchedule) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"kind":"calendar"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t Schedule) Discriminator() (string, error) {
+	var discriminator struct {
+		Discriminator string `json:"kind"`
+	}
+	err := runtime.JSONUnmarshal(t.union, &discriminator)
+	return discriminator.Discriminator, err
+}
+
+func (t Schedule) ValueByDiscriminator() (any, error) {
+	discriminator, err := t.Discriminator()
+	if err != nil {
+		return nil, err
+	}
+	switch discriminator {
+	case "afterCompletion":
+		return t.AsAfterCompletionSchedule()
+	case "calendar":
+		return t.AsCalendarSchedule()
+	case "oneOff":
+		return t.AsOneOffSchedule()
+	default:
+		return nil, errors.New("unknown discriminator value: " + discriminator)
+	}
+}
+
+func (t Schedule) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *Schedule) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// GetHealth Health check
 	// (GET /api/v1/health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
+	// PreviewSchedule Preview a schedule
+	// (POST /api/v1/schedule/preview)
+	PreviewSchedule(w http.ResponseWriter, r *http.Request)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -69,6 +916,12 @@ type Unimplemented struct{}
 // GetHealth Health check
 // (GET /api/v1/health)
 func (_ Unimplemented) GetHealth(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PreviewSchedule Preview a schedule
+// (POST /api/v1/schedule/preview)
+func (_ Unimplemented) PreviewSchedule(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -86,6 +939,20 @@ func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetHealth(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewSchedule operation middleware
+func (siw *ServerInterfaceWrapper) PreviewSchedule(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewSchedule(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -212,6 +1079,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/health", wrapper.GetHealth)
 	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/schedule/preview", wrapper.PreviewSchedule)
+	})
 
 	return r
 }
@@ -251,11 +1121,64 @@ func (response GetHealth503JSONResponse) VisitGetHealthResponse(w http.ResponseW
 	return err
 }
 
+type PreviewScheduleRequestObject struct {
+	Body *PreviewScheduleJSONRequestBody
+}
+
+type PreviewScheduleResponseObject interface {
+	VisitPreviewScheduleResponse(w http.ResponseWriter) error
+}
+
+type PreviewSchedule200JSONResponse SchedulePreview
+
+func (response PreviewSchedule200JSONResponse) VisitPreviewScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewSchedule400JSONResponse Error
+
+func (response PreviewSchedule400JSONResponse) VisitPreviewScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PreviewSchedule422JSONResponse Error
+
+func (response PreviewSchedule422JSONResponse) VisitPreviewScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetHealth Health check
 	// (GET /api/v1/health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
+	// PreviewSchedule Preview a schedule
+	// (POST /api/v1/schedule/preview)
+	PreviewSchedule(ctx context.Context, request PreviewScheduleRequestObject) (PreviewScheduleResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -324,19 +1247,77 @@ func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// PreviewSchedule operation middleware
+func (sh *strictHandler) PreviewSchedule(w http.ResponseWriter, r *http.Request) {
+	var request PreviewScheduleRequestObject
+
+	var body PreviewScheduleJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewSchedule(ctx, request.(PreviewScheduleRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewSchedule")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewScheduleResponseObject); ok {
+		if err := validResponse.VisitPreviewScheduleResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"rFPNjtMwEH4Va+AYkiwVl9z2gOjeEHBDPUyd2cS78djYk2pDlXdHdso2KJW47KnTief78/gM2lnvmFgi",
-	"NGeIuieLufwcggup8MF5CmIot7VrKf22FHUwXoxjaOC74HEgZVH3hulDIGxzgxKISjMlFEAvaP1A0MDI",
-	"eEIzpDNQgEw+NaMEwx3MBViKEbsbPPvRIq/gX/yAjOljucWZCwj0azSBWmh+Lsqv2IfX8+74RFoS755w",
-	"kH5rOgrKmCvi0SYw9wyHDWEBJwoxKz2vzNblXVn/V96F44qxFZhGDD+6BC9GMvjeWeqQze+g7r8+rMb/",
-	"8s4FOE+M3kADu7Iud1CAR+mznwq9qU53Vf/qvCPZ5v6NvAsSlfSkIoWT0aQWwQq5VRfOIv/xhrvlZIuC",
-	"R4z57lOc+aIeWmjgC8kl6xRC9I7jkvTHul62jIU4C0HvB6PzaPUUHV/XNFXvAz1CA++q6x5Xy9dYXRhy",
-	"bP/a+bGyYaJazE9lyupTvXszAcsTusF/r1ryxC2xnpKA1XMo82LE0VoMU7rfrE3pnvQzFCDYxbwtUxSy",
-	"cMjgyQqF1D/DGAZooIL5MP8ZAA==",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

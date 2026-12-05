@@ -138,7 +138,7 @@ func post(t *testing.T, url, body string) (*http.Response, string) {
 
 func healthServer(t *testing.T, policy ToolPolicy, metrics *observability.Metrics) string {
 	t.Helper()
-	h, err := api.NewHandler(handler.New(stubHealth{}), api.PipelineConfig{MaxBodyBytes: 1 << 20})
+	h, err := api.NewHandler(handler.New(stubHealth{}, nil), api.PipelineConfig{MaxBodyBytes: 1 << 20})
 	require.NoError(t, err)
 	cfg := Config{API: h, Policy: policy, Logger: logtest.Discard()}
 	if metrics != nil {
@@ -188,7 +188,7 @@ func TestTransportRefusalsUseTheErrorShape(t *testing.T) {
 	_ = del.Body.Close()
 	assert.Equal(t, http.StatusMethodNotAllowed, del.StatusCode)
 	assert.Equal(t, "application/json", del.Header.Get("Content-Type"))
-	assert.JSONEq(t, `{"code":"method_not_allowed","message":"Method Not Allowed"}`, string(b))
+	assert.JSONEq(t, `{"code":"method_not_allowed","message":"this method is not allowed on this path"}`, string(b))
 }
 
 type panickingPolicy struct{}

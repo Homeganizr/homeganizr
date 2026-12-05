@@ -1,0 +1,274 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/text/language"
+
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/schedule"
+)
+
+// testClock is the server's clock in these tests: Saturday 5 December 2026.
+func testClock() time.Time { return time.Date(2026, 12, 5, 9, 0, 0, 0, time.Local) }
+
+// onceOnSaturday is a schedule whose sentence and note the catalogues have
+// in every language, so each language's answer can be told apart.
+const onceOnSaturday = `{"kind":"oneOff","when":{"mode":"scheduledDay","date":"2026-12-12"}}`
+
+func onceOnSaturdaySchedule(t *testing.T) schedule.Schedule {
+	t.Helper()
+	d, err := schedule.ParseDate("2026-12-12")
+	require.NoError(t, err)
+	return schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: d}}
+}
+
+func (s stack) preview(t *testing.T, acceptLanguage, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/schedule/preview", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	if acceptLanguage != "" {
+		req.Header.Set("Accept-Language", acceptLanguage)
+	}
+	rec := httptest.NewRecorder()
+	s.public.ServeHTTP(rec, req)
+	return rec
+}
+
+type previewAnswer struct {
+	Sentence  string   `json:"sentence"`
+	Note      *string  `json:"note"`
+	NextDates []string `json:"nextDates"`
+}
+
+// The same request answers in the language of its Accept-Language header,
+// English when that language is not supported.
+func TestPreviewFollowsAcceptLanguage(t *testing.T) {
+	s := newStack(t, testHTTPConfig())
+	sentences := map[string]string{}
+	for _, tt := range []struct {
+		header string
+		lang   language.Tag
+	}{
+		{"en", i18n.English},
+		{"fr-FR,fr;q=0.9", i18n.French},
+		{"es", i18n.Spanish},
+		{"de", i18n.English},
+		{"", i18n.English},
+	} {
+		t.Run(tt.header, func(t *testing.T) {
+			rec := s.preview(t, tt.header, onceOnSaturday)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			assert.Contains(t, rec.Header().Values("Vary"), "Accept-Language")
+			var got previewAnswer
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+			want, err := schedule.Describe(onceOnSaturdaySchedule(t), tt.lang)
+			require.NoError(t, err)
+			assert.Equal(t, want, got.Sentence)
+			assert.Nil(t, got.Note, "a one-off on a day has no note")
+			assert.Equal(t, []string{"2026-12-12"}, got.NextDates)
+			sentences[tt.lang.String()] = got.Sentence
+		})
+	}
+	assert.Len(t, sentences, 3, "three languages")
+	assert.NotEqual(t, sentences["en"], sentences["fr"], "French is not English")
+	assert.NotEqual(t, sentences["en"], sentences["es"], "Spanish is not English")
+	assert.NotEqual(t, sentences["fr"], sentences["es"])
+}
+
+func TestPreviewPatterns(t *testing.T) {
+	s := newStack(t, testHTTPConfig())
+	tests := []struct {
+		body, sentence, note string
+		dates                []string
+	}{
+		{`{"kind":"oneOff","when":{"mode":"noDate"}}`, "Once, whenever it gets done.", "No date. It waits on the list.", []string{}},
+		{`{"kind":"oneOff","when":{"mode":"deadline","date":"2027-03-14"}}`, "Once, by Sunday 14 March 2027.", "", []string{"2027-03-14"}},
+		{`{"kind":"afterCompletion","every":1,"unit":"months","firstDue":"2026-12-07"}`, "Every month, counted from the day it was last done.",
+			"First due Monday 7 December 2026. Done early or late, the next one moves with it.", []string{"2026-12-07", "2027-01-07", "2027-02-07"}},
+		{`{"kind":"calendar","from":"2026-03-01","rule":{"pattern":"interval","every":2,"unit":"weeks"}}`, "Every 2 weeks, counted from Sunday 1 March 2026.",
+			"Fixed to the calendar: doing it early or late never moves the next one.", []string{"2026-12-06", "2026-12-20", "2027-01-03"}},
+		{`{"kind":"calendar","from":"2026-11-30","rule":{"pattern":"weekdays","every":1,"weekdays":["thursday","monday"]}}`, "Monday and Thursday, every week.",
+			"Counted from Monday 30 November 2026. Fixed to the calendar: doing it early or late never moves the next one.", []string{"2026-12-07", "2026-12-10", "2026-12-14"}},
+		{`{"kind":"calendar","from":"2026-12-01","end":"2027-01-31","rule":{"pattern":"dayOfMonth","every":1,"day":31}}`,
+			"The 31st of the month, every month. In shorter months, the last day. Until Sunday 31 January 2027.",
+			"Counted from Tuesday 1 December 2026. Fixed to the calendar: doing it early or late never moves the next one.", []string{"2026-12-31", "2027-01-31"}},
+		{`{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"nthWeekday","every":3,"ordinal":"last","weekday":"friday"}}`,
+			"The last Friday of the month, every 3 months.",
+			"Counted from Tuesday 1 December 2026. Fixed to the calendar: doing it early or late never moves the next one.", []string{"2026-12-25", "2027-03-26", "2027-06-25"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.sentence, func(t *testing.T) {
+			rec := s.preview(t, "en", tt.body)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			var got previewAnswer
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+			assert.Equal(t, tt.sentence, got.Sentence)
+			if tt.note == "" {
+				assert.Nil(t, got.Note)
+			} else if assert.NotNil(t, got.Note) {
+				assert.Equal(t, tt.note, *got.Note)
+			}
+			assert.Equal(t, tt.dates, got.NextDates)
+		})
+	}
+}
+
+// A well-formed schedule the engine refuses answers 422 with a stable code
+// and the reason in the request's language.
+func TestPreviewInvalidSchedule(t *testing.T) {
+	s := newStack(t, testHTTPConfig())
+	past, err := schedule.ParseDate("2026-12-04")
+	require.NoError(t, err)
+	refused := schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: past}}
+	_, err = schedule.Create(schedule.Task{Schedule: refused, Policy: schedule.StaysUntilHandled}, schedule.Date{Year: 2026, Month: 12, Day: 5})
+	var ve *schedule.ValidationError
+	require.ErrorAs(t, err, &ve)
+
+	for header, lang := range map[string]language.Tag{"en": i18n.English, "fr": i18n.French, "es-MX": i18n.Spanish, "ja": i18n.English} {
+		rec := s.preview(t, header, `{"kind":"oneOff","when":{"mode":"scheduledDay","date":"2026-12-04"}}`)
+		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, header)
+		var got struct{ Code, Message string }
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+		assert.Equal(t, "invalid_schedule", got.Code)
+		assert.Equal(t, ve.Message(lang), got.Message, header)
+	}
+
+	rec := s.preview(t, "en", `{"kind":"calendar","from":"2026-12-01","end":"2026-11-01","rule":{"pattern":"interval","every":1,"unit":"days"}}`)
+	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+	assert.JSONEq(t, `{"code":"invalid_schedule","message":"The end date must not be before Tuesday 1 December 2026."}`, rec.Body.String())
+
+	// Each refusal is logged once, at Warn, with the engine's field and its
+	// stable reason, in English whatever the answer's language, and never
+	// the translated message.
+	refusals := s.logs.Find("request refused")
+	require.Len(t, refusals, 5)
+	for _, line := range refusals {
+		assert.Equal(t, "WARN", line.Level)
+		assert.Equal(t, "invalid_schedule", line.Str(observability.KeyRule))
+		assert.InDelta(t, 422, line.Attrs[observability.KeyStatus], 0)
+	}
+	assert.Equal(t, ve.Field, refusals[0].Str(observability.KeyField))
+	assert.Equal(t, string(ve.Reason), refusals[0].Str(observability.KeyReason))
+	assert.Equal(t, "calendar.end", refusals[4].Str(observability.KeyField))
+	assert.Equal(t, string(schedule.EndBeforeStart), refusals[4].Str(observability.KeyReason))
+	assert.NotContains(t, s.logs.Text(), ve.Message(i18n.French))
+}
+
+// The contract refuses what does not fit its shape, before the engine.
+func TestPreviewContractRefusals(t *testing.T) {
+	s := newStack(t, testHTTPConfig())
+	for name, body := range map[string]string{
+		"unknown kind":        `{"kind":"sometimes"}`,
+		"no kind":             `{"when":{"mode":"noDate"}}`,
+		"every 0":             `{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"interval","every":0,"unit":"days"}}`,
+		"every 1000":          `{"kind":"afterCompletion","every":1000,"unit":"days","firstDue":"2026-12-07"}`,
+		"day 32":              `{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"dayOfMonth","every":1,"day":32}}`,
+		"no weekday":          `{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"weekdays","every":1,"weekdays":[]}}`,
+		"weekday twice":       `{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"weekdays","every":1,"weekdays":["monday","monday"]}}`,
+		"fifth weekday":       `{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"nthWeekday","every":1,"ordinal":"fifth","weekday":"monday"}}`,
+		"date on no date":     `{"kind":"oneOff","when":{"mode":"noDate","date":"2026-12-12"}}`,
+		"no date":             `{"kind":"oneOff","when":{"mode":"scheduledDay"}}`,
+		"30 February":         `{"kind":"oneOff","when":{"mode":"scheduledDay","date":"2027-02-30"}}`,
+		"not a date":          `{"kind":"oneOff","when":{"mode":"scheduledDay","date":"next week"}}`,
+		"unit on weekdays":    `{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"weekdays","every":1,"unit":"days","weekdays":["monday"]}}`,
+		"rule on after done":  `{"kind":"afterCompletion","every":1,"unit":"days","firstDue":"2026-12-07","rule":{"pattern":"interval"}}`,
+		"wrong case property": `{"kind":"afterCompletion","every":1,"unit":"days","FirstDue":"2026-12-07"}`,
+	} {
+		rec := s.preview(t, "fr", body)
+		assert.Equal(t, http.StatusBadRequest, rec.Code, "%s: %s", name, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), `"code":"invalid_request"`, name)
+	}
+}
+
+// languageTransport sends every request with an Accept-Language header.
+type languageTransport struct{ lang string }
+
+func (l languageTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set("Accept-Language", l.lang)
+	return http.DefaultTransport.RoundTrip(r)
+}
+
+// The MCP tool answers like the HTTP operation, in the language of the /mcp
+// request's Accept-Language header.
+func TestPreviewOverMCPFollowsAcceptLanguage(t *testing.T) {
+	cfg := testHTTPConfig()
+	cfg.MaxBodyBytes = 64 << 10
+	s := newStack(t, cfg)
+	ts := httptest.NewServer(s.public)
+	t.Cleanup(ts.Close)
+
+	var args map[string]any
+	require.NoError(t, json.Unmarshal([]byte(`{"body":`+onceOnSaturday+`}`), &args))
+	for header, lang := range map[string]language.Tag{"fr": i18n.French, "es": i18n.Spanish, "en": i18n.English, "de": i18n.English} {
+		t.Run(header, func(t *testing.T) {
+			client := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "0"}, nil)
+			session, err := client.Connect(t.Context(), &sdk.StreamableClientTransport{
+				Endpoint:   ts.URL + "/mcp",
+				HTTPClient: &http.Client{Transport: languageTransport{lang: header}},
+			}, nil)
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = session.Close() })
+
+			call, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: "preview_schedule", Arguments: args})
+			require.NoError(t, err)
+			require.False(t, call.IsError, "%+v", call.Content)
+			want, err := schedule.Describe(onceOnSaturdaySchedule(t), lang)
+			require.NoError(t, err)
+			assert.Equal(t, map[string]any{"sentence": want, "nextDates": []any{"2026-12-12"}}, call.StructuredContent)
+
+			// A refusal is translated too.
+			bad := map[string]any{"body": map[string]any{"kind": "calendar", "from": "2026-12-01", "rule": map[string]any{"pattern": "weekdays", "every": 1, "weekdays": []any{"monday"}}, "end": "2026-11-01"}}
+			call, err = session.CallTool(t.Context(), &sdk.CallToolParams{Name: "preview_schedule", Arguments: bad})
+			require.NoError(t, err)
+			assert.True(t, call.IsError)
+			first, err := schedule.ParseDate("2026-12-01")
+			require.NoError(t, err)
+			refusal := (&schedule.ValidationError{Field: "calendar.end", Reason: schedule.EndBeforeStart, Start: first}).Message(lang)
+			require.NotEmpty(t, call.Content)
+			text, ok := call.Content[0].(*sdk.TextContent)
+			require.True(t, ok)
+			assert.Contains(t, text.Text, `"invalid_schedule"`)
+			msg, err := json.Marshal(refusal)
+			require.NoError(t, err)
+			assert.Contains(t, text.Text, string(msg))
+		})
+	}
+}
+
+// The tool is published with the contract's schedule as its input.
+func TestPreviewToolIsListed(t *testing.T) {
+	cfg := testHTTPConfig()
+	cfg.MaxBodyBytes = 64 << 10
+	s := newStack(t, cfg)
+	ts := httptest.NewServer(s.public)
+	t.Cleanup(ts.Close)
+	client := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "0"}, nil)
+	session, err := client.Connect(t.Context(), &sdk.StreamableClientTransport{Endpoint: ts.URL + "/mcp"}, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = session.Close() })
+	tools, err := session.ListTools(t.Context(), nil)
+	require.NoError(t, err)
+	var found *sdk.Tool
+	for _, tool := range tools.Tools {
+		if tool.Name == "preview_schedule" {
+			found = tool
+		}
+	}
+	require.NotNil(t, found)
+	assert.True(t, strings.HasPrefix(found.Description, "Preview a schedule"))
+	schema, err := json.Marshal(found.InputSchema)
+	require.NoError(t, err)
+	assert.Contains(t, string(schema), `"$defs"`)
+	assert.Contains(t, string(schema), `"CalendarRule"`)
+}
