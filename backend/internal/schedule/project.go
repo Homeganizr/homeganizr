@@ -55,8 +55,7 @@ func Project(t Task, open *Occurrence, from, to Date, limit int) ([]Date, error)
 //     previous date, as if each were done on its due day.
 //   - Calendar: the first occurrence, then the following rule dates.
 //
-// It is also the preview for an edit that changes the schedule, since such
-// an edit starts the new schedule as if the task had just been created.
+// It is the preview of a new task. The preview of an edit is PreviewEdit.
 //
 // A paused task previews the dates it would have if it were resumed today
 // (the rules of Resume); it stays paused.
@@ -71,25 +70,55 @@ func Preview(t Task, today Date, n int) ([]Date, error) {
 	if err != nil {
 		return nil, err
 	}
-	if n <= 0 || res.Open == nil || res.Open.Due.IsZero() {
-		return nil, nil
+	return follow(t.Schedule, res.Open, n), nil
+}
+
+// PreviewEdit returns up to n dates for a task as it would be once the edit
+// of old (with its stored open occurrence open) into updated is saved on
+// today. It starts from Edit, so it shows exactly what saving would do and
+// returns Edit's error when saving would be refused.
+//
+// The dates start from the occurrence that would be open after the edit: the
+// kept one when only the interval or the end date of a repeats-after-
+// completion task changed, the new one for any other schedule change. A
+// paused task previews the dates it would have if it were resumed today (the
+// rules of Resume); it stays paused.
+func PreviewEdit(old Task, open *Occurrence, updated Task, today Date, n int) ([]Date, error) {
+	res, err := Edit(old, open, updated, today)
+	if err != nil {
+		return nil, err
 	}
-	out := []Date{res.Open.Due}
-	r := res.Open.Due
+	if updated.Paused {
+		res, err = Resume(updated, today)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return follow(updated.Schedule, res.Open, n), nil
+}
+
+// follow lists up to n dates starting at open and continuing under s, each
+// occurrence of a repeats-after-completion task assumed done on its due day.
+func follow(s Schedule, open *Occurrence, n int) []Date {
+	if n <= 0 || open == nil || open.Due.IsZero() {
+		return nil
+	}
+	out := []Date{open.Due}
+	r := open.Due
 	for len(out) < n {
 		var ok bool
-		switch t.Schedule.Kind {
+		switch s.Kind {
 		case AfterCompletionKind:
-			r, ok = t.Schedule.AfterCompletion.next(r)
+			r, ok = s.AfterCompletion.next(r)
 		case CalendarKind:
-			r, ok = t.Schedule.Calendar.after(r)
+			r, ok = s.Calendar.after(r)
 		}
 		if !ok {
 			break
 		}
 		out = append(out, r)
 	}
-	return out, nil
+	return out
 }
 
 // Section is where an open occurrence appears on the Now screen.

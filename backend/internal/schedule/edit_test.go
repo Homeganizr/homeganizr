@@ -124,8 +124,6 @@ func TestEditDates(t *testing.T) {
 	}{
 		{"new first due date in the past", task(afterDone(1, Months, "2026-12-12"), StaysUntilHandled), occ("2026-12-12"),
 			task(afterDone(1, Months, "2026-12-01"), StaysUntilHandled), "afterCompletion.firstDue"},
-		{"interval changed while keeping a first due date that has passed", task(afterDone(1, Months, "2026-11-01"), StaysUntilHandled), occ("2026-11-01"),
-			task(afterDone(2, Months, "2026-11-01"), StaysUntilHandled), "afterCompletion.firstDue"},
 		{"one-off moved to a past day", task(oneOff(ScheduledDay, "2026-12-12"), StaysUntilHandled), occ("2026-12-12"),
 			task(oneOff(ScheduledDay, "2026-12-04"), StaysUntilHandled), "oneOff.date"},
 		{"calendar end date moved into the past", task(wednesdays(), AutoDiscard), occ("2026-12-09"),

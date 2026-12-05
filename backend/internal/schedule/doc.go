@@ -24,8 +24,8 @@
 //     edited task;
 //   - pause and resume: Pause, Resume;
 //   - Now screen: NowSection; Upcoming screen: Project;
-//   - editor: Describe, Note; Preview for a new task or a schedule change,
-//     Project for a saved task.
+//   - editor: Describe, Note; Preview for a new task, PreviewEdit for an
+//     edit, Project for a saved task.
 //
 // Rules decided by docs/product.md, which is their source (this list is only
 // a pointer for readers of the code; if it disagrees, the specification
@@ -36,7 +36,9 @@
 //     that rolling forward would close.
 //   - Creating: a new task cannot be paused; the date rules of a new task.
 //   - Editing: what a schedule change, a policy change and an unchanged
-//     schedule do to the open occurrence; a paused task stays paused.
+//     schedule do to the open occurrence; a paused task stays paused; a
+//     change of only the interval or end date of a repeats-after-completion
+//     task keeps its first due date unchecked and its open occurrence.
 //   - Pausing and resuming, including a calendar task resumed before its
 //     counted-from date.
 //   - Dates run from year 1 to 9999.

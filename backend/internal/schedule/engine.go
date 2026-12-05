@@ -103,6 +103,17 @@ func first(s Schedule, today Date) *Occurrence {
 //     open (a finished one-off, a series past its end date). The new
 //     schedule must pass Create's date rules. A paused task stays paused,
 //     with no open occurrence, but its new schedule is checked the same way.
+//   - Only the interval or the end date of a repeats-after-completion task
+//     changed (same first due date): the first due date is not checked again,
+//     so it may be in the past, and the open occurrence is kept, not
+//     superseded; the new interval counts from the next completion or
+//     discard. A new end date must be today or later ("afterCompletion.end").
+//     A kept occurrence dated after the new end date stays until handled, as
+//     a calendar occurrence past its end date does. With nothing open (the
+//     series had ended) and an end date of today or later, or none, a new
+//     occurrence opens due today. A paused task stays paused, with no
+//     occurrence. A change of the first due date or of the schedule type is
+//     the previous case.
 //   - Only the miss policy changed: the occurrence is kept and the new
 //     policy applies at once (it is rolled forward under updated), so
 //     switching to auto-discard expires an occurrence whose day has passed.
@@ -125,7 +136,13 @@ func Edit(old Task, open *Occurrence, updated Task, today Date) (Result, error) 
 		if open != nil {
 			return Result{}, fmt.Errorf("%w: a paused task has no open occurrence", ErrPaused)
 		}
-		if !old.Schedule.Equal(updated.Schedule) {
+		switch {
+		case old.Schedule.Equal(updated.Schedule):
+		case intervalOrEndOnly(old.Schedule, updated.Schedule):
+			if err := checkNewEnd(old.Schedule, updated.Schedule, today); err != nil {
+				return Result{}, err
+			}
+		default:
 			if _, err := firstForNew(updated.Schedule, today); err != nil {
 				return Result{}, err
 			}
@@ -138,6 +155,22 @@ func Edit(old Task, open *Occurrence, updated Task, today Date) (Result, error) 
 		return Result{}, err
 	}
 	switch {
+	case !old.Schedule.Equal(updated.Schedule) && intervalOrEndOnly(old.Schedule, updated.Schedule):
+		if err := checkNewEnd(old.Schedule, updated.Schedule, today); err != nil {
+			return Result{}, err
+		}
+		kept := rolled
+		if kept.Open == nil {
+			// The series had ended; it restarts if the end date allows it.
+			if end := updated.Schedule.AfterCompletion.End; end.IsZero() || !end.Before(today) {
+				kept.Open = &Occurrence{Due: today}
+			}
+		}
+		again, err := RollForward(updated, kept.Open, today)
+		if err != nil {
+			return Result{}, err
+		}
+		return chain(kept, again), nil
 	case !old.Schedule.Equal(updated.Schedule):
 		created, err := Create(updated, today)
 		if err != nil {
@@ -161,6 +194,27 @@ func Edit(old Task, open *Occurrence, updated Task, today Date) (Result, error) 
 	default:
 		return rolled, nil
 	}
+}
+
+// intervalOrEndOnly reports whether the two schedules are repeats-after-
+// completion rules with the same first due date, so that only the interval
+// and/or the end date can differ.
+func intervalOrEndOnly(old, updated Schedule) bool {
+	return old.Kind == AfterCompletionKind && updated.Kind == AfterCompletionKind &&
+		old.AfterCompletion.FirstDue == updated.AfterCompletion.FirstDue
+}
+
+// checkNewEnd refuses a changed end date that is in the past. An unchanged end
+// date is never checked again.
+func checkNewEnd(old, updated Schedule, today Date) error {
+	if err := validDay("today", today); err != nil {
+		return err
+	}
+	end := updated.AfterCompletion.End
+	if end != old.AfterCompletion.End && !end.IsZero() && end.Before(today) {
+		return invalid("afterCompletion.end", "must be today or later")
+	}
+	return nil
 }
 
 // chain joins two consecutive steps, b having been given a's open
