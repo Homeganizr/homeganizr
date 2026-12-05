@@ -77,6 +77,6 @@ Rules:
 
 ## Not set up yet
 
-- Branch protection on `main` (pull request required, no force push, no deletion) and GitHub secret push protection. Both were attempted on 2026-12-05 and refused by GitHub: a private repository in a free organisation gets neither. Both are free once the repository is public; until then, nothing on GitHub prevents a direct push to `main`.
+- Branch protection on `main` (pull request required, no force push, no deletion) and GitHub secret push protection: GitHub refuses both on a private repository in a free organisation. They are applied when the repository is made public.
 - The board's columns are GitHub's defaults (Todo, In progress, Done), not yet the five listed above.
 - The agent roles have not been exercised yet.

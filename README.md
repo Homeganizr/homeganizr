@@ -55,4 +55,8 @@ The `docs/` folder is an Obsidian vault and plain Markdown; start at [docs/index
 | `design/mockups/` | Static HTML mockups, one folder per design direction. |
 | `assets/` | Project icon. |
 
+## Licence
+
+[MIT](LICENSE).
+
 Created in [T3 Code](https://t3.codes).
