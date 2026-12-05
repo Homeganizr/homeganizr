@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"go/format"
+	"mime"
 	"net/http"
 	"regexp"
 	"sort"
@@ -72,6 +73,10 @@ func Generate(specPath string, opts Options) ([]byte, error) {
 		for _, method := range methods {
 			op := ops[method]
 			where := method + " " + p
+			// Whatever MCP does with the operation: the pipeline serves it.
+			if err := checkBodyTypes(op); err != nil {
+				return nil, fmt.Errorf("%s: %w", where, err)
+			}
 			skip, err := optedOut(op)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", where, err)
@@ -95,6 +100,26 @@ func Generate(specPath string, opts Options) ([]byte, error) {
 	}
 	sort.Slice(tools, func(i, j int) bool { return tools[i].name < tools[j].name })
 	return render(opts, tools)
+}
+
+// checkBodyTypes refuses a request body that is not JSON, for every
+// operation, opted out of MCP or not. The pipeline reads a JSON body once,
+// strictly, and the handler receives that validated value; a form or
+// multipart body would be read a second time by the generated handler, which
+// merges in the query string and so skips the contract's rules. The pipeline
+// refuses such bodies with 415, so a contract that declares one could never
+// be served.
+func checkBodyTypes(op *openapi3.Operation) error {
+	if op.RequestBody == nil || op.RequestBody.Value == nil {
+		return nil
+	}
+	for _, ct := range sortedKeys(op.RequestBody.Value.Content) {
+		mt, _, err := mime.ParseMediaType(ct)
+		if err != nil || (mt != jsonType && (!strings.HasPrefix(mt, "application/") || !strings.HasSuffix(mt, "+json"))) {
+			return fmt.Errorf("request body content type %q is not JSON: the API takes JSON request bodies only, because the pipeline validates the one JSON value the handler receives and refuses every other body with 415", ct)
+		}
+	}
+	return nil
 }
 
 // shadowedBy returns another path of the contract with an operation for

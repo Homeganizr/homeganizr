@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/url"
 	"strings"
@@ -84,6 +85,13 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 			writeJSONError(w, http.StatusBadRequest, "invalid_request", message)
 			return
 		}
+		// The API takes JSON bodies only (see strictjson.go). A body without
+		// a Content-Type is left to the validator, which refuses it too.
+		if ct := r.Header.Get("Content-Type"); ct != "" && hasBody(r) && !isJSONContentType(ct) {
+			observability.Logger(ctx).WarnContext(ctx, "request rejected by validation", "status", http.StatusUnsupportedMediaType, "reason", "request body is not JSON", "route", pattern)
+			writeJSONError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "the request body must be JSON (Content-Type: application/json)")
+			return
+		}
 		params := map[string]string{}
 		if rctx != nil {
 			for i, name := range rctx.URLParams.Keys {
@@ -123,6 +131,21 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func hasBody(r *http.Request) bool {
+	return r.Body != nil && r.Body != http.NoBody
+}
+
+// isJSONContentType reports whether a Content-Type names a JSON media type:
+// application/json or application/...+json, parameters and case aside. A value
+// that does not parse is not JSON.
+func isJSONContentType(ct string) bool {
+	mt, _, err := mime.ParseMediaType(ct)
+	if err != nil {
+		return false
+	}
+	return mt == "application/json" || (strings.HasPrefix(mt, "application/") && strings.HasSuffix(mt, "+json"))
 }
 
 // sameOperation compares operationIds. oapi-codegen's embedded copy of the

@@ -1,11 +1,15 @@
 package api
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+	"unicode"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/stretchr/testify/assert"
@@ -56,6 +60,12 @@ components:
 // routes registered by hand the way generated code registers them.
 func serve(t *testing.T, method, target, body string) (int, gen.Error) {
 	t.Helper()
+	return serveAs(t, method, target, body, "application/json")
+}
+
+// serveAs is serve with the request's Content-Type given ("" sets none).
+func serveAs(t *testing.T, method, target, body, contentType string) (int, gen.Error) {
+	t.Helper()
 	doc, err := openapi3.NewLoader().LoadFromData([]byte(spec))
 	require.NoError(t, err)
 	reached := false
@@ -70,8 +80,8 @@ func serve(t *testing.T, method, target, body string) (int, gen.Error) {
 	require.NoError(t, err)
 
 	req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
-	if body != "" {
-		req.Header.Set("Content-Type", "application/json")
+	if body != "" && contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
@@ -96,6 +106,24 @@ func TestValidRequestsPass(t *testing.T) {
 		code, e := serve(t, tc.method, tc.target, tc.body)
 		assert.Equal(t, http.StatusNoContent, code, e.Message)
 	}
+}
+
+// The API takes JSON request bodies only: a form body is read a second time
+// by generated handlers, past what the validator checked.
+func TestNonJSONBodiesAreRefused(t *testing.T) {
+	for _, ct := range []string{"application/x-www-form-urlencoded", "multipart/form-data; boundary=x", "text/plain", "application/xml", "application/jsonx", "json", "application/json;;"} {
+		code, e := serveAs(t, http.MethodPost, "/things?role=owner", "name=ok&role=member", ct)
+		assert.Equal(t, http.StatusUnsupportedMediaType, code, ct)
+		assert.Equal(t, "unsupported_media_type", e.Code, ct)
+		assert.Equal(t, "the request body must be JSON (Content-Type: application/json)", e.Message, ct)
+	}
+	for _, ct := range []string{"application/json", "Application/JSON; charset=utf-8"} {
+		code, e := serveAs(t, http.MethodPost, "/things", `{"name":"lamp"}`, ct)
+		assert.Equal(t, http.StatusNoContent, code, ct+" "+e.Message)
+	}
+	// No body: the content type does not matter.
+	code, e := serveAs(t, http.MethodGet, "/things?limit=3", "", "")
+	assert.Equal(t, http.StatusNoContent, code, e.Message)
 }
 
 func TestInvalidRequestsGetTheErrorSchema(t *testing.T) {
@@ -185,13 +213,145 @@ func TestErrorPointersNameOnlyTheContract(t *testing.T) {
 	assert.Equal(t, "/a~1b~0c", inexactKey(map[string]any{"A/B~C": 1}, []*openapi3.Schema{odd}, ""))
 }
 
-func TestLooselyEqualIsWiderThanEveryDecoder(t *testing.T) {
+func objectSchema(names ...string) *openapi3.Schema {
+	props := openapi3.Schemas{}
+	for _, n := range names {
+		props[n] = &openapi3.SchemaRef{Value: &openapi3.Schema{}}
+	}
+	return &openapi3.Schema{Properties: props}
+}
+
+func TestLooseMatchIsWiderThanEveryDecoder(t *testing.T) {
 	for _, pair := range [][2]string{
 		{"name", "NAME"}, {"kind", "\u212aind"}, {"size", "\u017fize"}, {"na_me", "name"}, {"na-me", "NAME"}, {"id", "\u0130d"},
+		{"name", "na_me"}, {"na-me", "n_a_m_e"}, {"Straße", "STRASSE"[:4] + "\u00dfe"},
 	} {
-		assert.True(t, looselyEqual(pair[0], pair[1]), pair)
+		got := looseMatch([]*openapi3.Schema{objectSchema(pair[0])}, pair[1])
+		assert.Equal(t, pair[0], got, pair)
 	}
-	assert.False(t, looselyEqual("name", "names"))
+	for _, key := range []string{"names", "nam", "", "other"} {
+		assert.Empty(t, looseMatch([]*openapi3.Schema{objectSchema("name")}, key), key)
+	}
+	// Ties go to the smallest name, whatever the map order.
+	assert.Equal(t, "Ab", looseMatch([]*openapi3.Schema{objectSchema("ab", "Ab", "aB")}, "AB"))
+}
+
+// The folded index must catch everything the pairwise test it replaced did.
+func TestLooseMatchAgreesWithPairwiseComparison(t *testing.T) {
+	alphabet := []rune("aAbBkKiIsS\u212a\u017f\u0130\u0131-_\u00dfx")
+	var words []string
+	var gen func(prefix string, n int)
+	gen = func(prefix string, n int) {
+		words = append(words, prefix)
+		if n == 0 {
+			return
+		}
+		for _, r := range alphabet {
+			gen(prefix+string(r), n-1)
+		}
+	}
+	gen("", 3)
+	for _, name := range []string{"ik", "kind", "a_b", "s", "ab"} {
+		schema := []*openapi3.Schema{objectSchema(name)}
+		for _, key := range words {
+			if key == name {
+				continue
+			}
+			if pairwiseLooselyEqual(name, key) {
+				require.Equal(t, name, looseMatch(schema, key), "%q vs %q", name, key)
+			}
+		}
+	}
+}
+
+// pairwiseLooselyEqual is the comparison the index replaced: slow, and the
+// reference for what must be caught.
+func pairwiseLooselyEqual(a, b string) bool {
+	strip := func(s string) string { return strings.NewReplacer("-", "", "_", "").Replace(s) }
+	for _, f := range []func(string) string{func(s string) string { return s }, strip} {
+		x, y := f(a), f(b)
+		if strings.EqualFold(x, y) ||
+			strings.Map(unicode.ToLower, x) == strings.Map(unicode.ToLower, y) ||
+			strings.Map(unicode.ToUpper, x) == strings.Map(unicode.ToUpper, y) {
+			return true
+		}
+	}
+	return false
+}
+
+// The folded property names are built once per schema, not once per request
+// or per key: the cost of a key must not grow with the properties.
+func TestLooseIndexIsBuiltOncePerSchema(t *testing.T) {
+	schema := objectSchema("name", "kind", "size")
+	before := looseBuilds.Load()
+	for i := range 200 {
+		assert.Empty(t, looseMatch([]*openapi3.Schema{schema}, "unknown"+strconv.Itoa(i)))
+	}
+	assert.Equal(t, int64(1), looseBuilds.Load()-before)
+
+}
+
+// Through the pipeline: the first request indexes the contract's schemas, the
+// next ones build nothing.
+func TestLooseIndexSurvivesRequests(t *testing.T) {
+	doc, err := openapi3.NewLoader().LoadFromData([]byte(spec))
+	require.NoError(t, err)
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	h, err := NewPipeline(doc, PipelineConfig{MaxBodyBytes: 1024}, func(m Mount) {
+		m.Router.With(m.RouteMiddlewares...).Post("/things", ok)
+	})
+	require.NoError(t, err)
+	send := func() {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/things", strings.NewReader(`{"name":"a","x1":1,"x2":2,"parts":[{"y":1}],"labels":{"k":{"z":1}}}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusNoContent, rec.Code)
+	}
+	before := looseBuilds.Load()
+	send()
+	first := looseBuilds.Load() - before
+	assert.Positive(t, first)
+	for range 100 {
+		send()
+	}
+	assert.Equal(t, first, looseBuilds.Load()-before, "no index may be rebuilt by later requests")
+}
+
+// Many keys the contract does not know must stay cheap: this is the body that
+// once cost over a second.
+func TestUnknownKeysAreCheap(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`{"name":"a"`)
+	for i := 0; b.Len() < 1<<20; i++ {
+		b.WriteString(`,"k` + strconv.Itoa(i) + `":0`)
+	}
+	b.WriteString("}")
+	value, err := parseStrictJSON([]byte(b.String()))
+	require.NoError(t, err)
+	schema := objectSchema("name", "role", "parts", "labels", "kind", "size", "count", "note")
+	start := time.Now()
+	assert.Empty(t, inexactKey(value, []*openapi3.Schema{schema}, ""))
+	assert.Less(t, time.Since(start), 500*time.Millisecond)
+}
+
+func BenchmarkUnknownKeys(b *testing.B) {
+	var sb strings.Builder
+	sb.WriteString(`{"name":"a"`)
+	for i := 0; sb.Len() < 1<<20; i++ {
+		sb.WriteString(`,"k` + strconv.Itoa(i) + `":0`)
+	}
+	sb.WriteString("}")
+	data := []byte(sb.String())
+	schema := objectSchema("name", "role", "parts", "labels", "kind", "size", "count", "note")
+	b.SetBytes(int64(len(data)))
+	b.ResetTimer()
+	for range b.N {
+		value, err := decodeStrictJSON(bytes.NewReader(data), nil, &openapi3.SchemaRef{Value: schema}, nil)
+		if err != nil || value == nil {
+			b.Fatal(err)
+		}
+	}
 }
 
 func TestTheRealContractsPipeline(t *testing.T) {

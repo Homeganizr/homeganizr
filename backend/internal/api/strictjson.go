@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"unicode"
 	"unicode/utf8"
 
@@ -193,11 +194,6 @@ func inexactKey(v any, schemas []*openapi3.Schema, ptr string) string {
 				extra = append(extra, ap.Value)
 			}
 		}
-		names := make([]string, 0, len(props))
-		for name := range props {
-			names = append(names, name)
-		}
-		slices.Sort(names)
 		keys := make([]string, 0, len(x))
 		for k := range x {
 			keys = append(keys, k)
@@ -210,10 +206,8 @@ func inexactKey(v any, schemas []*openapi3.Schema, ptr string) string {
 				}
 				continue
 			}
-			for _, name := range names {
-				if looselyEqual(name, k) {
-					return ptr + "/" + pointerToken(name)
-				}
+			if name := looseMatch(schemas, k); name != "" {
+				return ptr + "/" + pointerToken(name)
 			}
 			if len(extra) > 0 {
 				if bad := inexactKey(x[k], extra, ptr+"/*"); bad != "" {
@@ -237,27 +231,137 @@ func inexactKey(v any, schemas []*openapi3.Schema, ptr string) string {
 	return ""
 }
 
-// looselyEqual reports whether a JSON decoder that matches names without
-// regard to case could take one name for the other. It is deliberately wider
-// than any one decoder: Unicode simple case folding (encoding/json v1, and
-// strings.EqualFold), lower and upper case mappings, and the same again with
-// "-" and "_" removed (encoding/json v2's case-insensitive matching).
-func looselyEqual(a, b string) bool {
-	for _, f := range []func(string) string{func(s string) string { return s }, stripDelimiters} {
-		x, y := f(a), f(b)
-		// The rune mappings catch pairs simple folding does not relate, such
-		// as "İ" (U+0130), whose lower case is "i".
-		if strings.EqualFold(x, y) ||
-			strings.Map(unicode.ToLower, x) == strings.Map(unicode.ToLower, y) ||
-			strings.Map(unicode.ToUpper, x) == strings.Map(unicode.ToUpper, y) {
-			return true
-		}
+// A key matches a property loosely when a JSON decoder that matches names
+// without regard to case could take one for the other. The test is
+// deliberately wider than any one decoder: Unicode simple case folding
+// (encoding/json v1, and strings.EqualFold), lower and upper case mappings,
+// and the same again with "-" and "_" removed (encoding/json v2's
+// case-insensitive matching). foldKey maps every name in such a relation to
+// the same string, so a schema's properties are indexed by it once
+// (see looseIndexFor) and each key of a body costs one fold and one lookup.
+
+// foldRune is the smallest rune reachable from r through simple folding and
+// the lower and upper case mappings, repeated: every rune a decoder could
+// take for r maps to the same foldRune. Chains are followed to their end, so
+// the relation is a little wider than pairs of looselyEqual names; that only
+// refuses more, never less.
+func foldRune(r rune) rune {
+	if r < foldTableSize {
+		return foldTable[r]
 	}
-	return false
+	return computeFoldRune(r)
 }
 
-func stripDelimiters(s string) string {
-	return strings.NewReplacer("-", "", "_", "").Replace(s)
+const foldTableSize = 128
+
+var foldTable = func() (t [foldTableSize]rune) {
+	for r := range t {
+		t[r] = computeFoldRune(rune(r))
+	}
+	return t
+}()
+
+func computeFoldRune(r rune) rune {
+	var seen [8]rune
+	set := append(seen[:0], r)
+	least := r
+	for i := 0; i < len(set); i++ {
+		x := set[i]
+		next := [...]rune{unicode.ToLower(x), unicode.ToUpper(x), unicode.SimpleFold(x)}
+		for _, n := range next {
+			if !slices.Contains(set, n) {
+				set = append(set, n)
+				least = min(least, n)
+			}
+		}
+		// the rest of x's simple folding orbit
+		for o := unicode.SimpleFold(x); o != x; o = unicode.SimpleFold(o) {
+			if !slices.Contains(set, o) {
+				set = append(set, o)
+				least = min(least, o)
+			}
+		}
+	}
+	return least
+}
+
+// foldKey returns s with every rune replaced by its foldRune; with strip,
+// "-" and "_" are dropped first. A string that is not valid UTF-8 keeps its
+// invalid bytes as they are (the body is checked to be UTF-8 before this).
+func foldKey(s string, strip bool) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		if strip && (r == '-' || r == '_') {
+			continue
+		}
+		b.WriteRune(foldRune(r))
+	}
+	return b.String()
+}
+
+// looseIndex holds, for one schema, its property names by folded form: whole,
+// and with the delimiters removed. The smallest name wins a tie, so the
+// answer does not depend on map order.
+type looseIndex struct {
+	whole, stripped map[string]string
+}
+
+var (
+	looseIndexes sync.Map     // *openapi3.Schema -> *looseIndex
+	looseBuilds  atomic.Int64 // how many indexes were built (tests)
+)
+
+// looseIndexFor returns the schema's index, building it on first use. A
+// contract is read once and its schemas live as long as the process, so the
+// cache holds one small index per schema that has properties.
+func looseIndexFor(s *openapi3.Schema) *looseIndex {
+	if v, ok := looseIndexes.Load(s); ok {
+		return v.(*looseIndex)
+	}
+	idx := &looseIndex{whole: map[string]string{}, stripped: map[string]string{}}
+	for name := range s.Properties {
+		for _, e := range []struct {
+			m     map[string]string
+			strip bool
+		}{{idx.whole, false}, {idx.stripped, true}} {
+			f := foldKey(name, e.strip)
+			if old, ok := e.m[f]; !ok || name < old {
+				e.m[f] = name
+			}
+		}
+	}
+	v, loaded := looseIndexes.LoadOrStore(s, idx)
+	if !loaded {
+		looseBuilds.Add(1)
+	}
+	return v.(*looseIndex)
+}
+
+// looseMatch returns the property of one of the schemas that the key matches
+// loosely (the smallest such name), or "".
+func looseMatch(schemas []*openapi3.Schema, key string) string {
+	var whole, stripped string
+	folded := false
+	best, found := "", false
+	for _, s := range schemas {
+		if len(s.Properties) == 0 {
+			continue
+		}
+		if !folded {
+			whole, stripped, folded = foldKey(key, false), foldKey(key, true), true
+		}
+		idx := looseIndexFor(s)
+		for _, hit := range [...]struct {
+			m map[string]string
+			f string
+		}{{idx.whole, whole}, {idx.stripped, stripped}} {
+			if name, ok := hit.m[hit.f]; ok && (!found || name < best) {
+				best, found = name, true
+			}
+		}
+	}
+	return best
 }
 
 // pointerToken escapes a JSON pointer reference token (RFC 6901).

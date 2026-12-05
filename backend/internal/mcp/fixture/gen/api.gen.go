@@ -68,8 +68,9 @@ type Thing struct {
 // ThingKind defines model for Thing.Kind.
 type ThingKind string
 
-// SignInFormdataBody defines body for SignIn for application/x-www-form-urlencoded ContentType.
-type SignInFormdataBody = struct {
+// SignInJSONBody defines body for SignIn for application/json ContentType.
+type SignInJSONBody struct {
+	Name *string `json:"name,omitempty"`
 }
 
 // ListThingsParams defines parameters for ListThings.
@@ -85,8 +86,8 @@ type UpdateThingParams struct {
 	DryRun *bool `form:"dryRun,omitempty" json:"dryRun,omitempty"`
 }
 
-// SignInFormdataRequestBody defines body for SignIn for application/x-www-form-urlencoded ContentType.
-type SignInFormdataRequestBody = SignInFormdataBody
+// SignInJSONRequestBody defines body for SignIn for application/json ContentType.
+type SignInJSONRequestBody SignInJSONBody
 
 // CreateThingJSONRequestBody defines body for CreateThing for application/json ContentType.
 type CreateThingJSONRequestBody = Thing
@@ -482,7 +483,7 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 }
 
 type SignInRequestObject struct {
-	Body *SignInFormdataRequestBody
+	Body *SignInJSONRequestBody
 }
 
 type SignInResponseObject interface {
@@ -679,16 +680,15 @@ type strictHandler struct {
 func (sh *strictHandler) SignIn(w http.ResponseWriter, r *http.Request) {
 	var request SignInRequestObject
 
-	if err := r.ParseForm(); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode formdata: %w", err))
-		return
+	var body SignInJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
 	}
-	var body SignInFormdataRequestBody
-	if err := runtime.BindForm(&body, r.Form, nil, nil); err != nil {
-		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't bind formdata: %w", err))
-		return
-	}
-	request.Body = &body
 
 	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
 		return sh.ssi.SignIn(ctx, request.(SignInRequestObject))
@@ -861,20 +861,19 @@ func (sh *strictHandler) UpdateThing(w http.ResponseWriter, r *http.Request, thi
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"tFVNb9w2EP0rwrRH7YftnHRM06YGAhRw3ZPhAy3O7jIRhww57K5q6L8XJLWrXUlxjDY+SaLImTfz5j0+",
-	"Q220NYTEHqpn8PUOtUivvzpnXHyxzlh0rDAt10ZifHJrESrw7BRtoStBo/diO/evK8Hh16AcSqgecoRh",
-	"/2N53G+ePmPNMdadMXqamoSeT22FQ+L462eHG6jgp9VQ1qqvaZWCdiV49U8Ko8VB6aChujkhUMS4RZcg",
-	"T0Dd72K6mYaEnHscowQl4/rGOC0YKghBSYi9EPIPalqo2AUsp+V8UZQOIkV0D9AIbaGEeieUg8eZA8fG",
-	"4EFo28R//REtDp+QtryD6mo9d9BwOkihacRTg9+E5HpCvt/fEdmp4oRvynPcq2hjUvMUJ+C/qQMHh1DC",
-	"3+i8MgQVrJfr5VVEYSySsAoquFmulzcQmeddYmHl1ZYWiuK7NT4RElkSrAzdSqjgT7WlW4IMDz2/N7LN",
-	"/BH30yOsbVSdjqwOi/1+v4jcLYJrkOLUykEiZ4QP5aTavTXk82hcr9/Fh0RfO2U5VxOBoiwUpV75oLVw",
-	"bY8vrpZwWOjaQrURjce4Z8Vx8lLELfI04h1ycOSLvK0sCPfoudgo53kJ5agPn5Tn+xwwKUdoZHQeqodx",
-	"3N/NvtCC2oJN4VKOGC32GL4GdO2R2QoapRVDedabk7iu1usStKL+a05qz7MxWWzhfJbyZA4ZFKP2s3bQ",
-	"LwjnRPvt+F5RjReYT0KVghFOcU429jihd/3CAH32hi7n5YT4JRXd7+ar6MoRO+bLaIAisf0MJFOcVcEv",
-	"DgVjTvJaKUwreUUBXTcmb6qOq7dIetmlOtUrY0PeXV//sHz5cpzJ53ATPMoRNbnrhcj0wJmoV8/peSu7",
-	"rOsGGaesfUjrA2vf85gcZ4wiRxlQlEc7uUz2EbM/vG9vP8D/HPn/xNlksj8iF4ZwwD2yrSTveBWcuUfu",
-	"6osOMr6YZ/Ruw6zf2kbUGA23xzR12b+sPNPZHN6RHUnX3gW68KMez5MxDQo6GtAbKvZV91dIlY1nK9d7",
-	"NuFd9+8A",
+	"tFVdb6w2EP0raNpH7i6b3Cce07TpSpEqpelTlAcHZlkneOzYQ7N0xX+vbLNfQD6a3jwBxj5zZs6c8RYK",
+	"rYwmJHaQb8EVa1QivP5qrbb+xVht0LLEsFzoEv2TW4OQg2MrqYIuBYXOiWrqX5eCxedGWiwhv4sIh/33",
+	"6W6/fnjEgj3WjdZqHJqEmg5thEVi/+tniyvI4af5Ia15n9M8gHYpOPlPgFFiI1WjID/fM5DEWKENlEek",
+	"btc+3ERBmhh7iJGCLP36SlslGHJoGlmCr4Uo/6C6hZxtg+k4nSdJ4SCSZ3cHtVAGUijWQlq4nziwKwxu",
+	"hDK1/9cfUWJzjVTxGvJFNnVQczhITV2LhxpfpWR7Qd6v70DskHHgN9bZ75W00qF4kgPx3+SGG4uQwt9o",
+	"ndQEOWSzbLbwLLRBEkZCDuezbHYOXnleBxXmTlb0TZJ/N9oFQbxKgqWmZQk5/CkrWhJEeuj4Qpdt1I+4",
+	"7x5hTC2LcGT+6DQdHPHhZuwmsgwlcUaTi0fPsu/+UaIrrDQck/T8sUwkBQzXKCVs29P2qylsvqnCQL4S",
+	"tUO/Z86+IQNihTxGvEFuLLkkbksTwhd0nKykdTyDdFCea+n4NgIGQwmFjNZBfjfE/V2/JEpQm7BObIjh",
+	"0Xzp4blB2+4Ez6GWSjKkRzXce26RZSkoSf3XlAO3k5gsKjhusdiwhwiSUbnJKdEvCGtF+zq+k1TgCee9",
+	"f0vBCHucveL3I3mz/9RXe8Zvmet2PZ1Flw7U0U+DBvLC9j0QZuWkOX6xKBhjkM875AMJdN1QvLE7Fl8R",
+	"9LRKRci39AX5fnb2w+LFO3MinsVV47AcSBOrnogoDxyZer4Nz2XZRV/XyDhW7TKsH1R7b8ZEnCGLiHJg",
+	"ke7GyWmwK4zz4aJdXsL/bPlPaTbq7CvkRBMeeA/GVrC3vyGOpkes6psTZHhfT/jdNJPz1tSiQD9we07j",
+	"KfuXKY98NsV3MI5K2940dDKPej4PWtcoaDeAvtCxH7q/mpDZsLdivkcd3nX/DgA=",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

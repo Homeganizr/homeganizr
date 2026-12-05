@@ -223,3 +223,30 @@ func TestAPanicInAnyMethodIsRecovered(t *testing.T) {
 	assert.Contains(t, answer, `\"code\":\"internal\"`)
 	assert.Contains(t, scrape(t, metrics), "homeganizr_http_panics_total 2")
 }
+
+// JSON-RPC errors the SDK writes (bad params, unknown methods, unknown tools)
+// carry fixed text: the SDK's own messages quote the caller's input.
+func TestJSONRPCErrorsQuoteNothing(t *testing.T) {
+	url := healthServer(t, nil, nil)
+	for _, body := range []string{
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":"SECRET123"}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"SECRET123"}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_health","arguments":"SECRET123"}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"SECRET123/nope"}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_health","arguments":{"SECRET123":1}}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":3,"SECRET123":1}}`,
+	} {
+		res, answer := post(t, url, body)
+		assert.NotContains(t, answer, "SECRET123", body)
+		_ = res
+	}
+}
+
+func TestJSONRPCErrorsKeepCodeAndIDAndGetFixedText(t *testing.T) {
+	url := healthServer(t, nil, nil)
+	_, answer := post(t, url, `{"jsonrpc":"2.0","id":"abc","method":"tools/call","params":{"name":"SECRET123"}}`)
+	assert.JSONEq(t, `{"jsonrpc":"2.0","id":"abc","error":{"code":-32602,"message":"invalid params"}}`, answer)
+	// A tool result passes through untouched.
+	_, answer = post(t, url, healthCall)
+	assert.Contains(t, answer, `"status":"ok"`)
+}

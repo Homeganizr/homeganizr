@@ -150,7 +150,7 @@ func (s *Server) Handler() http.Handler {
 		PropagateRequestCancellation: true,
 		Logger:                       warnAndAbove(s.logger),
 	})
-	return refuseBatches(standardErrors(h))
+	return refuseBatches(standardErrors(fixedRPCErrors(h)))
 }
 
 // recoverMethod recovers a panic in any MCP method (tools/list, which asks

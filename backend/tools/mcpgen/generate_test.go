@@ -84,7 +84,7 @@ func TestUnsupported(t *testing.T) {
             schema: {type: string}
       responses: {"204": {description: ok}}
 `,
-			message: `POST /a: request body content type "text/plain" is not supported`,
+			message: `POST /a: request body content type "text/plain" is not JSON`,
 		},
 		{
 			name: "non-JSON response",
@@ -255,13 +255,38 @@ func TestOutsideTheRuntimePackage(t *testing.T) {
 	assert.Contains(t, string(got), "func Tools() []mcp.Tool {")
 }
 
-func TestOptedOutOperationIsNotValidated(t *testing.T) {
+// The API takes JSON request bodies only, whether or not MCP exposes the
+// operation.
+func TestNonJSONRequestBodyIsRefused(t *testing.T) {
+	for _, ct := range []string{"application/x-www-form-urlencoded", "multipart/form-data", "text/plain"} {
+		for _, optedOut := range []string{"", "      x-mcp: false\n"} {
+			spec := header + `  /sign-in:
+    post:
+      operationId: signIn
+      summary: Sign in
+` + optedOut + `      requestBody:
+        content:
+          ` + ct + `:
+            schema: {type: object}
+      responses: {"204": {description: ok}}
+`
+			path := filepath.Join(t.TempDir(), "spec.yaml")
+			require.NoError(t, os.WriteFile(path, []byte(spec), 0o644))
+			_, err := Generate(path, testOptions)
+			require.Error(t, err, ct)
+			assert.Contains(t, err.Error(), "POST /sign-in")
+			assert.Contains(t, err.Error(), "JSON request bodies only")
+		}
+	}
+}
+
+func TestOptedOutJSONOperationIsNotValidated(t *testing.T) {
 	spec := header + `  /sign-in:
     post:
       x-mcp: false
       requestBody:
         content:
-          application/x-www-form-urlencoded:
+          application/json:
             schema: {type: object}
       responses: {"204": {description: ok}}
 `
