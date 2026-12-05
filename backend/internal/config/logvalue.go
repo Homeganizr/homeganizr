@@ -1,6 +1,8 @@
 package config
 
 import (
+	"cmp"
+	"fmt"
 	"log/slog"
 	"reflect"
 	"slices"
@@ -56,8 +58,8 @@ func fieldValue(v reflect.Value, plainString bool) slog.Value {
 		}
 		return fieldValue(v.Elem(), plainString)
 	}
-	if t.Implements(logValuerType) {
-		return v.Interface().(slog.LogValuer).LogValue() //nolint:forcetypeassert // checked by Implements
+	if lv, ok := logValuer(v); ok {
+		return lv.LogValue()
 	}
 	if t == durationType {
 		return slog.StringValue(time.Duration(v.Int()).String())
@@ -87,16 +89,99 @@ func fieldValue(v reflect.Value, plainString bool) slog.Value {
 		}
 		return slog.GroupValue(attrs...)
 	case reflect.Map:
-		if t.Key().Kind() != reflect.String {
-			break
-		}
-		keys := v.MapKeys()
-		slices.SortFunc(keys, func(a, b reflect.Value) int { return strings.Compare(a.String(), b.String()) })
-		attrs := make([]slog.Attr, 0, len(keys))
-		for _, k := range keys {
-			attrs = append(attrs, slog.Attr{Key: k.String(), Value: fieldValue(v.MapIndex(k), false)}) //nolint:sloglint // map keys, classified by the guard test
-		}
-		return slog.GroupValue(attrs...)
+		return mapValue(v)
 	}
 	return slog.StringValue(redacted)
+}
+
+// mapValue is a map as a group of {key, value} pairs keyed by position: a
+// key is classified and masked like a value (a plain string key is masked,
+// a masking type masks itself), so it cannot be a group key itself. The
+// order is that of the masked keys, then of the values.
+func mapValue(v reflect.Value) slog.Value {
+	type pair struct{ key, value slog.Value }
+	pairs := make([]pair, 0, v.Len())
+	for it := v.MapRange(); it.Next(); {
+		pairs = append(pairs, pair{fieldValue(it.Key(), false).Resolve(), fieldValue(it.Value(), false).Resolve()})
+	}
+	slices.SortFunc(pairs, func(a, b pair) int {
+		return cmp.Or(strings.Compare(a.key.String(), b.key.String()), strings.Compare(a.value.String(), b.value.String()))
+	})
+	attrs := make([]slog.Attr, 0, len(pairs))
+	for i, p := range pairs {
+		attrs = append(attrs, slog.Attr{Key: strconv.Itoa(i), Value: slog.GroupValue( //nolint:sloglint // index keys
+			slog.Attr{Key: keyMapKey, Value: p.key},
+			slog.Attr{Key: keyMapValue, Value: p.value},
+		)})
+	}
+	return slog.GroupValue(attrs...)
+}
+
+// Keys of a map entry in the logged configuration.
+const (
+	keyMapKey   = "key"
+	keyMapValue = "value"
+)
+
+// logValuer returns v as a slog.LogValuer whether the method has a value or
+// a pointer receiver, so that a masking type masks itself either way.
+func logValuer(v reflect.Value) (slog.LogValuer, bool) {
+	t := v.Type()
+	if t.Implements(logValuerType) {
+		lv, ok := v.Interface().(slog.LogValuer)
+		return lv, ok
+	}
+	if reflect.PointerTo(t).Implements(logValuerType) {
+		p := reflect.New(t)
+		p.Elem().Set(v)
+		lv, ok := p.Interface().(slog.LogValuer)
+		return lv, ok
+	}
+	return nil, false
+}
+
+// ambiguousDSNs checks every DSN in v (a struct, walked like LogValue walks
+// it: nested structs, pointers, slices, arrays, map values) and returns one
+// error per DSN that does not split as meant. path names the field as the
+// configuration does; a map value is named "{}" (its key may be secret).
+// The error never quotes the value.
+func ambiguousDSNs(v reflect.Value, path string) []error {
+	if v.Type() == reflect.TypeFor[DSN]() {
+		if why := DSN(v.String()).ambiguity(); why != "" {
+			return []error{fmt.Errorf("%s is refused: it has %s; if that character belongs to the user or password, percent-encode it there (/ %%2F, ? %%3F, # %%23, @ %%40)", path, why)}
+		}
+		return nil
+	}
+	var errs []error
+	switch v.Kind() {
+	case reflect.Pointer, reflect.Interface:
+		if !v.IsNil() {
+			errs = ambiguousDSNs(v.Elem(), path)
+		}
+	case reflect.Struct:
+		t := v.Type()
+		for i := range t.NumField() {
+			f := t.Field(i)
+			if !f.IsExported() {
+				continue
+			}
+			key, _, _ := strings.Cut(f.Tag.Get("mapstructure"), ",")
+			if key == "" {
+				key = f.Name
+			}
+			if path != "" {
+				key = path + "." + key
+			}
+			errs = append(errs, ambiguousDSNs(v.Field(i), key)...)
+		}
+	case reflect.Slice, reflect.Array:
+		for i := range v.Len() {
+			errs = append(errs, ambiguousDSNs(v.Index(i), path+"["+strconv.Itoa(i)+"]")...)
+		}
+	case reflect.Map:
+		for it := v.MapRange(); it.Next(); {
+			errs = append(errs, ambiguousDSNs(it.Value(), path+"{}")...)
+		}
+	}
+	return errs
 }

@@ -50,7 +50,7 @@ func TestAFailingPolicyIsOneError(t *testing.T) {
 	errs := rec.AtLevel("ERROR")
 	require.Len(t, errs, 1)
 	assert.Equal(t, "mcp tool policy failed", errs[0].Message)
-	assert.Equal(t, "settings unavailable", errs[0].Str(observability.KeyError))
+	assert.Equal(t, "detail hidden", errs[0].Str(observability.KeyError), "an error text this module did not write is hidden")
 }
 
 func TestInvalidArgumentsAreAWarnWithoutTheirValue(t *testing.T) {

@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"log/slog"
 	"reflect"
 	"testing"
 	"time"
@@ -65,6 +66,14 @@ func TestEveryConfigLeafIsClassified(t *testing.T) {
 	assert.Empty(t, unclassified(reflect.TypeFor[config.Config](), "", plainStrings))
 }
 
+// A masking type masks itself when logged, whatever its receiver.
+func TestMaskingTypesMaskThemselves(t *testing.T) {
+	lv := reflect.TypeFor[slog.LogValuer]()
+	for typ := range maskingTypes {
+		assert.True(t, typ.Implements(lv) || reflect.PointerTo(typ).Implements(lv), typ.String())
+	}
+}
+
 type smtpConfig struct{ URL config.DSN }
 
 type overlay struct {
@@ -74,6 +83,7 @@ type overlay struct {
 	SMTP       *smtpConfig
 	Hook       any
 	Nested     struct{ Token string }
+	Weights    map[config.DSN]int
 }
 
 // The guard flags what a reviewer could add without thinking: bytes, a map

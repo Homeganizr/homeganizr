@@ -6,6 +6,7 @@ linters:
     - containedctx
     - fatcontext
     - forbidigo
+    - nolintlint
     - sloglint
   settings:
     forbidigo:
@@ -31,6 +32,14 @@ linters:
         - pattern: ^os\.(Stdout|Stderr)$
           pkg: ^os$
           msg: log through the context's logger (observability.FromContext); command output goes to cmd.OutOrStdout()
+        # Cobra's writers default to the process's stdout and stderr. The one
+        # command output, the migrate status table, is marked where it is.
+        - pattern: ^cobra\.Command\.(OutOrStdout|OutOrStderr|ErrOrStderr)$
+          pkg: ^github\.com/spf13/cobra$
+          msg: log through the context's logger (observability.FromContext); only the migrate status table is command output
+        - pattern: ^os\.NewFile$
+          pkg: ^os$
+          msg: log through the context's logger (observability.FromContext), never through a file descriptor
         - pattern: ^print(ln)?$
           msg: log through the context's logger (observability.FromContext) with log/slog
         - pattern: ^slog\.(Default|SetDefault)$
@@ -41,6 +50,10 @@ linters:
         - pattern: ^slog\.(New|NewJSONHandler|NewTextHandler|NewLogLogger)$
           pkg: ^log/slog$
           msg: build loggers with observability (NewLogger, AtLeast) or, in tests, logtest; take the request's from the context
+    nolintlint:
+      # Every //nolint names the linter it silences and says why.
+      require-explanation: true
+      require-specific: true
     sloglint:
       # One argument style: slog.Attr values only (slog.String, slog.Int, ...).
       attr-only: true

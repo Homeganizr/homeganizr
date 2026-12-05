@@ -30,7 +30,9 @@ func newMigrateCmd(level *slog.LevelVar) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				return migrate.Run(c.Context(), string(cfg.DatabaseURL), a.action, c.OutOrStdout())
+				// The migrate status table is command output for a person, the
+				// marked exception to "everything goes through the logger".
+				return migrate.Run(c.Context(), string(cfg.DatabaseURL), a.action, c.OutOrStdout()) //nolint:forbidigo // the migrate status table is the command's output
 			},
 		})
 	}

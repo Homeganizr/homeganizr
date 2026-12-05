@@ -1,9 +1,12 @@
 package config
 
 import (
+	"fmt"
+	"io"
 	"log/slog"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -21,7 +24,8 @@ const HiddenDSN = "[unparseable DSN, hidden]"
 // redacted replaces a query value that is not known to be harmless.
 const redacted = "redacted"
 
-// harmlessParams are connection URL query parameters whose values are shown.
+// harmlessParams are connection URL query parameters whose values are shown
+// (when plain).
 var harmlessParams = map[string]bool{
 	"sslmode":              true,
 	"connect_timeout":      true,
@@ -30,28 +34,106 @@ var harmlessParams = map[string]bool{
 	"pool_max_conns":       true,
 }
 
-// The strict shape a printed DSN must have once its credentials are cut off:
+// secretParams are known connection URL query parameters whose values are
+// never shown, only their names. A parameter that is neither harmless nor
+// known here hides the whole DSN: its name may be the tail of a password
+// holding an unescaped "&".
+var secretParams = map[string]bool{
+	"password":                   true,
+	"sslpassword":                true,
+	"sslkey":                     true,
+	"sslcert":                    true,
+	"sslrootcert":                true,
+	"sslsni":                     true,
+	"user":                       true,
+	"host":                       true,
+	"port":                       true,
+	"dbname":                     true,
+	"options":                    true,
+	"passfile":                   true,
+	"service":                    true,
+	"servicefile":                true,
+	"search_path":                true,
+	"timezone":                   true,
+	"pool_min_conns":             true,
+	"pool_max_conn_lifetime":     true,
+	"pool_max_conn_idle_time":    true,
+	"pool_health_check_period":   true,
+	"default_query_exec_mode":    true,
+	"statement_cache_capacity":   true,
+	"description_cache_capacity": true,
+	"db":                         true,
+	"protocol":                   true,
+	"client_name":                true,
+	"dial_timeout":               true,
+	"read_timeout":               true,
+	"write_timeout":              true,
+}
+
+// The strict shape of what a DSN prints once its user info is removed:
 // scheme, one or more host[:port] (a name, IPv4 or bracketed IPv6, a numeric
-// port), an optional plain path, an optional query. No fragment, no space,
-// nothing else.
+// port), an optional plain database path, an optional query of key=value
+// pairs. No fragment, no space, nothing else.
 var (
-	schemeRe = regexp.MustCompile(`^[a-z][a-z0-9+.-]*$`)
-	hostRe   = regexp.MustCompile(`^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?$`)
-	pathRe   = regexp.MustCompile(`^(/[A-Za-z0-9_.-]*)?$`)
-	keyRe    = regexp.MustCompile(`^[a-z_]+$`)
+	schemeRe     = regexp.MustCompile(`^[a-z][a-z0-9+.-]*$`)
+	hostRe       = regexp.MustCompile(`^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]{1,5})?$`)
+	pathRe       = regexp.MustCompile(`^(/[A-Za-z0-9_.-]*)?$`)
+	keyRe        = regexp.MustCompile(`^[a-z_]+$`)
+	plainValueRe = regexp.MustCompile(`^[A-Za-z0-9_.-]*$`)
 )
 
-// ambiguous reports whether d is a URL whose user or password seems to hold
-// an unescaped "/", "?" or "#": an "@" after the first of them. A driver
-// reads such a URL differently from what was meant (the rest of the password
-// becomes the database name, a query or a fragment) and may print that part.
-func (d DSN) ambiguous() bool {
-	_, rest, ok := strings.Cut(string(d), "://")
+// dsnParts is a URL DSN split as a driver splits it: the user info ends at
+// the last @ of the authority, and the authority ends at the first /, ? or #.
+type dsnParts struct {
+	scheme, userinfo, hosts, path, query, fragment string
+	hasFragment                                    bool
+}
+
+// split splits d, or reports false when it is not a URL (no "scheme://").
+func (d DSN) split() (dsnParts, bool) {
+	var p dsnParts
+	scheme, rest, ok := strings.Cut(string(d), "://")
 	if !ok {
-		return false
+		return p, false
 	}
-	end := strings.IndexAny(rest, "/?#")
-	return end >= 0 && strings.LastIndex(rest, "@") > end
+	p.scheme = scheme
+	rest, p.fragment, p.hasFragment = strings.Cut(rest, "#")
+	rest, p.query, _ = strings.Cut(rest, "?")
+	authority := rest
+	if i := strings.Index(rest, "/"); i >= 0 {
+		authority, p.path = rest[:i], rest[i:]
+	}
+	if i := strings.LastIndex(authority, "@"); i >= 0 {
+		p.userinfo, authority = authority[:i], authority[i+1:]
+	}
+	p.hosts = authority
+	return p, true
+}
+
+// ambiguity says what makes d a URL that does not split as it was meant to,
+// or "" when it splits cleanly. It is what a /, # or ? left unescaped in a
+// password produces: the rest of the password lands in the database path, a
+// fragment or a query parameter, and a driver may print it. An @ in the user
+// info or in a query value is legitimate.
+func (d DSN) ambiguity() string {
+	p, ok := d.split()
+	if !ok {
+		return ""
+	}
+	switch {
+	case p.hasFragment:
+		return "a # (fragment)"
+	case strings.Contains(p.path, "@"):
+		return "an @ in the database path"
+	}
+	if p.query != "" {
+		for kv := range strings.SplitSeq(p.query, "&") {
+			if k, _, ok := strings.Cut(kv, "="); !ok || strings.Contains(k, "@") {
+				return "a query parameter without = or with an @ in its name"
+			}
+		}
+	}
+	return ""
 }
 
 // LogValue is the URL without credentials.
@@ -61,49 +143,52 @@ func (d DSN) LogValue() slog.Value { return slog.StringValue(d.String()) }
 // configuration (JSON, YAML) never leaks them either.
 func (d DSN) MarshalText() ([]byte, error) { return []byte(d.String()), nil }
 
+// GoString is the URL without credentials, quoted, so that %#v never leaks
+// them, alone or inside a struct.
+func (d DSN) GoString() string { return strconv.Quote(d.String()) }
+
+// Format applies any verb and flag (%x, %q, %10s, %#v, ...) to the URL
+// without credentials, never to the raw value.
+func (d DSN) Format(f fmt.State, verb rune) {
+	if verb == 'v' && f.Flag('#') {
+		_, _ = io.WriteString(f, d.GoString())
+		return
+	}
+	_, _ = fmt.Fprintf(f, fmt.FormatString(f, verb), d.String())
+}
+
 // String is the URL without credentials, so that %v and %s never leak them.
 //
-// Everything up to the last "@" is dropped, wherever it is: a password may
-// hold an unescaped "/", "?", "#" or "@", and nothing of it must survive.
-// What remains must have the strict shape above, or the whole value is
-// HiddenDSN: the key=value form, a missing scheme, a fragment, a bad port.
+// The user info is removed from the authority only. What remains must have
+// the strict shape above, or the whole value is HiddenDSN: the key=value
+// form, a missing scheme, a fragment, a bad port, an odd path. Query values
+// are shown only for a few harmless keys, and only when they are plain.
 func (d DSN) String() string {
-	raw := string(d)
-	if raw == "" {
+	if d == "" {
 		return ""
 	}
-	scheme, rest, ok := strings.Cut(raw, "://")
-	if !ok || !schemeRe.MatchString(scheme) {
+	p, ok := d.split()
+	if !ok || !schemeRe.MatchString(p.scheme) || p.hasFragment || !pathRe.MatchString(p.path) {
 		return HiddenDSN
 	}
-	if i := strings.LastIndex(rest, "@"); i >= 0 {
-		rest = rest[i+1:]
-	}
-	if strings.ContainsAny(rest, "# \t\r\n\\") {
+	if strings.ContainsAny(p.hosts+p.query, " \t\r\n\\") {
 		return HiddenDSN
 	}
-	rest, rawQuery, _ := strings.Cut(rest, "?")
-	hosts, path := rest, ""
-	if i := strings.Index(rest, "/"); i >= 0 {
-		hosts, path = rest[:i], rest[i:]
-	}
-	if !pathRe.MatchString(path) {
-		return HiddenDSN
-	}
-	for h := range strings.SplitSeq(hosts, ",") {
+	for h := range strings.SplitSeq(p.hosts, ",") {
 		if !hostRe.MatchString(h) {
 			return HiddenDSN
 		}
 	}
-	query, ok := maskQuery(rawQuery)
+	query, ok := maskQuery(p.query)
 	if !ok {
 		return HiddenDSN
 	}
-	return scheme + "://" + hosts + path + query
+	return p.scheme + "://" + p.hosts + p.path + query
 }
 
-// maskQuery returns the query, with "?", values masked unless harmless. It
-// reports false for anything but plain key=value pairs.
+// maskQuery returns the query, with "?", values masked unless their key is
+// harmless and the value plain. It reports false for anything but plain
+// key=value pairs.
 func maskQuery(raw string) (string, bool) {
 	if raw == "" {
 		return "", true
@@ -113,10 +198,10 @@ func maskQuery(raw string) (string, bool) {
 		return "", false
 	}
 	for k, vs := range q {
-		if !keyRe.MatchString(k) || len(vs) != 1 || !strings.Contains(raw, k+"=") {
+		if !keyRe.MatchString(k) || len(vs) != 1 || !strings.Contains(raw, k+"=") || !harmlessParams[k] && !secretParams[k] {
 			return "", false
 		}
-		if !harmlessParams[k] {
+		if !harmlessParams[k] || !plainValueRe.MatchString(vs[0]) {
 			q[k] = []string{redacted}
 		}
 	}

@@ -387,7 +387,7 @@ func TestAFailingRequestIsLoggedAtErrorExactlyOnce(t *testing.T) {
 	errs := s.logs.AtLevel("ERROR")
 	require.Len(t, errs, 1, s.logs.Text())
 	assert.Equal(t, "health check failed", errs[0].Message)
-	assert.Equal(t, "database ping: connection refused", errs[0].Str(observability.KeyError), "the wrapped chain")
+	assert.Equal(t, "database ping: detail hidden", errs[0].Str(observability.KeyError), "our wrapping, not the library's message")
 	assert.Equal(t, rec.Header().Get(observability.HeaderRequestID), errs[0].Str(observability.KeyRequestID))
 	assert.Equal(t, "error", s.logs.One("repository call").Str(observability.KeyOutcome))
 	assert.InDelta(t, 503, s.logs.One("request").Attrs[observability.KeyStatus], 0)

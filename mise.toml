@@ -38,6 +38,8 @@ run = [
   "cd backend && go run ./tools/mcpgen -spec tools/mcpgen/testdata/spec.yaml -out internal/mcp/fixture/tools_gen.go -package fixture -runtime github.com/homeganizr/homeganizr/backend/internal/mcp",
   "sqlc generate -f backend/sqlc.yaml",
   "cd backend && go run ./tools/repogen",
+  # Our own error texts, after every other generator (their output is read too).
+  "cd backend && go run ./tools/errgen",
   "npm --prefix web run generate",
 ]
 
