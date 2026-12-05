@@ -77,6 +77,7 @@ A feature is a vertical slice: it is done when the owner can see it and try it. 
 
 - Nothing reaches `main` except through a pull request. Agents never merge.
 - Before any push the integrator runs lint, tests, build, `check-generated` and the secret scan.
+- Browser tests run in CI on `main` only. On a pull request, have the integrator add the `run-e2e` label once the work is ready for the owner (the workflow removes the label and runs them); a passing local run on macOS has already differed from the Linux runner once.
 - Commit author is the owner's configured identity; do not change git configuration.
 - Mockup screenshots are Git LFS files.
 - Follow-ups found in review become issues, labelled and on the board, in milestone order.

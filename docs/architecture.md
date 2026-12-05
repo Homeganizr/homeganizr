@@ -283,7 +283,7 @@ None at the moment.
 | Go lint | golangci-lint |
 | Frontend routing | React Router |
 | Frontend styling | Plain CSS with variables, in CSS modules. No component library. |
-| Frontend tests | Vitest with Testing Library; Playwright for browser tests, run in CI on every push |
+| Frontend tests | Vitest with Testing Library; Playwright for browser tests, run in CI on `main` and on a pull request when asked with the `run-e2e` label |
 | Fonts | Self-hosted through `@fontsource` (Bungee, Silkscreen, Atkinson Hyperlegible); nothing is loaded from a third party at runtime |
 | Frontend build | Vite, React, TypeScript |
 | Client code generation | openapi-typescript for types, openapi-fetch as the typed client |
