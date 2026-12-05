@@ -2,7 +2,7 @@
 
 Status: requirements and stack set on 2026-12-05. This document describes the target. What exists today is the skeleton: tooling, the Docker services, configuration, logging, HTTP metrics, and one health-check endpoint running through handler, service, cache and storage.
 
-Also built, locally and not yet in a pull request: the MCP server with its generator (`mcpgen`), request validation against the contract, the React app shell with the arcade components, and the fixes from the first reviews (server limits and timeouts, separate metrics listener, pool settings, migration locking).
+Also built, in pull requests #22 and #23 and not yet reviewed: the MCP server with its generator (`mcpgen`), request validation against the contract, the React app shell with the arcade components, and the fixes from the first reviews (server limits and timeouts, separate metrics listener, pool settings, migration locking).
 
 Also built: the repository generator (`repogen`) with the query-metrics layer, and the scheduling engine (`backend/internal/schedule/`), which nothing calls yet.
 
@@ -133,7 +133,8 @@ Rejected alternative: one container and database per household. It isolates well
 
 - Configuration comes from environment variables. The repository holds only an example file with placeholder values.
 - A deterministic secret scanner (gitleaks) runs as a pre-commit hook and again in CI on every push and pull request.
-- The hook is active only after `mise run setup`, and `git commit --no-verify` skips it. The CI scan runs after the push. The only check that blocks a secret before it reaches GitHub is GitHub's own push protection, which is to be enabled on the repository (not done yet).
+- The hook is active only after `mise run setup`, and `git commit --no-verify` skips it. The CI scan runs after the push. The only check that blocks a secret before it reaches GitHub is GitHub's own push protection. It cannot be enabled today: GitHub refuses it on a private repository in a free organisation. It becomes available, at no cost, the day the repository is made public, and is to be enabled then.
+- Development defaults (`homeganizr` for PostgreSQL, `admin`/`admin` for Grafana) are accepted by the owner for local tools. Every port is bound to localhost, and `deployment.md` forbids reusing them.
 - Migrations take an advisory lock, so running them from several places at once is safe, and give up after 5 seconds if a table they need is locked, rather than stalling the app.
 
 ## Theming

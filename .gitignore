@@ -14,5 +14,6 @@ web/coverage/
 
 # Obsidian: keep shared settings, ignore per-user state
 docs/.obsidian/workspace*.json
+docs/.obsidian/appearance.json
 docs/.obsidian/cache
 docs/.trash/

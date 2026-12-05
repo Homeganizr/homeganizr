@@ -46,7 +46,7 @@ Example: change the AC filter every month.
 Example: bulk trash, the first Wednesday of the month, every three months.
 
 - The next occurrence is fixed by the calendar. Completing, missing or discarding an occurrence never moves it.
-- Every calendar rule has a **counted-from date**. It anchors the cycle: for "every 3 months" it decides which months, for "every 2 weeks" which weeks. The first occurrence is the first date on or after it that matches the rule.
+- Every calendar rule has a **counted-from date**. It anchors the cycle: for "every 3 months" it decides which months, for "every 2 weeks" which weeks. The first occurrence is the first date matching the rule that is on or after both the counted-from date and the day the task is created.
 - Supported rules:
   - every N days, weeks, months or years, counted from a start date;
   - chosen weekdays, every N weeks ("Monday and Thursday, every week");
@@ -107,6 +107,15 @@ Defaults: calendar tasks default to auto-discard; all other tasks default to sta
 - **Editing a task's schedule** while an occurrence is open closes that occurrence silently, recorded as superseded, and starts the new schedule as if the task had just been created.
 - **Changing a task's miss policy** applies at once to the occurrence on the list: switching to auto-discard makes an occurrence whose day has passed disappear.
 - Editing anything else leaves the occurrence alone.
+- **Creating a task that can never occur** is refused: a calendar rule with no date between today and its end date, or an end date already in the past.
+- **A new task cannot be created paused.**
+- **Editing dates.** A schedule change follows the same date rules as creating a task. An unchanged schedule is never checked again, so a task whose first due date has passed can still be renamed or have its miss policy changed.
+- **Editing with nothing open.** A schedule change starts the new schedule even when the task had nothing on the list: a finished one-off given a new date comes back, and a series past its end date given a later end date restarts.
+- **Editing a paused task.** Its schedule can be changed; it stays paused. Pausing and resuming are their own actions, not part of an edit.
+- **Reordering the chosen weekdays** is not a schedule change.
+- **Acting too late.** Completing or discarding an occurrence that has meanwhile expired or been replaced is refused, and the screen refreshes to show the current state.
+- **Resuming a calendar task before its counted-from date** gives the first rule date on or after both the resume day and the counted-from date.
+- **Dates recorded for a state change:** done and discarded carry the day of the action; expired carries the occurrence's own date; superseded carries the date of the occurrence that replaced it, or the day of the edit.
 - **"Every N"** accepts 1 to 999.
 
 ## Occurrence states
@@ -117,7 +126,7 @@ Defaults: calendar tasks default to auto-discard; all other tasks default to sta
 | Done | A member | Yes, briefly, as confirmation and in the task's own history of completions |
 | Discarded | A member | No |
 | Expired | Auto-discard | No |
-| Superseded | A newer occurrence replacing an open one | No |
+| Superseded | A newer occurrence replacing an open one, or an edit of the task's schedule | No |
 
 All states are kept in the database with their timestamp and the member who acted. Only open and done are ever displayed.
 

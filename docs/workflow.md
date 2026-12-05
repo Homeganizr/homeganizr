@@ -59,6 +59,7 @@ The orchestrator hands each piece of work to a role. Role definitions are in `.c
 | `qa` | Runs the app, tries the slice as a member would, writes end-to-end tests | Sonnet |
 | `design-reviewer` | Screenshots the built screen in a browser and compares it with the mockup | Sonnet |
 | `translator` | Fills in missing French and Spanish text after each change, looking at the screen each text appears on | Sonnet |
+| `integrator` | Git and GitHub mechanics: commits, stacks, pull request descriptions, pre-push checks, issue and board upkeep | Sonnet |
 | `docs-checker` | Compares code with the docs and reports mismatches to the orchestrator | Haiku |
 
 Rules:
@@ -69,11 +70,12 @@ Rules:
 - Report files are working files, kept outside the repository and not committed.
 - The four individual reports posted on #17 and #18 on 2026-12-05 predate this rule.
 - Which reviews a pull request gets depends on what it touches: Go → backend review; `web/` → frontend review, and design review if a screen changed; migrations or SQL → database review; auth, tenancy, tokens, MCP or anything reading request input → security review. QA runs once per slice, on the top of the stack. The translator runs after any change that adds or alters text a person reads, before QA.
+- The orchestrator does no hands-on work (owner's rule, 2026-12-05): it chooses, briefs and coordinates agents. Code, configuration, git and GitHub mechanics all go to a role.
 - The orchestrator owns product decisions and all documentation, and updates the docs in the same stack as the change.
 - The orchestrator picks a stronger model for a hard piece of work, and never the top-tier model.
 
 ## Not set up yet
 
-- Branch protection on `main`.
+- Branch protection on `main` (pull request required, no force push, no deletion) and GitHub secret push protection. Both were attempted on 2026-12-05 and refused by GitHub: a private repository in a free organisation gets neither. Both are free once the repository is public; until then, nothing on GitHub prevents a direct push to `main`.
 - The board's columns are GitHub's defaults (Todo, In progress, Done), not yet the five listed above.
 - The agent roles have not been exercised yet.
