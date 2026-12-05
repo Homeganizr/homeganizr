@@ -1,3 +1,7 @@
+# Fixed project name: Alloy collects logs only from this project (label
+# com.docker.compose.project), so it must not depend on the directory name.
+name: homeganizr
+
 services:
   postgres:
     image: postgres:18.7
@@ -39,7 +43,7 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
-      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9091}:9090" # 9090 on the host is the backend's own metrics listener
     volumes:
       - ./ops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheusdata:/prometheus
@@ -99,16 +103,23 @@ services:
       timeout: 3s
       retries: 20
 
-  # Backend in a container so that Alloy can collect its logs.
+  # Backend in a container so that Alloy can collect its logs. Port 8080 is
+  # published to localhost; the metrics port 9090 is not, Prometheus reaches it
+  # as backend:9090 on the compose network.
   # Start with: docker compose --profile app up -d --build backend
   backend:
     profiles: ["app"]
     build:
       context: .
       dockerfile: backend/Dockerfile
+      args:
+        VERSION: ${HOMEGANIZR_VERSION:-dev}
     restart: unless-stopped
     environment:
       HOMEGANIZR_ADDR: ":8080"
+      # Metrics are not published to the host: 0.0.0.0 here is the compose network only,
+      # where Prometheus scrapes backend:9090.
+      HOMEGANIZR_METRICS_ADDR: "0.0.0.0:9090"
       HOMEGANIZR_DATABASE_URL: postgres://${POSTGRES_USER:-homeganizr}:${POSTGRES_PASSWORD:-homeganizr}@postgres:5432/${POSTGRES_DB:-homeganizr}?sslmode=disable
       HOMEGANIZR_VALKEY_URL: redis://valkey:6379/0
     depends_on:

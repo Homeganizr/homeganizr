@@ -3,16 +3,20 @@ title = "homeganizr"
 [extend]
 useDefault = true
 
+# Third-party and build output: not our files. .env.example is scanned like any
+# other file: it holds placeholders only, and a real value pasted there is a leak.
 [[allowlists]]
-description = "Placeholder-only example file and build output"
+description = "Dependencies and build output"
 paths = [
-  '''^\.env\.example$''',
   '''(^|/)node_modules/''',
   '''^web/dist/''',
   '''^bin/''',
 ]
 
+# Only image references shaped like name:tag, and only in compose.yaml.
 [[allowlists]]
-description = "Container image references (version tags look like keys)"
+description = "Container image references in compose.yaml (version tags look like keys)"
+condition = "AND"
 regexTarget = "line"
-regexes = ['''^\s*image:\s*\S+$''']
+paths = ['''^compose\.yaml$''']
+regexes = ['''^\s*image:\s*[a-z0-9./-]+:[\w.-]+$''']

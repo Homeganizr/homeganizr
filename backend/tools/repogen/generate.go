@@ -210,6 +210,7 @@ func collectInterfaces(repo *packages.Package) ([]*iface, []error) {
 		errs []error
 	)
 	scope := repo.Types.Scope()
+	labels := map[string]string{} // generated file label -> interface name
 	for _, name := range scope.Names() {
 		tn, ok := scope.Lookup(name).(*types.TypeName)
 		if !ok || !tn.Exported() || tn.IsAlias() || !strings.HasSuffix(name, suffix) {
@@ -236,6 +237,11 @@ func collectInterfaces(repo *packages.Package) ([]*iface, []error) {
 			continue
 		}
 		in := &iface{name: name, label: snake(stem), named: named}
+		if other, dup := labels[in.label]; dup {
+			fail("generates the same files as %s.%s (label %q): rename one of them", packageRepository, other, in.label)
+			continue
+		}
+		labels[in.label] = name
 		bad := false
 		for i := 0; i < it.NumMethods(); i++ {
 			fn := it.Method(i)
@@ -251,6 +257,10 @@ func collectInterfaces(repo *packages.Package) ([]*iface, []error) {
 				fail("method %s must return error as its last result", fn.Name())
 				bad = true
 			}
+			if u := unexportedType(sig, repo.Types); u != "" {
+				fail("method %s uses unexported type %s in its signature; the layers live in other packages and cannot name it", fn.Name(), u)
+				bad = true
+			}
 			in.methods = append(in.methods, &method{name: fn.Name(), sig: sig})
 		}
 		if !bad {
@@ -259,6 +269,62 @@ func collectInterfaces(repo *packages.Package) ([]*iface, []error) {
 		}
 	}
 	return out, errs
+}
+
+// unexportedType returns the name of an unexported type declared in pkg that
+// t mentions, or "". The generated layers sit in other packages and could not
+// compile a signature that names it.
+func unexportedType(t types.Type, pkg *types.Package) string {
+	seen := map[types.Type]bool{}
+	var walk func(t types.Type) string
+	walk = func(t types.Type) string {
+		if t == nil || seen[t] {
+			return ""
+		}
+		seen[t] = true
+		switch t := t.(type) {
+		case *types.Named:
+			if o := t.Obj(); o.Pkg() == pkg && !o.Exported() {
+				return pkg.Name() + "." + o.Name()
+			}
+			for i := 0; i < t.TypeArgs().Len(); i++ {
+				if u := walk(t.TypeArgs().At(i)); u != "" {
+					return u
+				}
+			}
+		case *types.Alias:
+			return walk(types.Unalias(t))
+		case *types.Pointer:
+			return walk(t.Elem())
+		case *types.Slice:
+			return walk(t.Elem())
+		case *types.Array:
+			return walk(t.Elem())
+		case *types.Chan:
+			return walk(t.Elem())
+		case *types.Map:
+			if u := walk(t.Key()); u != "" {
+				return u
+			}
+			return walk(t.Elem())
+		case *types.Signature:
+			for _, tup := range []*types.Tuple{t.Params(), t.Results()} {
+				for i := 0; i < tup.Len(); i++ {
+					if u := walk(tup.At(i).Type()); u != "" {
+						return u
+					}
+				}
+			}
+		case *types.Struct:
+			for i := 0; i < t.NumFields(); i++ {
+				if u := walk(t.Field(i).Type()); u != "" {
+					return u
+				}
+			}
+		}
+		return ""
+	}
+	return walk(t)
 }
 
 func isContext(t types.Type) bool {
@@ -339,9 +405,12 @@ func checkStruct(pkg *packages.Package, pkgName string, in *iface, needNext bool
 		want[m.name] = m
 	}
 	hs := &handStruct{pkg: pkgName, name: in.name, have: map[string]bool{}}
-	for i := 0; i < named.NumMethods(); i++ {
-		fn := named.Method(i)
-		if !fn.Exported() {
+	// The method set of the pointer type includes methods promoted through
+	// embedded fields: an implementation that comes from a helper is real too.
+	mset := types.NewMethodSet(types.NewPointer(named))
+	for i := 0; i < mset.Len(); i++ {
+		fn, ok := mset.At(i).Obj().(*types.Func)
+		if !ok || !fn.Exported() {
 			continue // unexported helpers are the struct's own business
 		}
 		pos := fset.Position(fn.Pos())

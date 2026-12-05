@@ -1,6 +1,13 @@
-// Collect logs of all containers through the Docker socket and ship them to Loki.
+// Collect logs of this compose project's containers through the Docker socket
+// and ship them to Loki. Development only: access to the Docker socket is root
+// on the host. Containers of other projects are never discovered.
 discovery.docker "containers" {
   host = "unix:///var/run/docker.sock"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=homeganizr"]
+  }
 }
 
 discovery.relabel "containers" {

@@ -1,0 +1,9 @@
+#!/bin/sh
+# Uploads Git LFS objects (the design screenshots) before the push.
+# Git hooks live in .githooks (see `mise run setup`), so git-lfs cannot install its own.
+command -v git-lfs >/dev/null 2>&1 || {
+  echo "git-lfs is required to push this repository (design/**/*.png are stored in Git LFS)." >&2
+  echo "Install it, then run: mise run setup" >&2
+  exit 1
+}
+exec git lfs pre-push "$@"

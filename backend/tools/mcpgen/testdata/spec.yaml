@@ -1,0 +1,112 @@
+openapi: 3.0.3
+info:
+  title: Fixture
+  version: 0.0.1
+paths:
+  /things:
+    get:
+      operationId: listThings
+      summary: List things
+      description: Returns things, newest first.
+      parameters:
+        - name: limit
+          in: query
+          description: How many to return.
+          schema: {type: integer, minimum: 1, maximum: 100}
+        - name: tag
+          in: query
+          required: true
+          schema: {type: array, items: {type: string}}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/Thing"}}
+    post:
+      operationId: createThing
+      summary: Create a thing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Thing"}
+      responses:
+        "201":
+          description: created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Thing"}
+        "422":
+          description: refused
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+  /things/{thingId}:
+    parameters:
+      - name: thingId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+    get:
+      operationId: getThingByID
+      summary: Get one thing
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Thing"}
+    put:
+      operationId: updateThing
+      summary: Update a thing
+      description: Replaces the thing.
+      parameters:
+        - name: dryRun
+          in: query
+          schema: {type: boolean}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Thing"}
+      responses:
+        "204":
+          description: updated
+    delete:
+      operationId: deleteThing
+      summary: Delete a thing
+      responses:
+        "204":
+          description: deleted
+  /sign-in:
+    post:
+      operationId: signIn
+      summary: Sign in
+      x-mcp: false
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema: {type: object}
+      responses:
+        "204":
+          description: signed in
+components:
+  schemas:
+    Thing:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string, example: lamp}
+        note: {type: string, nullable: true}
+        room: {$ref: "#/components/schemas/Room"}
+    Room:
+      type: object
+      properties:
+        name: {type: string}
+        parent: {$ref: "#/components/schemas/Room"}
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: {type: string}
+        message: {type: string}

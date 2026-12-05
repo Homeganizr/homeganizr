@@ -4,7 +4,7 @@
 
 package gen
 
-type AppMetum struct {
+type AppMeta struct {
 	Key   string
 	Value string
 }

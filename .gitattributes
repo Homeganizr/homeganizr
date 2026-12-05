@@ -4,4 +4,5 @@ web/src/api/gen/** linguist-generated=true
 backend/internal/postgres/*_gen.go linguist-generated=true
 backend/internal/cache/*_gen.go linguist-generated=true
 backend/internal/repometrics/*_gen.go linguist-generated=true
+backend/internal/mcp/*_gen.go linguist-generated=true
 design/**/*.png filter=lfs diff=lfs merge=lfs -text

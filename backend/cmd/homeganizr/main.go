@@ -18,6 +18,12 @@ func main() {
 
 	// Root context: cancelled on SIGINT/SIGTERM, passed down through Cobra.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// Once the first signal arrives, restore default handling: a second
+	// Ctrl-C then kills the process instead of being absorbed during shutdown.
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
 	err := newRootCmd(version, logger).ExecuteContext(ctx)
 	stop()
 	if err != nil {

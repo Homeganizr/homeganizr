@@ -4,4 +4,11 @@ scrape_configs:
   - job_name: homeganizr-backend
     metrics_path: /metrics
     static_configs:
-      - targets: ["host.docker.internal:8080"]
+      # The backend on the host (mise run dev): its metrics listener, 127.0.0.1:9090 by default.
+      # host.docker.internal reaches the host's loopback on Docker Desktop. On Linux the
+      # listener must bind an address the Docker bridge can reach (HOMEGANIZR_METRICS_ADDR).
+      - targets: ["host.docker.internal:9090"]
+        labels: {deployment: host}
+      # The containerised backend (profile app): metrics port on the compose network only.
+      - targets: ["backend:9090"]
+        labels: {deployment: container}

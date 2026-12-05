@@ -1,0 +1,108 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/getkin/kin-openapi/openapi3"
+	nethttpmiddleware "github.com/oapi-codegen/nethttp-middleware"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
+)
+
+type failingAPI struct{ gen.StrictServerInterface }
+
+func (failingAPI) GetHealth(context.Context, gen.GetHealthRequestObject) (gen.GetHealthResponseObject, error) {
+	return nil, errors.New(`pq: password authentication failed for user "homeganizr" at 10.0.0.5`)
+}
+
+func TestStrictHandlerErrorsAreLoggedAndGeneric(t *testing.T) {
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	h := gen.NewStrictHandlerWithOptions(failingAPI{}, nil, StrictOptions())
+
+	req := httptest.NewRequestWithContext(observability.WithLogger(t.Context(), logger), http.MethodGet, "/api/v1/health", nil)
+	rec := httptest.NewRecorder()
+	h.GetHealth(rec, req)
+
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.JSONEq(t, `{"code":"internal","message":"internal error"}`, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "password")
+	assert.Contains(t, logs.String(), "password authentication failed", "the detail goes to the log")
+}
+
+func TestStrictRequestErrorIsGeneric(t *testing.T) {
+	h := StrictOptions().RequestErrorHandlerFunc
+	rec := httptest.NewRecorder()
+	h(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil), errors.New("invalid character 'x' in /home/secret/path"))
+	assert.Equal(t, http.StatusBadRequest, rec.Code)
+	assert.JSONEq(t, `{"code":"invalid_request","message":"the request could not be understood"}`, rec.Body.String())
+
+	rec = httptest.NewRecorder()
+	h(rec, httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil), &http.MaxBytesError{Limit: 1})
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+}
+
+func TestValidatorServerErrorsAreGeneric(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeError(t.Context(), errors.New("dial tcp 10.0.0.5:5432: refused"), rec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil),
+		nethttpmiddleware.ErrorHandlerOpts{StatusCode: http.StatusInternalServerError})
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.JSONEq(t, `{"code":"internal","message":"internal error"}`, rec.Body.String())
+}
+
+func loadSpec(t *testing.T) *openapi3.T {
+	t.Helper()
+	doc, err := openapi3.NewLoader().LoadFromData([]byte(spec))
+	require.NoError(t, err)
+	return doc
+}
+
+func TestMaxBodyAnnouncedSize(t *testing.T) {
+	reached := false
+	h := MaxBody(10)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/things", strings.NewReader(strings.Repeat("x", 11)))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+	assert.False(t, reached)
+	assert.JSONEq(t, `{"code":"payload_too_large","message":"the request body is too large"}`, rec.Body.String())
+}
+
+func TestMaxBodyUnannouncedSizeIsCutOff(t *testing.T) {
+	// A chunked body has no Content-Length: the limit is enforced while reading,
+	// and the validator turns the read error into 413.
+	h := MaxBody(32)(ValidatorFor(loadSpec(t))(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("must not reach the handler")
+	})))
+	body := `{"name":"` + strings.Repeat("x", 100) + `"}`
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/things", io.NopCloser(strings.NewReader(body)))
+	req.ContentLength = -1
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code, rec.Body.String())
+	assert.JSONEq(t, `{"code":"payload_too_large","message":"the request body is too large"}`, rec.Body.String())
+}
+
+func TestMaxBodyAllowsSmallBodies(t *testing.T) {
+	h := MaxBody(1024)(ValidatorFor(loadSpec(t))(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/things", strings.NewReader(`{"name":"a"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusNoContent, rec.Code)
+}

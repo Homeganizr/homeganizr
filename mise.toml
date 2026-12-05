@@ -8,24 +8,31 @@ node = "26.14.0"
 "aqua:golangci/golangci-lint" = "2.15.0"
 
 [env]
+# .env (copy of .env.example) is loaded first; each default below applies only
+# when .env and the shell leave the variable unset. The defaults are the values
+# in .env.example and compose.yaml: change them in all three together.
 _.file = ".env"
-POSTGRES_USER = "{{ get_env(name='POSTGRES_USER', default='homeganizr') }}"
-POSTGRES_PASSWORD = "{{ get_env(name='POSTGRES_PASSWORD', default='homeganizr') }}"
-POSTGRES_DB = "{{ get_env(name='POSTGRES_DB', default='homeganizr') }}"
-POSTGRES_PORT = "{{ get_env(name='POSTGRES_PORT', default='5432') }}"
-HOMEGANIZR_DATABASE_URL = "{{ get_env(name='HOMEGANIZR_DATABASE_URL', default='postgres://homeganizr:homeganizr@localhost:5432/homeganizr?sslmode=disable') }}"
+POSTGRES_USER = "{{ env.POSTGRES_USER | default(value='homeganizr') }}"
+POSTGRES_PASSWORD = "{{ env.POSTGRES_PASSWORD | default(value='homeganizr') }}"
+POSTGRES_DB = "{{ env.POSTGRES_DB | default(value='homeganizr') }}"
+POSTGRES_PORT = "{{ env.POSTGRES_PORT | default(value='5432') }}"
+# Built from the POSTGRES_* values above, so changing the password or the port in .env is enough.
+HOMEGANIZR_DATABASE_URL = "{{ env.HOMEGANIZR_DATABASE_URL | default(value='postgres://' ~ env.POSTGRES_USER ~ ':' ~ env.POSTGRES_PASSWORD ~ '@localhost:' ~ env.POSTGRES_PORT ~ '/' ~ env.POSTGRES_DB ~ '?sslmode=disable') }}"
 
 [tasks.setup]
-description = "Enable git hooks and install web dependencies"
+description = "Enable git hooks and Git LFS, fetch LFS files, install web dependencies"
 run = [
   "git config core.hooksPath .githooks",
+  "git lfs install --local --skip-repo",
+  "git lfs pull",
   "npm --prefix web ci",
 ]
 
 [tasks.generate]
-description = "Generate server code, sqlc code and client types"
+description = "Generate server code, MCP tools, sqlc code and client types"
 run = [
   "oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml",
+  "cd backend && go run ./tools/mcpgen",
   "sqlc generate -f backend/sqlc.yaml",
   "cd backend && go run ./tools/repogen",
   "npm --prefix web run generate",
@@ -49,12 +56,12 @@ run = "cd backend && go run ./cmd/homeganizr migrate up"
 
 [tasks.dev]
 description = "Run backend and web dev server"
-run = "sh -c 'trap \"kill 0\" EXIT INT TERM; npm --prefix web run dev & (cd backend && go run ./cmd/homeganizr) & wait'"
+run = "sh -c 'trap \"kill 0\" EXIT INT TERM; npm --prefix web run dev & (cd backend && go run ./cmd/homeganizr serve) & wait'"
 
 [tasks.build]
 description = "Build backend binary and web bundle"
 run = [
-  "cd backend && go build -o ../bin/homeganizr ./cmd/homeganizr",
+  "cd backend && go build -ldflags \"-X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)\" -o ../bin/homeganizr ./cmd/homeganizr",
   "npm --prefix web run build",
 ]
 
@@ -78,6 +85,7 @@ description = "Regenerate and fail if generated files change (content hash and g
 run = """
 set -e
 gen='backend/internal/api/gen backend/internal/postgres/gen web/src/api/gen'
+# every *_gen.go directly in a backend/internal package: repogen's layers and mcpgen's backend/internal/mcp/tools_gen.go
 repogen() { find backend/internal -maxdepth 2 -name '*_gen.go' | sort; }
 sum() { { find $gen -type f; repogen; } | sort | xargs shasum; }
 before=$(sum)
@@ -97,3 +105,15 @@ run = [
   "gitleaks git --no-banner --redact --log-opts=HEAD .",
   "gitleaks dir --no-banner --redact .",
 ]
+
+[tasks."e2e:install"]
+description = "Download the Playwright browser into web/node_modules (project-local, run once)"
+run = "npm --prefix web run e2e:install"
+
+[tasks.e2e]
+description = "Run the Playwright end-to-end specs against the web dev server"
+run = "npm --prefix web run e2e"
+
+[tasks.screenshots]
+description = "Screenshot /components and every shell route at 375px and 1280px into web/screenshots (git-ignored)"
+run = "npm --prefix web run screenshots"

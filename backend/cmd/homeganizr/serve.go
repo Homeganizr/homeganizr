@@ -2,22 +2,15 @@ package main
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net"
-	"net/http"
-	"time"
 
-	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/spf13/cobra"
-	"golang.org/x/sync/errgroup"
 
-	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/cache"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
+	"github.com/homeganizr/homeganizr/backend/internal/mcp"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/postgres"
 	"github.com/homeganizr/homeganizr/backend/internal/repometrics"
@@ -41,7 +34,12 @@ func newServeCmd(version string, logger *slog.Logger) *cobra.Command {
 }
 
 func serve(ctx context.Context, cfg config.Config, version string, logger *slog.Logger) error {
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := postgres.NewPool(ctx, cfg.DatabaseURL, postgres.PoolConfig{
+		MaxConns:                 int32(cfg.Database.MaxConns), //nolint:gosec // validated positive, set by the operator
+		MaxConnLifetime:          cfg.Database.MaxConnLifetime,
+		StatementTimeout:         cfg.Database.StatementTimeout,
+		IdleInTransactionTimeout: cfg.Database.IdleInTransactionTimeout,
+	})
 	if err != nil {
 		return err
 	}
@@ -59,43 +57,37 @@ func serve(ctx context.Context, cfg config.Config, version string, logger *slog.
 		repo = cache.NewHealthRepository(repo)
 	}
 	h := handler.New(service.NewHealthService(repo, version))
-
-	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.Recoverer, metrics.Middleware(logger))
-	r.Method(http.MethodGet, "/metrics", metrics.Handler())
-	gen.HandlerFromMux(gen.NewStrictHandler(h, nil), r)
-
-	srv := &http.Server{
-		Handler:           r,
-		ReadHeaderTimeout: 5 * time.Second,
-		// Requests derive from the root context.
-		BaseContext: func(net.Listener) context.Context { return ctx },
+	mcpServer, err := mcp.New(mcp.Config{
+		API:        h,
+		Logger:     logger,
+		Registerer: metrics.Registerer(),
+		Version:    version,
+	})
+	if err != nil {
+		return err
 	}
-
-	var lc net.ListenConfig
-	ln, err := lc.Listen(ctx, "tcp", cfg.Addr)
+	public, err := newPublicHandler(h, mcpServer, metrics, cfg.HTTP, logger)
 	if err != nil {
 		return err
 	}
 
-	g, gctx := errgroup.WithContext(ctx)
-	g.Go(func() error {
-		logger.InfoContext(gctx, "listening", "addr", ln.Addr().String(), "version", version,
-			"cache", cfg.Repository.Cache.Enabled, "metrics", cfg.Repository.Metrics.Enabled)
-		if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
-			return err
-		}
-		return nil
-	})
-	g.Go(func() error {
-		<-gctx.Done()
-		logger.InfoContext(ctx, "shutting down")
-		// Detach from cancellation so in-flight requests can drain.
-		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		return srv.Shutdown(shutdownCtx)
-	})
-	if err := g.Wait(); err != nil {
+	var lc net.ListenConfig
+	publicLn, err := lc.Listen(ctx, "tcp", cfg.Addr)
+	if err != nil {
+		return err
+	}
+	metricsLn, err := lc.Listen(ctx, "tcp", cfg.Metrics.Addr)
+	if err != nil {
+		_ = publicLn.Close()
+		return err
+	}
+	logger.InfoContext(ctx, "starting", "version", version,
+		"cache", cfg.Repository.Cache.Enabled, "metrics", cfg.Repository.Metrics.Enabled)
+
+	if err := runServers(ctx, logger, cfg.HTTP.ShutdownTimeout,
+		boundServer{name: "api", srv: newServer(ctx, public, cfg.HTTP), ln: publicLn},
+		boundServer{name: "metrics", srv: newMetricsServer(ctx, metrics, cfg.HTTP), ln: metricsLn},
+	); err != nil {
 		return err
 	}
 	logger.InfoContext(ctx, "stopped")

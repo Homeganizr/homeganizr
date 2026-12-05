@@ -145,6 +145,19 @@ func TestErrors(t *testing.T) {
 			"repository/r.go": repoHead + "type XRepository[T any] interface{ Get(ctx context.Context) (T, error) }\n",
 			"postgres/p.go":   pg, "cache/c.go": ca,
 		}, "type parameters are not supported"},
+		{"label collision", map[string]string{
+			"repository/r.go": repoHead + "type ABTestRepository interface{ Get(ctx context.Context) error }\ntype AbTestRepository interface{ Get(ctx context.Context) error }\n",
+			"postgres/p.go":   "package postgres\n",
+			"cache/c.go":      "package cache\n",
+		}, "generates the same files as repository.ABTestRepository"},
+		{"unexported type in a signature", map[string]string{
+			"repository/r.go": repoHead + "type item struct{}\ntype XRepository interface{ Get(ctx context.Context) ([]*item, error) }\n",
+			"postgres/p.go":   pg, "cache/c.go": ca,
+		}, "method Get uses unexported type repository.item"},
+		{"unexported type nested in a map and a func", map[string]string{
+			"repository/r.go": repoHead + "type item struct{}\ntype XRepository interface{ Get(ctx context.Context, f func(map[string]item)) error }\n",
+			"postgres/p.go":   pg, "cache/c.go": ca,
+		}, "uses unexported type repository.item"},
 		{"missing storage struct", map[string]string{
 			"repository/r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
 			"postgres/p.go":   "package postgres\n",
@@ -219,4 +232,26 @@ func copyFixture(t *testing.T, name string) string {
 		return os.WriteFile(out, []byte(strings.ReplaceAll(string(b), oldRoot, newRoot)), 0o644)
 	}))
 	return dst
+}
+
+// A real implementation that arrives through an embedded helper counts as
+// hand-written: it must not be shadowed by a generated stub.
+func TestPromotedMethodIsNotStubbed(t *testing.T) {
+	dir := tempUnderTestdata(t)
+	root := importRoot + rel(t, mustAbs(t, "testdata"), dir)
+	files := map[string]string{
+		"repository/r.go": "package repository\n\nimport \"context\"\n\ntype XRepository interface {\n\tPing(ctx context.Context) error\n\tGet(ctx context.Context) error\n}\n",
+		"postgres/p.go": "package postgres\n\nimport \"context\"\n\ntype base struct{}\n\nfunc (base) Ping(ctx context.Context) error { return nil }\n\n" +
+			"type XRepository struct{ base }\n",
+		"cache/c.go": "package cache\n\nimport \"" + root + "/repository\"\n\ntype XRepository struct{ next repository.XRepository }\n",
+	}
+	for name, content := range files {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+	}
+	res, err := Generate(dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"postgres.XRepository.Get"}, res.Stubs)
+	assert.NotContains(t, string(res.Files[filepath.Join(dir, "postgres", "x_gen.go")]), ") Ping(")
 }

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
@@ -22,7 +23,43 @@ type Config struct {
 	DatabaseURL string `mapstructure:"database-url"`
 	// ValkeyURL is read but not used yet; the cache is a pass-through.
 	ValkeyURL  string           `mapstructure:"valkey-url"`
+	Metrics    MetricsConfig    `mapstructure:"metrics"`
+	HTTP       HTTPConfig       `mapstructure:"http"`
+	Database   DatabaseConfig   `mapstructure:"database"`
 	Repository RepositoryConfig `mapstructure:"repository"`
+}
+
+// MetricsConfig is the operator-only metrics listener. /metrics is never
+// served on the public address.
+type MetricsConfig struct {
+	Addr string `mapstructure:"addr"`
+}
+
+// HTTPConfig bounds what a client can make the public server do.
+type HTTPConfig struct {
+	ReadHeaderTimeout time.Duration `mapstructure:"read-header-timeout"`
+	ReadTimeout       time.Duration `mapstructure:"read-timeout"`
+	WriteTimeout      time.Duration `mapstructure:"write-timeout"`
+	IdleTimeout       time.Duration `mapstructure:"idle-timeout"`
+	// RequestTimeout is the deadline of the context every handler receives,
+	// the MCP endpoint included (its calls are plain request/response).
+	RequestTimeout  time.Duration `mapstructure:"request-timeout"`
+	ShutdownTimeout time.Duration `mapstructure:"shutdown-timeout"`
+	MaxHeaderBytes  int           `mapstructure:"max-header-bytes"`
+	MaxBodyBytes    int64         `mapstructure:"max-body-bytes"`
+}
+
+// DatabaseConfig is the application's connection pool.
+type DatabaseConfig struct {
+	MaxConns int `mapstructure:"max-conns"`
+	// MaxConnLifetime recycles connections so a failover or a changed
+	// credential is picked up.
+	MaxConnLifetime time.Duration `mapstructure:"max-conn-lifetime"`
+	// StatementTimeout is set on every connection (statement_timeout).
+	StatementTimeout time.Duration `mapstructure:"statement-timeout"`
+	// IdleInTransactionTimeout is set on every connection
+	// (idle_in_transaction_session_timeout): a transaction left open is ended.
+	IdleInTransactionTimeout time.Duration `mapstructure:"idle-in-transaction-timeout"`
 }
 
 type RepositoryConfig struct {
@@ -40,6 +77,33 @@ func (c Config) Validate() error {
 	if c.Addr == "" {
 		errs = append(errs, errors.New("addr must not be empty"))
 	}
+	if c.Metrics.Addr == "" {
+		errs = append(errs, errors.New("metrics.addr must not be empty"))
+	}
+	for name, d := range map[string]time.Duration{
+		"http.read-header-timeout":             c.HTTP.ReadHeaderTimeout,
+		"http.read-timeout":                    c.HTTP.ReadTimeout,
+		"http.write-timeout":                   c.HTTP.WriteTimeout,
+		"http.idle-timeout":                    c.HTTP.IdleTimeout,
+		"http.request-timeout":                 c.HTTP.RequestTimeout,
+		"http.shutdown-timeout":                c.HTTP.ShutdownTimeout,
+		"database.max-conn-lifetime":           c.Database.MaxConnLifetime,
+		"database.statement-timeout":           c.Database.StatementTimeout,
+		"database.idle-in-transaction-timeout": c.Database.IdleInTransactionTimeout,
+	} {
+		if d <= 0 {
+			errs = append(errs, fmt.Errorf("%s must be positive", name))
+		}
+	}
+	if c.HTTP.MaxHeaderBytes <= 0 {
+		errs = append(errs, errors.New("http.max-header-bytes must be positive"))
+	}
+	if c.HTTP.MaxBodyBytes <= 0 {
+		errs = append(errs, errors.New("http.max-body-bytes must be positive"))
+	}
+	if c.Database.MaxConns <= 0 {
+		errs = append(errs, errors.New("database.max-conns must be positive"))
+	}
 	if c.DatabaseURL == "" {
 		errs = append(errs, errors.New("database-url is required (flag --database-url or HOMEGANIZR_DATABASE_URL)"))
 	}
@@ -50,6 +114,19 @@ func (c Config) Validate() error {
 func AddFlags(fs *pflag.FlagSet) {
 	fs.String("config", "", "path to an optional config file (yaml, toml or json)")
 	fs.String("addr", ":8080", "HTTP listen address")
+	fs.String("metrics.addr", "127.0.0.1:9090", "listen address of the operator-only /metrics endpoint (never the public address)")
+	fs.Duration("http.read-header-timeout", 5*time.Second, "time allowed to read request headers")
+	fs.Duration("http.read-timeout", 30*time.Second, "time allowed to read a whole request, body included")
+	fs.Duration("http.write-timeout", 30*time.Second, "time allowed to write a response")
+	fs.Duration("http.idle-timeout", 2*time.Minute, "how long an idle keep-alive connection is kept")
+	fs.Duration("http.request-timeout", 15*time.Second, "deadline of the context handed to every handler")
+	fs.Duration("http.shutdown-timeout", 10*time.Second, "how long in-flight requests may drain on shutdown")
+	fs.Int("http.max-header-bytes", 64<<10, "maximum size of request headers")
+	fs.Int64("http.max-body-bytes", 1<<20, "maximum size of a request body")
+	fs.Int("database.max-conns", 10, "maximum connections in the pool")
+	fs.Duration("database.max-conn-lifetime", 30*time.Minute, "recycle pooled connections after this long")
+	fs.Duration("database.statement-timeout", 10*time.Second, "PostgreSQL statement_timeout for every connection")
+	fs.Duration("database.idle-in-transaction-timeout", 30*time.Second, "PostgreSQL idle_in_transaction_session_timeout for every connection")
 	fs.String("database-url", "", "PostgreSQL connection URL")
 	fs.String("valkey-url", "", "Valkey connection URL (unused for now)")
 	fs.Bool("repository.cache.enabled", true, "wrap repositories with the cache layer")
