@@ -16,6 +16,19 @@ POSTGRES_USER = "{{ env.POSTGRES_USER | default(value='homeganizr') }}"
 POSTGRES_PASSWORD = "{{ env.POSTGRES_PASSWORD | default(value='homeganizr') }}"
 POSTGRES_DB = "{{ env.POSTGRES_DB | default(value='homeganizr') }}"
 POSTGRES_PORT = "{{ env.POSTGRES_PORT | default(value='5432') }}"
+# Host ports. A linked git worktree gets its own block in .env from `mise run worktree:env`;
+# the main checkout keeps these defaults.
+VALKEY_PORT = "{{ env.VALKEY_PORT | default(value='6379') }}"
+BACKEND_PORT = "{{ env.BACKEND_PORT | default(value='8080') }}"
+METRICS_PORT = "{{ env.METRICS_PORT | default(value='9090') }}"
+WEB_PORT = "{{ env.WEB_PORT | default(value='5173') }}"
+E2E_PORT = "{{ env.E2E_PORT | default(value='5199') }}"
+SCREENSHOT_PORT = "{{ env.SCREENSHOT_PORT | default(value='5198') }}"
+HOMEGANIZR_ADDR = "{{ env.HOMEGANIZR_ADDR | default(value=':' ~ env.BACKEND_PORT) }}"
+HOMEGANIZR_METRICS_ADDR = "{{ env.HOMEGANIZR_METRICS_ADDR | default(value='127.0.0.1:' ~ env.METRICS_PORT) }}"
+HOMEGANIZR_VALKEY_URL = "{{ env.HOMEGANIZR_VALKEY_URL | default(value='redis://localhost:' ~ env.VALKEY_PORT ~ '/0') }}"
+# The Vite dev server proxies /api to the backend.
+HOMEGANIZR_BACKEND_URL = "{{ env.HOMEGANIZR_BACKEND_URL | default(value='http://localhost:' ~ env.BACKEND_PORT) }}"
 # Built from the POSTGRES_* values above, so changing the password or the port in .env is enough.
 HOMEGANIZR_DATABASE_URL = "{{ env.HOMEGANIZR_DATABASE_URL | default(value='postgres://' ~ env.POSTGRES_USER ~ ':' ~ env.POSTGRES_PASSWORD ~ '@localhost:' ~ env.POSTGRES_PORT ~ '/' ~ env.POSTGRES_DB ~ '?sslmode=disable') }}"
 
@@ -26,7 +39,24 @@ run = [
   "git lfs install --local --skip-repo",
   "git lfs pull",
   "npm --prefix web ci",
+  "mise run worktree:env",
 ]
+
+[tasks."worktree:env"]
+description = "In a linked git worktree, write its own Compose project name and ports to .env (kept on re-run); does nothing in the main checkout"
+run = "go run ./ops/worktree-env.go"
+
+[tasks."worktree:clean"]
+description = "Linked worktree only: remove this worktree's containers, network and volumes. Run it before deleting the worktree."
+run = """
+set -e
+if [ "$(git rev-parse --git-dir)" = "$(git rev-parse --git-common-dir)" ]; then
+  echo "worktree:clean refuses to run in the main checkout (it would delete the shared development data)" >&2
+  exit 1
+fi
+echo "removing containers, network and volumes of compose project $COMPOSE_PROJECT_NAME"
+docker compose --profile app down --volumes --remove-orphans
+"""
 
 [tasks.generate]
 description = "Generate server code, MCP tools, sqlc code and client types"
@@ -46,12 +76,18 @@ description = "Start PostgreSQL and Valkey and wait until healthy"
 run = "docker compose up -d --wait postgres valkey"
 
 [tasks."db:down"]
-description = "Stop all compose services (keeps the data volumes)"
+description = "Stop this checkout's compose services (keeps the data volumes; in a worktree only that worktree's)"
 run = "docker compose --profile app down"
 
 [tasks."obs:up"]
-description = "Start the observability stack (Prometheus, Loki, Alloy, Grafana)"
-run = "docker compose up -d --wait prometheus loki alloy grafana"
+description = "Start the shared observability stack (Prometheus, Loki, Alloy, Grafana); main checkout only"
+run = """
+if [ "$(git rev-parse --git-dir)" != "$(git rev-parse --git-common-dir)" ]; then
+  echo "obs:up does nothing in a linked worktree: the observability stack is one shared set, started from the main checkout with 'mise run obs:up'." >&2
+  exit 0
+fi
+docker compose up -d --wait prometheus loki alloy grafana
+"""
 
 [tasks.migrate]
 description = "Apply database migrations (homeganizr migrate up)"

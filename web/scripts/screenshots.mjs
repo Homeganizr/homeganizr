@@ -6,7 +6,8 @@ import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
-const base = process.env.SCREENSHOT_URL ?? "http://localhost:5198";
+const port = process.env.SCREENSHOT_PORT ?? "5198";
+const base = process.env.SCREENSHOT_URL ?? `http://localhost:${port}`;
 const widths = [375, 1280];
 const routes = {
   components: "/components",
@@ -22,7 +23,7 @@ mkdirSync(out, { recursive: true });
 
 let server;
 if (!process.env.SCREENSHOT_URL) {
-  server = spawn("npx", ["vite", "--port", "5198", "--strictPort"], { stdio: "ignore", detached: false });
+  server = spawn("npx", ["vite", "--port", port, "--strictPort"], { stdio: "ignore", detached: false });
   for (let i = 0; i < 60; i++) {
     try {
       await fetch(base);

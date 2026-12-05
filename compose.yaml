@@ -1,6 +1,8 @@
-# Fixed project name: Alloy collects logs only from this project (label
-# com.docker.compose.project), so it must not depend on the directory name.
-name: homeganizr
+# The project name does not depend on the directory name: "homeganizr" in the main
+# checkout (Alloy collects logs only from that project, label com.docker.compose.project),
+# "homeganizr-<folder>" in a linked git worktree (mise run worktree:env writes
+# COMPOSE_PROJECT_NAME and the ports below into that worktree's .env).
+name: ${COMPOSE_PROJECT_NAME:-homeganizr}
 
 services:
   postgres:
