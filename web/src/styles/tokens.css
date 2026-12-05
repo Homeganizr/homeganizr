@@ -1,0 +1,12 @@
+/* Two levels of variables. Components use the semantic level only. */
+:root {
+  /* Level 1: palette (raw colours). A colour variant redefines these. */
+  --palette-ink: #1b1b1f;
+  --palette-paper: #fafafa;
+  --palette-accent: #3b82f6;
+
+  /* Level 2: semantic variables pointing at the palette. */
+  --color-text: var(--palette-ink);
+  --color-surface: var(--palette-paper);
+  --color-action: var(--palette-accent);
+}

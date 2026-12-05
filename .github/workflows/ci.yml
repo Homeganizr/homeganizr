@@ -1,0 +1,22 @@
+name: ci
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # gitleaks scans history
+      - uses: jdx/mise-action@v5
+      - run: mise run setup
+      - run: mise run lint
+      - run: mise run test
+      - run: mise run build
+      - run: mise run check-generated
+      - run: mise run secrets

@@ -1,0 +1,18 @@
+title = "homeganizr"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Placeholder-only example file and build output"
+paths = [
+  '''^\.env\.example$''',
+  '''(^|/)node_modules/''',
+  '''^web/dist/''',
+  '''^bin/''',
+]
+
+[[allowlists]]
+description = "Container image references (version tags look like keys)"
+regexTarget = "line"
+regexes = ['''^\s*image:\s*\S+$''']

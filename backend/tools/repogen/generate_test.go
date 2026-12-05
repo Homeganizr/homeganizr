@@ -1,0 +1,222 @@
+package main
+
+import (
+	"flag"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/tools/go/packages"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files")
+
+const importRoot = "github.com/homeganizr/homeganizr/backend/tools/repogen/testdata/"
+
+func rel(t *testing.T, base, path string) string {
+	t.Helper()
+	r, err := filepath.Rel(base, path)
+	require.NoError(t, err)
+	return filepath.ToSlash(r)
+}
+
+func TestGolden(t *testing.T) {
+	dir, err := filepath.Abs("testdata/ok/internal")
+	require.NoError(t, err)
+	res, err := Generate(dir)
+	require.NoError(t, err)
+
+	got := map[string]string{}
+	for p, b := range res.Files {
+		got[rel(t, dir, p)] = string(b)
+	}
+	golden, err := filepath.Abs("testdata/golden")
+	require.NoError(t, err)
+	if *update {
+		for name, content := range got {
+			path := filepath.Join(golden, filepath.FromSlash(name)+".golden")
+			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+			require.NoError(t, os.WriteFile(path, []byte(content), 0o644))
+		}
+	}
+	want := map[string]string{}
+	require.NoError(t, filepath.WalkDir(golden, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		want[strings.TrimSuffix(rel(t, golden, p), ".golden")] = string(b)
+		return err
+	}))
+	assert.Equal(t, want, got)
+
+	// A removed method and a removed interface drop their generated code;
+	// files not written by repogen are left alone.
+	var removed []string
+	for _, p := range res.Remove {
+		removed = append(removed, rel(t, dir, p))
+	}
+	assert.Equal(t, []string{"postgres/orphan_gen.go"}, removed)
+	assert.NotContains(t, got["postgres/widget_gen.go"], "Gone")
+	assert.NotContains(t, got["cache/widget_gen.go"], "Gone")
+
+	// The hand-written methods are skipped, the rest stubbed.
+	assert.Equal(t, []string{
+		"postgres.NoteRepository.Read",
+		"postgres.WidgetRepository.Get",
+		"postgres.WidgetRepository.Link",
+		"postgres.WidgetRepository.List",
+		"postgres.WidgetRepository.Save",
+		"postgres.WidgetRepository.Shadow",
+	}, res.Stubs)
+	assert.NotContains(t, got["postgres/note_gen.go"], ") Ping(")
+	assert.NotContains(t, got["cache/note_gen.go"], ") Read(")
+	assert.Contains(t, got["cache/note_gen.go"], ") Ping(")
+}
+
+func TestIdempotent(t *testing.T) {
+	dir := copyFixture(t, "ok")
+	res, err := Generate(dir)
+	require.NoError(t, err)
+	_, err = res.Apply()
+	require.NoError(t, err)
+
+	again, err := Generate(dir)
+	require.NoError(t, err)
+	changed, err := again.Apply()
+	require.NoError(t, err)
+	assert.Empty(t, changed)
+	assert.Empty(t, again.Remove)
+}
+
+// TestOutputCompiles generates into a copy of the fixture and type-checks the
+// result, hand-written and generated code together.
+func TestOutputCompiles(t *testing.T) {
+	dir := copyFixture(t, "ok")
+	res, err := Generate(dir)
+	require.NoError(t, err)
+	_, err = res.Apply()
+	require.NoError(t, err)
+
+	pkgs, err := packages.Load(&packages.Config{
+		Mode: packages.NeedName | packages.NeedTypes | packages.NeedSyntax | packages.NeedTypesInfo |
+			packages.NeedImports | packages.NeedDeps,
+		Dir: dir,
+	}, "./...")
+	require.NoError(t, err)
+	require.Len(t, pkgs, 5)
+	for _, p := range pkgs {
+		assert.Empty(t, p.Errors, p.PkgPath)
+	}
+}
+
+func TestErrors(t *testing.T) {
+	const repoHead = "package repository\n\nimport \"context\"\n\nvar _ context.Context\n\n"
+	const pg = "package postgres\n\nimport \"context\"\n\ntype XRepository struct{}\n"
+	const ca = "package cache\n\nimport (\n\t\"context\"\n\n\t\"{{ROOT}}/repository\"\n)\n\ntype XRepository struct{ next repository.XRepository }\n"
+	cases := []struct {
+		name  string
+		files map[string]string
+		want  string
+	}{
+		{"signature mismatch", map[string]string{
+			"repository/r.go": repoHead + "type XRepository interface{ Get(ctx context.Context, id string) error }\n",
+			"postgres/p.go":   pg + "func (*XRepository) Get(ctx context.Context, id int) error { return nil }\n",
+			"cache/c.go":      ca,
+		}, "hand-written method postgres.XRepository.Get has signature"},
+		{"method not in interface", map[string]string{
+			"repository/r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
+			"postgres/p.go":   pg,
+			"cache/c.go":      ca + "func (c *XRepository) Old(ctx context.Context) error { return nil }\n",
+		}, "hand-written method cache.XRepository.Old is not in the interface"},
+		{"no context", map[string]string{
+			"repository/r.go": repoHead + "type XRepository interface{ Get(id string) error }\n",
+			"postgres/p.go":   pg, "cache/c.go": ca,
+		}, "method Get must take context.Context as its first parameter"},
+		{"no error", map[string]string{
+			"repository/r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) string }\n",
+			"postgres/p.go":   pg, "cache/c.go": ca,
+		}, "method Get must return error as its last result"},
+		{"generic", map[string]string{
+			"repository/r.go": repoHead + "type XRepository[T any] interface{ Get(ctx context.Context) (T, error) }\n",
+			"postgres/p.go":   pg, "cache/c.go": ca,
+		}, "type parameters are not supported"},
+		{"missing storage struct", map[string]string{
+			"repository/r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
+			"postgres/p.go":   "package postgres\n",
+			"cache/c.go":      ca,
+		}, "postgres.XRepository: struct not declared"},
+		{"missing next field", map[string]string{
+			"repository/r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
+			"postgres/p.go":   pg,
+			"cache/c.go":      "package cache\n\ntype XRepository struct{}\n",
+		}, "struct needs a field `next repository.XRepository`"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := tempUnderTestdata(t)
+			root := importRoot + rel(t, mustAbs(t, "testdata"), dir)
+			for name, content := range tc.files {
+				path := filepath.Join(dir, filepath.FromSlash(name))
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+				require.NoError(t, os.WriteFile(path, []byte(strings.ReplaceAll(content, "{{ROOT}}", root)), 0o644))
+			}
+			_, err := Generate(dir)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+		})
+	}
+}
+
+func TestSnake(t *testing.T) {
+	assert.Equal(t, "health", snake("Health"))
+	assert.Equal(t, "task_template", snake("TaskTemplate"))
+	assert.Equal(t, "http_client", snake("HTTPClient"))
+}
+
+func mustAbs(t *testing.T, p string) string {
+	t.Helper()
+	a, err := filepath.Abs(p)
+	require.NoError(t, err)
+	return a
+}
+
+// tempUnderTestdata makes a scratch module-internal directory: it must live
+// inside the backend module so that its imports resolve.
+func tempUnderTestdata(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp(mustAbs(t, "testdata"), "tmp-")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+// copyFixture copies testdata/<name>/internal without generated files and
+// repoints its imports at the copy. It returns the copy's internal directory.
+func copyFixture(t *testing.T, name string) string {
+	t.Helper()
+	src := mustAbs(t, filepath.Join("testdata", name, "internal"))
+	tmp := tempUnderTestdata(t)
+	dst := filepath.Join(tmp, "internal")
+	oldRoot := importRoot + name + "/internal"
+	newRoot := importRoot + rel(t, mustAbs(t, "testdata"), dst)
+	require.NoError(t, filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.HasSuffix(p, genSuffix) {
+			return err
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		out := filepath.Join(dst, rel(t, src, p))
+		if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(out, []byte(strings.ReplaceAll(string(b), oldRoot, newRoot)), 0o644)
+	}))
+	return dst
+}
