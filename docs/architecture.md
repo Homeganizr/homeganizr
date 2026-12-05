@@ -2,7 +2,7 @@
 
 Status: requirements and stack set on 2026-12-05. This document describes the target. What exists today is the skeleton: tooling, the Docker services, configuration, logging, HTTP metrics, and one health-check endpoint running through handler, service, cache and storage.
 
-Also built, in pull request #17, and not yet reviewed: the MCP server with its generator (`mcpgen`), request validation against the contract, the React app shell with the arcade components, and the fixes from the first reviews (server limits and timeouts, separate metrics listener, pool settings, migration locking).
+Also built, in the open foundation pull request, and not yet reviewed: the MCP server with its generator (`mcpgen`), request validation against the contract, the React app shell with the arcade components, and the fixes from the first reviews (server limits and timeouts, separate metrics listener, pool settings, migration locking).
 
 Also built: the repository generator (`repogen`) with the query-metrics layer, and the scheduling engine (`backend/internal/schedule/`), which nothing calls yet.
 
@@ -115,7 +115,7 @@ One deployment serves many households from one database. A self-hosted install i
   - **The application role is not created by migrations** (owner's decision, 2026-12-05). In development, a database init script in the Docker setup creates it when the database is first started. Anywhere else, the operator creates it before the first start; `docs/deployment.md` gives the exact statements. Migrations only grant that role its rights on the tables they create, and fail with a clear message if the role does not exist.
   - Every household-owned table has row-level security enabled **and forced**, with a policy on the transaction-local setting `app.household_id`. An unset value matches no row.
   - Household repositories reach the database only through one helper, the **transactor** (owner's decision, 2026-12-05). A service calls `tx.Do(ctx, func(ctx) error { ... })`; the helper opens a transaction, sets `app.household_id` for that transaction from the tenant context, puts the transaction in the context, and commits or rolls back. Repository methods take their queries from the transaction in the context and return an error if there is none, so no household query can run outside `Do`. Services never import the database driver, and repository interfaces carry no transaction method, so the cache and metrics layers are unaffected. `repogen` keeps refusing extra exported methods on repository structs. The setting is never made at session level, because connections are pooled.
-  - Not built yet: this arrives with the first household-owned table (issue #4).
+  - Not built yet: this arrives with the first household-owned table, in the "Create a household and sign in" slice.
 - The signed-in member must belong to the resolved household; otherwise the request is rejected.
 - Custom domains as a paid option are not built now. The resolver design leaves room for them.
 

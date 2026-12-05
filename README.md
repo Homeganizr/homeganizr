@@ -4,7 +4,7 @@
 
 A web app for running a house: household tasks with flexible scheduling, and no blame.
 
-Status: early development. The design is chosen and mocked up; the application is a skeleton with a single health-check endpoint. No product feature works yet. The skeleton and the mockups are arriving on `main` through the first pull requests (issue #1); until they are merged, the commands below have nothing to run.
+Status: early development. The design is chosen and mocked up; the application is a skeleton with a single health-check endpoint. No product feature works yet. Everything described here is in the open foundation pull request; until it is merged, `main` holds only the documentation and the commands below have nothing to run.
 
 ## Getting started
 
