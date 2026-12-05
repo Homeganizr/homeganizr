@@ -1,0 +1,645 @@
+# Spanish catalogue. Translated from en.toml, the source.
+#
+# Neutral international Spanish, informal "tú". Weekday and month names are
+# lowercase; the code capitalises the first letter of a sentence. Days of the
+# month are written as plain numbers. See web/src/locales/GLOSSARY.md.
+
+# Schedule sentence: see en.toml for where each text appears.
+
+[schedule.once.on]
+other = "Una vez, el {{.Date}}."
+
+[schedule.once.by]
+other = "Una vez, a más tardar el {{.Date}}."
+
+[schedule.once.whenever]
+other = "Una vez, cuando sea."
+
+[schedule.after_completion.day]
+one = "Cada día, contando desde la última vez que se hizo."
+many = "Cada {{.Count}} días, contando desde la última vez que se hizo."
+other = "Cada {{.Count}} días, contando desde la última vez que se hizo."
+
+[schedule.after_completion.week]
+one = "Cada semana, contando desde la última vez que se hizo."
+many = "Cada {{.Count}} semanas, contando desde la última vez que se hizo."
+other = "Cada {{.Count}} semanas, contando desde la última vez que se hizo."
+
+[schedule.after_completion.month]
+one = "Cada mes, contando desde la última vez que se hizo."
+many = "Cada {{.Count}} meses, contando desde la última vez que se hizo."
+other = "Cada {{.Count}} meses, contando desde la última vez que se hizo."
+
+[schedule.after_completion.year]
+one = "Cada año, contando desde la última vez que se hizo."
+many = "Cada {{.Count}} años, contando desde la última vez que se hizo."
+other = "Cada {{.Count}} años, contando desde la última vez que se hizo."
+
+[schedule.calendar.interval.day]
+one = "Cada día, a partir del {{.Date}}."
+many = "Cada {{.Count}} días, a partir del {{.Date}}."
+other = "Cada {{.Count}} días, a partir del {{.Date}}."
+
+[schedule.calendar.interval.week]
+one = "Cada semana, a partir del {{.Date}}."
+many = "Cada {{.Count}} semanas, a partir del {{.Date}}."
+other = "Cada {{.Count}} semanas, a partir del {{.Date}}."
+
+[schedule.calendar.interval.month]
+one = "Cada mes, a partir del {{.Date}}."
+many = "Cada {{.Count}} meses, a partir del {{.Date}}."
+other = "Cada {{.Count}} meses, a partir del {{.Date}}."
+
+[schedule.calendar.interval.year]
+one = "Cada año, a partir del {{.Date}}."
+many = "Cada {{.Count}} años, a partir del {{.Date}}."
+other = "Cada {{.Count}} años, a partir del {{.Date}}."
+
+[schedule.calendar.weekdays]
+one = "Todos los {{.WeekdaysPlural}}."
+many = "Los {{.WeekdaysPlural}}, cada {{.Count}} semanas."
+other = "Los {{.WeekdaysPlural}}, cada {{.Count}} semanas."
+
+[schedule.calendar.day_of_month]
+one = "El día {{.DayOrdinal}} de cada mes."
+many = "El día {{.DayOrdinal}} del mes, cada {{.Count}} meses."
+other = "El día {{.DayOrdinal}} del mes, cada {{.Count}} meses."
+
+[schedule.calendar.nth_weekday.first]
+one = "El primer {{.Weekday}} de cada mes."
+many = "El primer {{.Weekday}} del mes, cada {{.Count}} meses."
+other = "El primer {{.Weekday}} del mes, cada {{.Count}} meses."
+
+[schedule.calendar.nth_weekday.second]
+one = "El segundo {{.Weekday}} de cada mes."
+many = "El segundo {{.Weekday}} del mes, cada {{.Count}} meses."
+other = "El segundo {{.Weekday}} del mes, cada {{.Count}} meses."
+
+[schedule.calendar.nth_weekday.third]
+one = "El tercer {{.Weekday}} de cada mes."
+many = "El tercer {{.Weekday}} del mes, cada {{.Count}} meses."
+other = "El tercer {{.Weekday}} del mes, cada {{.Count}} meses."
+
+[schedule.calendar.nth_weekday.fourth]
+one = "El cuarto {{.Weekday}} de cada mes."
+many = "El cuarto {{.Weekday}} del mes, cada {{.Count}} meses."
+other = "El cuarto {{.Weekday}} del mes, cada {{.Count}} meses."
+
+[schedule.calendar.nth_weekday.last]
+one = "El último {{.Weekday}} de cada mes."
+many = "El último {{.Weekday}} del mes, cada {{.Count}} meses."
+other = "El último {{.Weekday}} del mes, cada {{.Count}} meses."
+
+[schedule.shorter_months]
+other = "En los meses más cortos, el último día."
+
+[schedule.until]
+other = "Hasta el {{.Date}}."
+
+# The editor's secondary line, under the schedule sentence.
+
+[schedule.note.whenever]
+other = "Sin fecha. Espera en la lista."
+
+[schedule.note.after_completion]
+other = "Prevista por primera vez para el {{.Date}}. Si se hace antes o después, la siguiente se mueve con ella."
+
+[schedule.note.counted_from]
+other = "A partir del {{.Date}}."
+
+[schedule.note.fixed]
+other = "Sigue el calendario: hacerla antes o después nunca mueve la siguiente."
+
+# Why a schedule cannot be saved or previewed: one whole sentence, said to the person filling in the editor.
+
+[schedule.invalid.kind_mixed]
+other = "Elige un solo tipo de programación a la vez."
+
+[schedule.invalid.kind_unknown]
+other = "Elige si la tarea se hace una sola vez, se repite después de hacerla o sigue el calendario."
+
+[schedule.invalid.one_off_mode_unknown]
+other = "Elige si la tarea se hace un día concreto, a más tardar en una fecha o cuando sea."
+
+[schedule.invalid.one_off_date_required]
+other = "Elige la fecha de esta tarea."
+
+[schedule.invalid.one_off_date_invalid]
+other = "La fecha de la tarea no existe: elige otra."
+
+[schedule.invalid.one_off_date_unexpected]
+other = "Una tarea que se hace cuando sea no tiene fecha: quítala."
+
+[schedule.invalid.one_off_date_past]
+other = "Elige para la tarea una fecha desde hoy en adelante."
+
+[schedule.invalid.unit_unknown]
+other = "Elige días, semanas, meses o años."
+
+[schedule.invalid.every_range]
+other = "Elige un número de días, semanas, meses o años entre 1 y {{.Max}}."
+
+[schedule.invalid.first_due_required]
+other = "Elige la primera fecha prevista."
+
+[schedule.invalid.first_due_invalid]
+other = "La primera fecha prevista no existe: elige otra."
+
+[schedule.invalid.first_due_past]
+other = "Elige una primera fecha prevista desde hoy en adelante."
+
+[schedule.invalid.end_invalid]
+other = "La fecha de fin no existe: elige otra."
+
+[schedule.invalid.end_before_start]
+other = "Elige una fecha de fin que no sea anterior al {{.Date}}."
+
+[schedule.invalid.end_past]
+other = "Elige una fecha de fin desde hoy en adelante."
+
+[schedule.invalid.no_date_before_end]
+other = "Ningún día de esta programación cae entre hoy y la fecha de fin: elige una fecha de fin más lejana."
+
+[schedule.invalid.pattern_unknown]
+other = "Elige cómo sigue el calendario la tarea: cada cierto número de días, semanas, meses o años, en días de la semana concretos, un día del mes o un día de la semana del mes."
+
+[schedule.invalid.from_required]
+other = "Elige la fecha de inicio de la programación."
+
+[schedule.invalid.from_invalid]
+other = "La fecha de inicio no existe: elige otra."
+
+[schedule.invalid.field_unexpected]
+other = "Quita de la programación el ajuste que este tipo de repetición no usa."
+
+[schedule.invalid.weekdays_empty]
+other = "Elige al menos un día de la semana."
+
+[schedule.invalid.weekday_repeated]
+other = "Cada día de la semana solo se puede elegir una vez."
+
+[schedule.invalid.weekday_unknown]
+other = "Uno de los días elegidos no es un día de la semana."
+
+[schedule.invalid.weekday_required]
+other = "Elige un día de la semana."
+
+[schedule.invalid.day_of_month_range]
+other = "Elige un día del mes entre 1 y 31."
+
+[schedule.invalid.ordinal_unknown]
+other = "Elige si es el primero, el segundo, el tercero, el cuarto o el último del mes."
+
+[schedule.invalid.policy_unknown]
+other = "Elige qué ocurre cuando pasa el día de la tarea."
+
+[schedule.invalid.paused_not_repeating]
+other = "Solo las tareas que se repiten se pueden poner en pausa."
+
+[schedule.invalid.paused_new]
+other = "Una tarea nueva no se puede poner en pausa."
+
+# Dates and lists
+
+[date.long]
+other = "{{.Weekday}} {{.Day}} de {{.Month}} de {{.Year}}"
+
+[date.weekday.monday]
+other = "lunes"
+
+[date.weekday.tuesday]
+other = "martes"
+
+[date.weekday.wednesday]
+other = "miércoles"
+
+[date.weekday.thursday]
+other = "jueves"
+
+[date.weekday.friday]
+other = "viernes"
+
+[date.weekday.saturday]
+other = "sábado"
+
+[date.weekday.sunday]
+other = "domingo"
+
+[date.weekday_recurring.monday]
+other = "los lunes"
+
+[date.weekday_recurring.tuesday]
+other = "los martes"
+
+[date.weekday_recurring.wednesday]
+other = "los miércoles"
+
+[date.weekday_recurring.thursday]
+other = "los jueves"
+
+[date.weekday_recurring.friday]
+other = "los viernes"
+
+[date.weekday_recurring.saturday]
+other = "los sábados"
+
+[date.weekday_recurring.sunday]
+other = "los domingos"
+
+[date.weekday_plural.monday]
+other = "lunes"
+
+[date.weekday_plural.tuesday]
+other = "martes"
+
+[date.weekday_plural.wednesday]
+other = "miércoles"
+
+[date.weekday_plural.thursday]
+other = "jueves"
+
+[date.weekday_plural.friday]
+other = "viernes"
+
+[date.weekday_plural.saturday]
+other = "sábados"
+
+[date.weekday_plural.sunday]
+other = "domingos"
+
+[date.month.january]
+other = "enero"
+
+[date.month.february]
+other = "febrero"
+
+[date.month.march]
+other = "marzo"
+
+[date.month.april]
+other = "abril"
+
+[date.month.may]
+other = "mayo"
+
+[date.month.june]
+other = "junio"
+
+[date.month.july]
+other = "julio"
+
+[date.month.august]
+other = "agosto"
+
+[date.month.september]
+other = "septiembre"
+
+[date.month.october]
+other = "octubre"
+
+[date.month.november]
+other = "noviembre"
+
+[date.month.december]
+other = "diciembre"
+
+[date.day_ordinal.1]
+other = "1"
+
+[date.day_ordinal.2]
+other = "2"
+
+[date.day_ordinal.3]
+other = "3"
+
+[date.day_ordinal.4]
+other = "4"
+
+[date.day_ordinal.5]
+other = "5"
+
+[date.day_ordinal.6]
+other = "6"
+
+[date.day_ordinal.7]
+other = "7"
+
+[date.day_ordinal.8]
+other = "8"
+
+[date.day_ordinal.9]
+other = "9"
+
+[date.day_ordinal.10]
+other = "10"
+
+[date.day_ordinal.11]
+other = "11"
+
+[date.day_ordinal.12]
+other = "12"
+
+[date.day_ordinal.13]
+other = "13"
+
+[date.day_ordinal.14]
+other = "14"
+
+[date.day_ordinal.15]
+other = "15"
+
+[date.day_ordinal.16]
+other = "16"
+
+[date.day_ordinal.17]
+other = "17"
+
+[date.day_ordinal.18]
+other = "18"
+
+[date.day_ordinal.19]
+other = "19"
+
+[date.day_ordinal.20]
+other = "20"
+
+[date.day_ordinal.21]
+other = "21"
+
+[date.day_ordinal.22]
+other = "22"
+
+[date.day_ordinal.23]
+other = "23"
+
+[date.day_ordinal.24]
+other = "24"
+
+[date.day_ordinal.25]
+other = "25"
+
+[date.day_ordinal.26]
+other = "26"
+
+[date.day_ordinal.27]
+other = "27"
+
+[date.day_ordinal.28]
+other = "28"
+
+[date.day_ordinal.29]
+other = "29"
+
+[date.day_ordinal.30]
+other = "30"
+
+[date.day_ordinal.31]
+other = "31"
+
+[list.pair]
+other = "{{.First}} y {{.Rest}}"
+
+[list.middle]
+other = "{{.First}}, {{.Rest}}"
+
+[list.end]
+other = "{{.First}} y {{.Rest}}"
+
+# Error answers: the message of an API error response, or of an error result returned to an AI agent.
+
+[error.internal.unexpected]
+other = "error interno"
+
+[error.not_found.path]
+other = "ruta inexistente"
+
+[error.method_not_allowed.path]
+other = "este método no está permitido en esta ruta"
+
+[error.unsupported_media_type.not_json]
+other = "el cuerpo de la solicitud debe ser JSON (Content-Type: application/json)"
+
+[error.unauthorized.required]
+other = "se necesita autenticación"
+
+[error.payload_too_large.body]
+other = "el cuerpo de la solicitud es demasiado grande"
+
+[error.unavailable.dependency]
+other = "un servicio del que depende la aplicación no está disponible"
+
+[error.tool_disabled.disabled]
+other = "esta herramienta no está activada"
+
+[error.invalid_request.body_undecodable]
+other = "no se pudo decodificar el cuerpo de la solicitud"
+
+[error.invalid_request.body_field_wrong_type]
+other = "el campo «{{.Field}}» del cuerpo de la solicitud no tiene el tipo correcto"
+
+[error.invalid_request.body_field_spelling]
+other = "el campo «{{.Field}}» del cuerpo de la solicitud debe escribirse exactamente como en el contrato"
+
+[error.invalid_request.body_not_json]
+other = "el cuerpo de la solicitud no es un JSON válido"
+
+[error.invalid_request.body_not_utf8]
+other = "el cuerpo de la solicitud no es UTF-8 válido"
+
+[error.invalid_request.body_trailing_data]
+other = "el cuerpo de la solicitud debe contener un único valor JSON"
+
+[error.invalid_request.body_duplicate_key]
+other = "el cuerpo de la solicitud repite una misma clave en un objeto"
+
+[error.invalid_request.body_number_out_of_range]
+other = "el cuerpo de la solicitud tiene un número fuera de rango"
+
+[error.invalid_request.body_too_deep]
+other = "el cuerpo de la solicitud tiene demasiados niveles de anidamiento"
+
+[error.invalid_request.parameter_unreadable]
+other = "no se pudo leer un parámetro de la solicitud"
+
+[error.invalid_request.named_parameter_required]
+other = "el parámetro «{{.Name}}» es obligatorio"
+
+[error.invalid_request.named_parameter_unreadable]
+other = "no se pudo leer el parámetro «{{.Name}}»"
+
+[error.invalid_request.wrong_operation]
+other = "los argumentos de ruta llevan a otra operación"
+
+[error.invalid_request.batch]
+other = "no se admiten lotes JSON-RPC: envía un solo mensaje por solicitud"
+
+[error.invalid_request.contract.request.unsatisfied]
+other = "la solicitud no cumple «{{.Keyword}}»"
+
+[error.invalid_request.contract.request.mismatch]
+other = "la solicitud no coincide con el contrato"
+
+[error.invalid_request.contract.body.unsatisfied]
+other = "el cuerpo de la solicitud no cumple «{{.Keyword}}»"
+
+[error.invalid_request.contract.body.mismatch]
+other = "el cuerpo de la solicitud no coincide con el contrato"
+
+[error.invalid_request.contract.body.required]
+other = "el cuerpo de la solicitud es obligatorio"
+
+[error.invalid_request.contract.body.empty]
+other = "el cuerpo de la solicitud no debe estar vacío"
+
+[error.invalid_request.contract.body.unparsable]
+other = "no se pudo analizar el cuerpo de la solicitud"
+
+[error.invalid_request.contract.request_field.unsatisfied]
+other = "el campo «{{.Field}}» de la solicitud no cumple «{{.Keyword}}»"
+
+[error.invalid_request.contract.request_field.mismatch]
+other = "el campo «{{.Field}}» de la solicitud no coincide con el contrato"
+
+[error.invalid_request.contract.body_field.unsatisfied]
+other = "el campo «{{.Field}}» del cuerpo de la solicitud no cumple «{{.Keyword}}»"
+
+[error.invalid_request.contract.body_field.mismatch]
+other = "el campo «{{.Field}}» del cuerpo de la solicitud no coincide con el contrato"
+
+[error.invalid_arguments.refused]
+other = "se rechazaron los argumentos"
+
+[error.invalid_arguments.not_object]
+other = "los argumentos deben ser un objeto JSON"
+
+[error.invalid_arguments.unknown_name]
+other = "los argumentos incluyen un nombre que esta herramienta no acepta"
+
+[error.invalid_arguments.not_scalar]
+other = "el argumento «{{.Name}}» debe ser una cadena, un número o un booleano"
+
+[error.invalid_arguments.required]
+other = "el argumento «{{.Name}}» es obligatorio"
+
+[error.invalid_arguments.empty]
+other = "el argumento «{{.Name}}» no debe estar vacío"
+
+[error.invalid_arguments.list_items]
+other = "el argumento «{{.Name}}» debe contener cadenas, números o booleanos"
+
+[error.invalid_arguments.not_scalar_or_list]
+other = "el argumento «{{.Name}}» debe ser una cadena, un número, un booleano o una lista de ellos"
+
+[error.forbidden.refused]
+other = "se rechazó la solicitud"
+
+[error.not_found.session]
+other = "sesión no encontrada"
+
+[error.invalid_request.not_mcp]
+other = "la solicitud no es una solicitud MCP válida"
+
+[error.invalid_request.mcp_accept]
+other = "Accept debe contener tanto «application/json» como «text/event-stream»"
+
+[error.invalid_request.contract.request.required]
+other = "falta una parte obligatoria de la solicitud"
+
+[error.invalid_request.contract.request.empty]
+other = "una parte de la solicitud está vacía y necesita un valor"
+
+[error.invalid_request.contract.request.unparsable]
+other = "no se pudo leer una parte de la solicitud"
+
+[error.invalid_request.contract.path_parameter.unsatisfied]
+other = "el parámetro de ruta «{{.Name}}» no cumple «{{.Keyword}}»"
+
+[error.invalid_request.contract.path_parameter.mismatch]
+other = "el parámetro de ruta «{{.Name}}» no coincide con el contrato"
+
+[error.invalid_request.contract.path_parameter.required]
+other = "el parámetro de ruta «{{.Name}}» es obligatorio"
+
+[error.invalid_request.contract.path_parameter.empty]
+other = "el parámetro de ruta «{{.Name}}» no debe estar vacío"
+
+[error.invalid_request.contract.path_parameter.unparsable]
+other = "no se pudo analizar el parámetro de ruta «{{.Name}}»"
+
+[error.invalid_request.contract.path_parameter_field.unsatisfied]
+other = "el campo «{{.Field}}» del parámetro de ruta «{{.Name}}» no cumple «{{.Keyword}}»"
+
+[error.invalid_request.contract.path_parameter_field.mismatch]
+other = "el campo «{{.Field}}» del parámetro de ruta «{{.Name}}» no coincide con el contrato"
+
+[error.invalid_request.contract.query_parameter.unsatisfied]
+other = "el parámetro de consulta «{{.Name}}» no cumple «{{.Keyword}}»"
+
+[error.invalid_request.contract.query_parameter.mismatch]
+other = "el parámetro de consulta «{{.Name}}» no coincide con el contrato"
+
+[error.invalid_request.contract.query_parameter.required]
+other = "el parámetro de consulta «{{.Name}}» es obligatorio"
+
+[error.invalid_request.contract.query_parameter.empty]
+other = "el parámetro de consulta «{{.Name}}» no debe estar vacío"
+
+[error.invalid_request.contract.query_parameter.unparsable]
+other = "no se pudo analizar el parámetro de consulta «{{.Name}}»"
+
+[error.invalid_request.contract.query_parameter_field.unsatisfied]
+other = "el campo «{{.Field}}» del parámetro de consulta «{{.Name}}» no cumple «{{.Keyword}}»"
+
+[error.invalid_request.contract.query_parameter_field.mismatch]
+other = "el campo «{{.Field}}» del parámetro de consulta «{{.Name}}» no coincide con el contrato"
+
+[error.invalid_request.contract.header_parameter.unsatisfied]
+other = "el parámetro de encabezado «{{.Name}}» no cumple «{{.Keyword}}»"
+
+[error.invalid_request.contract.header_parameter.mismatch]
+other = "el parámetro de encabezado «{{.Name}}» no coincide con el contrato"
+
+[error.invalid_request.contract.header_parameter.required]
+other = "el parámetro de encabezado «{{.Name}}» es obligatorio"
+
+[error.invalid_request.contract.header_parameter.empty]
+other = "el parámetro de encabezado «{{.Name}}» no debe estar vacío"
+
+[error.invalid_request.contract.header_parameter.unparsable]
+other = "no se pudo analizar el parámetro de encabezado «{{.Name}}»"
+
+[error.invalid_request.contract.header_parameter_field.unsatisfied]
+other = "el campo «{{.Field}}» del parámetro de encabezado «{{.Name}}» no cumple «{{.Keyword}}»"
+
+[error.invalid_request.contract.header_parameter_field.mismatch]
+other = "el campo «{{.Field}}» del parámetro de encabezado «{{.Name}}» no coincide con el contrato"
+
+[error.invalid_request.contract.cookie_parameter.unsatisfied]
+other = "el parámetro de cookie «{{.Name}}» no cumple «{{.Keyword}}»"
+
+[error.invalid_request.contract.cookie_parameter.mismatch]
+other = "el parámetro de cookie «{{.Name}}» no coincide con el contrato"
+
+[error.invalid_request.contract.cookie_parameter.required]
+other = "el parámetro de cookie «{{.Name}}» es obligatorio"
+
+[error.invalid_request.contract.cookie_parameter.empty]
+other = "el parámetro de cookie «{{.Name}}» no debe estar vacío"
+
+[error.invalid_request.contract.cookie_parameter.unparsable]
+other = "no se pudo analizar el parámetro de cookie «{{.Name}}»"
+
+[error.invalid_request.contract.cookie_parameter_field.unsatisfied]
+other = "el campo «{{.Field}}» del parámetro de cookie «{{.Name}}» no cumple «{{.Keyword}}»"
+
+[error.invalid_request.contract.cookie_parameter_field.mismatch]
+other = "el campo «{{.Field}}» del parámetro de cookie «{{.Name}}» no coincide con el contrato"
+
+# Text of an MCP tool result that has no JSON body.
+
+[mcp.result.no_content]
+other = "Sin contenido."
+
+[mcp.result.failed]
+other = "La operación falló."
+

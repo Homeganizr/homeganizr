@@ -28,20 +28,28 @@ const MaxEvery = 999
 const RecordWindowDays = 366
 
 // ValidationError describes one invalid field. It matches ErrInvalid.
+// Reason says what is wrong, as a stable identifier; Message says it to a
+// person, in their language (see invalid.go).
 type ValidationError struct {
-	Field   string // path of the field, such as "calendar.dayOfMonth"
-	Problem string
+	Field  string // path of the field, such as "calendar.dayOfMonth"
+	Reason Reason
+	// Max is the largest value allowed, set for EveryOutOfRange.
+	Max int
+	// Start is the date the end date must not precede, set for
+	// EndBeforeStart.
+	Start Date
 }
 
+// Error names the field and the reason, and nothing a person typed.
 func (e *ValidationError) Error() string {
-	return "invalid schedule: " + e.Field + ": " + e.Problem
+	return "invalid schedule: " + e.Field + ": " + string(e.Reason)
 }
 
 // Is makes errors.Is(err, ErrInvalid) true.
 func (e *ValidationError) Is(target error) bool { return target == ErrInvalid }
 
-func invalid(field, format string, args ...any) error {
-	return &ValidationError{Field: field, Problem: fmt.Sprintf(format, args...)}
+func invalid(field string, r Reason) error {
+	return &ValidationError{Field: field, Reason: r}
 }
 
 // Unit is the unit of an interval.
@@ -80,10 +88,10 @@ type Interval struct {
 
 func (iv Interval) validate(field string) error {
 	if !iv.Unit.valid() {
-		return invalid(field+".unit", "must be days, weeks, months or years")
+		return invalid(field+".unit", UnitUnknown)
 	}
 	if iv.Every < 1 || iv.Every > MaxEvery {
-		return invalid(field+".every", "must be between 1 and %d", MaxEvery)
+		return &ValidationError{Field: field + ".every", Reason: EveryOutOfRange, Max: MaxEvery}
 	}
 	return nil
 }
@@ -355,21 +363,21 @@ func (s Schedule) Validate() error {
 	switch s.Kind {
 	case OneOffKind:
 		if s.AfterCompletion != (AfterCompletion{}) || !s.Calendar.isZero() {
-			return invalid("kind", "only the one-off rule may be set")
+			return invalid("kind", KindMixed)
 		}
 		return s.OneOff.validate()
 	case AfterCompletionKind:
 		if s.OneOff != (OneOff{}) || !s.Calendar.isZero() {
-			return invalid("kind", "only the after-completion rule may be set")
+			return invalid("kind", KindMixed)
 		}
 		return s.AfterCompletion.validate()
 	case CalendarKind:
 		if s.OneOff != (OneOff{}) || s.AfterCompletion != (AfterCompletion{}) {
-			return invalid("kind", "only the calendar rule may be set")
+			return invalid("kind", KindMixed)
 		}
 		return s.Calendar.validate()
 	default:
-		return invalid("kind", "must be one-off, after completion or calendar")
+		return invalid("kind", KindUnknown)
 	}
 }
 
@@ -377,17 +385,17 @@ func (o OneOff) validate() error {
 	switch o.Mode {
 	case ScheduledDay, Deadline:
 		if o.Date.IsZero() {
-			return invalid("oneOff.date", "is required")
+			return invalid("oneOff.date", OneOffDateRequired)
 		}
 		if !o.Date.Valid() {
-			return invalid("oneOff.date", "is not a valid date")
+			return invalid("oneOff.date", OneOffDateInvalid)
 		}
 	case NoDate:
 		if !o.Date.IsZero() {
-			return invalid("oneOff.date", "must be empty when there is no date")
+			return invalid("oneOff.date", OneOffDateUnexpected)
 		}
 	default:
-		return invalid("oneOff.mode", "must be a scheduled day, a deadline or no date")
+		return invalid("oneOff.mode", OneOffModeUnknown)
 	}
 	return nil
 }
@@ -397,10 +405,10 @@ func (a AfterCompletion) validate() error {
 		return err
 	}
 	if a.FirstDue.IsZero() {
-		return invalid("afterCompletion.firstDue", "is required")
+		return invalid("afterCompletion.firstDue", FirstDueRequired)
 	}
 	if !a.FirstDue.Valid() {
-		return invalid("afterCompletion.firstDue", "is not a valid date")
+		return invalid("afterCompletion.firstDue", FirstDueInvalid)
 	}
 	return validateEnd("afterCompletion.end", a.End, a.FirstDue)
 }
@@ -410,10 +418,10 @@ func validateEnd(field string, end, start Date) error {
 		return nil
 	}
 	if !end.Valid() {
-		return invalid(field, "is not a valid date")
+		return invalid(field, EndInvalid)
 	}
 	if end.Before(start) {
-		return invalid(field, "must not be before %s", start)
+		return &ValidationError{Field: field, Reason: EndBeforeStart, Start: start}
 	}
 	return nil
 }
@@ -425,67 +433,67 @@ func (c Calendar) isZero() bool {
 
 func (c Calendar) validate() error {
 	if c.Pattern < EveryInterval || c.Pattern > NthWeekday {
-		return invalid("calendar.pattern", "must be interval, weekdays, day of month or nth weekday")
+		return invalid("calendar.pattern", PatternUnknown)
 	}
 	if c.Every < 1 || c.Every > MaxEvery {
-		return invalid("calendar.every", "must be between 1 and %d", MaxEvery)
+		return &ValidationError{Field: "calendar.every", Reason: EveryOutOfRange, Max: MaxEvery}
 	}
 	if c.From.IsZero() {
-		return invalid("calendar.from", "is required")
+		return invalid("calendar.from", FromRequired)
 	}
 	if !c.From.Valid() {
-		return invalid("calendar.from", "is not a valid date")
+		return invalid("calendar.from", FromInvalid)
 	}
 	if err := validateEnd("calendar.end", c.End, c.From); err != nil {
 		return err
 	}
 	if c.Pattern != EveryInterval && c.Unit != 0 {
-		return invalid("calendar.unit", "is only used by the interval pattern")
+		return invalid("calendar.unit", FieldUnexpected)
 	}
 	if c.Pattern != ChosenWeekdays && len(c.Weekdays) != 0 {
-		return invalid("calendar.weekdays", "are only used by the weekdays pattern")
+		return invalid("calendar.weekdays", FieldUnexpected)
 	}
 	if c.Pattern != DayOfMonth && c.DayOfMonth != 0 {
-		return invalid("calendar.dayOfMonth", "is only used by the day-of-month pattern")
+		return invalid("calendar.dayOfMonth", FieldUnexpected)
 	}
 	if c.Pattern != NthWeekday && c.Ordinal != 0 {
-		return invalid("calendar.ordinal", "is only used by the nth-weekday pattern")
+		return invalid("calendar.ordinal", FieldUnexpected)
 	}
 	if c.Pattern != NthWeekday && c.Weekday != nil {
-		return invalid("calendar.weekday", "is only used by the nth-weekday pattern")
+		return invalid("calendar.weekday", FieldUnexpected)
 	}
 	switch c.Pattern {
 	case EveryInterval:
 		if !c.Unit.valid() {
-			return invalid("calendar.unit", "must be days, weeks, months or years")
+			return invalid("calendar.unit", UnitUnknown)
 		}
 	case ChosenWeekdays:
 		if len(c.Weekdays) == 0 {
-			return invalid("calendar.weekdays", "pick at least one weekday")
+			return invalid("calendar.weekdays", WeekdaysEmpty)
 		}
 		var seen [7]bool
 		for _, w := range c.Weekdays {
 			if w < time.Sunday || w > time.Saturday {
-				return invalid("calendar.weekdays", "%d is not a weekday", int(w))
+				return invalid("calendar.weekdays", WeekdayUnknown)
 			}
 			if seen[w] {
-				return invalid("calendar.weekdays", "%s is chosen twice", w)
+				return invalid("calendar.weekdays", WeekdayRepeated)
 			}
 			seen[w] = true
 		}
 	case DayOfMonth:
 		if c.DayOfMonth < 1 || c.DayOfMonth > 31 {
-			return invalid("calendar.dayOfMonth", "must be between 1 and 31")
+			return invalid("calendar.dayOfMonth", DayOfMonthOutOfRange)
 		}
 	case NthWeekday:
 		if (c.Ordinal < 1 || c.Ordinal > 4) && c.Ordinal != Last {
-			return invalid("calendar.ordinal", "must be first, second, third, fourth or last")
+			return invalid("calendar.ordinal", OrdinalUnknown)
 		}
 		if c.Weekday == nil {
-			return invalid("calendar.weekday", "is required")
+			return invalid("calendar.weekday", WeekdayRequired)
 		}
 		if *c.Weekday < time.Sunday || *c.Weekday > time.Saturday {
-			return invalid("calendar.weekday", "is not a weekday")
+			return invalid("calendar.weekday", WeekdayUnknown)
 		}
 	}
 	return nil
@@ -497,10 +505,10 @@ func (t Task) Validate() error {
 		return err
 	}
 	if t.Policy != AutoDiscard && t.Policy != StaysUntilHandled {
-		return invalid("policy", "must be auto-discard or stays until handled")
+		return invalid("policy", PolicyUnknown)
 	}
 	if t.Paused && !t.Schedule.Kind.Repeating() {
-		return invalid("paused", "only repeating tasks can be paused")
+		return invalid("paused", PausedNotRepeating)
 	}
 	return nil
 }

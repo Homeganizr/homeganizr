@@ -3,13 +3,16 @@ package schedule
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/text/language"
+
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 )
 
-// Describe restates a schedule as one plain-English sentence, in the
-// editor's style:
+// Describe restates a schedule as plain sentences in the language, in the
+// editor's style. In English:
 //
 //	Once, on Saturday 12 December 2026.
 //	Once, by Sunday 14 March 2027.
@@ -24,132 +27,192 @@ import (
 //
 // A repeating schedule with an end date gets " Until Friday 31 December
 // 2027." appended.
-func Describe(s Schedule) (string, error) {
+//
+// Each pattern is one whole message of the i18n catalogue, with named
+// placeholders, so a translation sets its own word order and agreement. A
+// pattern that repeats "every N" is one plural message per unit, keyed on N,
+// so the sentence for N = 1 can be worded differently as a whole ("Tous les
+// samedis." against "Le samedi, toutes les 2 semaines."). A language
+// the catalogue does not have, or a message it does not have yet, falls back
+// to English, and then the whole sentence does, dates and weekday names
+// included (see i18n.Compose). Each sentence starts with a capital letter,
+// whatever the message begins with.
+func Describe(s Schedule, lang language.Tag) (string, error) {
 	if err := s.Validate(); err != nil {
 		return "", err
 	}
-	var b strings.Builder
+	var sentences []string
+	add := func(build func(c *i18n.Composer) string) {
+		sentences = append(sentences, i18n.Compose(lang, func(c *i18n.Composer) string {
+			return i18n.Capitalize(c.Language(), build(c))
+		}))
+	}
 	var end Date
 	switch s.Kind {
 	case OneOffKind:
 		switch s.OneOff.Mode {
 		case ScheduledDay:
-			b.WriteString("Once, on " + LongDate(s.OneOff.Date) + ".")
+			add(func(c *i18n.Composer) string {
+				return c.Render(i18n.ScheduleOnceOn, i18n.Data{"Date": longDate(c, s.OneOff.Date)})
+			})
 		case Deadline:
-			b.WriteString("Once, by " + LongDate(s.OneOff.Date) + ".")
+			add(func(c *i18n.Composer) string {
+				return c.Render(i18n.ScheduleOnceBy, i18n.Data{"Date": longDate(c, s.OneOff.Date)})
+			})
 		default:
-			b.WriteString("Once, whenever it gets done.")
+			add(func(c *i18n.Composer) string { return c.Render(i18n.ScheduleOnceWhenever, nil) })
 		}
 	case AfterCompletionKind:
 		a := s.AfterCompletion
-		b.WriteString(capitalize(every(a.Interval.Every, a.Interval.Unit.String())) +
-			", counted from the day it was last done.")
+		add(func(c *i18n.Composer) string {
+			return c.RenderPlural(afterCompletionMessage(a.Interval.Unit), a.Interval.Every, nil)
+		})
 		end = a.End
 	case CalendarKind:
 		c := s.Calendar
 		end = c.End
 		switch c.Pattern {
 		case EveryInterval:
-			b.WriteString(capitalize(every(c.Every, c.Unit.String())) +
-				", counted from " + LongDate(c.From) + ".")
+			add(func(p *i18n.Composer) string {
+				return p.RenderPlural(intervalMessage(c.Unit), c.Every, i18n.Data{"Date": longDate(p, c.From)})
+			})
 		case ChosenWeekdays:
-			b.WriteString(weekdayList(c.Weekdays) + ", " + every(c.Every, "week") + ".")
+			add(func(p *i18n.Composer) string {
+				return p.RenderPlural(i18n.ScheduleWeekdays, c.Every, i18n.Data{
+					"Weekdays":          weekdayList(p, c.Weekdays, p.WeekdayName),
+					"WeekdaysRecurring": weekdayList(p, c.Weekdays, p.WeekdayRecurringName),
+					"WeekdaysPlural":    weekdayList(p, c.Weekdays, p.WeekdayPluralName),
+				})
+			})
 		case DayOfMonth:
-			b.WriteString("The " + ordinalNumber(c.DayOfMonth) + " of the month, " + every(c.Every, "month") + ".")
+			add(func(p *i18n.Composer) string {
+				return p.RenderPlural(i18n.ScheduleDayOfMonth, c.Every, i18n.Data{
+					"Day":        c.DayOfMonth,
+					"DayOrdinal": p.DayOrdinal(c.DayOfMonth),
+				})
+			})
 			if c.DayOfMonth > 28 {
-				b.WriteString(" In shorter months, the last day.")
+				add(func(p *i18n.Composer) string { return p.Render(i18n.ScheduleShorterMonths, nil) })
 			}
 		case NthWeekday:
-			b.WriteString("The " + ordinalWord(c.Ordinal) + " " + c.Weekday.String() +
-				" of the month, " + every(c.Every, "month") + ".")
+			add(func(p *i18n.Composer) string {
+				return p.RenderPlural(nthWeekdayMessage(c.Ordinal), c.Every, i18n.Data{"Weekday": p.WeekdayName(*c.Weekday)})
+			})
 		}
 	}
 	if !end.IsZero() {
-		b.WriteString(" Until " + LongDate(end) + ".")
+		add(func(c *i18n.Composer) string {
+			return c.Render(i18n.ScheduleUntil, i18n.Data{"Date": longDate(c, end)})
+		})
 	}
-	return b.String(), nil
+	return strings.Join(sentences, " "), nil
 }
 
-// Note returns the editor's secondary line under the sentence, or "" when
-// there is none.
-func Note(s Schedule) (string, error) {
+// Note returns the editor's secondary line under the sentence, in the
+// language, or "" when there is none.
+func Note(s Schedule, lang language.Tag) (string, error) {
 	if err := s.Validate(); err != nil {
 		return "", err
 	}
-	const fixed = "Fixed to the calendar: doing it early or late never moves the next one."
+	var sentences []string
+	add := func(id i18n.MessageID, date Date) {
+		sentences = append(sentences, i18n.Compose(lang, func(c *i18n.Composer) string {
+			var data i18n.Data
+			if !date.IsZero() {
+				data = i18n.Data{"Date": longDate(c, date)}
+			}
+			return i18n.Capitalize(c.Language(), c.Render(id, data))
+		}))
+	}
 	switch s.Kind {
 	case OneOffKind:
 		if s.OneOff.Mode == NoDate {
-			return "No date. It waits on the list.", nil
+			add(i18n.ScheduleNoteWhenever, Date{})
 		}
-		return "", nil
 	case AfterCompletionKind:
-		return "First due " + LongDate(s.AfterCompletion.FirstDue) +
-			". Done early or late, the next one moves with it.", nil
+		add(i18n.ScheduleNoteAfterCompletion, s.AfterCompletion.FirstDue)
 	default:
-		if s.Calendar.Pattern == EveryInterval {
-			return fixed, nil
+		if s.Calendar.Pattern != EveryInterval {
+			add(i18n.ScheduleNoteCountedFrom, s.Calendar.From)
 		}
-		return "Counted from " + LongDate(s.Calendar.From) + ". " + fixed, nil
+		add(i18n.ScheduleNoteFixed, Date{})
+	}
+	return strings.Join(sentences, " "), nil
+}
+
+// LongDate formats a date to be read inside a sentence: "Sunday 14 March
+// 2027" in English. It is not capitalised: in French and Spanish the
+// weekday is lowercase there.
+func LongDate(d Date, lang language.Tag) string {
+	return i18n.Compose(lang, func(c *i18n.Composer) string { return longDate(c, d).String() })
+}
+
+// longDate is LongDate as a piece of a composed sentence.
+func longDate(c *i18n.Composer, d Date) fmt.Stringer {
+	return c.Piece(i18n.DateLong, i18n.Data{
+		"Weekday":    c.WeekdayName(d.Weekday()),
+		"Day":        d.Day,
+		"DayOrdinal": c.DayOrdinal(d.Day),
+		"Month":      c.MonthName(d.Month),
+		"Year":       d.Year,
+	})
+}
+
+// afterCompletionMessage is the repeats-after-completion sentence for the
+// unit.
+func afterCompletionMessage(u Unit) i18n.MessageID {
+	switch u {
+	case Weeks:
+		return i18n.ScheduleAfterCompletionWeek
+	case Months:
+		return i18n.ScheduleAfterCompletionMonth
+	case Years:
+		return i18n.ScheduleAfterCompletionYear
+	default:
+		return i18n.ScheduleAfterCompletionDay
 	}
 }
 
-// LongDate formats a date as "Sunday 14 March 2027".
-func LongDate(d Date) string {
-	return fmt.Sprintf("%s %d %s %d", d.Weekday(), d.Day, d.Month, d.Year)
-}
-
-func every(n int, unit string) string {
-	if n == 1 {
-		return "every " + unit
+// intervalMessage is the calendar "every N units from a date" sentence for
+// the unit.
+func intervalMessage(u Unit) i18n.MessageID {
+	switch u {
+	case Weeks:
+		return i18n.ScheduleIntervalWeek
+	case Months:
+		return i18n.ScheduleIntervalMonth
+	case Years:
+		return i18n.ScheduleIntervalYear
+	default:
+		return i18n.ScheduleIntervalDay
 	}
-	return "every " + strconv.Itoa(n) + " " + unit + "s"
 }
 
-func capitalize(s string) string { return strings.ToUpper(s[:1]) + s[1:] }
+func nthWeekdayMessage(ordinal int) i18n.MessageID {
+	switch ordinal {
+	case 1:
+		return i18n.ScheduleNthFirst
+	case 2:
+		return i18n.ScheduleNthSecond
+	case 3:
+		return i18n.ScheduleNthThird
+	case 4:
+		return i18n.ScheduleNthFourth
+	default:
+		return i18n.ScheduleNthLast
+	}
+}
 
-// weekdayList lists weekdays Monday first: "Monday, Wednesday and Friday".
-func weekdayList(ws []time.Weekday) string {
+// weekdayList lists weekdays Monday first, each named by name, joined as the
+// language joins a list: "Monday, Wednesday and Friday".
+func weekdayList(c *i18n.Composer, ws []time.Weekday, name func(time.Weekday) fmt.Stringer) fmt.Stringer {
 	sorted := slices.Clone(ws)
 	slices.SortFunc(sorted, func(a, b time.Weekday) int {
 		return mod(int(a)+6, 7) - mod(int(b)+6, 7)
 	})
-	names := make([]string, len(sorted))
+	names := make([]fmt.Stringer, len(sorted))
 	for i, w := range sorted {
-		names[i] = w.String()
+		names[i] = name(w)
 	}
-	if len(names) == 1 {
-		return names[0]
-	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
-}
-
-func ordinalNumber(n int) string {
-	suffix := "th"
-	if n%100 < 11 || n%100 > 13 {
-		switch n % 10 {
-		case 1:
-			suffix = "st"
-		case 2:
-			suffix = "nd"
-		case 3:
-			suffix = "rd"
-		}
-	}
-	return strconv.Itoa(n) + suffix
-}
-
-func ordinalWord(n int) string {
-	switch n {
-	case 1:
-		return "first"
-	case 2:
-		return "second"
-	case 3:
-		return "third"
-	case 4:
-		return "fourth"
-	default:
-		return "last"
-	}
+	return c.List(names)
 }

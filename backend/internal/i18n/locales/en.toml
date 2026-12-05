@@ -1,0 +1,870 @@
+# English catalogue: the source language and the fallback.
+#
+# One table per message, named by its id. "description" says where the text
+# appears and which placeholders it offers; the text is "other", or one key
+# per plural form for a message that depends on a count. Placeholders are
+# written {{.Name}}; a translation may reorder them or leave some out.
+#
+# The code capitalises the first letter of each sentence, so a sentence may
+# start with a placeholder that is lowercase inside a sentence (a weekday in
+# French, "le lundi").
+#
+# A schedule sentence that depends on the interval ("every N") is one plural
+# message keyed on that number: its "one" form is the whole sentence for an
+# interval of 1 and may be worded completely differently from the others
+# ("Le 15 de chaque mois." against "Le 15 du mois, tous les 2 mois.").
+
+# ---------------------------------------------------------------------------
+# The schedule sentence, shown in the task editor under the schedule fields
+# and wherever a task's schedule is restated. It is one or more sentences:
+# the main one, then possibly "In shorter months, the last day." and
+# "Until <date>.".
+# ---------------------------------------------------------------------------
+
+[schedule.once.on]
+description = "A task done once, on a chosen day. {{.Date}} is a long date (date.long)."
+other = "Once, on {{.Date}}."
+
+[schedule.once.by]
+description = "A task done once, at the latest on a deadline. {{.Date}} is a long date (date.long)."
+other = "Once, by {{.Date}}."
+
+[schedule.once.whenever]
+description = "A task done once, with no date."
+other = "Once, whenever it gets done."
+
+[schedule.after_completion.day]
+description = "A task that repeats a set number of days after it was last done. It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} (2 to 999); the two may be worded completely differently."
+one = "Every day, counted from the day it was last done."
+other = "Every {{.Count}} days, counted from the day it was last done."
+
+[schedule.after_completion.week]
+description = "A task that repeats a set number of weeks after it was last done. It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} (2 to 999); the two may be worded completely differently."
+one = "Every week, counted from the day it was last done."
+other = "Every {{.Count}} weeks, counted from the day it was last done."
+
+[schedule.after_completion.month]
+description = "A task that repeats a set number of months after it was last done. It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} (2 to 999); the two may be worded completely differently."
+one = "Every month, counted from the day it was last done."
+other = "Every {{.Count}} months, counted from the day it was last done."
+
+[schedule.after_completion.year]
+description = "A task that repeats a set number of years after it was last done. It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} (2 to 999); the two may be worded completely differently."
+one = "Every year, counted from the day it was last done."
+other = "Every {{.Count}} years, counted from the day it was last done."
+
+[schedule.calendar.interval.day]
+description = "A task fixed to the calendar, every N days from a start date. {{.Date}} is the start, a long date (date.long). It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} (2 to 999); the two may be worded completely differently."
+one = "Every day, counted from {{.Date}}."
+other = "Every {{.Count}} days, counted from {{.Date}}."
+
+[schedule.calendar.interval.week]
+description = "A task fixed to the calendar, every N weeks from a start date. {{.Date}} is the start, a long date (date.long). It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} (2 to 999); the two may be worded completely differently."
+one = "Every week, counted from {{.Date}}."
+other = "Every {{.Count}} weeks, counted from {{.Date}}."
+
+[schedule.calendar.interval.month]
+description = "A task fixed to the calendar, every N months from a start date. {{.Date}} is the start, a long date (date.long). It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} (2 to 999); the two may be worded completely differently."
+one = "Every month, counted from {{.Date}}."
+other = "Every {{.Count}} months, counted from {{.Date}}."
+
+[schedule.calendar.interval.year]
+description = "A task fixed to the calendar, every N years from a start date. {{.Date}} is the start, a long date (date.long). It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} (2 to 999); the two may be worded completely differently."
+one = "Every year, counted from {{.Date}}."
+other = "Every {{.Count}} years, counted from {{.Date}}."
+
+[schedule.calendar.weekdays]
+description = "A task on chosen weekdays, every week or every N weeks. Three lists of the same weekdays, Monday first, joined with list.*, are offered; use the one the sentence needs: {{.Weekdays}} with the names as in a date (date.weekday.*: \"Monday and Thursday\"), {{.WeekdaysRecurring}} with the names of a repeating day (date.weekday_recurring.*: French \"le lundi et le jeudi\"), {{.WeekdaysPlural}} with the plural names (date.weekday_plural.*: French \"lundis et jeudis\", Spanish \"lunes y jueves\"). It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} weeks (2 to 999); the two may be worded completely differently."
+one = "{{.Weekdays}}, every week."
+other = "{{.Weekdays}}, every {{.Count}} weeks."
+
+[schedule.calendar.day_of_month]
+description = "A task on a day of the month, every month or every N months. {{.DayOrdinal}} is the day as date.day_ordinal.* writes it (\"15th\"); {{.Day}} is the bare number (\"15\"). It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} months (2 to 999); the two may be worded completely differently."
+one = "The {{.DayOrdinal}} of the month, every month."
+other = "The {{.DayOrdinal}} of the month, every {{.Count}} months."
+
+[schedule.calendar.nth_weekday.first]
+description = "A task on the first given weekday of the month, every month or every N months. {{.Weekday}} is a weekday name as in a date (date.weekday.*). It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} months (2 to 999); the two may be worded completely differently."
+one = "The first {{.Weekday}} of the month, every month."
+other = "The first {{.Weekday}} of the month, every {{.Count}} months."
+
+[schedule.calendar.nth_weekday.second]
+description = "A task on the second given weekday of the month, every month or every N months. {{.Weekday}} is a weekday name as in a date (date.weekday.*). It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} months (2 to 999); the two may be worded completely differently."
+one = "The second {{.Weekday}} of the month, every month."
+other = "The second {{.Weekday}} of the month, every {{.Count}} months."
+
+[schedule.calendar.nth_weekday.third]
+description = "A task on the third given weekday of the month, every month or every N months. {{.Weekday}} is a weekday name as in a date (date.weekday.*). It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} months (2 to 999); the two may be worded completely differently."
+one = "The third {{.Weekday}} of the month, every month."
+other = "The third {{.Weekday}} of the month, every {{.Count}} months."
+
+[schedule.calendar.nth_weekday.fourth]
+description = "A task on the fourth given weekday of the month, every month or every N months. {{.Weekday}} is a weekday name as in a date (date.weekday.*). It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} months (2 to 999); the two may be worded completely differently."
+one = "The fourth {{.Weekday}} of the month, every month."
+other = "The fourth {{.Weekday}} of the month, every {{.Count}} months."
+
+[schedule.calendar.nth_weekday.last]
+description = "A task on the last given weekday of the month, every month or every N months. {{.Weekday}} is a weekday name as in a date (date.weekday.*). It depends on the interval: the \"one\" form is the whole sentence for an interval of 1, the other forms the whole sentence for an interval of {{.Count}} months (2 to 999); the two may be worded completely differently."
+one = "The last {{.Weekday}} of the month, every month."
+other = "The last {{.Weekday}} of the month, every {{.Count}} months."
+
+[schedule.shorter_months]
+description = "Added after schedule.day_of_month when the day is 29, 30 or 31: in a month without that day, the task falls on the month's last day."
+other = "In shorter months, the last day."
+
+[schedule.until]
+description = "Added after a repeating schedule that has an end date. {{.Date}} is the end, a long date (date.long)."
+other = "Until {{.Date}}."
+
+# The editor's secondary line, under the schedule sentence.
+
+[schedule.note.whenever]
+description = "Under the sentence of a task done once with no date."
+other = "No date. It waits on the list."
+
+[schedule.note.after_completion]
+description = "Under the sentence of a task that repeats after it was last done. {{.Date}} is the first due day, a long date (date.long)."
+other = "First due {{.Date}}. Done early or late, the next one moves with it."
+
+[schedule.note.counted_from]
+description = "Under the sentence of a calendar task on weekdays or days of the month, followed by schedule.note.fixed. {{.Date}} is the start, a long date (date.long)."
+other = "Counted from {{.Date}}."
+
+[schedule.note.fixed]
+description = "Under the sentence of a task fixed to the calendar, alone or after schedule.note.counted_from."
+other = "Fixed to the calendar: doing it early or late never moves the next one."
+
+# ---------------------------------------------------------------------------
+# Why a schedule cannot be saved or previewed. Shown in the task editor as the
+# message of an error answer, and returned to AI agents. Each is one whole
+# sentence addressed to the person filling in the editor.
+# ---------------------------------------------------------------------------
+
+[schedule.invalid.kind_mixed]
+description = "The schedule sets more than one kind of rule at once (once, after completion, calendar). Not reachable from the app's editor."
+other = "Only one kind of schedule can be set at a time."
+
+[schedule.invalid.kind_unknown]
+description = "The schedule does not say whether the task happens once, repeats after it is done, or follows the calendar."
+other = "Choose whether the task happens once, repeats after it is done, or follows the calendar."
+
+[schedule.invalid.one_off_mode_unknown]
+description = "A task done once, without saying whether it is done on a day, by a date, or whenever."
+other = "Choose whether the task is done on a day, by a date, or whenever."
+
+[schedule.invalid.one_off_date_required]
+description = "A task done once on a day, or by a date, without that date."
+other = "Choose the date for this task."
+
+[schedule.invalid.one_off_date_invalid]
+description = "A task done once, with a date that does not exist (such as 30 February)."
+other = "The task's date does not exist."
+
+[schedule.invalid.one_off_date_unexpected]
+description = "A task done once with no date (whenever) was given a date anyway."
+other = "A task done whenever has no date."
+
+[schedule.invalid.one_off_date_past]
+description = "A new task done once, dated before today."
+other = "The task's date must be today or later."
+
+[schedule.invalid.unit_unknown]
+description = "A repeating task without its unit: days, weeks, months or years."
+other = "Choose days, weeks, months or years."
+
+[schedule.invalid.every_range]
+description = "The \"every N\" number is out of range. {{.Max}} is the largest number allowed (999)."
+other = "The number of days, weeks, months or years must be between 1 and {{.Max}}."
+
+[schedule.invalid.first_due_required]
+description = "A task that repeats after it is done, without its first due date."
+other = "Choose the first due date."
+
+[schedule.invalid.first_due_invalid]
+description = "A task that repeats after it is done, with a first due date that does not exist (such as 30 February)."
+other = "The first due date does not exist."
+
+[schedule.invalid.first_due_past]
+description = "A task that repeats after it is done, with a first due date before today."
+other = "The first due date must be today or later."
+
+[schedule.invalid.end_invalid]
+description = "A repeating task with an end date that does not exist (such as 30 February)."
+other = "The end date does not exist."
+
+[schedule.invalid.end_before_start]
+description = "A repeating task whose end date comes before its start. {{.Date}} is the start (the first due date, or the date the calendar counts from), a long date (date.long)."
+other = "The end date must not be before {{.Date}}."
+
+[schedule.invalid.end_past]
+description = "A task that repeats after it is done, edited to end before today."
+other = "The end date must be today or later."
+
+[schedule.invalid.no_date_before_end]
+description = "A calendar task whose end date comes before the first day the rule gives, counting from today."
+other = "None of this schedule's days falls between today and the end date."
+
+[schedule.invalid.pattern_unknown]
+description = "A calendar task without its pattern."
+other = "Choose how the task follows the calendar: every few days, weeks, months or years, on chosen weekdays, on a day of the month, or on a weekday of the month."
+
+[schedule.invalid.from_required]
+description = "A calendar task without the date it counts from."
+other = "Choose the date the schedule counts from."
+
+[schedule.invalid.from_invalid]
+description = "A calendar task counted from a date that does not exist (such as 30 February)."
+other = "The date the schedule counts from does not exist."
+
+[schedule.invalid.field_unexpected]
+description = "A calendar task carries a setting its pattern does not use (a weekday on a day-of-the-month rule, for instance). Not reachable from the app's editor."
+other = "The schedule has a setting its pattern does not use."
+
+[schedule.invalid.weekdays_empty]
+description = "A task on chosen weekdays, with no weekday chosen."
+other = "Pick at least one weekday."
+
+[schedule.invalid.weekday_repeated]
+description = "A task on chosen weekdays, with the same weekday chosen twice. Not reachable from the app's editor."
+other = "Each weekday can be picked only once."
+
+[schedule.invalid.weekday_unknown]
+description = "A weekday that is not one of the seven days of the week. Not reachable from the app's editor."
+other = "One of the weekdays is not a day of the week."
+
+[schedule.invalid.weekday_required]
+description = "A task on a weekday of the month (\"the first Monday\"), without the weekday."
+other = "Choose a weekday."
+
+[schedule.invalid.day_of_month_range]
+description = "A task on a day of the month, with a day outside 1 to 31."
+other = "The day of the month must be between 1 and 31."
+
+[schedule.invalid.ordinal_unknown]
+description = "A task on a weekday of the month, without saying which one: the first, second, third, fourth or last."
+other = "Choose the first, second, third, fourth or last weekday of the month."
+
+[schedule.invalid.policy_unknown]
+description = "A task that does not say what happens when its day passes. Not reachable from the app's editor."
+other = "Choose what happens when the task's day passes."
+
+[schedule.invalid.paused_not_repeating]
+description = "A task done once was paused; only repeating tasks can be."
+other = "Only repeating tasks can be paused."
+
+[schedule.invalid.paused_new]
+description = "A task being created was marked as paused."
+other = "A new task cannot be paused."
+
+# ---------------------------------------------------------------------------
+# Dates and lists, used inside the messages above.
+# ---------------------------------------------------------------------------
+
+[date.long]
+description = "A full date inside a sentence (\"Once, on Saturday 12 December 2026.\"). {{.Weekday}} is a weekday name (date.weekday.*), {{.Month}} a month name (date.month.*), {{.Day}} the day as a bare number (\"1\"), {{.DayOrdinal}} the day as date.day_ordinal.* writes it (\"1st\"), {{.Year}} the year (\"2026\")."
+other = "{{.Weekday}} {{.Day}} {{.Month}} {{.Year}}"
+
+[date.weekday.monday]
+description = "Weekday name as written inside a sentence (the code capitalises it at the start of one)."
+other = "Monday"
+
+[date.weekday.tuesday]
+description = "Weekday name as written inside a sentence (the code capitalises it at the start of one)."
+other = "Tuesday"
+
+[date.weekday.wednesday]
+description = "Weekday name as written inside a sentence (the code capitalises it at the start of one)."
+other = "Wednesday"
+
+[date.weekday.thursday]
+description = "Weekday name as written inside a sentence (the code capitalises it at the start of one)."
+other = "Thursday"
+
+[date.weekday.friday]
+description = "Weekday name as written inside a sentence (the code capitalises it at the start of one)."
+other = "Friday"
+
+[date.weekday.saturday]
+description = "Weekday name as written inside a sentence (the code capitalises it at the start of one)."
+other = "Saturday"
+
+[date.weekday.sunday]
+description = "Weekday name as written inside a sentence (the code capitalises it at the start of one)."
+other = "Sunday"
+
+[date.weekday_recurring.monday]
+description = "Weekday name for a day that repeats, offered in {{.WeekdaysRecurring}} to schedule.calendar.weekdays, with the article the language puts before a repeating day if it needs one (French \"le lundi\"). English does not use it."
+other = "Monday"
+
+[date.weekday_recurring.tuesday]
+description = "Weekday name for a day that repeats, offered in {{.WeekdaysRecurring}} to schedule.calendar.weekdays, with the article the language puts before a repeating day if it needs one (French \"le lundi\"). English does not use it."
+other = "Tuesday"
+
+[date.weekday_recurring.wednesday]
+description = "Weekday name for a day that repeats, offered in {{.WeekdaysRecurring}} to schedule.calendar.weekdays, with the article the language puts before a repeating day if it needs one (French \"le lundi\"). English does not use it."
+other = "Wednesday"
+
+[date.weekday_recurring.thursday]
+description = "Weekday name for a day that repeats, offered in {{.WeekdaysRecurring}} to schedule.calendar.weekdays, with the article the language puts before a repeating day if it needs one (French \"le lundi\"). English does not use it."
+other = "Thursday"
+
+[date.weekday_recurring.friday]
+description = "Weekday name for a day that repeats, offered in {{.WeekdaysRecurring}} to schedule.calendar.weekdays, with the article the language puts before a repeating day if it needs one (French \"le lundi\"). English does not use it."
+other = "Friday"
+
+[date.weekday_recurring.saturday]
+description = "Weekday name for a day that repeats, offered in {{.WeekdaysRecurring}} to schedule.calendar.weekdays, with the article the language puts before a repeating day if it needs one (French \"le lundi\"). English does not use it."
+other = "Saturday"
+
+[date.weekday_recurring.sunday]
+description = "Weekday name for a day that repeats, offered in {{.WeekdaysRecurring}} to schedule.calendar.weekdays, with the article the language puts before a repeating day if it needs one (French \"le lundi\"). English does not use it."
+other = "Sunday"
+
+[date.weekday_plural.monday]
+description = "Weekday name in the plural, offered in {{.WeekdaysPlural}} to schedule.calendar.weekdays (French \"lundis\" as in \"tous les lundis\", Spanish \"lunes\" as in \"todos los lunes\"). English does not use it."
+other = "Mondays"
+
+[date.weekday_plural.tuesday]
+description = "Weekday name in the plural, offered in {{.WeekdaysPlural}} to schedule.calendar.weekdays (French \"lundis\" as in \"tous les lundis\", Spanish \"lunes\" as in \"todos los lunes\"). English does not use it."
+other = "Tuesdays"
+
+[date.weekday_plural.wednesday]
+description = "Weekday name in the plural, offered in {{.WeekdaysPlural}} to schedule.calendar.weekdays (French \"lundis\" as in \"tous les lundis\", Spanish \"lunes\" as in \"todos los lunes\"). English does not use it."
+other = "Wednesdays"
+
+[date.weekday_plural.thursday]
+description = "Weekday name in the plural, offered in {{.WeekdaysPlural}} to schedule.calendar.weekdays (French \"lundis\" as in \"tous les lundis\", Spanish \"lunes\" as in \"todos los lunes\"). English does not use it."
+other = "Thursdays"
+
+[date.weekday_plural.friday]
+description = "Weekday name in the plural, offered in {{.WeekdaysPlural}} to schedule.calendar.weekdays (French \"lundis\" as in \"tous les lundis\", Spanish \"lunes\" as in \"todos los lunes\"). English does not use it."
+other = "Fridays"
+
+[date.weekday_plural.saturday]
+description = "Weekday name in the plural, offered in {{.WeekdaysPlural}} to schedule.calendar.weekdays (French \"lundis\" as in \"tous les lundis\", Spanish \"lunes\" as in \"todos los lunes\"). English does not use it."
+other = "Saturdays"
+
+[date.weekday_plural.sunday]
+description = "Weekday name in the plural, offered in {{.WeekdaysPlural}} to schedule.calendar.weekdays (French \"lundis\" as in \"tous les lundis\", Spanish \"lunes\" as in \"todos los lunes\"). English does not use it."
+other = "Sundays"
+
+[date.month.january]
+description = "Month name as written inside a date."
+other = "January"
+
+[date.month.february]
+description = "Month name as written inside a date."
+other = "February"
+
+[date.month.march]
+description = "Month name as written inside a date."
+other = "March"
+
+[date.month.april]
+description = "Month name as written inside a date."
+other = "April"
+
+[date.month.may]
+description = "Month name as written inside a date."
+other = "May"
+
+[date.month.june]
+description = "Month name as written inside a date."
+other = "June"
+
+[date.month.july]
+description = "Month name as written inside a date."
+other = "July"
+
+[date.month.august]
+description = "Month name as written inside a date."
+other = "August"
+
+[date.month.september]
+description = "Month name as written inside a date."
+other = "September"
+
+[date.month.october]
+description = "Month name as written inside a date."
+other = "October"
+
+[date.month.november]
+description = "Month name as written inside a date."
+other = "November"
+
+[date.month.december]
+description = "Month name as written inside a date."
+other = "December"
+
+# A day of the month as the language writes it to name that day ("the 1st of
+# the month"). Offered as {{.DayOrdinal}} to schedule.day_of_month and
+# date.long.
+
+[date.day_ordinal.1]
+description = "Day 1 of the month, named."
+other = "1st"
+
+[date.day_ordinal.2]
+description = "Day 2 of the month, named."
+other = "2nd"
+
+[date.day_ordinal.3]
+description = "Day 3 of the month, named."
+other = "3rd"
+
+[date.day_ordinal.4]
+description = "Day 4 of the month, named."
+other = "4th"
+
+[date.day_ordinal.5]
+description = "Day 5 of the month, named."
+other = "5th"
+
+[date.day_ordinal.6]
+description = "Day 6 of the month, named."
+other = "6th"
+
+[date.day_ordinal.7]
+description = "Day 7 of the month, named."
+other = "7th"
+
+[date.day_ordinal.8]
+description = "Day 8 of the month, named."
+other = "8th"
+
+[date.day_ordinal.9]
+description = "Day 9 of the month, named."
+other = "9th"
+
+[date.day_ordinal.10]
+description = "Day 10 of the month, named."
+other = "10th"
+
+[date.day_ordinal.11]
+description = "Day 11 of the month, named."
+other = "11th"
+
+[date.day_ordinal.12]
+description = "Day 12 of the month, named."
+other = "12th"
+
+[date.day_ordinal.13]
+description = "Day 13 of the month, named."
+other = "13th"
+
+[date.day_ordinal.14]
+description = "Day 14 of the month, named."
+other = "14th"
+
+[date.day_ordinal.15]
+description = "Day 15 of the month, named."
+other = "15th"
+
+[date.day_ordinal.16]
+description = "Day 16 of the month, named."
+other = "16th"
+
+[date.day_ordinal.17]
+description = "Day 17 of the month, named."
+other = "17th"
+
+[date.day_ordinal.18]
+description = "Day 18 of the month, named."
+other = "18th"
+
+[date.day_ordinal.19]
+description = "Day 19 of the month, named."
+other = "19th"
+
+[date.day_ordinal.20]
+description = "Day 20 of the month, named."
+other = "20th"
+
+[date.day_ordinal.21]
+description = "Day 21 of the month, named."
+other = "21st"
+
+[date.day_ordinal.22]
+description = "Day 22 of the month, named."
+other = "22nd"
+
+[date.day_ordinal.23]
+description = "Day 23 of the month, named."
+other = "23rd"
+
+[date.day_ordinal.24]
+description = "Day 24 of the month, named."
+other = "24th"
+
+[date.day_ordinal.25]
+description = "Day 25 of the month, named."
+other = "25th"
+
+[date.day_ordinal.26]
+description = "Day 26 of the month, named."
+other = "26th"
+
+[date.day_ordinal.27]
+description = "Day 27 of the month, named."
+other = "27th"
+
+[date.day_ordinal.28]
+description = "Day 28 of the month, named."
+other = "28th"
+
+[date.day_ordinal.29]
+description = "Day 29 of the month, named."
+other = "29th"
+
+[date.day_ordinal.30]
+description = "Day 30 of the month, named."
+other = "30th"
+
+[date.day_ordinal.31]
+description = "Day 31 of the month, named."
+other = "31st"
+
+# A list is built from the end: "A, B, C and D" is list.middle(A,
+# list.middle(B, list.end(C, D))); a list of two is list.pair.
+
+[list.pair]
+description = "A list of exactly two items, such as two weekdays. {{.First}} and {{.Rest}} are the items."
+other = "{{.First}} and {{.Rest}}"
+
+[list.middle]
+description = "Joins an item to the rest of a list of three or more. {{.First}} is the item, {{.Rest}} the rest of the list, already joined."
+other = "{{.First}}, {{.Rest}}"
+
+[list.end]
+description = "Joins the last two items of a list of three or more. {{.First}} is the second-to-last item, {{.Rest}} the last."
+other = "{{.First}} and {{.Rest}}"
+
+# ---------------------------------------------------------------------------
+# Error answers. The "message" of an error response from the API, or of an
+# error result returned to an AI agent over MCP. Each id starts with the
+# error's stable code. Quoted names (fields, parameters, arguments, schema
+# keywords) come from the API contract and are never translated.
+# ---------------------------------------------------------------------------
+
+[error.internal.unexpected]
+description = "Any unexpected server failure. Kept short on purpose: no detail is given."
+other = "internal error"
+
+[error.not_found.path]
+description = "A request to an address the API does not have."
+other = "no such path"
+
+[error.method_not_allowed.path]
+description = "A request with an HTTP method the address does not accept."
+other = "this method is not allowed on this path"
+
+[error.unsupported_media_type.not_json]
+description = "A request whose body is not JSON. \"Content-Type: application/json\" is a technical header and stays as it is."
+other = "the request body must be JSON (Content-Type: application/json)"
+
+[error.unauthorized.required]
+description = "A request that needs a signed-in member or an access token, and has neither."
+other = "authentication is required"
+
+[error.payload_too_large.body]
+description = "A request whose body is larger than the server accepts."
+other = "the request body is too large"
+
+[error.unavailable.dependency]
+description = "The health check, when the database or another service the app needs does not answer."
+other = "a dependency is unavailable"
+
+[error.tool_disabled.disabled]
+description = "An AI agent called an MCP tool the household has switched off."
+other = "this tool is not enabled"
+
+[error.invalid_request.body_undecodable]
+description = "A request body the server could not read."
+other = "the request body could not be decoded"
+
+[error.invalid_request.body_field_wrong_type]
+description = "A request body field with the wrong kind of value (text instead of a number...). {{.Field}} is the field's path, such as /schedule/every."
+other = 'the request body field "{{.Field}}" has the wrong type'
+
+[error.invalid_request.body_field_spelling]
+description = "A request body field whose name matches a field of the API only loosely (different case, for example). {{.Field}} is the name as sent."
+other = 'the request body field "{{.Field}}" must be spelled exactly as in the contract'
+
+[error.invalid_request.body_not_json]
+description = "A request body that is not valid JSON."
+other = "the request body is not valid JSON"
+
+[error.invalid_request.body_not_utf8]
+description = "A request body that is not valid UTF-8 text."
+other = "the request body is not valid UTF-8"
+
+[error.invalid_request.body_trailing_data]
+description = "A request body with something after its JSON value."
+other = "the request body must hold exactly one JSON value"
+
+[error.invalid_request.body_duplicate_key]
+description = "A request body with the same key twice in one JSON object."
+other = "the request body has the same key twice in one object"
+
+[error.invalid_request.body_number_out_of_range]
+description = "A request body with a number too large to be read."
+other = "the request body has a number out of range"
+
+[error.invalid_request.body_too_deep]
+description = "A request body with JSON nested too deeply."
+other = "the request body is nested too deeply"
+
+[error.invalid_request.parameter_unreadable]
+description = "A parameter of the request (in its address or query) could not be read, and its name is unknown."
+other = "a request parameter could not be read"
+
+[error.invalid_request.named_parameter_required]
+description = "A required parameter of the request is missing. {{.Name}} is the parameter's name."
+other = 'parameter "{{.Name}}" is required'
+
+[error.invalid_request.named_parameter_unreadable]
+description = "A parameter of the request could not be read (a malformed date or id). {{.Name}} is the parameter's name."
+other = 'parameter "{{.Name}}" could not be read'
+
+[error.invalid_request.wrong_operation]
+description = "An AI agent's call whose arguments would reach a different operation than the tool's own."
+other = "the path arguments lead to another operation"
+
+[error.invalid_request.batch]
+description = "An AI agent sent several JSON-RPC messages in one request. \"JSON-RPC\" is a protocol name and stays as it is."
+other = "JSON-RPC batches are not supported: send one message per request"
+
+[error.invalid_request.not_mcp]
+description = "A request to the address AI agents connect to (MCP) that is not a valid MCP request. \"MCP\" is a protocol name and stays as it is."
+other = "the request is not a valid MCP request"
+
+[error.invalid_request.mcp_accept]
+description = "A request to the address AI agents connect to (MCP) whose Accept header does not list both media types MCP needs. The header name and the media types are technical and stay as they are."
+other = "Accept must contain both 'application/json' and 'text/event-stream'"
+
+[error.not_found.session]
+description = "A request to the address AI agents connect to (MCP) naming a session the server does not have."
+other = "session not found"
+
+[error.forbidden.refused]
+description = "A request to the address AI agents connect to (MCP) that the server refuses, without saying why."
+other = "the request was refused"
+
+# A request that breaks the API contract. Each message names what broke and
+# how. {{.Keyword}} is the contract rule that failed (such as "maxLength"),
+# {{.Name}} a parameter's name, {{.Field}} a field's path (such as /title).
+# A parameter is in the address's path, in its query string, in a header or
+# in a cookie: each place has its own whole messages.
+
+[error.invalid_request.contract.request.unsatisfied]
+description = "The request breaks the contract rule {{.Keyword}}."
+other = 'the request does not satisfy "{{.Keyword}}"'
+
+[error.invalid_request.contract.request.mismatch]
+description = "The request does not match the contract."
+other = "the request does not match the contract"
+
+[error.invalid_request.contract.request.required]
+description = "Something the request must carry is missing, and the server cannot say what (rare: a missing parameter or body has its own message)."
+other = "a required part of the request is missing"
+
+[error.invalid_request.contract.request.empty]
+description = "Something the request carries is empty where a value is needed, and the server cannot say what (rare: a parameter or body has its own message)."
+other = "a part of the request is empty but needs a value"
+
+[error.invalid_request.contract.request.unparsable]
+description = "Something in the request is not written in the expected format, and the server cannot say what (rare: a parameter or body has its own message)."
+other = "a part of the request could not be read"
+
+[error.invalid_request.contract.path_parameter.unsatisfied]
+description = "A parameter in the address's path breaks the contract rule {{.Keyword}}. {{.Name}} is the parameter's name."
+other = 'path parameter "{{.Name}}" does not satisfy "{{.Keyword}}"'
+
+[error.invalid_request.contract.path_parameter.mismatch]
+description = "A parameter in the address's path does not match the contract. {{.Name}} is the parameter's name."
+other = 'path parameter "{{.Name}}" does not match the contract'
+
+[error.invalid_request.contract.path_parameter.required]
+description = "A required parameter in the address's path is missing. {{.Name}} is the parameter's name."
+other = 'path parameter "{{.Name}}" is required'
+
+[error.invalid_request.contract.path_parameter.empty]
+description = "A parameter in the address's path is empty, and it needs a value. {{.Name}} is the parameter's name."
+other = 'path parameter "{{.Name}}" must not be empty'
+
+[error.invalid_request.contract.path_parameter.unparsable]
+description = "A parameter in the address's path is not written in the expected format. {{.Name}} is the parameter's name."
+other = 'path parameter "{{.Name}}" could not be parsed'
+
+[error.invalid_request.contract.path_parameter_field.unsatisfied]
+description = "A field inside a parameter in the address's path breaks the contract rule {{.Keyword}}. {{.Name}} is the parameter's name, {{.Field}} the field's path."
+other = 'path parameter "{{.Name}}" field "{{.Field}}" does not satisfy "{{.Keyword}}"'
+
+[error.invalid_request.contract.path_parameter_field.mismatch]
+description = "A field inside a parameter in the address's path does not match the contract. {{.Name}} is the parameter's name, {{.Field}} the field's path."
+other = 'path parameter "{{.Name}}" field "{{.Field}}" does not match the contract'
+
+[error.invalid_request.contract.query_parameter.unsatisfied]
+description = "A parameter in the address's query string (after the ?) breaks the contract rule {{.Keyword}}. {{.Name}} is the parameter's name."
+other = 'query parameter "{{.Name}}" does not satisfy "{{.Keyword}}"'
+
+[error.invalid_request.contract.query_parameter.mismatch]
+description = "A parameter in the address's query string (after the ?) does not match the contract. {{.Name}} is the parameter's name."
+other = 'query parameter "{{.Name}}" does not match the contract'
+
+[error.invalid_request.contract.query_parameter.required]
+description = "A required parameter in the address's query string (after the ?) is missing. {{.Name}} is the parameter's name."
+other = 'query parameter "{{.Name}}" is required'
+
+[error.invalid_request.contract.query_parameter.empty]
+description = "A parameter in the address's query string (after the ?) is empty, and it needs a value. {{.Name}} is the parameter's name."
+other = 'query parameter "{{.Name}}" must not be empty'
+
+[error.invalid_request.contract.query_parameter.unparsable]
+description = "A parameter in the address's query string (after the ?) is not written in the expected format. {{.Name}} is the parameter's name."
+other = 'query parameter "{{.Name}}" could not be parsed'
+
+[error.invalid_request.contract.query_parameter_field.unsatisfied]
+description = "A field inside a parameter in the address's query string (after the ?) breaks the contract rule {{.Keyword}}. {{.Name}} is the parameter's name, {{.Field}} the field's path."
+other = 'query parameter "{{.Name}}" field "{{.Field}}" does not satisfy "{{.Keyword}}"'
+
+[error.invalid_request.contract.query_parameter_field.mismatch]
+description = "A field inside a parameter in the address's query string (after the ?) does not match the contract. {{.Name}} is the parameter's name, {{.Field}} the field's path."
+other = 'query parameter "{{.Name}}" field "{{.Field}}" does not match the contract'
+
+[error.invalid_request.contract.header_parameter.unsatisfied]
+description = "A parameter in a request header breaks the contract rule {{.Keyword}}. {{.Name}} is the parameter's name."
+other = 'header parameter "{{.Name}}" does not satisfy "{{.Keyword}}"'
+
+[error.invalid_request.contract.header_parameter.mismatch]
+description = "A parameter in a request header does not match the contract. {{.Name}} is the parameter's name."
+other = 'header parameter "{{.Name}}" does not match the contract'
+
+[error.invalid_request.contract.header_parameter.required]
+description = "A required parameter in a request header is missing. {{.Name}} is the parameter's name."
+other = 'header parameter "{{.Name}}" is required'
+
+[error.invalid_request.contract.header_parameter.empty]
+description = "A parameter in a request header is empty, and it needs a value. {{.Name}} is the parameter's name."
+other = 'header parameter "{{.Name}}" must not be empty'
+
+[error.invalid_request.contract.header_parameter.unparsable]
+description = "A parameter in a request header is not written in the expected format. {{.Name}} is the parameter's name."
+other = 'header parameter "{{.Name}}" could not be parsed'
+
+[error.invalid_request.contract.header_parameter_field.unsatisfied]
+description = "A field inside a parameter in a request header breaks the contract rule {{.Keyword}}. {{.Name}} is the parameter's name, {{.Field}} the field's path."
+other = 'header parameter "{{.Name}}" field "{{.Field}}" does not satisfy "{{.Keyword}}"'
+
+[error.invalid_request.contract.header_parameter_field.mismatch]
+description = "A field inside a parameter in a request header does not match the contract. {{.Name}} is the parameter's name, {{.Field}} the field's path."
+other = 'header parameter "{{.Name}}" field "{{.Field}}" does not match the contract'
+
+[error.invalid_request.contract.cookie_parameter.unsatisfied]
+description = "A parameter in a cookie breaks the contract rule {{.Keyword}}. {{.Name}} is the parameter's name."
+other = 'cookie parameter "{{.Name}}" does not satisfy "{{.Keyword}}"'
+
+[error.invalid_request.contract.cookie_parameter.mismatch]
+description = "A parameter in a cookie does not match the contract. {{.Name}} is the parameter's name."
+other = 'cookie parameter "{{.Name}}" does not match the contract'
+
+[error.invalid_request.contract.cookie_parameter.required]
+description = "A required parameter in a cookie is missing. {{.Name}} is the parameter's name."
+other = 'cookie parameter "{{.Name}}" is required'
+
+[error.invalid_request.contract.cookie_parameter.empty]
+description = "A parameter in a cookie is empty, and it needs a value. {{.Name}} is the parameter's name."
+other = 'cookie parameter "{{.Name}}" must not be empty'
+
+[error.invalid_request.contract.cookie_parameter.unparsable]
+description = "A parameter in a cookie is not written in the expected format. {{.Name}} is the parameter's name."
+other = 'cookie parameter "{{.Name}}" could not be parsed'
+
+[error.invalid_request.contract.cookie_parameter_field.unsatisfied]
+description = "A field inside a parameter in a cookie breaks the contract rule {{.Keyword}}. {{.Name}} is the parameter's name, {{.Field}} the field's path."
+other = 'cookie parameter "{{.Name}}" field "{{.Field}}" does not satisfy "{{.Keyword}}"'
+
+[error.invalid_request.contract.cookie_parameter_field.mismatch]
+description = "A field inside a parameter in a cookie does not match the contract. {{.Name}} is the parameter's name, {{.Field}} the field's path."
+other = 'cookie parameter "{{.Name}}" field "{{.Field}}" does not match the contract'
+
+[error.invalid_request.contract.body.unsatisfied]
+description = "The request body breaks the contract rule {{.Keyword}}."
+other = 'the request body does not satisfy "{{.Keyword}}"'
+
+[error.invalid_request.contract.body.mismatch]
+description = "The request body does not match the contract."
+other = "the request body does not match the contract"
+
+[error.invalid_request.contract.body.required]
+description = "The request has no body, and the operation needs one."
+other = "the request body is required"
+
+[error.invalid_request.contract.body.empty]
+description = "The request body is empty."
+other = "the request body must not be empty"
+
+[error.invalid_request.contract.body.unparsable]
+description = "The request body could not be parsed."
+other = "the request body could not be parsed"
+
+[error.invalid_request.contract.request_field.unsatisfied]
+description = "A field of the request breaks the contract rule {{.Keyword}}. {{.Field}} is the field's path."
+other = 'the request field "{{.Field}}" does not satisfy "{{.Keyword}}"'
+
+[error.invalid_request.contract.request_field.mismatch]
+description = "A field of the request does not match the contract. {{.Field}} is the field's path."
+other = 'the request field "{{.Field}}" does not match the contract'
+
+[error.invalid_request.contract.body_field.unsatisfied]
+description = "A field of the request body breaks the contract rule {{.Keyword}} (too long, below the minimum...). {{.Field}} is the field's path."
+other = 'the request body field "{{.Field}}" does not satisfy "{{.Keyword}}"'
+
+[error.invalid_request.contract.body_field.mismatch]
+description = "A field of the request body does not match the contract. {{.Field}} is the field's path."
+other = 'the request body field "{{.Field}}" does not match the contract'
+
+# Errors returned to an AI agent whose MCP tool call has wrong arguments.
+# {{.Name}} is an argument's name, from the tool's input schema.
+
+[error.invalid_arguments.refused]
+description = "An AI agent's tool call was refused for its arguments, with no more precise reason."
+other = "the arguments were refused"
+
+[error.invalid_arguments.not_object]
+description = "An AI agent's tool call whose arguments are not a JSON object."
+other = "the arguments must be a JSON object"
+
+[error.invalid_arguments.unknown_name]
+description = "An AI agent's tool call with an argument the tool does not have."
+other = "the arguments contain a name this tool does not accept"
+
+[error.invalid_arguments.not_scalar]
+description = "An AI agent's tool call with an argument of the wrong kind. {{.Name}} is the argument."
+other = 'argument "{{.Name}}" must be a string, a number or a boolean'
+
+[error.invalid_arguments.required]
+description = "An AI agent's tool call missing a required argument. {{.Name}} is the argument."
+other = 'argument "{{.Name}}" is required'
+
+[error.invalid_arguments.empty]
+description = "An AI agent's tool call with an empty argument. {{.Name}} is the argument."
+other = 'argument "{{.Name}}" must not be empty'
+
+[error.invalid_arguments.list_items]
+description = "An AI agent's tool call with a list argument holding values of the wrong kind. {{.Name}} is the argument."
+other = 'argument "{{.Name}}" must hold strings, numbers or booleans'
+
+[error.invalid_arguments.not_scalar_or_list]
+description = "An AI agent's tool call with an argument of the wrong kind, where a list is also accepted. {{.Name}} is the argument."
+other = 'argument "{{.Name}}" must be a string, a number, a boolean or a list of them'
+
+# Text of an MCP tool result that has no JSON body.
+
+[mcp.result.no_content]
+description = "Returned to an AI agent when a tool call succeeded and the operation answers nothing."
+other = "No content."
+
+[mcp.result.failed]
+description = "Returned to an AI agent when a tool call failed and the operation gave no error detail."
+other = "The operation failed."
