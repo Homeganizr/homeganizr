@@ -1,0 +1,30 @@
+import styles from "./Chip.module.css";
+
+export type MemberColor = "magenta" | "yellow" | "lime" | "violet" | "sky";
+
+export type ChipProps =
+  | { variant: "person"; name: string; color?: MemberColor }
+  | { variant: "room"; name: string }
+  | { variant: "none"; name?: string };
+
+/**
+ * Flat information, never a control. A person carries a coloured initial block, a room a cyan outline.
+ * Cyan is never a person's colour.
+ */
+export function Chip(props: ChipProps) {
+  if (props.variant === "person") {
+    const color = props.color ?? "magenta";
+    return (
+      <span className={[styles.chip, styles[color]].join(" ")}>
+        <span className={styles.mark} aria-hidden="true">
+          {props.name.slice(0, 1).toUpperCase()}
+        </span>
+        {props.name}
+      </span>
+    );
+  }
+  if (props.variant === "room") {
+    return <span className={[styles.chip, styles.room].join(" ")}>{props.name}</span>;
+  }
+  return <span className={[styles.chip, styles.none].join(" ")}>{props.name ?? "None"}</span>;
+}

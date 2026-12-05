@@ -1,0 +1,22 @@
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 26px 18px 24px;
+  border: 2px dashed var(--border-key);
+  border-radius: var(--radius-md);
+  text-align: center;
+  color: var(--text-dim);
+}
+.page { padding: 40px 20px 36px; background: var(--surface-card); }
+.icon { width: 40px; height: 40px; margin-bottom: 4px; fill: var(--state-lit); }
+.title {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 1.125rem;
+  line-height: 1.2;
+  color: var(--state-lit);
+}
+.text { max-width: 36ch; }
+.action { margin-top: 10px; margin-right: var(--depth-sm); }

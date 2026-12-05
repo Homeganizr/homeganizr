@@ -1,0 +1,31 @@
+.field { display: grid; align-content: start; gap: 6px; }
+.label { font-weight: 700; font-size: 0.9375rem; }
+.hint { font-size: var(--fs-small); color: var(--text-dim); }
+
+.input {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 2px solid var(--border-key);
+  border-radius: var(--radius-sm);
+  background: var(--surface-well);
+  color: var(--text-strong);
+  box-shadow: inset 3px 3px 0 0 var(--well-shadow);
+}
+.multiline { min-height: 96px; resize: vertical; line-height: 1.45; }
+.input::placeholder { color: var(--text-faint); opacity: 1; }
+.input:hover,
+.input[data-preview="hover"] { border-color: var(--text-faint); }
+.input:focus,
+.input[data-preview="focus"] { border-color: var(--state-lit); }
+.input:focus-visible,
+.input[data-preview="focus"] { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.input:disabled {
+  border-color: var(--border-line);
+  color: var(--text-off);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.num { width: 76px; text-align: center; font-weight: 700; }
+.date { width: auto; min-width: 170px; }
+.title { font-size: 1.125rem; font-weight: 700; }

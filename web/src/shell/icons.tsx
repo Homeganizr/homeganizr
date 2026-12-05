@@ -1,0 +1,17 @@
+/** Pixel-style icons on a 16 by 16 grid, from the arcade mockup. */
+export const iconPaths = {
+  now: { d: "M1 1h14v14H1zM3 3v10h10V3zM6 6h4v4H6z", evenodd: true },
+  upcoming: { d: "M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z", evenodd: true },
+  tasks: { d: "M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z" },
+  house: { d: "M8 1l7 6h-2v8H9v-4H7v4H3V7H1z" },
+  add: { d: "M6 1h4v5h5v4h-5v5H6v-5H1V6h5z" },
+} as const;
+
+export function Icon({ name }: { name: keyof typeof iconPaths }) {
+  const p = iconPaths[name];
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path d={p.d} fillRule={"evenodd" in p ? "evenodd" : undefined} />
+    </svg>
+  );
+}

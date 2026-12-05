@@ -1,12 +1,135 @@
-/* Two levels of variables. Components use the semantic level only. */
+/*
+ * Two levels of variables (docs/architecture.md, "Theming").
+ *   Level 1, palette: raw colours. A colour variant redefines only these.
+ *   Level 2, semantic: roles that point at the palette. Components use these only.
+ * This is the only file allowed to contain raw colour values; a test enforces it.
+ * Values come from the token block of design/mockups/arcade/styles.css.
+ */
 :root {
-  /* Level 1: palette (raw colours). A colour variant redefines these. */
-  --palette-ink: #1b1b1f;
-  --palette-paper: #fafafa;
-  --palette-accent: #3b82f6;
+  /* ---------- Level 1: palette ---------- */
+  --palette-ink-950: #07061a;
+  --palette-ink-900: #0d0b26;
+  --palette-ink-800: #15123a;
+  --palette-ink-700: #1f1b52;
+  --palette-ink-600: #2e2873;
+  --palette-ink-500: #463fa0;
 
-  /* Level 2: semantic variables pointing at the palette. */
-  --color-text: var(--palette-ink);
-  --color-surface: var(--palette-paper);
-  --color-action: var(--palette-accent);
+  --palette-lilac-50: #f4f1ff;
+  --palette-lilac-200: #b8b2e8;
+  --palette-lilac-300: #8d87c7;
+  --palette-lilac-400: #6a659c;
+
+  --palette-magenta: #ff2e9a;
+  --palette-magenta-deep: #a1105e;
+  --palette-cyan: #22e5ff;
+  --palette-cyan-deep: #0c7f99;
+  --palette-cyan-soft: #a5f4ff;
+  --palette-yellow: #ffe345;
+  --palette-yellow-deep: #a38c00;
+  --palette-lime: #b6ff3b;
+  --palette-violet: #b99bff;
+  --palette-sky: #8fb4ff;
+
+  --palette-white-a08: rgba(255, 255, 255, 0.08);
+  --palette-white-a10: rgba(255, 255, 255, 0.1);
+  --palette-white-a45: rgba(255, 255, 255, 0.45);
+  --palette-black-a55: rgba(0, 0, 0, 0.55);
+  --palette-ink-500-a13: rgba(70, 63, 160, 0.13);
+  --palette-ink-950-a82: rgba(7, 6, 26, 0.82);
+  --palette-cyan-a45: rgba(34, 229, 255, 0.45);
+  --palette-magenta-a50: rgba(255, 46, 154, 0.5);
+
+  /* ---------- Level 2: semantic ---------- */
+
+  /* Surface */
+  --surface-page: var(--palette-ink-900);
+  --surface-card: var(--palette-ink-800);
+  --surface-well: var(--palette-ink-950);
+  --surface-key: var(--palette-ink-700);
+  --surface-key-off: var(--palette-ink-800);
+  --surface-backdrop: var(--palette-ink-950-a82);
+  --surface-grid-line: var(--palette-ink-500-a13);
+
+  /* Borders */
+  --border-line: var(--palette-ink-600);
+  --border-key: var(--palette-ink-500);
+
+  /* Text */
+  --text-strong: var(--palette-lilac-50);
+  --text-dim: var(--palette-lilac-200);
+  --text-faint: var(--palette-lilac-300);
+  --text-off: var(--palette-lilac-400);
+  --text-on-lit: var(--palette-ink-950);
+
+  /* Action (the one main thing to press) */
+  --action-face: var(--palette-magenta);
+  --action-slab: var(--palette-magenta-deep);
+  --action-glow: var(--palette-magenta-a50);
+  --action-label: var(--palette-ink-950);
+
+  /* State (selected, done, current; rooms) */
+  --state-lit: var(--palette-cyan);
+  --state-slab: var(--palette-cyan-deep);
+  --state-soft: var(--palette-cyan-soft);
+  --state-glow: var(--palette-cyan-a45);
+
+  /* Small labels and the focus ring: the yellow third accent */
+  --label-accent: var(--palette-yellow);
+  --label-accent-slab: var(--palette-yellow-deep);
+  --focus-ring: var(--palette-yellow);
+
+  /* Key bevels and sunk wells */
+  --key-bevel: var(--palette-white-a08);
+  --key-bevel-strong: var(--palette-white-a10);
+  --key-bevel-action: var(--palette-white-a45);
+  --key-slab: var(--palette-ink-600);
+  --well-shadow: var(--palette-black-a55);
+
+  /* Member markers: people only. Cyan stays reserved for state. */
+  --member-magenta: var(--palette-magenta);
+  --member-yellow: var(--palette-yellow);
+  --member-lime: var(--palette-lime);
+  --member-violet: var(--palette-violet);
+  --member-sky: var(--palette-sky);
+
+  /* Depth: hard offset slabs, zero blur */
+  --depth: 4px;
+  --depth-sm: 3px;
+  --depth-lg: 8px;
+
+  /* Radii: squared, barely eased */
+  --radius-sm: 2px;
+  --radius-md: 4px;
+
+  /* Type */
+  --font-display: "Bungee", "Arial Black", Impact, sans-serif;
+  --font-body: "Atkinson Hyperlegible", "Helvetica Neue", Arial, sans-serif;
+  --font-pixel: "Silkscreen", "Courier New", monospace;
+
+  --fs-mega: clamp(2.75rem, 1.9rem + 3.6vw, 4.5rem);
+  --fs-h1: clamp(1.75rem, 1.4rem + 1.4vw, 2.5rem);
+  --fs-h2: 1.25rem;
+  --fs-h3: 1rem;
+  --fs-body: 1rem;
+  --fs-small: 0.875rem;
+  --fs-pixel: 0.75rem;
+
+  /* Spacing (4px base) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* Motion */
+  --motion-press: 70ms;
+  --motion-thumb: 110ms;
+  --motion-undo: 6000ms;
+  --motion-leave: 260ms;
+
+  /* Layout */
+  --rail-width: 248px;
 }
