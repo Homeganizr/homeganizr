@@ -11,3 +11,8 @@ web/coverage/
 .idea/
 .vscode/
 *.log
+
+# Obsidian: keep shared settings, ignore per-user state
+docs/.obsidian/workspace*.json
+docs/.obsidian/cache
+docs/.trash/

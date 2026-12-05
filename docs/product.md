@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Nothing is built yet.
+Status: v1 scope agreed on 2026-12-05. Of what is described here, only the scheduling rules exist in code, as an engine that no screen uses yet.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -94,17 +94,19 @@ Defaults: calendar tasks default to auto-discard; all other tasks default to sta
 
 - **One open occurrence.** A task has at most one open occurrence. An active repeating task always has exactly one, which may be dated in the future. Later calendar dates are projections and are not stored.
 - **Counted-from date in the past.** A calendar task's first occurrence is the first rule date on or after both its counted-from date and the day the task was created. A past date selects the cycle; it creates nothing from before the task existed.
-- **First due date** of a repeats-after-completion task is used as entered, even if it is in the past.
+- **No dates in the past when creating.** The first due date of a repeats-after-completion task, and the scheduled day or deadline of a one-off task, must be today or later. A calendar task's counted-from date may be in the past, since it only selects the cycle.
 - **End dates** are inclusive. An end date before the counted-from or first due date is refused.
 - **Weeks** run Monday to Sunday. For "every N weeks", the week containing the counted-from date is the first week.
 - **Month cycles** count from the month of the counted-from date. A rule date in that month but before the counted-from date does not count.
 - **No drift.** "Every N months" and "every N years" are always computed from the counted-from date, never from the previous occurrence. The 31st stays the 31st where the month has one; 29 February gives the 28th in other years.
-- **Nth weekday.** The choices are first, second, third, fourth and last.
+- **Nth weekday.** The choices are first, second, third, fourth and last. There is no "fifth".
 - **Repeats after completion with auto-discard, missed several times:** each next date is counted from the previous missed date.
 - **Completing very early** a repeats-after-completion task counts from the completion day like any other completion, so the next date can be earlier than the one just completed.
-- **After a long absence** (the app was not running), the open occurrence is closed and the task is brought up to date in one step. Missed occurrences in between are recorded only for the last 366 days.
+- **After a long absence** (the app was not running), each task is brought up to date in one step, following its miss policy: an auto-discard occurrence whose day has passed is closed, and a stays-until-handled occurrence stays on the list however long the absence. Missed occurrences in between are recorded only for the last 366 days.
 - **Stays until handled, calendar task, past its end date:** the last occurrence stays open until handled.
-- **Editing a task's schedule** while an occurrence is open closes that occurrence silently and starts the new schedule as if the task had just been created. Editing anything else leaves the occurrence alone.
+- **Editing a task's schedule** while an occurrence is open closes that occurrence silently, recorded as superseded, and starts the new schedule as if the task had just been created.
+- **Changing a task's miss policy** applies at once to the occurrence on the list: switching to auto-discard makes an occurrence whose day has passed disappear.
+- Editing anything else leaves the occurrence alone.
 - **"Every N"** accepts 1 to 999.
 
 ## Occurrence states
@@ -149,6 +151,12 @@ All states are kept in the database with their timestamp and the member who acte
 
 Phone and computer layouts carry equal weight.
 
+## Languages
+
+The app is translated. Each member chooses their language; before sign-in the browser's language is used. Everything a person reads follows it: screens, the schedule sentence, dates, error messages.
+
+English is the source language. French and Spanish are offered from the first version.
+
 ## Agent access
 
 A member can connect their own AI agent to the household through MCP, using a personal access token created in the app.
@@ -167,4 +175,5 @@ Agent access carries the same weight as the app's own API: every operation the a
 - Hosting. The app runs locally during development and is built so that cloud or home hosting both remain possible.
 - Belonging to more than one household. The system itself holds many households (see `architecture.md`), but a member belongs to exactly one.
 - Colour variants. The design is built on CSS variables so they can be added later.
+- Dormant households. Planned for later: when a household has not been used for a set length of time, scheduling stops for it and its undone tasks are cleared. The length of time and what "cleared" records are not decided.
 - Times of day.

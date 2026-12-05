@@ -21,6 +21,15 @@ A feature is not done until a person can see it and try it in the app. Work is n
 | Project board | One board for the repository: Backlog, Ready, In progress, In review, Done. |
 | Releases | A version is a git tag `vX.Y.Z` with a GitHub release and generated notes. Versions follow semantic versioning. |
 
+## Order of work
+
+1. The foundation stack (issue #1), then the pending local work on top of it: MCP generator, app shell, review fixes.
+2. **Logging** to the standard in `architecture.md`, across everything already built.
+3. **Translations**, front and back, across everything already built.
+4. The slices, in issue order. From here on, every slice arrives logged and translated; a pull request with literal text or silent code paths is sent back.
+
+Logging and translations come first because both touch every file: the later they are added, the more there is to rework.
+
 ## Pull requests and stacks
 
 - Nothing lands on `main` except through a pull request.
@@ -46,14 +55,20 @@ The orchestrator hands each piece of work to a role. Role definitions are in `.c
 | `frontend-reviewer` | Reviews React changes: data flow, accessibility, tokens, tests | Sonnet |
 | `database-reviewer` | Reviews migrations and SQL: safety, indexes, tenancy rules | Opus |
 | `security-reviewer` | Reviews a change for auth, tenancy isolation, input handling, secrets | Opus |
+| `review-summarizer` | Reads the reviewers' report files, merges them into one consolidated report, posts a single comment, and gives the orchestrator a short summary | Sonnet |
 | `qa` | Runs the app, tries the slice as a member would, writes end-to-end tests | Sonnet |
 | `design-reviewer` | Screenshots the built screen in a browser and compares it with the mockup | Sonnet |
+| `translator` | Fills in missing French and Spanish text after each change, looking at the screen each text appears on | Sonnet |
 | `docs-checker` | Compares code with the docs and reports mismatches to the orchestrator | Haiku |
 
 Rules:
 
 - The author of a change never reviews it. Reviewers report findings; the author role fixes them.
-- Which reviews a pull request gets depends on what it touches: Go → backend review; `web/` → frontend review, and design review if a screen changed; migrations or SQL → database review; auth, tenancy, tokens, MCP or anything reading request input → security review. QA runs once per slice, on the top of the stack.
+- A review runs in three steps. The orchestrator picks the reviewers from the rule below and launches them in parallel. Each reviewer writes its report, in the template in [`review-report.md`](review-report.md), to a file. The `review-summarizer` reads those files and posts **one** consolidated report per pull request.
+- The orchestrator does not read the individual reports; it works from the summarizer's short summary. This keeps the orchestrator's attention for decisions. The full evidence is in the posted comment for anyone who needs it.
+- Report files are working files, kept outside the repository and not committed.
+- The four individual reports posted on #17 and #18 on 2026-12-05 predate this rule.
+- Which reviews a pull request gets depends on what it touches: Go → backend review; `web/` → frontend review, and design review if a screen changed; migrations or SQL → database review; auth, tenancy, tokens, MCP or anything reading request input → security review. QA runs once per slice, on the top of the stack. The translator runs after any change that adds or alters text a person reads, before QA.
 - The orchestrator owns product decisions and all documentation, and updates the docs in the same stack as the change.
 - The orchestrator picks a stronger model for a hard piece of work, and never the top-tier model.
 

@@ -24,7 +24,8 @@ mise run dev        # backend on :8080, web on :5173
 | `mise run generate` | Regenerates server code, typed queries and client types from `api/openapi.yaml` and the SQL files. |
 | `mise run test` / `lint` / `build` | Tests, linters and builds for backend and web. |
 | `mise run check-generated` | Fails if generated code is out of step with its sources. |
-| `mise run secrets` | Scans the repository for secrets. The same scan runs before every commit. |
+| `mise run secrets` | Scans the repository for secrets. The same scan runs before every commit once `mise run setup` has enabled the hook. |
+| `mise run e2e:install`, `mise run e2e` | Installs the test browser inside the project, then runs the browser tests. |
 | `mise run obs:up` | Starts Prometheus, Loki, Alloy and Grafana. |
 | `mise run db:down` | Stops every service; data volumes are kept. |
 
@@ -32,10 +33,14 @@ The backend binary has three subcommands: `serve`, `migrate` (`up`, `down`, `sta
 
 ## Documentation
 
+The `docs/` folder is an Obsidian vault and plain Markdown; start at [docs/index.md](docs/index.md).
+
 - [Product specification](docs/product.md) — what the app does and the scheduling rules.
 - [Design brief](docs/design-brief.md) — the retro neon direction and its constraints.
 - [Architecture](docs/architecture.md) — requirements, layers, tenancy, real-time events and open decisions.
+- [Deployment](docs/deployment.md) — what an operator must prepare, starting with the two database users.
 - [How work is organised](docs/workflow.md) — vertical slices, stacked pull requests, agent roles.
+- [Review report template](docs/review-report.md) — the format every reviewing agent must use.
 - [Rules for agents](AGENTS.md) — what any agent working here must follow.
 
 ## Layout

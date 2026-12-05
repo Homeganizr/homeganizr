@@ -37,7 +37,7 @@ The owner wants to offer a few colour variants eventually: same shapes, depth an
 - Phone and computer layouts carry equal weight; every screen is designed at both sizes.
 - No blame styling: a task past its date gets no red alarm, warning icon or counter. See `product.md`, principle 1.
 - Text must stay readable: neon is for accents, borders and glow, body text keeps strong contrast on the dark surface.
-- Motion respects the "reduce motion" system setting.
+- Motion respects the "reduce motion" system setting: animations are removed, but a pressed control still shows its pressed position instantly, because the press is feedback. The undo bar's countdown is hidden.
 - Every control is usable by keyboard and has a visible focus state.
 
 ## Mockups
