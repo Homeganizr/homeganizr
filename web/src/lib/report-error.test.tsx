@@ -1,0 +1,81 @@
+import { render } from "@testing-library/react";
+import { QueryCache, QueryClient, MutationCache } from "@tanstack/react-query";
+import { afterEach, expect, test, vi } from "vitest";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { installGlobalErrorReporting, reportError } from "./report-error";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+test("logs to the console in development with a context label", () => {
+  vi.stubEnv("DEV", true);
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const err = new Error("boom");
+  reportError(err, "somewhere");
+  expect(spy).toHaveBeenCalledWith("[somewhere]", err);
+});
+
+test("stays quiet in production", () => {
+  vi.stubEnv("DEV", false);
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  reportError(new Error("boom"), "somewhere");
+  expect(spy).not.toHaveBeenCalled();
+});
+
+test("the error boundary reports a render error", () => {
+  vi.stubEnv("DEV", true);
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const err = new Error("render boom");
+  function Bad(): never {
+    throw err;
+  }
+  render(
+    <ErrorBoundary>
+      <Bad />
+    </ErrorBoundary>,
+  );
+  expect(spy).toHaveBeenCalledWith("[render error]", err);
+});
+
+test("the global listeners report errors and rejections, and can be removed", () => {
+  vi.stubEnv("DEV", true);
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  // The test runner treats an uncancelled window error as a failure of the run.
+  const swallow = (e: Event) => e.preventDefault();
+  window.addEventListener("error", swallow);
+  const remove = installGlobalErrorReporting();
+  const err = new Error("uncaught");
+  window.dispatchEvent(new ErrorEvent("error", { error: err, cancelable: true }));
+  expect(spy).toHaveBeenCalledWith("[window error]", err);
+  const reason = new Error("rejected");
+  const rejection = new Event("unhandledrejection") as PromiseRejectionEvent;
+  Object.defineProperty(rejection, "reason", { value: reason });
+  window.dispatchEvent(rejection);
+  expect(spy).toHaveBeenCalledWith("[unhandled rejection]", reason);
+  remove();
+  spy.mockClear();
+  window.dispatchEvent(new ErrorEvent("error", { error: err, cancelable: true }));
+  expect(spy).not.toHaveBeenCalled();
+  window.removeEventListener("error", swallow);
+});
+
+test("the query client reports failed queries and mutations", async () => {
+  vi.stubEnv("DEV", true);
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { createQueryClient } = await import("./query-client");
+  const client: QueryClient = createQueryClient();
+  expect(client.getQueryCache()).toBeInstanceOf(QueryCache);
+  expect(client.getMutationCache()).toBeInstanceOf(MutationCache);
+  const qErr = new Error("query failed");
+  await client.fetchQuery({ queryKey: ["x"], queryFn: () => Promise.reject(qErr), retry: false }).catch(() => {});
+  expect(spy).toHaveBeenCalledWith("[query error]", qErr);
+  const mErr = new Error("mutation failed");
+  await client
+    .getMutationCache()
+    .build(client, { mutationFn: () => Promise.reject(mErr) })
+    .execute(undefined)
+    .catch(() => {});
+  expect(spy).toHaveBeenCalledWith("[mutation error]", mErr);
+});
