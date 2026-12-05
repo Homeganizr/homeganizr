@@ -113,7 +113,8 @@ Defaults: calendar tasks default to auto-discard; all other tasks default to sta
 - **Editing with nothing open.** A schedule change starts the new schedule even when the task had nothing on the list: a finished one-off given a new date comes back, and a series past its end date given a later end date restarts.
 - **Editing a paused task.** Its schedule can be changed; it stays paused. Pausing and resuming are their own actions, not part of an edit.
 - **Reordering the chosen weekdays** is not a schedule change.
-- **Acting too late.** Completing or discarding an occurrence that has meanwhile expired or been replaced is refused, and the screen refreshes to show the current state.
+- **Acting too late.** Completing or discarding an occurrence that has meanwhile expired or been replaced is refused, and the screen refreshes to show the current state. The request says which occurrence the member saw (its date), so a replacement they never saw is not completed in its place.
+- **Previewing a paused task.** The editor of a paused task previews the dates it would have if it were resumed today. The task stays paused.
 - **Resuming a calendar task before its counted-from date** gives the first rule date on or after both the resume day and the counted-from date.
 - **Dates recorded for a state change:** done and discarded carry the day of the action; expired carries the occurrence's own date; superseded carries the date of the occurrence that replaced it, or the day of the edit.
 - **"Every N"** accepts 1 to 999.

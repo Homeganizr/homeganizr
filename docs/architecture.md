@@ -2,7 +2,7 @@
 
 Status: requirements and stack set on 2026-12-05. This document describes the target. What exists today is the skeleton: tooling, the Docker services, configuration, logging, HTTP metrics, and one health-check endpoint running through handler, service, cache and storage.
 
-Also built, in the open foundation pull request, and not yet reviewed: the MCP server with its generator (`mcpgen`), request validation against the contract, the React app shell with the arcade components, and the fixes from the first reviews (server limits and timeouts, separate metrics listener, pool settings, migration locking).
+Also built, in the open foundation pull request, reviewed, with the review's fixes applied: the MCP server with its generator (`mcpgen`), request validation against the contract, the React app shell with the arcade components, and the fixes from the first reviews (server limits and timeouts, separate metrics listener, pool settings, migration locking).
 
 Also built: the repository generator (`repogen`) with the query-metrics layer, and the scheduling engine (`backend/internal/schedule/`), which nothing calls yet.
 
@@ -31,7 +31,8 @@ Dependencies point downward only.
 
 | Layer | Responsibility |
 |---|---|
-| Transport (generated) | HTTP routing, request and response types, validation. Generated from the OpenAPI document. Never edited. |
+| Transport (generated) | HTTP routing, request and response types. Generated from the OpenAPI document. Never edited. |
+| Request pipeline (`backend/internal/api/`) | Hand-written, one instance for HTTP and MCP: body limit, validation against the contract, exact property names, parameter decoding, per-operation middlewares, then the handler; and the standard error answers. |
 | Handlers | Implement the generated server interface. Translate between transport types and domain types. No business rules. |
 | Services | Business rules. They call the scheduling engine, a separate package of pure functions with no I/O and no clock (`internal/schedule`): dates are whole days in its own `Date` type, and "today" is always a parameter, so it can be tested exhaustively. |
 | Repositories (interfaces) | What the services need from storage, expressed per aggregate (tasks, occurrences, members, rooms, households). |
@@ -63,6 +64,7 @@ Rules:
 - Generated code goes in `*_gen.go` files that are never edited. Hand-written methods live in a sibling file on the same struct; the generator detects them and does not generate that method.
 - Removing or renaming an interface method removes its generated code on the next run. A hand-written method that no longer matches the interface makes the generator fail with a message naming it.
 - Each struct carries a compile-time assertion that it satisfies the interface.
+- A method promoted from an embedded type counts as hand-written. Storage structs therefore hold sqlc's `Queries` in a named field and never embed it; embedding it makes the generator fail.
 - `mise run check-generated` fails if a storage stub remains, so "not implemented" cannot reach a release. The stub returns an error and does not panic, so a forgotten method fails one request, loudly, and not the process.
 
 Wiring, at startup, from configuration:
@@ -83,11 +85,17 @@ Wiring, at startup, from configuration:
 
 Members can connect their own AI agent to their household through the Model Context Protocol. MCP carries the same weight as the HTTP API: adding an API operation means adding its MCP tool, in the same step.
 
-- **Generated from the contract.** A generator (`backend/tools/mcpgen`, run by `mise run generate`) reads `api/openapi.yaml` and produces one MCP tool per operation: its name from the `operationId`, its description from the summary and description, its input schema from the parameters and request body. The generated tool calls the same strict-server method the HTTP route calls.
+- **Generated from the contract.** A generator (`backend/tools/mcpgen`, run by `mise run generate`) reads `api/openapi.yaml` and produces one MCP tool per operation: its name from the `operationId`, its description from the summary and description, its input schema from the parameters and request body, without read-only properties. A generated tool is data, not logic: at run time each call is turned into the operation's HTTP request and sent through the request pipeline, which is the only way the MCP code can reach an operation.
 - An operation is exposed unless it is marked `x-mcp: false` in the document (sign-in, token management and MCP settings themselves are marked so). `check-generated` fails if the tools are out of step with the document.
 - **Per-household control.** Each household can switch MCP off entirely or switch individual tools on and off in its settings. A disabled tool is not listed to the agent and is refused if called.
 - The backend serves MCP over streamable HTTP at `/mcp`, in the same process as the API, using the official Go SDK (`github.com/modelcontextprotocol/go-sdk`).
-- MCP tools contain no business rules of their own, so MCP and the API can never disagree.
+- MCP tools contain no business rules of their own. A tool call goes through the same contract validation and the same strict middlewares as the HTTP operation, in one shared pipeline, so MCP accepts exactly what HTTP accepts and a check added for one cannot be missing from the other.
+- Authentication and household resolution are done once per transport (HTTP middleware; the MCP connection) and placed in the context. Authorisation, such as owner-only settings, lives in the services, which both transports call.
+- A panic in a tool is recovered, logged and counted like an HTTP panic, and answered with the standard error. Invalid arguments are reported as invalid, the equivalent of HTTP 400.
+- A tool result that is a JSON object is returned as structured content; a list is returned as text only.
+- One deliberate difference: an unknown argument name is refused over MCP, so the published input schema stays truthful, while HTTP ignores an unknown query parameter.
+- If the household's tool policy cannot be read, the tool counts as disabled.
+- The generator is tested against real generated code: a test contract in `backend/internal/mcp/fixture/`, regenerated by `mise run generate` and covered by `check-generated`, whose tests compare every refusal over MCP with the same request over HTTP.
 - A connection acts as one member of one household. The tenant context and the database rule apply exactly as for HTTP requests.
 - First version: a member creates a personal access token in the app and gives it to their agent. Tokens are stored hashed, can be revoked, and are shown once. OAuth sign-in for hosted agent clients comes with the cloud version.
 - Changes made through MCP publish the same WebSocket events as any other change.
@@ -133,14 +141,15 @@ Rejected alternative: one container and database per household. It isolates well
 
 - Configuration comes from environment variables. The repository holds only an example file with placeholder values.
 - A deterministic secret scanner (gitleaks) runs as a pre-commit hook and again in CI on every push and pull request.
-- The hook is active only after `mise run setup`, and `git commit --no-verify` skips it. The CI scan runs after the push. The only check that blocks a secret before it reaches GitHub is GitHub's own push protection. It cannot be enabled today: GitHub refuses it on a private repository in a free organisation. It becomes available, at no cost, the day the repository is made public, and is to be enabled then.
+- The hook is active only after `mise run setup`, and `git commit --no-verify` skips it. The CI scan runs after the push. The check that blocks a secret before it reaches GitHub is GitHub's own push protection, which is enabled on the repository.
 - Development defaults (`homeganizr` for PostgreSQL, `admin`/`admin` for Grafana) are accepted by the owner for local tools. Every port is bound to localhost, and `deployment.md` forbids reusing them.
 - Migrations take an advisory lock, so running them from several places at once is safe, and give up after 5 seconds if a table they need is locked, rather than stalling the app.
 
 ## Theming
 
 - Two levels of CSS variables: palette variables (raw colours) and semantic variables (action, state, focus, surface, text) that point at the palette.
-- Components use semantic variables only, never raw colour values.
+- Components use semantic variables only, never raw colour values. A test (`web/src/styles/tokens.test.ts`) fails on any raw colour in a component style: hex, named colours and colour functions alike, and on any variable that is not defined.
+- The component sheet at `/components` is a development tool: it is loaded lazily and is not part of the production build. The server health readout lives there, not on the app screens.
 - A colour variant is a block that redefines palette variables. Shapes, depth and type stay the same across variants.
 
 ## Observability
@@ -154,7 +163,8 @@ The owner must be able to track the app's performance.
 
 - Grafana, Loki, Alloy and Prometheus run in the compose file, with the data sources and a starter dashboard provisioned from files in `ops/`.
 - `/metrics` is for the operator only. It is served on its own listen address (`metrics.addr`, default `127.0.0.1:9090`), separate from the public API, so it is never reachable from the internet. In the compose network the backend container exposes it to Prometheus only. Prometheus itself is published on host port 9091. On Linux, Prometheus in Docker cannot reach a host backend bound to `127.0.0.1`; set `HOMEGANIZR_METRICS_ADDR` to an address the Docker bridge can reach.
-- Metric labels take values from fixed sets only (HTTP method from a known list, route as the matched pattern), never from raw request input.
+- Metric labels take values from fixed sets only (HTTP method from a known list, route as the matched pattern, `unmatched` when no route matches, including a known path with the wrong method), never from raw request input.
+- `homeganizr_http_panics_total` counts panics in MCP tools as well as in HTTP handlers.
 - The Alloy collector, limited to this project's containers, reads logs through the Docker socket, which is equivalent to full control of the host. This setup is for development only. How logs are collected in the cloud is decided when the hosting is chosen.
 - Logs and metrics never contain task titles, notes, member names or other household content. Households are identified by id only.
 - Metrics are for the operator and describe the app as a whole. There are no per-household metrics and no household-facing export of them (dropped by the owner on 2026-12-05). Metrics are never labelled by household; the household id appears in log lines only, for debugging.
@@ -211,8 +221,9 @@ Translating is a role of its own (`translator`, see `workflow.md`): after each p
 - The server sets read, write and idle timeouts, a header size limit (64 KiB), a body size limit (1 MiB) and a per-request deadline (15 s). All are configuration (`http.*`).
 - In-flight requests are allowed to finish on shutdown, up to the shutdown timeout.
 - A panic is logged with its stack, counted, and answered with the standard error shape.
-- Errors sent to clients never carry internal detail; the detail goes to the log.
-- The database pool sets a statement timeout and an idle-in-transaction timeout (`database.*`), and the server refuses to start if the database is unreachable.
+- Errors sent to clients never carry internal detail; the detail goes to the log. A validation error names the field and the rule it broke, and never echoes the schema or the rejected value.
+- JSON keys must match the contract exactly, including case.
+- The database pool sets a statement timeout and an idle-in-transaction timeout (`database.*`), and the server refuses to start if the database is unreachable; the startup check gives up after 10 seconds.
 - Storage code keeps PostgreSQL `date` values as `pgtype.Date`; repositories convert them to the engine's `schedule.Date`.
 
 ## Local tooling
@@ -272,7 +283,8 @@ None at the moment.
 | Go lint | golangci-lint |
 | Frontend routing | React Router |
 | Frontend styling | Plain CSS with variables, in CSS modules. No component library. |
-| Frontend tests | Vitest with Testing Library |
+| Frontend tests | Vitest with Testing Library; Playwright for browser tests, run in CI on every push |
+| Fonts | Self-hosted through `@fontsource` (Bungee, Silkscreen, Atkinson Hyperlegible); nothing is loaded from a third party at runtime |
 | Frontend build | Vite, React, TypeScript |
 | Client code generation | openapi-typescript for types, openapi-fetch as the typed client |
 | Server data in the browser | TanStack Query |
@@ -294,7 +306,8 @@ None at the moment.
 | `backend/internal/repository/` | Repository interfaces and domain types. |
 | `backend/internal/cache/` | Cache wrappers around repositories (pass-through). |
 | `backend/internal/repometrics/` | Query-metrics wrappers around repositories. Fully generated. |
-| `backend/internal/mcp/` | MCP server and tools. |
+| `backend/internal/api/` | The request pipeline shared by HTTP and MCP: validation, exact property names, error answers. |
+| `backend/internal/mcp/` | MCP server and tools. `fixture/` holds the test contract and its generated code. |
 | `backend/tools/repogen/` | The repository-layer generator. |
 | `backend/tools/mcpgen/` | The MCP tool generator. |
 | `backend/internal/config/` | The typed configuration struct, loaded by Viper. |

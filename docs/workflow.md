@@ -46,7 +46,7 @@ Logging and translations come first because both touch every file: the later the
 
 ## Agents
 
-The orchestrator hands each piece of work to a role. Role definitions are in `.claude/agents/`; the rules common to all are in `AGENTS.md`.
+The orchestrator hands each piece of work to a role. Role definitions are in `.claude/agents/`; the rules common to all are in `AGENTS.md`. How to orchestrate (briefs, model choice, running a slice and a review) is the `orchestrator` skill in `.claude/skills/orchestrator/`.
 
 | Role | Does | Model |
 |---|---|---|
@@ -75,8 +75,19 @@ Rules:
 - The orchestrator owns product decisions and all documentation, and updates the docs in the same stack as the change.
 - The orchestrator picks a stronger model for a hard piece of work, and never the top-tier model.
 
+## Repository settings
+
+The repository is public, under the MIT licence.
+
+| Setting | State |
+|---|---|
+| `main` | Protected by the ruleset "Protect main": changes arrive through a pull request (no approval required, since the owner authors them), no force push, no deletion. |
+| Secret scanning and push protection | On. GitHub blocks a push that contains a recognised secret. |
+| Dependabot alerts | On. Automatic security updates are off. |
+| CI | The `ci` workflow runs lint, tests, build, the generated-code check, the browser tests and the secret scan on every push and pull request. It starts a PostgreSQL service, runs the migrations up, down and up again, and runs the database tests against it. In CI (`CI=true`) a database test that cannot reach PostgreSQL fails; locally, without Docker, it is skipped. |
+
 ## Not set up yet
 
-- Branch protection on `main` (pull request required, no force push, no deletion) and GitHub secret push protection: GitHub refuses both on a private repository in a free organisation. They are applied when the repository is made public.
+- Requiring the CI check before a merge. CI runs on every push and pull request, but the rule protecting `main` does not require it to pass yet.
 - The board's columns are GitHub's defaults (Todo, In progress, Done), not yet the five listed above.
-- The agent roles have not been exercised yet.
+- The `qa`, `translator`, `database-reviewer` and `docs-checker` roles have not been exercised yet.

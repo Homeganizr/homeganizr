@@ -39,6 +39,9 @@ The owner wants to offer a few colour variants eventually: same shapes, depth an
 - Text must stay readable: neon is for accents, borders and glow, body text keeps strong contrast on the dark surface.
 - Motion respects the "reduce motion" system setting: animations are removed, but a pressed control still shows its pressed position instantly, because the press is feedback. The undo bar's countdown is hidden.
 - Every control is usable by keyboard and has a visible focus state.
+- Keyboard order follows what is seen: a skip link to the content first, then the top of the screen, the content, and on phone the bottom bar last.
+- Changing screen sets the page title and moves focus to the screen's heading.
+- The large display heading is for the main screens; inner screens such as the task editor use the plain heading.
 
 ## Mockups
 
