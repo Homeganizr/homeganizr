@@ -1,0 +1,61 @@
+# Homeganizr — design brief
+
+Status: the owner chose the **arcade** direction on 2026-12-05. Its mockups cover every v1 screen and match `product.md`. The `terminal` and `signage` folders are kept for reference only and were not updated.
+
+## Direction
+
+Retro neon.
+
+- **Dark** surfaces with **very bright neon** accent colours.
+- **Squared** shapes. Corners may be very slightly rounded, never pill-shaped.
+- **Clicky controls.** A button looks raised off the page by default. Pressing it pushes it flush with the page; releasing it pops it back out. The same physical feel applies to checkboxes, toggles and other pressable things.
+
+## Chosen direction: arcade
+
+80s arcade cabinet and synthwave. The source of truth for values is the token block at the top of `design/mockups/arcade/styles.css`.
+
+| Aspect | Rule |
+|---|---|
+| Surfaces | Near-black indigo, from `#07061a` (wells) through `#0d0b26` (page) to `#1f1b52` (raised faces). |
+| Magenta `#ff2e9a` | The main action. |
+| Cyan `#22e5ff` | State: selected, done, current. |
+| Yellow `#ffe345` | Focus ring and small labels; used sparingly. |
+| Member markers | Magenta, yellow, lime `#b6ff3b`, violet `#b99bff`, sky `#8fb4ff`. Cyan is never a person's colour, since it means state. |
+| Navigation | Computer: a left rail with Now, Upcoming, All tasks, House, and "Add task" in the page header. Phone: a bottom bar with Now, Upcoming, All tasks and a magenta Add key; House sits in the top bar. |
+| Undo | A completed or discarded row stays in place with an Undo key and a bar that runs down over 6 seconds, then folds away. |
+| Red | Not in the palette. |
+| Depth | Hard offset slabs with zero blur (3, 4 and 8px). Soft glow only on lit states. |
+| Radii | 2 and 4px. |
+| Type | Bungee for headings and button labels, Silkscreen for small labels, Atkinson Hyperlegible for body text. |
+
+## Colour variants (later)
+
+The owner wants to offer a few colour variants eventually: same shapes, depth and type, different colours. The implementation must therefore use semantic CSS variables in every component, so a variant is only a new set of palette values. See "Theming" in `architecture.md`. The mockups do not need to change for this.
+
+## Constraints
+
+- Phone and computer layouts carry equal weight; every screen is designed at both sizes.
+- No blame styling: a task past its date gets no red alarm, warning icon or counter. See `product.md`, principle 1.
+- Text must stay readable: neon is for accents, borders and glow, body text keeps strong contrast on the dark surface.
+- Motion respects the "reduce motion" system setting.
+- Every control is usable by keyboard and has a visible focus state.
+
+## Mockups
+
+Static HTML mockups live in `design/mockups/<direction>/`. Each direction is self-contained (no build step, no external dependency besides web fonts) and covers the Now screen, the task editor and a component sheet. Open `index.html` in each folder; screenshots at 375px and 1280px are in `screenshots/`.
+
+| Direction | Idea | Fonts |
+|---|---|---|
+| `arcade` | Synthwave: indigo surfaces, magenta and cyan, hard block shadows | Bungee, Silkscreen, Atkinson Hyperlegible |
+| `terminal` | CRT and keycaps: warm black, phosphor green and amber, monospace | IBM Plex Mono, Doto |
+| `signage` | Neon tube sign: blue-black, pink and mint glowing outlines | Yellowtail, Tilt Neon, Atkinson Hyperlegible |
+
+The arcade folder holds: `signin.html`, `now.html`, `upcoming.html`, `tasks.html`, `editor.html` (`?new=1` for a new task), `house.html`, `components.html`, and the shared `styles.css` and `app.js`. In the mockups, "today" is Wednesday 2 December 2026.
+
+Known gaps in the arcade mockups:
+
+- Checked only in headless Chrome, by script. Not checked in Safari or Firefox, on a real phone, with a screen reader, or by hand.
+- Upcoming offers no Discard on the nearest occurrence, which `product.md` allows.
+- The editor's pause panel does not explain what pausing does to an open occurrence.
+- Members cannot be removed on the House screen.
+- The House screen predates the owner role: it shows no owner marker, no household settings (agent access), and offers "add member" to everyone.

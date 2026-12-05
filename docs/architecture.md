@@ -1,0 +1,252 @@
+# Homeganizr — architecture
+
+Status: requirements and stack set on 2026-12-05. This document describes the target. What exists today is the skeleton: tooling, the Docker services, configuration, logging, HTTP metrics, and one health-check endpoint running through handler, service, cache and storage.
+
+Also built: the repository generator (`repogen`) with the query-metrics layer. In progress: the scheduling engine.
+
+Not built yet: tenancy, the WebSocket hub, MCP and its generator (`mcpgen`), request validation against the contract, and every product feature.
+
+## Requirements
+
+| # | Requirement | Source |
+|---|---|---|
+| R1 | The project is open source. Nothing secret may ever be committed. | Owner |
+| R2 | The same codebase serves self-hosting and a future cloud version with many households. | Owner |
+| R3 | The backend must be fast under load. | Owner |
+| R4 | The API is contract-first: the OpenAPI document is updated first, code is generated from it, and generated code is never edited by hand. | Owner |
+| R5 | Every change that another screen needs to know about is pushed over WebSocket, to one member or to the whole household. | Owner |
+| R6 | Mainstream, proven languages and frameworks only. | Owner |
+| R7 | Clear layering with standard patterns: repositories, and a cache layer around database reads that may start as a pass-through. | Owner |
+| R8 | Colours are driven by CSS variables so that colour variants can be offered later by swapping variable values. | Owner |
+| R9 | Development does not pollute the local system: tools come from mise, services from Docker. | Owner |
+| R10 | The Docker setup includes the database, Redis or an open-source fork, Grafana and Loki. | Owner |
+| R11 | The owner can track the app's performance, including database query performance through a dedicated repository layer. | Owner |
+| R12 | Members can connect an AI agent to their household through MCP. | Owner |
+| R13 | A command generates and keeps in step the storage stubs, the cache pass-throughs and the metrics wrappers from the repository interfaces. Cache and metrics are switchable by configuration. | Owner |
+## Layers
+
+Dependencies point downward only.
+
+| Layer | Responsibility |
+|---|---|
+| Transport (generated) | HTTP routing, request and response types, validation. Generated from the OpenAPI document. Never edited. |
+| Handlers | Implement the generated server interface. Translate between transport types and domain types. No business rules. |
+| Services | Business rules. The scheduling engine lives here as pure functions with no I/O, so it can be tested exhaustively. |
+| Repositories (interfaces) | What the services need from storage, expressed per aggregate (tasks, occurrences, members, rooms, households). |
+| Cache | Wraps each repository behind the same interface. A pass-through at first. Optional, by configuration. |
+| Query metrics | Wraps each repository behind the same interface and records the duration and outcome of every call. Optional, by configuration. |
+| Storage | The database implementation of the repositories. |
+| Events | A publisher interface the services call after a change. Delivers to WebSocket connections. |
+
+## Repository layers and their generator
+
+Each repository interface in `backend/internal/repository/` is the single source of truth. A generator in the repository (`backend/tools/repogen`, run by `mise run generate`) reads every interface and keeps three structs in step with it.
+
+| Struct | What the generator writes for each interface method | Hand-written code |
+|---|---|---|
+| Storage (PostgreSQL) | If the method is missing: a stub that returns a "not implemented" error. | The real query. Once written, the generator leaves the method alone. |
+| Query metrics | Always: a method that times the call, records duration and outcome under the repository and method name, and calls the next layer. | None. Fully generated. |
+| Cache | If the method is missing: a pass-through to the next layer. | Real caching for a method, when wanted. Once written, the generator leaves the method alone. |
+
+How it finds and names things:
+
+- It processes every exported interface in `internal/repository/` whose name ends in `Repository`. `HealthRepository` produces `health_gen.go` in `internal/postgres/`, `internal/cache/` and `internal/repometrics/`.
+- Every interface method must take `context.Context` first and return `error` last; the generator refuses anything else.
+- The storage and cache struct declarations and constructors are hand-written. The cache struct must have a field `next` of the interface type.
+- The metric is `homeganizr_repository_call_duration_seconds`, labelled `repository`, `method` and `outcome` (`ok` or `error`).
+- Both switches, `repository.cache.enabled` and `repository.metrics.enabled`, default to on.
+
+Rules:
+
+- Generated code goes in `*_gen.go` files that are never edited. Hand-written methods live in a sibling file on the same struct; the generator detects them and does not generate that method.
+- Removing or renaming an interface method removes its generated code on the next run. A hand-written method that no longer matches the interface makes the generator fail with a message naming it.
+- Each struct carries a compile-time assertion that it satisfies the interface.
+- `mise run check-generated` fails if a storage stub remains, so "not implemented" cannot reach a release. The stub returns an error and does not panic, so a forgotten method fails one request, loudly, and not the process.
+
+Wiring, at startup, from configuration:
+
+- The chain is storage, then query metrics, then cache, then the services. Metrics sit directly on storage so they measure real database time, not cache hits.
+- A layer that is switched off is simply not placed in the chain. No no-op type is needed: the services hold the interface and cannot tell the difference.
+- Cache hit and miss counts belong to the cache layer when real caching is added.
+
+## Go conventions
+
+- **Context everywhere.** One root context is created in `main`, cancelled on interrupt or termination, and passed down to every component. Every function that does I/O or can block takes `ctx` as its first parameter, from the handler through service, cache, metrics and repository to the database call. Goroutines are started with a context and stop when it is cancelled.
+- `context.Background()` and `context.TODO()` appear only in `main` and in tests. A context is never stored in a struct.
+- The request id, the tenant context and logger attributes travel in the context.
+- The linter enforces these rules (contextcheck, noctx, containedctx, fatcontext).
+- Configuration is read once, by Viper, from flags, then environment variables prefixed `HOMEGANIZR_`, then an optional file, into one typed struct validated at startup. Nothing else reads the environment.
+
+## Agent access (MCP)
+
+Members can connect their own AI agent to their household through the Model Context Protocol. MCP carries the same weight as the HTTP API: adding an API operation means adding its MCP tool, in the same step.
+
+- **Generated from the contract.** A generator (`backend/tools/mcpgen`, run by `mise run generate`) reads `api/openapi.yaml` and produces one MCP tool per operation: its name from the `operationId`, its description from the summary and description, its input schema from the parameters and request body. The generated tool calls the same strict-server method the HTTP route calls.
+- An operation is exposed unless it is marked `x-mcp: false` in the document (sign-in, token management and MCP settings themselves are marked so). `check-generated` fails if the tools are out of step with the document.
+- **Per-household control.** Each household can switch MCP off entirely or switch individual tools on and off in its settings. A disabled tool is not listed to the agent and is refused if called.
+- The backend serves MCP over streamable HTTP at `/mcp`, in the same process as the API, using the official Go SDK (`github.com/modelcontextprotocol/go-sdk`).
+- MCP tools contain no business rules of their own, so MCP and the API can never disagree.
+- A connection acts as one member of one household. The tenant context and the database rule apply exactly as for HTTP requests.
+- First version: a member creates a personal access token in the app and gives it to their agent. Tokens are stored hashed, can be revoked, and are shown once. OAuth sign-in for hosted agent clients comes with the cloud version.
+- Changes made through MCP publish the same WebSocket events as any other change.
+- MCP exposes what the app shows and nothing more: missed, discarded, expired and superseded occurrences are not returned.
+- Order of work: the generator is built before the first product endpoints, so every endpoint ships with its tool.
+
+## Development workflow
+
+1. Change `api/openapi.yaml` first.
+2. Regenerate server code, MCP tools and client code.
+3. Wire the generated code in handlers and in the frontend. Generated files are never edited.
+4. CI regenerates and fails if the result differs from what is committed.
+
+WebSocket event payloads are defined as schemas in the same OpenAPI document, so their types are generated on both sides as well.
+
+## Households and tenancy
+
+One deployment serves many households from one database. A self-hosted install is the same application with one household (or a few).
+
+- Every household-owned row carries a `household_id`.
+- A request's household is resolved once, at the edge, into a **tenant context** that travels with the request. Resolution is pluggable: by subdomain, by full custom domain, by path prefix, or a fixed single household for self-hosting.
+- Repositories take the tenant context and cannot run a household-scoped query without it. Services never write a `household_id` filter by hand.
+- The database enforces the same rule a second time (row-level security keyed on the tenant context), so a missed filter returns nothing instead of another household's data.
+- The signed-in member must belong to the resolved household; otherwise the request is rejected.
+- Custom domains as a paid option are not built now. The resolver design leaves room for them.
+
+Rejected alternative: one container and database per household. It isolates well but multiplies cost and operations per sign-up and makes upgrades and migrations a fleet problem.
+
+## Real-time events
+
+- Each WebSocket connection is authenticated and registered under its household and its member.
+- Services publish an event with an audience: one member, or the whole household.
+- The hub delivers to matching connections. Events carry the changed resource, so clients update without refetching.
+- The publisher is an interface. In one process it delivers directly; with several instances it goes through a shared channel, without changing the services.
+- Clients treat events as hints on top of the HTTP API: after a reconnect they refetch.
+
+## Secrets
+
+- Configuration comes from environment variables. The repository holds only an example file with placeholder values.
+- A deterministic secret scanner runs as a pre-commit hook and again in CI on every push and pull request.
+- Push protection is enabled on the hosted repository.
+
+## Theming
+
+- Two levels of CSS variables: palette variables (raw colours) and semantic variables (action, state, focus, surface, text) that point at the palette.
+- Components use semantic variables only, never raw colour values.
+- A colour variant is a block that redefines palette variables. Shapes, depth and type stay the same across variants.
+
+## Observability
+
+The owner must be able to track the app's performance.
+
+| Signal | Produced by | Stored in | Viewed in |
+|---|---|---|---|
+| Logs | The backend, as structured JSON on standard output, one line per request with route, status, duration and household | Loki, collected from the containers by Grafana Alloy | Grafana |
+| Metrics | The backend's `/metrics` endpoint: request rate, duration and errors per route, database query duration, open WebSocket connections, events delivered | Prometheus | Grafana |
+
+- Grafana, Loki, Alloy and Prometheus run in the compose file, with the data sources and a starter dashboard provisioned from files in `ops/`.
+- Logs and metrics never contain task titles, notes, member names or other household content. Households are identified by id only.
+- Metrics are for the operator and describe the app as a whole. There are no per-household metrics and no household-facing export of them (dropped by the owner on 2026-12-05). Metrics are never labelled by household; the household id appears in log lines only, for debugging.
+- Prometheus is an addition by the orchestrator: Loki holds logs, and performance tracking also needs a metrics store.
+
+## Shared cache and channel
+
+Valkey (the open-source fork of Redis) runs in the compose file. It is the intended backing for the cache layer and for delivering events between several backend instances. Nothing depends on it yet: the cache stays a pass-through and events are delivered in-process until there is a need.
+
+## Local tooling
+
+Nothing is installed globally on a developer's machine.
+
+- **mise** pins and provides every language runtime and command-line tool (compiler, code generators, secret scanner), from a `mise.toml` at the repository root. It also holds the project's task commands.
+- **Docker** runs every service the app depends on (the database first) through a compose file.
+
+A new contributor needs only mise and Docker to build, generate, test and run the project.
+
+Notes:
+
+- Migrations are embedded in the binary and applied with `homeganizr migrate up`. The goose command-line tool is kept only for creating new migration files.
+- The secret scan covers the working tree and the history reachable from `HEAD`, not every git ref, because local tooling keeps private refs that are never pushed.
+- Go's module cache and npm's cache stay in their default locations in the home directory. They are caches, not installed tools.
+- The backend on the host and the backend in a container (compose profile `app`, needed for its logs to reach Loki) both use port 8080; run one at a time.
+
+## Open decisions
+
+None at the moment.
+
+## Decided
+
+| Decision | Choice | Date |
+|---|---|---|
+| Database | PostgreSQL | 2026-12-05 |
+| Frontend framework | React with TypeScript, built as a single-page app | 2026-12-05 |
+| Secret scanner | gitleaks, as pre-commit hook and in CI | 2026-12-05 |
+| Backend language | Go. TypeScript and Rust were considered; C# was ruled out. | 2026-12-05 |
+| Frontend data management | As described in "Frontend data" below | 2026-12-05 |
+
+## Stack
+
+| Concern | Choice |
+|---|---|
+| Command line and configuration | Cobra and Viper. Subcommands `serve`, `migrate`, `version`. |
+| HTTP server | Go standard library `net/http` with the chi router |
+| Server code generation | oapi-codegen, strict-server mode, from `api/openapi.yaml` |
+| Request validation | oapi-codegen's `nethttp-middleware` (built on kin-openapi), against the same document |
+| MCP | `github.com/modelcontextprotocol/go-sdk`; tools generated from `api/openapi.yaml` |
+| Database access | pgx v5 with its connection pool; sqlc generates typed Go from SQL queries |
+| Migrations | goose, plain SQL files |
+| WebSocket | `github.com/coder/websocket` |
+| Logging | `log/slog` from the standard library, JSON output |
+| Identifiers | UUID version 7, `github.com/google/uuid` |
+| Passwords and sessions | argon2id from `golang.org/x/crypto`; sessions and access tokens as random opaque values stored hashed in PostgreSQL. No JWT. |
+| Scheduling engine | Written in the project on the standard `time` package. No recurrence library: the rule set is small and "repeats after completion" is not something those libraries model. |
+| Process lifecycle | `golang.org/x/sync/errgroup` |
+| Valkey client (when needed) | `github.com/valkey-io/valkey-go` |
+| Go tests | Standard `testing` with `github.com/stretchr/testify` (assert and require); testcontainers-go for tests against a real PostgreSQL |
+| Go lint | golangci-lint |
+| Frontend routing | React Router |
+| Frontend styling | Plain CSS with variables, in CSS modules. No component library. |
+| Frontend tests | Vitest with Testing Library |
+| Frontend build | Vite, React, TypeScript |
+| Client code generation | openapi-typescript for types, openapi-fetch as the typed client |
+| Server data in the browser | TanStack Query |
+| Tools and tasks | mise (`mise.toml`) |
+| Services | Docker compose (`compose.yaml`): PostgreSQL, Valkey, Grafana, Loki, Alloy, Prometheus |
+| Metrics library | `github.com/prometheus/client_golang` |
+| Git hooks | `.githooks/`, enabled by `mise run setup` |
+
+## Repository layout
+
+| Path | Contents |
+|---|---|
+| `api/openapi.yaml` | The API contract. Edited first, always. |
+| `backend/cmd/homeganizr/` | Program entry point and wiring. |
+| `backend/internal/api/gen/` | Generated server code. Never edited. |
+| `backend/internal/handler/` | Implements the generated server interface. |
+| `backend/internal/service/` | Business rules. |
+| `backend/internal/schedule/` | The scheduling engine: pure functions, no I/O. |
+| `backend/internal/repository/` | Repository interfaces and domain types. |
+| `backend/internal/cache/` | Cache wrappers around repositories (pass-through). |
+| `backend/internal/repometrics/` | Query-metrics wrappers around repositories. Fully generated. |
+| `backend/internal/mcp/` | MCP server and tools. |
+| `backend/tools/repogen/` | The repository-layer generator. |
+| `backend/tools/mcpgen/` | The MCP tool generator. |
+| `backend/internal/config/` | The typed configuration struct, loaded by Viper. |
+| `backend/internal/postgres/` | Repository implementations; `gen/` holds sqlc output, never edited. |
+| `backend/internal/tenant/` | Household resolution and tenant context. |
+| `backend/internal/events/` | Event publisher and WebSocket hub. |
+| `backend/db/migrations/`, `backend/db/queries/` | SQL migrations and sqlc queries. |
+| `web/` | The React app; `web/src/api/gen/` holds generated client types, never edited. |
+
+## Frontend data
+
+| Kind of state | Where it lives |
+|---|---|
+| Server data (tasks, occurrences, rooms, members) | One query cache (TanStack Query), filled through the client generated from the OpenAPI document. No second store holds a copy. |
+| Live updates | One WebSocket connection. Each typed event patches or invalidates the matching entries of the query cache. After a reconnect, everything is refetched. |
+| Member actions (complete, discard, undo) | Sent to the server at once and applied to the cache optimistically, rolled back if the server refuses. Undo is a second call that reverses the first. |
+| Filters and current view | The URL, so that back, reload and shared links work. |
+| Form input | Local to the form until saved. |
+| Device preferences (later: colour variant) | Browser storage. |
+
+Scheduling rules exist only on the server. The editor's plain sentence and next-dates preview come from a preview endpoint, so the rules are never written twice.
+
+The app is a single-page app served as static files; there is no server-side rendering, since every screen is behind sign-in.

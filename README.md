@@ -2,4 +2,52 @@
 
 # homeganizr
 
+A web app for running a house: household tasks with flexible scheduling, and no blame.
+
+Status: early development. The design is chosen and mocked up; the application is a skeleton with a single health-check endpoint. No product feature works yet. The skeleton and the mockups are arriving on `main` through the first pull requests (issue #1); until they are merged, the commands below have nothing to run.
+
+## Getting started
+
+You need [mise](https://mise.jdx.dev) and Docker. Nothing else is installed on your machine.
+
+```sh
+mise install        # runtimes and tools, pinned in mise.toml
+mise run setup      # git hooks and web dependencies
+cp .env.example .env
+mise run db:up      # PostgreSQL and Valkey
+mise run migrate
+mise run dev        # backend on :8080, web on :5173
+```
+
+| Task | What it does |
+|---|---|
+| `mise run generate` | Regenerates server code, typed queries and client types from `api/openapi.yaml` and the SQL files. |
+| `mise run test` / `lint` / `build` | Tests, linters and builds for backend and web. |
+| `mise run check-generated` | Fails if generated code is out of step with its sources. |
+| `mise run secrets` | Scans the repository for secrets. The same scan runs before every commit. |
+| `mise run obs:up` | Starts Prometheus, Loki, Alloy and Grafana. |
+| `mise run db:down` | Stops every service; data volumes are kept. |
+
+The backend binary has three subcommands: `serve`, `migrate` (`up`, `down`, `status`) and `version`. It is configured by flags, by `HOMEGANIZR_*` environment variables, or by a file given with `--config`.
+
+## Documentation
+
+- [Product specification](docs/product.md) — what the app does and the scheduling rules.
+- [Design brief](docs/design-brief.md) — the retro neon direction and its constraints.
+- [Architecture](docs/architecture.md) — requirements, layers, tenancy, real-time events and open decisions.
+- [How work is organised](docs/workflow.md) — vertical slices, stacked pull requests, agent roles.
+- [Rules for agents](AGENTS.md) — what any agent working here must follow.
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `api/` | The OpenAPI contract. Every change starts here. |
+| `backend/` | The Go server. |
+| `web/` | The React app. |
+| `ops/` | Configuration for the observability services. |
+| `docs/` | Product and design documentation. |
+| `design/mockups/` | Static HTML mockups, one folder per design direction. |
+| `assets/` | Project icon. |
+
 Created in [T3 Code](https://t3.codes).

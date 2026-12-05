@@ -1,0 +1,152 @@
+# Homeganizr — product specification
+
+Status: v1 scope agreed on 2026-12-05. Nothing is built yet.
+
+Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
+
+## Principles
+
+1. **No blame.** Misses and discards are stored in the database and shown nowhere. No statistics, streaks, miss counts or guilt copy. A task that is past its date is shown plainly, without alarm styling.
+2. **Assignment is optional.** A task may be given to a person, a room, both or neither.
+3. **Scheduling flexibility comes first.** The schedule rules below are the heart of v1 and must be exact.
+
+## Vocabulary
+
+| Term | Meaning |
+|---|---|
+| Task | The definition: a title, notes, a schedule, a miss policy, an optional person and room. |
+| Occurrence | One instance of a task that is to be done on or by a given date. A one-off task has one occurrence; a repeating task has a series. |
+| Household | The group of people sharing the app. A deployment can hold many households; each sees only its own data. |
+| Member | A person with their own login in the household. |
+| Room | A named place in the house ("Kitchen", "Garage"). |
+
+## Schedules
+
+Dates are whole days in the household's time zone. Times of day are out of scope for v1.
+
+### One-off
+
+Happens once. It has either:
+
+- a **scheduled day** ("do this on 14 March"), or
+- a **deadline** ("do this by 14 March"), or
+- no date at all (to be done whenever).
+
+### Repeats after completion
+
+Example: change the AC filter every month.
+
+- The rule is an interval: every N days, weeks, months or years.
+- The next occurrence is due one interval after the day the previous one was **actually completed**, whether that was late or early.
+- If the occurrence is discarded instead of completed, the next one is due one interval after the day it was discarded.
+- The task has a **first due date**, which sets the very first occurrence.
+
+### Repeats on the calendar
+
+Example: bulk trash, the first Wednesday of the month, every three months.
+
+- The next occurrence is fixed by the calendar. Completing, missing or discarding an occurrence never moves it.
+- Every calendar rule has a **counted-from date**. It anchors the cycle: for "every 3 months" it decides which months, for "every 2 weeks" which weeks. The first occurrence is the first date on or after it that matches the rule.
+- Supported rules:
+  - every N days, weeks, months or years, counted from a start date;
+  - chosen weekdays, every N weeks ("Monday and Thursday, every week");
+  - a day of the month, every N months ("the 15th, every 2 months"); if the month is shorter, the last day of the month is used;
+  - an Nth weekday of the month, every N months ("first Wednesday, every 3 months"; "last Friday, every month").
+
+### Ending a series
+
+A repeating task runs until it is paused or deleted. It can optionally have an end date. Pausing and deleting are done from the task editor.
+
+## Completing and discarding
+
+- Any open occurrence can be completed or discarded by hand, whatever its miss policy.
+- Neither action asks for confirmation. The row stays in place for 6 seconds with an **Undo** control, then leaves the list.
+- Discarding leaves no visible trace once the undo period is over.
+- There is no "done today" list. A completion is visible during the undo period and afterwards only in the task's own "Done before" list in the editor.
+- Future dates of a calendar task are projections. Only the nearest occurrence of a task can be completed early or discarded; later ones cannot be acted on.
+
+## Pausing
+
+- Only repeating tasks can be paused.
+- Pausing closes the task's open occurrence silently and removes the task from Now and Upcoming. It stays in All tasks, in a "Paused" section.
+- Resuming a calendar task continues on its calendar: the next occurrence is the first rule date on or after the day it is resumed.
+- Resuming a repeats-after-completion task makes it due on the day it is resumed.
+
+## Miss policy
+
+Each task has one of two policies. The policy is independent of the schedule type.
+
+| Policy | Behaviour when the date passes without completion |
+|---|---|
+| Auto-discard | The occurrence disappears on its own at the end of its day. |
+| Stays until handled | The occurrence stays on the list until a member completes it or discards it by hand. |
+
+Defaults: calendar tasks default to auto-discard; all other tasks default to stays until handled. The member can change the default on any task.
+
+### Edge cases (decided)
+
+- **Calendar task, stays until handled, next occurrence arrives while the previous is still open:** the task appears once. The older occurrence is closed silently and the new one takes its place.
+- **Repeats after completion with auto-discard:** the next occurrence is due one interval after the missed date.
+- **Completing early:** allowed for any occurrence. For a calendar task it closes the upcoming occurrence and the one after stays on its calendar date.
+
+## Occurrence states
+
+| State | Set by | Visible in the UI |
+|---|---|---|
+| Open | Creation | Yes |
+| Done | A member | Yes, briefly, as confirmation and in the task's own history of completions |
+| Discarded | A member | No |
+| Expired | Auto-discard | No |
+| Superseded | A newer occurrence replacing an open one | No |
+
+All states are kept in the database with their timestamp and the member who acted. Only open and done are ever displayed.
+
+## People and rooms
+
+- Each member signs in with their own account. All members see all tasks in the household.
+- A task may be assigned to one member and to one room. Both are optional.
+- Members can filter tasks by "mine", by member, by "nobody's" (unassigned) and by room.
+- Any member can create, edit, complete and discard any task, and manage rooms.
+- The member who created the household is its **owner**. Only the owner can change household settings (such as agent access) and add or remove members. There is one owner in v1 and ownership cannot be transferred.
+- Each member has a colour marker, unique within the household.
+- Removing a room leaves its tasks without a room. Removing a member leaves their tasks unassigned. Both ask for confirmation.
+
+### Joining and signing in
+
+- Members sign in with an email and a password.
+- The first person creates the household and becomes its first member.
+- A member adds another by name and email, which produces an invite link to copy and pass on; the new member sets their password through it. The app sends no email in v1.
+- A forgotten password is handled the same way: another member produces a fresh link from the House screen.
+
+## Screens in v1
+
+| Screen | Purpose |
+|---|---|
+| Sign in | Member login. |
+| Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. |
+| Upcoming | What is coming, grouped by date. Nothing from the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
+| All tasks | Every task definition, with its schedule in words and its next date ("On the list now" when an occurrence is open). Search by name; sort by next date or by name. Paused tasks in their own section. |
+| Task editor | Create and edit a task: title, notes, schedule, miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. |
+| House | Manage the list of rooms and the household's members. |
+
+Phone and computer layouts carry equal weight.
+
+## Agent access
+
+A member can connect their own AI agent to the household through MCP, using a personal access token created in the app.
+
+- The agent can do what the member can do in the app: see what is due now and upcoming, list tasks, rooms and members, create and edit tasks, complete and discard occurrences.
+- The no-blame principle applies: the agent is given nothing the app does not show.
+- A token can be revoked at any time from the app.
+- In the household's settings, agent access can be switched off entirely, or individual operations can be switched on and off.
+
+Agent access carries the same weight as the app's own API: every operation the app gains is available to agents at the same time.
+
+## Out of scope for v1
+
+- Reminders and notifications of any kind.
+- Shopping list and other household helpers (planned later).
+- Hosting. The app runs locally during development and is built so that cloud or home hosting both remain possible.
+- Belonging to more than one household. The system itself holds many households (see `architecture.md`), but a member belongs to exactly one.
+- Colour variants. The design is built on CSS variables so they can be added later.
+- Times of day.
