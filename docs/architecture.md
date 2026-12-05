@@ -2,7 +2,7 @@
 
 Status: requirements and stack set on 2026-12-05. This document describes the target. What exists today is the skeleton: tooling, the Docker services, configuration, logging, HTTP metrics, and one health-check endpoint running through handler, service, cache and storage.
 
-Also built: the repository generator (`repogen`) with the query-metrics layer. In progress: the scheduling engine.
+Also built: the repository generator (`repogen`) with the query-metrics layer, and the scheduling engine (`backend/internal/schedule/`), which nothing calls yet.
 
 Not built yet: tenancy, the WebSocket hub, MCP and its generator (`mcpgen`), request validation against the contract, and every product feature.
 
@@ -31,7 +31,7 @@ Dependencies point downward only.
 |---|---|
 | Transport (generated) | HTTP routing, request and response types, validation. Generated from the OpenAPI document. Never edited. |
 | Handlers | Implement the generated server interface. Translate between transport types and domain types. No business rules. |
-| Services | Business rules. The scheduling engine lives here as pure functions with no I/O, so it can be tested exhaustively. |
+| Services | Business rules. They call the scheduling engine, a separate package of pure functions with no I/O and no clock (`internal/schedule`): dates are whole days in its own `Date` type, and "today" is always a parameter, so it can be tested exhaustively. |
 | Repositories (interfaces) | What the services need from storage, expressed per aggregate (tasks, occurrences, members, rooms, households). |
 | Cache | Wraps each repository behind the same interface. A pass-through at first. Optional, by configuration. |
 | Query metrics | Wraps each repository behind the same interface and records the duration and outcome of every call. Optional, by configuration. |

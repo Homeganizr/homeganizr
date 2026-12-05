@@ -1,6 +1,6 @@
 # Homeganizr — how work is organised
 
-Status: process set by the owner on 2026-12-05. The issues and milestones exist on GitHub. The project board and the stacked-PR tool are not set up yet (see "Not set up yet").
+Status: process set by the owner on 2026-12-05. The issues, the `v0.1.0` milestone and the project board (https://github.com/orgs/Homeganizr/projects/1) exist, and `gh stack` is installed (`gh extension install github/gh-stack`).
 
 Everything is tracked with GitHub's own tools, in `Homeganizr/homeganizr`.
 
@@ -59,7 +59,6 @@ Rules:
 
 ## Not set up yet
 
-- The project board: the command-line login lacks the permission to manage projects.
-- `gh stack`: GitHub's official extension is not installed.
-- No code is on GitHub yet. The work done so far is local and uncommitted.
 - Branch protection on `main`.
+- The board's columns are GitHub's defaults (Todo, In progress, Done), not yet the five listed above.
+- The agent roles have not been exercised yet.

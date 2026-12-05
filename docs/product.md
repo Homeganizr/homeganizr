@@ -68,7 +68,8 @@ A repeating task runs until it is paused or deleted. It can optionally have an e
 ## Pausing
 
 - Only repeating tasks can be paused.
-- Pausing closes the task's open occurrence silently and removes the task from Now and Upcoming. It stays in All tasks, in a "Paused" section.
+- Pausing closes the task's open occurrence silently (recorded as discarded by the member who paused) and removes the task from Now and Upcoming.
+- Resuming after the task's end date produces no occurrence. It stays in All tasks, in a "Paused" section.
 - Resuming a calendar task continues on its calendar: the next occurrence is the first rule date on or after the day it is resumed.
 - Resuming a repeats-after-completion task makes it due on the day it is resumed.
 
@@ -88,6 +89,23 @@ Defaults: calendar tasks default to auto-discard; all other tasks default to sta
 - **Calendar task, stays until handled, next occurrence arrives while the previous is still open:** the task appears once. The older occurrence is closed silently and the new one takes its place.
 - **Repeats after completion with auto-discard:** the next occurrence is due one interval after the missed date.
 - **Completing early:** allowed for any occurrence. For a calendar task it closes the upcoming occurrence and the one after stays on its calendar date.
+
+### Scheduling details (decided)
+
+- **One open occurrence.** A task has at most one open occurrence. An active repeating task always has exactly one, which may be dated in the future. Later calendar dates are projections and are not stored.
+- **Counted-from date in the past.** A calendar task's first occurrence is the first rule date on or after both its counted-from date and the day the task was created. A past date selects the cycle; it creates nothing from before the task existed.
+- **First due date** of a repeats-after-completion task is used as entered, even if it is in the past.
+- **End dates** are inclusive. An end date before the counted-from or first due date is refused.
+- **Weeks** run Monday to Sunday. For "every N weeks", the week containing the counted-from date is the first week.
+- **Month cycles** count from the month of the counted-from date. A rule date in that month but before the counted-from date does not count.
+- **No drift.** "Every N months" and "every N years" are always computed from the counted-from date, never from the previous occurrence. The 31st stays the 31st where the month has one; 29 February gives the 28th in other years.
+- **Nth weekday.** The choices are first, second, third, fourth and last.
+- **Repeats after completion with auto-discard, missed several times:** each next date is counted from the previous missed date.
+- **Completing very early** a repeats-after-completion task counts from the completion day like any other completion, so the next date can be earlier than the one just completed.
+- **After a long absence** (the app was not running), the open occurrence is closed and the task is brought up to date in one step. Missed occurrences in between are recorded only for the last 366 days.
+- **Stays until handled, calendar task, past its end date:** the last occurrence stays open until handled.
+- **Editing a task's schedule** while an occurrence is open closes that occurrence silently and starts the new schedule as if the task had just been created. Editing anything else leaves the occurrence alone.
+- **"Every N"** accepts 1 to 999.
 
 ## Occurrence states
 
@@ -124,7 +142,7 @@ All states are kept in the database with their timestamp and the member who acte
 |---|---|
 | Sign in | Member login. |
 | Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. |
-| Upcoming | What is coming, grouped by date. Nothing from the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
+| Upcoming | What is coming from tomorrow on, grouped by date. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
 | All tasks | Every task definition, with its schedule in words and its next date ("On the list now" when an occurrence is open). Search by name; sort by next date or by name. Paused tasks in their own section. |
 | Task editor | Create and edit a task: title, notes, schedule, miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. |
 | House | Manage the list of rooms and the household's members. |

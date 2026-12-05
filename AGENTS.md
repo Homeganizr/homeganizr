@@ -1,0 +1,15 @@
+# Homeganizr — rules for agents
+
+Read these before working in this repository.
+
+- `docs/workflow.md` describes how work is organised: vertical slices, stacked pull requests, roles. `docs/architecture.md` is the source of truth for structure, layers, libraries and Go conventions.
+- **A feature is a vertical slice.** It is done only when it can be seen and tried in the app. Do not build API surface that no screen uses yet.
+- **Contract first.** Change `api/openapi.yaml`, run `mise run generate`, then write code. Never edit generated files (`*_gen.go`, `gen/` directories).
+- **Context everywhere** in Go: `ctx` is the first parameter of anything that does I/O, from handler to database call.
+- **Install nothing globally.** Tools come from `mise`, services from Docker.
+- Never merge a pull request. Never review your own change.
+- `docs/product.md` is the source of truth for behaviour. `docs/design-brief.md` is the source of truth for look and feel. If the code and a doc disagree, report it; do not pick a side yourself.
+- **Do not edit anything under `docs/`, this file or `README.md`.** Documentation is owned by the orchestrator. Report what needs to change in your final message.
+- **No blame in the UI.** Never display missed, discarded, expired or superseded occurrences, nor any count, statistic or streak derived from them. They are stored in the database only.
+- Assignment of a task to a person or a room is always optional.
+- Stay inside the files and scope your task gives you. Do not commit or push unless your task says so.
