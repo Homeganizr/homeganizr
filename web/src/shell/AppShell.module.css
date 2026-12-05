@@ -49,6 +49,10 @@
   transition: transform var(--motion-press) ease-out, box-shadow var(--motion-press) ease-out;
   -webkit-tap-highlight-color: transparent;
 }
+/* The narrowest phones: three keys share what the add key leaves, and the longer translated labels need the room. */
+@media (max-width: 359px) {
+  .item { padding: 4px 2px; font-size: 0.625rem; letter-spacing: 0; }
+}
 .item svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
 @media (hover: hover) {
   .item:hover:not([aria-current]):not(:active) {

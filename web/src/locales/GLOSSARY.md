@@ -1,0 +1,65 @@
+# Translation glossary
+
+One table for the web catalogues (`web/src/locales/*.json`) and the backend ones
+(`backend/internal/i18n/locales/*.toml`). One term per concept, in both. English is the source.
+
+## Conventions
+
+- Second person: French "tu", Spanish "tú". Spanish is neutral international: "Añadir" is kept; words that belong to one country ("punto limpio", "baldas", "ordenador", "nevera", "cabecera") are replaced by words understood everywhere. French is from France.
+- Typography, French: a no-break space (U+00A0, not the narrow U+202F) before `:` `;` `?` `!` and inside « guillemets ». Spanish: opening `¿` `¡`; guillemets «like this», without inner spaces.
+- Sentence case. Uppercase display labels come from CSS. Weekday and month names are lowercase in both languages (the code capitalises the first letter of a sentence).
+- Gender: avoid agreement that depends on a person. A task is feminine in both languages, so a state said of a task agrees with it (terminée, écartée, hecha, descartada); states of controls use the invariant masculine (fait, sélectionné, hecho).
+- Plurals: `one`, `many`, `other`. `many` is only reached by millions in French and Spanish and takes "de" ("1 million de secondes"); it is written anyway.
+- Dates on the web are arranged by code (French day 1 is "1er", Spanish has no comma after the weekday); on the server they come from the catalogue. Spanish writes days as plain numbers, in dates ("sábado 1 de marzo de 2026") and in "el día 1 del mes". The web and the server write the same thing the same way ("El día 2 del mes, cada 6 meses").
+- Schedule sentences: every repeating sentence is a plural message on the interval. The `one` form is a whole sentence written as a speaker would say it ("Le 15 de chaque mois.", "Todos los sábados."), not the N form with 1 in it. `many` copies `other` (the interval never exceeds 999). Weekday lists: for an interval of 1 the plural names ("Tous les lundis et jeudis.", "Todos los lunes y jueves."), for N the repeating-day names in French ("Le lundi et le jeudi, toutes les 2 semaines.") and the plural names in Spanish ("Los lunes y jueves, cada 2 semanas."). Spanish never needs `date.weekday_recurring.*` in a sentence but fills it.
+- Texts that tell someone what to change (`schedule.invalid.*`) start with an imperative ("Choisis…", "Elige…"), or state the fact then the fix after a colon; they never accuse.
+
+## Terms
+
+| English | Français | Español | Note |
+|---|---|---|---|
+| Homeganizr | Homeganizr | Homeganizr | never translated |
+| task | tâche | tarea | |
+| room | pièce | zona | Spanish "habitación" suggests a bedroom, and rooms include the Garage and the Garden; "zona" is used in every text ("Cualquier zona", "sin zona", "Miembros y zonas") |
+| household | foyer | hogar | not yet in any text; fixed here for later |
+| member | membre | miembro | |
+| House (screen) | Maison | Casa | |
+| Now (screen) | À faire | Ahora | French "Maintenant" did not fit the phone navigation key |
+| Upcoming | À venir | Próximas | |
+| All tasks (screen title) | Toutes les tâches | Todas las tareas | |
+| All tasks (navigation key) | Tâches | Tareas | short form so the label fits at 360 px |
+| Add / Add task | Ajouter / Ajouter une tâche | Añadir / Añadir tarea | |
+| Save task | Enregistrer | Guardar | short in both so three buttons fit in a row at 375 px |
+| Edit task | Modifier / Modifier la tâche | Editar / Editar tarea | the editor screen is titled with the action, not "Éditeur" / "Editor" |
+| Delete | Supprimer | Eliminar | irreversible; never used for discard |
+| Discard | Écarter | Descartar | softer than delete; never red |
+| Discarded (state of a task) | Écartée | Descartada | |
+| Done (state of a task) | Terminée | Hecha | |
+| Done (state of a control) | Fait | Hecho | invariant |
+| Complete (verb) | Terminer | Completar | |
+| Undo | Annuler | Deshacer | French "Annuler" also means "Cancel" |
+| Cancel | Annuler | Cancelar | |
+| Pause | mettre en pause | poner en pausa | |
+| Sign in | Connexion | Iniciar sesión | |
+| Language | Langue | Idioma | |
+| schedule | planification | programación | in the invalid-schedule messages and the component sheet; the sentence itself says "à partir du…", "cada…" |
+| due | à faire / prévue | prevista / toca | never "en retard", "vencida"; no word that implies lateness |
+| still open | en attente | pendientes | no blame; agrees with what it labels (tâches, tareas). In the undo caption the row waiting to leave is "bientôt retirée" / "en espera", so the two meanings do not meet |
+| From earlier days | Des jours précédents | De días anteriores | |
+| request (API) | requête | solicitud | |
+| request body | corps de la requête | cuerpo de la solicitud | |
+| parameter | paramètre | parámetro | |
+| path / query / header / cookie parameter | de chemin / de la chaîne de requête / d'en-tête / de cookie | de ruta / de consulta / de encabezado / de cookie | the place is a fixed word inside each whole message, after "paramètre" / "parámetro"; "de la chaîne de requête" keeps it apart from "de la requête" (the request) |
+| field | champ | campo | |
+| contract (API) | contrat | contrato | |
+| tool (MCP) | outil | herramienta | |
+| arguments (MCP) | arguments | argumentos | |
+| every N units | chaque / tous les / toutes les | cada | French "every" agrees with the unit: chaque jour, tous les 2 jours, toutes les 2 semaines, tous les 2 mois, tous les 2 ans |
+| the Nth weekday of the month | le premier / deuxième / troisième / quatrième / dernier | el primer / segundo / tercer / cuarto / último | |
+| Everyone / Mine (filter of tasks by person) | Tout le monde / Moi | Todos / Yo | both name people (the third key is a person's name), so no gender agreement |
+| Nobody / No room | Personne / Aucune pièce | Nadie / Sin zona | the two chips for an unassigned task |
+| In plain words | En clair | En palabras sencillas | label above the server-made schedule sentence |
+| Schedule sentence | Phrase de planification | Frase de programación | component sheet only |
+| Chips (component) | Pastilles | Fichas | "Etiqueta" is the type label |
+| Attic | Grenier | Ático | specimen text |
+| Next dates | Prochaines dates | Próximas fechas | |

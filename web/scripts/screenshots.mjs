@@ -36,7 +36,7 @@ if (!process.env.SCREENSHOT_URL) {
 const browser = await chromium.launch();
 try {
   for (const width of widths) {
-    const page = await browser.newPage({ viewport: { width, height: width === 375 ? 812 : 800 } });
+    const page = await browser.newPage({ locale: "en-US", viewport: { width, height: width === 375 ? 812 : 800 } });
     for (const [name, path] of Object.entries(routes)) {
       await page.goto(base + path);
       await page.evaluate(() => document.fonts.ready);

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const port = 5199;
+const port = Number(process.env.E2E_PORT ?? 5199);
 
 // Browsers live in node_modules (PLAYWRIGHT_BROWSERS_PATH=0, set by the npm scripts), never in a global location.
 export default defineConfig({
@@ -11,6 +11,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${port}`,
     ...devices["Desktop Chrome"],
+    // The browser language is pinned, so the specs read English whatever the machine is set to.
+    locale: "en-US",
   },
   webServer: {
     command: `npm run dev -- --port ${port} --strictPort`,

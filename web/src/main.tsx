@@ -12,10 +12,13 @@ import "@fontsource/atkinson-hyperlegible/latin-ext-700.css";
 import { App } from "./App";
 import { ErrorBoundary } from "./lib/ErrorBoundary";
 import { startErrorReporting } from "./lib/start";
+import { initI18n, refetchOnLanguageChange } from "./i18n";
 import "./styles/tokens.css";
 import "./styles/base.css";
 
+initI18n();
 const queryClient = startErrorReporting(import.meta.hot);
+refetchOnLanguageChange(queryClient);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

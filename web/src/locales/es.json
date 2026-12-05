@@ -1,0 +1,315 @@
+{
+  "app": {
+    "title": "Homeganizr",
+    "titleWithPage": "{{page}} · Homeganizr"
+  },
+  "shell": {
+    "skipLink": "Saltar al contenido",
+    "logoLink": "Homeganizr, Ahora",
+    "addTask": "Añadir tarea",
+    "nav": {
+      "label": "Navegación principal",
+      "now": "Ahora",
+      "upcoming": "Próximas",
+      "tasks": "Tareas",
+      "house": "Casa",
+      "add": "Añadir"
+    }
+  },
+  "placeholder": {
+    "eyebrow": "Provisional",
+    "title": "Próximamente",
+    "text": "Esta pantalla aún no está lista."
+  },
+  "screens": {
+    "now": {
+      "title": "Ahora",
+      "sub": "Las tareas de hoy en casa y las que siguen pendientes."
+    },
+    "upcoming": {
+      "title": "Próximas",
+      "sub": "Lo que está previsto para los próximos días."
+    },
+    "tasks": {
+      "title": "Todas las tareas",
+      "sub": "Todas las tareas de la casa."
+    },
+    "house": {
+      "title": "Casa",
+      "sub": "Miembros y zonas."
+    },
+    "editor": {
+      "back": "Atrás",
+      "newTitle": "Nueva tarea",
+      "editTitle": "Editar tarea"
+    },
+    "signIn": {
+      "title": "Iniciar sesión",
+      "text": "El formulario de inicio de sesión aún no está listo."
+    }
+  },
+  "language": {
+    "title": "Idioma",
+    "legend": "Idioma",
+    "note": "Elegido para este dispositivo. Cambia al instante y se guarda."
+  },
+  "health": {
+    "checking": "Comprobando el servidor…",
+    "unavailable": "Servidor no disponible: {{message}}",
+    "noAnswer": "El servidor no respondió.",
+    "ok": "Servidor: {{status}} (versión {{version}})"
+  },
+  "chip": {
+    "nobody": "Nadie",
+    "noRoom": "Sin zona"
+  },
+  "dialog": {
+    "specimenLabel": "{{name}} (ejemplo)"
+  },
+  "taskCard": {
+    "doneLabel": "Hecha: {{title}}",
+    "discard": "Descartar",
+    "discardLabel": "Descartar: {{title}}"
+  },
+  "undo": {
+    "done": "Hecha",
+    "discarded": "Descartada",
+    "leaves": "Sale de la lista en unos segundos",
+    "undo": "Deshacer"
+  },
+  "sheet": {
+    "title": "Hoja de componentes · dirección arcade",
+    "logoLink": "Homeganizr, Ahora",
+    "screensNav": "Pantallas",
+    "tocLabel": "En esta página",
+    "screens": {
+      "now": "Ahora",
+      "upcoming": "Próximas",
+      "tasks": "Todas las tareas",
+      "editor": "Editor",
+      "house": "Casa",
+      "signIn": "Iniciar sesión"
+    },
+    "toc": {
+      "colour": "Color",
+      "type": "Tipografía",
+      "buttons": "Botones",
+      "check": "Casilla «hecha»",
+      "toggle": "Interruptor",
+      "seg": "Segmentado",
+      "fields": "Campo y lista",
+      "chips": "Fichas",
+      "task": "Fila de tarea",
+      "undo": "Ventana para deshacer",
+      "empty": "Estado vacío",
+      "section": "Encabezado de sección",
+      "nav": "Navegación",
+      "dialog": "Diálogo",
+      "schedule": "Frase de programación",
+      "server": "Enlace al servidor"
+    },
+    "states": {
+      "rest": "Reposo",
+      "hover": "Cursor encima",
+      "pressed": "Pulsado",
+      "focus": "Foco",
+      "disabled": "Inactivo",
+      "done": "Hecho",
+      "selected": "Seleccionado",
+      "off": "Desactivado",
+      "on": "Activado"
+    },
+    "colour": {
+      "title": "Color",
+      "note": "Las superficies índigo lo sostienen todo. El magenta es la única acción principal, el cian indica un estado (seleccionado, hecho, actual) y el amarillo se reserva para el foco y las etiquetas pequeñas. Cada persona tiene un color distintivo; el cian nunca es el color de una persona. Aquí se muestran las variables semánticas y los valores a los que equivalen.",
+      "surfaces": "Superficies y líneas",
+      "accents": "Acción, estado y acentos",
+      "members": "Colores de los miembros · solo personas, nunca un estado",
+      "text": "Texto"
+    },
+    "type": {
+      "title": "Tipografía",
+      "note": "Bungee para títulos y etiquetas clave, Atkinson Hyperlegible para todo lo que se lee y Silkscreen para las etiquetas pequeñas de máquina recreativa.",
+      "mega": "Mega · Bungee 44–72",
+      "h1": "H1 · Bungee 28–40",
+      "h2": "H2 · Bungee 20",
+      "h3": "H3 · Bungee 16",
+      "taskTitle": "Título de tarea · Atkinson 17 negrita",
+      "body": "Texto · Atkinson 16",
+      "small": "Pequeño · Atkinson 14",
+      "label": "Etiqueta · Silkscreen 12",
+      "sampleMega": "Ahora",
+      "sampleH1": "Editar tarea",
+      "sampleH2": "Pendientes",
+      "sampleH3": "Si el día pasa",
+      "sampleTaskTitle": "Regar el ficus lyrata",
+      "sampleBody": "El primer miércoles del mes, cada 3 meses. Los botes de pintura viejos van al centro de reciclaje, no a la acera.",
+      "sampleSmall": "Cada mes, una vez hecha",
+      "sampleLabel": "{{date}} · De días anteriores"
+    },
+    "buttons": {
+      "title": "Botones",
+      "note": "En relieve sobre una base dura en reposo. Al pulsar, la cara baja hasta la página y la base desaparece; al soltar, vuelve a subir. Inactivo queda a ras y apagado. Pulsa los de «reposo».",
+      "primary": "Principal",
+      "secondary": "Secundario",
+      "quiet": "Discreto",
+      "discard": "Descartar · nunca rojo, nunca estridente",
+      "sizes": "Tamaños",
+      "save": "Guardar",
+      "edit": "Editar",
+      "cancel": "Cancelar",
+      "discardKey": "Descartar",
+      "addTask": "Añadir tarea",
+      "default": "Predeterminado",
+      "small": "Pequeño"
+    },
+    "check": {
+      "title": "Casilla «hecha»",
+      "note": "Una tecla cuadrada en relieve. Hecha significa que se queda hundida y se ilumina en cian.",
+      "example": "Ejemplo, {{state}}"
+    },
+    "toggle": {
+      "title": "Interruptor",
+      "note": "Un bloque en relieve que se desliza por un carril hundido. Activado: se desliza a la derecha y el carril se ilumina en magenta.",
+      "label": "Tiene fecha de fin"
+    },
+    "seg": {
+      "title": "Control segmentado",
+      "note": "Una fila de teclas separadas. La elegida queda hundida e iluminada; las demás sobresalen. Las teclas de filtro son las pequeñas, en una fila que se desplaza hacia los lados en el teléfono.",
+      "default": "Predeterminado",
+      "weekdays": "Días de la semana (selección múltiple)",
+      "filterKeys": "Teclas de filtro",
+      "everyone": "Todos",
+      "mine": "Yo",
+      "anyRoom": "Cualquier zona",
+      "garage": "Garaje",
+      "attic": "Ático",
+      "stateExample": "Ejemplo, {{state}}",
+      "days": {
+        "mo": "Lu",
+        "tu": "Ma",
+        "we": "Mi",
+        "th": "Ju",
+        "fr": "Vi",
+        "monday": "Lunes",
+        "tuesday": "Martes",
+        "wednesday": "Miércoles",
+        "thursday": "Jueves",
+        "friday": "Viernes"
+      }
+    },
+    "fields": {
+      "title": "Campo y lista desplegable",
+      "note": "En un campo se escribe, así que los campos de texto van hundidos en la página. Una lista desplegable se pulsa, así que va en relieve como una tecla.",
+      "titleLabel": "Título",
+      "titleValue": "Limpiar las canaletas",
+      "titleEmpty": "Título · vacío",
+      "titlePlaceholder": "¿Qué hay que hacer?",
+      "focus": "Foco",
+      "focusValue": "Probar los detectores de humo",
+      "disabled": "Inactivo",
+      "disabledValue": "Cambiar el filtro del aire acondicionado",
+      "notes": "Notas",
+      "notesValue": "Los filtros están en el estante sobre la secadora.",
+      "notesHint": "Opcional. Se muestra al abrir la tarea.",
+      "interval": "Intervalo",
+      "room": "Zona, {{state}}",
+      "garage": "Garaje",
+      "kitchen": "Cocina",
+      "attic": "Ático",
+      "garden": "Jardín"
+    },
+    "chips": {
+      "title": "Fichas",
+      "note": "Las fichas informan, no se pulsan, así que van planas. Las personas llevan un bloque de color con su inicial; las zonas, un contorno cian.",
+      "kitchen": "Cocina",
+      "garage": "Garaje",
+      "attic": "Ático"
+    },
+    "task": {
+      "title": "Fila de tarea",
+      "note": "La misma fila tanto si la tarea es de hoy como si sigue pendiente de un día anterior: la fecha se dice con claridad y nada cambia de color. Solo texto de ejemplo; sin datos de tareas.",
+      "curb": "Sacar los trastos a la acera",
+      "curbMeta": "Primer miércoles, cada 3 meses",
+      "gutters": "Limpiar las canaletas",
+      "guttersMeta": "Desde el {{date}} · una sola vez",
+      "smoke": "Probar los detectores de humo",
+      "smokeMeta": "El día 2 del mes, cada 6 meses · nadie, sin zona",
+      "fridge": "Limpiar los estantes del refrigerador",
+      "fridgeMeta": "Hecha",
+      "garage": "Garaje",
+      "garden": "Jardín",
+      "kitchen": "Cocina"
+    },
+    "undo": {
+      "title": "Ventana para deshacer",
+      "note_one": "Completar o descartar nunca pide confirmación. La fila se queda donde está durante {{count}} segundo con una tecla Deshacer, una barra fina se vacía a lo largo de su borde inferior y después la fila se pliega. Las filas descartadas pasan a línea discontinua y se vuelven discretas. Con movimiento reducido, la barra no se muestra.",
+      "note_other": "Completar o descartar nunca pide confirmación. La fila se queda donde está durante {{count}} segundos con una tecla Deshacer, una barra fina se vacía a lo largo de su borde inferior y después la fila se pliega. Las filas descartadas pasan a línea discontinua y se vuelven discretas. Con movimiento reducido, la barra no se muestra.",
+      "plant": "Regar el ficus lyrata",
+      "plantMeta": "Hecha por {{name}} hace un momento",
+      "gutters": "Limpiar las canaletas",
+      "guttersMeta": "Desde el {{date}} · una sola vez",
+      "garden": "Jardín",
+      "caption": "Arriba: hecha, en espera · descartada, en espera",
+      "note_many": "Completar o descartar nunca pide confirmación. La fila se queda donde está durante {{count}} de segundos con una tecla Deshacer, una barra fina se vacía a lo largo de su borde inferior y después la fila se pliega. Las filas descartadas pasan a línea discontinua y se vuelven discretas. Con movimiento reducido, la barra no se muestra."
+    },
+    "empty": {
+      "title": "Estado vacío",
+      "note": "Neutro y cálido. Dice qué hay (o no hay) y, cuando la causa es un filtro, ofrece una vía de vuelta. Nunca felicita, ni cuenta, ni puntúa.",
+      "nothingTitle": "Nada previsto para hoy",
+      "nothingText": "La casa puede cuidarse sola un rato.",
+      "noMatchTitle": "Ninguna tarea coincide",
+      "noMatchText": "Prueba con otra palabra o quita los filtros para ver todas las tareas.",
+      "showAll": "Mostrar todas las tareas"
+    },
+    "section": {
+      "title": "Encabezado de sección",
+      "note": "Un título cian sobre una línea, con una pequeña nota de píxeles a la derecha.",
+      "today": "Hoy",
+      "stillOpen": "Pendientes",
+      "fromEarlier": "De días anteriores"
+    },
+    "nav": {
+      "title": "Navegación",
+      "note": "En el teléfono, la barra inferior contiene Ahora, Próximas, Tareas y la tecla magenta Añadir, en el extremo del pulgar; Casa es una tecla de la barra superior. En pantallas grandes, las cuatro se apilan en la barra lateral izquierda y Añadir tarea está en el encabezado de cada página. La pantalla actual es la tecla hundida.",
+      "example": "Ejemplo de navegación",
+      "topBar": "Barra superior del teléfono:",
+      "restCurrent": "Reposo · actual"
+    },
+    "dialog": {
+      "title": "Diálogo",
+      "note": "Flota sobre una base magenta por encima de una página atenuada. Se reserva para acciones que no se pueden deshacer. El foco entra, Tab se queda dentro y Escape lo cierra. La opción segura es la tecla sencilla; el texto dice lo que pasa y nada más.",
+      "bar": "Eliminar tarea",
+      "heading": "¿Eliminar esta tarea?",
+      "keep": "Conservarla",
+      "delete": "Eliminar tarea",
+      "body": "<strong>Sacar los trastos a la acera</strong> desaparece de todas las listas y no vuelve a salir nada nuevo. No se puede deshacer. Si solo necesitas un descanso, mejor ponla en pausa.",
+      "openReal": "Abrirlo de verdad",
+      "demo": "Esto es una demostración; no se elimina nada."
+    },
+    "schedule": {
+      "title": "Frase de programación",
+      "note": "El servidor cuenta una programación con palabras sencillas, con su nota y las próximas fechas, en el idioma elegido. El editor de tareas la mostrará bajo los campos de programación. Cada ejemplo de abajo se pide al servidor tal cual.",
+      "samples": {
+        "oneOffDay": "Una vez, un día concreto",
+        "oneOffNoDate": "Una vez, sin fecha",
+        "afterCompletion": "Después de hacerla",
+        "interval": "Cada N semanas",
+        "weekdays": "Días de la semana",
+        "dayOfMonth": "Día del mes",
+        "nthWeekday": "N.º día de la semana del mes",
+        "invalid": "Una programación que el servidor no puede usar"
+      }
+    },
+    "server": {
+      "title": "Enlace al servidor",
+      "note": "Solo para desarrollo. Comprueba la conexión con la API; no forma parte de ninguna pantalla."
+    }
+  },
+  "schedulePlain": {
+    "label": "En palabras sencillas",
+    "loading": "Calculando la programación…",
+    "unavailable": "No se pudo leer la programación en este momento. Inténtalo de nuevo en un instante.",
+    "nextDates": "Próximas fechas"
+  }
+}
