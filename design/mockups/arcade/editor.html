@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Task editor — Homeganizr (arcade)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bungee&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app app--editor">
+
+  <header class="rail">
+    <a class="logo" href="index.html">HOME<b>GANIZR</b></a>
+
+    <nav class="nav" aria-label="Main">
+      <a class="nav__item" href="now.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM6 6h4v4H6z"/></svg>
+        Now
+      </a>
+      <a class="nav__item" href="upcoming.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z"/></svg>
+        Upcoming
+      </a>
+      <a class="nav__item" href="tasks.html" aria-current="page">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>
+        All tasks
+      </a>
+      <a class="nav__item nav__item--house" href="house.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>
+        House
+      </a>
+      <a class="nav__item nav__add" href="editor.html?new=1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z"/></svg>
+        Add<span class="sr-only"> task</span>
+      </a>
+    </nav>
+
+    <div class="rail__end">
+      <a class="btn btn--quiet btn--sm rail__house" href="house.html"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>House</a>
+    </div>
+    <div class="who">
+      <span class="avatar" aria-hidden="true">J</span>
+      <span class="rail__who-text"><b>Julien</b><a class="rail__signout" href="signin.html">Sign out</a></span>
+      <span class="sr-only">Signed in as Julien</span>
+    </div>
+    <div class="floor rail__floor" aria-hidden="true"></div>
+  </header>
+
+  <main class="main">
+    <a class="btn btn--quiet btn--sm backlink" href="tasks.html" data-back><span aria-hidden="true">◄</span> Back</a>
+    <div class="pagehead">
+      <div>
+        <p class="px pagehead__eyebrow" id="eyebrow">Edit task</p>
+        <h1 class="h1" id="page-title">Bulk trash to the curb</h1>
+      </div>
+    </div>
+
+    <form class="editor" id="editor">
+
+      <!-- 01 What -->
+      <section class="panel" aria-labelledby="p-what">
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">01</span><h2 class="h3" id="p-what">What</h2></div>
+        <div class="panel__body">
+          <label class="field">
+            <span class="field__label">Title</span>
+            <input class="input input--title" type="text" name="title" value="Bulk trash to the curb" autocomplete="off">
+          </label>
+          <label class="field">
+            <span class="field__label">Notes <span class="dim" style="font-weight:400">(optional)</span></span>
+            <textarea class="textarea" name="notes" rows="3">Old paint cans go to the depot, not the curb. Out by 7 in the morning.</textarea>
+          </label>
+        </div>
+      </section>
+
+      <!-- 02 When -->
+      <section class="panel" aria-labelledby="p-when">
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">02</span><h2 class="h3" id="p-when">When</h2></div>
+        <div class="panel__body">
+          <fieldset>
+            <legend class="sr-only">Schedule type</legend>
+            <div class="optgrid optgrid--3">
+              <label class="optcard">
+                <input type="radio" name="stype" value="once">
+                <span class="optcard__face">
+                  <span class="optcard__lamp" aria-hidden="true"></span>
+                  <span class="optcard__title">One-off</span>
+                  <span class="optcard__text">Happens once, on a day, by a deadline, or whenever.</span>
+                </span>
+              </label>
+              <label class="optcard">
+                <input type="radio" name="stype" value="after">
+                <span class="optcard__face">
+                  <span class="optcard__lamp" aria-hidden="true"></span>
+                  <span class="optcard__title">Repeats after completion</span>
+                  <span class="optcard__text">The clock restarts on the day it actually gets done.</span>
+                </span>
+              </label>
+              <label class="optcard">
+                <input type="radio" name="stype" value="calendar" checked>
+                <span class="optcard__face">
+                  <span class="optcard__lamp" aria-hidden="true"></span>
+                  <span class="optcard__title">Repeats on the calendar</span>
+                  <span class="optcard__text">Fixed dates. Nothing you do moves the next one.</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+
+          <!-- one-off -->
+          <div class="subrule" data-stype="once" hidden>
+            <fieldset class="field">
+              <legend class="field__label" style="margin-bottom:8px">Date</legend>
+              <div class="seg">
+                <label class="seg__opt"><input type="radio" name="once-mode" value="on" checked><span class="seg__key">On a day</span></label>
+                <label class="seg__opt"><input type="radio" name="once-mode" value="by"><span class="seg__key">By a deadline</span></label>
+                <label class="seg__opt"><input type="radio" name="once-mode" value="none"><span class="seg__key">No date</span></label>
+              </div>
+            </fieldset>
+            <label class="field" id="once-date-field">
+              <span class="field__label" id="once-date-label">Scheduled day</span>
+              <input class="input input--date" type="date" name="once-date" value="2026-12-12">
+            </label>
+          </div>
+
+          <!-- repeats after completion -->
+          <div class="subrule" data-stype="after" hidden>
+            <div class="rule">
+              <span>Every</span>
+              <input class="input input--num" type="number" name="after-n" min="1" value="1" aria-label="Interval">
+              <select class="select" name="after-unit" aria-label="Unit">
+                <option value="day">days</option>
+                <option value="week">weeks</option>
+                <option value="month" selected>months</option>
+                <option value="year">years</option>
+              </select>
+              <span>after it's done</span>
+            </div>
+            <label class="field">
+              <span class="field__label">First due</span>
+              <input class="input input--date" type="date" name="after-start" value="2026-12-02">
+              <span class="field__hint">The very first one. After that, each one is due a full interval after the day the last was done.</span>
+            </label>
+          </div>
+
+          <!-- repeats on the calendar -->
+          <div class="subrule" data-stype="calendar">
+            <label class="field">
+              <span class="field__label">Pattern</span>
+              <select class="select select--block" name="cal-pattern">
+                <option value="interval">Every so many days, weeks, months or years</option>
+                <option value="weekdays">Chosen weekdays</option>
+                <option value="monthday">A day of the month</option>
+                <option value="nth" selected>An Nth weekday of the month</option>
+              </select>
+            </label>
+
+            <div data-pattern="interval" hidden>
+              <div class="rule">
+                <span>Every</span>
+                <input class="input input--num" type="number" name="int-n" min="1" value="2" aria-label="Interval">
+                <select class="select" name="int-unit" aria-label="Unit">
+                  <option value="day">days</option>
+                  <option value="week" selected>weeks</option>
+                  <option value="month">months</option>
+                  <option value="year">years</option>
+                </select>
+              </div>
+            </div>
+
+            <div data-pattern="weekdays" hidden>
+              <div class="rule">
+                <fieldset>
+                  <legend class="sr-only">Weekdays</legend>
+                  <div class="seg seg--days">
+                    <label class="seg__opt"><input type="checkbox" name="wd" value="Monday" checked><span class="seg__key" aria-hidden="true">Mo</span><span class="sr-only">Monday</span></label>
+                    <label class="seg__opt"><input type="checkbox" name="wd" value="Tuesday"><span class="seg__key" aria-hidden="true">Tu</span><span class="sr-only">Tuesday</span></label>
+                    <label class="seg__opt"><input type="checkbox" name="wd" value="Wednesday"><span class="seg__key" aria-hidden="true">We</span><span class="sr-only">Wednesday</span></label>
+                    <label class="seg__opt"><input type="checkbox" name="wd" value="Thursday" checked><span class="seg__key" aria-hidden="true">Th</span><span class="sr-only">Thursday</span></label>
+                    <label class="seg__opt"><input type="checkbox" name="wd" value="Friday"><span class="seg__key" aria-hidden="true">Fr</span><span class="sr-only">Friday</span></label>
+                    <label class="seg__opt"><input type="checkbox" name="wd" value="Saturday"><span class="seg__key" aria-hidden="true">Sa</span><span class="sr-only">Saturday</span></label>
+                    <label class="seg__opt"><input type="checkbox" name="wd" value="Sunday"><span class="seg__key" aria-hidden="true">Su</span><span class="sr-only">Sunday</span></label>
+                  </div>
+                </fieldset>
+              </div>
+              <div class="rule" style="margin-top:16px">
+                <span>every</span>
+                <input class="input input--num" type="number" name="wd-n" min="1" value="1" aria-label="Every how many weeks">
+                <span>weeks</span>
+              </div>
+            </div>
+
+            <div data-pattern="monthday" hidden>
+              <div class="rule">
+                <span>The</span>
+                <input class="input input--num" type="number" name="md-day" min="1" max="31" value="15" aria-label="Day of the month">
+                <span>of the month, every</span>
+                <input class="input input--num" type="number" name="md-n" min="1" value="2" aria-label="Every how many months">
+                <span>months</span>
+              </div>
+            </div>
+
+            <div data-pattern="nth">
+              <div class="rule">
+                <span>The</span>
+                <select class="select" name="nth-which" aria-label="Which one">
+                  <option value="first" selected>first</option>
+                  <option value="second">second</option>
+                  <option value="third">third</option>
+                  <option value="fourth">fourth</option>
+                  <option value="last">last</option>
+                </select>
+                <select class="select" name="nth-day" aria-label="Weekday">
+                  <option>Monday</option><option>Tuesday</option><option selected>Wednesday</option><option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option>
+                </select>
+                <span>of the month, every</span>
+                <input class="input input--num" type="number" name="nth-n" min="1" value="3" aria-label="Every how many months">
+                <span>months</span>
+              </div>
+            </div>
+
+            <label class="field">
+              <span class="field__label">Counted from</span>
+              <input class="input input--date" type="date" name="cal-from" value="2026-03-01">
+              <span class="field__hint" id="from-hint">Decides which months count. The first one is the first match on or after this date.</span>
+            </label>
+          </div>
+
+          <!-- ending, repeating types only -->
+          <div class="subrule" id="ending">
+            <div class="rule">
+              <label class="toggle">
+                <input class="toggle__input" type="checkbox" role="switch" name="has-end">
+                <span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span>
+                <span class="toggle__label">Ends on a date</span>
+              </label>
+              <input class="input input--date" type="date" name="end-date" value="2028-12-31" aria-label="End date" hidden>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- In plain words + actions -->
+      <aside class="editor__side">
+        <div class="plain" aria-live="polite">
+          <p class="px plain__label">In plain words</p>
+          <p class="plain__sentence" id="sentence">The first Wednesday of the month, every 3 months.</p>
+          <p class="plain__note" id="sentence-note">Fixed to the calendar: doing it early or late never moves the next one.</p>
+          <div class="preview">
+            <p class="px" id="preview-label">Next three dates</p>
+            <ol class="preview__list" id="preview-list"></ol>
+            <p class="preview__more" id="preview-more" hidden></p>
+          </div>
+          <div class="plain__facts">
+            <div><span class="px">If the day passes</span><b id="fact-policy">Drops off</b></div>
+            <div><span class="px">Person</span><span id="fact-person"></span></div>
+            <div><span class="px">Room</span><span id="fact-room"></span></div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn btn--primary btn--lg" type="submit" id="save">Save task</button>
+          <a class="btn btn--quiet btn--lg" href="tasks.html" data-back>Cancel</a>
+        </div>
+      </aside>
+
+      <!-- 03 If the day passes -->
+      <section class="panel" aria-labelledby="p-miss">
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">03</span><h2 class="h3" id="p-miss">If the day passes</h2></div>
+        <div class="panel__body">
+          <fieldset>
+            <legend class="sr-only">What happens if the day passes</legend>
+            <div class="optgrid optgrid--2">
+              <label class="optcard">
+                <input type="radio" name="policy" value="auto" checked>
+                <span class="optcard__face">
+                  <span class="optcard__lamp" aria-hidden="true"></span>
+                  <span class="optcard__title">Auto-discard</span>
+                  <span class="optcard__text">It drops off the list on its own at the end of its day.</span>
+                </span>
+              </label>
+              <label class="optcard">
+                <input type="radio" name="policy" value="stay">
+                <span class="optcard__face">
+                  <span class="optcard__lamp" aria-hidden="true"></span>
+                  <span class="optcard__title">Stays until handled</span>
+                  <span class="optcard__text">It stays on the list until someone completes or discards it.</span>
+                </span>
+              </label>
+            </div>
+          </fieldset>
+          <p class="field__hint" id="policy-hint">Calendar tasks start on auto-discard. Change it whenever you like.</p>
+        </div>
+      </section>
+
+      <!-- 04 Who and where -->
+      <section class="panel" aria-labelledby="p-who">
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">04</span><h2 class="h3" id="p-who">Who and where <span class="dim" style="font-family:var(--font-body);font-size:.875rem">(optional)</span></h2></div>
+        <div class="panel__body cols cols--2">
+          <fieldset class="field">
+            <legend class="field__label" style="margin-bottom:8px">Person</legend>
+            <div class="seg">
+              <label class="seg__opt"><input type="radio" name="person" value="" ><span class="seg__key">Nobody</span></label>
+              <label class="seg__opt"><input type="radio" name="person" value="Julien" checked><span class="seg__key">Julien</span></label>
+              <label class="seg__opt"><input type="radio" name="person" value="Sam"><span class="seg__key">Sam</span></label>
+            </div>
+          </fieldset>
+          <label class="field">
+            <span class="field__label" style="margin-bottom:2px">Room</span>
+            <select class="select select--block" name="room">
+              <option value="">No room</option>
+              <option>Kitchen</option>
+              <option selected>Garage</option>
+              <option>Attic</option>
+              <option>Garden</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <!-- 05 Done before: the task's own history of completions (only completions) -->
+      <section class="panel" aria-labelledby="p-hist" data-existing>
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">05</span><h2 class="h3" id="p-hist">Done before</h2></div>
+        <ul class="history">
+          <li><span class="history__date">Wed 2 Sep 2026</span><span class="chip chip--julien"><span class="chip__mark" aria-hidden="true">J</span>Julien</span></li>
+          <li><span class="history__date">Wed 3 Jun 2026</span><span class="chip chip--sam"><span class="chip__mark" aria-hidden="true">S</span>Sam</span></li>
+          <li><span class="history__date">Wed 4 Mar 2026</span><span class="chip chip--julien"><span class="chip__mark" aria-hidden="true">J</span>Julien</span></li>
+        </ul>
+      </section>
+
+      <!-- 06 Pause or delete -->
+      <section class="panel" aria-labelledby="p-life" data-existing>
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">06</span><h2 class="h3" id="p-life">Pause or delete</h2></div>
+        <div class="lifecycle">
+          <div class="lifecycle__row" id="pause-row">
+            <label class="toggle">
+              <input class="toggle__input" type="checkbox" role="switch" name="paused" aria-describedby="pause-hint">
+              <span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span>
+              <span class="toggle__label">Paused</span>
+            </label>
+            <p class="field__hint" id="pause-hint">While it is paused, nothing new turns up. Switch it off to pick up again.</p>
+          </div>
+          <div class="lifecycle__row subrule" style="display:flex">
+            <p class="field__hint">Deleting takes the task off every list for good.</p>
+            <button class="btn btn--discard" type="button" id="delete">Delete task</button>
+          </div>
+        </div>
+      </section>
+    </form>
+  </main>
+</div>
+
+<dialog class="dialog" id="delete-dialog" aria-labelledby="del-title">
+  <div class="dialog__bar"><span>Delete task</span><span aria-hidden="true">■ ■</span></div>
+  <div class="dialog__body">
+    <h2 class="h2" id="del-title">Delete this task?</h2>
+    <p><b id="del-name" style="color:var(--text)">Bulk trash to the curb</b> leaves every list and nothing new turns up. This cannot be undone. If you only need a break from it, pause it instead.</p>
+  </div>
+  <form class="dialog__actions" method="dialog">
+    <button class="btn btn--quiet" value="keep">Keep it</button>
+    <button class="btn btn--discard" value="delete">Delete task</button>
+  </form>
+</dialog>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  var form = document.getElementById('editor');
+  var f = form.elements;
+  var policyTouched = false;
+
+  function val(name) { return f[name].value; }
+  function num(name) { return Math.max(1, parseInt(f[name].value, 10) || 1); }
+  function every(n, unit) { return n === 1 ? 'every ' + unit : 'every ' + n + ' ' + unit + 's'; }
+  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+  function ordinal(n) {
+    var s = ['th', 'st', 'nd', 'rd'], v = n % 100;
+    return n + (s[(v - 20) % 10] || s[v] || s[0]);
+  }
+  function day(iso) {
+    if (!iso) return 'a day to be chosen';
+    return new Date(iso + 'T00:00').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).replace(',', '');
+  }
+  function list(a) {
+    if (a.length < 2) return a.join('');
+    return a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  }
+
+  function sentence() {
+    var type = val('stype'), s = '', note = '';
+    if (type === 'once') {
+      var mode = val('once-mode');
+      if (mode === 'on') s = 'Once, on ' + day(val('once-date')) + '.';
+      else if (mode === 'by') s = 'Once, by ' + day(val('once-date')) + '.';
+      else s = 'Once, whenever it gets done.';
+      note = mode === 'none' ? 'No date. It waits on the list.' : '';
+    } else if (type === 'after') {
+      s = cap(every(num('after-n'), val('after-unit'))) + ', counted from the day it was last done.';
+      note = 'First due ' + day(val('after-start')) + '. Done early or late, the next one moves with it.';
+    } else {
+      var p = val('cal-pattern');
+      if (p === 'interval') {
+        s = cap(every(num('int-n'), val('int-unit'))) + ', counted from ' + day(val('cal-from')) + '.';
+      } else if (p === 'weekdays') {
+        var days = Array.prototype.filter.call(form.querySelectorAll('input[name=wd]'), function (i) { return i.checked; }).map(function (i) { return i.value; });
+        s = days.length ? list(days) + ', ' + every(num('wd-n'), 'week') + '.' : 'Pick at least one weekday.';
+      } else if (p === 'monthday') {
+        var d = Math.min(31, num('md-day'));
+        s = 'The ' + ordinal(d) + ' of the month, ' + every(num('md-n'), 'month') + '.';
+        if (d > 28) s += ' In shorter months, the last day.';
+      } else {
+        s = 'The ' + val('nth-which') + ' ' + val('nth-day') + ' of the month, ' + every(num('nth-n'), 'month') + '.';
+      }
+      note = (p === 'interval' ? '' : 'Counted from ' + day(val('cal-from')) + '. ') + 'Fixed to the calendar: doing it early or late never moves the next one.';
+    }
+    if (type !== 'once' && f['has-end'].checked) s += ' Until ' + day(val('end-date')) + '.';
+    document.getElementById('sentence').textContent = s;
+    var noteEl = document.getElementById('sentence-note');
+    noteEl.textContent = note;
+    noteEl.hidden = !note;
+    preview();
+  }
+
+  /* ---- next three dates, from today (Wed 2 Dec 2026 in this mockup) ---- */
+  var TODAY = U('2026-12-02');
+  function U(iso) { if (!iso) return null; var p = iso.split('-'); return new Date(Date.UTC(+p[0], p[1] - 1, +p[2])); }
+  function addDays(d, n) { return new Date(d.getTime() + n * 864e5); }
+  function lastDay(y, m) { return new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); }
+  function monthAt(y, m, dayFn) { var yy = y + Math.floor(m / 12), mm = ((m % 12) + 12) % 12; return new Date(Date.UTC(yy, mm, dayFn(yy, mm))); }
+  function addMonths(d, n) { var dd = d.getUTCDate(); return monthAt(d.getUTCFullYear(), d.getUTCMonth() + n, function (y, m) { return Math.min(dd, lastDay(y, m)); }); }
+  var WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  function nthWeekday(y, m, which, wd) {
+    if (which === 'last') { var l = lastDay(y, m); var dl = new Date(Date.UTC(y, m, l)).getUTCDay(); return l - ((dl - wd + 7) % 7); }
+    var first = new Date(Date.UTC(y, m, 1)).getUTCDay();
+    var n = ['first', 'second', 'third', 'fourth'].indexOf(which) + 1;
+    return 1 + ((wd - first + 7) % 7) + (n - 1) * 7;
+  }
+  function mondayOf(d) { return addDays(d, -((d.getUTCDay() + 6) % 7)); }
+  function fmt(d) { return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); }
+  function dow(d) { return d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' }); }
+
+  function upcoming() {
+    var type = val('stype'), out = [], max = 3;
+    var end = (type !== 'once' && f['has-end'].checked) ? U(val('end-date')) : null;
+    function take(d, from) { if (d >= from && (!end || d <= end)) out.push(d); return out.length >= max || (end && d > end); }
+    var k, d, from;
+    if (type === 'once') {
+      if (val('once-mode') !== 'none' && val('once-date')) out.push(U(val('once-date')));
+      return { dates: out, once: true };
+    }
+    if (type === 'after') {
+      var s0 = U(val('after-start')); if (!s0) return { dates: out };
+      var n = num('after-n'), u = val('after-unit');
+      for (k = 0; k < 4000; k++) {
+        d = u === 'day' ? addDays(s0, k * n) : u === 'week' ? addDays(s0, k * n * 7) : addMonths(s0, k * n * (u === 'year' ? 12 : 1));
+        if (take(d, TODAY)) break;
+      }
+      return { dates: out, after: true };
+    }
+    var a = U(val('cal-from')); if (!a) return { dates: out };
+    from = a > TODAY ? a : TODAY;
+    var p = val('cal-pattern');
+    if (p === 'interval') {
+      var n2 = num('int-n'), u2 = val('int-unit');
+      for (k = 0; k < 4000; k++) {
+        d = u2 === 'day' ? addDays(a, k * n2) : u2 === 'week' ? addDays(a, k * n2 * 7) : addMonths(a, k * n2 * (u2 === 'year' ? 12 : 1));
+        if (take(d, from)) break;
+      }
+    } else if (p === 'weekdays') {
+      var days = Array.prototype.filter.call(form.querySelectorAll('input[name=wd]'), function (i) { return i.checked; }).map(function (i) { return WD.indexOf(i.value); });
+      var nw = num('wd-n'), m0 = mondayOf(a);
+      if (days.length) for (k = 0, d = from; k < 1500; k++, d = addDays(d, 1)) {
+        var wk = Math.round((mondayOf(d) - m0) / 6048e5);
+        if (days.indexOf(d.getUTCDay()) > -1 && wk % nw === 0) { if (take(d, from)) break; }
+      }
+    } else {
+      var nm = num(p === 'monthday' ? 'md-n' : 'nth-n');
+      var dom = Math.min(31, num('md-day'));
+      for (k = 0; k < 600; k++) {
+        d = monthAt(a.getUTCFullYear(), a.getUTCMonth() + k * nm, function (y, m) {
+          return p === 'monthday' ? Math.min(dom, lastDay(y, m)) : nthWeekday(y, m, val('nth-which'), WD.indexOf(val('nth-day')));
+        });
+        if (take(d, from)) break;
+      }
+    }
+    return { dates: out };
+  }
+
+  function preview() {
+    var listEl = document.getElementById('preview-list');
+    var label = document.getElementById('preview-label');
+    var more = document.getElementById('preview-more');
+    if (f['paused'] && f['paused'].checked && val('stype') !== 'once') {
+      label.textContent = 'Paused';
+      listEl.innerHTML = '';
+      more.hidden = false;
+      more.textContent = 'Nothing new turns up until it is switched back on.';
+      return;
+    }
+    var r = upcoming();
+    label.textContent = r.once ? 'The date' : 'Next three dates';
+    listEl.innerHTML = r.dates.map(function (d) {
+      var today = d.getTime() === TODAY.getTime();
+      return '<li class="preview__item' + (today ? ' is-today' : '') + '"><span class="preview__dow">' + dow(d) + '</span><span>' + fmt(d) + (today ? ' · today' : '') + '</span></li>';
+    }).join('');
+    var msg = '';
+    if (r.once && !r.dates.length) msg = 'No date. It waits on Now under "Any time".';
+    else if (!r.once && !r.dates.length) msg = val('cal-pattern') === 'weekdays' && val('stype') === 'calendar' ? 'Pick a weekday to see the dates.' : 'No dates left before it ends.';
+    else if (!r.once && r.dates.length < 3) msg = 'Then it ends.';
+    else if (r.after) msg = 'If each one is done on its day. Done early or late, the rest move with it.';
+    more.textContent = msg;
+    more.hidden = !msg;
+  }
+
+  function chip(kind, text, mark) {
+    if (!text) return '<span class="chip chip--none">None</span>';
+    if (kind === 'room') return '<span class="chip chip--room">' + text + '</span>';
+    return '<span class="chip chip--' + text.toLowerCase() + '"><span class="chip__mark" aria-hidden="true">' + mark + '</span>' + text + '</span>';
+  }
+
+  function sync(e) {
+    var type = val('stype');
+    if (e && e.target.name === 'policy') policyTouched = true;
+    if (e && e.target.name === 'stype' && !policyTouched) f['policy'].value = type === 'calendar' ? 'auto' : 'stay';
+
+    form.querySelectorAll('[data-stype]').forEach(function (el) { el.hidden = el.dataset.stype !== type; });
+    form.querySelectorAll('[data-pattern]').forEach(function (el) { el.hidden = el.dataset.pattern !== val('cal-pattern'); });
+    document.getElementById('ending').hidden = type === 'once';
+    document.getElementById('pause-row').hidden = type === 'once';
+    var unit = val('cal-pattern') === 'interval' ? val('int-unit') : val('cal-pattern') === 'weekdays' ? 'week' : 'month';
+    document.getElementById('from-hint').textContent = 'Decides which ' + unit + 's count. The first one is the first match on or after this date.';
+    f['end-date'].hidden = !f['has-end'].checked;
+    document.getElementById('once-date-field').hidden = val('once-mode') === 'none';
+    document.getElementById('once-date-label').textContent = val('once-mode') === 'by' ? 'Deadline' : 'Scheduled day';
+    document.getElementById('policy-hint').textContent =
+      (type === 'calendar' ? 'Calendar tasks start on auto-discard.' : 'These tasks start on "stays until handled".') + ' Change it whenever you like.';
+
+    document.getElementById('fact-policy').textContent = val('policy') === 'auto' ? 'Drops off' : 'Stays';
+    document.getElementById('fact-person').innerHTML = chip('person', val('person'), val('person').charAt(0));
+    document.getElementById('fact-room').innerHTML = chip('room', val('room'));
+    sentence();
+  }
+
+  form.addEventListener('input', sync);
+  form.addEventListener('change', sync);
+  form.addEventListener('submit', function (e) { e.preventDefault(); location.href = document.querySelector('[data-back]').getAttribute('href'); });
+
+  /* new task: same editor, empty, without history, pause or delete */
+  if (/[?&]new=1/.test(location.search)) {
+    document.title = 'New task — Homeganizr (arcade)';
+    document.getElementById('eyebrow').textContent = 'New task';
+    document.getElementById('page-title').textContent = 'New task';
+    document.getElementById('save').textContent = 'Add task';
+    f['title'].value = '';
+    f['title'].placeholder = 'What needs doing?';
+    f['notes'].value = '';
+    f['stype'].value = 'once';
+    f['once-date'].value = '2026-12-02';
+    f['policy'].value = 'stay';
+    f['person'].value = '';
+    f['room'].value = '';
+    form.querySelectorAll('[data-existing]').forEach(function (el) { el.hidden = true; });
+  }
+
+  /* delete confirms with the dialog */
+  var dialog = document.getElementById('delete-dialog');
+  document.getElementById('delete').addEventListener('click', function () {
+    document.getElementById('del-name').textContent = f['title'].value || 'This task';
+    dialog.showModal();
+  });
+  dialog.addEventListener('close', function () {
+    if (dialog.returnValue === 'delete') location.href = 'tasks.html';
+    dialog.returnValue = '';
+  });
+  sync();
+})();
+</script>
+</body>
+</html>

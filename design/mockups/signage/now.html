@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Now — Homeganizr</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Tilt+Neon&family=Yellowtail&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-check" viewBox="0 0 18 18"><path d="M3.5 9.5l3.5 3.5 7.5-8"/></symbol>
+  <symbol id="i-room" viewBox="0 0 12 12"><path d="M2.5 11V1.5h7V11M1 11h10M7.2 6.2v.6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 18 18"><path d="M9 3v12M3 9h12"/></symbol>
+  <symbol id="i-now" viewBox="0 0 22 22"><circle cx="11" cy="11" r="7.5"/><path d="M11 6.5V11l3 2"/></symbol>
+  <symbol id="i-upcoming" viewBox="0 0 22 22"><rect x="3.5" y="5" width="15" height="13.5" rx="1"/><path d="M3.5 9.5h15M7.5 3v4M14.5 3v4"/></symbol>
+  <symbol id="i-all" viewBox="0 0 22 22"><path d="M8 6h10.5M8 11h10.5M8 16h10.5"/><path d="M3.5 5.5h1v1h-1zM3.5 10.5h1v1h-1zM3.5 15.5h1v1h-1z"/></symbol>
+  <symbol id="i-house" viewBox="0 0 22 22"><path d="M3.5 10.5L11 4l7.5 6.5M5.5 9v9.5h11V9M9.5 18.5v-5h3v5"/></symbol>
+</svg>
+
+<div class="app">
+  <header class="rail">
+    <div>
+      <a class="sign" href="index.html" aria-label="Homeganizr, mockup hub">Homeganizr</a>
+      <span class="rail__tag">Household tasks</span>
+    </div>
+    <nav class="nav" aria-label="Main">
+      <ul>
+        <li><a href="now.html" aria-current="page"><svg aria-hidden="true"><use href="#i-now"/></svg>Now</a></li>
+        <li><a href="#"><svg aria-hidden="true"><use href="#i-upcoming"/></svg>Upcoming</a></li>
+        <li><a href="#"><svg aria-hidden="true"><use href="#i-all"/></svg>All tasks</a></li>
+        <li><a href="#"><svg aria-hidden="true"><use href="#i-house"/></svg>House</a></li>
+      </ul>
+    </nav>
+    <a class="btn btn--primary rail__add" href="editor.html"><svg aria-hidden="true"><use href="#i-plus"/></svg>Add task</a>
+    <div class="rail__me">
+      <span class="chip chip--person"><span class="chip__mark">J</span>Julien</span>
+    </div>
+  </header>
+
+  <main class="main">
+    <div class="page-head">
+      <div>
+        <h1 class="h1 lit-hot">Now</h1>
+        <p class="page-head__date">Saturday 5 December</p>
+      </div>
+    </div>
+
+    <div class="now">
+      <aside class="now__filters" aria-label="Filters">
+        <form class="filters" id="filters">
+          <h2 class="h2 filters__title">Show</h2>
+          <div class="filters__block">
+            <span class="label" id="who-label">Whose</span>
+            <div class="segmented" role="radiogroup" aria-labelledby="who-label">
+              <label><input type="radio" name="who" value="all" checked><span>Everyone</span></label>
+              <label><input type="radio" name="who" value="julien"><span>Mine</span></label>
+              <label><input type="radio" name="who" value="sam"><span>Sam</span></label>
+            </div>
+          </div>
+          <div class="filters__block">
+            <span class="label" id="room-label">Room</span>
+            <div class="chipset" role="radiogroup" aria-labelledby="room-label">
+              <label class="chipkey"><input type="radio" name="room" value="all" checked><span>Any room</span></label>
+              <label class="chipkey"><input type="radio" name="room" value="kitchen"><span>Kitchen</span></label>
+              <label class="chipkey"><input type="radio" name="room" value="garage"><span>Garage</span></label>
+              <label class="chipkey"><input type="radio" name="room" value="attic"><span>Attic</span></label>
+              <label class="chipkey"><input type="radio" name="room" value="garden"><span>Garden</span></label>
+            </div>
+          </div>
+        </form>
+      </aside>
+
+      <div class="now__lists">
+        <section class="group" data-group aria-labelledby="g-today">
+          <div class="tube-head"><h2 class="h2" id="g-today">Today</h2></div>
+          <ul class="tasks">
+            <li class="task" data-who="julien" data-room="attic">
+              <label class="check"><input type="checkbox" aria-label="Complete: Change AC filter"><span class="check__box"><svg aria-hidden="true"><use href="#i-check"/></svg></span></label>
+              <div>
+                <a class="task__title" href="editor.html">Change AC filter</a>
+                <p class="task__meta">Every month, counted from the last time it was done</p>
+              </div>
+              <div class="task__side">
+                <span class="task__done">Done</span>
+                <span class="chip chip--person"><span class="chip__mark">J</span>Julien</span>
+                <span class="chip chip--room"><span class="chip__mark"><svg aria-hidden="true"><use href="#i-room"/></svg></span>Attic</span>
+              </div>
+            </li>
+            <li class="task" data-who="sam" data-room="">
+              <label class="check"><input type="checkbox" aria-label="Complete: Water the fiddle-leaf"><span class="check__box"><svg aria-hidden="true"><use href="#i-check"/></svg></span></label>
+              <div>
+                <a class="task__title" href="editor.html">Water the fiddle-leaf</a>
+                <p class="task__meta">Every 10 days, counted from the last watering</p>
+              </div>
+              <div class="task__side">
+                <span class="task__done">Done</span>
+                <span class="chip chip--person"><span class="chip__mark">S</span>Sam</span>
+              </div>
+            </li>
+            <li class="task" data-who="" data-room="">
+              <label class="check"><input type="checkbox" aria-label="Complete: Test smoke detectors"><span class="check__box"><svg aria-hidden="true"><use href="#i-check"/></svg></span></label>
+              <div>
+                <a class="task__title" href="editor.html">Test smoke detectors</a>
+                <p class="task__meta">The 5th, every 6 months</p>
+              </div>
+              <div class="task__side"><span class="task__done">Done</span></div>
+            </li>
+            <li class="task" data-who="" data-room="kitchen">
+              <label class="check"><input type="checkbox" aria-label="Complete: Descale the kettle"><span class="check__box"><svg aria-hidden="true"><use href="#i-check"/></svg></span></label>
+              <div>
+                <a class="task__title" href="editor.html">Descale the kettle</a>
+                <p class="task__meta">Just this once, today</p>
+              </div>
+              <div class="task__side">
+                <span class="task__done">Done</span>
+                <span class="chip chip--room"><span class="chip__mark"><svg aria-hidden="true"><use href="#i-room"/></svg></span>Kitchen</span>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <section class="group" data-group aria-labelledby="g-open">
+          <div class="tube-head"><h2 class="h2" id="g-open">Still open</h2></div>
+          <ul class="tasks">
+            <li class="task" data-who="julien" data-room="garden">
+              <label class="check"><input type="checkbox" aria-label="Complete: Clean gutters"><span class="check__box"><svg aria-hidden="true"><use href="#i-check"/></svg></span></label>
+              <div>
+                <a class="task__title" href="editor.html">Clean gutters</a>
+                <p class="task__meta">From Sunday 29 November</p>
+              </div>
+              <div class="task__side">
+                <span class="task__done">Done</span>
+                <span class="chip chip--person"><span class="chip__mark">J</span>Julien</span>
+                <span class="chip chip--room"><span class="chip__mark"><svg aria-hidden="true"><use href="#i-room"/></svg></span>Garden</span>
+                <button type="button" class="btn btn--discard btn--sm task__discard" aria-label="Discard: Clean gutters">Discard</button>
+              </div>
+            </li>
+            <li class="task" data-who="" data-room="garage">
+              <label class="check"><input type="checkbox" aria-label="Complete: Bulk trash to the curb"><span class="check__box"><svg aria-hidden="true"><use href="#i-check"/></svg></span></label>
+              <div>
+                <a class="task__title" href="editor.html">Bulk trash to the curb</a>
+                <p class="task__meta">From Wednesday 2 December</p>
+              </div>
+              <div class="task__side">
+                <span class="task__done">Done</span>
+                <span class="chip chip--room"><span class="chip__mark"><svg aria-hidden="true"><use href="#i-room"/></svg></span>Garage</span>
+                <button type="button" class="btn btn--discard btn--sm task__discard" aria-label="Discard: Bulk trash to the curb">Discard</button>
+              </div>
+            </li>
+          </ul>
+        </section>
+
+        <p class="empty" id="empty" hidden>Nothing here for this view.</p>
+        <p class="visually-hidden" role="status" aria-live="polite" id="live"></p>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+(function () {
+  var live = document.getElementById('live');
+  var tasks = [].slice.call(document.querySelectorAll('.task'));
+
+  // Completing: the key latches, the row confirms. Unticking reopens it.
+  tasks.forEach(function (task) {
+    var box = task.querySelector('input[type=checkbox]');
+    var title = task.querySelector('.task__title').textContent;
+    box.addEventListener('change', function () {
+      task.classList.toggle('is-done', box.checked);
+      live.textContent = box.checked ? title + ' done.' : title + ' reopened.';
+    });
+    var discard = task.querySelector('.task__discard');
+    if (discard) discard.addEventListener('click', function () {
+      // Discarding leaves no trace in the list.
+      task.classList.add('is-leaving');
+      setTimeout(function () { task.remove(); tasks.splice(tasks.indexOf(task), 1); apply(); }, 190);
+      live.textContent = title + ' discarded.';
+    });
+  });
+
+  // Filters: mine / member / room.
+  var form = document.getElementById('filters');
+  function apply() {
+    var who = form.elements.who.value, room = form.elements.room.value, any = false;
+    tasks.forEach(function (t) {
+      var show = (who === 'all' || t.dataset.who === who) && (room === 'all' || t.dataset.room === room);
+      t.hidden = !show;
+    });
+    [].forEach.call(document.querySelectorAll('[data-group]'), function (g) {
+      var has = !!g.querySelector('.task:not([hidden])');
+      g.hidden = !has; any = any || has;
+    });
+    document.getElementById('empty').hidden = any;
+  }
+  form.addEventListener('change', apply);
+})();
+</script>
+</body>
+</html>
