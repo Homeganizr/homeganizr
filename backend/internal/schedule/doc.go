@@ -17,7 +17,8 @@
 //
 //   - create a task: Create; store the open occurrence;
 //   - before reading a task: RollForward with today; store the result;
-//   - complete or discard: Act with the stored open occurrence; on ErrStale,
+//   - complete or discard: Act with the stored open occurrence and the date
+//     the member saw; on ErrStale,
 //     roll forward, store, and show the task again;
 //   - edit a task: Edit with the stored task, its open occurrence and the
 //     edited task;
@@ -26,12 +27,22 @@
 //   - editor: Describe, Note; Preview for a new task or a schedule change,
 //     Project for a saved task.
 //
-// Rules that are the engine's own, where the specification is silent:
+// Rules decided by docs/product.md, which is their source (this list is only
+// a pointer for readers of the code; if it disagrees, the specification
+// wins):
 //
-//   - Dates of state changes (Closed.On): Done and Discarded on the action
-//     day; Expired on the occurrence's own date (it expired at the end of
-//     that day); Superseded on the date of the occurrence that replaced it,
-//     or on the day of the schedule edit that closed it.
+//   - Dates of state changes (Closed.On), and acting too late: Act refuses
+//     (ErrStale) an occurrence the member did not see as the open one, or
+//     that rolling forward would close.
+//   - Creating: a new task cannot be paused; the date rules of a new task.
+//   - Editing: what a schedule change, a policy change and an unchanged
+//     schedule do to the open occurrence; a paused task stays paused.
+//   - Pausing and resuming, including a calendar task resumed before its
+//     counted-from date.
+//   - Dates run from year 1 to 9999.
+//
+// Choices of the engine itself, where the specification is silent:
+//
 //   - Long absence: the stored open occurrence is always recorded, however
 //     old. The occurrences in between are recorded when their own date is
 //     within RecordWindowDays (366) before today.
@@ -39,21 +50,9 @@
 //     from the previous date and fall back to the last day of a shorter
 //     month, so a chain of misses from the 31st can move to the 28th and
 //     stay there.
-//   - Creating: a new task cannot be paused, and a calendar rule that gives
-//     no date between today and its end date is refused.
-//   - Acting on an occurrence that rolling forward would close is refused
-//     (ErrStale) instead of being recorded as done or discarded.
-//   - Editing: the stored occurrence is first brought up to date under the
-//     old task. A schedule change starts the new schedule even when nothing
-//     was open (a finished one-off, a series past its end date). A paused
-//     task whose schedule is edited stays paused, and its new schedule is
-//     checked like a new one. Two schedules that differ only in the order
-//     of their chosen weekdays are the same schedule.
-//   - Pausing first brings the occurrence up to date, so an occurrence that
-//     had already expired is recorded as expired, not discarded.
-//   - Resuming a calendar task before its counted-from date gives the first
-//     rule date on or after the counted-from date.
 //   - The editor's preview of a repeats-after-completion task assumes each
-//     occurrence is done on its due day.
-//   - Dates run from year 1 to 9999; a series that would go past 9999 ends.
+//     occurrence is done on its due day; the preview of a paused task shows
+//     the dates of a resume today.
+//   - Two schedules that differ only in the order of their chosen weekdays
+//     are the same schedule; a series that would go past 9999 ends.
 package schedule

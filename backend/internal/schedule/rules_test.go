@@ -131,7 +131,6 @@ func TestPreviewRefusesWhatCreateRefuses(t *testing.T) {
 		{"one-off with a past deadline", task(oneOff(Deadline, "2026-11-04"), StaysUntilHandled), "2026-12-05", "oneOff.date"},
 		{"calendar, end date before the first match", task(withEnd(calDayOfMonth(15, 1, "2027-01-01"), "2027-01-10"), AutoDiscard), "2027-01-01", "calendar.end"},
 		{"calendar, end date already passed", task(withEnd(calInterval(1, Days, "2026-01-01"), "2026-06-01"), AutoDiscard), "2026-12-05", "calendar.end"},
-		{"paused", paused(task(calInterval(1, Days, "2026-01-01"), AutoDiscard)), "2026-12-05", "paused"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

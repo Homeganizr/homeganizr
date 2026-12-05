@@ -123,7 +123,7 @@ func checkInvariants(t *testing.T, f fuzzCase) {
 	}
 
 	// Act refuses exactly the occurrences that rolling forward closes.
-	_, err = Act(tk, open, Done, today)
+	_, err = Act(tk, open, seenOf(open), Done, today)
 	if open == nil || len(once.Closed) > 0 {
 		require.ErrorIs(t, err, ErrStale)
 	} else {
@@ -147,7 +147,7 @@ func checkInvariants(t *testing.T, f fuzzCase) {
 			}
 			require.True(t, next.Due.After(after), "%s: next %s after %s", how, next.Due, after)
 		}
-		res, err := Act(tk, once.Open, Done, today)
+		res, err := Act(tk, once.Open, once.Open.Due, Done, today)
 		require.NoError(t, err)
 		require.Len(t, res.Closed, 1)
 		if res.Open != nil {

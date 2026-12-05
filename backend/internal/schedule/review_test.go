@@ -25,7 +25,7 @@ func TestReviewOrdinalFiveRejected(t *testing.T) {
 // Finding 2. Acting on an occurrence that has already expired is refused.
 func TestReviewActOnStaleAutoDiscard(t *testing.T) {
 	tk := task(calInterval(1, Weeks, "2026-12-02"), AutoDiscard)
-	_, err := Act(tk, occ("2026-12-02"), Done, day("2026-12-20"))
+	_, err := Act(tk, occ("2026-12-02"), day("2026-12-02"), Done, day("2026-12-20"))
 	require.ErrorIs(t, err, ErrStale, "acting on an occurrence that has already expired should be refused")
 }
 
@@ -33,7 +33,7 @@ func TestReviewActOnStaleAutoDiscard(t *testing.T) {
 // older occurrence is no longer the open one, so nothing is recorded.
 func TestReviewActOnStaleStaysCalendar(t *testing.T) {
 	tk := task(calInterval(1, Weeks, "2026-12-02"), StaysUntilHandled)
-	res, err := Act(tk, occ("2026-12-02"), Done, day("2026-12-10"))
+	res, err := Act(tk, occ("2026-12-02"), day("2026-12-02"), Done, day("2026-12-10"))
 	require.ErrorIs(t, err, ErrStale)
 	assert.Empty(t, res.Closed)
 }
@@ -213,4 +213,47 @@ func TestLongAbsence(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Acting on an occurrence the member saw, after something else stored its
+// replacement, is refused instead of completing the replacement.
+func TestActOnReplacedOccurrenceSeen(t *testing.T) {
+	tk := task(calInterval(1, Weeks, "2026-12-02"), AutoDiscard)
+	res, err := Act(tk, occ("2026-12-09"), day("2026-12-02"), Done, day("2026-12-03"))
+	require.ErrorIs(t, err, ErrStale)
+	assert.Empty(t, res.Closed)
+	assert.Nil(t, res.Open)
+
+	res, err = Act(tk, occ("2026-12-09"), day("2026-12-09"), Done, day("2026-12-09"))
+	require.NoError(t, err)
+	assert.Equal(t, occ("2026-12-16"), res.Open)
+}
+
+// An undated one-off is seen as the zero date; a dated one is not that one.
+func TestActSeenUndated(t *testing.T) {
+	tk := task(oneOff(NoDate, ""), StaysUntilHandled)
+	_, err := Act(tk, &Occurrence{}, day("2026-12-02"), Done, day("2026-12-03"))
+	require.ErrorIs(t, err, ErrStale)
+	_, err = Act(tk, &Occurrence{}, Date{}, Done, day("2026-12-03"))
+	require.NoError(t, err)
+}
+
+// The editor of a paused task previews the dates of a resume today, and the
+// task stays paused.
+func TestPreviewPaused(t *testing.T) {
+	today := day("2026-12-05")
+	tk := paused(task(calInterval(2, Weeks, "2026-12-01"), AutoDiscard))
+	got, err := Preview(tk, today, 3)
+	require.NoError(t, err)
+	res, err := Resume(tk, today)
+	require.NoError(t, err)
+	require.NotNil(t, res.Open)
+	require.Len(t, got, 3)
+	assert.Equal(t, res.Open.Due, got[0])
+	assert.True(t, tk.Paused)
+
+	ac := paused(task(afterDone(1, Weeks, "2026-11-01"), StaysUntilHandled))
+	got, err = Preview(ac, today, 3)
+	require.NoError(t, err)
+	assert.Equal(t, days("2026-12-05", "2026-12-12", "2026-12-19"), got)
 }

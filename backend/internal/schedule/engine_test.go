@@ -342,7 +342,7 @@ func TestDecidedEdgeCases(t *testing.T) {
 	t.Run("completing early, calendar: closes the upcoming one, the one after stays on its date", func(t *testing.T) {
 		for _, p := range []MissPolicy{AutoDiscard, StaysUntilHandled} {
 			tk := task(calNth(1, time.Wednesday, 3, "2026-03-01"), p)
-			res, err := Act(tk, occ("2027-03-03"), Done, day("2026-12-20"))
+			res, err := Act(tk, occ("2027-03-03"), day("2027-03-03"), Done, day("2026-12-20"))
 			require.NoError(t, err)
 			assert.Equal(t, []Closed{{day("2027-03-03"), Done, day("2026-12-20"), true}}, res.Closed)
 			assert.Equal(t, occ("2027-06-02"), res.Open)
@@ -350,7 +350,7 @@ func TestDecidedEdgeCases(t *testing.T) {
 	})
 	t.Run("completing early, after completion: next counts from the day done", func(t *testing.T) {
 		tk := task(afterDone(2, Weeks, "2026-12-20"), StaysUntilHandled)
-		res, err := Act(tk, occ("2026-12-20"), Done, day("2026-12-05"))
+		res, err := Act(tk, occ("2026-12-20"), day("2026-12-20"), Done, day("2026-12-05"))
 		require.NoError(t, err)
 		assert.Equal(t, occ("2026-12-19"), res.Open)
 	})
@@ -392,7 +392,7 @@ func TestAct(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := Act(tt.task, tt.open, tt.how, day(tt.today))
+			got, err := Act(tt.task, tt.open, seenOf(tt.open), tt.how, day(tt.today))
 			require.NoError(t, err)
 			assert.Equal(t, tt.closed, got.Closed)
 			assert.Equal(t, tt.want, got.Open)
@@ -401,16 +401,16 @@ func TestAct(t *testing.T) {
 
 	t.Run("a member cannot expire or supersede", func(t *testing.T) {
 		for _, how := range []State{Open, Expired, Superseded, State(0)} {
-			_, err := Act(task(weekly, AutoDiscard), occ("2026-12-09"), how, day("2026-12-09"))
+			_, err := Act(task(weekly, AutoDiscard), occ("2026-12-09"), day("2026-12-09"), how, day("2026-12-09"))
 			require.ErrorIs(t, err, ErrInvalidTransition, how)
 		}
 	})
 	t.Run("paused", func(t *testing.T) {
-		_, err := Act(paused(task(weekly, AutoDiscard)), occ("2026-12-09"), Done, day("2026-12-09"))
+		_, err := Act(paused(task(weekly, AutoDiscard)), occ("2026-12-09"), day("2026-12-09"), Done, day("2026-12-09"))
 		require.ErrorIs(t, err, ErrPaused)
 	})
 	t.Run("repeating occurrence without a date", func(t *testing.T) {
-		_, err := Act(task(weekly, AutoDiscard), &Occurrence{}, Done, day("2026-12-09"))
+		_, err := Act(task(weekly, AutoDiscard), &Occurrence{}, Date{}, Done, day("2026-12-09"))
 		require.ErrorIs(t, err, ErrInvalidTransition)
 	})
 }
@@ -437,7 +437,7 @@ func TestActOnStale(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			for _, how := range []State{Done, Discarded} {
-				res, err := Act(tt.task, tt.open, how, day(tt.today))
+				res, err := Act(tt.task, tt.open, seenOf(tt.open), how, day(tt.today))
 				require.ErrorIs(t, err, ErrStale)
 				assert.Empty(t, res.Closed)
 				assert.Nil(t, res.Open)
@@ -450,7 +450,7 @@ func TestActOnStale(t *testing.T) {
 			require.NoError(t, err)
 			require.NotEmpty(t, rolled.Closed)
 			if rolled.Open != nil {
-				_, err = Act(tt.task, rolled.Open, Done, day(tt.today))
+				_, err = Act(tt.task, rolled.Open, rolled.Open.Due, Done, day(tt.today))
 				require.NoError(t, err)
 			}
 		})

@@ -80,7 +80,7 @@ func TestScheduleValidate(t *testing.T) {
 			assert.ErrorIs(t, err, ErrInvalid)
 			_, err = RollForward(tk, occ("2026-12-02"), today)
 			assert.ErrorIs(t, err, ErrInvalid)
-			_, err = Act(tk, occ("2026-12-02"), Done, today)
+			_, err = Act(tk, occ("2026-12-02"), day("2026-12-02"), Done, today)
 			assert.ErrorIs(t, err, ErrInvalid)
 			_, err = Edit(good, &Occurrence{}, tk, today)
 			assert.ErrorIs(t, err, ErrInvalid)

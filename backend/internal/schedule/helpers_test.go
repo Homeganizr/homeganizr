@@ -79,3 +79,11 @@ func paused(t Task) Task {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// seenOf is the date a member saw when the screen showed open.
+func seenOf(open *Occurrence) Date {
+	if open == nil {
+		return Date{}
+	}
+	return open.Due
+}

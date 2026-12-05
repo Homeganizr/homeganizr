@@ -57,8 +57,17 @@ func Project(t Task, open *Occurrence, from, to Date, limit int) ([]Date, error)
 //
 // It is also the preview for an edit that changes the schedule, since such
 // an edit starts the new schedule as if the task had just been created.
+//
+// A paused task previews the dates it would have if it were resumed today
+// (the rules of Resume); it stays paused.
 func Preview(t Task, today Date, n int) ([]Date, error) {
-	res, err := Create(t, today)
+	var res Result
+	var err error
+	if t.Paused {
+		res, err = Resume(t, today)
+	} else {
+		res, err = Create(t, today)
+	}
 	if err != nil {
 		return nil, err
 	}

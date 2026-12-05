@@ -380,9 +380,12 @@ func expireCalendar(c Calendar, missed, today, windowStart Date, res *Result) (D
 // Any open occurrence may be acted on, early or late, whatever the miss
 // policy.
 //
-// open is the stored open occurrence. Act rolls it forward on today itself:
-// if that would close it (an auto-discard occurrence whose day has passed,
-// a calendar occurrence a newer one has replaced), the member is acting on
+// open is the stored open occurrence and seen the date of the occurrence the
+// member acted on, as the screen showed it (the zero Date for an undated
+// one-off). Act rolls open forward on today itself: if that would close it
+// (an auto-discard occurrence whose day has passed, a calendar occurrence a
+// newer one has replaced), or if open is not the occurrence the member saw
+// (something else already stored its replacement), the member is acting on
 // something that is no longer there, and Act returns ErrStale. The service
 // then calls RollForward, stores the result and shows the task again. A nil
 // open also gives ErrStale.
@@ -394,7 +397,7 @@ func expireCalendar(c Calendar, missed, today, windowStart Date, res *Result) (D
 //     early, done or discarded;
 //   - calendar: the first rule date after the one acted on, so completing
 //     early leaves the following date in place.
-func Act(t Task, open *Occurrence, how State, today Date) (Result, error) {
+func Act(t Task, open *Occurrence, seen Date, how State, today Date) (Result, error) {
 	if err := t.Validate(); err != nil {
 		return Result{}, err
 	}
@@ -406,6 +409,9 @@ func Act(t Task, open *Occurrence, how State, today Date) (Result, error) {
 	}
 	if open == nil {
 		return Result{}, fmt.Errorf("%w: the task has no open occurrence", ErrStale)
+	}
+	if open.Due != seen {
+		return Result{}, fmt.Errorf("%w: the member saw the occurrence of %s, the open one is of %s", ErrStale, seen, open.Due)
 	}
 	rolled, err := RollForward(t, open, today)
 	if err != nil {
