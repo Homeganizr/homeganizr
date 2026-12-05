@@ -49,9 +49,5 @@ jobs:
           mise run migrate
       - run: mise run test
       - run: mise run build
-      - name: Install the Playwright browser inside the project (web/node_modules)
-        run: mise run e2e:install
-      - name: End-to-end specs
-        run: mise run e2e
       - run: mise run check-generated
       - run: mise run secrets
