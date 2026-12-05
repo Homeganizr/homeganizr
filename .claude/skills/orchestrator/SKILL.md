@@ -45,7 +45,7 @@ An agent knows only what the brief says. A good brief has:
 2. **What and why**: the outcome, the slice it belongs to (by title), the doc sections that specify it.
 3. **Decisions already made**, stated as decisions, so the agent does not re-decide them.
 4. **Boundaries**: files it may touch; who else is working in the tree right now and where; "do not edit `docs/`, `AGENTS.md`, `README.md`"; "do not commit or push" unless it is the integrator.
-5. **Practical traps**: its own git worktree under the scratchpad if it must run things while others work; distinct ports per agent; never `mise run db:down` or stop containers; scratch databases, created and dropped.
+5. **Practical traps**: agents sharing one checkout share its services, so give each a distinct port range and a scratch database, and forbid `mise run db:down`. An agent that must run things independently gets its own git worktree: `mise run setup` there gives it its own database, ports and Compose project, and `mise run worktree:clean` must be run before the worktree is removed.
 6. **The numbers rule**, repeated every time: never write an issue or pull request number in any lasting text.
 7. **How to finish**: the checks that must pass, and the exact shape of the final message. Ask for a short message: what changed, what was not done, what could not be verified, and which doc sentences are now wrong. That last item is how the docs stay current.
 

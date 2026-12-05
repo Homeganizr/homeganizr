@@ -29,6 +29,10 @@ mise run dev        # backend on :8080, web on :5173
 | `mise run obs:up` | Starts Prometheus, Loki, Alloy and Grafana. |
 | `mise run db:down` | Stops every service; data volumes are kept. |
 
+### Working in several worktrees
+
+Each linked git worktree gets its own PostgreSQL, Valkey and ports, so several can run at once. `mise run setup` runs `worktree:env`, which writes a block to `.env` with a Compose project named `homeganizr-<folder>` and a set of ports above 20000, and prints the URLs. The main checkout keeps 5432, 6379, 8080, 9090 and 5173. Run `mise run worktree:clean` before deleting a worktree to remove its containers and volumes. Grafana, Loki and Prometheus are one shared set, started from the main checkout.
+
 The backend binary has three subcommands: `serve`, `migrate` (`up`, `down`, `status`) and `version`. It is configured by flags, by `HOMEGANIZR_*` environment variables, or by a file given with `--config`.
 
 ## Documentation
