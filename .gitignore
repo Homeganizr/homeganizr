@@ -2,6 +2,9 @@
 .env.*
 !.env.example
 bin/
+# Binaries from a bare `go build` inside backend/ (not the source under backend/tools or backend/cmd)
+/backend/mcpgen
+/backend/homeganizr
 node_modules/
 web/dist/
 web/coverage/
