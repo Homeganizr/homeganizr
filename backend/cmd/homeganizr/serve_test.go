@@ -21,6 +21,8 @@ func serveConfig(databaseURL string) config.Config {
 	cfg.Addr = "127.0.0.1:0"
 	cfg.Metrics.Addr = "127.0.0.1:0"
 	cfg.DatabaseURL = config.DSN(databaseURL)
+	cfg.PublicWebOrigin = "http://localhost"
+	cfg.SMTP = config.SMTPConfig{Addr: "localhost:1025", From: "sender@example.test", Mode: "mailpit", Timeout: time.Second}
 	cfg.Database = config.DatabaseConfig{
 		MaxConns: 4, MaxConnLifetime: time.Hour, StatementTimeout: 5 * time.Second,
 		IdleInTransactionTimeout: 5 * time.Second, SlowQueryThreshold: time.Hour,

@@ -316,3 +316,67 @@ func TestServeWarnsWhenTheCookieIsNotSecure(t *testing.T) {
 		assert.Equal(t, "WARN", warn[0].Level)
 	}
 }
+
+func TestTheCounterCeilingHoldsForHouseholdSignup(t *testing.T) {
+	cfg := proxiedConfig()
+	cfg.Counters.MaxRows = 2
+	s := newAppStack(t, cfg)
+	signup := func(addr, email string) *http.Response {
+		rec := s.call(t, http.MethodPost, requestConfirmationPath, householdBody(t, "Ada", email, testPassword, "Europe/Paris"), "X-Forwarded-For", addr)
+		return rec.Result() //nolint:bodyclose // a recorder's body needs no closing
+	}
+	const email = "a@example.com"
+	require.Equal(t, http.StatusAccepted, signup(home, email).StatusCode)
+	confirmationToken(t, s.mailbox.receive(t))
+	require.Equal(t, 2, s.rows(t, "rate_limits"), "one address and one recipient counter")
+	r := signup(stranger, "b@example.com")
+	assert.Equal(t, http.StatusTooManyRequests, r.StatusCode, "a new address would need a new counter")
+	assert.Equal(t, "3600", r.Header.Get("Retry-After"), "no sweep yet: one sweep interval")
+	r = signup(home, "b@example.com")
+	assert.Equal(t, http.StatusTooManyRequests, r.StatusCode, "an existing address still needs a counter for a fresh recipient")
+	assert.Equal(t, "3600", r.Header.Get("Retry-After"))
+	assert.Equal(t, 1, s.rows(t, "pending_household_confirmations"))
+	assert.Equal(t, http.StatusAccepted, signup(home, email).StatusCode, "a real cooldown still gives the inbox answer")
+	assert.Equal(t, 1, s.rows(t, "pending_household_confirmations"))
+	s.clock.Advance(time.Minute)
+	assert.Equal(t, http.StatusAccepted, signup(home, email).StatusCode, "a request with existing counters goes on")
+	confirmationToken(t, s.mailbox.receive(t))
+	assert.Equal(t, 2, s.rows(t, "rate_limits"))
+}
+
+func TestTheSignupAddressCanTakeTheLastCounter(t *testing.T) {
+	cfg := proxiedConfig()
+	cfg.Counters.MaxRows = 1
+	s := newAppStack(t, cfg)
+	rec := s.call(t, http.MethodPost, requestConfirmationPath,
+		householdBody(t, "Ada", "ada@example.test", testPassword, "UTC"), "X-Forwarded-For", home)
+	require.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
+	assert.Equal(t, "3600", rec.Header().Get("Retry-After"))
+	assert.Equal(t, 1, s.rows(t, "rate_limits"))
+	assert.Zero(t, s.rows(t, "pending_household_confirmations"))
+}
+
+func TestHouseholdSignupIsLimitedPerIPv6Network(t *testing.T) {
+	cfg := proxiedConfig()
+	cfg.Households.CreationLimit, cfg.Households.CreationNetworkLimit = 2, 3
+	s := newAppStack(t, cfg)
+	signup := func(addr, email string) *http.Response {
+		rec := s.call(t, http.MethodPost, requestConfirmationPath, householdBody(t, "Ada", email, testPassword, "Europe/Paris"), "X-Forwarded-For", addr)
+		return rec.Result() //nolint:bodyclose // a recorder's body needs no closing
+	}
+	require.Equal(t, http.StatusAccepted, signup("2001:db8:5::1", "a@example.com").StatusCode)
+	require.Equal(t, http.StatusAccepted, signup("2001:db8:5::2", "b@example.com").StatusCode)
+	r := signup("2001:db8:5::3", "c@example.com")
+	assert.Equal(t, http.StatusTooManyRequests, r.StatusCode, "a third from one /64")
+	assert.Equal(t, "3600", r.Header.Get("Retry-After"))
+	rows := s.rows(t, "rate_limits")
+	r = signup("2001:db8:5:1::1", "d@example.com")
+	assert.Equal(t, http.StatusTooManyRequests, r.StatusCode, "another /64 of the same /48: the fourth from that /48")
+	assert.Equal(t, "3600", r.Header.Get("Retry-After"))
+	assert.Equal(t, rows, s.rows(t, "rate_limits"), "a refused /48 must not allocate a /64 counter")
+	assert.Equal(t, http.StatusAccepted, signup("2001:db8:6::1", "e@example.com").StatusCode, "another /48")
+	assert.Equal(t, http.StatusAccepted, signup("198.51.100.30", "f@example.com").StatusCode, "IPv4 has no such tier")
+
+	s.clock.Advance(time.Hour)
+	assert.Equal(t, http.StatusAccepted, signup("2001:db8:5:1::1", "d@example.com").StatusCode, "a new window")
+}

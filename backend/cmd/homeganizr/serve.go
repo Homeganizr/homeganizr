@@ -13,17 +13,17 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
-	"github.com/homeganizr/homeganizr/backend/internal/store/cache"
 	"github.com/homeganizr/homeganizr/backend/internal/clientaddr"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
+	"github.com/homeganizr/homeganizr/backend/internal/store/cache"
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
 	"github.com/homeganizr/homeganizr/backend/internal/store/querylog"
 	"github.com/homeganizr/homeganizr/backend/internal/store/querymetrics"
-	"github.com/homeganizr/homeganizr/backend/internal/store"
-	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
 const keyLayers = "layers"
@@ -46,6 +46,15 @@ func newServeCmd(version string, level *slog.LevelVar) *cobra.Command {
 func serve(ctx context.Context, cfg config.Config, version string) error {
 	log := observability.FromContext(ctx)
 	log.LogAttrs(ctx, slog.LevelInfo, "starting", slog.String(observability.KeyVersion, version))
+
+	sender, err := cfg.SMTP.Sender()
+	if err != nil {
+		return err
+	}
+	origin, err := cfg.ConfirmationOrigin()
+	if err != nil {
+		return err
+	}
 
 	pool, err := postgres.NewPool(ctx, string(cfg.DatabaseURL), postgres.PoolConfig{
 		MaxConns:                 int32(cfg.Database.MaxConns), //nolint:gosec // validated positive, set by the operator
@@ -82,10 +91,12 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	}
 
 	metrics := observability.NewMetrics()
-	app, err := wireApp(ctx, wiring{
+	mailCtx, stopMail := context.WithCancel(ctx)
+	defer stopMail()
+	app, err := wireApp(mailCtx, wiring{
 		pool: pool, health: postgres.NewHealthRepository(pool), cfg: cfg,
 		reg: metrics.Registerer(), version: version, now: time.Now,
-		hashing: service.DefaultPasswordConfig,
+		hashing: service.DefaultPasswordConfig, confirmationSender: sender, publicOrigin: origin,
 	})
 	if err != nil {
 		return err
@@ -126,12 +137,19 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 		defer close(hubDone)
 		app.hub.Run(hubCtx)
 	}()
+	mailDone := make(chan struct{})
+	go func() {
+		defer close(mailDone)
+		app.confirmations.Run(mailCtx)
+	}()
 	err = runServers(ctx, cfg.HTTP.ShutdownTimeout,
 		boundServer{name: serverAPI, srv: newServer(ctx, public, cfg.HTTP), ln: publicLn},
 		boundServer{name: serverMetrics, srv: newMetricsServer(ctx, metrics, cfg.HTTP), ln: metricsLn},
 	)
 	// Connections still check their sessions in the database: closed before
 	// the pool.
+	stopMail()
+	<-mailDone
 	stopHub()
 	<-hubDone
 	stopSweep()
@@ -156,10 +174,11 @@ const (
 // app is what serve builds from the configuration: the handler, how
 // requests are identified, and how their client address is found.
 type app struct {
-	handler *handler.Handler
-	auth    apiAuth
-	clients *clientaddr.Resolver
-	sweeper service.Sweeper
+	handler       *handler.Handler
+	auth          apiAuth
+	clients       *clientaddr.Resolver
+	sweeper       service.Sweeper
+	confirmations *service.Confirmations
 	// passwords is the hasher and its queue.
 	passwords *service.Passwords
 	// hub holds the live connections; its Run must run beside the servers.
@@ -182,7 +201,9 @@ type wiring struct {
 	liveChecks events.TickerFunc
 	// livePings starts the tickers of the live connections' pings: nil
 	// (real time) in serve; tests tick them themselves.
-	livePings events.TickerFunc
+	livePings          events.TickerFunc
+	confirmationSender service.ConfirmationSender
+	publicOrigin       string
 }
 
 // wireApp builds the repositories, the services and the handler.
@@ -271,6 +292,16 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		func(r store.RateLimitRepository) store.RateLimitRepository {
 			return cache.NewRateLimitRepository(r)
 		})
+	pending := wire(c, store.PendingConfirmationRepository(postgres.NewPendingConfirmationRepository()),
+		func(r store.PendingConfirmationRepository, l querylog.QueryLog) store.PendingConfirmationRepository {
+			return querylog.NewPendingConfirmationRepository(r, l)
+		},
+		func(r store.PendingConfirmationRepository, g prometheus.Registerer) store.PendingConfirmationRepository {
+			return querymetrics.NewPendingConfirmationRepository(r, g)
+		},
+		func(r store.PendingConfirmationRepository) store.PendingConfirmationRepository {
+			return cache.NewPendingConfirmationRepository(r)
+		})
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "repository chain wired", slog.Any(keyLayers, c.layers()))
 
 	householdTx := postgres.NewTransactor(pool)
@@ -294,6 +325,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		Sessions: sessions, Throttles: throttles, RateLimits: rateLimits,
 		HouseholdTx: householdTx, IdentityTx: postgres.NewIdentityTransactor(pool),
 		Passwords: passwords, Now: now, Events: hub,
+		PendingConfirmations: pending, ConfirmationTx: householdTx,
 	}, service.AccountConfig{
 		CreationOpen:         cfg.Households.CreationOpen,
 		CreationLimit:        cfg.Households.CreationLimit,
@@ -312,13 +344,16 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		Limiter: service.NewMemberLimiter(cfg.Rooms.WriteRatePerMinute, cfg.Rooms.WriteBurst, now),
 	}
 	cookie := api.NewSessionCookie(cfg.Session.CookieSecure, service.SessionLifetime)
+	confirmations := service.NewConfirmations(ctx, accounts, w.confirmationSender, w.publicOrigin)
 	return app{
-		handler:   handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).WithLive(hub).WithRooms(roomService),
-		auth:      apiAuth{authenticator: accounts, carriers: []api.Carrier{cookie}},
-		clients:   clientaddr.New(trusted),
-		sweeper:   service.Sweeper{Accounts: accounts, Interval: cfg.Sweep.Interval},
-		passwords: passwords,
-		hub:       hub,
+		handler: handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).
+			WithLive(hub).WithRooms(roomService).WithConfirmations(confirmations),
+		confirmations: confirmations,
+		auth:          apiAuth{authenticator: accounts, carriers: []api.Carrier{cookie}},
+		clients:       clientaddr.New(trusted),
+		sweeper:       service.Sweeper{Accounts: accounts, Interval: cfg.Sweep.Interval},
+		passwords:     passwords,
+		hub:           hub,
 	}, nil
 }
 

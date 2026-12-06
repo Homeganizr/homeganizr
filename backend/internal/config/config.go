@@ -36,21 +36,23 @@ type Config struct {
 	// Migrate is what `migrate` uses.
 	Migrate MigrateConfig `mapstructure:"migrate"`
 	// ValkeyURL is read but not used yet; the cache is a pass-through.
-	ValkeyURL  DSN              `mapstructure:"valkey-url"`
-	Log        LogConfig        `mapstructure:"log"`
-	Metrics    MetricsConfig    `mapstructure:"metrics"`
-	HTTP       HTTPConfig       `mapstructure:"http"`
-	Database   DatabaseConfig   `mapstructure:"database"`
-	Repository RepositoryConfig `mapstructure:"repository"`
-	Session    SessionConfig    `mapstructure:"session"`
-	Households HouseholdsConfig `mapstructure:"households"`
-	Preview    PreviewConfig    `mapstructure:"preview"`
-	Rooms      RoomsConfig      `mapstructure:"rooms"`
-	Passwords  PasswordsConfig  `mapstructure:"passwords"`
-	SignIn     SignInConfig     `mapstructure:"sign-in"`
-	Counters   CountersConfig   `mapstructure:"counters"`
-	Sweep      SweepConfig      `mapstructure:"sweep"`
-	Live       LiveConfig       `mapstructure:"live"`
+	ValkeyURL       DSN              `mapstructure:"valkey-url"`
+	Log             LogConfig        `mapstructure:"log"`
+	Metrics         MetricsConfig    `mapstructure:"metrics"`
+	HTTP            HTTPConfig       `mapstructure:"http"`
+	Database        DatabaseConfig   `mapstructure:"database"`
+	Repository      RepositoryConfig `mapstructure:"repository"`
+	Session         SessionConfig    `mapstructure:"session"`
+	Households      HouseholdsConfig `mapstructure:"households"`
+	Preview         PreviewConfig    `mapstructure:"preview"`
+	Rooms           RoomsConfig      `mapstructure:"rooms"`
+	Passwords       PasswordsConfig  `mapstructure:"passwords"`
+	SignIn          SignInConfig     `mapstructure:"sign-in"`
+	Counters        CountersConfig   `mapstructure:"counters"`
+	Sweep           SweepConfig      `mapstructure:"sweep"`
+	Live            LiveConfig       `mapstructure:"live"`
+	PublicWebOrigin MaskedString     `mapstructure:"public-web-origin"`
+	SMTP            SMTPConfig       `mapstructure:"smtp"`
 }
 
 // LiveConfig is the live connection (GET /api/v1/live): the WebSocket that
@@ -330,10 +332,13 @@ func (c Config) Validate() error {
 
 // ValidateServe checks what `serve` needs beyond Validate.
 func (c Config) ValidateServe() error {
+	var errs []error
 	if c.DatabaseURL == "" {
-		return errors.New("database-url is required (flag --database-url or HOMEGANIZR_DATABASE_URL): the application role's connection")
+		errs = append(errs, errors.New("database-url is required (flag --database-url or HOMEGANIZR_DATABASE_URL): the application role's connection"))
 	}
-	return nil
+	_, originErr := c.ConfirmationOrigin()
+	_, smtpErr := c.SMTP.Sender()
+	return errors.Join(append(errs, originErr, smtpErr)...)
 }
 
 // ValidateMigrate checks what `migrate` needs beyond Validate.
@@ -371,6 +376,13 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.String("migrate.database-url", "", "PostgreSQL connection URL of the migration role (the tables' owner), used by migrate")
 	fs.String("migrate.app-role", "homeganizr_app", "name of the application role that migrations grant their rights to")
 	fs.String("valkey-url", "", "Valkey connection URL (unused for now)")
+	fs.String("public-web-origin", "", "public origin of the web app, used in confirmation emails")
+	fs.String("smtp.addr", "", "SMTP server address (host:port)")
+	fs.String("smtp.mode", "starttls", "SMTP security mode: starttls, tls or local mailpit")
+	fs.String("smtp.from", "", "bare sender address for confirmation emails")
+	fs.String("smtp.username", "", "SMTP username (optional with password)")
+	fs.String("smtp.password", "", "SMTP password (optional with username)")
+	fs.Duration("smtp.timeout", 10*time.Second, "deadline for one confirmation email delivery")
 	fs.String("http.trusted-proxies", "", "comma-separated addresses or CIDR prefixes of reverse proxies whose X-Forwarded-For is believed (default: none)")
 	fs.Bool("session.cookie-secure", true, "send the session cookie over HTTPS only (turn off for plain-HTTP development)")
 	fs.Bool("households.creation-open", true, "let anyone who reaches the app create a household")

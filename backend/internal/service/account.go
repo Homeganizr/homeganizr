@@ -89,11 +89,12 @@ var Languages = []string{"en", "fr", "es"}
 
 // Log keys of the account lines.
 const (
-	keyLimit           = "limit"
-	keyPauseMS         = "pause_ms"
-	keySweptSessions   = "swept_sessions"
-	keySweptThrottles  = "swept_throttles"
-	keySweptRateLimits = "swept_rate_limits"
+	keyLimit              = "limit"
+	keyPauseMS            = "pause_ms"
+	keySweptConfirmations = "swept_confirmations"
+	keySweptSessions      = "swept_sessions"
+	keySweptThrottles     = "swept_throttles"
+	keySweptRateLimits    = "swept_rate_limits"
 )
 
 // AccountConfig is what the operator decides.
@@ -124,12 +125,14 @@ type AccountConfig struct {
 
 // AccountDeps are the account service's collaborators.
 type AccountDeps struct {
-	Households  store.HouseholdRepository
-	Members     store.MemberRepository
-	Credentials store.CredentialRepository
-	Sessions    store.SessionRepository
-	Throttles   store.ThrottleRepository
-	RateLimits  store.RateLimitRepository
+	Households           store.HouseholdRepository
+	Members              store.MemberRepository
+	Credentials          store.CredentialRepository
+	Sessions             store.SessionRepository
+	Throttles            store.ThrottleRepository
+	RateLimits           store.RateLimitRepository
+	PendingConfirmations store.PendingConfirmationRepository
+	ConfirmationTx       ConfirmationTransactor
 	// HouseholdTx scopes household work to the context's tenant; IdentityTx
 	// runs the lookups made before a household is known.
 	HouseholdTx Transactor
@@ -213,34 +216,11 @@ func (s *AccountService) now() time.Time { return s.Now().Truncate(time.Microsec
 // first colour marker and the request's language) and that member's
 // credentials, and signs them in, all in one transaction.
 func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (SignedIn, error) {
-	if !s.cfg.CreationOpen {
-		return SignedIn{}, ErrCreationClosed
+	details, err := s.validateHousehold(in)
+	if err != nil {
+		return SignedIn{}, err
 	}
-	name := strings.TrimSpace(in.Name)
-	if n := utf8.RuneCountInString(name); n < 1 || n > maxNameChars {
-		return SignedIn{}, ErrInvalidName
-	}
-	if strings.ContainsFunc(name, unusableInName) {
-		return SignedIn{}, ErrNameUnusable
-	}
-	if !strings.ContainsFunc(name, visibleInName) {
-		// Only zero-width or other invisible characters: as blank as spaces.
-		return SignedIn{}, ErrInvalidName
-	}
-	email := NormalizeEmail(in.Email)
-	if !plausibleEmail(email) {
-		return SignedIn{}, ErrInvalidEmail
-	}
-	switch n := utf8.RuneCountInString(in.Password); {
-	case n < minPasswordChars:
-		return SignedIn{}, ErrPasswordTooShort
-	case n > maxPasswordChars:
-		return SignedIn{}, ErrPasswordTooLong
-	}
-	if !ValidTimeZone(in.TimeZone) {
-		return SignedIn{}, ErrInvalidTimeZone
-	}
-	language := supportedLanguage(in.Language)
+	email := details.Email
 	now := s.now()
 
 	// Counted before anything is looked up, so the limit also bounds how
@@ -320,6 +300,45 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 	if err != nil {
 		return SignedIn{}, err
 	}
+	details.PasswordHash = hash
+	return s.createHousehold(ctx, details, s.HouseholdTx.Do)
+}
+
+func (s *AccountService) validateHousehold(in NewHousehold) (store.PendingConfirmationDetails, error) {
+	if !s.cfg.CreationOpen {
+		return store.PendingConfirmationDetails{}, ErrCreationClosed
+	}
+	name := strings.TrimSpace(in.Name)
+	if n := utf8.RuneCountInString(name); n < 1 || n > maxNameChars {
+		return store.PendingConfirmationDetails{}, ErrInvalidName
+	}
+	if strings.ContainsFunc(name, unusableInName) {
+		return store.PendingConfirmationDetails{}, ErrNameUnusable
+	}
+	if !strings.ContainsFunc(name, visibleInName) {
+		// Only zero-width or other invisible characters: as blank as spaces.
+		return store.PendingConfirmationDetails{}, ErrInvalidName
+	}
+	email := NormalizeEmail(in.Email)
+	if !plausibleEmail(email) {
+		return store.PendingConfirmationDetails{}, ErrInvalidEmail
+	}
+	switch n := utf8.RuneCountInString(in.Password); {
+	case n < minPasswordChars:
+		return store.PendingConfirmationDetails{}, ErrPasswordTooShort
+	case n > maxPasswordChars:
+		return store.PendingConfirmationDetails{}, ErrPasswordTooLong
+	}
+	if !ValidTimeZone(in.TimeZone) {
+		return store.PendingConfirmationDetails{}, ErrInvalidTimeZone
+	}
+	return store.PendingConfirmationDetails{
+		Name: name, Email: email, Language: supportedLanguage(in.Language), TimeZone: in.TimeZone,
+	}, nil
+}
+
+func (s *AccountService) createHousehold(ctx context.Context, details store.PendingConfirmationDetails, transact func(context.Context, func(context.Context) error) error) (SignedIn, error) {
+	now := s.now()
 	token, tokenHash, err := newSessionToken()
 	if err != nil {
 		return SignedIn{}, err
@@ -333,18 +352,18 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 		return SignedIn{}, fmt.Errorf("member id: %w", err)
 	}
 	var me Me
-	err = s.HouseholdTx.Do(tenant.With(ctx, householdID), func(ctx context.Context) error {
-		h, err := s.Households.Create(ctx, in.TimeZone, now)
+	err = transact(tenant.With(ctx, householdID), func(ctx context.Context) error {
+		h, err := s.Households.Create(ctx, details.TimeZone, now)
 		if err != nil {
 			return err
 		}
 		m, err := s.Members.Create(ctx, store.NewMember{
-			ID: memberID, Name: name, Colour: MemberColours[0], Language: language, Owner: true, CreatedAt: now,
+			ID: memberID, Name: details.Name, Colour: MemberColours[0], Language: details.Language, Owner: true, CreatedAt: now,
 		})
 		if err != nil {
 			return err
 		}
-		err = s.Credentials.Create(ctx, store.Credential{MemberID: memberID, Email: email, PasswordHash: hash}, now)
+		err = s.Credentials.Create(ctx, store.Credential{MemberID: memberID, Email: details.Email, PasswordHash: details.PasswordHash}, now)
 		if errors.Is(err, store.ErrEmailInUse) {
 			// Taken since the check above, by a request running alongside.
 			return ErrEmailInUse
@@ -357,7 +376,7 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 		}); err != nil {
 			return err
 		}
-		me = Me{Member: m, Email: email, Household: h}
+		me = Me{Member: m, Email: details.Email, Household: h}
 		return nil
 	})
 	if err != nil {
@@ -718,8 +737,9 @@ func (s *AccountService) publish(ctx context.Context, to events.Audience, msg ev
 // identifies. Only sessions exist for now. A session that is unknown,
 // malformed or expired is auth.ErrNotSignedIn (an expired one is deleted).
 // renewed reports that the session's end was pushed back, so the carrier
-// can refresh what the device keeps.
-func (s *AccountService) Authenticate(ctx context.Context, proof auth.Proof) (auth.Identity, bool, error) {
+// can refresh what the device keeps. With renew false, the session is only
+// checked for validity.
+func (s *AccountService) Authenticate(ctx context.Context, proof auth.Proof, renew bool) (auth.Identity, bool, error) {
 	if proof.Kind != auth.KindSession {
 		return auth.Identity{}, false, auth.ErrNotSignedIn
 	}
@@ -727,7 +747,7 @@ func (s *AccountService) Authenticate(ctx context.Context, proof auth.Proof) (au
 	if !ok {
 		return auth.Identity{}, false, auth.ErrNotSignedIn
 	}
-	return s.identify(ctx, tokenHash, true)
+	return s.identify(ctx, tokenHash, renew)
 }
 
 // CheckSession tells whether the session the context's member was
@@ -871,7 +891,7 @@ func (s *AccountService) load(ctx context.Context, memberID uuid.UUID, member *s
 
 // SweepResult is what one sweep deleted.
 type SweepResult struct {
-	Sessions, Throttles, RateLimits int64
+	Sessions, Throttles, RateLimits, Confirmations int64
 }
 
 // sweepBatch is how many stale counters one sweep transaction deletes.
@@ -917,13 +937,28 @@ func (s *AccountService) Sweep(ctx context.Context) (SweepResult, error) {
 		var n int64
 		err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
 			var err error
-			n, err = s.RateLimits.DeleteStale(ctx, now.Add(-s.cfg.CreationWindow), sweepBatch)
+			n, err = s.RateLimits.DeleteStale(ctx, now.Add(-max(s.cfg.CreationWindow, recipientCooldown, confirmationAttemptWindow)), sweepBatch)
 			return err
 		})
 		if err != nil {
 			return SweepResult{}, err
 		}
 		r.RateLimits += n
+		if n < sweepBatch {
+			break
+		}
+	}
+	for s.PendingConfirmations != nil {
+		var n int64
+		err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
+			var err error
+			n, err = s.PendingConfirmations.DeleteExpired(ctx)
+			return err
+		})
+		if err != nil {
+			return SweepResult{}, err
+		}
+		r.Confirmations += n
 		if n < sweepBatch {
 			break
 		}
@@ -967,11 +1002,12 @@ func (w Sweeper) sweepOnce(ctx context.Context) {
 		log.LogAttrs(ctx, slog.LevelError, "sweeping expired sessions and counters failed", observability.Err(err))
 	default:
 		level := slog.LevelDebug
-		if r.Sessions+r.Throttles+r.RateLimits > 0 {
+		if r.Sessions+r.Throttles+r.RateLimits+r.Confirmations > 0 {
 			level = slog.LevelInfo
 		}
 		log.LogAttrs(ctx, level, "expired sessions and counters swept",
-			slog.Int64(keySweptSessions, r.Sessions), slog.Int64(keySweptThrottles, r.Throttles), slog.Int64(keySweptRateLimits, r.RateLimits))
+			slog.Int64(keySweptSessions, r.Sessions), slog.Int64(keySweptThrottles, r.Throttles), slog.Int64(keySweptRateLimits, r.RateLimits),
+			slog.Int64(keySweptConfirmations, r.Confirmations))
 	}
 }
 

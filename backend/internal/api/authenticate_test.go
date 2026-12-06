@@ -56,7 +56,7 @@ type fakeAuth struct {
 	renew bool
 }
 
-func (f fakeAuth) Authenticate(_ context.Context, p auth.Proof) (auth.Identity, bool, error) {
+func (f fakeAuth) Authenticate(_ context.Context, p auth.Proof, _ bool) (auth.Identity, bool, error) {
 	switch p.Value {
 	case "good":
 		return f.id, f.renew, nil

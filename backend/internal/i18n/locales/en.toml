@@ -948,3 +948,33 @@ other = "No content."
 [mcp.result.failed]
 description = "Returned to an AI agent when a tool call failed and the operation gave no error detail."
 other = "The operation failed."
+
+["error.confirmation.link_unusable"]
+other = "This link can't be used. Request a new one to confirm your email."
+
+["error.confirmation.password_mismatch"]
+other = "Enter the password you chose when you requested this link."
+
+["error.confirmation.delivery_unavailable"]
+other = "We couldn't accept your request right now. Wait a little and try again."
+
+["error.confirmation.already_signed_in"]
+other = "You're already signed in. Sign out and reopen the same link to confirm your email."
+
+["mail.confirmation.subject"]
+other = "Confirm your email for Homeganizr"
+
+["mail.confirmation.body"]
+other = "Open the link and enter the password you chose to create your household. The link expires in 24 hours. If you didn't request this email, you can ignore it."
+
+["mail.confirmation.link"]
+other = "Confirm your email"
+
+["mail.existing_account.subject"]
+other = "Sign in to Homeganizr"
+
+["mail.existing_account.body"]
+other = "This email address already has a Homeganizr account. Sign in to open your household. If you didn't request this email, you can ignore it."
+
+["mail.existing_account.link"]
+other = "Sign in"

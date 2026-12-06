@@ -34,7 +34,7 @@ func (everyRequest) Rejected(http.ResponseWriter, auth.Proof) {}
 // oneMember identifies every proof as the same member.
 type oneMember struct{ id auth.Identity }
 
-func (o oneMember) Authenticate(context.Context, auth.Proof) (auth.Identity, bool, error) {
+func (o oneMember) Authenticate(context.Context, auth.Proof, bool) (auth.Identity, bool, error) {
 	return o.id, false, nil
 }
 

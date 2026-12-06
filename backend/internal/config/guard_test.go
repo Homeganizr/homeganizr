@@ -13,7 +13,8 @@ import (
 
 // maskingTypes mask themselves when logged.
 var maskingTypes = map[reflect.Type]bool{
-	reflect.TypeFor[config.DSN](): true,
+	reflect.TypeFor[config.DSN]():          true,
+	reflect.TypeFor[config.MaskedString](): true,
 }
 
 // unclassified walks t, through structs, pointers, slices, arrays and maps,

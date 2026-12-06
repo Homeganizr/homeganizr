@@ -57,7 +57,7 @@ export interface paths {
         put?: never;
         /**
          * Request a household confirmation email
-         * @description Public. Starts household creation by requesting a confirmation email. Accept-Language chooses the email and future owner's language (English when none is supported). If the address already belongs to a member, the email points to sign-in. Mail is subject to a per-recipient cooldown, and the HTTP acceptance response is the same in either case, including when the cooldown suppresses mail. To request a new link, submit the same form again with the password re-entered. This step creates no household, member credential or session. Requests from another site or origin are refused before any signup side effects. Rate limits apply per network address and IPv6 network block.
+         * @description Public. Starts household creation by requesting a confirmation email. Accept-Language chooses the email and future owner's language (English when none is supported). If the address already belongs to a member, the email points to sign-in. Mail is subject to a per-recipient cooldown, and the HTTP acceptance response is the same in either case, including when the cooldown suppresses mail. To request a new link, submit the same form again with the password re-entered. This step creates no household, member credential or session. Requests from another site or origin are refused before any signup side effects. Rate limits apply per network address and IPv6 network block. A full delivery queue returns 503 regardless of recipient cooldown.
          */
         post: operations["requestHouseholdConfirmation"];
         delete?: never;
@@ -77,7 +77,7 @@ export interface paths {
         put?: never;
         /**
          * Confirm an email and create a household
-         * @description Public. Opening the email link only renders the confirmation screen. The person explicitly submits this POST with the opaque token and their original signup password. The token is passed only in the API request body and kept out of client telemetry. It expires after 24 hours and can complete creation once. Requiring the original password prevents a recipient from activating a request with a password chosen by someone else. Only successful confirmation consumes the token and creates the household, owner credential and session. Browser requests from another site or origin are refused before any signup or session side effects. Rate limits apply per network address and IPv6 network block.
+         * @description Public. Opening the email link only renders the confirmation screen. The person explicitly submits this POST with the opaque token and their original signup password. The token is passed only in the API request body and kept out of client telemetry. It expires after 24 hours and can complete creation once. Requiring the original password prevents a recipient from activating a request with a password chosen by someone else. Only successful confirmation consumes the token and creates the household, owner credential and session. Browser requests from another site or origin are refused before any signup or session side effects. Rate limits apply per network address and IPv6 network block. A valid session cookie prevents confirmation. Sign out and reopen the same link to continue.
          */
         post: operations["confirmHousehold"];
         delete?: never;
@@ -828,6 +828,15 @@ export interface operations {
             };
             /** @description The operator has closed household creation (code household_creation_closed), or the browser says the request comes from another site or origin (code cross_origin). */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The browser is already signed in (code confirmation_already_signed_in). The existing session and confirmation link remain usable. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
