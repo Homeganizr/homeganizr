@@ -21,10 +21,13 @@ const (
 	// TypeSessionEnded goes to one session when it was signed out or ran
 	// out; it has no payload, and the connection is closed after it.
 	TypeSessionEnded MessageType = "session.ended"
+	// TypeRoomsChanged goes to the whole household when its rooms changed;
+	// its payload is the complete ordered list, []store.Room.
+	TypeRoomsChanged MessageType = "rooms.changed"
 )
 
 // messageTypes is every MessageType, for the metric's labels.
-var messageTypes = []MessageType{TypeHello, TypeMeUpdated, TypeSessionEnded}
+var messageTypes = []MessageType{TypeHello, TypeMeUpdated, TypeSessionEnded, TypeRoomsChanged}
 
 // Message is what is pushed: its type and the changed resource, as the
 // service holds it. The edge encodes it into the contract's shape (Encoder).
