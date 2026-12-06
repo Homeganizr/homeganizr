@@ -3,7 +3,7 @@
 .links { display: flex; flex-wrap: wrap; gap: 12px; padding-right: var(--depth-sm); }
 .toc { display: none; }
 .logoLink { text-decoration: none; }
-.sheetLabel { display: block; margin-top: 10px; }
+.sheetLabel { display: block; margin: 10px 0 0; font-weight: 400; }
 
 .spec { margin-top: var(--space-7); scroll-margin-top: 20px; }
 .spec:first-of-type { margin-top: 0; }

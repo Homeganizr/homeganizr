@@ -82,3 +82,25 @@ test.describe("language, from the browser before any choice", () => {
     });
   });
 });
+
+test.describe("language, chosen in another tab", () => {
+  test.use({ viewport: { width: 375, height: 812 } });
+
+  test("an open tab follows the language chosen in a second tab, with no reload", async ({ context }) => {
+    const first = await context.newPage();
+    const second = await context.newPage();
+    await first.goto("/house");
+    await second.goto("/house");
+    await expect(lang(first)).toHaveAttribute("lang", "en");
+
+    await chooseLanguage(second, "Français");
+    await expect(lang(first)).toHaveAttribute("lang", "fr");
+    await expect(first.getByRole("heading", { level: 1 })).toHaveText(houseTitle("fr"));
+    await expect(first).toHaveTitle(new RegExp(`^${houseTitle("fr")} · Homeganizr$`));
+    await expect(first.getByRole("radio", { name: "Français" })).toBeChecked();
+
+    await chooseLanguage(second, "Español");
+    await expect(lang(first)).toHaveAttribute("lang", "es");
+    await expect(first.getByRole("heading", { level: 1 })).toHaveText(houseTitle("es"));
+  });
+});

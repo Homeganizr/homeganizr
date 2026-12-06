@@ -1,4 +1,4 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { api } from "../api/client";
 import en from "../locales/en.json";
 import { i18n, refetchOnLanguageChange, setLanguage } from "./index";
@@ -83,4 +83,38 @@ test("queries are refetched when the language changes", async () => {
 
 test("<Trans> keeps no basic HTML nodes: markup in an interpolated value stays text", () => {
   expect(i18n.options.react?.transKeepBasicHtmlNodesFor).toEqual([]);
+});
+
+describe("a language chosen in another tab", () => {
+  const fromOtherTab = (newValue: string | null) =>
+    window.dispatchEvent(new StorageEvent("storage", { key: "homeganizr.language", newValue, storageArea: window.localStorage }));
+
+  test("is followed: page language, texts and queries, without writing storage again", async () => {
+    await setLanguage("en");
+    const write = vi.spyOn(Storage.prototype, "setItem");
+    const queryClient = new QueryClient();
+    const queryFn = vi.fn(async () => "text");
+    const stop = refetchOnLanguageChange(queryClient);
+    await queryClient.fetchQuery({ queryKey: ["server-text"], queryFn, staleTime: Infinity });
+    const unwatch = new QueryObserver(queryClient, { queryKey: ["server-text"], queryFn, staleTime: Infinity }).subscribe(() => {});
+    expect(queryFn).toHaveBeenCalledTimes(1);
+    fromOtherTab("fr");
+    await vi.waitFor(() => expect(i18n.language).toBe("fr"));
+    expect(document.documentElement.lang).toBe("fr");
+    await vi.waitFor(() => expect(queryFn).toHaveBeenCalledTimes(2));
+    expect(write).not.toHaveBeenCalled();
+    unwatch();
+    stop();
+    write.mockRestore();
+  });
+
+  test("an unsupported value, a removed key and another key change nothing", async () => {
+    await setLanguage("es");
+    fromOtherTab("de");
+    fromOtherTab(null);
+    window.dispatchEvent(new StorageEvent("storage", { key: "something.else", newValue: "fr" }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(i18n.language).toBe("es");
+    expect(document.documentElement.lang).toBe("es");
+  });
 });

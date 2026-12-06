@@ -4,7 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import en from "../locales/en.json";
 import fr from "../locales/fr.json";
 import es from "../locales/es.json";
-import { detectLanguage, isLanguage, languages, sourceLanguage, writeStoredLanguage, type Language } from "./languages";
+import { detectLanguage, isLanguage, languages, sourceLanguage, storageKey, writeStoredLanguage, type Language } from "./languages";
 
 export { isLanguage, languages, languageNames, type Language } from "./languages";
 
@@ -31,6 +31,7 @@ export function initI18n(language: Language = detectLanguage()) {
   });
   applyDocumentLanguage(i18next.language);
   i18next.on("languageChanged", applyDocumentLanguage);
+  window.addEventListener("storage", followOtherTabs);
   return i18next;
 }
 
@@ -38,6 +39,16 @@ export function initI18n(language: Language = detectLanguage()) {
 export async function setLanguage(language: Language) {
   writeStoredLanguage(language);
   await i18next.changeLanguage(language);
+}
+
+/**
+ * Another tab chose a language: this tab follows, through the same languageChanged path as the control (page language,
+ * title, queries). It does not write storage again (the other tab already did). An unsupported value, a removed key
+ * or the language already shown changes nothing.
+ */
+function followOtherTabs(event: StorageEvent) {
+  if (event.key !== storageKey || !isLanguage(event.newValue) || event.newValue === i18next.language) return;
+  void i18next.changeLanguage(event.newValue);
 }
 
 /**

@@ -297,7 +297,7 @@
         "interval": "Cada N semanas",
         "weekdays": "Días de la semana",
         "dayOfMonth": "Día del mes",
-        "nthWeekday": "Enésimo día de la semana del mes",
+        "nthWeekday": "Un día concreto de la semana en el mes",
         "invalid": "Una programación que el servidor no puede usar"
       }
     },

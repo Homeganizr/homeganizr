@@ -56,7 +56,7 @@ function RouteChange() {
   const { pathname } = useLocation();
   const shown = useRef<string | null>(null);
   useEffect(() => {
-    const heading = document.querySelector<HTMLElement>("main h1");
+    const heading = document.querySelector<HTMLElement>("main h1, h1");
     document.title = heading?.textContent ? t("app.titleWithPage", { page: heading.textContent }) : t("app.title");
     const changed = shown.current !== null && shown.current !== pathname;
     shown.current = pathname;

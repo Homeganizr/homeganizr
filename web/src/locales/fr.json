@@ -297,7 +297,7 @@
         "interval": "Toutes les N semaines",
         "weekdays": "Jours de la semaine",
         "dayOfMonth": "Jour du mois",
-        "nthWeekday": "N-ième jour de la semaine",
+        "nthWeekday": "Un jour précis de la semaine dans le mois",
         "invalid": "Une planification inutilisable pour le serveur"
       }
     },

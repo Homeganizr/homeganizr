@@ -195,7 +195,7 @@ export default function ComponentsPage() {
           <Link to="/now" className={styles.logoLink} aria-label={t("sheet.logoLink")}>
             <Logo />
           </Link>
-          <Label as="p" tint="yellow" className={styles.sheetLabel}>
+          <Label as="h1" tint="yellow" className={styles.sheetLabel}>
             {t("sheet.title")}
           </Label>
         </div>
