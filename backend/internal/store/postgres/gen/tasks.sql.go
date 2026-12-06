@@ -103,6 +103,35 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 	return i, err
 }
 
+const getLatestOccurrence = `-- name: GetLatestOccurrence :one
+SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at FROM occurrences WHERE household_id = $1 AND task_id = $2
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+`
+
+type GetLatestOccurrenceParams struct {
+	HouseholdID uuid.UUID
+	TaskID      uuid.UUID
+}
+
+// The task's most recent occurrence: the only one an undo may bring back.
+func (q *Queries) GetLatestOccurrence(ctx context.Context, arg GetLatestOccurrenceParams) (Occurrence, error) {
+	row := q.db.QueryRow(ctx, getLatestOccurrence, arg.HouseholdID, arg.TaskID)
+	var i Occurrence
+	err := row.Scan(
+		&i.ID,
+		&i.HouseholdID,
+		&i.TaskID,
+		&i.State,
+		&i.Due,
+		&i.ActedOn,
+		&i.ActedBy,
+		&i.ActedAt,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getOccurrence = `-- name: GetOccurrence :one
 SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at FROM occurrences WHERE household_id = $1 AND id = $2
 `
@@ -215,7 +244,7 @@ func (q *Queries) GetTaskForUpdate(ctx context.Context, arg GetTaskForUpdatePara
 
 const listOpenOccurrences = `-- name: ListOpenOccurrences :many
 SELECT o.id AS occurrence_id, o.due,
-    t.id AS task_id, t.title, t.notes, t.schedule_kind, t.one_off_mode, t.one_off_date,
+    t.id AS task_id, t.title, t.schedule_kind, t.one_off_mode, t.one_off_date,
     t.assignee_id, t.room_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
     m.name AS assignee_name, m.colour AS assignee_colour,
     r.name AS room_name
@@ -231,7 +260,6 @@ type ListOpenOccurrencesRow struct {
 	Due            pgtype.Date
 	TaskID         uuid.UUID
 	Title          string
-	Notes          *string
 	ScheduleKind   string
 	OneOffMode     *string
 	OneOffDate     pgtype.Date
@@ -245,7 +273,8 @@ type ListOpenOccurrencesRow struct {
 }
 
 // What Now shows: every open occurrence of the household, with its task, its
-// task's member and room when it has them.
+// task's member and room when it has them. Not the notes: Now does not show
+// them, and they are the largest column.
 func (q *Queries) ListOpenOccurrences(ctx context.Context, householdID uuid.UUID) ([]ListOpenOccurrencesRow, error) {
 	rows, err := q.db.Query(ctx, listOpenOccurrences, householdID)
 	if err != nil {
@@ -260,7 +289,6 @@ func (q *Queries) ListOpenOccurrences(ctx context.Context, householdID uuid.UUID
 			&i.Due,
 			&i.TaskID,
 			&i.Title,
-			&i.Notes,
 			&i.ScheduleKind,
 			&i.OneOffMode,
 			&i.OneOffDate,
@@ -291,10 +319,11 @@ SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.tasks:' || $1::text, 0
 // transactor's household transaction. Each one names the household itself
 // (the repository passes the transaction's household, never a value from a
 // service), and row-level security enforces the same rule a second time.
-// Serialises, until the transaction ends, the changes that add an open task
-// to the household (creating a task, giving a finished task a new date), so
-// that the ceiling on open tasks is counted and written without another such
-// change in between. Same pattern as LockRooms, under another key.
+// Serialises, until the transaction ends, the changes that can add an open
+// task to the household (creating, editing and bringing back a task) and the
+// removal of a room, so that the ceiling on open tasks is counted and written
+// without another such change in between, and so that every lock is taken in
+// one order. Same pattern as LockRooms, under another key.
 func (q *Queries) LockTasks(ctx context.Context, dollar_1 string) error {
 	_, err := q.db.Exec(ctx, lockTasks, dollar_1)
 	return err

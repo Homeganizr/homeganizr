@@ -4,10 +4,11 @@
 -- service), and row-level security enforces the same rule a second time.
 
 -- name: LockTasks :exec
--- Serialises, until the transaction ends, the changes that add an open task
--- to the household (creating a task, giving a finished task a new date), so
--- that the ceiling on open tasks is counted and written without another such
--- change in between. Same pattern as LockRooms, under another key.
+-- Serialises, until the transaction ends, the changes that can add an open
+-- task to the household (creating, editing and bringing back a task) and the
+-- removal of a room, so that the ceiling on open tasks is counted and written
+-- without another such change in between, and so that every lock is taken in
+-- one order. Same pattern as LockRooms, under another key.
 SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.tasks:' || $1::text, 0));
 
 -- name: CountOpenOccurrences :one
@@ -43,6 +44,12 @@ SELECT * FROM occurrences WHERE household_id = $1 AND id = $2;
 -- name: GetOpenOccurrence :one
 SELECT * FROM occurrences WHERE household_id = $1 AND task_id = $2 AND state = 'open';
 
+-- name: GetLatestOccurrence :one
+-- The task's most recent occurrence: the only one an undo may bring back.
+SELECT * FROM occurrences WHERE household_id = $1 AND task_id = $2
+ORDER BY created_at DESC, id DESC
+LIMIT 1;
+
 -- name: CloseOccurrence :execrows
 -- Only an open occurrence changes state; 0 rows means it was not open.
 UPDATE occurrences SET state = @state, acted_on = @acted_on, acted_by = @acted_by, acted_at = @acted_at
@@ -56,9 +63,10 @@ WHERE household_id = @household_id AND id = @id AND state IN ('done', 'discarded
 
 -- name: ListOpenOccurrences :many
 -- What Now shows: every open occurrence of the household, with its task, its
--- task's member and room when it has them.
+-- task's member and room when it has them. Not the notes: Now does not show
+-- them, and they are the largest column.
 SELECT o.id AS occurrence_id, o.due,
-    t.id AS task_id, t.title, t.notes, t.schedule_kind, t.one_off_mode, t.one_off_date,
+    t.id AS task_id, t.title, t.schedule_kind, t.one_off_mode, t.one_off_date,
     t.assignee_id, t.room_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
     m.name AS assignee_name, m.colour AS assignee_colour,
     r.name AS room_name

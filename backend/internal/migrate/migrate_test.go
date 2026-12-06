@@ -92,6 +92,18 @@ func TestUpDownUp(t *testing.T) {
 		SELECT to_regclass('public.tasks') IS NULL AND to_regclass('public.occurrences') IS NULL`).Scan(&tasksRemoved))
 	assert.True(t, tasksRemoved)
 	assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), len(migrations))
+
+	// Applied again, the tasks' checks are back: every date column refuses
+	// infinity, and an expired occurrence names nobody.
+	var finite int
+	var expiredByNobody bool
+	require.NoError(t, db.QueryRowContext(t.Context(), `
+		SELECT count(*) FILTER (WHERE pg_get_constraintdef(oid) LIKE '%isfinite%'),
+		       bool_or(conname = 'occurrences_expired_by_nobody')
+		FROM pg_constraint
+		WHERE contype = 'c' AND conrelid IN ('public.tasks'::regclass, 'public.occurrences'::regclass)`).Scan(&finite, &expiredByNobody))
+	assert.Equal(t, 3, finite, "one_off_date, due and acted_on")
+	assert.True(t, expiredByNobody)
 }
 
 // The migrations build statements from text and run them as the migration

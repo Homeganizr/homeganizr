@@ -33,8 +33,9 @@ CREATE TABLE tasks (
     -- One-off: on a scheduled day, by a deadline, or with no date. Set exactly
     -- when the kind is one_off.
     one_off_mode  text CHECK (one_off_mode IN ('scheduled_day', 'deadline', 'no_date')),
-    -- The scheduled day or the deadline; NULL for no date.
-    one_off_date  date,
+    -- The scheduled day or the deadline; NULL for no date. A real day, never
+    -- infinity or -infinity.
+    one_off_date  date CHECK (isfinite(one_off_date)),
     -- The member it is given to; NULL for nobody.
     assignee_id   uuid,
     -- Its room; NULL for none.
@@ -71,14 +72,14 @@ CREATE TABLE occurrences (
     task_id      uuid NOT NULL,
     state        text NOT NULL CHECK (state IN ('open', 'done', 'discarded', 'expired', 'superseded')),
     -- The occurrence's date (the scheduled day or the deadline); NULL when it
-    -- has none.
-    due          date,
+    -- has none. Never infinity or -infinity, like every date here.
+    due          date CHECK (isfinite(due)),
     -- For a state change: the day it took effect, in the household's time
     -- zone (the day of the action for done and discarded, the occurrence's own
     -- date for expired, the day of the edit or of the replacing occurrence for
-    -- superseded), the member who acted (NULL when nobody did, or the member
-    -- was removed) and when. All NULL while open.
-    acted_on     date,
+    -- superseded), the member who acted (NULL when nobody did, as always for
+    -- expired, or when the member was removed) and when. All NULL while open.
+    acted_on     date CHECK (isfinite(acted_on)),
     acted_by     uuid,
     acted_at     timestamptz,
     created_at   timestamptz NOT NULL DEFAULT now(),
@@ -86,6 +87,8 @@ CREATE TABLE occurrences (
         (state = 'open' AND acted_on IS NULL AND acted_by IS NULL AND acted_at IS NULL)
         OR (state <> 'open' AND acted_on IS NOT NULL AND acted_at IS NOT NULL)
     ),
+    -- Nobody expires an occurrence: the day passing does.
+    CONSTRAINT occurrences_expired_by_nobody CHECK (state <> 'expired' OR acted_by IS NULL),
     CONSTRAINT occurrences_task_fkey FOREIGN KEY (household_id, task_id)
         REFERENCES tasks (household_id, id) ON DELETE CASCADE,
     CONSTRAINT occurrences_acted_by_fkey FOREIGN KEY (household_id, acted_by)
