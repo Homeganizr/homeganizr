@@ -41,6 +41,17 @@ type Member struct {
 	UpdatedAt   time.Time
 }
 
+type PendingHouseholdConfirmation struct {
+	TokenHash    []byte
+	Email        string
+	Name         string
+	PasswordHash string
+	Language     string
+	TimeZone     string
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+}
+
 type RateLimit struct {
 	Key         []byte
 	WindowStart time.Time
