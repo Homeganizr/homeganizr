@@ -7,6 +7,8 @@ type Common = {
   label: string;
   /** Short help shown under the field. */
   hint?: ReactNode;
+  /** A small key beside a single-line input (for example Show/Hide on a password). */
+  action?: ReactNode;
   previewState?: PreviewState;
 };
 
@@ -19,7 +21,7 @@ export type TextInputProps = Common &
 /** A well sunk into the page: you type into it. */
 export function TextInput(props: TextInputProps) {
   const autoId = useId();
-  const { label, hint, previewState, multiline, look, ...rest } = props;
+  const { label, hint, action, previewState, multiline, look, ...rest } = props;
   const id = (rest as { id?: string }).id ?? autoId;
   const hintId = hint ? `${id}-hint` : undefined;
   const cls = [styles.input, multiline && styles.multiline, look && styles[look]].filter(Boolean).join(" ");
@@ -34,12 +36,15 @@ export function TextInput(props: TextInputProps) {
       {multiline ? (
         <textarea rows={3} {...(rest as TextareaHTMLAttributes<HTMLTextAreaElement>)} {...common} />
       ) : (
-        <input
-          type="text"
-          {...(rest as InputHTMLAttributes<HTMLInputElement>)}
-          {...common}
-          tabIndex={previewState ? -1 : (rest as InputHTMLAttributes<HTMLInputElement>).tabIndex}
-        />
+        <div className={action ? styles.withAction : undefined}>
+          <input
+            type="text"
+            {...(rest as InputHTMLAttributes<HTMLInputElement>)}
+            {...common}
+            tabIndex={previewState ? -1 : (rest as InputHTMLAttributes<HTMLInputElement>).tabIndex}
+          />
+          {action}
+        </div>
       )}
       {hint ? (
         <span className={styles.hint} id={hintId}>

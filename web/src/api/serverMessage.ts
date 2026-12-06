@@ -1,15 +1,18 @@
 /**
  * Thrown for an answer the server made itself: its message is already in the person's language.
- * `status` is the HTTP status. A 4xx is a refusal made on purpose for the person, not a bug, and is
- * not reported as an unexpected error (see `isExpectedRefusal`).
+ * `status` is the HTTP status and `code` the contract's stable error code, when the answer had one.
+ * A 4xx is a refusal made on purpose for the person, not a bug, and is not reported as an unexpected
+ * error (see `isExpectedRefusal`).
  */
 export class ServerMessage extends Error {
   readonly status: number;
+  readonly code?: string;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.name = "ServerMessage";
     this.status = status;
+    this.code = code;
   }
 }
 

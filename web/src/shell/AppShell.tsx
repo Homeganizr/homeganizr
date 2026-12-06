@@ -3,7 +3,9 @@ import { useTranslation } from "react-i18next";
 import { NavLink, Link, Outlet, useMatch } from "react-router";
 import { ButtonLink } from "../components/Button/Button";
 import { Logo } from "../components/Type/Type";
+import { useMe, useSignOut } from "../session/session";
 import { Icon } from "./icons";
+import { SignOutNote } from "./SignOutNote";
 import styles from "./AppShell.module.css";
 
 /**
@@ -20,6 +22,9 @@ export function AppShell() {
   const onTask = useMatch("/tasks/:taskId") !== null;
   const inEditor = onNewTask || onTask;
   const cls = [styles.app, inEditor && styles.editor].filter(Boolean).join(" ");
+
+  const member = useMe().data?.member;
+  const signOut = useSignOut();
 
   const main = useRef<HTMLElement>(null);
   function skip(e: MouseEvent) {
@@ -49,10 +54,32 @@ export function AppShell() {
             {t("shell.nav.house")}
           </ButtonLink>
         </div>
+        {member ? (
+          <div className={styles.who}>
+            <span className={styles.avatar} data-colour={member.colour} aria-hidden="true">
+              {Array.from(member.name)[0]?.toUpperCase()}
+            </span>
+            <span className={styles.whoText}>
+              <b title={member.name}>{member.name}</b>
+              <button
+                type="button"
+                className={styles.signout}
+                aria-disabled={signOut.isPending || undefined}
+                onClick={() => {
+                  if (!signOut.isPending) signOut.mutate();
+                }}
+              >
+                {t("shell.signOut")}
+              </button>
+            </span>
+            <span className="sr-only">{t("shell.signedInAs", { name: member.name })}</span>
+          </div>
+        ) : null}
         <div className={styles.floor} aria-hidden="true" />
       </header>
 
       <main id="main" ref={main} tabIndex={-1} className={styles.main}>
+        <SignOutNote />
         <Outlet />
       </main>
 

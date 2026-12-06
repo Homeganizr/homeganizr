@@ -1,0 +1,130 @@
+import { useRef, useState, type FormEvent } from "react";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
+import { ServerMessage } from "../../api/serverMessage";
+import { useSingleShot } from "../../lib/useSingleShot";
+import { Button } from "../../components/Button/Button";
+import { TextInput } from "../../components/TextInput/TextInput";
+import { Heading, Label } from "../../components/Type/Type";
+import { useHouseholdCreation, useSignIn } from "../../session/session";
+import { AuthLayout, authStyles as styles } from "../Auth/AuthLayout";
+import { NoteRegion, useNote } from "../Auth/Note";
+
+/** What the note says, described and not yet worded: it is worded when drawn, in the language then in use. */
+type Note = { field: "email" | "password" } & ({ kind: "incomplete" | "unavailable" } | { kind: "server"; text: string });
+
+function NoteText({ note }: { note: Note }) {
+  const { t } = useTranslation();
+  if (note.kind === "server") return note.text;
+  return note.kind === "incomplete" ? t("screens.signIn.incomplete") : t("screens.signIn.unavailable");
+}
+
+/** The sign-in screen: the stage, then the panel with the form. */
+export function SignInScreen() {
+  const { t } = useTranslation();
+  const form = useRef<HTMLFormElement>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const { note, noteKey, noteId, show, clear, about } = useNote<Note>();
+  const signIn = useSignIn();
+  const once = useSingleShot();
+  const creationOpen = useHouseholdCreation().data?.open === true;
+
+  // What each field carries when a note is about it (its reason is read with it). Made here: attributes are text to the linter.
+  const marks = { email: about("email"), password: about("password") };
+
+  function focusField(name: "email" | "password") {
+    (form.current?.elements.namedItem(name) as HTMLInputElement | null)?.focus();
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const email = String(data.get("email") ?? "").trim();
+    const password = String(data.get("password") ?? "");
+    if (!email || !password) {
+      const field = email ? "password" : "email";
+      show({ kind: "incomplete", field });
+      focusField(field);
+      return;
+    }
+    clear();
+    void once(() => send(email, password));
+  }
+
+  async function send(email: string, password: string) {
+    try {
+      await signIn.mutateAsync({ email, password });
+    } catch (error) {
+      // The server's own words for a refusal (wrong credentials, too many tries); a plain line for anything else.
+      show(
+        error instanceof ServerMessage && error.status < 500
+          ? { kind: "server", text: error.message, field: "email" }
+          : { kind: "unavailable", field: "email" },
+        { inLanguage: error instanceof ServerMessage },
+      );
+      focusField("email");
+    }
+  }
+
+  return (
+    <AuthLayout variant="sunset">
+    <Label as="p" tint="yellow" className={styles.kicker}>
+      {t("screens.signIn.player")}
+    </Label>
+    <Heading look="h1" className={styles.welcome}>
+      {t("screens.signIn.welcome")}
+    </Heading>
+    <p className={styles.intro}>{t("screens.signIn.intro")}</p>
+
+    <form ref={form} className={styles.form} onSubmit={submit} noValidate>
+      <NoteRegion noteKey={noteKey} noteId={noteId}>
+        {note ? <NoteText note={note} /> : null}
+      </NoteRegion>
+      <TextInput
+        label={t("screens.signIn.email")}
+        type="email"
+        name="email"
+        autoComplete="username"
+        placeholder={t("screens.signIn.emailPlaceholder")}
+        autoCapitalize="none"
+        spellCheck={false}
+        {...marks.email}
+      />
+      <TextInput
+        label={t("screens.signIn.password")}
+        type={showPassword ? "text" : "password"}
+        name="password"
+        autoComplete="current-password"
+        {...marks.password}
+        action={
+          <Button
+            size="sm"
+            aria-label={showPassword ? t("screens.signIn.hidePassword") : t("screens.signIn.showPassword")}
+            onClick={() => setShowPassword((shown) => !shown)}
+          >
+            {showPassword ? t("screens.signIn.hide") : t("screens.signIn.show")}
+          </Button>
+        }
+      />
+      <div className={styles.start}>
+        <span className={styles.press} aria-hidden="true">
+          {t("screens.signIn.press")}
+        </span>
+        <Button type="submit" variant="primary" size="lg" block aria-disabled={signIn.isPending || undefined}>
+          {t("screens.signIn.title")}
+        </Button>
+      </div>
+    </form>
+
+    <p className={styles.help}>{t("screens.signIn.help")}</p>
+    {creationOpen ? (
+      <p className={[styles.help, styles.helpAlt].join(" ")}>
+        {t("screens.signIn.startPrompt")}{" "}
+        <Link className={styles.link} to="/create">
+          {t("screens.signIn.startLink")}
+        </Link>
+      </p>
+    ) : null}
+    </AuthLayout>
+  );
+}

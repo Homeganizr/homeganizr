@@ -66,7 +66,9 @@
   box-shadow: none;
   cursor: not-allowed;
 }
-.sm .key { min-height: 34px; padding: 0 11px; font-size: 0.875rem; }
+/* The small keys can be resized by a screen that is short of room (the variables are set on an ancestor). */
+.sm { column-gap: var(--seg-sm-gap, 8px); }
+.sm .key { min-height: var(--seg-sm-height, 34px); padding: 0 var(--seg-sm-pad, 11px); font-size: 0.875rem; }
 .fill .opt { flex: 1 1 0; }
 .days .key { width: 40px; padding: 0; font-family: var(--font-display); font-weight: 400; font-size: 0.8125rem; }
 

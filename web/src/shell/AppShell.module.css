@@ -11,6 +11,37 @@
   background: var(--surface-card);
 }
 .floor { display: none; }
+
+/* The signed-in member: the colour marker on the phone, marker, name and Sign out in the rail */
+.who { display: flex; align-items: center; gap: 10px; }
+.avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  color: var(--text-on-lit);
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+}
+.avatar[data-colour="magenta"] { background: var(--member-magenta); }
+.avatar[data-colour="yellow"] { background: var(--member-yellow); }
+.avatar[data-colour="lime"] { background: var(--member-lime); }
+.avatar[data-colour="violet"] { background: var(--member-violet); }
+.avatar[data-colour="sky"] { background: var(--member-sky); }
+.whoText { display: none; }
+.signout {
+  display: inline-block;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.signout:hover { color: var(--state-lit); }
 .railLogo { display: block; margin-right: auto; line-height: 1; text-decoration: none; }
 
 /* ---------- Navigation keys ---------- */
@@ -106,6 +137,17 @@
 
 .main:focus { outline: none; }
 
+/* A plain line when signing out failed: information, never an alarm (same look as the sign-in notes) */
+.note {
+  margin: 0 0 var(--space-4);
+  padding: 12px 14px;
+  border: 2px solid var(--border-key);
+  border-left: 6px solid var(--state-lit);
+  border-radius: var(--radius-sm);
+  background: var(--surface-well);
+  color: var(--text-strong);
+}
+
 /* Skip link: first in the tab order, visible only while it has focus */
 .skip {
   position: fixed;
@@ -149,6 +191,10 @@
   }
   .railLogo { margin-right: 0; padding: 0 24px; --logo-size: 1.375rem; }
   .railEnd { display: none; }
+  .who { margin-top: auto; padding: 0 24px; }
+  .whoText { display: block; flex: 1; line-height: 1.25; min-width: 0; }
+  /* One line: a long name ends in an ellipsis (the full name is its title and is read in full) and never squeezes the marker */
+  .whoText b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .houseItem { display: flex; }
   .addItem { display: none; }
   /* The keys come after the page in the document (tab order) and are drawn in the rail */
@@ -184,7 +230,6 @@
   .floor {
     display: block;
     position: relative;
-    margin-top: auto;
     flex: none;
     height: 130px;
     overflow: hidden;

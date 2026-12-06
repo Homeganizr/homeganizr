@@ -1,0 +1,9 @@
+.status {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-4);
+  max-width: 520px;
+  margin: 0 auto;
+  padding: var(--space-7) 20px;
+  color: var(--text-dim);
+}

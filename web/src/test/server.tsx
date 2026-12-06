@@ -1,0 +1,134 @@
+import { render } from "@testing-library/react";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
+import { vi } from "vitest";
+import { App } from "../App";
+import type { components } from "../api/gen/schema";
+import { createQueryClient } from "../lib/query-client";
+
+export type Me = components["schemas"]["Me"];
+
+export const sam: Me = {
+  member: { id: "0198a000-0000-7000-8000-000000000001", name: "Sam", email: "sam@example.com", colour: "yellow", language: "en", owner: true },
+  household: { id: "0198a000-0000-7000-8000-000000000002", time_zone: "Europe/Paris" },
+};
+
+export const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+
+export const notSignedIn = () => json(401, { code: "not_signed_in", message: "Sign in first." });
+
+type Handler = (request: Request) => Response | Promise<Response>;
+
+type Schemas = components["schemas"];
+
+/**
+ * The bodies the contract accepts, one entry per operation the app sends a body with. Each lists every property of the
+ * contract's request schema, typed from it: a property added to, removed from or renamed in `api/openapi.yaml` is a type
+ * error here (after `mise run generate`) until this table follows, and a request the app sends that does not match is a
+ * violation, which fails the test. A value is "string", or the list of the strings the contract allows.
+ */
+const bodyShapes = {
+  "POST /api/v1/households": {
+    name: "string",
+    email: "string",
+    password: "string",
+    time_zone: "string",
+  } satisfies Record<keyof Schemas["CreateHouseholdRequest"], "string">,
+  "POST /api/v1/session": {
+    email: "string",
+    password: "string",
+  } satisfies Record<keyof Schemas["SignInRequest"], "string">,
+  "PATCH /api/v1/me": {
+    language: ["en", "fr", "es"] satisfies Schemas["Language"][],
+  } satisfies Record<keyof Schemas["UpdateMeRequest"], "string" | string[]>,
+} as const;
+
+/** What is wrong with a request body against the contract, or null. */
+function bodyProblem(key: string, body: unknown): string | null {
+  const shape = (bodyShapes as Record<string, Record<string, "string" | readonly string[]>>)[key];
+  if (!shape) return body === undefined ? null : `${key} is not an operation of the contract that takes a body`;
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return `${key}: the body is not an object`;
+  const sent = body as Record<string, unknown>;
+  for (const [name, type] of Object.entries(shape)) {
+    const value = sent[name];
+    if (value === undefined) return `${key}: property "${name}" is required`;
+    if (typeof value !== "string") return `${key}: property "${name}" must be a string`;
+    if (type !== "string" && !type.includes(value)) return `${key}: property "${name}" must be one of ${type.join(", ")}`;
+  }
+  const extra = Object.keys(sent).filter((name) => !(name in shape));
+  return extra.length ? `${key}: the contract has no property ${extra.map((name) => `"${name}"`).join(", ")}` : null;
+}
+
+/**
+ * Stands in for the server: `handlers` maps "METHOD /path" to an answer. `requests` lists what was asked, as
+ * "METHOD /path", and `bodies` the JSON bodies sent.
+ *
+ * It holds the app to the contract: a request body that does not fit the contract's schema, or a request nobody
+ * answers for (the contract has no such call, or the test did not expect it), is answered with an error and counted in
+ * `violations`; `restore()` throws when there are any, so that the test fails. Aborting a request, as the query cache does
+ * when it cancels a question, rejects it like a browser would.
+ */
+export function mockServer(handlers: Record<string, Handler>) {
+  const requests: string[] = [];
+  const bodies: Record<string, unknown[]> = {};
+  const violations: string[] = [];
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+    const request = input as Request;
+    const key = `${request.method} ${new URL(request.url).pathname}`;
+    requests.push(key);
+    if (request.method !== "GET") {
+      const text = await request.clone().text();
+      const body: unknown = text ? JSON.parse(text) : undefined;
+      (bodies[key] ??= []).push(body);
+      const problem = bodyProblem(key, body);
+      if (problem) {
+        violations.push(problem);
+        return json(400, { code: "invalid_request", message: problem } satisfies Schemas["Error"]);
+      }
+    }
+    const handler = handlers[key];
+    if (!handler) {
+      violations.push(`${key} was not expected`);
+      return json(404, { code: "not_found", message: "Not found." } satisfies Schemas["Error"]);
+    }
+    const answer = Promise.resolve(handler(request));
+    return new Promise<Response>((resolve, reject) => {
+      const abort = () => reject(new DOMException("The operation was aborted.", "AbortError"));
+      if (request.signal.aborted) return abort();
+      request.signal.addEventListener("abort", abort, { once: true });
+      answer.then(resolve, reject);
+    });
+  });
+  return {
+    requests,
+    bodies,
+    violations,
+    restore: () => {
+      spy.mockRestore();
+      if (violations.length) throw new Error(`the app broke the contract:\n${violations.join("\n")}`);
+    },
+  };
+}
+
+/** A server where `me` is signed in (or nobody is, with null) and household creation is open or not. */
+export function mockSession(me: Me | null, extra: Record<string, Handler> = {}, creationOpen = true) {
+  return mockServer({
+    "GET /api/v1/me": () => (me ? json(200, me) : notSignedIn()),
+    "GET /api/v1/household-creation": () => json(200, { open: creationOpen }),
+    ...extra,
+  });
+}
+
+/** `entry` is a path, or a path with the router state the app would have left (where the person was going). */
+export function renderApp(entry: string | { pathname: string; state: unknown }) {
+  const client = createQueryClient({ defaultOptions: { queries: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[entry]}>
+        <App />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { client, ...view };
+}

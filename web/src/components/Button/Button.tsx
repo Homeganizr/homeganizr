@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { Link, type LinkProps } from "react-router";
 import type { PreviewState } from "../preview";
 import styles from "./Button.module.css";
@@ -27,7 +27,7 @@ function classes({ variant = "quiet", size = "md", block, className }: Look & { 
 }
 
 export type ButtonProps = Look &
-  Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> & { className?: string };
+  Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> & { className?: string; ref?: Ref<HTMLButtonElement> };
 
 /** A raised key. Pressing it moves it flush with the page; releasing pops it back. */
 export function Button({ variant, size, block, previewState, className, type = "button", ...rest }: ButtonProps) {

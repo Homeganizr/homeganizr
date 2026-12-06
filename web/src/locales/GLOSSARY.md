@@ -8,7 +8,7 @@ One table for the web catalogues (`web/src/locales/*.json`) and the backend ones
 - Second person: French "tu", Spanish "tú". Spanish is neutral international: "Añadir" is kept; words that belong to one country ("punto limpio", "baldas", "ordenador", "cabecera", "botes de pintura", "trastos") are replaced by words understood everywhere. French is from France.
 - Typography, French: a no-break space (U+00A0, not the narrow U+202F) before `:` `;` `?` `!` and inside « guillemets ». Spanish: opening `¿` `¡`; guillemets «like this», without inner spaces.
 - Characters: no `º` or `ª` in screen text (the pixel font lacks them; write "primer", "tercer" in words, never "1.º" or "N.º"). Other characters used are basic Latin, accented letters, `¿ ¡ « » … · –` and the no-break space.
-- Voice: API errors (`error.*`) are impersonal, with no "tu" / "tú"; text shown in the task editor (`schedule.invalid.*`) and on screens uses "tu" / "tú".
+- Voice: every `error.*` message a person can read on a screen speaks to the person ("tu" / "tú"); those only read by programs or agents (the contract, request and parameter errors) stay impersonal. Text shown in the task editor (`schedule.invalid.*`) and on screens uses "tu" / "tú".
 - Sentence case. Uppercase display labels come from CSS. Weekday and month names are lowercase in both languages (the code capitalises the first letter of a sentence).
 - Gender: avoid agreement that depends on a person. A task is feminine in both languages, so a state said of a task agrees with it (terminée, écartée, hecha, descartada); states of controls use the invariant masculine (fait, sélectionné, hecho).
 - Plurals: `one`, `many`, `other`. `many` is only reached by millions in French and Spanish and takes "de" ("1 million de secondes"); it is written anyway.
@@ -23,7 +23,7 @@ One table for the web catalogues (`web/src/locales/*.json`) and the backend ones
 | Homeganizr | Homeganizr | Homeganizr | never translated |
 | task | tâche | tarea | |
 | room | pièce | zona | Spanish "habitación" suggests a bedroom, and rooms include the Garage and the Garden; "zona" is used in every text ("Cualquier zona", "sin zona", "Miembros y zonas") |
-| household | foyer | hogar | not yet in any text; fixed here for later |
+| household | foyer | hogar | |
 | member | membre | miembro | |
 | House (screen) | Maison | Casa | |
 | Now (screen) | À faire | Ahora | French "Maintenant" did not fit the phone navigation key |
@@ -42,7 +42,15 @@ One table for the web catalogues (`web/src/locales/*.json`) and the backend ones
 | Undo | Annuler | Deshacer | French "Annuler" also means "Cancel" |
 | Cancel | Annuler | Cancelar | |
 | Pause | mettre en pause | poner en pausa | |
-| Sign in | Connexion | Iniciar sesión | |
+| Sign in | Connexion / Connecte-toi | Iniciar sesión / Inicia sesión | the verb is Se connecter / Iniciar sesión; the screen label "Player sign-in" is "Connexion joueur" / "Acceso de jugador" (short, to fit the small label) |
+| Sign out | Déconnexion | Cerrar sesión | |
+| Signed in as {name} | Session de {name} | Sesión de {name} | avoids "connecté·e", which agrees with a person |
+| first player (the member who creates the household) | premier joueur | primer jugador | arcade flavour; "player" is the arcade word for a member on the sign-in and create screens only |
+| Press start | Appuie sur Start | Presiona Start | "Start" stays in English, as on an arcade machine |
+| New game | Nouvelle partie | Nueva partida | |
+| Time zone | Fuseau horaire | Zona horaria | Spanish "zona" alone means a room; "zona horaria" is always the whole phrase |
+| Email | E-mail | Correo electrónico | "correo" alone in running text |
+| Password | Mot de passe | Contraseña | |
 | Language | Langue | Idioma | |
 | schedule | planification | programación | in the invalid-schedule messages and the component sheet; the sentence itself says "à partir du…", "cada…" |
 | due | à faire / prévue | prevista / toca | never "en retard", "vencida"; no word that implies lateness |

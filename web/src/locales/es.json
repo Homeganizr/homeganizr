@@ -14,7 +14,10 @@
       "tasks": "Tareas",
       "house": "Casa",
       "add": "Añadir"
-    }
+    },
+    "signOut": "Cerrar sesión",
+    "signedInAs": "Sesión de {{name}}",
+    "signOutFailed": "No pudimos cerrar tu sesión, así que sigue abierta. Inténtalo de nuevo en un momento."
   },
   "placeholder": {
     "eyebrow": "Provisional",
@@ -36,7 +39,8 @@
     },
     "house": {
       "title": "Casa",
-      "sub": "Miembros y zonas."
+      "sub": "Miembros y zonas.",
+      "signedIn": "Sesión de <b>{{name}}</b>"
     },
     "editor": {
       "back": "Atrás",
@@ -45,13 +49,56 @@
     },
     "signIn": {
       "title": "Iniciar sesión",
-      "text": "El formulario de inicio de sesión aún no está listo."
+      "eyebrow": "Edición del hogar",
+      "tagline": "Cada tarea de la casa, una tecla a la vez.",
+      "player": "Acceso de jugador",
+      "welcome": "Te damos la bienvenida",
+      "intro": "Inicia sesión con el correo con el que tu hogar te añadió.",
+      "email": "Correo electrónico",
+      "emailPlaceholder": "tu@ejemplo.com",
+      "password": "Contraseña",
+      "show": "Mostrar",
+      "hide": "Ocultar",
+      "showPassword": "Mostrar contraseña",
+      "hidePassword": "Ocultar contraseña",
+      "press": "► Presiona Start ◄",
+      "incomplete": "Escribe tu correo y tu contraseña.",
+      "unavailable": "Iniciar sesión no está disponible ahora mismo. Inténtalo de nuevo en un momento.",
+      "help": "¿Es tu primera vez? Pide a alguien de tu hogar que te añada desde la pantalla Casa. Te enviará un enlace para crear tu contraseña.",
+      "startPrompt": "¿Quieres crear tu propio hogar?",
+      "startLink": "Crear un hogar nuevo"
+    },
+    "create": {
+      "kicker": "Nueva partida",
+      "title": "Configura tu hogar",
+      "intro": "Esto crea un hogar nuevo y tú eres el primer jugador.",
+      "joinTitle": "¿Te unes a un hogar existente?",
+      "joinText": "Pantalla equivocada: pide que te añadan.",
+      "name": "Tu nombre",
+      "namePlaceholder": "Lucía",
+      "passwordHint": "Al menos 10 caracteres. Vale todo: espacios, palabras, lo que recuerdes.",
+      "zoneLine": "Tus días siguen <b>{{zone}}</b>",
+      "zoneChange": "Cambiar",
+      "zoneDone": "Listo",
+      "zoneChangeName": "Cambiar la zona horaria",
+      "zoneDoneName": "Listo con la zona horaria",
+      "languageChangeName": "Cambiar el idioma",
+      "languageDoneName": "Listo con el idioma",
+      "zoneLabel": "Zona horaria",
+      "languageLine": "Idioma: <b>{{language}}</b>",
+      "submit": "Crear hogar",
+      "haveAccount": "¿Ya tienes cuenta? <signin>Inicia sesión</signin>",
+      "signInInstead": "Mejor inicia sesión.",
+      "nameMissing": "¿Cómo te llamamos? Escribe tu nombre para empezar.",
+      "emailInvalid": "Ese correo no parece correcto. Revísalo e inténtalo de nuevo.",
+      "passwordShort": "Esa contraseña es un poco corta. Usa al menos 10 caracteres.",
+      "unavailable": "Ahora mismo no se puede crear un hogar. Inténtalo de nuevo en un momento."
     }
   },
   "language": {
     "title": "Idioma",
     "legend": "Idioma",
-    "note": "Elegido para este dispositivo. Cambia al instante y se guarda."
+    "noteMember": "Se guarda en tu perfil y te acompaña en todos tus dispositivos. El cambio es inmediato."
   },
   "health": {
     "checking": "Comprobando el servidor…",
@@ -311,5 +358,10 @@
     "loading": "Calculando la programación…",
     "unavailable": "No se pudo mostrar la programación en este momento. Inténtalo de nuevo en un momento.",
     "nextDates": "Próximas fechas"
+  },
+  "session": {
+    "checking": "Comprobando tu sesión…",
+    "unavailable": "No se pudo contactar con el servidor para comprobar tu sesión.",
+    "retry": "Reintentar"
   }
 }

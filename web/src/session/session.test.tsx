@@ -1,0 +1,203 @@
+import { act, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { i18n } from "../i18n";
+import { json, mockSession, notSignedIn, renderApp, sam } from "../test/server";
+
+let server: ReturnType<typeof mockSession>;
+afterEach(() => server.restore());
+
+const signInAnswer = { "POST /api/v1/session": () => json(200, sam) };
+
+test("not signed in: a member-only screen shows sign-in, and signing in brings the person back to it", async () => {
+  const user = userEvent.setup();
+  server = mockSession(null, signInAnswer);
+  renderApp("/tasks?room=garage");
+  expect(await screen.findByRole("heading", { level: 1, name: "Welcome home" })).toBeInTheDocument();
+  await user.type(screen.getByLabelText("Email"), "sam@example.com");
+  await user.type(screen.getByLabelText("Password"), "correct horse");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "All tasks" })).toBeInTheDocument();
+});
+
+test("signing in from the sign-in screen itself lands on Now", async () => {
+  const user = userEvent.setup();
+  server = mockSession(null, signInAnswer);
+  renderApp("/signin");
+  await user.type(await screen.findByLabelText("Email"), "sam@example.com");
+  await user.type(screen.getByLabelText("Password"), "correct horse");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
+});
+
+test("the component sheet is behind sign-in too", async () => {
+  server = mockSession(null);
+  renderApp("/components");
+  expect(await screen.findByRole("heading", { level: 1, name: "Welcome home" })).toBeInTheDocument();
+});
+
+test("the rail shows the signed-in member's name and colour marker", async () => {
+  server = mockSession(sam);
+  renderApp("/now");
+  expect(await screen.findByText("Signed in as Sam")).toBeInTheDocument();
+  const marker = screen.getByText("S");
+  expect(marker).toHaveAttribute("data-colour", "yellow");
+  expect(screen.getAllByText("Sam").length).toBeGreaterThan(0);
+});
+
+test("Sign out in the rail ends the session, shows sign-in and forgets the member's data", async () => {
+  const user = userEvent.setup();
+  server = mockSession(sam, { "DELETE /api/v1/session": () => new Response(null, { status: 204 }) });
+  const { client } = renderApp("/house");
+  await screen.findByRole("heading", { level: 1, name: "House" });
+  client.setQueryData(["tasks"], ["private"]);
+  const rail = screen.getByRole("banner");
+  await user.click(await (async () => rail.querySelector("button") as HTMLElement)());
+  expect(await screen.findByRole("heading", { level: 1, name: "Welcome home" })).toBeInTheDocument();
+  expect(server.requests).toContain("DELETE /api/v1/session");
+  expect(client.getQueryData(["tasks"])).toBeUndefined();
+  expect(client.getQueryData(["me"])).toBeNull();
+});
+
+test("Sign out on the House screen works too, and signing in again does not return to House", async () => {
+  const user = userEvent.setup();
+  server = mockSession(sam, { "DELETE /api/v1/session": () => new Response(null, { status: 204 }), ...signInAnswer });
+  renderApp("/house");
+  await screen.findByRole("heading", { level: 1, name: "House" });
+  const foot = screen.getByText(/Signed in as/, { selector: "span:not(.sr-only)" });
+  await user.click(foot.parentElement!.querySelector("button")!);
+  await screen.findByRole("heading", { level: 1, name: "Welcome home" });
+  await user.type(screen.getByLabelText("Email"), "sam@example.com");
+  await user.type(screen.getByLabelText("Password"), "correct horse");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
+});
+
+test("a request answered 'not signed in' mid-session returns the person to sign-in without reporting an error", async () => {
+  const user = userEvent.setup();
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  server = mockSession(sam, { "PATCH /api/v1/me": notSignedIn });
+  const { client } = renderApp("/house");
+  await screen.findByRole("heading", { level: 1, name: "House" });
+  await user.click(screen.getByRole("radio", { name: "Español" }));
+  // the heading is in whichever of the two languages the catalogues have it in; either way it is the sign-in screen
+  const welcome = [i18n.t("screens.signIn.welcome", { lng: "en" }), i18n.t("screens.signIn.welcome", { lng: "es" })];
+  expect(await screen.findByRole("heading", { level: 1, name: (name) => welcome.includes(name) })).toBeInTheDocument();
+  // the report, if there were one, would come when the failed save settles: wait for that, then look
+  await waitFor(() => expect(client.getMutationCache().getAll().every((mutation) => mutation.state.status !== "pending")).toBe(true));
+  expect(client.getMutationCache().getAll().map((mutation) => mutation.state.status)).toEqual(["error"]);
+  expect(server.requests).toContain("PATCH /api/v1/me");
+  expect(error).not.toHaveBeenCalled();
+  error.mockRestore();
+});
+
+test("an older question about who is signed in, answered 'not signed in' after a sign-in, does not undo it", async () => {
+  const user = userEvent.setup();
+  let asked = 0;
+  let late!: (answer: Response) => void;
+  server = mockSession(null, {
+    // the first question is the page loading; the second, a refetch (the tab regaining focus), is still on its way when the person signs in
+    "GET /api/v1/me": () => (++asked === 1 ? notSignedIn() : new Promise<Response>((resolve) => (late = resolve))),
+    ...signInAnswer,
+  });
+  const { client } = renderApp("/signin");
+  await screen.findByLabelText("Email");
+  void client.refetchQueries({ queryKey: ["me"] });
+  await waitFor(() => expect(asked).toBe(2));
+  await user.type(screen.getByLabelText("Email"), "sam@example.com");
+  await user.type(screen.getByLabelText("Password"), "correct horse");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
+  await act(async () => {
+    late(notSignedIn());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(screen.getByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
+  expect(client.getQueryData(["me"])).toEqual(sam);
+});
+
+test("signing in clears what a previous member left in the cache, and keeps what is public", async () => {
+  const user = userEvent.setup();
+  server = mockSession(null, signInAnswer);
+  const { client } = renderApp("/signin");
+  await screen.findByLabelText("Email");
+  await waitFor(() => expect(client.getQueryData(["household-creation"])).toEqual({ open: true }));
+  client.setQueryData(["tasks"], ["the previous member's"]);
+  await user.type(screen.getByLabelText("Email"), "sam@example.com");
+  await user.type(screen.getByLabelText("Password"), "correct horse");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await screen.findByRole("heading", { level: 1, name: "Now" });
+  expect(client.getQueryData(["tasks"])).toBeUndefined();
+  expect(client.getQueryData(["household-creation"])).toEqual({ open: true });
+  expect(client.getQueryData(["me"])).toEqual(sam);
+});
+
+test("creating a household clears what a previous member left in the cache too", async () => {
+  const user = userEvent.setup();
+  server = mockSession(null, { "POST /api/v1/households": () => json(201, sam) });
+  const { client } = renderApp("/create");
+  await screen.findByLabelText("Your name");
+  client.setQueryData(["tasks"], ["the previous member's"]);
+  await user.type(screen.getByLabelText("Your name"), "Sam");
+  await user.type(screen.getByLabelText("Email"), "sam@example.com");
+  await user.click(screen.getByLabelText("Password"));
+  await user.paste("correct horse");
+  await user.click(screen.getByRole("button", { name: "Create household" }));
+  await screen.findByRole("heading", { level: 1, name: "Now" });
+  expect(client.getQueryData(["tasks"])).toBeUndefined();
+});
+
+test("the memory that the person signed out on purpose is not collected while they stay on the sign-in screen", async () => {
+  const user = userEvent.setup();
+  server = mockSession(sam, { "DELETE /api/v1/session": () => new Response(null, { status: 204 }) });
+  const { client } = renderApp("/house");
+  await screen.findByRole("heading", { level: 1, name: "House" });
+  await user.click(screen.getAllByRole("button", { name: "Sign out" })[0]);
+  await screen.findByRole("heading", { level: 1, name: "Welcome home" });
+  const flag = client.getQueryCache().find({ queryKey: ["signed-out"] });
+  expect(flag?.state.data).toBe(true);
+  expect(flag?.gcTime).toBe(Infinity);
+});
+
+test("a sign-out that fails says so, the person stays signed in, and trying again works", async () => {
+  const user = userEvent.setup();
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  let tries = 0;
+  server = mockSession(sam, {
+    "DELETE /api/v1/session": () => (++tries === 1 ? json(500, { code: "unavailable", message: "Boom." }) : new Response(null, { status: 204 })),
+  });
+  renderApp("/house");
+  await screen.findByRole("heading", { level: 1, name: "House" });
+  const key = screen.getAllByRole("button", { name: "Sign out" })[0];
+  await user.click(key);
+  const note = await screen.findByText("We couldn't sign you out, so you're still signed in. Try again in a moment.");
+  expect(note.closest('[role="status"]')).not.toBeNull();
+  expect(screen.getByRole("heading", { level: 1, name: "House" })).toBeInTheDocument();
+  expect(key).toBeEnabled();
+  expect(error).toHaveBeenCalled();
+  await user.click(key);
+  expect(await screen.findByRole("heading", { level: 1, name: "Welcome home" })).toBeInTheDocument();
+  error.mockRestore();
+});
+
+describe("where signing in leads", () => {
+  test.each([
+    ["a path inside the app", "/tasks", "All tasks"],
+    ["another site's address", "https://evil.example/tasks", "Now"],
+    ["a protocol-relative address", "//evil.example", "Now"],
+    ["a relative address", "tasks", "Now"],
+    ["something that is not text", 42, "Now"],
+  ])("a member who is signed in already is sent to %s", async (_label, from, heading) => {
+    server = mockSession(sam);
+    renderApp({ pathname: "/signin", state: { from } });
+    expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
+  });
+});
+
+test("if the server cannot say who is signed in, the app says so and offers to try again", async () => {
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  server = mockSession(sam, { "GET /api/v1/me": () => json(500, { code: "unavailable", message: "Boom." }) });
+  renderApp("/now");
+  expect(await screen.findByText("Could not reach the server to check who is signed in.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  error.mockRestore();
+});

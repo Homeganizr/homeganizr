@@ -1,10 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router";
-import { App } from "../App";
 import { i18n } from "../i18n";
 import { readStoredLanguage } from "../i18n/languages";
+import { json, mockSession, renderApp, sam } from "../test/server";
 
 // These tests do not depend on the real French and Spanish catalogues: for their duration the two languages hold
 // only the text below (English fills the rest), and the real catalogues are put back afterwards.
@@ -29,18 +27,23 @@ afterEach(() => {
   i18n.addResourceBundle("es", "translation", saved.es);
 });
 
-function renderAt(path: string) {
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MemoryRouter initialEntries={[path]}>
-        <App />
-      </MemoryRouter>
-    </QueryClientProvider>,
-  );
+let server: ReturnType<typeof mockSession>;
+afterEach(() => server.restore());
+
+/** The screen once the app knows who is signed in (nobody, with null). */
+async function renderAt(path: string, signedIn = true) {
+  server = mockSession(signedIn ? sam : null, {
+    "PATCH /api/v1/me": async (request) => {
+      const { language } = (await request.json()) as { language: "en" | "fr" | "es" };
+      return json(200, { ...sam, member: { ...sam.member, language } });
+    },
+  });
+  renderApp(path);
+  await screen.findByRole("radio", { name: "English" });
 }
 
-test("House offers the three languages, each named in its own language", () => {
-  renderAt("/house");
+test("House offers the three languages, each named in its own language", async () => {
+  await renderAt("/house");
   const group = screen.getByRole("group", { name: "Language" });
   const radios = screen.getAllByRole("radio");
   expect(radios.map((r) => r.closest("label")?.textContent)).toEqual(["English", "Français", "Español"]);
@@ -52,7 +55,7 @@ test("House offers the three languages, each named in its own language", () => {
 
 test("choosing a language changes the text at once, without leaving the page, and remembers the choice", async () => {
   const user = userEvent.setup();
-  renderAt("/house");
+  await renderAt("/house");
   const nav = screen.getByRole("navigation", { name: "Main" });
   expect(nav).toHaveTextContent("Now");
 
@@ -79,17 +82,74 @@ test("choosing a language changes the text at once, without leaving the page, an
 
 test("the keyboard can change the language: arrow keys move the choice", async () => {
   const user = userEvent.setup();
-  renderAt("/house");
+  await renderAt("/house");
   screen.getByRole("radio", { name: "English" }).focus();
   await user.keyboard("{ArrowRight}");
   expect(screen.getByRole("radio", { name: "Français" })).toBeChecked();
   expect(document.documentElement).toHaveAttribute("lang", "fr");
 });
 
-test("a person who has not signed in can change the language on the sign-in screen", async () => {
+/** The create-household screen, where a person who has not signed in can choose a language: its language line opens the keys. */
+async function chooseOnCreateScreen(user: ReturnType<typeof userEvent.setup>, name: string) {
+  server = mockSession(null);
+  renderApp("/create");
+  await screen.findByLabelText("Your name");
+  await user.click(screen.getByRole("button", { name: "Change language" }));
+  await user.click(screen.getByRole("radio", { name }));
+}
+
+test("the sign-in screen has no language keys", async () => {
+  server = mockSession(null);
+  renderApp("/signin");
+  await screen.findByLabelText("Email");
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+});
+
+test("a person who has not signed in can change the language on the create-household screen", async () => {
   const user = userEvent.setup();
-  renderAt("/signin");
-  expect(screen.getByRole("radio", { name: "Español" })).toBeInTheDocument();
-  await user.click(screen.getByRole("radio", { name: "Français" }));
+  await chooseOnCreateScreen(user, "Français");
   expect(document.documentElement).toHaveAttribute("lang", "fr");
+});
+
+test("a signed-in member's choice is saved on their account and becomes this device's preference", async () => {
+  const user = userEvent.setup();
+  await renderAt("/house");
+  await user.click(screen.getByRole("radio", { name: "Français" }));
+  await vi.waitFor(() => expect(server.bodies["PATCH /api/v1/me"]).toEqual([{ language: "fr" }]));
+  expect(readStoredLanguage()).toBe("fr");
+  expect(document.documentElement).toHaveAttribute("lang", "fr");
+});
+
+test("before sign-in the choice is only a device preference: nothing is sent to the server", async () => {
+  const user = userEvent.setup();
+  await chooseOnCreateScreen(user, "Français");
+  expect(server.requests.filter((r) => r.startsWith("PATCH"))).toEqual([]);
+  expect(readStoredLanguage()).toBe("fr");
+});
+
+test("signing in switches the app to the member's saved language", async () => {
+  const french = { ...sam, member: { ...sam.member, language: "fr" as const } };
+  server = mockSession(null, { "POST /api/v1/session": () => json(200, french) });
+  const user = userEvent.setup();
+  renderApp("/signin");
+  await user.type(await screen.findByLabelText("Email"), "sam@example.com");
+  await user.type(screen.getByLabelText("Password"), "correct horse");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  await vi.waitFor(() => expect(document.documentElement).toHaveAttribute("lang", "fr"));
+  expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Now"); // the Now screen, in a catalogue that has little French yet
+});
+
+test("a choice the server refuses is put back: the language, the device preference and the choice shown", async () => {
+  const user = userEvent.setup();
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  server = mockSession(sam, { "PATCH /api/v1/me": () => json(500, { code: "unavailable", message: "Boom." }) });
+  renderApp("/house");
+  await screen.findByRole("radio", { name: "English" });
+  await user.click(screen.getByRole("radio", { name: "Français" }));
+  await vi.waitFor(() => expect(server.bodies["PATCH /api/v1/me"]).toEqual([{ language: "fr" }]));
+  await vi.waitFor(() => expect(document.documentElement).toHaveAttribute("lang", "en"));
+  expect(screen.getByRole("radio", { name: "English" })).toBeChecked();
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("House");
+  expect(readStoredLanguage()).toBe("en");
+  error.mockRestore();
 });

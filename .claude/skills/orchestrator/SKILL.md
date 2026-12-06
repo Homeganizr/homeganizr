@@ -60,7 +60,7 @@ A feature is a vertical slice: it is done when the owner can see it and try it. 
 3. `frontend-dev`: the screen, from `design/mockups/arcade/` and `docs/design-brief.md`.
 4. Every slice arrives logged (level table in `docs/architecture.md`) and translated (English source, French and Spanish). `translator` runs after any change to text a person reads, before QA.
 5. `integrator`: commits, the stack of small pull requests, descriptions with "how to try it" and a screenshot, and a closing `Fixes #<number>` line for the issue.
-6. Review (below), fixes, then `qa` once on the top of the stack.
+6. Review (below), fixes, then `qa` once on the top of the stack. QA records its walkthrough video once, as the last step, when all review and fix rounds are over and the pull requests are ready for the owner: ask for it in that brief only, and tell earlier QA runs not to record. The video stays outside the repository and is never committed.
 7. Update the docs in the same stack. Tell the owner it is ready to try and to merge.
 
 ## Review
