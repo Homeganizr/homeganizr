@@ -110,7 +110,7 @@ func TestErrNeverLogsALibraryMessage(t *testing.T) {
 // through single and multiple %w.
 func TestErrKeepsOurOwnTextAndSafeSentinels(t *testing.T) {
 	err := fmt.Errorf("ping database: %w after %d attempts: %w", postgres.ErrInterrupted, 3, context.Canceled)
-	assert.Equal(t, "ping database: database startup check interrupted after 3 attempts: context canceled", errText(err))
+	assert.Equal(t, "ping database: database startup check interrupted after [value hidden] attempts: context canceled", errText(err))
 	assert.Equal(t, "ping database: context deadline exceeded", errText(fmt.Errorf("ping database: %w", context.DeadlineExceeded)))
 }
 
@@ -155,7 +155,16 @@ func TestErrHidesWhatAFreeVerbMatched(t *testing.T) {
 	err := fmt.Errorf("%w: %q is not YYYY-MM-DD", schedule.ErrInvalidDate, contentMarker)
 	assert.Equal(t, schedule.ErrInvalidDate.Error()+": [value hidden] is not YYYY-MM-DD", errText(err))
 
-	// A numeric verb keeps a plain number, and only that.
+	// No exception for numbers: digits a library put in the shape of our
+	// date format, or hex from %x, are hidden like any other value.
+	digits := errText(fmt.Errorf("%w: %s", errors.New("library sentinel"), "123-45-6789"))
+	assert.NotContains(t, digits, "123")
+	assert.NotContains(t, digits, "6789")
+	date := errText(fmt.Errorf("%w: %04d-%02d-%02d", schedule.ErrInvalidDate, 1984, 2, 31))
+	assert.Equal(t, schedule.ErrInvalidDate.Error()+": [value hidden]-[value hidden]-[value hidden]", date)
+	observability.WithOwnFormats(t, "%x")
+	assert.Equal(t, "[value hidden]", errText(fmt.Errorf("%x", "hunter2")))
+
 	notANumber := fmt.Errorf("ping database: %w after %s attempts: %w", postgres.ErrInterrupted, contentMarker, context.Canceled)
 	assert.Equal(t, "ping database: database startup check interrupted after [value hidden] attempts: context canceled", errText(notANumber))
 }
@@ -200,7 +209,7 @@ func TestErrSurvivesOddUnwraps(t *testing.T) {
 // call.
 func TestErrAllocatesLittle(t *testing.T) {
 	allocs := testing.AllocsPerRun(100, func() { _ = observability.Err(errBenchOwnChain) })
-	assert.Less(t, allocs, 100.0, "per-call compilation would cost thousands")
+	assert.Less(t, allocs, 500.0, "per-call compilation would cost thousands; the bound leaves room for -race")
 }
 
 // A very deep chain is cut at the depth cap, and a huge join is rendered
@@ -219,3 +228,23 @@ func TestErrHandlesHugeChains(t *testing.T) {
 	assert.Contains(t, errText(errors.Join(members...)), "context canceled")
 	assert.Less(t, time.Since(start), 2*time.Second)
 }
+
+// A typed nil in a chain, a nil inside a network or system-call error, or an
+// error whose text panics never makes logging panic; free-text Op and
+// Syscall fields are shown only as short lowercase identifiers.
+func TestErrNeverPanicsAndChecksNetworkNames(t *testing.T) {
+	ourWrapping(t)
+	assert.NotPanics(t, func() {
+		assert.Equal(t, "open database: detail hidden", errText(fmt.Errorf("open database: %w", error((*net.OpError)(nil)))))
+		assert.Equal(t, "network dial (tcp) failed", errText(&net.OpError{Op: "dial", Net: "tcp"}))
+		assert.Equal(t, "system call connect failed", errText(&os.SyscallError{Syscall: "connect"}))
+		assert.Equal(t, "detail hidden", errText(panicky{}))
+	})
+	text := errText(&net.OpError{Op: "dial " + contentMarker, Net: "TCP!", Err: &os.SyscallError{Syscall: contentMarker + " x", Err: syscall.ECONNREFUSED}})
+	assert.NotContains(t, text, contentMarker)
+	assert.Equal(t, "network [value hidden] ([value hidden]) failed: system call [value hidden] failed: "+syscall.ECONNREFUSED.Error(), text)
+}
+
+type panicky struct{}
+
+func (panicky) Error() string { panic("boom") }

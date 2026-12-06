@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"os"
 	"reflect"
-	"slices"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -23,8 +23,8 @@ import (
 // hidden replaces the text of an error that this module did not write.
 const hidden = "detail hidden"
 
-// valueHidden replaces what a verb other than %w put into one of our own
-// error texts, unless it is a plain number for a numeric verb.
+// valueHidden replaces whatever a verb other than %w put into one of our own
+// error texts (or an Op, Net or Syscall field that is not an identifier).
 const valueHidden = "[value hidden]"
 
 // maxDepth caps how deep a chain is rendered; deeper layers are hidden. It
@@ -61,15 +61,17 @@ var safeSentinels = []error{
 //   - A layer whose text matches one of this module's own error formats
 //     (fmt.Errorf and errors.New texts, listed by tools/errgen) is logged as
 //     that format, each %w replaced by the wrapped error's loggable text.
-//     What any other verb put there is replaced by "[value hidden]", except
-//     a plain number for a numeric verb (%d, ...): the shape of a format is
-//     not proof that the value in it is ours to show.
+//     What any other verb put there is replaced by "[value hidden]",
+//     numbers included: the shape of a format is not proof that the value
+//     in it is ours to show.
 //   - errors.Join keeps each joined error's loggable text.
 //   - A fixed list of library sentinels (context cancelled, io.EOF, no rows,
 //     ...) and system error numbers (connection refused) are logged as is.
 //   - A network operation (*net.OpError) is its operation and network, then
 //     what it wraps; a system call (*os.SyscallError) its name, then what it
-//     wraps. Never an address.
+//     wraps. Each name only when a short lowercase identifier. Never an
+//     address.
+//   - A typed nil is hidden, and an error whose text panics is hidden.
 //   - A PostgreSQL error is its SQLSTATE, constraint, table and column.
 //   - A failed connection is a fixed text with the host, port and database
 //     from its configuration, never the driver's message.
@@ -80,15 +82,41 @@ var safeSentinels = []error{
 //
 // Error types this module defines are trusted by type: their own text is
 // logged when they wrap nothing.
-func errorText(err error) string {
+func errorText(err error) (text string) {
+	defer func() {
+		// Logging an error must never take a request or start-up down: an
+		// error whose text panics is hidden.
+		if recover() != nil {
+			text = hidden
+		}
+	}()
 	return render(err, 0)
+}
+
+// identRe is what an Op, Net or Syscall field must look like to be shown:
+// the standard library only puts short constants there.
+var identRe = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
+
+// ident is s when it is a short lowercase identifier, else valueHidden.
+func ident(s string) string {
+	if identRe.MatchString(s) {
+		return s
+	}
+	return valueHidden
+}
+
+// isNilPointer reports whether err is a typed nil (a nil pointer in an
+// error interface), whose methods may panic.
+func isNilPointer(err error) bool {
+	v := reflect.ValueOf(err)
+	return v.Kind() == reflect.Pointer && v.IsNil()
 }
 
 func render(err error, depth int) string {
 	if err == nil {
 		return ""
 	}
-	if depth >= maxDepth {
+	if depth >= maxDepth || isNilPointer(err) {
 		return hidden
 	}
 	for _, s := range safeSentinels {
@@ -106,9 +134,9 @@ func render(err error, depth int) string {
 	case syscall.Errno:
 		return e.Error()
 	case *net.OpError:
-		return "network " + e.Op + " (" + e.Net + ") failed" + suffix(render(e.Err, depth+1))
+		return "network " + ident(e.Op) + " (" + ident(e.Net) + ") failed" + suffix(render(e.Err, depth+1))
 	case *os.SyscallError:
-		return "system call " + e.Syscall + " failed" + suffix(render(e.Err, depth+1))
+		return "system call " + ident(e.Syscall) + " failed" + suffix(render(e.Err, depth+1))
 	}
 	children := unwrap(err)
 	if s, ok := renderOwn(err, children, depth); ok {
@@ -166,8 +194,8 @@ func renderOwn(err error, children []error, depth int) (string, bool) {
 				childTexts[i] = c.Error()
 			}
 		}
-		if captures, ok := f.match(text, childTexts); ok {
-			return f.render(captures, children, depth), true
+		if f.match(text, childTexts) {
+			return f.render(children, depth), true
 		}
 	}
 	t := reflect.TypeOf(err)
@@ -312,20 +340,19 @@ func parseFormat(s string) ownFormat {
 
 // match matches text against f: literals and each %w (standing for the
 // child's text) must appear exactly, in order; any other verb matches any
-// text. It returns what each verb matched. With free verbs matching
+// text. With free verbs matching
 // anything, matching each fixed run at its leftmost place is enough (glob
 // matching), so this is linear in the text.
-func (f ownFormat) match(text string, childTexts []string) ([]string, bool) {
+func (f ownFormat) match(text string, childTexts []string) bool {
 	// Cheap rejection first: the first literal starts the text and the last
 	// one ends it, whatever the verbs.
 	if !strings.HasPrefix(text, f.literals[0]) || !strings.HasSuffix(text, f.literals[len(f.literals)-1]) {
-		return nil, false
+		return false
 	}
 	// The format as alternating fixed runs and free verbs: fixed[k] comes
-	// before free slot k; slotVerb[k] is the verb index of that slot (-1 for
-	// the end).
+	// before free slot k.
 	var fixed []string
-	var slotVerb []int
+	slots := 0
 	var run strings.Builder
 	w := 0
 	for i, v := range f.verbs {
@@ -336,81 +363,49 @@ func (f ownFormat) match(text string, childTexts []string) ([]string, bool) {
 			continue
 		}
 		fixed = append(fixed, run.String())
-		slotVerb = append(slotVerb, i)
+		slots++
 		run.Reset()
 	}
 	run.WriteString(f.literals[len(f.literals)-1])
 	fixed = append(fixed, run.String())
 
-	captures := make([]string, len(f.verbs))
-	if len(slotVerb) == 0 {
-		return captures, text == fixed[0]
+	if slots == 0 {
+		return text == fixed[0]
 	}
 	if !strings.HasPrefix(text, fixed[0]) {
-		return nil, false
+		return false
 	}
 	last := fixed[len(fixed)-1]
 	if len(text)-len(last) < len(fixed[0]) || !strings.HasSuffix(text, last) {
-		return nil, false
+		return false
 	}
 	pos, end := len(fixed[0]), len(text)-len(last)
-	for k, vi := range slotVerb {
-		if k == len(slotVerb)-1 {
-			captures[vi] = text[pos:end]
-			break
-		}
+	for k := range slots - 1 {
 		seg := fixed[k+1]
 		at := strings.Index(text[pos:end], seg)
 		if at < 0 {
-			return nil, false
+			return false
 		}
-		captures[vi] = text[pos : pos+at]
 		pos += at + len(seg)
 	}
-	return captures, true
+	return true
 }
 
-// render is f with each %w replaced by the child's loggable text and each
-// other verb by valueHidden, or by its capture when the verb is numeric and
-// the capture a plain number.
-func (f ownFormat) render(captures []string, children []error, depth int) string {
+// render is f with each %w replaced by the child's loggable text and every
+// other verb by valueHidden, whatever the verb: the shape of a format is not
+// proof that the value in it is ours to show, numbers included.
+func (f ownFormat) render(children []error, depth int) string {
 	var b strings.Builder
 	w := 0
 	for i, v := range f.verbs {
 		b.WriteString(f.literals[i])
-		switch {
-		case v == 'w':
+		if v == 'w' {
 			b.WriteString(render(children[w], depth+1))
 			w++
-		case isNumber(v, captures[i]):
-			b.WriteString(captures[i])
-		default:
+		} else {
 			b.WriteString(valueHidden)
 		}
 	}
 	b.WriteString(f.literals[len(f.literals)-1])
 	return b.String()
-}
-
-// isNumber reports whether s is what numeric verb v prints for a number: an
-// optionally signed run of decimal digits for %d, of binary, octal or hex
-// digits for %b, %o, %x and %X (with an optional base prefix).
-func isNumber(v byte, s string) bool {
-	digits := map[byte]string{'d': "0123456789", 'b': "01", 'o': "01234567", 'x': "0123456789abcdef", 'X': "0123456789ABCDEF"}[v]
-	if digits == "" {
-		return false
-	}
-	s = strings.TrimLeft(s, "+-")
-	for _, p := range []string{"0x", "0X", "0b", "0o"} {
-		s = strings.TrimPrefix(s, p)
-	}
-	if s == "" {
-		return false
-	}
-	for _, r := range s {
-		if !strings.ContainsRune(digits, r) {
-			return false
-		}
-	}
-	return true
 }
