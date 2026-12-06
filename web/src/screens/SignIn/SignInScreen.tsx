@@ -6,7 +6,7 @@ import { useSingleShot } from "../../lib/useSingleShot";
 import { Button } from "../../components/Button/Button";
 import { TextInput } from "../../components/TextInput/TextInput";
 import { Heading, Label } from "../../components/Type/Type";
-import { useHouseholdCreation, useSignIn } from "../../session/session";
+import { useHouseholdCreation, useSignIn } from "../../session/queries";
 import { AuthLayout, authStyles as styles } from "../Auth/AuthLayout";
 import { NoteRegion, useNote } from "../Auth/Note";
 

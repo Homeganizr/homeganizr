@@ -1,8 +1,9 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { zWsMessage } from "../api/gen/zod.gen";
 import { reportError } from "../lib/report-error";
-import { applyMeUpdated, endSession, meKey } from "../session/session";
+import { sessionKeys } from "../session/queries";
 import { setServerVersion } from "./version";
+import { applyMessage } from "./applyMessage";
 
 /** The wait before the next try starts at `baseDelay` and doubles, up to `maxDelay`; each wait is drawn between half and all of it. */
 export const baseDelay = 1_000;
@@ -60,16 +61,7 @@ export function openLiveConnection(queryClient: QueryClient, url: string = liveU
     // Only the check's verdict is reported, never the message itself (it may carry what a member wrote).
     const parsed = zWsMessage.safeParse(value);
     if (!parsed.success) return reportError(parsed.error, "live message");
-    const message = parsed.data;
-    switch (message.type) {
-      case "hello":
-        return setServerVersion(message.version);
-      case "me.updated":
-        return applyMeUpdated(queryClient, message.me);
-      case "session.ended":
-        stop();
-        return endSession(queryClient);
-    }
+    applyMessage(queryClient, parsed.data, { stop });
   }
 
   function connect() {
@@ -87,7 +79,7 @@ export function openLiveConnection(queryClient: QueryClient, url: string = liveU
     ws.onclose = () => {
       if (stopped) return;
       socket = null;
-      if (!opened) void queryClient.refetchQueries({ queryKey: meKey });
+      if (!opened) void queryClient.refetchQueries({ queryKey: sessionKeys.me });
       timer = setTimeout(connect, retryDelay(failures));
       failures += 1; // each wait in a row is longer; an open connection starts over
     };

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useMe } from "../session/session";
+import { useMe } from "../session/queries";
 import { openLiveConnection } from "./connection";
 
 /**

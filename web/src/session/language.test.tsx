@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { currentLanguage } from "../i18n";
 import { json, mockSession, renderApp, sam, type Me } from "../test/server";
 import { readPendingLanguage, writePendingLanguage } from "./pendingLanguage";
+import { sessionKeys } from "./queries";
 
 let server: ReturnType<typeof mockSession>;
 afterEach(() => {
@@ -70,7 +71,7 @@ test("on the next load a pending choice wins over the account's language, and is
   expect(server.bodies["PATCH /api/v1/me"]).toEqual([{ language: "es" }]);
   await waitFor(() => expect(readPendingLanguage()).toBeNull());
   expect(currentLanguage()).toBe("es");
-  expect(client.getQueryData<Me>(["me"])?.member.language).toBe("es");
+  expect(client.getQueryData<Me>(sessionKeys.me)?.member.language).toBe("es");
 });
 
 test("with nothing pending the account's language is still the app's language", async () => {
@@ -155,11 +156,11 @@ test("a save answered after signing out does not bring the member back", async (
   await chooseSpanish(user);
   await user.click(screen.getAllByRole("button", { name: /sign out|cerrar sesión/i })[0]);
   await screen.findByRole("heading", { level: 1, name: "Te damos la bienvenida" });
-  expect(client.getQueryData(["me"])).toBeNull();
+  expect(client.getQueryData(sessionKeys.me)).toBeNull();
   save.release();
   await waitFor(() => expect(patched()).toBe(1));
   await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(client.getQueryData(["me"])).toBeNull();
+  expect(client.getQueryData(sessionKeys.me)).toBeNull();
 });
 
 test("a save answered after another member signed in leaves the new member as they are", async () => {
@@ -178,10 +179,10 @@ test("a save answered after another member signed in leaves the new member as th
   await user.type(await screen.findByLabelText("Correo electrónico"), "alex@example.com");
   await user.type(screen.getByLabelText("Contraseña", { selector: "input" }), "correct horse");
   await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
-  await waitFor(() => expect(client.getQueryData<Me>(["me"])?.member.id).toBe("alex-id"));
+  await waitFor(() => expect(client.getQueryData<Me>(sessionKeys.me)?.member.id).toBe("alex-id"));
   save.release();
   await waitFor(() => expect(patched()).toBe(1));
   await new Promise((resolve) => setTimeout(resolve, 50));
-  expect(client.getQueryData<Me>(["me"])?.member.id).toBe("alex-id");
-  expect(client.getQueryData<Me>(["me"])?.member.language).toBe("en");
+  expect(client.getQueryData<Me>(sessionKeys.me)?.member.id).toBe("alex-id");
+  expect(client.getQueryData<Me>(sessionKeys.me)?.member.language).toBe("en");
 });

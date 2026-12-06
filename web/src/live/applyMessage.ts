@@ -1,0 +1,35 @@
+import type { QueryClient } from "@tanstack/react-query";
+import type { components } from "../api/gen/schema";
+import { applyMeUpdated, endSession } from "../session/queries";
+import { setServerVersion } from "./version";
+
+export type WSMessage = components["schemas"]["WSMessage"];
+
+/**
+ * The one place that maps a live message to the cache and to what depends on it. The switch is exhaustive: a message
+ * type added to the contract does not compile until it is handled here.
+ *
+ * The rule for the cases to come: patch the entry (`setQueryData`) when the message carries the whole resource and the
+ * entry is a single thing (`me`, one task); invalidate (`invalidateQueries` with the feature's key factory) when the
+ * entry is a filtered or sorted list, so the ordering rules stay on the server. Applying a message twice must change
+ * nothing, and while a mutation on an entry is in flight the local value wins.
+ *
+ * `connection.stop` closes the connection, for the message that says there is no session to keep it for.
+ */
+export function applyMessage(queryClient: QueryClient, message: WSMessage, connection: { stop: () => void }): void {
+  switch (message.type) {
+    case "hello":
+      return setServerVersion(message.version);
+    case "me.updated":
+      return applyMeUpdated(queryClient, message.me);
+    case "session.ended":
+      connection.stop();
+      return endSession(queryClient);
+    default:
+      return assertNever(message);
+  }
+}
+
+function assertNever(message: never): never {
+  throw new Error(`unhandled live message: ${JSON.stringify(message)}`);
+}

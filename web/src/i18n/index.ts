@@ -4,6 +4,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import en from "../locales/en.json";
 import fr from "../locales/fr.json";
 import es from "../locales/es.json";
+import { refetchFollowingQueries } from "../lib/queryKeys";
 import { detectLanguage, isLanguage, languages, sourceLanguage, storageKey, writeStoredLanguage, type Language } from "./languages";
 
 export { isLanguage, languages, languageNames, type Language } from "./languages";
@@ -52,23 +53,12 @@ function followOtherTabs(event: StorageEvent) {
 }
 
 /**
- * Queries that hold no server-made text, so a new language needs no refetch of them. Who is signed in is one:
- * its answer carries the member's saved language, and asking again while that is being saved would undo the change.
- */
-const languageFreeQueries = ["me", "household-creation", "signed-out"];
-
-/**
- * Server-made text (error messages, later the schedule sentence) arrives in the language the request asked for.
- * Such a query puts the language in its key (useLanguage()), so a new language is a new question and needs no help.
- * This invalidation is the safety net for every other query: those without a language in their key are refetched.
+ * Server-made text (error messages, the schedule sentence) arrives in the language the request asked for. A query that
+ * has such text puts the language in its key, so a new language is a new question and needs no help. One whose key
+ * cannot carry it says "follows" (see lib/queryKeys.ts) and is refetched here. Everything else is left alone.
  */
 export function refetchOnLanguageChange(queryClient: QueryClient) {
-  const refetch = () =>
-    void queryClient.invalidateQueries({
-      predicate: (query) =>
-        !languageFreeQueries.includes(String(query.queryKey[0])) &&
-        !query.queryKey.some((part) => typeof part === "string" && isLanguage(part)),
-    });
+  const refetch = () => void refetchFollowingQueries(queryClient);
   i18next.on("languageChanged", refetch);
   return () => i18next.off("languageChanged", refetch);
 }

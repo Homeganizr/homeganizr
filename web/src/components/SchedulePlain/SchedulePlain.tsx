@@ -1,33 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { api } from "../../api/client";
 import { ServerMessage } from "../../api/serverMessage";
-import type { components } from "../../api/gen/schema";
-import { useLanguage } from "../../i18n";
+import { useSchedulePreview, type Schedule } from "../../schedule/queries";
 import { useFormat } from "../../i18n/format";
 import { Label } from "../Type/Type";
 import styles from "./SchedulePlain.module.css";
 
-export type Schedule = components["schemas"]["Schedule"];
-
-/**
- * The server's plain-language restatement of a schedule, with its next dates. A query, not a mutation: nothing is
- * saved. The text is made by the server in the current language, so the language is part of the key: a
- * new language is a new question, whatever the cache or staleTime says.
- */
-export function useSchedulePreview(schedule: Schedule) {
-  const language = useLanguage();
-  return useQuery({
-    queryKey: ["schedule-preview", language, schedule],
-    retry: false,
-    queryFn: async () => {
-      const res = await api.POST("/api/v1/schedule/preview", { body: schedule });
-      if (res.data) return res.data;
-      if (res.error?.message) throw new ServerMessage(res.error.message, res.response.status);
-      throw new Error("no answer");
-    },
-  });
-}
+export type { Schedule };
 
 /** "2026-12-02" as that day in the local calendar, so no time zone shifts it. */
 function toDate(day: string) {

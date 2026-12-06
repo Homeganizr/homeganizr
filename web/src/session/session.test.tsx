@@ -2,6 +2,10 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { i18n } from "../i18n";
 import { json, mockSession, notSignedIn, renderApp, sam } from "../test/server";
+import { memberKey } from "../lib/queryKeys";
+import { sessionKeys } from "./queries";
+
+const tasksKey = memberKey("any", "tasks");
 
 let server: ReturnType<typeof mockSession>;
 afterEach(() => server.restore());
@@ -49,13 +53,13 @@ test("Sign out in the rail ends the session, shows sign-in and forgets the membe
   server = mockSession(sam, { "DELETE /api/v1/session": () => new Response(null, { status: 204 }) });
   const { client } = renderApp("/house");
   await screen.findByRole("heading", { level: 1, name: "House" });
-  client.setQueryData(["tasks"], ["private"]);
+  client.setQueryData(tasksKey, ["private"]);
   const rail = screen.getByRole("banner");
   await user.click(await (async () => rail.querySelector("button") as HTMLElement)());
   expect(await screen.findByRole("heading", { level: 1, name: "Welcome home" })).toBeInTheDocument();
   expect(server.requests).toContain("DELETE /api/v1/session");
-  expect(client.getQueryData(["tasks"])).toBeUndefined();
-  expect(client.getQueryData(["me"])).toBeNull();
+  expect(client.getQueryData(tasksKey)).toBeUndefined();
+  expect(client.getQueryData(sessionKeys.me)).toBeNull();
 });
 
 test("Sign out on the House screen works too, and signing in again does not return to House", async () => {
@@ -101,7 +105,7 @@ test("an older question about who is signed in, answered 'not signed in' after a
   });
   const { client } = renderApp("/signin");
   await screen.findByLabelText("Email");
-  void client.refetchQueries({ queryKey: ["me"] });
+  void client.refetchQueries({ queryKey: sessionKeys.me });
   await waitFor(() => expect(asked).toBe(2));
   await user.type(screen.getByLabelText("Email"), "sam@example.com");
   await user.type(screen.getByLabelText("Password"), "correct horse");
@@ -112,7 +116,7 @@ test("an older question about who is signed in, answered 'not signed in' after a
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
   expect(screen.getByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
-  expect(client.getQueryData(["me"])).toEqual(sam);
+  expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
 });
 
 test("signing in clears what a previous member left in the cache, and keeps what is public", async () => {
@@ -120,15 +124,15 @@ test("signing in clears what a previous member left in the cache, and keeps what
   server = mockSession(null, signInAnswer);
   const { client } = renderApp("/signin");
   await screen.findByLabelText("Email");
-  await waitFor(() => expect(client.getQueryData(["household-creation"])).toEqual({ open: true }));
-  client.setQueryData(["tasks"], ["the previous member's"]);
+  await waitFor(() => expect(client.getQueryData(sessionKeys.householdCreation)).toEqual({ open: true }));
+  client.setQueryData(tasksKey, ["the previous member's"]);
   await user.type(screen.getByLabelText("Email"), "sam@example.com");
   await user.type(screen.getByLabelText("Password"), "correct horse");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   await screen.findByRole("heading", { level: 1, name: "Now" });
-  expect(client.getQueryData(["tasks"])).toBeUndefined();
-  expect(client.getQueryData(["household-creation"])).toEqual({ open: true });
-  expect(client.getQueryData(["me"])).toEqual(sam);
+  expect(client.getQueryData(tasksKey)).toBeUndefined();
+  expect(client.getQueryData(sessionKeys.householdCreation)).toEqual({ open: true });
+  expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
 });
 
 test("creating a household clears what a previous member left in the cache too", async () => {
@@ -136,14 +140,14 @@ test("creating a household clears what a previous member left in the cache too",
   server = mockSession(null, { "POST /api/v1/households": () => json(201, sam) });
   const { client } = renderApp("/create");
   await screen.findByLabelText("Your name");
-  client.setQueryData(["tasks"], ["the previous member's"]);
+  client.setQueryData(tasksKey, ["the previous member's"]);
   await user.type(screen.getByLabelText("Your name"), "Sam");
   await user.type(screen.getByLabelText("Email"), "sam@example.com");
   await user.click(screen.getByLabelText("Password"));
   await user.paste("correct horse");
   await user.click(screen.getByRole("button", { name: "Create household" }));
   await screen.findByRole("heading", { level: 1, name: "Now" });
-  expect(client.getQueryData(["tasks"])).toBeUndefined();
+  expect(client.getQueryData(tasksKey)).toBeUndefined();
 });
 
 test("the memory that the person signed out on purpose is not collected while they stay on the sign-in screen", async () => {
@@ -153,7 +157,7 @@ test("the memory that the person signed out on purpose is not collected while th
   await screen.findByRole("heading", { level: 1, name: "House" });
   await user.click(screen.getAllByRole("button", { name: "Sign out" })[0]);
   await screen.findByRole("heading", { level: 1, name: "Welcome home" });
-  const flag = client.getQueryCache().find({ queryKey: ["signed-out"] });
+  const flag = client.getQueryCache().find({ queryKey: sessionKeys.signedOut });
   expect(flag?.state.data).toBe(true);
   expect(flag?.gcTime).toBe(Infinity);
 });
