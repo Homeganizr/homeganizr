@@ -18,8 +18,8 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/events/eventstest"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
 	"github.com/homeganizr/homeganizr/backend/internal/testdb"
 )
 
@@ -102,6 +102,11 @@ func newAppStack(t *testing.T, cfg config.Config) appStack {
 // newAppStackHashing is the app stack, hashing passwords with hashing.
 func newAppStackHashing(t *testing.T, cfg config.Config, hashing func(int, int, int) service.PasswordConfig) appStack {
 	t.Helper()
+	return newAppStackWithSender(t, cfg, hashing, nil)
+}
+
+func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, int, int) service.PasswordConfig, sender service.ConfirmationSender) appStack {
+	t.Helper()
 	adminURL, appURL := testdb.Migrated(t)
 	logger, rec := logtest.New(t)
 	ctx := observability.WithLogger(t.Context(), logger)
@@ -124,8 +129,21 @@ func newAppStackHashing(t *testing.T, cfg config.Config, hashing func(int, int, 
 	a, err := wireApp(ctx, wiring{
 		pool: pool, health: p, cfg: cfg, reg: m.Registerer(), version: "t", now: c.Now, hashing: hashing,
 		liveChecks: checks.Ticker, livePings: pings.Ticker,
+		confirmationSender: sender, publicOrigin: "https://web.example.test",
 	})
 	require.NoError(t, err)
+	if sender != nil {
+		mailCtx, stopMail := context.WithCancel(ctx)
+		mailDone := make(chan struct{})
+		go func() {
+			defer close(mailDone)
+			a.confirmations.Run(mailCtx)
+		}()
+		t.Cleanup(func() {
+			stopMail()
+			<-mailDone
+		})
+	}
 	apiHandler, srv, err := newAPI(a.handler, m, cfg.HTTP, logger, "t", a.auth)
 	require.NoError(t, err)
 	// The live hub runs as in serve; stopped before the pool closes.

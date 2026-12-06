@@ -18,11 +18,12 @@ type HealthChecker interface {
 }
 
 type Handler struct {
-	health    HealthChecker
-	schedules SchedulePreviewer
-	accounts  Accounts
-	cookies   SessionCookies
-	live      Live
+	health        HealthChecker
+	schedules     SchedulePreviewer
+	accounts      Accounts
+	cookies       SessionCookies
+	live          Live
+	confirmations *service.Confirmations
 }
 
 var _ gen.StrictServerInterface = (*Handler)(nil)

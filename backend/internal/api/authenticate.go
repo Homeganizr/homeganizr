@@ -68,6 +68,11 @@ type Issuer interface {
 // codeCrossOrigin answers a request refused by an Issuer.
 const codeCrossOrigin = "cross_origin"
 
+func refuseCrossOrigin(ctx context.Context, w http.ResponseWriter) {
+	observability.Refused(ctx, http.StatusForbidden, codeCrossOrigin, "", i18n.Render(i18n.English, i18n.ErrorCrossOrigin, nil))
+	writeJSONError(w, http.StatusForbidden, codeCrossOrigin, i18n.RenderContext(ctx, i18n.ErrorCrossOrigin, nil))
+}
+
 // checkIssue applies every issuing carrier's check to a request for an
 // operation that sets a proof, and answers 403 when one refuses it.
 func (c *contract) checkIssue(ctx context.Context, w http.ResponseWriter, r *http.Request) bool {
@@ -76,8 +81,7 @@ func (c *contract) checkIssue(ctx context.Context, w http.ResponseWriter, r *htt
 		if !ok || issuer.CheckIssue(r) == nil {
 			continue
 		}
-		observability.Refused(ctx, http.StatusForbidden, codeCrossOrigin, "", i18n.Render(i18n.English, i18n.ErrorCrossOrigin, nil))
-		writeJSONError(w, http.StatusForbidden, codeCrossOrigin, i18n.RenderContext(ctx, i18n.ErrorCrossOrigin, nil))
+		refuseCrossOrigin(ctx, w)
 		return false
 	}
 	return true
@@ -103,8 +107,7 @@ func (c *contract) checkUpgrade(ctx context.Context, w http.ResponseWriter, r *h
 		if !ok || guard.CheckUpgrade(r) == nil {
 			continue
 		}
-		observability.Refused(ctx, http.StatusForbidden, codeCrossOrigin, "", i18n.Render(i18n.English, i18n.ErrorCrossOrigin, nil))
-		writeJSONError(w, http.StatusForbidden, codeCrossOrigin, i18n.RenderContext(ctx, i18n.ErrorCrossOrigin, nil))
+		refuseCrossOrigin(ctx, w)
 		return false
 	}
 	return true

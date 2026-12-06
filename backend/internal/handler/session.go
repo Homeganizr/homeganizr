@@ -73,20 +73,6 @@ func (h *Handler) GetHouseholdCreation(_ context.Context, _ gen.GetHouseholdCrea
 	return gen.GetHouseholdCreation200JSONResponse{Open: h.accounts.CreationOpen()}, nil
 }
 
-// RequestHouseholdConfirmation is unavailable until the confirmation service is wired.
-func (h *Handler) RequestHouseholdConfirmation(ctx context.Context, _ gen.RequestHouseholdConfirmationRequestObject) (gen.RequestHouseholdConfirmationResponseObject, error) {
-	return gen.RequestHouseholdConfirmation503JSONResponse{ConfirmationUnavailableJSONResponse: gen.ConfirmationUnavailableJSONResponse{
-		Code: codeUnavailable, Message: i18n.RenderContext(ctx, i18n.ErrorUnavailableDependency, nil),
-	}}, nil
-}
-
-// ConfirmHousehold is unavailable until the confirmation service is wired.
-func (h *Handler) ConfirmHousehold(ctx context.Context, _ gen.ConfirmHouseholdRequestObject) (gen.ConfirmHouseholdResponseObject, error) {
-	return gen.ConfirmHousehold503JSONResponse{ConfirmationUnavailableJSONResponse: gen.ConfirmationUnavailableJSONResponse{
-		Code: codeUnavailable, Message: i18n.RenderContext(ctx, i18n.ErrorUnavailableDependency, nil),
-	}}, nil
-}
-
 // CreateHousehold creates a household and its first member, and signs them
 // in.
 func (h *Handler) CreateHousehold(ctx context.Context, req gen.CreateHouseholdRequestObject) (gen.CreateHouseholdResponseObject, error) {
@@ -94,15 +80,7 @@ func (h *Handler) CreateHousehold(ctx context.Context, req gen.CreateHouseholdRe
 	if req.Body != nil {
 		body = *req.Body
 	}
-	addr := clientaddr.From(ctx)
-	signedIn, err := h.accounts.CreateHousehold(ctx, service.NewHousehold{
-		Name:     body.Name,
-		Email:    body.Email,
-		Password: body.Password,
-		TimeZone: body.TimeZone,
-		Language: i18n.Language(ctx).String(),
-		Client:   service.Client{Address: clientaddr.Key(addr), Network: clientaddr.NetworkKey(addr)},
-	})
+	signedIn, err := h.accounts.CreateHousehold(ctx, signupInput(ctx, body))
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
@@ -110,23 +88,6 @@ func (h *Handler) CreateHousehold(ctx context.Context, req gen.CreateHouseholdRe
 		observability.WithHouseholdID(ctx, signedIn.Me.Household.ID.String())
 		cookie := h.cookies.Issue(signedIn.Token)
 		return gen.CreateHousehold201JSONResponse{Body: meToAPI(signedIn.Me), Headers: gen.CreateHousehold201ResponseHeaders{SetCookie: &cookie}}, nil
-	case errors.Is(err, service.ErrCreationClosed):
-		return gen.CreateHousehold403JSONResponse(refuse(ctx, refusal{status: http.StatusForbidden, code: codeHouseholdCreationClosed, id: i18n.ErrorHouseholdCreationClosed})), nil
-	case errors.Is(err, service.ErrInvalidName):
-		return gen.CreateHousehold422JSONResponse(refuse(ctx, refusal{status: http.StatusUnprocessableEntity, code: codeInvalidName, field: "/name", id: i18n.ErrorInvalidNameBlank})), nil
-	case errors.Is(err, service.ErrNameUnusable):
-		return gen.CreateHousehold422JSONResponse(refuse(ctx, refusal{status: http.StatusUnprocessableEntity, code: codeInvalidName, field: "/name", id: i18n.ErrorInvalidNameCharacters})), nil
-	case errors.Is(err, service.ErrInvalidEmail):
-		return gen.CreateHousehold422JSONResponse(refuse(ctx, refusal{status: http.StatusUnprocessableEntity, code: codeInvalidEmail, field: "/email", id: i18n.ErrorInvalidEmailShape})), nil
-	case errors.Is(err, service.ErrPasswordTooLong):
-		return gen.CreateHousehold400JSONResponse(refuse(ctx, refusal{
-			status: http.StatusBadRequest, code: codeInvalidRequest, field: "/password",
-			id: i18n.ErrorContractBodyFieldUnsatisfied, data: i18n.Data{"Field": "/password", "Keyword": "maxLength"},
-		})), nil
-	case errors.Is(err, service.ErrPasswordTooShort):
-		return gen.CreateHousehold422JSONResponse(refuse(ctx, refusal{status: http.StatusUnprocessableEntity, code: codePasswordTooShort, field: "/password", id: i18n.ErrorPasswordTooShort})), nil
-	case errors.Is(err, service.ErrInvalidTimeZone):
-		return gen.CreateHousehold422JSONResponse(refuse(ctx, refusal{status: http.StatusUnprocessableEntity, code: codeInvalidTimeZone, field: "/time_zone", id: i18n.ErrorInvalidTimeZone})), nil
 	case errors.Is(err, service.ErrEmailInUse):
 		return gen.CreateHousehold409JSONResponse(refuse(ctx, refusal{status: http.StatusConflict, code: codeEmailInUse, field: "/email", id: i18n.ErrorEmailInUse})), nil
 	case errors.As(err, &tooMany):
@@ -134,6 +95,17 @@ func (h *Handler) CreateHousehold(ctx context.Context, req gen.CreateHouseholdRe
 			Body:    refuse(ctx, refusal{status: http.StatusTooManyRequests, code: codeTooManyRequests, id: i18n.ErrorTooManyRequests}),
 			Headers: gen.TooManyRequestsResponseHeaders{RetryAfter: retryAfter(tooMany.RetryAfter)},
 		}}, nil
+	}
+	if r, ok := signupRefusal(err); ok {
+		body := refuse(ctx, r)
+		switch r.status {
+		case http.StatusForbidden:
+			return gen.CreateHousehold403JSONResponse(body), nil
+		case http.StatusBadRequest:
+			return gen.CreateHousehold400JSONResponse(body), nil
+		default:
+			return gen.CreateHousehold422JSONResponse(body), nil
+		}
 	}
 	return nil, err
 }

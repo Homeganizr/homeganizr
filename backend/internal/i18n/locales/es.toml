@@ -680,3 +680,30 @@ other = "Tu nombre tiene caracteres invisibles que no se pueden usar. Vuelve a e
 
 [error.cross_origin.refused]
 other = "Esta solicitud vino de otro sitio web, así que se rechazó. Abre la aplicación y vuelve a intentarlo."
+
+["error.confirmation.link_unusable"]
+other = "Este enlace no se puede usar. Pide un enlace nuevo para confirmar tu correo."
+
+["error.confirmation.password_mismatch"]
+other = "Escribe la contraseña que elegiste al pedir este enlace."
+
+["error.confirmation.delivery_unavailable"]
+other = "No pudimos aceptar tu solicitud en este momento. Espera un poco y vuelve a intentarlo."
+
+["mail.confirmation.subject"]
+other = "Confirma tu correo para Homeganizr"
+
+["mail.confirmation.body"]
+other = "Abre el enlace y escribe la contraseña que elegiste para crear tu hogar. El enlace vence en 24 horas. Si no pediste este correo, puedes ignorarlo."
+
+["mail.confirmation.link"]
+other = "Confirma tu correo"
+
+["mail.existing_account.subject"]
+other = "Inicia sesión en Homeganizr"
+
+["mail.existing_account.body"]
+other = "Ya hay una cuenta de Homeganizr asociada a esta dirección de correo. Inicia sesión para acceder a tu hogar. Si no pediste este correo, puedes ignorarlo."
+
+["mail.existing_account.link"]
+other = "Iniciar sesión"

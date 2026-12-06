@@ -45,7 +45,8 @@ type contract struct {
 	routes  map[string]*routers.Route // by "METHOD /path/{template}"
 	secured map[string]bool           // by "METHOD /path/{template}": needs a signed-in member
 	issues  map[string]bool           // by "METHOD /path/{template}": an answer sets a cookie
-	upgrade map[string]bool           // by "METHOD /path/{template}": switches protocols (a 101 answer)
+	origin  *http.CrossOriginProtection
+	upgrade map[string]bool // by "METHOD /path/{template}": switches protocols (a 101 answer)
 	options *openapi3filter.Options
 	auth    Authenticator
 	readers []Carrier
@@ -57,6 +58,7 @@ func newContract(spec *openapi3.T, cfg PipelineConfig) *contract {
 		routes:  map[string]*routers.Route{},
 		secured: map[string]bool{},
 		issues:  map[string]bool{},
+		origin:  http.NewCrossOriginProtection(),
 		upgrade: map[string]bool{},
 		auth:    cfg.Authenticator,
 		readers: cfg.Carriers,
@@ -114,15 +116,24 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 			writeJSONError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", i18n.RenderContext(ctx, i18n.ErrorUnsupportedMediaTypeNoJSON, nil))
 			return
 		}
+		if route.Operation.Extensions["x-same-origin"] == true && c.origin.Check(r) != nil {
+			refuseCrossOrigin(ctx, w)
+			return
+		}
 		if c.issues[key] && !c.checkIssue(ctx, w, r) {
 			return
 		}
 		if c.upgrade[key] && !c.checkUpgrade(ctx, w, r) {
 			return
 		}
-		ctx, ok := c.authenticate(ctx, w, r, c.secured[key])
-		if !ok {
-			return
+		// These public operations use only the proof in their body. In
+		// particular signup must never renew or clear an existing cookie.
+		if c.secured[key] || route.Operation.Extensions["x-ignore-session"] != true {
+			var ok bool
+			ctx, ok = c.authenticate(ctx, w, r, c.secured[key])
+			if !ok {
+				return
+			}
 		}
 		r = r.WithContext(ctx)
 		if c.upgrade[key] {

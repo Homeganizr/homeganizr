@@ -1,0 +1,319 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
+	"github.com/homeganizr/homeganizr/backend/internal/lookup"
+	"github.com/homeganizr/homeganizr/backend/internal/mail"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
+)
+
+const (
+	limitRequestConfirmation = "request_household_confirmation"
+	limitConfirmHousehold    = "confirm_household"
+	limitConfirmationToken   = "confirm_household_token"
+	limitRecipient           = "confirmation_recipient"
+
+	recipientCooldown         = time.Minute
+	confirmationAttemptWindow = time.Hour
+	confirmationTokenAttempts = 10
+	confirmationAddressTries  = 20
+	confirmationNetworkTries  = 200
+
+	mailQueueCapacity = 16
+	mailJobTimeout    = 30 * time.Second
+)
+
+var (
+	ErrConfirmationUnavailable = errors.New("household confirmation delivery is temporarily unavailable")
+	ErrConfirmationLink        = errors.New("household confirmation link is unusable")
+	ErrConfirmationPassword    = errors.New("household confirmation password does not match")
+)
+
+type ConfirmationTransactor interface {
+	DoConfirmation(ctx context.Context, tokenHash []byte, fn func(ctx context.Context) error) error
+}
+
+// ConfirmationSender delivers a rendered email.
+type ConfirmationSender interface {
+	Send(ctx context.Context, message mail.Message) error
+}
+
+type confirmationDelivery struct {
+	email, token, language, requestID string
+}
+
+// Confirmations handles the public signup flow and its bounded delivery queue.
+type Confirmations struct {
+	accounts *AccountService
+	sender   ConfirmationSender
+	origin   string
+	stopping <-chan struct{}
+	jobs     chan confirmationDelivery
+	slots    chan struct{}
+}
+
+func NewConfirmations(ctx context.Context, accounts *AccountService, sender ConfirmationSender, origin string) *Confirmations {
+	return &Confirmations{
+		accounts: accounts, sender: sender, origin: origin, stopping: ctx.Done(),
+		jobs:  make(chan confirmationDelivery, mailQueueCapacity),
+		slots: make(chan struct{}, mailQueueCapacity),
+	}
+}
+
+func (s *Confirmations) Request(ctx context.Context, in NewHousehold) error {
+	a := s.accounts
+	details, err := a.validateHousehold(in)
+	if err != nil {
+		return err
+	}
+	if !mail.ValidAddress(details.Email) {
+		return ErrInvalidEmail
+	}
+	limits := networkLimits(limitRequestConfirmation, in.Client, a.cfg.CreationLimit, a.cfg.CreationNetworkLimit, a.cfg.CreationWindow)
+	if err := a.checkLimits(ctx, limitRequestConfirmation, limits); err != nil {
+		return err
+	}
+	release, err := a.admit(ctx, limitRequestConfirmation, in.Client.Address)
+	if err != nil {
+		return err
+	}
+	details.PasswordHash, err = a.Passwords.Hash(ctx, in.Password)
+	release()
+	if err != nil {
+		return err
+	}
+	token, hash, err := newSessionToken()
+	if err != nil {
+		return err
+	}
+	now := a.now()
+	full, err := a.ceiling.reached(ctx, tableRateLimits, now, a.countRows(tableRateLimits))
+	if err != nil {
+		return err
+	}
+
+	recipient := confirmationLimit{rateLimitKey(limitRecipient, details.Email), 1, recipientCooldown}
+	reserved := false
+	var created int64
+	err = a.IdentityTx.Do(lookup.WithEmail(lookup.WithConfirmation(ctx, hash), details.Email), func(ctx context.Context) error {
+		retry, err := a.hitConfirmationLimit(ctx, recipient, now, full, &created)
+		if err != nil || retry > 0 {
+			return err
+		}
+		// A failed reservation rolls back the cooldown hit as well as any
+		// signup state, so a request can be retried.
+		if s.sender == nil {
+			return ErrConfirmationUnavailable
+		}
+		select {
+		case <-s.stopping:
+			return ErrConfirmationUnavailable
+		default:
+		}
+		select {
+		case s.slots <- struct{}{}:
+			reserved = true
+		default:
+			return ErrConfirmationUnavailable
+		}
+		return a.PendingConfirmations.Create(ctx, hash, details)
+	})
+	if !reserved {
+		return err
+	}
+	if err != nil {
+		<-s.slots
+		return err
+	}
+	a.ceiling.added(tableRateLimits, created)
+	// The reservation guarantees this send fits. Only the password hash has
+	// reached storage, and delivery jobs carry no password at all.
+	s.jobs <- confirmationDelivery{details.Email, token, details.Language, observability.RequestIDFrom(ctx)}
+	return nil
+}
+
+func (s *Confirmations) Run(ctx context.Context) {
+	for ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+			return
+		case job := <-s.jobs:
+			s.deliver(ctx, job)
+			<-s.slots
+		}
+	}
+}
+
+func (s *Confirmations) deliver(ctx context.Context, job confirmationDelivery) {
+	ctx, cancel := context.WithTimeout(observability.WithRequestID(ctx, job.requestID), mailJobTimeout)
+	defer cancel()
+	a := s.accounts
+	var used bool
+	err := a.IdentityTx.Do(lookup.WithEmail(ctx, job.email), func(ctx context.Context) error {
+		_, err := a.Credentials.FindByEmail(ctx, job.email)
+		used = err == nil
+		if errors.Is(err, store.ErrNotFound) {
+			return nil
+		}
+		return err
+	})
+	if err == nil {
+		err = s.sender.Send(ctx, s.message(job, used))
+	}
+	log := observability.FromContext(ctx)
+	switch {
+	case errors.Is(err, context.Canceled):
+	case err != nil:
+		log.LogAttrs(ctx, slog.LevelError, "household confirmation delivery failed", observability.Err(err))
+	default:
+		log.LogAttrs(ctx, slog.LevelInfo, "household confirmation email sent")
+	}
+}
+
+func (s *Confirmations) message(job confirmationDelivery, used bool) mail.Message {
+	lang := i18n.Match(job.language)
+	subject, body, linkText := i18n.MailConfirmationSubject, i18n.MailConfirmationBody, i18n.MailConfirmationLink
+	link := s.origin + "/confirm#token=" + job.token
+	if used {
+		subject, body, linkText = i18n.MailExistingAccountSubject, i18n.MailExistingAccountBody, i18n.MailExistingAccountLink
+		link = s.origin + "/signin"
+	}
+	return mail.Message{
+		To: job.email, Link: link,
+		Subject: i18n.Render(lang, subject, nil), Text: i18n.Render(lang, body, nil),
+		LinkText: i18n.Render(lang, linkText, nil),
+	}
+}
+
+func (s *Confirmations) Confirm(ctx context.Context, token, password string, client Client) (SignedIn, error) {
+	a := s.accounts
+	if !a.CreationOpen() {
+		return SignedIn{}, ErrCreationClosed
+	}
+	limits := networkLimits(limitConfirmHousehold, client, confirmationAddressTries, confirmationNetworkTries, confirmationAttemptWindow)
+	if err := a.checkLimits(ctx, limitConfirmHousehold, limits); err != nil {
+		return SignedIn{}, err
+	}
+	hash, ok := sessionTokenHash(token)
+	if !ok {
+		return SignedIn{}, ErrConfirmationLink
+	}
+	pending, err := s.pending(ctx, hash)
+	if err != nil {
+		return SignedIn{}, err
+	}
+
+	release, err := a.admit(ctx, limitConfirmHousehold, client.Address)
+	if err != nil {
+		return SignedIn{}, err
+	}
+	// Only a known, unexpired token can add a counter. Use the canonical
+	// decoded hash so alternate encodings cannot start a new counter.
+	perToken := confirmationLimit{rateLimitKey(limitConfirmationToken, string(hash)), confirmationTokenAttempts, confirmationAttemptWindow}
+	if err := a.checkLimits(ctx, limitConfirmHousehold, []confirmationLimit{perToken}); err != nil {
+		release()
+		return SignedIn{}, err
+	}
+	ok, err = a.Passwords.Verify(ctx, password, pending.PasswordHash)
+	release()
+	if err != nil {
+		return SignedIn{}, err
+	}
+	if !ok {
+		return SignedIn{}, ErrConfirmationPassword
+	}
+	result, err := a.createHousehold(ctx, pending.PendingConfirmationDetails, func(ctx context.Context, create func(context.Context) error) error {
+		return a.ConfirmationTx.DoConfirmation(ctx, hash, func(ctx context.Context) error {
+			if err := a.PendingConfirmations.Claim(ctx, hash); err != nil {
+				return err
+			}
+			return create(ctx)
+		})
+	})
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, ErrEmailInUse) {
+		return SignedIn{}, ErrConfirmationLink
+	}
+	return result, err
+}
+
+func (s *Confirmations) pending(ctx context.Context, hash []byte) (store.PendingConfirmation, error) {
+	a := s.accounts
+	var pending store.PendingConfirmation
+	err := a.IdentityTx.Do(lookup.WithConfirmation(ctx, hash), func(ctx context.Context) error {
+		var err error
+		pending, err = a.PendingConfirmations.Get(ctx, hash)
+		return err
+	})
+	if errors.Is(err, store.ErrNotFound) {
+		return store.PendingConfirmation{}, ErrConfirmationLink
+	}
+	return pending, err
+}
+
+type confirmationLimit struct {
+	key    []byte
+	max    int
+	window time.Duration
+}
+
+func networkLimits(namespace string, client Client, addressMax, networkMax int, window time.Duration) []confirmationLimit {
+	limits := make([]confirmationLimit, 0, 2)
+	if client.Network != "" {
+		limits = append(limits, confirmationLimit{rateLimitKey(namespace+"_network", client.Network), networkMax, window})
+	}
+	return append(limits, confirmationLimit{rateLimitKey(namespace, client.Address), addressMax, window})
+}
+
+func (s *AccountService) checkLimits(ctx context.Context, limit string, limits []confirmationLimit) error {
+	now := s.now()
+	full, err := s.ceiling.reached(ctx, tableRateLimits, now, s.countRows(tableRateLimits))
+	if err != nil {
+		return err
+	}
+	var retry time.Duration
+	var created int64
+	err = s.IdentityTx.Do(ctx, func(ctx context.Context) error {
+		for _, l := range limits {
+			d, err := s.hitConfirmationLimit(ctx, l, now, full, &created)
+			if err != nil {
+				return err
+			}
+			retry = max(retry, d)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	s.ceiling.added(tableRateLimits, created)
+	if retry > 0 {
+		return &TooManyError{Limit: limit, RetryAfter: retry}
+	}
+	return nil
+}
+
+func (s *AccountService) hitConfirmationLimit(ctx context.Context, limit confirmationLimit, now time.Time, full bool, created *int64) (time.Duration, error) {
+	var w store.RateWindow
+	var err error
+	if full {
+		w, err = s.RateLimits.HitExisting(ctx, limit.key, now, limit.window)
+		if errors.Is(err, store.ErrNotFound) {
+			return s.ceiling.retryAfter(now), nil
+		}
+	} else {
+		w, err = s.RateLimits.Hit(ctx, limit.key, now, limit.window)
+		if err == nil && w.Created {
+			*created += 1
+		}
+	}
+	if err != nil || w.Hits <= limit.max {
+		return 0, err
+	}
+	return max(time.Second, w.Start.Add(limit.window).Sub(now)), nil
+}

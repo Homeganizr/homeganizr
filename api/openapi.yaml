@@ -98,6 +98,8 @@ paths:
   /api/v1/household-confirmations:
     post:
       operationId: requestHouseholdConfirmation
+      x-same-origin: true
+      x-ignore-session: true
       summary: Request a household confirmation email
       description: >-
         Public. Starts household creation by requesting a confirmation email.
@@ -157,6 +159,7 @@ paths:
   /api/v1/household-confirmations/confirm:
     post:
       operationId: confirmHousehold
+      x-ignore-session: true
       summary: Confirm an email and create a household
       description: >-
         Public. Opening the email link only renders the confirmation screen.

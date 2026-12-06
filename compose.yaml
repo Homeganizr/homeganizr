@@ -111,6 +111,13 @@ services:
       timeout: 3s
       retries: 20
 
+  mailpit:
+    image: axllent/mailpit:v1.27.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_WEB_PORT:-8025}:8025"
+
   # Backend in a container so that Alloy can collect its logs. Port 8080 is
   # published to localhost; the metrics port 9090 is not, Prometheus reaches it
   # as backend:9090 on the compose network.
@@ -133,6 +140,10 @@ services:
       HOMEGANIZR_MIGRATE_DATABASE_URL: postgres://${POSTGRES_USER:-homeganizr}:${POSTGRES_PASSWORD:-homeganizr}@postgres:5432/${POSTGRES_DB:-homeganizr}?sslmode=disable
       HOMEGANIZR_MIGRATE_APP_ROLE: ${POSTGRES_APP_USER:-homeganizr_app}
       HOMEGANIZR_VALKEY_URL: redis://valkey:6379/0
+      HOMEGANIZR_PUBLIC_WEB_ORIGIN: ${HOMEGANIZR_PUBLIC_WEB_ORIGIN:-http://localhost:${WEB_PORT:-5173}}
+      HOMEGANIZR_SMTP_ADDR: mailpit:1025
+      HOMEGANIZR_SMTP_FROM: homeganizr@example.test
+      HOMEGANIZR_SMTP_MODE: mailpit
       HOMEGANIZR_LOG_LEVEL: ${HOMEGANIZR_LOG_LEVEL:-debug}
       # This stack serves plain HTTP on localhost: the session cookie cannot be
       # Secure-only here. Behind HTTPS, leave it on (the default).
@@ -140,6 +151,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      mailpit:
+        condition: service_started
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
 

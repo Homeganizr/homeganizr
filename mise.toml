@@ -29,6 +29,8 @@ METRICS_PORT = "{{ env.METRICS_PORT | default(value='9090') }}"
 # WEB_PORT has no default here: Vite uses 5173 and may fall back to a free port; set in a worktree it is strict.
 E2E_PORT = "{{ env.E2E_PORT | default(value='5199') }}"
 SCREENSHOT_PORT = "{{ env.SCREENSHOT_PORT | default(value='5198') }}"
+MAILPIT_SMTP_PORT = "{{ env.MAILPIT_SMTP_PORT | default(value='1025') }}"
+MAILPIT_WEB_PORT = "{{ env.MAILPIT_WEB_PORT | default(value='8025') }}"
 HOMEGANIZR_ADDR = "{{ env.HOMEGANIZR_ADDR | default(value=':' ~ env.BACKEND_PORT) }}"
 HOMEGANIZR_METRICS_ADDR = "{{ env.HOMEGANIZR_METRICS_ADDR | default(value='127.0.0.1:' ~ env.METRICS_PORT) }}"
 HOMEGANIZR_VALKEY_URL = "{{ env.HOMEGANIZR_VALKEY_URL | default(value='redis://localhost:' ~ env.VALKEY_PORT ~ '/0') }}"
@@ -80,10 +82,10 @@ run = [
 ]
 
 [tasks."db:up"]
-description = "Start PostgreSQL and Valkey, wait until healthy, and make sure the application role exists"
+description = "Start PostgreSQL, Valkey and Mailpit, wait until ready, and make sure the application role exists"
 depends = ["worktree:guard"]
 run = [
-  "docker compose up -d --wait postgres valkey",
+  "docker compose up -d --wait postgres valkey mailpit",
   "mise run db:role",
 ]
 
@@ -117,7 +119,13 @@ run = "cd backend && go run ./cmd/homeganizr migrate up"
 # cookie: the session cookie's Secure attribute is off here, and on by default.
 description = "Run backend and web dev server"
 depends = ["worktree:guard"]
-run = "sh -c 'trap \"kill 0\" EXIT INT TERM; npm --prefix web run dev & (cd backend && HOMEGANIZR_LOG_LEVEL=${HOMEGANIZR_LOG_LEVEL:-debug} HOMEGANIZR_SESSION_COOKIE_SECURE=${HOMEGANIZR_SESSION_COOKIE_SECURE:-false} go run ./cmd/homeganizr serve) & wait'"
+run = """
+export HOMEGANIZR_PUBLIC_WEB_ORIGIN="http://localhost:${WEB_PORT:-5173}"
+export HOMEGANIZR_SMTP_ADDR="localhost:$MAILPIT_SMTP_PORT"
+export HOMEGANIZR_SMTP_MODE=mailpit HOMEGANIZR_SMTP_FROM=homeganizr@example.test
+export HOMEGANIZR_SMTP_USERNAME= HOMEGANIZR_SMTP_PASSWORD=
+sh -c 'trap "kill 0" EXIT INT TERM; npm --prefix web run dev -- --strictPort & (cd backend && HOMEGANIZR_LOG_LEVEL=${HOMEGANIZR_LOG_LEVEL:-debug} HOMEGANIZR_SESSION_COOKIE_SECURE=${HOMEGANIZR_SESSION_COOKIE_SECURE:-false} go run ./cmd/homeganizr serve) & wait'
+"""
 
 [tasks.build]
 description = "Build backend binary and web bundle"
