@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -29,6 +30,10 @@ var (
 	// (by email, by session token, on a counter) ran in a household
 	// transaction.
 	ErrNotIdentityTransaction = errors.New("identity repository call outside an identity transaction")
+	// ErrNotConfirmationTransaction: a claim ran in an ordinary household transaction.
+	ErrNotConfirmationTransaction = errors.New("confirmation claim outside a confirmation transaction")
+	// ErrInvalidConfirmationHash: confirmation scope needs a SHA-256 hash.
+	ErrInvalidConfirmationHash = errors.New("invalid confirmation token hash")
 	// ErrTenantChanged: the context's tenant is not the household the
 	// transaction was opened for.
 	ErrTenantChanged = errors.New("tenant context differs from the transaction's household")
@@ -63,7 +68,20 @@ func (t *Transactor) Do(ctx context.Context, fn func(ctx context.Context) error)
 	if !ok {
 		return ErrNoTenant
 	}
-	return run(ctx, t.db, id, fn)
+	return run(ctx, t.db, id, nil, fn)
+}
+
+// DoConfirmation runs a household transaction that can also claim the
+// pending signup matching tokenHash. The context still needs the new tenant.
+func (t *Transactor) DoConfirmation(ctx context.Context, tokenHash []byte, fn func(ctx context.Context) error) error {
+	id, ok := tenant.From(ctx)
+	if !ok {
+		return ErrNoTenant
+	}
+	if len(tokenHash) != sha256.Size {
+		return ErrInvalidConfirmationHash
+	}
+	return run(ctx, t.db, id, tokenHash, fn)
 }
 
 // IdentityTransactor runs the lookups made before a household is known: a
@@ -72,9 +90,8 @@ func (t *Transactor) Do(ctx context.Context, fn func(ctx context.Context) error)
 // fails with ErrNotHouseholdTransaction, and the forced row-level security
 // of the household tables would show it no row anyway. It sets, for that
 // transaction alone, what the context presents (lookup.WithEmail,
-// lookup.WithSession): the row-level security of credentials and sessions
-// shows it the credential of that email and the session of that hash, and
-// no other. It is the only code that sets those settings.
+// lookup.WithSession, lookup.WithConfirmation). Row-level security scopes
+// each lookup to its presented value.
 type IdentityTransactor struct {
 	db Beginner
 }
@@ -85,7 +102,7 @@ func NewIdentityTransactor(db Beginner) *IdentityTransactor { return &IdentityTr
 // Do runs fn in a transaction that names no household, and commits when fn
 // returns nil; otherwise, or if fn panics, it rolls back.
 func (t *IdentityTransactor) Do(ctx context.Context, fn func(ctx context.Context) error) error {
-	return run(ctx, t.db, uuid.Nil, fn)
+	return run(ctx, t.db, uuid.Nil, lookup.From(ctx).ConfirmationHash, fn)
 }
 
 // setPresented sets, for the current transaction only, the email and the
@@ -97,14 +114,18 @@ type txKey struct{}
 // txScope is the transaction a context carries, and the household it was
 // opened for (uuid.Nil for an identity transaction).
 type txScope struct {
-	tx        pgx.Tx
-	household uuid.UUID
+	tx           pgx.Tx
+	household    uuid.UUID
+	confirmation bool
 }
 
 // setHousehold sets the household for the current transaction only.
 const setHousehold = "SELECT set_config('app.household_id', $1, true)"
 
-func run(ctx context.Context, db Beginner, household uuid.UUID, fn func(ctx context.Context) error) (err error) {
+// setConfirmation sets only the confirmation hash for either transaction kind.
+const setConfirmation = "SELECT set_config('app.confirmation_token_hash', $1, true)"
+
+func run(ctx context.Context, db Beginner, household uuid.UUID, confirmationHash []byte, fn func(ctx context.Context) error) (err error) {
 	if _, open := ctx.Value(txKey{}).(*txScope); open {
 		return ErrNestedTransaction
 	}
@@ -132,7 +153,13 @@ func run(ctx context.Context, db Beginner, household uuid.UUID, fn func(ctx cont
 			return fmt.Errorf("set what the transaction presents: %w", err)
 		}
 	}
-	if err := fn(context.WithValue(ctx, txKey{}, &txScope{tx: tx, household: household})); err != nil {
+	if len(confirmationHash) != 0 {
+		if _, err := tx.Exec(ctx, setConfirmation, hex.EncodeToString(confirmationHash)); err != nil {
+			return fmt.Errorf("set the transaction's confirmation scope: %w", err)
+		}
+	}
+	scope := &txScope{tx: tx, household: household, confirmation: household != uuid.Nil && len(confirmationHash) != 0}
+	if err := fn(context.WithValue(ctx, txKey{}, scope)); err != nil {
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -157,6 +184,20 @@ func householdTx(ctx context.Context) (pgx.Tx, error) {
 		return nil, ErrTenantChanged
 	}
 	return s.tx, nil
+}
+
+// confirmationTx gives a claim access only inside an explicit confirmation
+// transaction for the tenant that the transactor scoped it to.
+func confirmationTx(ctx context.Context) (pgx.Tx, error) {
+	tx, err := householdTx(ctx)
+	if err != nil {
+		return nil, err
+	}
+	scope, _ := ctx.Value(txKey{}).(*txScope)
+	if !scope.confirmation {
+		return nil, ErrNotConfirmationTransaction
+	}
+	return tx, nil
 }
 
 // identityTx returns the identity transaction ctx carries, for the lookups
