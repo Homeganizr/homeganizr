@@ -26,6 +26,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/households": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a household
+         * @description Creates a household and its first member, who becomes its owner, and signs that person in: the answer sets the session cookie. The household has no name of its own. The member's language is the request's language (Accept-Language; English when none is supported), not a field of the body. The member gets a colour marker automatically. Refused when the operator has closed household creation (see getHouseholdCreation), and limited per network address.
+         */
+        post: operations["createHousehold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/household-creation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether a household can be created here
+         * @description Public. Tells the sign-in screen whether creating a household is open on this deployment, so that it offers the choice only when it works.
+         */
+        get: operations["getHouseholdCreation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in
+         * @description Signs a member in with their email and password and sets the session cookie. The member stays signed in on that device for 30 days after its last use. A wrong email and a wrong password get the same answer. After too many wrong tries for one email, or from one network address, further tries are refused for a while.
+         */
+        post: operations["signIn"];
+        /**
+         * Sign out
+         * @description Ends the session of this device at once and clears the session cookie. Other devices stay signed in. It succeeds even when nobody is signed in.
+         */
+        delete: operations["signOut"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the signed-in member
+         * @description Returns the member the request acts as (id, name, email, colour marker, language, whether they own the household) and their household (id and time zone). Use it to know which member you are acting as.
+         */
+        get: operations["getMe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update the signed-in member
+         * @description Changes the signed-in member's own settings. For now only the language, which the member's screens, dates and messages then follow on every device. Returns the member and household as getMe does.
+         */
+        patch: operations["updateMe"];
+        trace?: never;
+    };
     "/api/v1/schedule/preview": {
         parameters: {
             query?: never;
@@ -37,7 +125,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a schedule
-         * @description Restates a schedule as a plain sentence, with a secondary note, in the request's language (Accept-Language; English when none is supported), and lists up to three upcoming dates, as the schedule would run if a task with it were created today. Nothing is saved.
+         * @description Restates a schedule as a plain sentence, with a secondary note, in the request's language (Accept-Language; English when none is supported), and lists up to three upcoming dates, as the schedule would run if a task with it were created today. Nothing is saved. Requires a signed-in member.
          */
         post: operations["previewSchedule"];
         delete?: never;
@@ -197,6 +285,75 @@ export interface components {
             /** @description Up to three upcoming dates, soonest first, as the schedule would run if created today. Empty for a task with no date. */
             nextDates: string[];
         };
+        /**
+         * @description A language the app is translated into.
+         * @enum {string}
+         */
+        Language: "en" | "fr" | "es";
+        /**
+         * @description A member's colour marker, unique within the household. Cyan is not one: it is reserved for state and rooms.
+         * @enum {string}
+         */
+        MemberColour: "magenta" | "yellow" | "lime" | "violet" | "sky";
+        CreateHouseholdRequest: {
+            /**
+             * @description The person's name, without surrounding spaces.
+             * @example Sam
+             */
+            name: string;
+            /**
+             * @description The email the person signs in with. It belongs to one member across the deployment.
+             * @example sam@example.com
+             */
+            email: string;
+            /**
+             * Format: password
+             * @description At least 10 characters, with no other rule.
+             */
+            password: string;
+            /**
+             * @description The household's IANA time zone name.
+             * @example Europe/Paris
+             */
+            time_zone: string;
+        };
+        HouseholdCreation: {
+            /** @description True when anyone who reaches the app can create a household; false when the operator has closed it. */
+            open: boolean;
+        };
+        SignInRequest: {
+            /** @example sam@example.com */
+            email: string;
+            /** Format: password */
+            password: string;
+        };
+        UpdateMeRequest: {
+            language: components["schemas"]["Language"];
+        };
+        Me: {
+            member: components["schemas"]["Member"];
+            household: components["schemas"]["Household"];
+        };
+        /** @description The signed-in member. */
+        Member: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            email: string;
+            colour: components["schemas"]["MemberColour"];
+            language: components["schemas"]["Language"];
+            /** @description True for the member who created the household. */
+            owner: boolean;
+        };
+        Household: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The household's IANA time zone name.
+             * @example Europe/Paris
+             */
+            time_zone: string;
+        };
         Error: {
             /**
              * @description Stable machine-readable error code.
@@ -207,10 +364,35 @@ export interface components {
             message: string;
         };
     };
-    responses: never;
+    responses: {
+        /** @description There is no valid session (code not_signed_in): the person is not signed in, or the session has ended. */
+        NotSignedIn: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Too many requests from this network address (code too_many_requests). The Retry-After header says how many seconds to wait. */
+        TooManyRequests: {
+            headers: {
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+    };
     parameters: never;
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description Sets or clears the homeganizr_session cookie (HttpOnly, SameSite=Lax, path /). */
+        SessionCookie: string;
+        /** @description Seconds to wait before trying again. */
+        RetryAfter: number;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -244,6 +426,215 @@ export interface operations {
             };
         };
     };
+    createHousehold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHouseholdRequest"];
+            };
+        };
+        responses: {
+            /** @description The household exists and the person is signed in. */
+            201: {
+                headers: {
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The operator has closed household creation on this deployment (code household_creation_closed). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The email already belongs to a member of this deployment (code email_in_use). The message points the person to sign-in. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The time zone is not an IANA time zone name (code invalid_time_zone). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getHouseholdCreation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether household creation is open. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HouseholdCreation"];
+                };
+            };
+        };
+    };
+    signIn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignInRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in. */
+            200: {
+                headers: {
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The email and password do not go together (code invalid_credentials). The answer is the same whether the email exists or not. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Too many wrong tries (code too_many_attempts). The Retry-After header says how many seconds to wait. An account is never locked for good. */
+            429: {
+                headers: {
+                    "Retry-After": components["headers"]["RetryAfter"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    signOut: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out. The session cookie is cleared. */
+            204: {
+                headers: {
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member and their household. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+        };
+    };
+    updateMe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMeRequest"];
+            };
+        };
+        responses: {
+            /** @description The member and their household, after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+        };
+    };
     previewSchedule: {
         parameters: {
             query?: never;
@@ -275,6 +666,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            401: components["responses"]["NotSignedIn"];
             /** @description The schedule is well formed but cannot be used (code invalid_schedule), such as a date in the past or an end date before the start. The message says why, in the request's language. */
             422: {
                 headers: {
@@ -284,6 +676,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            429: components["responses"]["TooManyRequests"];
         };
     };
 }

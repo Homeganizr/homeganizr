@@ -24,6 +24,209 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/v1/households:
+    post:
+      operationId: createHousehold
+      summary: Create a household
+      description: >-
+        Creates a household and its first member, who becomes its owner, and
+        signs that person in: the answer sets the session cookie. The household
+        has no name of its own. The member's language is the request's language
+        (Accept-Language; English when none is supported), not a field of the
+        body. The member gets a colour marker automatically. Refused when the
+        operator has closed household creation (see getHouseholdCreation), and
+        limited per network address.
+      tags: [session]
+      x-mcp: false
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateHouseholdRequest"
+      responses:
+        "201":
+          description: The household exists and the person is signed in.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            The operator has closed household creation on this deployment (code
+            household_creation_closed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The email already belongs to a member of this deployment (code
+            email_in_use). The message points the person to sign-in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The time zone is not an IANA time zone name (code
+            invalid_time_zone).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/household-creation:
+    get:
+      operationId: getHouseholdCreation
+      summary: Whether a household can be created here
+      description: >-
+        Public. Tells the sign-in screen whether creating a household is open
+        on this deployment, so that it offers the choice only when it works.
+      tags: [session]
+      x-mcp: false
+      security: []
+      responses:
+        "200":
+          description: Whether household creation is open.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HouseholdCreation"
+  /api/v1/session:
+    post:
+      operationId: signIn
+      summary: Sign in
+      description: >-
+        Signs a member in with their email and password and sets the session
+        cookie. The member stays signed in on that device for 30 days after its
+        last use. A wrong email and a wrong password get the same answer. After
+        too many wrong tries for one email, or from one network address,
+        further tries are refused for a while.
+      tags: [session]
+      x-mcp: false
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignInRequest"
+      responses:
+        "200":
+          description: Signed in.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: >-
+            The email and password do not go together (code
+            invalid_credentials). The answer is the same whether the email
+            exists or not.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: >-
+            Too many wrong tries (code too_many_attempts). The Retry-After
+            header says how many seconds to wait. An account is never locked
+            for good.
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    delete:
+      operationId: signOut
+      summary: Sign out
+      description: >-
+        Ends the session of this device at once and clears the session cookie.
+        Other devices stay signed in. It succeeds even when nobody is signed
+        in.
+      tags: [session]
+      x-mcp: false
+      security: []
+      responses:
+        "204":
+          description: Signed out. The session cookie is cleared.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+  /api/v1/me:
+    get:
+      operationId: getMe
+      summary: Get the signed-in member
+      description: >-
+        Returns the member the request acts as (id, name, email, colour marker,
+        language, whether they own the household) and their household (id and
+        time zone). Use it to know which member you are acting as.
+      tags: [session]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The member and their household.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+    patch:
+      operationId: updateMe
+      summary: Update the signed-in member
+      description: >-
+        Changes the signed-in member's own settings. For now only the language,
+        which the member's screens, dates and messages then follow on every
+        device. Returns the member and household as getMe does.
+      tags: [session]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMeRequest"
+      responses:
+        "200":
+          description: The member and their household, after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
   /api/v1/schedule/preview:
     post:
       operationId: previewSchedule
@@ -32,8 +235,11 @@ paths:
         Restates a schedule as a plain sentence, with a secondary note, in the
         request's language (Accept-Language; English when none is supported),
         and lists up to three upcoming dates, as the schedule would run if a
-        task with it were created today. Nothing is saved.
+        task with it were created today. Nothing is saved. Requires a signed-in
+        member.
       tags: [schedule]
+      security:
+        - sessionCookie: []
       requestBody:
         required: true
         content:
@@ -53,6 +259,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
         "422":
           description: >-
             The schedule is well formed but cannot be used (code
@@ -62,7 +270,50 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: homeganizr_session
+      description: >-
+        The session cookie set by createHousehold and signIn. It is HttpOnly
+        and is renewed on use. A request without a valid one is answered 401
+        with code not_signed_in.
+  headers:
+    SessionCookie:
+      description: >-
+        Sets or clears the homeganizr_session cookie (HttpOnly, SameSite=Lax,
+        path /).
+      schema:
+        type: string
+    RetryAfter:
+      description: Seconds to wait before trying again.
+      schema:
+        type: integer
+        minimum: 1
+  responses:
+    NotSignedIn:
+      description: >-
+        There is no valid session (code not_signed_in): the person is not signed
+        in, or the session has ended.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TooManyRequests:
+      description: >-
+        Too many requests from this network address (code too_many_requests).
+        The Retry-After header says how many seconds to wait.
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
   schemas:
     Health:
       type: object
@@ -304,6 +555,111 @@ components:
           items:
             type: string
             format: date
+    Language:
+      type: string
+      description: A language the app is translated into.
+      enum: [en, fr, es]
+    MemberColour:
+      type: string
+      description: >-
+        A member's colour marker, unique within the household. Cyan is not one:
+        it is reserved for state and rooms.
+      enum: [magenta, yellow, lime, violet, sky]
+    CreateHouseholdRequest:
+      type: object
+      additionalProperties: false
+      required: [name, email, password, time_zone]
+      properties:
+        name:
+          type: string
+          description: The person's name, without surrounding spaces.
+          minLength: 1
+          maxLength: 80
+          example: Sam
+        email:
+          type: string
+          description: The email the person signs in with. It belongs to one member across the deployment.
+          maxLength: 254
+          example: sam@example.com
+        password:
+          type: string
+          format: password
+          description: At least 10 characters, with no other rule.
+          minLength: 10
+          maxLength: 256
+        time_zone:
+          type: string
+          description: The household's IANA time zone name.
+          maxLength: 64
+          example: Europe/Paris
+    HouseholdCreation:
+      type: object
+      required: [open]
+      properties:
+        open:
+          type: boolean
+          description: >-
+            True when anyone who reaches the app can create a household; false
+            when the operator has closed it.
+    SignInRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          example: sam@example.com
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 256
+    UpdateMeRequest:
+      type: object
+      additionalProperties: false
+      required: [language]
+      properties:
+        language:
+          $ref: "#/components/schemas/Language"
+    Me:
+      type: object
+      required: [member, household]
+      properties:
+        member:
+          $ref: "#/components/schemas/Member"
+        household:
+          $ref: "#/components/schemas/Household"
+    Member:
+      type: object
+      description: The signed-in member.
+      required: [id, name, email, colour, language, owner]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        colour:
+          $ref: "#/components/schemas/MemberColour"
+        language:
+          $ref: "#/components/schemas/Language"
+        owner:
+          type: boolean
+          description: True for the member who created the household.
+    Household:
+      type: object
+      required: [id, time_zone]
+      properties:
+        id:
+          type: string
+          format: uuid
+        time_zone:
+          type: string
+          description: The household's IANA time zone name.
+          example: Europe/Paris
     Error:
       type: object
       required: [code, message]

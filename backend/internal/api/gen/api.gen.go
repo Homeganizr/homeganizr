@@ -121,6 +121,54 @@ func (e IntervalUnit) Valid() bool {
 	}
 }
 
+// Defines values for Language.
+const (
+	En Language = "en"
+	Es Language = "es"
+	Fr Language = "fr"
+)
+
+// Valid indicates whether the value is a known member of the Language enum.
+func (e Language) Valid() bool {
+	switch e {
+	case En:
+		return true
+	case Es:
+		return true
+	case Fr:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MemberColour.
+const (
+	Lime    MemberColour = "lime"
+	Magenta MemberColour = "magenta"
+	Sky     MemberColour = "sky"
+	Violet  MemberColour = "violet"
+	Yellow  MemberColour = "yellow"
+)
+
+// Valid indicates whether the value is a known member of the MemberColour enum.
+func (e MemberColour) Valid() bool {
+	switch e {
+	case Lime:
+		return true
+	case Magenta:
+		return true
+	case Sky:
+		return true
+	case Violet:
+		return true
+	case Yellow:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NthWeekdayRuleOrdinal.
 const (
 	First  NthWeekdayRuleOrdinal = "first"
@@ -307,6 +355,27 @@ type CalendarSchedule struct {
 // CalendarScheduleKind defines model for CalendarSchedule.Kind.
 type CalendarScheduleKind string
 
+// CreateHouseholdRequest defines model for CreateHouseholdRequest.
+type CreateHouseholdRequest struct {
+	// Email The email the person signs in with. It belongs to one member across the deployment.
+	//
+	// Example: sam@example.com
+	Email string `json:"email"`
+
+	// Name The person's name, without surrounding spaces.
+	//
+	// Example: Sam
+	Name string `json:"name"`
+
+	// Password At least 10 characters, with no other rule.
+	Password string `json:"password"`
+
+	// TimeZone The household's IANA time zone name.
+	//
+	// Example: Europe/Paris
+	TimeZone string `json:"time_zone"`
+}
+
 // DayOfMonthRule A day of the month, every N months; the last day of a month that is shorter. The month of the start date is the first.
 type DayOfMonthRule struct {
 	Day int `json:"day"`
@@ -344,6 +413,22 @@ type Health struct {
 // HealthStatus defines model for Health.Status.
 type HealthStatus string
 
+// Household defines model for Household.
+type Household struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// TimeZone The household's IANA time zone name.
+	//
+	// Example: Europe/Paris
+	TimeZone string `json:"time_zone"`
+}
+
+// HouseholdCreation defines model for HouseholdCreation.
+type HouseholdCreation struct {
+	// Open True when anyone who reaches the app can create a household; false when the operator has closed it.
+	Open bool `json:"open"`
+}
+
 // IntervalRule Every N days, weeks, months or years from the start date.
 type IntervalRule struct {
 	// Every The N of "every N".
@@ -357,6 +442,35 @@ type IntervalRulePattern string
 
 // IntervalUnit defines model for IntervalUnit.
 type IntervalUnit string
+
+// Language A language the app is translated into.
+type Language string
+
+// Me defines model for Me.
+type Me struct {
+	Household Household `json:"household"`
+
+	// Member The signed-in member.
+	Member Member `json:"member"`
+}
+
+// Member The signed-in member.
+type Member struct {
+	// Colour A member's colour marker, unique within the household. Cyan is not one: it is reserved for state and rooms.
+	Colour MemberColour       `json:"colour"`
+	Email  string             `json:"email"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// Language A language the app is translated into.
+	Language Language `json:"language"`
+	Name     string   `json:"name"`
+
+	// Owner True for the member who created the household.
+	Owner bool `json:"owner"`
+}
+
+// MemberColour A member's colour marker, unique within the household. Cyan is not one: it is reserved for state and rooms.
+type MemberColour string
 
 // NthWeekdayRule The first to fourth, or last, given weekday of the month, every N months. The month of the start date is the first.
 type NthWeekdayRule struct {
@@ -436,6 +550,19 @@ type SchedulePreview struct {
 	Sentence string `json:"sentence"`
 }
 
+// SignInRequest defines model for SignInRequest.
+type SignInRequest struct {
+	// Email Example: sam@example.com
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+// UpdateMeRequest defines model for UpdateMeRequest.
+type UpdateMeRequest struct {
+	// Language A language the app is translated into.
+	Language Language `json:"language"`
+}
+
 // Weekday defines model for Weekday.
 type Weekday string
 
@@ -450,8 +577,23 @@ type WeekdaysRule struct {
 // WeekdaysRulePattern defines model for WeekdaysRule.Pattern.
 type WeekdaysRulePattern string
 
+// NotSignedIn defines model for NotSignedIn.
+type NotSignedIn = Error
+
+// TooManyRequests defines model for TooManyRequests.
+type TooManyRequests = Error
+
+// CreateHouseholdJSONRequestBody defines body for CreateHousehold for application/json ContentType.
+type CreateHouseholdJSONRequestBody = CreateHouseholdRequest
+
+// UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
+type UpdateMeJSONRequestBody = UpdateMeRequest
+
 // PreviewScheduleJSONRequestBody defines body for PreviewSchedule for application/json ContentType.
 type PreviewScheduleJSONRequestBody = Schedule
+
+// SignInJSONRequestBody defines body for SignIn for application/json ContentType.
+type SignInJSONRequestBody = SignInRequest
 
 // AsIntervalRule returns the union data inside the CalendarRule as a IntervalRule
 func (t CalendarRule) AsIntervalRule() (IntervalRule, error) {
@@ -905,9 +1047,27 @@ type ServerInterface interface {
 	// GetHealth Health check
 	// (GET /api/v1/health)
 	GetHealth(w http.ResponseWriter, r *http.Request)
+	// GetHouseholdCreation Whether a household can be created here
+	// (GET /api/v1/household-creation)
+	GetHouseholdCreation(w http.ResponseWriter, r *http.Request)
+	// CreateHousehold Create a household
+	// (POST /api/v1/households)
+	CreateHousehold(w http.ResponseWriter, r *http.Request)
+	// GetMe Get the signed-in member
+	// (GET /api/v1/me)
+	GetMe(w http.ResponseWriter, r *http.Request)
+	// UpdateMe Update the signed-in member
+	// (PATCH /api/v1/me)
+	UpdateMe(w http.ResponseWriter, r *http.Request)
 	// PreviewSchedule Preview a schedule
 	// (POST /api/v1/schedule/preview)
 	PreviewSchedule(w http.ResponseWriter, r *http.Request)
+	// SignOut Sign out
+	// (DELETE /api/v1/session)
+	SignOut(w http.ResponseWriter, r *http.Request)
+	// SignIn Sign in
+	// (POST /api/v1/session)
+	SignIn(w http.ResponseWriter, r *http.Request)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -919,9 +1079,45 @@ func (_ Unimplemented) GetHealth(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetHouseholdCreation Whether a household can be created here
+// (GET /api/v1/household-creation)
+func (_ Unimplemented) GetHouseholdCreation(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateHousehold Create a household
+// (POST /api/v1/households)
+func (_ Unimplemented) CreateHousehold(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetMe Get the signed-in member
+// (GET /api/v1/me)
+func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// UpdateMe Update the signed-in member
+// (PATCH /api/v1/me)
+func (_ Unimplemented) UpdateMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // PreviewSchedule Preview a schedule
 // (POST /api/v1/schedule/preview)
 func (_ Unimplemented) PreviewSchedule(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SignOut Sign out
+// (DELETE /api/v1/session)
+func (_ Unimplemented) SignOut(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SignIn Sign in
+// (POST /api/v1/session)
+func (_ Unimplemented) SignIn(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -948,11 +1144,95 @@ func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetHouseholdCreation operation middleware
+func (siw *ServerInterfaceWrapper) GetHouseholdCreation(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHouseholdCreation(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateHousehold operation middleware
+func (siw *ServerInterfaceWrapper) CreateHousehold(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateHousehold(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMe operation middleware
+func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateMe operation middleware
+func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PreviewSchedule operation middleware
 func (siw *ServerInterfaceWrapper) PreviewSchedule(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PreviewSchedule(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SignOut operation middleware
+func (siw *ServerInterfaceWrapper) SignOut(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SignOut(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SignIn operation middleware
+func (siw *ServerInterfaceWrapper) SignIn(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SignIn(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1080,10 +1360,39 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Get(options.BaseURL+"/api/v1/health", wrapper.GetHealth)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/households", wrapper.CreateHousehold)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/household-creation", wrapper.GetHouseholdCreation)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/session", wrapper.SignOut)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/session", wrapper.SignIn)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/me", wrapper.GetMe)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/me", wrapper.UpdateMe)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/schedule/preview", wrapper.PreviewSchedule)
 	})
 
 	return r
+}
+
+type NotSignedInJSONResponse Error
+
+type TooManyRequestsResponseHeaders struct {
+	RetryAfter *int
+}
+type TooManyRequestsJSONResponse struct {
+	Body Error
+
+	Headers TooManyRequestsResponseHeaders
 }
 
 type GetHealthRequestObject struct {
@@ -1117,6 +1426,229 @@ func (response GetHealth503JSONResponse) VisitGetHealthResponse(w http.ResponseW
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHouseholdCreationRequestObject struct {
+}
+
+type GetHouseholdCreationResponseObject interface {
+	VisitGetHouseholdCreationResponse(w http.ResponseWriter) error
+}
+
+type GetHouseholdCreation200JSONResponse HouseholdCreation
+
+func (response GetHouseholdCreation200JSONResponse) VisitGetHouseholdCreationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateHouseholdRequestObject struct {
+	Body *CreateHouseholdJSONRequestBody
+}
+
+type CreateHouseholdResponseObject interface {
+	VisitCreateHouseholdResponse(w http.ResponseWriter) error
+}
+
+type CreateHousehold201ResponseHeaders struct {
+	SetCookie *string
+}
+
+type CreateHousehold201JSONResponse struct {
+	Body    Me
+	Headers CreateHousehold201ResponseHeaders
+}
+
+func (response CreateHousehold201JSONResponse) VisitCreateHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateHousehold400JSONResponse Error
+
+func (response CreateHousehold400JSONResponse) VisitCreateHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateHousehold403JSONResponse Error
+
+func (response CreateHousehold403JSONResponse) VisitCreateHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateHousehold409JSONResponse Error
+
+func (response CreateHousehold409JSONResponse) VisitCreateHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateHousehold422JSONResponse Error
+
+func (response CreateHousehold422JSONResponse) VisitCreateHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateHousehold429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CreateHousehold429JSONResponse) VisitCreateHouseholdResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMeRequestObject struct {
+}
+
+type GetMeResponseObject interface {
+	VisitGetMeResponse(w http.ResponseWriter) error
+}
+
+type GetMe200JSONResponse Me
+
+func (response GetMe200JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMe401JSONResponse struct{ NotSignedInJSONResponse }
+
+func (response GetMe401JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotSignedInJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMeRequestObject struct {
+	Body *UpdateMeJSONRequestBody
+}
+
+type UpdateMeResponseObject interface {
+	VisitUpdateMeResponse(w http.ResponseWriter) error
+}
+
+type UpdateMe200JSONResponse Me
+
+func (response UpdateMe200JSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMe400JSONResponse Error
+
+func (response UpdateMe400JSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateMe401JSONResponse struct{ NotSignedInJSONResponse }
+
+func (response UpdateMe401JSONResponse) VisitUpdateMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotSignedInJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -1157,6 +1689,20 @@ func (response PreviewSchedule400JSONResponse) VisitPreviewScheduleResponse(w ht
 	return err
 }
 
+type PreviewSchedule401JSONResponse struct{ NotSignedInJSONResponse }
+
+func (response PreviewSchedule401JSONResponse) VisitPreviewScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotSignedInJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PreviewSchedule422JSONResponse Error
 
 func (response PreviewSchedule422JSONResponse) VisitPreviewScheduleResponse(w http.ResponseWriter) error {
@@ -1171,14 +1717,180 @@ func (response PreviewSchedule422JSONResponse) VisitPreviewScheduleResponse(w ht
 	return err
 }
 
+type PreviewSchedule429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response PreviewSchedule429JSONResponse) VisitPreviewScheduleResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignOutRequestObject struct {
+}
+
+type SignOutResponseObject interface {
+	VisitSignOutResponse(w http.ResponseWriter) error
+}
+
+type SignOut204ResponseHeaders struct {
+	SetCookie *string
+}
+
+type SignOut204Response struct {
+	Headers SignOut204ResponseHeaders
+}
+
+func (response SignOut204Response) VisitSignOutResponse(w http.ResponseWriter) error {
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type SignInRequestObject struct {
+	Body *SignInJSONRequestBody
+}
+
+type SignInResponseObject interface {
+	VisitSignInResponse(w http.ResponseWriter) error
+}
+
+type SignIn200ResponseHeaders struct {
+	SetCookie *string
+}
+
+type SignIn200JSONResponse struct {
+	Body    Me
+	Headers SignIn200ResponseHeaders
+}
+
+func (response SignIn200JSONResponse) VisitSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignIn400JSONResponse Error
+
+func (response SignIn400JSONResponse) VisitSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignIn401JSONResponse Error
+
+func (response SignIn401JSONResponse) VisitSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SignIn429ResponseHeaders struct {
+	RetryAfter *int
+}
+
+type SignIn429JSONResponse struct {
+	Body    Error
+	Headers SignIn429ResponseHeaders
+}
+
+func (response SignIn429JSONResponse) VisitSignInResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetHealth Health check
 	// (GET /api/v1/health)
 	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
+	// GetHouseholdCreation Whether a household can be created here
+	// (GET /api/v1/household-creation)
+	GetHouseholdCreation(ctx context.Context, request GetHouseholdCreationRequestObject) (GetHouseholdCreationResponseObject, error)
+	// CreateHousehold Create a household
+	// (POST /api/v1/households)
+	CreateHousehold(ctx context.Context, request CreateHouseholdRequestObject) (CreateHouseholdResponseObject, error)
+	// GetMe Get the signed-in member
+	// (GET /api/v1/me)
+	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// UpdateMe Update the signed-in member
+	// (PATCH /api/v1/me)
+	UpdateMe(ctx context.Context, request UpdateMeRequestObject) (UpdateMeResponseObject, error)
 	// PreviewSchedule Preview a schedule
 	// (POST /api/v1/schedule/preview)
 	PreviewSchedule(ctx context.Context, request PreviewScheduleRequestObject) (PreviewScheduleResponseObject, error)
+	// SignOut Sign out
+	// (DELETE /api/v1/session)
+	SignOut(ctx context.Context, request SignOutRequestObject) (SignOutResponseObject, error)
+	// SignIn Sign in
+	// (POST /api/v1/session)
+	SignIn(ctx context.Context, request SignInRequestObject) (SignInResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1247,6 +1959,116 @@ func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetHouseholdCreation operation middleware
+func (sh *strictHandler) GetHouseholdCreation(w http.ResponseWriter, r *http.Request) {
+	var request GetHouseholdCreationRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetHouseholdCreation(ctx, request.(GetHouseholdCreationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHouseholdCreation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHouseholdCreationResponseObject); ok {
+		if err := validResponse.VisitGetHouseholdCreationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateHousehold operation middleware
+func (sh *strictHandler) CreateHousehold(w http.ResponseWriter, r *http.Request) {
+	var request CreateHouseholdRequestObject
+
+	var body CreateHouseholdJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateHousehold(ctx, request.(CreateHouseholdRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateHousehold")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateHouseholdResponseObject); ok {
+		if err := validResponse.VisitCreateHouseholdResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMe operation middleware
+func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
+	var request GetMeRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMe(ctx, request.(GetMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMeResponseObject); ok {
+		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateMe operation middleware
+func (sh *strictHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
+	var request UpdateMeRequestObject
+
+	var body UpdateMeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateMe(ctx, request.(UpdateMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateMeResponseObject); ok {
+		if err := validResponse.VisitUpdateMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PreviewSchedule operation middleware
 func (sh *strictHandler) PreviewSchedule(w http.ResponseWriter, r *http.Request) {
 	var request PreviewScheduleRequestObject
@@ -1278,46 +2100,135 @@ func (sh *strictHandler) PreviewSchedule(w http.ResponseWriter, r *http.Request)
 	}
 }
 
+// SignOut operation middleware
+func (sh *strictHandler) SignOut(w http.ResponseWriter, r *http.Request) {
+	var request SignOutRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SignOut(ctx, request.(SignOutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SignOut")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SignOutResponseObject); ok {
+		if err := validResponse.VisitSignOutResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SignIn operation middleware
+func (sh *strictHandler) SignIn(w http.ResponseWriter, r *http.Request) {
+	var request SignInRequestObject
+
+	var body SignInJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SignIn(ctx, request.(SignInRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SignIn")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SignInResponseObject); ok {
+		if err := validResponse.VisitSignInResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"/fcA",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

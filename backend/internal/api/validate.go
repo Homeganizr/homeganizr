@@ -51,7 +51,14 @@ func newContract(spec *openapi3.T) *contract {
 	c := &contract{
 		routes: map[string]*routers.Route{},
 		// The validated value is what the handler binds (see strictjson.go).
-		options: &openapi3filter.Options{KeepValidatedValue: true},
+		// The contract's security scheme (the session cookie) is not checked
+		// here: with no authentication function the validator would refuse
+		// every operation that declares one. Who is signed in is decided by the
+		// session step that runs after routing, which answers not_signed_in.
+		options: &openapi3filter.Options{
+			KeepValidatedValue: true,
+			AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
+		},
 	}
 	for path, item := range spec.Paths.Map() {
 		for method, op := range item.Operations() {
