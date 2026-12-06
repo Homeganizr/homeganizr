@@ -51,6 +51,8 @@ An agent knows only what the brief says. A good brief has:
 
 Launch independent agents in one message so they run together. Agents sharing the working tree must have disjoint files; otherwise give each a worktree.
 
+**Start from the latest `main`** (owner's rule). Any new thread, worktree or branch for independent work is cut from `origin/main` after a fetch, never from a local `main` that may be behind: in T3 Code, a worktree thread with base `origin/main` and "start from origin" on. The main checkout is often several merges behind, because the owner merges on GitHub. Before you edit docs there, or brief an agent to work there, have the integrator fast-forward it; a brief written from a stale checkout describes code that has moved. Work that depends on unmerged commits is the one exception: it starts from the branch it builds on.
+
 ## A slice, start to finish
 
 A feature is a vertical slice: it is done when the owner can see it and try it. No API without its screen.
