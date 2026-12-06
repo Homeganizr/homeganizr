@@ -201,8 +201,11 @@ func NewHub(cfg Config, encode Encoder, sessions SessionChecker, reg prometheus.
 
 // Run keeps the hub open until ctx is cancelled, then closes every
 // connection with the "going away" code and returns once they are all
-// closed: within shutdownGrace, since a connection that has not closed by
-// then is cut. No connection opens after that.
+// closed. The write in progress and the close together get shutdownGrace,
+// after which the connection is cut. A connection already decided to end
+// just before the shutdown, while a write was in progress, is no longer in
+// the registry and holds no place; the shutdown waits for it at most
+// writeTimeout plus shutdownGrace. No connection opens after that.
 func (h *Hub) Run(ctx context.Context) {
 	log := observability.FromContext(ctx)
 	log.LogAttrs(ctx, slog.LevelDebug, "live hub started")

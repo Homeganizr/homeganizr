@@ -162,8 +162,10 @@ func (c *conn) enqueue(out outgoing) {
 // grace; a ping waits one ping interval, a session check checkTimeout. A
 // close handshake is cut if the browser has not answered within the grace;
 // a misbehaving, slow or vanished browser gets no close handshake at all.
-// On shutdown the whole connection, write in progress and close handshake
-// included, is cut once the grace is over.
+// On shutdown the write in progress and the close handshake together get the
+// grace, after which the connection is cut; a connection already decided to
+// end just before the shutdown, while a write was in progress, may take up to
+// writeTimeout plus the grace.
 func (c *conn) run(ctx context.Context) {
 	defer c.hub.wg.Done()
 	defer c.abort()
