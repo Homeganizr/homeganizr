@@ -40,8 +40,9 @@ Logging and translations come first because both touch every file: the later the
   4. the screen;
   5. end-to-end tests.
 - The stack is managed with GitHub's stacked pull requests (`gh stack`).
-- Issue and pull request numbers are never written into files, commit messages, descriptions or comments (owner's rule, 2026-12-05): numbers change, as they did when the repository was recreated. Refer to work by its title. A pull request is tied to its issue through GitHub's linked-issues field, not by a number in its text.
-- Every pull request is linked to its issue that way, says how to try the change, and includes a screenshot or recording when it touches the UI.
+- Issue and pull request numbers are never written into files, commit messages, descriptions or comments (owner's rule, 2026-12-05): numbers change, as they did when the repository was recreated. Refer to work by its title.
+- The one exception, also the owner's rule (2026-12-05): every pull request description ends with a `Fixes #<number>` line naming its issue. That line closes the issue and moves it on the board when the pull request merges; linking through GitHub's linked-issues field alone left issues out of step. No other number appears in the description.
+- Every pull request says how to try the change, and includes a screenshot or recording when it touches the UI.
 - The owner merges. Agents never merge.
 
 ## Agents
