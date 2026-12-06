@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { memberKey } from "../lib/queryKeys";
 import { sam, type Me } from "../test/server";
+import { roomKeys } from "../rooms/queries";
 import { sessionKeys } from "../session/queries";
 import { applyMessage, type WSMessage } from "./applyMessage";
 import { setServerVersion } from "./version";
@@ -51,4 +52,17 @@ test("session.ended stops the connection, drops member data and sets me to null"
 test("a type this build does not handle throws instead of being dropped silently", () => {
   const { client, connection } = setup();
   expect(() => applyMessage(client, { type: "unknown" } as unknown as WSMessage, connection)).toThrow("unhandled live message");
+});
+
+test("rooms.changed replaces the list, and again with the same message changes nothing", () => {
+  const { client, connection } = setup();
+  const kitchen = { id: "0198b000-0000-7000-8000-000000000001", name: "Kitchen" };
+  const garage = { id: "0198b000-0000-7000-8000-000000000002", name: "Garage" };
+  client.setQueryData(roomKeys.list, [kitchen]);
+  const message: WSMessage = { type: "rooms.changed", rooms: [garage, kitchen] };
+  applyMessage(client, message, connection);
+  expect(client.getQueryData(roomKeys.list)).toEqual([garage, kitchen]);
+  applyMessage(client, message, connection);
+  expect(client.getQueryData(roomKeys.list)).toEqual([garage, kitchen]);
+  expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
 });
