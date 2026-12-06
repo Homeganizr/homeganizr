@@ -693,6 +693,45 @@ other = "Les pièces viennent de changer, donc ton nouvel ordre n'a pas été en
 [error.room_not_found.missing]
 other = "Cette pièce n'existe plus."
 
+[error.invalid_title.blank]
+other = "Donne un titre à la tâche."
+
+[error.invalid_title.too_long]
+other = "Le titre d'une tâche ne peut pas dépasser 120 caractères."
+
+[error.invalid_title.characters]
+other = "Ce titre contient des caractères invisibles qui ne peuvent pas être utilisés. Saisis-le de nouveau."
+
+[error.invalid_notes.too_long]
+other = "Les notes ne peuvent pas dépasser 2000 caractères."
+
+[error.invalid_notes.characters]
+other = "Les notes contiennent des caractères invisibles qui ne peuvent pas être utilisés, comme des tabulations. Saisis-les de nouveau."
+
+[error.member_not_found.task_assignee]
+other = "Cette personne n'est plus dans ton foyer. Choisis quelqu'un d'autre, ou personne."
+
+[error.room_not_found.task_room]
+other = "Cette pièce n'existe plus. Choisis-en une autre, ou aucune pièce."
+
+[error.too_many_tasks.limit]
+other = "Tu as déjà 1000 tâches à faire, le maximum pour un foyer. Rien n'a été enregistré."
+
+[error.unavailable.tasks_busy]
+other = "Les tâches sont occupées pour le moment. Rien n'a été enregistré. Réessaie dans un instant."
+
+[error.task_not_found.missing]
+other = "Cette tâche n'existe plus."
+
+[error.occurrence_not_found.missing]
+other = "Cette tâche n'est plus dans ta liste."
+
+[error.occurrence_not_open.stale]
+other = "Cette tâche vient de changer, donc rien n'a été fait. Voici la liste à jour."
+
+[error.cannot_undo.too_late]
+other = "Ça ne peut plus être annulé."
+
 [error.invalid_email.shape]
 other = "Ça ne ressemble pas à une adresse e-mail."
 

@@ -1,0 +1,326 @@
+package handler_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	openapi_types "github.com/oapi-codegen/runtime/types"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/events"
+	"github.com/homeganizr/homeganizr/backend/internal/handler"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
+	"github.com/homeganizr/homeganizr/backend/internal/logtest"
+	"github.com/homeganizr/homeganizr/backend/internal/schedule"
+	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
+)
+
+// stubTasks answers every call with what it holds, and keeps the input it
+// was given.
+type stubTasks struct {
+	now  service.Now
+	task store.Task
+	err  error
+	got  *service.TaskInput
+}
+
+func (s stubTasks) GetNow(context.Context) (service.Now, error)        { return s.now, s.err }
+func (s stubTasks) Get(context.Context, uuid.UUID) (store.Task, error) { return s.task, s.err }
+func (s stubTasks) Complete(context.Context, uuid.UUID) error          { return s.err }
+func (s stubTasks) Discard(context.Context, uuid.UUID) error           { return s.err }
+func (s stubTasks) Undo(context.Context, uuid.UUID) error              { return s.err }
+func (s stubTasks) Create(_ context.Context, in service.TaskInput) (store.Task, error) {
+	if s.got != nil {
+		*s.got = in
+	}
+	return s.task, s.err
+}
+
+func (s stubTasks) Update(_ context.Context, _ uuid.UUID, in service.TaskInput) (store.Task, error) {
+	if s.got != nil {
+		*s.got = in
+	}
+	return s.task, s.err
+}
+
+type stubMembers struct {
+	members []store.Member
+	err     error
+}
+
+func (s stubMembers) List(context.Context) ([]store.Member, error) { return s.members, s.err }
+
+func tasksHandler(s stubTasks) *handler.Handler { return handler.New(nil, nil, nil, nil).WithTasks(s) }
+
+func when(t *testing.T, w any) gen.OneOffSchedule {
+	t.Helper()
+	s := gen.OneOffSchedule{Kind: gen.OneOff}
+	switch v := w.(type) {
+	case gen.OneOffOnDay:
+		require.NoError(t, s.When.FromOneOffOnDay(v))
+	case gen.OneOffByDeadline:
+		require.NoError(t, s.When.FromOneOffByDeadline(v))
+	case gen.OneOffNoDate:
+		require.NoError(t, s.When.FromOneOffNoDate(v))
+	}
+	return s
+}
+
+func apiDate(d int) gen.OneOffOnDay {
+	return gen.OneOffOnDay{Mode: gen.ScheduledDay, Date: openapi_types.Date{Time: time.Date(2026, 12, d, 0, 0, 0, 0, time.UTC)}}
+}
+
+func TestTaskAnswers(t *testing.T) {
+	ctx, logs := logtest.Context(t, t.Context())
+	member, room := uuid.New(), uuid.New()
+	task := store.Task{
+		ID: uuid.New(), Title: "Bins", Notes: "Blue",
+		Schedule:   schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.Deadline, Date: schedule.Date{Year: 2026, Month: 12, Day: 9}}},
+		AssigneeID: &member, RoomID: &room,
+	}
+	wantTask := `{"id":"` + task.ID.String() + `","title":"Bins","notes":"Blue",
+		"schedule":{"kind":"oneOff","when":{"mode":"deadline","date":"2026-12-09"}},
+		"assignee_id":"` + member.String() + `","room_id":"` + room.String() + `"}`
+
+	t.Run("get", func(t *testing.T) {
+		resp, err := tasksHandler(stubTasks{task: task}).GetTask(ctx, gen.GetTaskRequestObject{TaskId: task.ID})
+		require.NoError(t, err)
+		raw, err := json.Marshal(resp)
+		require.NoError(t, err)
+		assert.JSONEq(t, wantTask, string(raw))
+	})
+	t.Run("a task with nothing optional", func(t *testing.T) {
+		bare := store.Task{ID: task.ID, Title: "x", Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}
+		resp, err := tasksHandler(stubTasks{task: bare}).GetTask(ctx, gen.GetTaskRequestObject{TaskId: task.ID})
+		require.NoError(t, err)
+		raw, err := json.Marshal(resp)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}}}`, string(raw))
+	})
+	t.Run("create maps the body", func(t *testing.T) {
+		var got service.TaskInput
+		notes := "n"
+		body := &gen.TaskInput{Title: "Bins", Notes: &notes, Schedule: when(t, apiDate(7)), AssigneeId: &member, RoomId: &room}
+		resp, err := tasksHandler(stubTasks{task: task, got: &got}).CreateTask(ctx, gen.CreateTaskRequestObject{Body: body})
+		require.NoError(t, err)
+		assert.IsType(t, gen.CreateTask201JSONResponse{}, resp)
+		assert.Equal(t, service.TaskInput{
+			Title: "Bins", Notes: "n", AssigneeID: &member, RoomID: &room,
+			Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: schedule.Date{Year: 2026, Month: 12, Day: 7}}},
+		}, got)
+	})
+	t.Run("update maps the body", func(t *testing.T) {
+		var got service.TaskInput
+		body := &gen.TaskInput{Title: "Bins", Schedule: when(t, gen.OneOffNoDate{Mode: gen.NoDate})}
+		resp, err := tasksHandler(stubTasks{task: task, got: &got}).UpdateTask(ctx, gen.UpdateTaskRequestObject{TaskId: task.ID, Body: body})
+		require.NoError(t, err)
+		assert.IsType(t, gen.UpdateTask200JSONResponse{}, resp)
+		assert.Equal(t, service.TaskInput{Title: "Bins", Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}, got)
+	})
+	t.Run("actions", func(t *testing.T) {
+		h := tasksHandler(stubTasks{})
+		c, err := h.CompleteOccurrence(ctx, gen.CompleteOccurrenceRequestObject{OccurrenceId: uuid.New()})
+		require.NoError(t, err)
+		assert.Equal(t, gen.CompleteOccurrence204Response{}, c)
+		d, err := h.DiscardOccurrence(ctx, gen.DiscardOccurrenceRequestObject{OccurrenceId: uuid.New()})
+		require.NoError(t, err)
+		assert.Equal(t, gen.DiscardOccurrence204Response{}, d)
+		u, err := h.UndoOccurrence(ctx, gen.UndoOccurrenceRequestObject{OccurrenceId: uuid.New()})
+		require.NoError(t, err)
+		assert.Equal(t, gen.UndoOccurrence204Response{}, u)
+	})
+
+	// Every refusal: its type, code and translated message.
+	body := &gen.TaskInput{Title: "x", Schedule: when(t, gen.OneOffNoDate{Mode: gen.NoDate})}
+	create := func(h *handler.Handler) (any, error) {
+		return h.CreateTask(ctx, gen.CreateTaskRequestObject{Body: body})
+	}
+	update := func(h *handler.Handler) (any, error) {
+		return h.UpdateTask(ctx, gen.UpdateTaskRequestObject{TaskId: task.ID, Body: body})
+	}
+	occ := uuid.New()
+	complete := func(h *handler.Handler) (any, error) {
+		return h.CompleteOccurrence(ctx, gen.CompleteOccurrenceRequestObject{OccurrenceId: occ})
+	}
+	discard := func(h *handler.Handler) (any, error) {
+		return h.DiscardOccurrence(ctx, gen.DiscardOccurrenceRequestObject{OccurrenceId: occ})
+	}
+	undo := func(h *handler.Handler) (any, error) {
+		return h.UndoOccurrence(ctx, gen.UndoOccurrenceRequestObject{OccurrenceId: occ})
+	}
+	get := func(h *handler.Handler) (any, error) {
+		return h.GetTask(ctx, gen.GetTaskRequestObject{TaskId: task.ID})
+	}
+	type refusalCase struct {
+		err   error
+		call  func(h *handler.Handler) (any, error)
+		want  any
+		code  string
+		msg   i18n.MessageID
+		field string
+	}
+	cases := map[string]refusalCase{
+		"get not found":           {service.ErrTaskNotFound, get, gen.GetTask404JSONResponse{}, "task_not_found", i18n.ErrorTaskNotFound, ""},
+		"update not found":        {service.ErrTaskNotFound, update, gen.UpdateTask404JSONResponse{}, "task_not_found", i18n.ErrorTaskNotFound, ""},
+		"complete not found":      {service.ErrOccurrenceNotFound, complete, gen.CompleteOccurrence404JSONResponse{}, "occurrence_not_found", i18n.ErrorOccurrenceNotFound, ""},
+		"discard not found":       {service.ErrOccurrenceNotFound, discard, gen.DiscardOccurrence404JSONResponse{}, "occurrence_not_found", i18n.ErrorOccurrenceNotFound, ""},
+		"undo not found":          {service.ErrOccurrenceNotFound, undo, gen.UndoOccurrence404JSONResponse{}, "occurrence_not_found", i18n.ErrorOccurrenceNotFound, ""},
+		"complete not open":       {service.ErrOccurrenceNotOpen, complete, gen.CompleteOccurrence409JSONResponse{}, "occurrence_not_open", i18n.ErrorOccurrenceNotOpen, ""},
+		"discard not open":        {service.ErrOccurrenceNotOpen, discard, gen.DiscardOccurrence409JSONResponse{}, "occurrence_not_open", i18n.ErrorOccurrenceNotOpen, ""},
+		"undo too late":           {service.ErrCannotUndo, undo, gen.UndoOccurrence409JSONResponse{}, "cannot_undo", i18n.ErrorCannotUndo, ""},
+		"create too many":         {service.ErrTooManyTasks, create, gen.CreateTask409JSONResponse{}, "too_many_tasks", i18n.ErrorTooManyTasks, ""},
+		"update too many":         {service.ErrTooManyTasks, update, gen.UpdateTask409JSONResponse{}, "too_many_tasks", i18n.ErrorTooManyTasks, ""},
+		"create busy":             {service.ErrTasksBusy, create, gen.CreateTask503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
+		"update busy":             {service.ErrTasksBusy, update, gen.UpdateTask503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
+		"create schedule in past": {&schedule.ValidationError{Field: "oneOff.date", Reason: schedule.OneOffDatePast}, create, gen.CreateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidOneOffDatePast, "oneOff.date"},
+		"update schedule in past": {&schedule.ValidationError{Field: "oneOff.date", Reason: schedule.OneOffDatePast}, update, gen.UpdateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidOneOffDatePast, "oneOff.date"},
+	}
+	for name, c := range map[string]struct {
+		err   error
+		code  string
+		msg   i18n.MessageID
+		field string
+	}{
+		"title blank":      {service.ErrTitleBlank, "invalid_title", i18n.ErrorInvalidTitleBlank, "/title"},
+		"title too long":   {service.ErrTitleTooLong, "invalid_title", i18n.ErrorInvalidTitleTooLong, "/title"},
+		"title characters": {service.ErrTitleUnusable, "invalid_title", i18n.ErrorInvalidTitleCharacters, "/title"},
+		"notes too long":   {service.ErrNotesTooLong, "invalid_notes", i18n.ErrorInvalidNotesTooLong, "/notes"},
+		"notes characters": {service.ErrNotesUnusable, "invalid_notes", i18n.ErrorInvalidNotesCharacters, "/notes"},
+		"member not found": {service.ErrAssigneeNotFound, "member_not_found", i18n.ErrorTaskMemberNotFound, "/assignee_id"},
+		"room not found":   {service.ErrTaskRoomNotFound, "room_not_found", i18n.ErrorTaskRoomNotFound, "/room_id"},
+	} {
+		cases["create "+name] = refusalCase{c.err, create, gen.CreateTask422JSONResponse{}, c.code, c.msg, c.field}
+		cases["update "+name] = refusalCase{c.err, update, gen.UpdateTask422JSONResponse{}, c.code, c.msg, c.field}
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			before := len(logs.Find("request refused"))
+			resp, err := tc.call(tasksHandler(stubTasks{err: tc.err}))
+			require.NoError(t, err)
+			assert.IsType(t, tc.want, resp)
+			e := errorBody(t, resp)
+			assert.Equal(t, tc.code, e.Code)
+			if tc.code == "invalid_schedule" {
+				assert.NotEmpty(t, e.Message)
+			} else {
+				assert.Equal(t, i18n.Render(i18n.English, tc.msg, nil), e.Message)
+			}
+			refused := logs.Find("request refused")
+			require.Len(t, refused, before+1, "one Warn per refusal")
+			last := refused[len(refused)-1]
+			assert.Equal(t, "WARN", last.Level)
+			assert.Equal(t, tc.code, last.Str("rule"))
+			assert.Equal(t, tc.field, last.Str("field"))
+		})
+	}
+
+	// A member who changes tasks too fast is told how long to wait.
+	wait := &service.TooManyError{Limit: service.LimitTaskWrites, RetryAfter: 1500 * time.Millisecond}
+	limited := stubTasks{err: wait}
+	for name, c := range map[string]struct {
+		call func(h *handler.Handler) (any, error)
+		want any
+	}{
+		"create":   {create, gen.CreateTask429JSONResponse{}},
+		"update":   {update, gen.UpdateTask429JSONResponse{}},
+		"complete": {complete, gen.CompleteOccurrence429JSONResponse{}},
+		"discard":  {discard, gen.DiscardOccurrence429JSONResponse{}},
+		"undo":     {undo, gen.UndoOccurrence429JSONResponse{}},
+	} {
+		resp, err := c.call(tasksHandler(limited))
+		require.NoError(t, err, name)
+		assert.IsType(t, c.want, resp, name)
+		raw, err := json.Marshal(resp)
+		require.NoError(t, err)
+		assert.Contains(t, string(raw), `"too_many_requests"`, name)
+	}
+	created, err := create(tasksHandler(limited))
+	require.NoError(t, err)
+	assert.Equal(t, 2, *created.(gen.CreateTask429JSONResponse).Headers.RetryAfter)
+
+	// What is not a refusal goes up to the pipeline's internal-error answer.
+	boom := errors.New("boom")
+	for _, call := range []func(h *handler.Handler) (any, error){create, update, complete, discard, undo, get} {
+		_, err := call(tasksHandler(stubTasks{err: boom}))
+		assert.ErrorIs(t, err, boom)
+	}
+	_, err = tasksHandler(stubTasks{err: boom}).GetNow(ctx, gen.GetNowRequestObject{})
+	assert.ErrorIs(t, err, boom)
+
+	// No title or notes reach the log.
+	assert.NotContains(t, logs.Text(), "Bins")
+}
+
+func TestNowAnswer(t *testing.T) {
+	ctx := t.Context()
+	member := store.Member{ID: uuid.New(), Name: "Sam", Colour: "lime"}
+	room := store.Room{ID: uuid.New(), Name: "Kitchen"}
+	entry := store.NowOccurrence{
+		ID: uuid.New(), Due: schedule.Date{Year: 2026, Month: 12, Day: 6},
+		Task: store.Task{ID: uuid.New(), Title: "Bins", Notes: "never shown on Now",
+			Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: schedule.Date{Year: 2026, Month: 12, Day: 6}}}},
+		Assignee: &member, Room: &room,
+	}
+	undated := store.NowOccurrence{ID: uuid.New(), Task: store.Task{ID: uuid.New(), Title: "Whenever",
+		Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}}
+	resp, err := tasksHandler(stubTasks{now: service.Now{
+		Today: schedule.Date{Year: 2026, Month: 12, Day: 7}, DueToday: []store.NowOccurrence{}, StillOpen: []store.NowOccurrence{entry},
+		AnyTime: []store.NowOccurrence{undated},
+	}}).GetNow(ctx, gen.GetNowRequestObject{})
+	require.NoError(t, err)
+	raw, err := json.Marshal(resp)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{
+		"today": "2026-12-07",
+		"due_today": [],
+		"still_open": [{
+			"occurrence_id": "`+entry.ID.String()+`", "task_id": "`+entry.Task.ID.String()+`", "title": "Bins",
+			"schedule": {"kind": "oneOff", "when": {"mode": "scheduledDay", "date": "2026-12-06"}},
+			"date": "2026-12-06",
+			"assignee": {"id": "`+member.ID.String()+`", "name": "Sam", "colour": "lime"},
+			"room": {"id": "`+room.ID.String()+`", "name": "Kitchen"}
+		}],
+		"any_time": [{
+			"occurrence_id": "`+undated.ID.String()+`", "task_id": "`+undated.Task.ID.String()+`", "title": "Whenever",
+			"schedule": {"kind": "oneOff", "when": {"mode": "noDate"}}
+		}]
+	}`, string(raw))
+
+	// Empty sections are empty arrays, not null.
+	resp, err = tasksHandler(stubTasks{now: service.Now{Today: schedule.Date{Year: 2026, Month: 12, Day: 7}}}).GetNow(ctx, gen.GetNowRequestObject{})
+	require.NoError(t, err)
+	raw, err = json.Marshal(resp)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"today":"2026-12-07","due_today":[],"still_open":[],"any_time":[]}`, string(raw))
+}
+
+func TestMembersAnswer(t *testing.T) {
+	a := store.Member{ID: uuid.New(), Name: "Sam", Colour: "magenta", Language: "fr", Owner: true}
+	b := store.Member{ID: uuid.New(), Name: "Kim", Colour: "sky"}
+	h := handler.New(nil, nil, nil, nil).WithMembers(stubMembers{members: []store.Member{a, b}})
+	resp, err := h.ListMembers(t.Context(), gen.ListMembersRequestObject{})
+	require.NoError(t, err)
+	raw, err := json.Marshal(resp)
+	require.NoError(t, err)
+	assert.JSONEq(t, `[{"id":"`+a.ID.String()+`","name":"Sam","colour":"magenta"},{"id":"`+b.ID.String()+`","name":"Kim","colour":"sky"}]`, string(raw),
+		"no email, language or owner flag")
+
+	resp, err = handler.New(nil, nil, nil, nil).WithMembers(stubMembers{}).ListMembers(t.Context(), gen.ListMembersRequestObject{})
+	require.NoError(t, err)
+	raw, err = json.Marshal(resp)
+	require.NoError(t, err)
+	assert.JSONEq(t, `[]`, string(raw))
+}
+
+func TestTasksChangedIsEncoded(t *testing.T) {
+	raw, err := handler.EncodeLive(events.Message{Type: events.TypeTasksChanged})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"type":"tasks.changed"}`, string(raw))
+}

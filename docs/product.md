@@ -193,6 +193,7 @@ flowchart LR
 - **Two people editing the same task** (orchestrator's decision): the last save wins. What is being typed in an open editor is never replaced by a change made elsewhere.
 - **Not in the editor yet:** deleting, "Done before" and pausing. Deleting comes with All tasks. A one-off task cannot be paused ([[#Pausing]]).
 - After saving or cancelling, the editor returns to the screen it was opened from.
+- **Plain notes, at the field concerned.** An empty title, or "on a day" or "by a deadline" with no day chosen, gets a note when the form is submitted, without anything being sent. A date in the past, a person or a room that has just been removed, and the limits below get the server's note. A task that no longer exists shows "This task isn't here any more." with a way back to Now.
 
 ### Completing, discarding and undoing
 

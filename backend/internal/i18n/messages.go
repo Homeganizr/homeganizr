@@ -188,6 +188,21 @@ const (
 	ErrorRoomNotFound              MessageID = "error.room_not_found.missing"
 	ErrorCrossOrigin               MessageID = "error.cross_origin.refused"
 
+	// Tasks and Now.
+	ErrorInvalidTitleBlank      MessageID = "error.invalid_title.blank"
+	ErrorInvalidTitleTooLong    MessageID = "error.invalid_title.too_long"
+	ErrorInvalidTitleCharacters MessageID = "error.invalid_title.characters"
+	ErrorInvalidNotesTooLong    MessageID = "error.invalid_notes.too_long"
+	ErrorInvalidNotesCharacters MessageID = "error.invalid_notes.characters"
+	ErrorTaskMemberNotFound     MessageID = "error.member_not_found.task_assignee"
+	ErrorTaskRoomNotFound       MessageID = "error.room_not_found.task_room"
+	ErrorTooManyTasks           MessageID = "error.too_many_tasks.limit"
+	ErrorTasksBusy              MessageID = "error.unavailable.tasks_busy"
+	ErrorTaskNotFound           MessageID = "error.task_not_found.missing"
+	ErrorOccurrenceNotFound     MessageID = "error.occurrence_not_found.missing"
+	ErrorOccurrenceNotOpen      MessageID = "error.occurrence_not_open.stale"
+	ErrorCannotUndo             MessageID = "error.cannot_undo.too_late"
+
 	ErrorInvalidRequestBodyUndecodable        MessageID = "error.invalid_request.body_undecodable"
 	ErrorInvalidRequestBodyFieldWrongType     MessageID = "error.invalid_request.body_field_wrong_type"
 	ErrorInvalidRequestBodyFieldSpelling      MessageID = "error.invalid_request.body_field_spelling"

@@ -39,6 +39,8 @@ const (
 	KeyHouseholdID     = "household_id"      // the household a request acts for, once known
 	KeyMemberID        = "member_id"         // a member, by id: never a name or an email
 	KeyRoomID          = "room_id"           // a room, by id: never its name
+	KeyTaskID          = "task_id"           // a task, by id: never its title or notes
+	KeyOccurrenceID    = "occurrence_id"     // an occurrence of a task, by id
 	KeyRetryInMS       = "retry_in_ms"       // how long a refused client is asked to wait, in milliseconds
 	KeyIntervalMS      = "interval_ms"       // how often a recurring job runs, in milliseconds
 )

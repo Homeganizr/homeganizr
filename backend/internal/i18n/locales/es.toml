@@ -693,6 +693,45 @@ other = "Las zonas acaban de cambiar, así que tu orden no se guardó. Revisa la
 [error.room_not_found.missing]
 other = "Esa zona ya no existe."
 
+[error.invalid_title.blank]
+other = "Ponle un título a la tarea."
+
+[error.invalid_title.too_long]
+other = "El título de una tarea no puede tener más de 120 caracteres."
+
+[error.invalid_title.characters]
+other = "Ese título tiene caracteres invisibles que no se pueden usar. Vuelve a escribirlo."
+
+[error.invalid_notes.too_long]
+other = "Las notas no pueden tener más de 2000 caracteres."
+
+[error.invalid_notes.characters]
+other = "Las notas tienen caracteres invisibles que no se pueden usar, como tabulaciones. Vuelve a escribirlas."
+
+[error.member_not_found.task_assignee]
+other = "Esa persona ya no está en tu hogar. Elige a otra, o a nadie."
+
+[error.room_not_found.task_room]
+other = "Esa zona ya no existe. Elige otra, o ninguna zona."
+
+[error.too_many_tasks.limit]
+other = "Ya tienes 1000 tareas por hacer, el máximo para un hogar. No se ha guardado nada."
+
+[error.unavailable.tasks_busy]
+other = "Las tareas están ocupadas en este momento. No se ha guardado nada. Inténtalo de nuevo en un momento."
+
+[error.task_not_found.missing]
+other = "Esa tarea ya no existe."
+
+[error.occurrence_not_found.missing]
+other = "Esa tarea ya no está en tu lista."
+
+[error.occurrence_not_open.stale]
+other = "Esa tarea acaba de cambiar, así que no se hizo nada. Esta es la lista tal como está ahora."
+
+[error.cannot_undo.too_late]
+other = "Ya no se puede deshacer."
+
 [error.invalid_email.shape]
 other = "Eso no parece una dirección de correo."
 

@@ -8,13 +8,15 @@ Also built: the repository generator (`repogen`) with the query-metrics and quer
 
 Also built: tenancy with the two database roles and row-level security, the transactors, sessions and the authenticator, with the first product feature, "Create a household and sign in".
 
-Also built: live updates over WebSocket (see "Real-time events"): the endpoint, the hub and the publisher, with the four messages that exist so far, and in the browser the live connection, generated Zod schemas and the organisation of queries described in "Frontend data".
+Also built: live updates over WebSocket (see "Real-time events"): the endpoint, the hub and the publisher, with the messages listed in its table, and in the browser the live connection, generated Zod schemas and the organisation of queries described in "Frontend data".
 
 Also built: rooms (see [[product#Rooms]] and "Rooms" under "Households and tenancy"), the first household data beyond members, with the first live message addressed to a whole household.
 
 Also built: [[#Household email confirmation]], including the signup screens, confirmation storage and mail delivery.
 
-Not built yet: access tokens, and every other product feature.
+Also built: one-off tasks ([[product#One-off tasks on Now]] and [[#Tasks and occurrences]]): the `tasks` and `occurrences` tables, the Now screen and the task editor as far as a one-off task needs, with their live message.
+
+Not built yet: access tokens, repeating tasks and the job that rolls occurrences forward, and every other product feature.
 
 ## Requirements
 
@@ -191,6 +193,53 @@ One deployment serves many households from one database. A self-hosted install i
 
 Rejected alternative: one container and database per household. It isolates well but multiplies cost and operations per sign-up and makes upgrades and migrations a fleet problem.
 
+### Tasks and occurrences
+
+The member-facing rules are in [[product#One-off tasks on Now]]; the states of an occurrence are in [[product#Occurrence states]]. Only one-off tasks exist so far.
+
+**Storage.** Two tables of household data, under the rules of [[#Households and tenancy]]: row-level security enabled and forced, grants per column and per command.
+
+- `tasks` holds the definition: title, notes, schedule, optional member and room. The schedule is stored in columns named after its kind: `schedule_kind` (today only `one_off`) with `one_off_mode` and `one_off_date`, and a check that exactly the columns of the kind are set. A later kind adds its own nullable columns and widens the check; a miss policy is one more column with a default. Nothing is stored as JSON.
+- `occurrences` keeps every instance for good, with its state (open, done, discarded, expired, superseded), its date when it has one, and for a state change the day it took effect in the household's time zone, the member who acted and when. Only open, done, discarded and superseded are written today.
+- Every reference names the household together with the row, so the database refuses to pair a task with another household's member or room, or an occurrence with another household's task. Removing a member or a room empties that one column on its tasks (`ON DELETE SET NULL` with a column list, which is why PostgreSQL 15 is the minimum).
+- A partial unique index on (household, task) for open occurrences holds "at most one open occurrence per task", and is also what Now and the ceiling count read. The household is in the key so that another household naming an existing task gets the ordinary "not found", not a constraint error that would say the task exists.
+
+**Operations.** All need a member, and all are MCP tools.
+
+| Operation | Address | Notes |
+|---|---|---|
+| `getNow` | `GET /api/v1/now` | The household's day and three lists, already sorted: `due_today`, `still_open`, `any_time`. Open occurrences only; the answer has no state field. |
+| `createTask` | `POST /api/v1/tasks` | Creates the task and its open occurrence in one transaction. |
+| `getTask` | `GET /api/v1/tasks/{taskId}` | The definition, for the editor. Nothing about occurrences. |
+| `updateTask` | `PUT /api/v1/tasks/{taskId}` | Every field is sent; one left out is emptied. A `PUT` and not a `PATCH` because the generated Go types cannot tell a missing field from a `null` one, and "nobody" and "no room" must be sayable. |
+| `completeOccurrence`, `discardOccurrence`, `undoOccurrence` | `POST /api/v1/occurrences/{occurrenceId}/complete`, `/discard`, `/undo` | Answer 204 with no body, so nothing describes a discarded occurrence. |
+| `listMembers` | `GET /api/v1/members` | Id, name and colour of each member, oldest first; for the editor's person choice. |
+
+- **Today** is today in the household's time zone, from the service's clock. Which list an occurrence is in, and the order inside it, is decided by the service ([[product#Where a task shows on Now]]); the browser never sorts.
+- **Text.** A title is validated and stored by the same code as a room's name (see "Rooms" above), 1 to 120 characters; the contract accepts up to 600 as sent so that the trimmed length is what counts. Notes are up to 2000 characters (4000 as sent): line endings become LF, runs of spaces are kept, tabs and other control or invisible characters are refused, and blank notes are stored as none.
+- **Schedule.** The date rule ("today or later") is the scheduling engine's, not rewritten in the service. An update whose schedule equals the stored one is not checked again and leaves the occurrence alone; a different one closes the open occurrence as superseded and opens a new one, in the same transaction.
+- **Locks.** Edit, complete, discard and undo lock the task's row first, then read the occurrence again, so two racing requests cannot both succeed. The ceiling of 1000 tasks with an open occurrence is counted under a per-household advisory lock, waited for at most 2 seconds like the rooms lock (503 `unavailable` past that). The row lock always comes before the household lock, and creating takes only the household lock, so they cannot deadlock. An undo does not count against the ceiling: it can only bring back what was there 10 seconds before.
+- **Undo** is accepted while the action is at most `tasks.undo-window` old (default `10s`; the screen offers it for 6) and the task has no other open occurrence. It clears the recorded action.
+- **Refusals.** 404 `task_not_found`, `occurrence_not_found` (the same answer for another household's id); 409 `occurrence_not_open`, `cannot_undo` (one code whatever the reason, so the answer says nothing about the occurrence's state), `too_many_tasks`; 422 `invalid_title`, `invalid_notes`, `invalid_schedule`, and `member_not_found` or `room_not_found` for an assignee or room that is not of the household; 429 for writes beyond `tasks.write-rate-per-minute` (default 60) with `tasks.write-burst` (default 20), per member, kept in each instance's memory like the rooms limit; 503 `unavailable` when the household lock cannot be had.
+- **Events and logs.** Every committed change publishes `tasks.changed` (see [[#Real-time events]]). Each state change logs one Info line (`task created`, `task updated`, `occurrence completed`, `occurrence discarded`, `occurrence reopened`) with `task_id` and `occurrence_id` only.
+
+```mermaid
+sequenceDiagram
+    participant A as Member
+    participant S as Tasks service
+    participant DB as PostgreSQL
+    participant H as Hub
+    A->>S: complete, naming the occurrence
+    S->>DB: lock the task's row, read the occurrence again
+    alt still open
+        S->>DB: mark done (day, member, time), commit
+        S->>H: publish tasks.changed (a bare signal), audience: the household
+        S-->>A: 204
+    else no longer open
+        S-->>A: 409 occurrence_not_open
+    end
+```
+
 ### Household email confirmation
 
 The member-facing rules are in [[product#Joining and signing in]]. Pending confirmations live in a separate table from households and sign-in credentials. Household routes in the web app and authenticated backend operations still require a member session. The server issues that session only when it accepts the emailed token and the password chosen on the signup form.
@@ -293,6 +342,7 @@ Decided on 2026-12-06 (the owner's choices are marked; the rest are the orchestr
   | `hello` | The connection | First message after the connection opens | The server's version |
   | `me.updated` | One member | The member's own record changed (today: their language) | The member's `Me` resource, as `GET /api/v1/me` returns it |
   | `rooms.changed` | The whole household | A room was added, renamed, moved or removed (see [[product#Rooms]]) | Nothing. It is a signal: the browser reads `GET /api/v1/rooms` again. Messages are published after the commit and nothing orders them, so a list carried in the message could arrive older than the one on screen; a read made after the signal cannot |
+  | `tasks.changed` | The whole household | A task was created or edited, or an occurrence completed, discarded or brought back (see [[#Tasks and occurrences]]) | Nothing. A signal, for the same reason as `rooms.changed`: the browser reads `GET /api/v1/now` again, and the task open in an editor is marked stale. Carrying nothing also keeps discards out of what is sent |
   | `session.ended` | One session | The session was signed out, or ran out | Nothing; the server then closes the connection |
 
 - **The sender gets the message too.** An event goes to every matching connection, the one that caused it included: the same member may have other windows, and applying a message twice changes nothing.
@@ -535,10 +585,11 @@ None at the moment.
 
 How queries are organised (owner's decision, 2026-12-06):
 
-- **Queries live in their own files, never in components.** Each feature has a queries file, `web/src/<feature>/queries.ts` (today `session`, `health`, `schedule`, `rooms`), that defines its keys, its query options (built with `queryOptions`) and its mutations, with unit tests of its own. A component imports a hook or an options object; it never writes a key, a fetch function or a cache update.
+- **Queries live in their own files, never in components.** Each feature has a queries file, `web/src/<feature>/queries.ts` (today `session`, `health`, `schedule`, `rooms`, `tasks`, `members`), that defines its keys, its query options (built with `queryOptions`) and its mutations, with unit tests of its own. A component imports a hook or an options object; it never writes a key, a fetch function or a cache update.
 - **Nobody writes a key by hand.** Keys come from the feature's key factory, which screens, mutations and the live connection all import.
 - **A key states what it is.** Whether an entry belongs to the signed-in member (and is dropped at sign-out) and whether it depends on the language (and is refetched when the language changes) are stated by the key's shape, not guessed from its contents or kept in a list of exceptions. Every key is `[scope, language, name, ...parameters]`, built only by `memberKey`, `publicKey` or `sessionKey` in `web/src/lib/queryKeys.ts`. The scope is `member` (dropped at sign-out, sign-in and household confirmation, by `removeMemberQueries`), `public` (survives) or `session` (who is signed in: the `me` entry, set by hand). The language part is a language code when the question itself carries the language, `follows` when the entry must be refetched after a language change (by `refetchFollowingQueries`), or `any` when the answer holds no server-made text. The `me` entry is `["session", "any", "me"]`, which is what exempts it from the refetch after a language change. The schedule preview is a member entry.
 - **One place maps live messages to the cache**, `applyMessage` in `web/src/live/applyMessage.ts`: a single switch that does not compile when a message type is left unhandled. It patches an entry when the message carries the whole resource and the entry is a single thing, and invalidates when the entry is a filtered or sorted list, so ordering rules stay on the server. Applying a message twice changes nothing, and while a mutation on an entry is in flight the local value wins. Rooms follow the list rule (`web/src/rooms/queries.ts`): the `rooms` entry only ever holds what `GET /api/v1/rooms` returned and is never patched. `rooms.changed`, and every add, rename or removal once it settles, invalidates it; invalidating cancels a read already in flight, so the read that lands always started after the last signal. Invalidating first cancels any read in flight by hand, because the library would otherwise reuse a first read that has no data yet. Add, rename and remove are attempted even when the browser says it is offline (`networkMode: "always"`), so they fail at once into their plain note instead of waiting and firing later on their own; their busy state ends when the write answers, not when the list has been read again. A reorder made on this device is shown as an overlay on the server's list; it is sent only after 300 ms without a new move, so holding an arrow key on a handle is one request and not thirty (the server limits room writes per member), and presses made while a request is pending fold into one next request. A waiting order is sent at once when the House screen is left or the page is hidden. Reads are numbered as they start: once the server has confirmed an order, the overlay stays only until a read that started after that request was sent has landed, and a failed read never removes it, so the screen never falls back to an order older than one the server gave. A refused or failed reorder drops the pending order, with a plain note that goes away at the next successful action on the list or the next fresh read. The removal dialog closes by itself when the room it asks about has been removed elsewhere. While an add, a rename or a removal is waiting for its answer, its field and keys are busy (read-only, `aria-disabled`) and the removal dialog stays open, so an answer always belongs to the draft on screen. The reorder queue belongs to the session (it checks the session epoch before each send and after each answer), not to the screen, so leaving House and coming back, or signing out, cannot let an old answer land. An open rename form keeps what was typed when the list is read again.
+- **Now follows the list rule too** (`web/src/tasks/queries.ts`). The `now` entry only ever holds what `GET /api/v1/now` returned, minus the rows this window has just completed or discarded. `tasks.changed` invalidates it and the task entries; `rooms.changed` invalidates it as well, since a renamed or removed room shows on its tasks. Completing or discarding sends the request at once and takes the row out of the entry; the row then lives for 6 seconds as a record local to that window (`useUndoWindow` in `web/src/screens/Now/`), which is what shows Undo, and is the only thing about tasks kept outside the query cache. Undo pressed while the first request is in flight is sent when it settles. A refusal from the server puts nothing back by hand: Now is read again. The editor's form is filled once, when the task, the day, the members and the rooms have all been read, and is never refilled by a refetch or a live message.
 
 Scheduling rules exist only on the server. The editor's plain sentence and next-dates preview come from a preview endpoint, so the rules are never written twice. The endpoint is `POST /api/v1/schedule/preview` (MCP tool `preview_schedule`): it takes a schedule and returns the sentence, the note under it and up to three next dates. It needs a signed-in member, and "today" is today in the household's time zone. Until the task editor exists, the development component sheet shows it.
 

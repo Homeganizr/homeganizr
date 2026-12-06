@@ -252,6 +252,24 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			return querymetrics.NewRoomRepository(r, g)
 		},
 		func(r store.RoomRepository) store.RoomRepository { return cache.NewRoomRepository(r) })
+	tasks := wire(c, store.TaskRepository(postgres.NewTaskRepository()),
+		func(r store.TaskRepository, l querylog.QueryLog) store.TaskRepository {
+			return querylog.NewTaskRepository(r, l)
+		},
+		func(r store.TaskRepository, g prometheus.Registerer) store.TaskRepository {
+			return querymetrics.NewTaskRepository(r, g)
+		},
+		func(r store.TaskRepository) store.TaskRepository { return cache.NewTaskRepository(r) })
+	occurrences := wire(c, store.OccurrenceRepository(postgres.NewOccurrenceRepository()),
+		func(r store.OccurrenceRepository, l querylog.QueryLog) store.OccurrenceRepository {
+			return querylog.NewOccurrenceRepository(r, l)
+		},
+		func(r store.OccurrenceRepository, g prometheus.Registerer) store.OccurrenceRepository {
+			return querymetrics.NewOccurrenceRepository(r, g)
+		},
+		func(r store.OccurrenceRepository) store.OccurrenceRepository {
+			return cache.NewOccurrenceRepository(r)
+		})
 	credentials := wire(c, store.CredentialRepository(postgres.NewCredentialRepository()),
 		func(r store.CredentialRepository, l querylog.QueryLog) store.CredentialRepository {
 			return querylog.NewCredentialRepository(r, l)
@@ -343,11 +361,18 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		Rooms: rooms, Tx: householdTx, Now: now, Events: hub,
 		Limiter: service.NewMemberLimiter(cfg.Rooms.WriteRatePerMinute, cfg.Rooms.WriteBurst, now),
 	}
+	taskService := &service.TaskService{
+		Tasks: tasks, Occurrences: occurrences, Households: households, Tx: householdTx, Now: now, Events: hub,
+		Limiter:    service.NewMemberLimiter(cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst, now),
+		UndoWindow: cfg.Tasks.UndoWindow,
+	}
+	memberService := &service.MemberService{Members: members, Tx: householdTx}
 	cookie := api.NewSessionCookie(cfg.Session.CookieSecure, service.SessionLifetime)
 	confirmations := service.NewConfirmations(ctx, accounts, w.confirmationSender, w.publicOrigin)
 	return app{
 		handler: handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).
-			WithLive(hub).WithRooms(roomService).WithConfirmations(confirmations),
+			WithLive(hub).WithRooms(roomService).WithTasks(taskService).WithMembers(memberService).
+			WithConfirmations(confirmations),
 		confirmations: confirmations,
 		auth:          apiAuth{authenticator: accounts, carriers: []api.Carrier{cookie}},
 		clients:       clientaddr.New(trusted),
