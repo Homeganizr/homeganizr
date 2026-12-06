@@ -163,6 +163,7 @@ const (
 	ErrorUnauthorizedRequired       MessageID = "error.unauthorized.required"
 	ErrorPayloadTooLargeBody        MessageID = "error.payload_too_large.body"
 	ErrorUnavailableDependency      MessageID = "error.unavailable.dependency"
+	ErrorTimeoutDeadline            MessageID = "error.timeout.deadline"
 	ErrorToolDisabled               MessageID = "error.tool_disabled.disabled"
 	ErrorNotFoundSession            MessageID = "error.not_found.session"
 	ErrorForbiddenRefused           MessageID = "error.forbidden.refused"

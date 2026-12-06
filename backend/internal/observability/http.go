@@ -172,9 +172,6 @@ func (m *Metrics) Recoverer() func(http.Handler) http.Handler {
 	}
 }
 
-// timeoutBody is the body of the timeout error, in the standard Error shape.
-const timeoutBody = `{"code":"timeout","message":"the request took too long"}` + "\n"
-
 // statusWriter returns w if it already reports the status it sent (the
 // request middleware's writer), or wraps it so that it does.
 func statusWriter(w http.ResponseWriter, r *http.Request) middleware.WrapResponseWriter {
@@ -184,23 +181,19 @@ func statusWriter(w http.ResponseWriter, r *http.Request) middleware.WrapRespons
 	return middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 }
 
-// writeError answers status with a JSON error in the standard shape.
+// writeError answers status with a JSON error in the standard shape. The
+// message is already rendered in the request's language.
 func writeError(w http.ResponseWriter, status int, code, message string) {
 	// Marshalling two strings cannot fail.
 	body, _ := json.Marshal(struct {
 		Code    string `json:"code"`
 		Message string `json:"message"`
 	}{code, message})
-	writeBody(w, status, string(body)+"\n")
-}
-
-// writeBody answers status with body, a JSON error in the standard shape.
-func writeBody(w http.ResponseWriter, status int, body string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	// A failed write means the client is gone: there is no one left to
 	// answer, and whatever led here is logged by the caller.
-	_, _ = w.Write([]byte(body))
+	_, _ = w.Write(append(body, '\n'))
 }
 
 // Timeout gives every request a context with deadline d. A request still
@@ -219,7 +212,7 @@ func Timeout(d time.Duration) func(http.Handler) http.Handler {
 				if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 					FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "request deadline exceeded", Millis(KeyTimeoutMS, d))
 					if sw.Status() == 0 {
-						writeBody(sw, http.StatusGatewayTimeout, timeoutBody)
+						writeError(sw, http.StatusGatewayTimeout, "timeout", i18n.RenderContext(ctx, i18n.ErrorTimeoutDeadline, nil))
 					}
 				}
 			}()

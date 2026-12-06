@@ -574,6 +574,10 @@ other = "the request body is too large"
 description = "The health check, when the database or another service the app needs does not answer."
 other = "a dependency is unavailable"
 
+[error.timeout.deadline]
+description = "A request the server could not finish in the time it allows each request."
+other = "the request took too long"
+
 [error.tool_disabled.disabled]
 description = "An AI agent called an MCP tool the household has switched off."
 other = "this tool is not enabled"
