@@ -28,6 +28,7 @@ var migrations = []string{
 	"00003_identity.sql",
 	"00004_rooms.sql",
 	"00005_pending_household_confirmations.sql",
+	"00006_tasks.sql",
 }
 
 // cfg is the run configuration for the database at url, granting the
@@ -86,6 +87,10 @@ func TestUpDownUp(t *testing.T) {
 		SELECT to_regclass('public.pending_household_confirmations') IS NULL
 		   AND to_regprocedure('public.sweep_expired_household_confirmations()') IS NULL`).Scan(&pendingObjectsRemoved))
 	assert.True(t, pendingObjectsRemoved)
+	var tasksRemoved bool
+	require.NoError(t, db.QueryRowContext(t.Context(), `
+		SELECT to_regclass('public.tasks') IS NULL AND to_regclass('public.occurrences') IS NULL`).Scan(&tasksRemoved))
+	assert.True(t, tasksRemoved)
 	assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), len(migrations))
 }
 
@@ -221,6 +226,12 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"members SELECT",
 		"members UPDATE(language)",
 		"members UPDATE(updated_at)",
+		"occurrences INSERT",
+		"occurrences SELECT",
+		"occurrences UPDATE(acted_at)",
+		"occurrences UPDATE(acted_by)",
+		"occurrences UPDATE(acted_on)",
+		"occurrences UPDATE(state)",
 		"pending_household_confirmations DELETE",
 		"pending_household_confirmations INSERT(email)",
 		"pending_household_confirmations INSERT(language)",
@@ -271,6 +282,16 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"sign_in_throttles UPDATE(last_failure_at)",
 		"sign_in_throttles UPDATE(level)",
 		"sign_in_throttles UPDATE(updated_at)",
+		"tasks INSERT",
+		"tasks SELECT",
+		"tasks UPDATE(assignee_id)",
+		"tasks UPDATE(notes)",
+		"tasks UPDATE(one_off_date)",
+		"tasks UPDATE(one_off_mode)",
+		"tasks UPDATE(room_id)",
+		"tasks UPDATE(schedule_kind)",
+		"tasks UPDATE(title)",
+		"tasks UPDATE(updated_at)",
 	}, got)
 
 	// Only the application role and the owner can execute the sweep functions
