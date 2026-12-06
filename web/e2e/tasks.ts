@@ -112,6 +112,15 @@ export async function letDaysPass(request: APIRequestContext, taskId: string, da
   if (!/^homeganizr_e2e(_[0-9a-f]{8})?$/.test(database) || database !== served || database === development) {
     throw new Error(`refusing to write to ${database}: it is not this run's scratch database`);
   }
+  // the database is in the Compose PostgreSQL this helper writes to: both URLs point at the port Compose publishes for it
+  const published = spawnSync("docker", ["compose", "port", "postgres", "5432"], { cwd: new URL("../../", import.meta.url).pathname, encoding: "utf8" });
+  const port = /:(\d+)\s*$/.exec(published.stdout.trim())?.[1];
+  for (const url of [migrate, application]) {
+    const target = new URL(url);
+    if (!port || target.port !== port || !["localhost", "127.0.0.1", "[::1]"].includes(target.hostname)) {
+      throw new Error(`refusing to write: ${target.host} is not this checkout's Compose PostgreSQL (port ${port ?? "unknown"})`);
+    }
+  }
   const me = await request.get("/api/v1/me");
   expect(me.status()).toBe(200);
   const household = ((await me.json()) as { household: { id: string } }).household.id;
@@ -120,6 +129,7 @@ export async function letDaysPass(request: APIRequestContext, taskId: string, da
 DO $$
 DECLARE changed integer;
 BEGIN
+  IF current_database() <> '${database}' THEN RAISE EXCEPTION 'wrong database %', current_database(); END IF;
   UPDATE tasks SET one_off_date = one_off_date - ${days} WHERE id = '${taskId}' AND household_id = '${household}' AND one_off_date IS NOT NULL;
   GET DIAGNOSTICS changed = ROW_COUNT;
   IF changed <> 1 THEN RAISE EXCEPTION 'expected one task, changed %', changed; END IF;
@@ -184,13 +194,17 @@ export const now = {
 export const clock = {
   /** Before the first `goto`. */
   install: (page: Page) => page.clock.install(),
-  /** Stops the page's time where it is. */
-  freeze: async (page: Page) => page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100),
+  /**
+   * Stops the page's time. The target is read from the page's own (fake) clock and set well ahead, so that a stalled
+   * runner cannot make it a time already gone by. Call it only when no Undo countdown is running: the jump runs every
+   * timer that falls due on the way.
+   */
+  freeze: async (page: Page) => page.clock.pauseAt((await page.evaluate(() => Date.now())) + 30_000),
   /** Lets `ms` of the page's time go by, running every timer that falls due. */
   advance: (page: Page, ms: number) => page.clock.runFor(ms),
 };
 
-/** Reloads a page whose clock is frozen: the new document starts with its time running, as the member's would. */
+/** Reloads a page whose clock is frozen. The new document inherits the paused clock, so its time is set running again. */
 export async function reload(page: Page) {
   await page.reload();
   await page.clock.resume();
@@ -200,23 +214,31 @@ export async function reload(page: Page) {
 export const undoMs = 6_000;
 export const foldMs = 300;
 
-/** Live messages a page's socket has received, by type. Attach before the page is opened. */
+/** Live messages a page's sockets have received, by type. Attach before the page is opened. */
 export function observeLive(page: Page) {
   const types: string[] = [];
+  const sockets: { greeted: boolean; closed: boolean }[] = [];
   page.on("websocket", (socket) => {
     if (new URL(socket.url()).pathname !== "/api/v1/live") return;
-    socket.on("framereceived", ({ payload }) => types.push((JSON.parse(payload.toString()) as { type: string }).type));
+    const mine = { greeted: false, closed: false };
+    sockets.push(mine);
+    socket.on("close", () => (mine.closed = true));
+    socket.on("framereceived", ({ payload }) => {
+      const type = (JSON.parse(payload.toString()) as { type: string }).type;
+      if (type === "hello") mine.greeted = true;
+      types.push(type);
+    });
   });
   return {
     types: () => [...types],
     count: (type: string) => types.filter((one) => one === type).length,
-    /** The socket is connected and has greeted: the page is subscribed to what follows. */
-    connected: () => expect.poll(() => types.includes("hello")).toBe(true),
+    /** A socket that is still open has greeted: the page now showing is subscribed to what follows (an earlier document's socket does not count). */
+    connected: () => expect.poll(() => sockets.some((one) => one.greeted && !one.closed)).toBe(true),
     received: (type: string, times: number) => expect.poll(() => types.filter((one) => one === type).length).toBeGreaterThanOrEqual(times),
   };
 }
 
-/** A request made by the page after every earlier one: anything a press queued behind its answer has been sent by now. */
+/** An independent round trip made by the page, awaited: by the time it is answered the page has long since sent what a press just queued. It orders nothing; the specs also wait on the specific answers. */
 export const settled = (page: Page) => page.evaluate(() => fetch("/api/v1/me").then((response) => response.status));
 
 const occurrence = (action: string) => (response: { url: () => string; request: () => { method: () => string } }) =>

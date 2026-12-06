@@ -138,14 +138,17 @@ for (const viewport of [phone, computer]) {
 
       await expect(page).toHaveURL(/\/now$/);
       await expect(page.getByRole("status").filter({ hasText: `Saved. It will show on Now on ${longDay(later)}.` })).toBeVisible();
-      await expect(now.row(page, "Book the dentist")).toHaveCount(0);
+      // the board is drawn only once the list has arrived: the Today section is the proof
       await expect(now.section(page, "Today")).toContainText("Nothing planned for today");
+      await expect(page.locator("li[data-row-id]")).toHaveCount(0);
 
-      // said once: a reload does not say it again, and the task is still not on Now
+      // said once: a reload does not say it again, and on a cold visit the task is still not on Now
       await page.reload();
-      await expect(page.getByRole("heading", { level: 1, name: "Now", exact: true })).toBeVisible();
+      await expect(now.section(page, "Today")).toContainText("Nothing planned for today");
+      await expect(now.section(page, "Any time")).toHaveCount(0);
+      await expect(now.section(page, "Still open")).toHaveCount(0);
+      await expect(page.locator("li[data-row-id]")).toHaveCount(0);
       await expect(page.getByText("Saved. It will show on Now")).toHaveCount(0);
-      await expect(now.row(page, "Book the dentist")).toHaveCount(0);
 
       // and it is kept, with its day: its editor finds it
       await page.goto(`/tasks/${id}`);
@@ -192,10 +195,10 @@ for (const viewport of [phone, computer]) {
       expect((await discarded).status()).toBe(204);
       await expect(now.undoDone(page, "Bravo done gone")).toBeVisible();
       await expect(now.undoDiscard(page, "Delta discard gone")).toBeVisible();
-      await clock.advance(page, undoMs - 100);
+      await clock.advance(page, undoMs - 1);
       await expect(now.undoDone(page, "Bravo done gone")).toBeVisible();
       await expect(now.undoDiscard(page, "Delta discard gone")).toBeVisible();
-      await clock.advance(page, 100 + foldMs);
+      await clock.advance(page, 1 + foldMs);
       await expect(now.row(page, "Bravo done gone")).toHaveCount(0);
       await expect(now.row(page, "Delta discard gone")).toHaveCount(0);
       await expect(titles(page, "Today")).toHaveText(["Alpha done undone", "Charlie discard undone"]);
@@ -333,26 +336,31 @@ for (const viewport of [phone, computer]) {
 signedIn.describe("reduced motion", () => {
   signedIn.use({ viewport: phone, reducedMotion: "reduce" });
 
-  signedIn("a done row still waits its 6 seconds for Undo, then goes at once, without a fold", async ({ page, context }) => {
-    await createTask(context.request, { title: "November still" });
-    await createTask(context.request, { title: "Oscar still" });
+  signedIn("a done row and a discarded row each wait their 6 seconds for Undo, then go at once, without a fold", async ({ page, context }) => {
+    for (const title of ["November still", "Oscar discard", "Papa done"]) await createTask(context.request, { title });
     await clock.install(page);
     await openNow(page);
     await clock.freeze(page);
+    // Undo still works
     await now.check(page, "November still").click();
     await expect(now.undoDone(page, "November still")).toBeVisible();
     const undone = answerOf(page, "undo");
     await now.undoDone(page, "November still").click();
     expect((await undone).status()).toBe(204);
     await expect(now.discard(page, "November still")).toBeVisible();
-    await now.discard(page, "Oscar still").click();
-    await expect(now.undoDiscard(page, "Oscar still")).toBeVisible();
+    // both kinds of row, started together
+    await now.discard(page, "Oscar discard").click();
+    await now.check(page, "Papa done").click();
+    await expect(now.undoDiscard(page, "Oscar discard")).toBeVisible();
+    await expect(now.undoDone(page, "Papa done")).toBeVisible();
     await clock.advance(page, undoMs - 1);
-    await expect(now.undoDiscard(page, "Oscar still")).toBeVisible();
-    // one more millisecond: with no fold, the row is gone with no more time passing
+    await expect(now.undoDiscard(page, "Oscar discard")).toBeVisible();
+    await expect(now.undoDone(page, "Papa done")).toBeVisible();
+    // one more millisecond: with no fold, both are gone with no more time passing
     await clock.advance(page, 1);
-    await expect(now.row(page, "Oscar still")).toHaveCount(0);
-    await expect(now.row(page, "November still")).toHaveCount(1);
+    await expect(now.row(page, "Oscar discard")).toHaveCount(0);
+    await expect(now.row(page, "Papa done")).toHaveCount(0);
+    await expect(titles(page, "Today")).toHaveText(["November still"]);
     expect(await settled(page)).toBe(200);
   });
 });

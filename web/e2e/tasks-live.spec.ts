@@ -17,8 +17,9 @@ for (const viewport of [phone, computer]) {
         const peer = await other.newPage();
         // the receiving window is subscribed before anything is changed in the other
         const live = observeLive(peer);
+        // signing in leaves the sign-in screen for Now within the same document: its socket is the one that counts
         await signInAs(peer, member);
-        await openNow(peer);
+        await expect(now.section(peer, "Today")).toBeVisible();
         await live.connected();
         const document = await peer.evaluate(() => performance.timeOrigin);
 
@@ -120,11 +121,13 @@ for (const viewport of [phone, computer]) {
     signedIn("an action on something that changed meanwhile is refused by the server, and the screen quietly shows what is true", async ({ page, context }) => {
       await createTask(context.request, { title: "Race the clock" });
       // The window does not hear that the task was completed elsewhere: its live notifications are held back.
+      let held = 0;
       await page.routeWebSocket("**/api/v1/live", (client) => {
         const server = client.connectToServer();
         client.onMessage((frame) => server.send(frame));
         server.onMessage((frame) => {
-          if ((JSON.parse(frame.toString()) as { type: string }).type !== "tasks.changed") client.send(frame);
+          if ((JSON.parse(frame.toString()) as { type: string }).type === "tasks.changed") held += 1;
+          else client.send(frame);
         });
       });
       const live = observeLive(page);
@@ -134,12 +137,18 @@ for (const viewport of [phone, computer]) {
       const lists = (await (await context.request.get("/api/v1/now")).json()) as Lists;
       const done = await context.request.post(`/api/v1/occurrences/${lists.due_today[0].occurrence_id}/complete`);
       expect(done.status()).toBe(204);
-      // still shown: it has not been heard of
+      // the server told the window (the frame was caught on its way), and the window has not heard: the row is still shown
+      await expect.poll(() => held).toBe(1);
       await expect(now.row(page, "Race the clock")).toBeVisible();
 
+      // the refusal makes the window read Now again: that read is the one that is waited for
       const refused = answerOf(page, "discard");
+      const read = page.waitForResponse((response) => response.request().method() === "GET" && new URL(response.url()).pathname === "/api/v1/now");
       await now.discard(page, "Race the clock").click();
       expect((await refused).status()).toBe(409);
+      const fresh = await read;
+      expect(fresh.status()).toBe(200);
+      expect(((await fresh.json()) as Lists).due_today).toEqual([]);
       await expect(now.row(page, "Race the clock")).toHaveCount(0);
       await expect(now.section(page, "Today")).toContainText("Nothing planned for today");
       // nothing is said about it: no note, no announcement left behind
