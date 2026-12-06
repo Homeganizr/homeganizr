@@ -1115,8 +1115,9 @@ components:
     RoomName:
       type: string
       description: >-
-        The room's name. Surrounding spaces are removed and the text is
-        normalised (Unicode NFC); the name is then 1 to 40 characters, with at
+        The room's name. The text is normalised (Unicode NFC), every kind of
+        space becomes an ordinary space, runs of spaces become one and
+        surrounding spaces are removed; the name is then 1 to 40 characters, with at
         least one visible one, and holds no control character, line or
         paragraph separator or invisible character (the joiners emoji and
         some scripts need are allowed, and one U+FE0E or U+FE0F right after a
