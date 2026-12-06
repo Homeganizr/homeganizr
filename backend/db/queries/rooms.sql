@@ -11,9 +11,15 @@
 -- lock by a hash collision, which only makes them wait for each other.
 SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.rooms:' || $1::text, 0));
 
--- name: SetRoomsLockWait :exec
--- Bounds how long this transaction waits for any lock, so that a request
--- queued behind others gives up instead of holding a connection.
+-- name: GetLockTimeout :one
+-- The wait the transaction has now (0 is none), to put it back once the
+-- household's lock is held.
+SELECT current_setting('lock_timeout')::text;
+
+-- name: SetLockTimeout :exec
+-- Local to the transaction. Bounds how long it waits for any lock, so that
+-- a request queued behind others gives up instead of holding a connection;
+-- the repository sets it only around the household's advisory lock.
 SELECT set_config('lock_timeout', @wait::text, true);
 
 -- name: ListRooms :many

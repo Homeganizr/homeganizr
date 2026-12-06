@@ -11,9 +11,11 @@ CREATE TABLE rooms (
     -- As typed, trimmed and normalised (Unicode NFC) by the server; 1 to 40
     -- characters.
     name         text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 40),
-    -- What "the same name" means: the name with its case folded (Unicode
-    -- full case folding, then NFC), computed by the server so that the rule
-    -- does not depend on the database's locale or collation.
+    -- What "the same name" means: the name with its default-ignorable code
+    -- points removed, its case folded (Unicode full case folding), then
+    -- normalised to NFC, computed by the server so that the rule does not
+    -- depend on the database's locale or collation. Every writer must compute
+    -- it that way.
     name_key     text NOT NULL CHECK (name_key <> ''),
     -- The room's place in the household's order, counted from 0. Deleting a
     -- room leaves a gap: only the order matters, never the number. The
