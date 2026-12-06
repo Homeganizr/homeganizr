@@ -6,12 +6,12 @@ import { Button } from "../../components/Button/Button";
 import { Dialog } from "../../components/Dialog/Dialog";
 import { EmptyState } from "../../components/EmptyState/EmptyState";
 import { TextInput } from "../../components/TextInput/TextInput";
-import { useSingleShot } from "../../lib/useSingleShot";
 import { dropOrder } from "../../rooms/dropOrder";
 import { refusalOf, useAddRoom, useRemoveRoom, useReorderRooms, useRooms, type Room } from "../../rooms/queries";
+import { badLength, cleanName } from "../../rooms/roomName";
 import { Panel } from "./Panel";
 import { RoomNote, type NameProblem } from "./RoomNote";
-import { RoomRow, tooLong, type Move } from "./RoomRow";
+import { RoomRow, type Move } from "./RoomRow";
 import { useAnnouncer } from "./useAnnouncer";
 import styles from "./RoomsPanel.module.css";
 
@@ -43,24 +43,22 @@ export function RoomsPanel() {
 
   const addRoom = useAddRoom();
   const removeRoom = useRemoveRoom();
-  const addOnce = useSingleShot();
-  const removeOnce = useSingleShot();
+  /**
+   * Set the moment an add or a removal is sent and cleared when it settles (one press, one request: a second press
+   * arrives before the next render). Meanwhile its field and keys cannot be used and show they are busy, so its answer
+   * always belongs to what is on screen.
+   */
+  const addBusy = useRef(false);
+  const removeBusy = useRef(false);
   const [reorderNote, setReorderNote] = useState<"rooms_changed" | "failed" | null>(null);
   const reorder = useReorderRooms(setReorderNote);
 
   const [name, setName] = useState("");
-  /** What the field holds now, for a request that settles later (see addSubmit). */
-  const nameNow = useRef("");
-  const changeName = (value: string) => {
-    nameNow.current = value;
-    setName(value);
-  };
-  /** Which opening of the remove confirmation this is; a request that settles later acts only on its own. */
-  const confirmation = useRef(0);
   const [addProblem, setAddProblem] = useState<NameProblem | null>(null);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<Room | null>(null);
   const [removeProblem, setRemoveProblem] = useState(false);
+  const [removePending, setRemovePending] = useState(false);
   /** The order shown while a room is being dragged, so that a live message does not make it jump under the pointer. */
   const [frozen, setFrozen] = useState<string[] | null>(null);
 
@@ -111,32 +109,30 @@ export function RoomsPanel() {
 
   function addSubmit(event: FormEvent) {
     event.preventDefault();
-    const wanted = name.trim();
-    if (!wanted || tooLong(wanted)) {
+    if (addBusy.current) return;
+    const focusField = () => addField.current?.querySelector("input")?.focus();
+    if (badLength(name)) {
       setAddProblem("invalid_name");
-      addField.current?.querySelector("input")?.focus();
+      focusField();
       return;
     }
-    const submitted = nameNow.current;
-    void addOnce(async () => {
-      setAdding(true);
+    addBusy.current = true;
+    setAdding(true);
+    void (async () => {
       try {
-        const room = await addRoom(wanted);
-        if (nameNow.current === submitted) {
-          changeName(""); // only what was submitted is cleared, not what was typed since
-          setAddProblem(null);
-        }
-        addField.current?.querySelector("input")?.focus(); // ready for the next one, whether Add or Enter was pressed
+        const room = await addRoom(cleanName(name));
+        setName("");
+        setAddProblem(null);
         say(t("rooms.added", { name: room.name }));
       } catch (error) {
-        if (nameNow.current !== submitted) return; // the field holds something else now: the refusal is not about it
         const reason = refusalOf(error);
         setAddProblem(reason === "invalid_name" || reason === "room_name_taken" || reason === "too_many_rooms" ? reason : "failed");
-        addField.current?.querySelector("input")?.focus();
       } finally {
+        addBusy.current = false;
         setAdding(false);
       }
-    });
+      focusField(); // ready for the next one, or to correct this one, whether Add or Enter was pressed
+    })();
   }
 
   function moveRoom(id: string, move: Move) {
@@ -169,35 +165,38 @@ export function RoomsPanel() {
   }
 
   function askRemove(room: Room) {
-    confirmation.current += 1;
+    setRemoveProblem(false);
     setRemoving(room);
   }
 
   function confirmRemove() {
     const room = removing;
-    if (!room || !list) return;
-    const mine = confirmation.current;
+    if (removeBusy.current || !room || !list) return;
     const ids = list.map((r) => r.id);
     const at = ids.indexOf(room.id);
     const neighbour = ids[at + 1] ?? ids[at - 1];
-    void removeOnce(async () => {
+    removeBusy.current = true;
+    setRemovePending(true);
+    setRemoveProblem(false);
+    void (async () => {
+      let gone = true;
       try {
         await removeRoom(room.id);
       } catch (error) {
-        // already gone is as good as removed
-        if (refusalOf(error) !== "room_not_found") return confirmation.current === mine ? setRemoveProblem(true) : undefined;
+        gone = refusalOf(error) === "room_not_found"; // already gone is as good as removed
       }
+      removeBusy.current = false;
+      setRemovePending(false);
+      if (!gone) return setRemoveProblem(true);
       say(t("rooms.removed", { name: room.name }));
-      if (confirmation.current !== mine) return; // the confirmation was dismissed or is another room's now: leave it
-      confirmation.current += 1;
-      setRemoveProblem(false);
       setRemoving(null);
       askFocus(neighbour ? { room: neighbour, key: "rename" } : "add");
-    });
+    })();
   }
 
+  /** Keep it, or Escape. Not while the removal is on its way: its answer decides whether the dialog closes. */
   function closeRemove() {
-    confirmation.current += 1;
+    if (removeBusy.current) return;
     setRemoving(null);
     setRemoveProblem(false);
   }
@@ -268,10 +267,13 @@ export function RoomsPanel() {
               placeholder={t("rooms.addPlaceholder")}
               value={name}
               autoComplete="off"
+              readOnly={adding}
+              aria-disabled={adding || undefined}
               aria-invalid={addProblem ? true : undefined}
               aria-describedby={addProblem ? addNoteId : undefined}
               onChange={(event) => {
-                changeName(event.target.value);
+                if (addBusy.current) return;
+                setName(event.target.value);
                 setAddProblem(null);
               }}
               action={
@@ -293,10 +295,10 @@ export function RoomsPanel() {
         title={t("rooms.removeTitle", { name: removing?.name ?? "" })}
         actions={
           <>
-            <Button data-autofocus onClick={closeRemove}>
+            <Button data-autofocus onClick={closeRemove} aria-disabled={removePending || undefined}>
               {t("rooms.keepKey")}
             </Button>
-            <Button variant="discard" onClick={confirmRemove}>
+            <Button variant="discard" onClick={confirmRemove} aria-disabled={removePending || undefined}>
               {t("rooms.removeConfirmKey")}
             </Button>
           </>

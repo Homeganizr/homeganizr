@@ -4,16 +4,11 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Button } from "../../components/Button/Button";
 import { TextInput } from "../../components/TextInput/TextInput";
-import { useSingleShot } from "../../lib/useSingleShot";
 import { refusalOf, useRenameRoom, type Room } from "../../rooms/queries";
+import { badLength, cleanName } from "../../rooms/roomName";
 import { Icon } from "../../shell/icons";
 import { RoomNote, type NameProblem } from "./RoomNote";
 import styles from "./RoomsPanel.module.css";
-
-export const nameLimit = 40;
-
-/** A room name is trimmed and counted in characters (code points), as the server counts it. */
-export const tooLong = (name: string) => [...name].length > nameLimit;
 
 export type Move = -1 | 1 | "first" | "last";
 
@@ -30,7 +25,9 @@ const reduceMotion = () => typeof window.matchMedia === "function" && window.mat
 
 /**
  * One room of the list. Renaming is in place and its state is this row's own: a live message that replaces the list
- * redraws the row with the same key, so an open form keeps what was typed.
+ * redraws the row with the same key, so an open form keeps what was typed. While a new name is being saved, the form
+ * cannot be typed in, saved again or closed (its field and keys show they are busy), so what the answer does always
+ * belongs to the text on screen.
  */
 export function RoomRow({ room, onMove, onRemove, say, helpId }: Props) {
   const { t } = useTranslation();
@@ -39,14 +36,12 @@ export function RoomRow({ room, onMove, onRemove, say, helpId }: Props) {
   const [draft, setDraft] = useState(room.name);
   const [problem, setProblem] = useState<NameProblem | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Set the moment a save is sent and cleared when it settles: a second press arrives before the next render. */
+  const busy = useRef(false);
   const noteId = useId();
   const form = useRef<HTMLFormElement>(null);
   const renameKey = useRef<HTMLButtonElement>(null);
   const backToKey = useRef(false);
-  /** Which opening of the form this is: 0 when closed. What a request does when it settles belongs to one opening. */
-  const opening = useRef(0);
-  const openings = useRef(0);
-  const once = useSingleShot();
   const rename = useRenameRoom(room.id);
 
   const field = () => form.current?.querySelector("input") ?? null;
@@ -70,47 +65,43 @@ export function RoomRow({ room, onMove, onRemove, say, helpId }: Props) {
   function open() {
     setDraft(room.name);
     setProblem(null);
-    opening.current = openings.current += 1;
     setEditing(true);
   }
   function close() {
-    if (opening.current === 0) return;
-    opening.current = 0;
+    if (busy.current) return;
     backToKey.current = true;
     setEditing(false);
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const name = draft.trim();
-    if (!name) {
+    if (busy.current) return;
+    if (badLength(draft)) {
       setProblem("invalid_name");
       field()?.focus();
       return;
     }
-    if (tooLong(name)) {
-      setProblem("invalid_name");
-      field()?.focus();
-      return;
-    }
+    const name = cleanName(draft);
     if (name === room.name) return close();
-    const mine = opening.current;
-    void once(async () => {
-      setSaving(true);
+    busy.current = true;
+    setSaving(true);
+    void (async () => {
+      let after: "close" | NameProblem;
       try {
         await rename(name);
         say(t("rooms.renamed", { name }));
-        if (opening.current === mine) close(); // a form opened since is not this request's to close
+        after = "close";
       } catch (error) {
-        if (opening.current !== mine) return;
         const reason = refusalOf(error);
-        if (reason === "room_not_found") return close(); // someone removed it: the list refreshes by itself
-        setProblem(reason === "invalid_name" || reason === "room_name_taken" ? reason : "failed");
-        field()?.focus();
-      } finally {
-        setSaving(false);
+        // someone removed it: the list refreshes by itself
+        after = reason === "room_not_found" ? "close" : reason === "invalid_name" || reason === "room_name_taken" ? reason : "failed";
       }
-    });
+      busy.current = false;
+      setSaving(false);
+      if (after === "close") return close();
+      setProblem(after);
+      field()?.focus();
+    })();
   }
 
   function onFormKey(event: KeyboardEvent) {
@@ -142,9 +133,12 @@ export function RoomRow({ room, onMove, onRemove, say, helpId }: Props) {
               label={t("rooms.nameLabel")}
               value={draft}
               autoComplete="off"
+              readOnly={saving}
+              aria-disabled={saving || undefined}
               aria-invalid={problem ? true : undefined}
               aria-describedby={problem ? noteId : undefined}
               onChange={(event) => {
+                if (busy.current) return;
                 setDraft(event.target.value);
                 setProblem(null);
               }}
@@ -155,7 +149,7 @@ export function RoomRow({ room, onMove, onRemove, say, helpId }: Props) {
             <Button type="submit" variant="primary" size="sm" aria-disabled={saving || undefined}>
               {t("rooms.saveKey")}
             </Button>
-            <Button size="sm" onClick={close}>
+            <Button size="sm" onClick={close} aria-disabled={saving || undefined}>
               {t("rooms.cancelKey")}
             </Button>
           </span>
