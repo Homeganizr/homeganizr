@@ -39,6 +39,7 @@ test.describe("keyboard and screen readers at 375px", () => {
 
   test("tab order follows the visual order: skip link, logo, House, page, then the bottom bar", async ({ page }) => {
     await page.goto("/now");
+    await heading(page, "Now"); // the page's load event can fire before React has rendered; Tab needs the app on screen
     const seen: { name: string; y: number }[] = [];
     for (let i = 0; i < 6; i++) {
       await page.keyboard.press("Tab");
