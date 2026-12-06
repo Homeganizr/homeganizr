@@ -28,9 +28,15 @@ test("hello records the server's version and touches nothing else", () => {
 test("me.updated replaces the me entry, and again with the same message changes nothing", () => {
   const { client, connection } = setup();
   const message: WSMessage = { type: "me.updated", me: french };
+  const entry = () => client.getQueryCache().find({ queryKey: sessionKeys.me })!;
+  expect(entry().state.data).toEqual(sam);
   applyMessage(client, message, connection);
+  expect(entry().state.data).toEqual(french); // the first delivery did the work
+  const { dataUpdateCount, dataUpdatedAt } = entry().state;
   applyMessage(client, message, connection);
-  expect(client.getQueryData(sessionKeys.me)).toEqual(french);
+  expect(entry().state.data).toEqual(french);
+  expect(entry().state).toMatchObject({ dataUpdateCount, dataUpdatedAt }); // the second wrote nothing
+  expect(connection.stop).not.toHaveBeenCalled();
   expect(client.getQueryData(memberKey("any", "tasks"))).toEqual(["private"]);
 });
 

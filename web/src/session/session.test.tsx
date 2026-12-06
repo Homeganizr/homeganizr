@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { i18n } from "../i18n";
 import { json, mockSession, notSignedIn, renderApp, sam } from "../test/server";
 import { memberKey } from "../lib/queryKeys";
+import { FakeWebSocket } from "../test/fakeWebSocket";
 import { sessionKeys } from "./queries";
 
 const tasksKey = memberKey("any", "tasks");
@@ -74,6 +75,47 @@ test("Sign out on the House screen works too, and signing in again does not retu
   await user.type(screen.getByLabelText("Password"), "correct horse");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   expect(await screen.findByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
+});
+
+test.each([
+  ["before", true],
+  ["after", false],
+])("signing out, with the server's session.ended arriving %s the answer, does not send the next sign-in back to House", async (_when, endedFirst) => {
+  const user = userEvent.setup();
+  let answer: () => void = () => undefined;
+  server = mockSession(sam, {
+    "DELETE /api/v1/session": () => new Promise<Response>((resolve) => (answer = () => resolve(new Response(null, { status: 204 })))),
+    ...signInAnswer,
+  });
+  renderApp("/house");
+  await screen.findByRole("heading", { level: 1, name: "House" });
+  await waitFor(() => expect(FakeWebSocket.all).toHaveLength(1));
+  const socket = FakeWebSocket.all[0]!;
+  act(() => socket.open());
+  await user.click(screen.getAllByRole("button", { name: "Sign out" })[0]!);
+  await waitFor(() => expect(server.requests).toContain("DELETE /api/v1/session"));
+  if (endedFirst) act(() => socket.receive({ type: "session.ended" }));
+  else act(() => answer());
+  await screen.findByRole("heading", { level: 1, name: "Welcome home" });
+  if (endedFirst) act(() => answer());
+  else act(() => socket.receive({ type: "session.ended" }));
+  await act(async () => {});
+  await user.type(screen.getByLabelText("Email"), "sam@example.com");
+  await user.type(screen.getByLabelText("Password"), "correct horse");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
+});
+
+test("a sign-out that fails leaves no memory that the person signed out on purpose", async () => {
+  const user = userEvent.setup();
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  server = mockSession(sam, { "DELETE /api/v1/session": () => json(500, { code: "unavailable", message: "Boom." }) });
+  const { client } = renderApp("/house");
+  await screen.findByRole("heading", { level: 1, name: "House" });
+  await user.click(screen.getAllByRole("button", { name: "Sign out" })[0]!);
+  await screen.findByText("We couldn't sign you out, so you're still signed in. Try again in a moment.");
+  expect(client.getQueryData(sessionKeys.signedOut)).toBeUndefined();
+  error.mockRestore();
 });
 
 test("a request answered 'not signed in' mid-session returns the person to sign-in without reporting an error", async () => {

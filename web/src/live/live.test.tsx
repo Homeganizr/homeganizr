@@ -6,7 +6,8 @@ import { reportError } from "../lib/report-error";
 import { reloadPage } from "../lib/reload";
 import { FakeWebSocket } from "../test/fakeWebSocket";
 import { json, mockSession, notSignedIn, renderApp, sam, type Me } from "../test/server";
-import { liveUrl, maxDelay, retryDelay } from "./connection";
+import { QueryClient } from "@tanstack/react-query";
+import { liveUrl, maxDelay, openLiveConnection, retryDelay, stableAfter } from "./connection";
 import { isNewVersion, releaseOf } from "./version";
 
 vi.mock("../lib/report-error", async (original) => ({ ...(await original<typeof import("../lib/report-error")>()), reportError: vi.fn() }));
@@ -125,6 +126,42 @@ test("after a drop it reconnects with a growing delay, and refetches every query
   await waitFor(() => expect(meRequests()).toBeGreaterThan(before));
 });
 
+test("a server that accepts and closes at once gets growing waits and a bounded number of refetches, until a connection proves itself", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.spyOn(Math, "random").mockReturnValue(1);
+  const { socket, client } = await openApp();
+  const invalidate = vi.spyOn(client, "invalidateQueries");
+  act(() => socket.drop());
+  const waits: number[] = [];
+  for (let i = 0; i < 6; i++) {
+    const made = FakeWebSocket.all.length;
+    let waited = 0;
+    while (FakeWebSocket.all.length === made && waited < 2 * maxDelay) {
+      await act(() => vi.advanceTimersByTimeAsync(250));
+      waited += 250;
+    }
+    waits.push(waited);
+    act(() => lastSocket().open());
+    act(() => lastSocket().receive({ type: "hello", version: "dev" }));
+    await act(() => vi.advanceTimersByTimeAsync(50));
+    act(() => lastSocket().drop());
+  }
+  expect(waits).toEqual([1000, 2000, 4000, 8000, 16000, 30000]);
+  expect(invalidate.mock.calls.length).toBeLessThanOrEqual(3);
+  // 61s passed in all: at most one refetch per 30s. One that stays open after hello proves itself: it is refetched, and the next drop starts over at 1s.
+  const made = FakeWebSocket.all.length;
+  await act(() => vi.advanceTimersByTimeAsync(30000));
+  act(() => lastSocket().open());
+  act(() => lastSocket().receive({ type: "hello", version: "dev" }));
+  await act(() => vi.advanceTimersByTimeAsync(stableAfter));
+  expect(invalidate).toHaveBeenCalled();
+  const after = FakeWebSocket.all.length;
+  expect(after).toBe(made + 1);
+  act(() => lastSocket().drop());
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(FakeWebSocket.all).toHaveLength(after + 1);
+});
+
 test("failed tries wait longer each time, up to a cap, and each failure asks who is signed in", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   vi.spyOn(Math, "random").mockReturnValue(1);
@@ -219,6 +256,18 @@ describe("the new version note", () => {
   });
 });
 
+test("the note, once shown, stays until a reload, whatever a later hello says", async () => {
+  vi.stubGlobal("__APP_VERSION__", "v1.0.0");
+  const { socket } = await openApp();
+  act(() => socket.receive({ type: "hello", version: "v1.1.0" }));
+  expect(await screen.findByText("A new version is ready.")).toBeInTheDocument();
+  act(() => socket.receive({ type: "hello", version: "v1.0.0" })); // the server rolled back
+  act(() => socket.receive({ type: "hello", version: "dev" }));
+  expect(screen.getByText("A new version is ready.")).toBeInTheDocument();
+  act(() => socket.drop());
+  expect(screen.getByText("A new version is ready.")).toBeInTheDocument();
+});
+
 test("version rules", () => {
   expect(releaseOf("v0.1.0")).toBe("0.1.0");
   expect(releaseOf("0.1.0")).toBe("0.1.0");
@@ -235,4 +284,177 @@ test("the wait grows, is jittered and is capped", () => {
   expect(retryDelay(3, () => 1)).toBe(8000);
   expect(retryDelay(40, () => 1)).toBe(maxDelay);
   expect(retryDelay(40, () => 0)).toBe(maxDelay / 2);
+});
+
+describe("a socket stopped while it is still connecting", () => {
+  const client = () => new QueryClient();
+
+  test("is closed the instant it opens, delivers nothing, starts nothing, and no second socket exists meanwhile", () => {
+    const queryClient = client();
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+    const refetch = vi.spyOn(queryClient, "refetchQueries");
+    const first = openLiveConnection(queryClient, "ws://x/live");
+    const old = lastSocket();
+    first.close(); // the effect's cleanup, with the handshake still going
+    expect(old.closedByApp).toBe(false); // the browser would complain about closing it now
+    const second = openLiveConnection(queryClient, "ws://x/live"); // the remount
+    expect(FakeWebSocket.all).toHaveLength(1); // it waits for the old attempt to end
+    old.receive({ type: "session.ended" }); // nothing may be delivered
+    act(() => old.open());
+    expect(old.closedByApp).toBe(true);
+    return Promise.resolve().then(async () => {
+      await vi.waitFor(() => expect(FakeWebSocket.all).toHaveLength(2));
+      expect(FakeWebSocket.live).toEqual([lastSocket()]);
+      expect(invalidate).not.toHaveBeenCalled();
+      expect(refetch).not.toHaveBeenCalled();
+      second.close();
+    });
+  });
+
+  test("that fails to open triggers no reconnect and no refetch, and does not hold the next one back", async () => {
+    const queryClient = client();
+    const refetch = vi.spyOn(queryClient, "refetchQueries");
+    openLiveConnection(queryClient, "ws://x/live").close();
+    const old = lastSocket();
+    const next = openLiveConnection(queryClient, "ws://x/live");
+    act(() => old.refuse());
+    await vi.waitFor(() => expect(FakeWebSocket.all).toHaveLength(2));
+    expect(refetch).not.toHaveBeenCalled();
+    next.close();
+  });
+
+  test("a connection stopped while waiting for the old one never opens a socket", async () => {
+    const queryClient = client();
+    openLiveConnection(queryClient, "ws://x/live").close();
+    const old = lastSocket();
+    openLiveConnection(queryClient, "ws://x/live").close();
+    act(() => old.open());
+    await act(async () => {});
+    expect(FakeWebSocket.all).toHaveLength(1);
+  });
+
+  test("signing out during a slow handshake, then signing in, never leaves two live sockets", async () => {
+    const user = userEvent.setup();
+    server = mockSession(sam, {
+      "DELETE /api/v1/session": () => new Response(null, { status: 204 }),
+      "POST /api/v1/session": () => json(200, sam),
+    });
+    renderApp("/house");
+    await screen.findByRole("heading", { level: 1, name: "House" });
+    await waitFor(() => expect(FakeWebSocket.all).toHaveLength(1));
+    const slow = lastSocket(); // still connecting
+    await user.click(screen.getAllByRole("button", { name: "Sign out" })[0]!);
+    await screen.findByRole("heading", { level: 1, name: "Welcome home" });
+    await user.type(screen.getByLabelText("Email"), "sam@example.com");
+    await user.type(screen.getByLabelText("Password"), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByRole("heading", { level: 1, name: "Now" });
+    expect(FakeWebSocket.all).toHaveLength(1);
+    act(() => slow.open());
+    await waitFor(() => expect(FakeWebSocket.all).toHaveLength(2));
+    expect(slow.closedByApp).toBe(true);
+    expect(FakeWebSocket.live).toEqual([lastSocket()]);
+  });
+});
+
+test("the first try that opens after a refused one still catches up", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  server = mockSession(sam);
+  const { client } = renderApp("/house");
+  await screen.findByRole("heading", { level: 1, name: "House" });
+  await waitFor(() => expect(FakeWebSocket.all).toHaveLength(1));
+  const invalidate = vi.spyOn(client, "invalidateQueries");
+  act(() => lastSocket().refuse()); // the handshake was refused: this socket never opened
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  expect(FakeWebSocket.all).toHaveLength(2);
+  act(() => lastSocket().open());
+  expect(invalidate).toHaveBeenCalledTimes(1);
+});
+
+describe("the order in which the language reaches the screen", () => {
+  const frenchSam: Me = { ...sam, member: { ...sam.member, language: "fr" } };
+  const patches = () => server.requests.filter((key) => key === "PATCH /api/v1/me").length;
+
+  /** `GET /me` answers at once, until `hold()` says the next answer waits for `release()`. */
+  function slowMe(answer: Me) {
+    let held = false;
+    let release: () => void = () => undefined;
+    return {
+      hold: () => (held = true),
+      release: () => release(),
+      handler: () =>
+        held
+          ? new Promise<Response>((resolve) => (release = () => resolve(json(200, answer))))
+          : json(200, sam),
+    };
+  }
+
+  test("a reconnect's older answer does not undo a newer live message", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const me = slowMe(sam);
+    const { socket } = await openApp({ "GET /api/v1/me": me.handler });
+    act(() => socket.drop());
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    me.hold();
+    const before = meRequests();
+    act(() => lastSocket().open()); // everything is asked again; the answer for me is held
+    await waitFor(() => expect(meRequests()).toBeGreaterThan(before));
+    act(() => lastSocket().receive({ type: "me.updated", me: spanishSam }));
+    await waitFor(() => expect(currentLanguage()).toBe("es"));
+    me.release(); // the older, English answer comes late
+    await act(async () => {});
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(currentLanguage()).toBe("es");
+  });
+
+  test("a choice of this device stays in force when a reconnect's answer still says the old language", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const { socket, client } = await openApp({ "PATCH /api/v1/me": () => new Promise<Response>(() => undefined) });
+    await user.click(screen.getByRole("radio", { name: "Español" }));
+    await waitFor(() => expect(currentLanguage()).toBe("es"));
+    act(() => socket.drop());
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    const before = meRequests();
+    act(() => lastSocket().open()); // the account still says English, as the save has not been answered
+    await waitFor(() => expect(meRequests()).toBeGreaterThan(before));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(currentLanguage()).toBe("es");
+    expect(client.getQueryData<Me>(["session", "any", "me"])?.member.language).toBe("es");
+  });
+
+  test("a confirmation by live message ends the pending choice even if the save's answer is lost", async () => {
+    const user = userEvent.setup();
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let lose: () => void = () => undefined;
+    const { socket } = await openApp({
+      "PATCH /api/v1/me": () => new Promise<Response>((_resolve, reject) => (lose = () => reject(new TypeError("Failed to fetch")))),
+    });
+    await user.click(screen.getByRole("radio", { name: "Español" }));
+    await waitFor(() => expect(currentLanguage()).toBe("es"));
+    act(() => socket.receive({ type: "me.updated", me: spanishSam })); // the server's echo
+    expect(window.localStorage.getItem("homeganizr.pending-language")).toBeNull();
+    lose(); // the answer never arrives
+    await act(async () => {});
+    act(() => socket.receive({ type: "me.updated", me: frenchSam })); // another device
+    await waitFor(() => expect(currentLanguage()).toBe("fr"));
+    expect(patches()).toBe(1);
+    error.mockRestore();
+  });
+
+  test("a save's answer that comes after a newer live message does not undo it", async () => {
+    const user = userEvent.setup();
+    let confirm!: () => void;
+    const { socket } = await openApp({
+      "PATCH /api/v1/me": () => new Promise<Response>((resolve) => (confirm = () => resolve(json(200, spanishSam)))),
+    });
+    await user.click(screen.getByRole("radio", { name: "Español" }));
+    act(() => socket.receive({ type: "me.updated", me: spanishSam }));
+    act(() => socket.receive({ type: "me.updated", me: frenchSam }));
+    await waitFor(() => expect(currentLanguage()).toBe("fr"));
+    confirm();
+    await act(async () => {});
+    await act(async () => {});
+    expect(currentLanguage()).toBe("fr");
+  });
 });

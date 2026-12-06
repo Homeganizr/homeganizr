@@ -22,13 +22,23 @@ export function isNewVersion(server: string | null, own: string = appVersion()):
   return a !== null && b !== null && a !== b;
 }
 
-let serverVersion: string | null = null;
+let newVersion = false;
 const listeners = new Set<() => void>();
 
-/** What the server said its version is (its `hello`), or null while not connected. Not kept across sign-out. */
-export function setServerVersion(version: string | null) {
-  if (version === serverVersion) return;
-  serverVersion = version;
+/**
+ * What the server said its version is (its `hello`). Once it differs from this build's, the note is wanted until the
+ * page is reloaded: a later `hello` (a rollback, a reconnect to another instance), a closed connection and a sign-out
+ * do not take it back.
+ */
+export function setServerVersion(version: string) {
+  if (newVersion || !isNewVersion(version)) return;
+  newVersion = true;
+  listeners.forEach((listener) => listener());
+}
+
+/** For tests: what a reload does. */
+export function resetNewVersion() {
+  newVersion = false;
   listeners.forEach((listener) => listener());
 }
 
@@ -39,6 +49,5 @@ function subscribe(listener: () => void) {
 
 /** Whether the shell should offer the refresh. */
 export function useNewVersion(): boolean {
-  const server = useSyncExternalStore(subscribe, () => serverVersion);
-  return isNewVersion(server);
+  return useSyncExternalStore(subscribe, () => newVersion);
 }

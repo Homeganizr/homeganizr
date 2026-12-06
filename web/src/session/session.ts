@@ -15,7 +15,9 @@ export function useSessionWatcher() {
 
 /**
  * The signed-in member's saved language is the app's language, unless a choice of theirs is still pending on this
- * device (they left before the save arrived): that one wins, and is saved again. Mount once.
+ * device (they left before the save arrived): that one wins, and is saved again. The cached member already carries it
+ * (see the ordering rule at `reconcileMe` in ./queries.ts), and a pending choice the account already has is cleared
+ * when the snapshot that says so arrives. Mount once.
  */
 export function useSessionLanguage() {
   const queryClient = useQueryClient();
@@ -28,8 +30,7 @@ export function useSessionLanguage() {
     const pending = readPendingLanguage();
     const saving = queryClient.isMutating({ mutationKey: sessionMutationKeys.saveLanguage }) > 0;
     if (pending && pending.member !== memberId) clearPendingLanguage();
-    else if (pending && pending.language !== language && !saving) return save(pending.language);
-    else if (pending && !saving) clearPendingLanguage(); // the account already has it
+    else if (pending && !saving) save(pending.language); // never sent (left before the answer) or sent without an answer
     if (language !== currentLanguage()) void setLanguage(language);
   }, [memberId, language, queryClient, save]);
 }

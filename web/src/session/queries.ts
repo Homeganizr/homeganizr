@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, replaceEqualDeep, useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { ensureOk } from "../api/request";
 import type { components } from "../api/gen/schema";
@@ -31,7 +31,7 @@ export const meQuery = () =>
     queryFn: async ({ signal }): Promise<Me | null> => {
       const res = await api.GET("/api/v1/me", { signal });
       if (res.response.status === 401) return null;
-      return ensureOk(res);
+      return reconcileMe(await ensureOk(res));
     },
     staleTime: 60_000,
     retry: false,
@@ -68,23 +68,43 @@ export function endSession(queryClient: QueryClient) {
 }
 
 /**
+ * The order in which things reach the `me` entry (live messages, the refetch after a reconnect, the save's answer, the
+ * choice made on this device) follows one rule:
+ *
+ * 1. Newer wins. Whatever the server sends is applied as it arrives, and applying it first cancels any `me` question
+ *    still on its way, so an older answer can never land after it. The server publishes a change before it answers the
+ *    request that made it, so a message received before a save's answer is at least as new as that answer: the answer
+ *    is then not applied (`revision` tells).
+ * 2. A choice of this device that the server has not confirmed wins, over every snapshot of the member whatever its
+ *    source (`reconcileMe`): the snapshot's language is replaced by the pending one.
+ * 3. The server confirms by saying the same language, in any snapshot or in the save's answer, and the choice stops
+ *    being pending at that moment, whether or not the save request is still open. A lost answer then leaves nothing
+ *    behind that could hide a later change made on another device.
+ */
+let revision = 0; // counts the snapshots the server sent that were applied; a save compares it with its value at the start
+
+function reconcileMe(me: Me): Me {
+  revision += 1;
+  const pending = readPendingLanguage();
+  if (!pending || pending.member !== me.member.id) return me;
+  if (pending.language === me.member.language) {
+    clearPendingLanguage();
+    return me;
+  }
+  return { ...me, member: { ...me.member, language: pending.language } };
+}
+
+/**
  * The server says this member's own record changed (the live message `me.updated`): it replaces the `me` entry, so
- * the language follows. A choice of this device that the server has not confirmed yet still wins, so the message is
- * kept from putting the old language back; one that equals the message is confirmed, and forgotten. The message that
- * this device's own change causes carries what the cache already holds, and changes nothing.
+ * the language follows, by the rule above. The message that this device's own change causes carries what the cache
+ * already holds, and writes nothing.
  */
 export function applyMeUpdated(queryClient: QueryClient, me: Me) {
   const current = queryClient.getQueryData<Me | null>(sessionKeys.me);
   if (!current || current.member.id !== me.member.id) return; // nobody, or somebody else: this message is not for what is shown
-  const pending = readPendingLanguage();
-  if (pending && pending.member === me.member.id) {
-    if (pending.language !== me.member.language) {
-      queryClient.setQueryData(sessionKeys.me, { ...me, member: { ...me.member, language: pending.language } });
-      return;
-    }
-    if (queryClient.isMutating({ mutationKey: sessionMutationKeys.saveLanguage }) === 0) clearPendingLanguage();
-  }
-  queryClient.setQueryData(sessionKeys.me, me);
+  void queryClient.cancelQueries({ queryKey: sessionKeys.me });
+  const next = reconcileMe(me);
+  if (replaceEqualDeep(current, next) !== current) queryClient.setQueryData(sessionKeys.me, next);
 }
 
 /**
@@ -123,7 +143,7 @@ export function useSaveLanguage() {
         writePendingLanguage({ member: previous.member.id, language });
         queryClient.setQueryData(sessionKeys.me, { ...previous, member: { ...previous.member, language } });
       }
-      return { previous };
+      return { previous, revision };
     },
     onError: (error, _language, context) => {
       // No answer reached us: the choice may still arrive or be sent again later, so it stays as it is.
@@ -134,16 +154,15 @@ export function useSaveLanguage() {
       queryClient.setQueryData(sessionKeys.me, context.previous);
       void setLanguage(context.previous.member.language);
     },
-    onSuccess: (me, language) => {
+    onSuccess: (me, _language, context) => {
       // The answer came after the session ended or another member signed in: the `me` query is the record of who is
       // signed in, and this answer is about someone else.
       const current = queryClient.getQueryData<Me | null>(sessionKeys.me);
       if (!current || current.member.id !== me.member.id) return;
-      // A later choice is still on its way: it, not this older answer, is the member's language now.
-      const pending = readPendingLanguage();
-      if (pending && pending.language !== language) return;
-      clearPendingLanguage();
-      queryClient.setQueryData(sessionKeys.me, me);
+      // Something newer reached the cache while the request was open: the answer is not newer than it.
+      const newest = context.revision === revision;
+      const answer = reconcileMe(me); // confirms the choice; a later choice still on its way stays the member's language
+      if (newest) queryClient.setQueryData(sessionKeys.me, answer);
     },
   });
 }
@@ -176,12 +195,18 @@ export function useSignOut() {
       const res = await api.DELETE("/api/v1/session");
       if (!res.response.ok) throw new Error(`sign-out failed (${res.response.status})`);
     },
-    onSuccess: () => {
-      // Nothing watches this flag, so it would be collected after five minutes; it lasts until the next sign-in.
+    onMutate: () => {
+      // The person chose this, and it is known from the start: the server's `session.ended` can reach this tab before
+      // the answer to the request, and must not be taken for a session that ran out where the person was. Nothing
+      // watches this flag, so it would be collected after five minutes; it lasts until the next sign-in.
       queryClient.setQueryDefaults(sessionKeys.signedOut, { gcTime: Infinity });
       queryClient.setQueryData(sessionKeys.signedOut, true);
-      endSession(queryClient);
     },
+    onError: () => {
+      // Still signed in (nothing ended the session meanwhile): the person did not sign out after all.
+      if (queryClient.getQueryData(sessionKeys.me) !== null) queryClient.removeQueries({ queryKey: sessionKeys.signedOut });
+    },
+    onSuccess: () => endSession(queryClient),
   });
   // One press, one request. A failure is shown by useSignOutFailed.
   const mutate = () => void once(() => mutation.mutateAsync().catch(() => undefined));
