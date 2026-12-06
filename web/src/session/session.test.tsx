@@ -247,3 +247,59 @@ test("if the server cannot say who is signed in, the app says so and offers to t
   expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   error.mockRestore();
 });
+
+describe("a new session waits for this window's sign-out to settle", () => {
+  /** House with its live socket; Sign out is pressed and its request held; the server's session.ended shows the sign-in screen. */
+  async function signOutHeld(extra: Parameters<typeof mockSession>[1], order: string[]) {
+    let answer: () => void = () => undefined;
+    server = mockSession(sam, {
+      "DELETE /api/v1/session": () =>
+        new Promise<Response>((resolve) => (answer = () => (order.push("sign-out answered"), resolve(new Response(null, { status: 204 }))))),
+      ...extra,
+    });
+    const user = userEvent.setup();
+    const view = renderApp("/house");
+    await screen.findByRole("heading", { level: 1, name: "House" });
+    await waitFor(() => expect(FakeWebSocket.all).toHaveLength(1));
+    act(() => FakeWebSocket.all[0]!.open());
+    await user.click(screen.getAllByRole("button", { name: "Sign out" })[0]!);
+    await waitFor(() => expect(server.requests).toContain("DELETE /api/v1/session"));
+    act(() => FakeWebSocket.all[0]!.receive({ type: "session.ended" }));
+    await screen.findByRole("heading", { level: 1, name: "Welcome home" });
+    return { user, answer: () => answer(), ...view };
+  }
+
+  test("signing in: the request goes out once the sign-out is answered, and that late answer does not end the new session", async () => {
+    const order: string[] = [];
+    const { user, answer, client } = await signOutHeld({ "POST /api/v1/session": () => (order.push("sign-in sent"), json(200, sam)) }, order);
+    await user.type(screen.getByLabelText("Email"), "sam@example.com");
+    await user.type(screen.getByLabelText("Password"), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(order).toEqual([]);
+    act(() => answer());
+    expect(await screen.findByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(order).toEqual(["sign-out answered", "sign-in sent"]);
+    expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
+    expect(screen.getByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
+  });
+
+  test("creating a household: the same", async () => {
+    const order: string[] = [];
+    const { user, answer, client } = await signOutHeld({ "POST /api/v1/households": () => (order.push("creation sent"), json(201, sam)) }, order);
+    await user.click(await screen.findByRole("link", { name: i18n.t("screens.signIn.startLink") }));
+    await user.type(await screen.findByLabelText("Your name"), "Sam");
+    await user.type(screen.getByLabelText("Email"), "sam@example.com");
+    await user.click(screen.getByLabelText("Password"));
+    await user.paste("correct horse");
+    await user.click(screen.getByRole("button", { name: "Create household" }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(order).toEqual([]);
+    act(() => answer());
+    expect(await screen.findByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(order).toEqual(["sign-out answered", "creation sent"]);
+    expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
+  });
+});

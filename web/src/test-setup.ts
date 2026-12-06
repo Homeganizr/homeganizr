@@ -15,8 +15,6 @@ beforeEach(async () => {
 
 // No test reaches a network: the live connection talks to a fake that stays connecting until a test drives it.
 beforeEach(() => {
-  // A socket the last test stopped while connecting would hold the next connection back until it ends: end it.
-  FakeWebSocket.all.filter((socket) => socket.readyState === FakeWebSocket.CONNECTING).forEach((socket) => socket.refuse());
   FakeWebSocket.all = [];
   vi.stubGlobal("WebSocket", FakeWebSocket);
 });

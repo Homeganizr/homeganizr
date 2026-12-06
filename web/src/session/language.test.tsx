@@ -1,6 +1,7 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { currentLanguage } from "../i18n";
+import { FakeWebSocket } from "../test/fakeWebSocket";
 import { json, mockSession, renderApp, sam, type Me } from "../test/server";
 import { readPendingLanguage, writePendingLanguage } from "./pendingLanguage";
 import { sessionKeys } from "./queries";
@@ -185,4 +186,60 @@ test("a save answered after another member signed in leaves the new member as th
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(client.getQueryData<Me>(sessionKeys.me)?.member.id).toBe("alex-id");
   expect(client.getQueryData<Me>(sessionKeys.me)?.member.language).toBe("en");
+});
+
+describe("a save's answer belongs to the session it was made in", () => {
+  const alex: Me = { ...sam, member: { ...sam.member, id: "alex-id", name: "Alex" } };
+
+  /** House open with its live socket; the member chooses Spanish, then the server ends the session and they sign in again. */
+  async function chooseThenSignInAgain(user: ReturnType<typeof userEvent.setup>) {
+    const view = renderApp("/house");
+    await screen.findByRole("heading", { level: 1, name: "House" });
+    await waitFor(() => expect(FakeWebSocket.all).toHaveLength(1));
+    act(() => FakeWebSocket.all[0]!.open());
+    await chooseSpanish(user);
+    act(() => FakeWebSocket.all[0]!.receive({ type: "session.ended" }));
+    await user.type(await screen.findByLabelText("Correo electrónico"), "x@example.com");
+    await user.type(screen.getByLabelText("Contraseña", { selector: "input" }), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+    await screen.findByRole("heading", { level: 1, name: "House" });
+    return view;
+  }
+
+  test("a refusal that comes after another member signed in leaves that member, and their own pending choice, alone", async () => {
+    const user = userEvent.setup();
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let refuse: () => void = () => undefined;
+    let saves = 0;
+    server = mockSession(sam, {
+      "PATCH /api/v1/me": () =>
+        ++saves === 1
+          ? new Promise<Response>((resolve) => (refuse = () => resolve(json(500, { code: "unavailable", message: "Boom." }))))
+          : new Promise<Response>(() => undefined),
+      "POST /api/v1/session": () => json(200, alex),
+    });
+    const { client } = await chooseThenSignInAgain(user);
+    await user.click(screen.getByRole("radio", { name: "Français" }));
+    await waitFor(() => expect(readPendingLanguage()).toEqual({ member: "alex-id", language: "fr" }));
+    await act(async () => refuse());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(client.getQueryData<Me>(sessionKeys.me)?.member).toMatchObject({ id: "alex-id", language: "fr" });
+    expect(readPendingLanguage()).toEqual({ member: "alex-id", language: "fr" });
+    error.mockRestore();
+  });
+
+  test("a success that comes after the same member signed in again does not change the new session", async () => {
+    const user = userEvent.setup();
+    let confirm: () => void = () => undefined;
+    server = mockSession(sam, {
+      "PATCH /api/v1/me": () => new Promise<Response>((resolve) => (confirm = () => resolve(json(200, spanishSam)))),
+      "POST /api/v1/session": () => json(200, sam),
+    });
+    const { client } = await chooseThenSignInAgain(user);
+    await act(async () => confirm());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(client.getQueryData<Me>(sessionKeys.me)).toEqual(sam);
+    expect(readPendingLanguage()).toBeNull();
+    expect(currentLanguage()).toBe("en");
+  });
 });
