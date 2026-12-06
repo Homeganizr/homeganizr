@@ -2,33 +2,37 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/homeganizr/homeganizr/backend/internal/postgres/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/repository"
 )
 
 // The identity repositories take their queries from the transaction in the
-// context: the identity transaction (IdentityTransactor.Do), or the
-// household transaction that creates a household with its first member.
+// context: the identity transaction (IdentityTransactor.Do) for the lookups
+// made before a household is known, and the household transaction
+// (Transactor.Do) for what a household does with its own credentials and
+// sessions. Each method refuses the other kind (repository/identity.go).
 
 // CredentialRepository stores credentials.
 type CredentialRepository struct{}
 
 func NewCredentialRepository() *CredentialRepository { return &CredentialRepository{} }
 
-// credentialsEmailKey is the unique index on lower(email).
+// credentialsEmailKey is the unique constraint on email.
 const credentialsEmailKey = "credentials_email_key"
 
 func (r *CredentialRepository) Create(ctx context.Context, c repository.Credential, at time.Time) error {
-	q, err := identityQueries(ctx)
+	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return err
 	}
 	err = q.CreateCredential(ctx, gen.CreateCredentialParams{
-		MemberID: c.MemberID, HouseholdID: c.HouseholdID, Email: c.Email, PasswordHash: c.PasswordHash, CreatedAt: at,
+		MemberID: c.MemberID, HouseholdID: household, Email: c.Email, PasswordHash: c.PasswordHash, CreatedAt: at,
 	})
 	if uniqueViolation(err, credentialsEmailKey) {
 		return repository.ErrEmailInUse
@@ -49,11 +53,11 @@ func (r *CredentialRepository) FindByEmail(ctx context.Context, email string) (r
 }
 
 func (r *CredentialRepository) GetByMember(ctx context.Context, memberID uuid.UUID) (repository.Credential, error) {
-	q, err := identityQueries(ctx)
+	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return repository.Credential{}, err
 	}
-	c, err := q.GetCredentialByMember(ctx, memberID)
+	c, err := q.GetCredentialByMember(ctx, gen.GetCredentialByMemberParams{HouseholdID: household, MemberID: memberID})
 	if err != nil {
 		return repository.Credential{}, notFound(err)
 	}
@@ -66,12 +70,12 @@ type SessionRepository struct{}
 func NewSessionRepository() *SessionRepository { return &SessionRepository{} }
 
 func (r *SessionRepository) Create(ctx context.Context, s repository.Session) error {
-	q, err := identityQueries(ctx)
+	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return err
 	}
 	return q.CreateSession(ctx, gen.CreateSessionParams{
-		TokenHash: s.TokenHash, MemberID: s.MemberID, HouseholdID: s.HouseholdID, CreatedAt: s.CreatedAt, ExpiresAt: s.ExpiresAt,
+		TokenHash: s.TokenHash, MemberID: s.MemberID, HouseholdID: household, CreatedAt: s.CreatedAt, ExpiresAt: s.ExpiresAt,
 	})
 }
 
@@ -86,7 +90,7 @@ func (r *SessionRepository) Get(ctx context.Context, tokenHash []byte) (reposito
 	}
 	return repository.Session{
 		TokenHash: s.TokenHash, MemberID: s.MemberID, HouseholdID: s.HouseholdID,
-		CreatedAt: s.CreatedAt, LastUsedAt: s.LastUsedAt, ExpiresAt: s.ExpiresAt,
+		LastUsedAt: s.LastUsedAt, ExpiresAt: s.ExpiresAt,
 	}, nil
 }
 
@@ -95,7 +99,12 @@ func (r *SessionRepository) Touch(ctx context.Context, tokenHash []byte, lastUse
 	if err != nil {
 		return err
 	}
-	return q.TouchSession(ctx, gen.TouchSessionParams{TokenHash: tokenHash, LastUsedAt: lastUsedAt, ExpiresAt: expiresAt})
+	n, err := q.TouchSession(ctx, gen.TouchSessionParams{TokenHash: tokenHash, LastUsedAt: lastUsedAt, ExpiresAt: expiresAt})
+	if err == nil && n == 0 {
+		// Ended between the read and the renewal (signed out on the device).
+		return repository.ErrNotFound
+	}
+	return err
 }
 
 func (r *SessionRepository) Delete(ctx context.Context, tokenHash []byte) (bool, error) {
@@ -104,6 +113,15 @@ func (r *SessionRepository) Delete(ctx context.Context, tokenHash []byte) (bool,
 		return false, err
 	}
 	n, err := q.DeleteSession(ctx, tokenHash)
+	return n > 0, err
+}
+
+func (r *SessionRepository) End(ctx context.Context, tokenHash []byte) (bool, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return false, err
+	}
+	n, err := q.EndSession(ctx, gen.EndSessionParams{HouseholdID: household, TokenHash: tokenHash})
 	return n > 0, err
 }
 
@@ -125,16 +143,28 @@ func (r *ThrottleRepository) Lock(ctx context.Context, key []byte) (repository.T
 	if err != nil {
 		return repository.Throttle{}, err
 	}
-	if err := q.EnsureThrottle(ctx, key); err != nil {
+	// The usual case, a key with a row, costs one statement and writes
+	// nothing; a new key is created and locked in one statement, so no sweep
+	// or concurrent try can slip in between.
+	t, err := q.FindThrottle(ctx, key)
+	if err == nil {
+		return throttle(t.Key, t.Failures, t.Level, t.BlockedUntil, t.LastFailureAt, t.CountingSince), nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
 		return repository.Throttle{}, err
 	}
-	t, err := q.LockThrottle(ctx, key)
+	c, err := q.CreateThrottle(ctx, key)
 	if err != nil {
-		return repository.Throttle{}, notFound(err)
+		return repository.Throttle{}, err
 	}
+	return throttle(c.Key, c.Failures, c.Level, c.BlockedUntil, c.LastFailureAt, c.CountingSince), nil
+}
+
+func throttle(key []byte, failures, level int32, blockedUntil, lastFailureAt, countingSince *time.Time) repository.Throttle {
 	return repository.Throttle{
-		Key: t.Key, Failures: int(t.Failures), Level: int(t.Level), BlockedUntil: t.BlockedUntil, LastFailureAt: t.LastFailureAt,
-	}, nil
+		Key: key, Failures: int(failures), Level: int(level),
+		BlockedUntil: blockedUntil, LastFailureAt: lastFailureAt, CountingSince: countingSince,
+	}
 }
 
 func (r *ThrottleRepository) Save(ctx context.Context, t repository.Throttle, at time.Time) error {
@@ -144,16 +174,16 @@ func (r *ThrottleRepository) Save(ctx context.Context, t repository.Throttle, at
 	}
 	return q.SaveThrottle(ctx, gen.SaveThrottleParams{
 		Key: t.Key, Failures: clampInt32(t.Failures), Level: clampInt32(t.Level),
-		BlockedUntil: t.BlockedUntil, LastFailureAt: t.LastFailureAt, UpdatedAt: at,
+		BlockedUntil: t.BlockedUntil, LastFailureAt: t.LastFailureAt, CountingSince: t.CountingSince, UpdatedAt: at,
 	})
 }
 
-func (r *ThrottleRepository) DeleteStale(ctx context.Context, before time.Time) (int64, error) {
+func (r *ThrottleRepository) DeleteStale(ctx context.Context, before, now time.Time) (int64, error) {
 	q, err := identityQueries(ctx)
 	if err != nil {
 		return 0, err
 	}
-	return q.DeleteStaleThrottles(ctx, before)
+	return q.DeleteStaleThrottles(ctx, gen.DeleteStaleThrottlesParams{Before: before, Now: &now})
 }
 
 // RateLimitRepository stores fixed-window request counters.

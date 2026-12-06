@@ -25,9 +25,9 @@ func NewThrottleRepository(next repository.ThrottleRepository, reg prometheus.Re
 	return &ThrottleRepository{next: next, c: collectorsFor(reg)}
 }
 
-func (r *ThrottleRepository) DeleteStale(ctx context.Context, before time.Time) (int64, error) {
+func (r *ThrottleRepository) DeleteStale(ctx context.Context, before time.Time, now time.Time) (int64, error) {
 	start := time.Now()
-	r0, err := r.next.DeleteStale(ctx, before)
+	r0, err := r.next.DeleteStale(ctx, before, now)
 	r.c.observe("throttle", "DeleteStale", start, err)
 	return r0, err
 }

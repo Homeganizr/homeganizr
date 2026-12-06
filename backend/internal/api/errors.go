@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -56,11 +57,32 @@ func RequestError(w http.ResponseWriter, r *http.Request, err error) {
 	writeJSONError(w, http.StatusBadRequest, "invalid_request", i18n.RenderContext(ctx, id, data))
 }
 
-// ResponseError answers a handler that failed.
+// ResponseError answers a handler that failed. A handler that failed
+// because the request ran out of time (waiting for a password hashing slot,
+// a database call cut off) gets the standard timeout answer, 504 timeout, and
+// the Warn of the request deadline (observability.Timeout), not a 500.
 func ResponseError(w http.ResponseWriter, r *http.Request, err error) {
 	ctx := r.Context()
+	if deadlinePassed(ctx) {
+		writeTimeout(ctx, w, err)
+		return
+	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "handler failed", observability.Err(err))
 	writeJSONError(w, http.StatusInternalServerError, "internal", i18n.RenderContext(ctx, i18n.ErrorInternalUnexpected, nil))
+}
+
+// deadlinePassed reports whether the request's deadline has passed.
+func deadlinePassed(ctx context.Context) bool {
+	return errors.Is(ctx.Err(), context.DeadlineExceeded)
+}
+
+// writeTimeout answers a request whose work failed at its deadline with the
+// standard timeout answer. The Warn is observability.Timeout's, which sees
+// the deadline when the request returns; the failure itself is detail, at
+// Debug.
+func writeTimeout(ctx context.Context, w http.ResponseWriter, err error) {
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelDebug, "request stopped at its deadline", observability.Err(err))
+	writeJSONError(w, http.StatusGatewayTimeout, "timeout", i18n.RenderContext(ctx, i18n.ErrorTimeoutDeadline, nil))
 }
 
 // BindError answers a path or query parameter that the generated router

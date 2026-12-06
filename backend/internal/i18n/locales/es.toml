@@ -652,7 +652,7 @@ other = "No tienes una sesión iniciada. Inicia sesión y vuelve a intentarlo."
 other = "Ese correo y esa contraseña no coinciden. Revísalos e inténtalo de nuevo."
 
 [error.too_many_attempts.sign_in]
-other = "Demasiados intentos. Espera unos minutos e inténtalo de nuevo."
+other = "Demasiados intentos. Espera un poco e inténtalo de nuevo."
 
 [error.email_in_use.taken]
 other = "Ese correo ya tiene una cuenta."
@@ -667,10 +667,16 @@ other = "No conocemos esa zona horaria. Elige otra de la lista."
 other = "No se pueden crear hogares nuevos en este servidor. Pregunta a quien lo administra."
 
 [error.too_many_requests.wait]
-other = "Son demasiadas a la vez. Espera un momento e inténtalo de nuevo."
+other = "Demasiadas solicitudes a la vez. Espera un momento e inténtalo de nuevo."
 
-[error.invalid_request.name_blank]
+[error.invalid_name.blank]
 other = "Tu nombre no puede ser solo espacios."
 
-[error.invalid_request.email_invalid]
+[error.invalid_email.shape]
 other = "Eso no parece una dirección de correo."
+
+[error.invalid_name.characters]
+other = "Tu nombre tiene caracteres invisibles que no se pueden usar. Vuelve a escribirlo."
+
+[error.cross_origin.refused]
+other = "Esta solicitud vino de otro sitio web, así que se rechazó. Abre la aplicación y vuelve a intentarlo."

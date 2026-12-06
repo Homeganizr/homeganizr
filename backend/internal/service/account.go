@@ -10,13 +10,14 @@ import (
 	"log/slog"
 	"regexp"
 	"strings"
-	"sync/atomic"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
 
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
+	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/repository"
 	"github.com/homeganizr/homeganizr/backend/internal/tenant"
@@ -33,7 +34,8 @@ type Transactor interface {
 var (
 	ErrCreationClosed     = errors.New("household creation is closed on this deployment")
 	ErrInvalidName        = errors.New("the name is empty once trimmed, or longer than 80 characters")
-	ErrInvalidEmail       = errors.New("the email is not an email address")
+	ErrNameUnusable       = errors.New("the name holds control characters")
+	ErrInvalidEmail       = errors.New("the email is not an email address, or holds control characters")
 	ErrPasswordTooShort   = errors.New("the password is shorter than 10 characters")
 	ErrPasswordTooLong    = errors.New("the password is longer than 256 characters")
 	ErrInvalidTimeZone    = errors.New("the time zone is not one the server can load")
@@ -80,18 +82,13 @@ var MemberColours = []string{"magenta", "yellow", "lime", "violet", "sky"}
 // Languages are the languages a member can choose; the first is the default.
 var Languages = []string{"en", "fr", "es"}
 
-// sweepEvery is how many sign-ins and creations go by between two sweeps of
-// expired sessions and stale counters.
-const sweepEvery = 256
-
-// staleAfter is how long a counter is kept after its last use.
-const staleAfter = 24 * time.Hour
-
 // Log keys of the account lines.
 const (
-	keyLimit   = "limit"
-	keyPauseMS = "pause_ms"
-	keySwept   = "swept"
+	keyLimit           = "limit"
+	keyPauseMS         = "pause_ms"
+	keySweptSessions   = "swept_sessions"
+	keySweptThrottles  = "swept_throttles"
+	keySweptRateLimits = "swept_rate_limits"
 )
 
 // AccountConfig is what the operator decides.
@@ -102,6 +99,11 @@ type AccountConfig struct {
 	// CreationWindow.
 	CreationLimit  int
 	CreationWindow time.Duration
+	// EmailLimit wrong sign-in tries for one email, from every address
+	// together, within EmailWindow pause that email (the ceiling; see
+	// throttle.go).
+	EmailLimit  int
+	EmailWindow time.Duration
 }
 
 // AccountDeps are the account service's collaborators.
@@ -124,8 +126,7 @@ type AccountDeps struct {
 // who a session belongs to.
 type AccountService struct {
 	AccountDeps
-	cfg   AccountConfig
-	calls atomic.Uint64
+	cfg AccountConfig
 }
 
 // NewAccountService returns the service.
@@ -167,6 +168,10 @@ func (s *AccountService) CreationOpen() bool { return s.cfg.CreationOpen }
 // lower-cased.
 func NormalizeEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
 
+// now is the service's clock, to the microsecond: the precision the
+// database keeps, so that what is saved reads back equal.
+func (s *AccountService) now() time.Time { return s.Now().Truncate(time.Microsecond) }
+
 // CreateHousehold creates a household, its first member (the owner, with the
 // first colour marker and the request's language) and that member's
 // credentials, and signs them in, all in one transaction.
@@ -177,6 +182,9 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 	name := strings.TrimSpace(in.Name)
 	if n := utf8.RuneCountInString(name); n < 1 || n > maxNameChars {
 		return SignedIn{}, ErrInvalidName
+	}
+	if strings.ContainsFunc(name, unusableInName) {
+		return SignedIn{}, ErrNameUnusable
 	}
 	email := NormalizeEmail(in.Email)
 	if !plausibleEmail(email) {
@@ -192,8 +200,7 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 		return SignedIn{}, ErrInvalidTimeZone
 	}
 	language := supportedLanguage(in.Language)
-	now := s.Now()
-	defer s.maybeSweep(ctx)
+	now := s.now()
 
 	// Counted before anything is looked up, so the limit also bounds how
 	// fast "email in use" can be asked.
@@ -203,7 +210,7 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 		retry time.Duration
 		inUse bool
 	)
-	err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
+	err := s.IdentityTx.Do(lookup.WithEmail(ctx, email), func(ctx context.Context) error {
 		w, err := s.RateLimits.Hit(ctx, rateLimitKey(LimitHouseholdCreated, in.ClientKey), now, s.cfg.CreationWindow)
 		if err != nil {
 			return err
@@ -258,7 +265,7 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 		if err != nil {
 			return err
 		}
-		err = s.Credentials.Create(ctx, repository.Credential{MemberID: memberID, HouseholdID: householdID, Email: email, PasswordHash: hash}, now)
+		err = s.Credentials.Create(ctx, repository.Credential{MemberID: memberID, Email: email, PasswordHash: hash}, now)
 		if errors.Is(err, repository.ErrEmailInUse) {
 			// Taken since the check above, by a request running alongside.
 			return ErrEmailInUse
@@ -267,7 +274,7 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 			return err
 		}
 		if err := s.Sessions.Create(ctx, repository.Session{
-			TokenHash: tokenHash, MemberID: memberID, HouseholdID: householdID, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(SessionLifetime),
+			TokenHash: tokenHash, MemberID: memberID, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(SessionLifetime),
 		}); err != nil {
 			return err
 		}
@@ -283,41 +290,65 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 }
 
 // SignIn signs a member in with their email and password, and starts a new
-// session. A wrong password and an unknown email take the same time and get
-// the same ErrInvalidCredentials. Too many wrong tries for the email, or
-// from the network address, get a *TooManyError until the pause is over,
-// without the password being checked.
+// session. A wrong password and an unknown email take the same time, write
+// the same rows and get the same ErrInvalidCredentials. Too many wrong tries
+// (throttle.go) get a *TooManyError until the pause is over, without the
+// password being checked and without anything being written. An email
+// holding control characters, which no account can have, counts as a wrong
+// try from the network address and gets ErrInvalidEmail.
 func (s *AccountService) SignIn(ctx context.Context, email, password, clientKey string) (SignedIn, error) {
 	email = NormalizeEmail(email)
-	now := s.Now()
-	emailKey, addressKey := throttleKey("email", email), throttleKey("address", clientKey)
-	defer s.maybeSweep(ctx)
+	now := s.now()
+	unusable := strings.ContainsFunc(email, unusableInEmail)
+	keys := []throttleKeyed{
+		{name: throttleAddress, key: throttleKey(throttleAddress, clientKey), rule: throttleRule{threshold: AddressThreshold}},
+		{name: throttlePair, key: throttleKey(throttlePair, email, clientKey), rule: throttleRule{threshold: PairThreshold}},
+		{name: throttleEmail, key: throttleKey(throttleEmail, email), rule: throttleRule{threshold: s.cfg.EmailLimit, window: s.cfg.EmailWindow}},
+	}
+	if unusable {
+		// No credential is looked up, and no row is kept for it.
+		keys = keys[:1]
+	} else {
+		ctx = lookup.WithEmail(ctx, email)
+	}
 
 	var (
-		cred  repository.Credential
-		found bool
-		retry time.Duration
+		cred          repository.Credential
+		found         bool
+		retry         time.Duration
+		before, after []repository.Throttle
 	)
 	err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		byEmail, err := s.Throttles.Lock(ctx, emailKey)
-		if err != nil {
-			return err
+		// Always in the same order (address, pair, email), here and below,
+		// so two tries cannot wait for each other's locks.
+		for _, k := range keys {
+			t, err := s.Throttles.Lock(ctx, k.key)
+			if err != nil {
+				return err
+			}
+			if d := pausedFor(t, now); d > 0 {
+				// Refused: the transaction is rolled back, so a refused try
+				// writes nothing, not even a row for a new key.
+				retry = d
+				return errPaused
+			}
+			before = append(before, t)
 		}
-		byAddress, err := s.Throttles.Lock(ctx, addressKey)
-		if err != nil {
-			return err
+		for i, k := range keys {
+			t := countTry(before[i], now, k.rule)
+			if d := pausedFor(t, now); d > 0 {
+				observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "sign-in tries paused",
+					slog.String(keyLimit, k.name), observability.Millis(keyPauseMS, d))
+			}
+			if err := s.Throttles.Save(ctx, t, now); err != nil {
+				return err
+			}
+			after = append(after, t)
 		}
-		if retry = max(pausedFor(byEmail, now), pausedFor(byAddress, now)); retry > 0 {
+		if unusable {
 			return nil
 		}
-		byEmail = s.countTry(ctx, byEmail, now, EmailThreshold, "email")
-		byAddress = s.countTry(ctx, byAddress, now, AddressThreshold, "address")
-		if err := s.Throttles.Save(ctx, byEmail, now); err != nil {
-			return err
-		}
-		if err := s.Throttles.Save(ctx, byAddress, now); err != nil {
-			return err
-		}
+		var err error
 		cred, err = s.Credentials.FindByEmail(ctx, email)
 		switch {
 		case err == nil:
@@ -327,11 +358,13 @@ func (s *AccountService) SignIn(ctx context.Context, email, password, clientKey 
 		}
 		return nil
 	})
-	if err != nil {
-		return SignedIn{}, err
-	}
-	if retry > 0 {
+	switch {
+	case errors.Is(err, errPaused):
 		return SignedIn{}, &TooManyError{Limit: LimitSignIn, RetryAfter: retry}
+	case err != nil:
+		return SignedIn{}, err
+	case unusable:
+		return SignedIn{}, ErrInvalidEmail
 	}
 
 	// The password is checked outside any transaction: hashing is slow, and
@@ -350,35 +383,45 @@ func (s *AccountService) SignIn(ctx context.Context, email, password, clientKey 
 		return SignedIn{}, ErrInvalidCredentials
 	}
 
-	token, tokenHash, err := newSessionToken()
-	if err != nil {
-		return SignedIn{}, err
-	}
+	// A right password: the pair starts again from zero, and the try is
+	// given back to the address and to the email.
 	err = s.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		byEmail, err := s.Throttles.Lock(ctx, emailKey)
-		if err != nil {
-			return err
+		for i, k := range keys {
+			t, err := s.Throttles.Lock(ctx, k.key)
+			if err != nil {
+				return err
+			}
+			if k.name == throttlePair {
+				t = forgetTries(t)
+			} else {
+				t = giveBack(t, before[i], after[i])
+			}
+			if err := s.Throttles.Save(ctx, t, now); err != nil {
+				return err
+			}
 		}
-		if err := s.Throttles.Save(ctx, forgetTries(byEmail), now); err != nil {
-			return err
-		}
-		byAddress, err := s.Throttles.Lock(ctx, addressKey)
-		if err != nil {
-			return err
-		}
-		if err := s.Throttles.Save(ctx, forgiveTry(byAddress), now); err != nil {
-			return err
-		}
-		return s.Sessions.Create(ctx, repository.Session{
-			TokenHash: tokenHash, MemberID: cred.MemberID, HouseholdID: cred.HouseholdID,
-			CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(SessionLifetime),
-		})
+		return nil
 	})
 	if err != nil {
 		return SignedIn{}, err
 	}
+
+	token, tokenHash, err := newSessionToken()
+	if err != nil {
+		return SignedIn{}, err
+	}
 	ctx = auth.With(ctx, auth.Identity{MemberID: cred.MemberID, HouseholdID: cred.HouseholdID, SessionKey: tokenHash})
-	me, err := s.Me(ctx)
+	var me Me
+	err = s.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+		if err := s.Sessions.Create(ctx, repository.Session{
+			TokenHash: tokenHash, MemberID: cred.MemberID, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(SessionLifetime),
+		}); err != nil {
+			return err
+		}
+		var err error
+		me, err = s.load(ctx, cred.MemberID, nil)
+		return err
+	})
 	if err != nil {
 		return SignedIn{}, err
 	}
@@ -387,15 +430,16 @@ func (s *AccountService) SignIn(ctx context.Context, email, password, clientKey 
 	return SignedIn{Me: me, Token: token}, nil
 }
 
-// countTry counts a try, and logs a Warn when it starts a pause.
-func (s *AccountService) countTry(ctx context.Context, t repository.Throttle, now time.Time, threshold int, limit string) repository.Throttle {
-	t = countTry(t, now, threshold)
-	if d := pausedFor(t, now); d > 0 {
-		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "sign-in tries paused",
-			slog.String(keyLimit, limit), observability.Millis(keyPauseMS, d))
-	}
-	return t
+// throttleKeyed is one of the keys a sign-in is counted under.
+type throttleKeyed struct {
+	name string
+	key  []byte
+	rule throttleRule
 }
+
+// errPaused ends a sign-in's counting transaction, rolled back, when a pause
+// refuses the try.
+var errPaused = errors.New("sign-in tries paused")
 
 // SignOut ends the session the request was signed in with, on this device
 // only. Without one it does nothing.
@@ -405,9 +449,9 @@ func (s *AccountService) SignOut(ctx context.Context) error {
 		return nil
 	}
 	var deleted bool
-	err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
+	err := s.HouseholdTx.Do(ctx, func(ctx context.Context) error {
 		var err error
-		deleted, err = s.Sessions.Delete(ctx, id.SessionKey)
+		deleted, err = s.Sessions.End(ctx, id.SessionKey)
 		return err
 	})
 	if err != nil {
@@ -433,12 +477,12 @@ func (s *AccountService) Authenticate(ctx context.Context, proof auth.Proof) (au
 	if !ok {
 		return auth.Identity{}, false, auth.ErrNotSignedIn
 	}
-	now := s.Now()
+	now := s.now()
 	var (
 		session          repository.Session
 		expired, renewed bool
 	)
-	err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
+	err := s.IdentityTx.Do(lookup.WithSession(ctx, tokenHash), func(ctx context.Context) error {
 		var err error
 		session, err = s.Sessions.Get(ctx, tokenHash)
 		if err != nil {
@@ -506,7 +550,7 @@ func (s *AccountService) UpdateLanguage(ctx context.Context, language string) (M
 		return Me{}, errNotSignedIn
 	}
 	language = supportedLanguage(language)
-	now := s.Now()
+	now := s.now()
 	var me Me
 	err := s.HouseholdTx.Do(ctx, func(ctx context.Context) error {
 		m, err := s.Members.UpdateLanguage(ctx, id.MemberID, language, now)
@@ -545,35 +589,77 @@ func (s *AccountService) load(ctx context.Context, memberID uuid.UUID, member *r
 	return Me{Member: *member, Email: c.Email, Household: h}, nil
 }
 
-// maybeSweep deletes expired sessions and stale counters, once every
-// sweepEvery sign-ins and creations. A failure is logged, not returned: the
-// request it rides on has done its work.
-func (s *AccountService) maybeSweep(ctx context.Context) {
-	if s.calls.Add(1)%sweepEvery != 0 {
-		return
-	}
-	now := s.Now()
-	var swept int64
+// SweepResult is what one sweep deleted.
+type SweepResult struct {
+	Sessions, Throttles, RateLimits int64
+}
+
+// Sweep deletes expired sessions and the counters that no longer count
+// anything: a throttle untouched for ForgetAfter and not paused (its next
+// wrong try would start from zero anyway), a household-creation window that
+// is over. serve runs it on a ticker (Sweeper); it logs nothing itself.
+func (s *AccountService) Sweep(ctx context.Context) (SweepResult, error) {
+	now := s.now()
+	var r SweepResult
 	err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		n, err := s.Sessions.DeleteExpired(ctx, now)
-		if err != nil {
+		var err error
+		if r.Sessions, err = s.Sessions.DeleteExpired(ctx, now); err != nil {
 			return err
 		}
-		swept += n
-		if n, err = s.Throttles.DeleteStale(ctx, now.Add(-staleAfter)); err != nil {
+		if r.Throttles, err = s.Throttles.DeleteStale(ctx, now.Add(-ForgetAfter), now); err != nil {
 			return err
 		}
-		swept += n
-		n, err = s.RateLimits.DeleteStale(ctx, now.Add(-max(staleAfter, s.cfg.CreationWindow)))
-		swept += n
+		r.RateLimits, err = s.RateLimits.DeleteStale(ctx, now.Add(-s.cfg.CreationWindow))
 		return err
 	})
-	log := observability.FromContext(ctx)
 	if err != nil {
-		log.LogAttrs(ctx, slog.LevelWarn, "sweeping expired sessions and counters failed", observability.Err(err))
-		return
+		return SweepResult{}, err
 	}
-	log.LogAttrs(ctx, slog.LevelDebug, "expired sessions and counters swept", slog.Int64(keySwept, swept))
+	return r, nil
+}
+
+// Sweeper runs the account service's sweep once at start and then every
+// interval, until ctx is cancelled.
+type Sweeper struct {
+	Accounts *AccountService
+	Interval time.Duration
+}
+
+// Run sweeps until ctx is cancelled. A sweep that deleted something is
+// logged at Info with what it deleted, one that found nothing at Debug, and
+// a failed one at Error; the next tick tries again.
+func (w Sweeper) Run(ctx context.Context) {
+	log := observability.FromContext(ctx)
+	log.LogAttrs(ctx, slog.LevelDebug, "sweeper started", observability.Millis(observability.KeyIntervalMS, w.Interval))
+	defer log.LogAttrs(ctx, slog.LevelDebug, "sweeper stopped")
+	ticker := time.NewTicker(w.Interval)
+	defer ticker.Stop()
+	for {
+		w.sweepOnce(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+func (w Sweeper) sweepOnce(ctx context.Context) {
+	log := observability.FromContext(ctx)
+	r, err := w.Accounts.Sweep(ctx)
+	switch {
+	case ctx.Err() != nil:
+		// Stopping: whatever failed, failed because of it.
+	case err != nil:
+		log.LogAttrs(ctx, slog.LevelError, "sweeping expired sessions and counters failed", observability.Err(err))
+	default:
+		level := slog.LevelDebug
+		if r.Sessions+r.Throttles+r.RateLimits > 0 {
+			level = slog.LevelInfo
+		}
+		log.LogAttrs(ctx, level, "expired sessions and counters swept",
+			slog.Int64(keySweptSessions, r.Sessions), slog.Int64(keySweptThrottles, r.Throttles), slog.Int64(keySweptRateLimits, r.RateLimits))
+	}
 }
 
 // tzNameRe is the shape of an IANA time zone name.
@@ -590,10 +676,11 @@ func ValidTimeZone(name string) bool {
 }
 
 // plausibleEmail accepts what looks like an address: something, an @,
-// something, without spaces. Whether it receives mail is not checked: the
-// app sends none.
+// something, without spaces or control characters. Whether it receives mail
+// is not checked: the app sends none.
 func plausibleEmail(email string) bool {
-	if email == "" || utf8.RuneCountInString(email) > maxEmailChars || strings.ContainsFunc(email, isSpace) {
+	if email == "" || utf8.RuneCountInString(email) > maxEmailChars || strings.ContainsFunc(email, isSpace) ||
+		strings.ContainsFunc(email, unusableInEmail) {
 		return false
 	}
 	at := strings.LastIndexByte(email, '@')
@@ -601,6 +688,24 @@ func plausibleEmail(email string) bool {
 }
 
 func isSpace(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\v' || r == '\f' }
+
+// unusableInEmail: a control character (NUL included, which the database
+// cannot even store) or an invisible formatting character. No account's
+// email has one.
+func unusableInEmail(r rune) bool { return unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) }
+
+// unusableInName: a control character, or a character that reorders the
+// text around it (bidirectional controls), which would change how other
+// members read what follows the name. Other invisible formatting
+// characters, such as the joiner inside an emoji, are allowed.
+func unusableInName(r rune) bool {
+	switch r {
+	case '\u061C', '\u200E', '\u200F', '\u202A', '\u202B', '\u202C', '\u202D', '\u202E',
+		'\u2066', '\u2067', '\u2068', '\u2069':
+		return true
+	}
+	return unicode.Is(unicode.Cc, r)
+}
 
 // supportedLanguage is lang if the app is translated into it, else English.
 func supportedLanguage(lang string) string {

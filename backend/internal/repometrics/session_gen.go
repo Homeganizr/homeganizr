@@ -46,6 +46,13 @@ func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time) (i
 	return r0, err
 }
 
+func (r *SessionRepository) End(ctx context.Context, tokenHash []byte) (bool, error) {
+	start := time.Now()
+	r0, err := r.next.End(ctx, tokenHash)
+	r.c.observe("session", "End", start, err)
+	return r0, err
+}
+
 func (r *SessionRepository) Get(ctx context.Context, tokenHash []byte) (repository.Session, error) {
 	start := time.Now()
 	r0, err := r.next.Get(ctx, tokenHash)

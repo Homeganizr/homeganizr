@@ -8,9 +8,15 @@ import (
 )
 
 // Deployment-level identity: what is looked up before a household is known.
-// These repositories work inside the identity transaction (or inside a
-// household transaction, when a household is created with its first
-// member), and fail outside any transaction.
+// Each method says which transaction it works in, and fails in any other:
+//   - an identity transaction, for the lookups made before a household is
+//     known. A credential or a session is visible there only when the
+//     context presents its email or its token hash (lookup.WithEmail,
+//     lookup.WithSession);
+//   - a household transaction, for what a household does with its own
+//     credentials and sessions: create them, read a member's email, sign a
+//     device out. Like every household query, it names the transaction's
+//     household itself.
 
 // Credential is how a member signs in.
 type Credential struct {
@@ -22,11 +28,15 @@ type Credential struct {
 
 // CredentialRepository stores credentials.
 type CredentialRepository interface {
-	// Create returns ErrEmailInUse when the email belongs to a member already.
+	// Create stores the credential of a member of the transaction's
+	// household (household transaction; c.HouseholdID is ignored). It returns
+	// ErrEmailInUse when the email belongs to a member already.
 	Create(ctx context.Context, c Credential, at time.Time) error
-	// FindByEmail compares without regard to case; ErrNotFound when no
-	// member has the email.
+	// FindByEmail looks up a normalised email (identity transaction
+	// presenting that email); ErrNotFound when no member has it.
 	FindByEmail(ctx context.Context, email string) (Credential, error)
+	// GetByMember reads the credential of a member of the transaction's
+	// household (household transaction); ErrNotFound for anyone else.
 	GetByMember(ctx context.Context, memberID uuid.UUID) (Credential, error)
 }
 
@@ -42,35 +52,50 @@ type Session struct {
 
 // SessionRepository stores sessions.
 type SessionRepository interface {
+	// Create starts a session for a member of the transaction's household
+	// (household transaction; s.HouseholdID is ignored).
 	Create(ctx context.Context, s Session) error
-	// Get returns ErrNotFound when no session has the hash. An expired
-	// session is returned: the caller decides.
+	// Get returns the session with the hash (identity transaction presenting
+	// it), or ErrNotFound. An expired session is returned: the caller
+	// decides.
 	Get(ctx context.Context, tokenHash []byte) (Session, error)
+	// Touch pushes back the end of the session with the hash (identity
+	// transaction presenting it); ErrNotFound when it is gone.
 	Touch(ctx context.Context, tokenHash []byte, lastUsedAt, expiresAt time.Time) error
-	// Delete reports whether a session was deleted.
+	// Delete deletes the session with the hash (identity transaction
+	// presenting it), and reports whether there was one.
 	Delete(ctx context.Context, tokenHash []byte) (bool, error)
+	// End deletes the session with the hash if it belongs to the
+	// transaction's household (household transaction), and reports whether
+	// there was one: a device signs out.
+	End(ctx context.Context, tokenHash []byte) (bool, error)
+	// DeleteExpired deletes every session that ended at or before now
+	// (identity transaction), without seeing any, and says how many.
 	DeleteExpired(ctx context.Context, now time.Time) (int64, error)
 }
 
-// Throttle counts the wrong sign-in tries of one key (an email or a network
-// address, hashed).
+// Throttle counts the wrong sign-in tries of one key (an email with a
+// network address, a network address, or an email; hashed).
 type Throttle struct {
 	Key           []byte
 	Failures      int
 	Level         int
 	BlockedUntil  *time.Time
 	LastFailureAt *time.Time
+	// CountingSince is when the current count of Failures started.
+	CountingSince *time.Time
 }
 
-// ThrottleRepository stores sign-in throttles.
+// ThrottleRepository stores sign-in throttles (identity transaction).
 type ThrottleRepository interface {
-	// Lock returns the key's throttle, a fresh one if it has none, locked
-	// until the transaction ends.
+	// Lock returns the key's throttle, locked until the transaction ends. A
+	// key without one gets a fresh row, created and locked in the same step,
+	// which disappears with the transaction if it rolls back.
 	Lock(ctx context.Context, key []byte) (Throttle, error)
 	Save(ctx context.Context, t Throttle, at time.Time) error
-	// DeleteStale removes throttles untouched since before and not blocked
-	// past it.
-	DeleteStale(ctx context.Context, before time.Time) (int64, error)
+	// DeleteStale removes throttles untouched since before and not paused at
+	// now.
+	DeleteStale(ctx context.Context, before, now time.Time) (int64, error)
 }
 
 // RateWindow is the state of a fixed-window counter after a hit.
@@ -79,7 +104,8 @@ type RateWindow struct {
 	Hits  int
 }
 
-// RateLimitRepository stores fixed-window request counters.
+// RateLimitRepository stores fixed-window request counters (identity
+// transaction).
 type RateLimitRepository interface {
 	// Hit counts one request for key in the window that started within
 	// window of now (a new one when that is over) and returns it.

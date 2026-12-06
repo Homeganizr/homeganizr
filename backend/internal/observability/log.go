@@ -39,6 +39,7 @@ const (
 	KeyHouseholdID     = "household_id"      // the household a request acts for, once known
 	KeyMemberID        = "member_id"         // a member, by id: never a name or an email
 	KeyRetryInMS       = "retry_in_ms"       // how long a refused client is asked to wait, in milliseconds
+	KeyIntervalMS      = "interval_ms"       // how often a recurring job runs, in milliseconds
 )
 
 // DurationMS is the elapsed-time attribute every line uses: milliseconds

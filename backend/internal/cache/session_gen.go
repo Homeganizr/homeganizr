@@ -29,6 +29,12 @@ func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time) (i
 	return r.next.DeleteExpired(ctx, now)
 }
 
+// End passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *SessionRepository) End(ctx context.Context, tokenHash []byte) (bool, error) {
+	return r.next.End(ctx, tokenHash)
+}
+
 // Get passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *SessionRepository) Get(ctx context.Context, tokenHash []byte) (repository.Session, error) {

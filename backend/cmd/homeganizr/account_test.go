@@ -218,8 +218,13 @@ func TestCreateHouseholdRefusals(t *testing.T) {
 		{"password of nine characters", householdBody(t, "Bea", "bea@example.com", "ééééééééé", "Europe/Paris"), http.StatusUnprocessableEntity, "password_too_short"},
 		{"password too long", householdBody(t, "Bea", "bea@example.com", strings.Repeat("p", 257), "Europe/Paris"), http.StatusBadRequest, "invalid_request"},
 		{"unknown time zone", householdBody(t, "Bea", "bea@example.com", testPassword, "Mars/Olympus"), http.StatusUnprocessableEntity, "invalid_time_zone"},
-		{"blank name", householdBody(t, "   ", "bea@example.com", testPassword, "Europe/Paris"), http.StatusBadRequest, "invalid_request"},
-		{"not an email", householdBody(t, "Bea", "bea", testPassword, "Europe/Paris"), http.StatusBadRequest, "invalid_request"},
+		{"blank name", householdBody(t, "   ", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
+		{"not an email", householdBody(t, "Bea", "bea", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_email"},
+		{"a NUL in the name", householdBody(t, "A\x00da", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
+		{"a bell in the name", householdBody(t, "Bea\a", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
+		{"a name that reverses the text after it", householdBody(t, "\u202eCarol", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
+		{"a NUL in the email", householdBody(t, "Bea", "b\x00ea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_email"},
+		{"an invisible character in the email", householdBody(t, "Bea", "bea\u200b@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_email"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -229,6 +234,8 @@ func TestCreateHouseholdRefusals(t *testing.T) {
 			assert.Nil(t, sessionCookie(rec))
 		})
 	}
+
+	assert.Empty(t, s.logs.AtLevel("ERROR"), "a refusal is never a server failure")
 
 	// Ten characters are enough, counted as characters and not bytes.
 	rec := s.call(t, http.MethodPost, "/api/v1/households", householdBody(t, "Bea", "bea@example.com", "éééééééééé", "America/New_York"))
@@ -318,7 +325,7 @@ func TestSessionsAreRenewedThenExpire(t *testing.T) {
 	assertCookieCleared(t, rec)
 
 	// A made-up cookie is no session either.
-	rec = s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", "homeganizr_session=made-up")
+	rec = s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", s.cookieName+"=made-up")
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 }
 
@@ -336,9 +343,11 @@ func TestCrossOriginWritesAreNotSignedIn(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
 	assert.Equal(t, "WARN", s.logs.Find("session cookie ignored on a cross-origin request")[0].Level)
 
-	// A cross-site sign-out does not end the session.
+	// A cross-site sign-out is refused: it ends nothing and clears nothing.
 	rec = s.call(t, http.MethodDelete, "/api/v1/session", "", "Cookie", cookieHeader(c), "Sec-Fetch-Site", "cross-site")
-	assert.Equal(t, http.StatusNoContent, rec.Code)
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	assert.Equal(t, "cross_origin", decodeError(t, rec).Code)
+	assert.Nil(t, sessionCookie(rec))
 	assert.Equal(t, http.StatusOK, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(c)).Code)
 
 	// The app's own requests work.

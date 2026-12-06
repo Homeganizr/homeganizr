@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
@@ -16,6 +17,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/postgres"
+	"github.com/homeganizr/homeganizr/backend/internal/service"
 	"github.com/homeganizr/homeganizr/backend/internal/testdb"
 )
 
@@ -47,6 +49,8 @@ func appConfig(httpCfg config.HTTPConfig) config.Config {
 		Households: config.HouseholdsConfig{CreationOpen: true, CreationLimit: 50, CreationWindow: time.Hour},
 		Preview:    config.PreviewConfig{RatePerMinute: 600, Burst: 100},
 		Passwords:  config.PasswordsConfig{MaxConcurrent: 4},
+		SignIn:     config.SignInConfig{EmailLimit: service.DefaultEmailLimit, EmailWindow: service.DefaultEmailWindow},
+		Sweep:      config.SweepConfig{Interval: time.Hour},
 	}
 }
 
@@ -55,11 +59,18 @@ func appConfig(httpCfg config.HTTPConfig) config.Config {
 type appStack struct {
 	stack
 	clock *clock
+	// admin is a pool of the migration role, which sees every row, for
+	// checking what the app wrote.
+	admin *pgxpool.Pool
+	// sweeper is the sweep serve runs on a ticker; tests call it directly.
+	sweeper service.Sweeper
+	// cookieName is the session cookie's name for the configuration.
+	cookieName string
 }
 
 func newAppStack(t *testing.T, cfg config.Config) appStack {
 	t.Helper()
-	_, appURL := testdb.Migrated(t)
+	adminURL, appURL := testdb.Migrated(t)
 	logger, rec := logtest.New(t)
 	ctx := observability.WithLogger(t.Context(), logger)
 	pool, err := postgres.NewPool(ctx, appURL, postgres.PoolConfig{
@@ -68,6 +79,11 @@ func newAppStack(t *testing.T, cfg config.Config) appStack {
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 	require.NoError(t, postgres.CheckApplicationRole(ctx, pool), "the stack runs as the application role")
+	admin, err := postgres.NewPool(ctx, adminURL, postgres.PoolConfig{
+		MaxConns: 2, MaxConnLifetime: time.Hour, StatementTimeout: 10 * time.Second, IdleInTransactionTimeout: 10 * time.Second,
+	})
+	require.NoError(t, err)
+	t.Cleanup(admin.Close)
 
 	c := &clock{t: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)}
 	m := observability.NewMetrics()
@@ -76,9 +92,16 @@ func newAppStack(t *testing.T, cfg config.Config) appStack {
 	require.NoError(t, err)
 	apiHandler, srv, err := newAPI(a.handler, m, cfg.HTTP, logger, "t", a.auth)
 	require.NoError(t, err)
+	cookieName := api.SessionCookieName
+	if !cfg.Session.CookieSecure {
+		cookieName = api.InsecureSessionCookieName
+	}
 	return appStack{
-		stack: stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients), metrics: m, pinger: p, logs: rec},
-		clock: c,
+		stack:      stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients), metrics: m, pinger: p, logs: rec},
+		clock:      c,
+		admin:      admin,
+		sweeper:    a.sweeper,
+		cookieName: cookieName,
 	}
 }
 
@@ -98,14 +121,24 @@ func (s stack) call(t *testing.T, method, target, body string, headers ...string
 	return rec
 }
 
-// sessionCookie returns the session cookie a response sets, or nil.
+// sessionCookie returns the session cookie a response sets, under either
+// name, or nil.
 func sessionCookie(rec *httptest.ResponseRecorder) *http.Cookie {
 	for _, c := range rec.Result().Cookies() { //nolint:bodyclose // a recorder's body needs no closing
-		if c.Name == api.SessionCookieName {
+		if c.Name == api.SessionCookieName || c.Name == api.InsecureSessionCookieName {
 			return c
 		}
 	}
 	return nil
+}
+
+// rows counts the rows of a table, as the migration role, which sees them
+// all.
+func (s appStack) rows(t *testing.T, table string) int {
+	t.Helper()
+	var n int
+	require.NoError(t, s.admin.QueryRow(t.Context(), "SELECT count(*) FROM "+table).Scan(&n))
+	return n
 }
 
 // cookieHeader is the Cookie header that sends c back.

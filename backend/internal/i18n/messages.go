@@ -176,8 +176,10 @@ const (
 	ErrorInvalidTimeZone          MessageID = "error.invalid_time_zone.unknown"
 	ErrorHouseholdCreationClosed  MessageID = "error.household_creation_closed.closed"
 	ErrorTooManyRequests          MessageID = "error.too_many_requests.wait"
-	ErrorInvalidRequestNameBlank  MessageID = "error.invalid_request.name_blank"
-	ErrorInvalidRequestEmailShape MessageID = "error.invalid_request.email_invalid"
+	ErrorInvalidNameBlank         MessageID = "error.invalid_name.blank"
+	ErrorInvalidNameCharacters    MessageID = "error.invalid_name.characters"
+	ErrorInvalidEmailShape        MessageID = "error.invalid_email.shape"
+	ErrorCrossOrigin              MessageID = "error.cross_origin.refused"
 
 	ErrorInvalidRequestBodyUndecodable        MessageID = "error.invalid_request.body_undecodable"
 	ErrorInvalidRequestBodyFieldWrongType     MessageID = "error.invalid_request.body_field_wrong_type"

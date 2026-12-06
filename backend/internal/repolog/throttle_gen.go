@@ -24,9 +24,9 @@ func NewThrottleRepository(next repository.ThrottleRepository, log QueryLog) *Th
 	return &ThrottleRepository{next: next, log: log}
 }
 
-func (r *ThrottleRepository) DeleteStale(ctx context.Context, before time.Time) (int64, error) {
+func (r *ThrottleRepository) DeleteStale(ctx context.Context, before time.Time, now time.Time) (int64, error) {
 	start := time.Now()
-	r0, err := r.next.DeleteStale(ctx, before)
+	r0, err := r.next.DeleteStale(ctx, before, now)
 	r.log.Observe(ctx, "throttle", "DeleteStale", start, err)
 	return r0, err
 }

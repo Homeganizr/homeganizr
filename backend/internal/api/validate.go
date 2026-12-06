@@ -44,6 +44,7 @@ func operationFrom(ctx context.Context) (string, bool) {
 type contract struct {
 	routes  map[string]*routers.Route // by "METHOD /path/{template}"
 	secured map[string]bool           // by "METHOD /path/{template}": needs a signed-in member
+	issues  map[string]bool           // by "METHOD /path/{template}": an answer sets a cookie
 	options *openapi3filter.Options
 	auth    Authenticator
 	readers []Carrier
@@ -54,6 +55,7 @@ func newContract(spec *openapi3.T, cfg PipelineConfig) *contract {
 	c := &contract{
 		routes:  map[string]*routers.Route{},
 		secured: map[string]bool{},
+		issues:  map[string]bool{},
 		auth:    cfg.Authenticator,
 		readers: cfg.Carriers,
 		// The validated value is what the handler binds (see strictjson.go).
@@ -70,6 +72,7 @@ func newContract(spec *openapi3.T, cfg PipelineConfig) *contract {
 		for method, op := range item.Operations() {
 			c.routes[method+" "+path] = &routers.Route{Spec: spec, Path: path, PathItem: item, Method: method, Operation: op}
 			c.secured[method+" "+path] = secured(spec, op)
+			c.issues[method+" "+path] = setsProof(op)
 		}
 	}
 	return c
@@ -106,6 +109,9 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 		if ct := r.Header.Get("Content-Type"); ct != "" && hasBody(r) && !isJSONContentType(ct) {
 			observability.Refused(ctx, http.StatusUnsupportedMediaType, observability.RuleContentType, "", i18n.Render(i18n.English, i18n.ErrorUnsupportedMediaTypeNoJSON, nil))
 			writeJSONError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", i18n.RenderContext(ctx, i18n.ErrorUnsupportedMediaTypeNoJSON, nil))
+			return
+		}
+		if c.issues[key] && !c.checkIssue(ctx, w, r) {
 			return
 		}
 		ctx, ok := c.authenticate(ctx, w, r, c.secured[key])

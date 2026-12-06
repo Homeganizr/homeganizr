@@ -100,10 +100,20 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	log.LogAttrs(ctx, slog.LevelInfo, "listener bound", slog.String(observability.KeyServer, serverMetrics), slog.String(observability.KeyAddr, metricsLn.Addr().String()))
 	log.LogAttrs(ctx, slog.LevelInfo, "ready", slog.String(observability.KeyVersion, version))
 
+	// The sweep of expired sessions and stale counters runs beside the
+	// servers, from now until they have stopped.
+	sweepCtx, stopSweep := context.WithCancel(ctx)
+	swept := make(chan struct{})
+	go func() {
+		defer close(swept)
+		app.sweeper.Run(sweepCtx)
+	}()
 	err = runServers(ctx, cfg.HTTP.ShutdownTimeout,
 		boundServer{name: serverAPI, srv: newServer(ctx, public, cfg.HTTP), ln: publicLn},
 		boundServer{name: serverMetrics, srv: newMetricsServer(ctx, metrics, cfg.HTTP), ln: metricsLn},
 	)
+	stopSweep()
+	<-swept
 	postgres.ClosePool(ctx, pool)
 	poolOpen = false
 	if err != nil {
@@ -127,6 +137,7 @@ type app struct {
 	handler *handler.Handler
 	auth    apiAuth
 	clients *clientaddr.Resolver
+	sweeper service.Sweeper
 }
 
 // wiring is what wireApp builds from.
@@ -191,6 +202,8 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		CreationOpen:   cfg.Households.CreationOpen,
 		CreationLimit:  cfg.Households.CreationLimit,
 		CreationWindow: cfg.Households.CreationWindow,
+		EmailLimit:     cfg.SignIn.EmailLimit,
+		EmailWindow:    cfg.SignIn.EmailWindow,
 	})
 	schedules := service.NewScheduleService(now, households, householdTx,
 		service.NewMemberLimiter(cfg.Preview.RatePerMinute, cfg.Preview.Burst, now))
@@ -199,6 +212,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		handler: handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie),
 		auth:    apiAuth{authenticator: accounts, carriers: []api.Carrier{cookie}},
 		clients: clientaddr.New(trusted),
+		sweeper: service.Sweeper{Accounts: accounts, Interval: cfg.Sweep.Interval},
 	}, nil
 }
 

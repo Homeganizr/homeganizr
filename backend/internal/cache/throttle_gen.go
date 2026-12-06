@@ -13,8 +13,8 @@ var _ repository.ThrottleRepository = (*ThrottleRepository)(nil)
 
 // DeleteStale passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *ThrottleRepository) DeleteStale(ctx context.Context, before time.Time) (int64, error) {
-	return r.next.DeleteStale(ctx, before)
+func (r *ThrottleRepository) DeleteStale(ctx context.Context, before time.Time, now time.Time) (int64, error) {
+	return r.next.DeleteStale(ctx, before, now)
 }
 
 // Lock passes the call to the next layer. Write it by hand in a sibling

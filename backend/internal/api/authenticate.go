@@ -36,6 +36,16 @@ type Authenticator interface {
 
 // Carrier reads the proof a request carries and keeps it up to date on the
 // client.
+//
+// What makes a carrier safe: a proof the browser attaches by itself, such
+// as a cookie (or a query parameter in a link), reaches the server with any
+// request any site makes it send. A carrier that reads such a proof must
+// ignore it, in Read, on a request that changes something and that the
+// browser does not say comes from the app's own origin; and it must be an
+// Issuer, so that the operations that set or clear that proof are refused on
+// the same condition. A proof the client adds itself, such as a header,
+// needs neither: another site cannot make a browser send it without a CORS
+// preflight the server never grants.
 type Carrier interface {
 	// Read returns the proof the request carries, and false when it carries
 	// none this carrier may use.
@@ -44,6 +54,52 @@ type Carrier interface {
 	Renewed(w http.ResponseWriter, proof auth.Proof)
 	// Rejected is called when the proof identifies nobody.
 	Rejected(w http.ResponseWriter, proof auth.Proof)
+}
+
+// Issuer is a carrier whose proof the server hands to the client itself (the
+// session cookie). The pipeline calls CheckIssue before every operation
+// whose answers set that proof (the contract declares a Set-Cookie header on
+// them: signIn, createHousehold, signOut), and refuses the request with 403
+// cross_origin when it fails.
+type Issuer interface {
+	CheckIssue(r *http.Request) error
+}
+
+// codeCrossOrigin answers a request refused by an Issuer.
+const codeCrossOrigin = "cross_origin"
+
+// checkIssue applies every issuing carrier's check to a request for an
+// operation that sets a proof, and answers 403 when one refuses it.
+func (c *contract) checkIssue(ctx context.Context, w http.ResponseWriter, r *http.Request) bool {
+	for _, carrier := range c.readers {
+		issuer, ok := carrier.(Issuer)
+		if !ok || issuer.CheckIssue(r) == nil {
+			continue
+		}
+		observability.Refused(ctx, http.StatusForbidden, codeCrossOrigin, "", i18n.Render(i18n.English, i18n.ErrorCrossOrigin, nil))
+		writeJSONError(w, http.StatusForbidden, codeCrossOrigin, i18n.RenderContext(ctx, i18n.ErrorCrossOrigin, nil))
+		return false
+	}
+	return true
+}
+
+// setsProof reports whether one of op's answers sets a cookie (a Set-Cookie
+// header in the contract).
+func setsProof(op *openapi3.Operation) bool {
+	if op.Responses == nil {
+		return false
+	}
+	for _, resp := range op.Responses.Map() {
+		if resp.Value == nil {
+			continue
+		}
+		for name := range resp.Value.Headers {
+			if http.CanonicalHeaderKey(name) == "Set-Cookie" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // codeNotSignedIn is the error code of a secured operation called without a
@@ -74,6 +130,10 @@ func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *h
 		case errors.Is(err, auth.ErrNotSignedIn):
 			carrier.Rejected(w, proof)
 		case err != nil:
+			if deadlinePassed(ctx) {
+				writeTimeout(ctx, w, err)
+				return ctx, false
+			}
 			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "identifying the request failed", observability.Err(err))
 			writeJSONError(w, http.StatusInternalServerError, "internal", i18n.RenderContext(ctx, i18n.ErrorInternalUnexpected, nil))
 			return ctx, false

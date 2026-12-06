@@ -36,6 +36,8 @@ const (
 	codeHouseholdCreationClosed = "household_creation_closed"
 	codeEmailInUse              = "email_in_use"
 	codePasswordTooShort        = "password_too_short"
+	codeInvalidName             = "invalid_name"
+	codeInvalidEmail            = "invalid_email"
 	codeInvalidTimeZone         = "invalid_time_zone"
 	codeInvalidCredentials      = "invalid_credentials"
 	codeTooManyAttempts         = "too_many_attempts"
@@ -96,9 +98,11 @@ func (h *Handler) CreateHousehold(ctx context.Context, req gen.CreateHouseholdRe
 	case errors.Is(err, service.ErrCreationClosed):
 		return gen.CreateHousehold403JSONResponse(refuse(ctx, refusal{status: http.StatusForbidden, code: codeHouseholdCreationClosed, id: i18n.ErrorHouseholdCreationClosed})), nil
 	case errors.Is(err, service.ErrInvalidName):
-		return gen.CreateHousehold400JSONResponse(refuse(ctx, refusal{status: http.StatusBadRequest, code: codeInvalidRequest, field: "/name", id: i18n.ErrorInvalidRequestNameBlank})), nil
+		return gen.CreateHousehold422JSONResponse(refuse(ctx, refusal{status: http.StatusUnprocessableEntity, code: codeInvalidName, field: "/name", id: i18n.ErrorInvalidNameBlank})), nil
+	case errors.Is(err, service.ErrNameUnusable):
+		return gen.CreateHousehold422JSONResponse(refuse(ctx, refusal{status: http.StatusUnprocessableEntity, code: codeInvalidName, field: "/name", id: i18n.ErrorInvalidNameCharacters})), nil
 	case errors.Is(err, service.ErrInvalidEmail):
-		return gen.CreateHousehold400JSONResponse(refuse(ctx, refusal{status: http.StatusBadRequest, code: codeInvalidRequest, field: "/email", id: i18n.ErrorInvalidRequestEmailShape})), nil
+		return gen.CreateHousehold422JSONResponse(refuse(ctx, refusal{status: http.StatusUnprocessableEntity, code: codeInvalidEmail, field: "/email", id: i18n.ErrorInvalidEmailShape})), nil
 	case errors.Is(err, service.ErrPasswordTooLong):
 		return gen.CreateHousehold400JSONResponse(refuse(ctx, refusal{
 			status: http.StatusBadRequest, code: codeInvalidRequest, field: "/password",
@@ -134,6 +138,8 @@ func (h *Handler) SignIn(ctx context.Context, req gen.SignInRequestObject) (gen.
 		return gen.SignIn200JSONResponse{Body: meToAPI(signedIn.Me), Headers: gen.SignIn200ResponseHeaders{SetCookie: &cookie}}, nil
 	case errors.Is(err, service.ErrInvalidCredentials):
 		return gen.SignIn401JSONResponse(refuse(ctx, refusal{status: http.StatusUnauthorized, code: codeInvalidCredentials, id: i18n.ErrorInvalidCredentials})), nil
+	case errors.Is(err, service.ErrInvalidEmail):
+		return gen.SignIn422JSONResponse(refuse(ctx, refusal{status: http.StatusUnprocessableEntity, code: codeInvalidEmail, field: "/email", id: i18n.ErrorInvalidEmailShape})), nil
 	case errors.As(err, &tooMany):
 		return gen.SignIn429JSONResponse{
 			Body:    refuse(ctx, refusal{status: http.StatusTooManyRequests, code: codeTooManyAttempts, id: i18n.ErrorTooManyAttempts}),

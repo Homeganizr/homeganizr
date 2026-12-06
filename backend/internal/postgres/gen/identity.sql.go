@@ -26,9 +26,12 @@ type CreateCredentialParams struct {
 	CreatedAt    time.Time
 }
 
-// Identity tables (00003_identity.sql): not household data. These run in
-// the identity transaction, or inside a household transaction when a
-// household is created with its first member.
+// Identity tables (00003_identity.sql). credentials and sessions have forced
+// row-level security: a query below sees a row only when the transaction is
+// scoped to its household (household transaction) or presents its email or
+// token hash (identity transaction). Each query also names what it is
+// after; the policies check it again.
+// Household transaction.
 func (q *Queries) CreateCredential(ctx context.Context, arg CreateCredentialParams) error {
 	_, err := q.db.Exec(ctx, createCredential,
 		arg.MemberID,
@@ -53,6 +56,7 @@ type CreateSessionParams struct {
 	ExpiresAt   time.Time
 }
 
+// Household transaction.
 func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) error {
 	_, err := q.db.Exec(ctx, createSession,
 		arg.TokenHash,
@@ -64,22 +68,56 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 	return err
 }
 
-const deleteExpiredSessions = `-- name: DeleteExpiredSessions :execrows
-DELETE FROM sessions WHERE expires_at <= $1
+const createThrottle = `-- name: CreateThrottle :one
+INSERT INTO sign_in_throttles (key) VALUES ($1)
+ON CONFLICT (key) DO UPDATE SET failures = sign_in_throttles.failures
+RETURNING key, failures, level, blocked_until, last_failure_at, counting_since
 `
 
-func (q *Queries) DeleteExpiredSessions(ctx context.Context, expiresAt time.Time) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteExpiredSessions, expiresAt)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+type CreateThrottleRow struct {
+	Key           []byte
+	Failures      int32
+	Level         int32
+	BlockedUntil  *time.Time
+	LastFailureAt *time.Time
+	CountingSince *time.Time
+}
+
+// For a key FindThrottle did not find: creates its row, or, if a try running
+// alongside created it first, takes that row and its lock (the no-op update
+// locks it). Either way the row is locked until the transaction ends.
+func (q *Queries) CreateThrottle(ctx context.Context, key []byte) (CreateThrottleRow, error) {
+	row := q.db.QueryRow(ctx, createThrottle, key)
+	var i CreateThrottleRow
+	err := row.Scan(
+		&i.Key,
+		&i.Failures,
+		&i.Level,
+		&i.BlockedUntil,
+		&i.LastFailureAt,
+		&i.CountingSince,
+	)
+	return i, err
+}
+
+const deleteExpiredSessions = `-- name: DeleteExpiredSessions :one
+SELECT sweep_expired_sessions($1::timestamptz)::bigint AS swept
+`
+
+// Identity transaction: through the owner's function, which sees no row to
+// the caller.
+func (q *Queries) DeleteExpiredSessions(ctx context.Context, cutoff time.Time) (int64, error) {
+	row := q.db.QueryRow(ctx, deleteExpiredSessions, cutoff)
+	var swept int64
+	err := row.Scan(&swept)
+	return swept, err
 }
 
 const deleteSession = `-- name: DeleteSession :execrows
 DELETE FROM sessions WHERE token_hash = $1
 `
 
+// Identity transaction presenting the token hash.
 func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteSession, tokenHash)
 	if err != nil {
@@ -102,31 +140,78 @@ func (q *Queries) DeleteStaleRateLimits(ctx context.Context, windowStart time.Ti
 
 const deleteStaleThrottles = `-- name: DeleteStaleThrottles :execrows
 DELETE FROM sign_in_throttles
-WHERE updated_at < $1 AND (blocked_until IS NULL OR blocked_until < $1)
+WHERE updated_at < $1 AND (blocked_until IS NULL OR blocked_until <= $2)
 `
 
-func (q *Queries) DeleteStaleThrottles(ctx context.Context, updatedAt time.Time) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteStaleThrottles, updatedAt)
+type DeleteStaleThrottlesParams struct {
+	Before time.Time
+	Now    *time.Time
+}
+
+// A throttle untouched since before and not paused at now counts nothing any
+// more: the next wrong try would start from zero anyway.
+func (q *Queries) DeleteStaleThrottles(ctx context.Context, arg DeleteStaleThrottlesParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStaleThrottles, arg.Before, arg.Now)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
 }
 
-const ensureThrottle = `-- name: EnsureThrottle :exec
-INSERT INTO sign_in_throttles (key) VALUES ($1)
-ON CONFLICT (key) DO NOTHING
+const endSession = `-- name: EndSession :execrows
+DELETE FROM sessions WHERE household_id = $1 AND token_hash = $2
 `
 
-func (q *Queries) EnsureThrottle(ctx context.Context, key []byte) error {
-	_, err := q.db.Exec(ctx, ensureThrottle, key)
-	return err
+type EndSessionParams struct {
+	HouseholdID uuid.UUID
+	TokenHash   []byte
+}
+
+// Household transaction: a device of this household signs out.
+func (q *Queries) EndSession(ctx context.Context, arg EndSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endSession, arg.HouseholdID, arg.TokenHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const findThrottle = `-- name: FindThrottle :one
+SELECT key, failures, level, blocked_until, last_failure_at, counting_since
+FROM sign_in_throttles
+WHERE key = $1
+FOR UPDATE
+`
+
+type FindThrottleRow struct {
+	Key           []byte
+	Failures      int32
+	Level         int32
+	BlockedUntil  *time.Time
+	LastFailureAt *time.Time
+	CountingSince *time.Time
+}
+
+// Held until the transaction ends, so concurrent tries for one key count
+// one after the other.
+func (q *Queries) FindThrottle(ctx context.Context, key []byte) (FindThrottleRow, error) {
+	row := q.db.QueryRow(ctx, findThrottle, key)
+	var i FindThrottleRow
+	err := row.Scan(
+		&i.Key,
+		&i.Failures,
+		&i.Level,
+		&i.BlockedUntil,
+		&i.LastFailureAt,
+		&i.CountingSince,
+	)
+	return i, err
 }
 
 const getCredentialByEmail = `-- name: GetCredentialByEmail :one
 SELECT member_id, household_id, email, password_hash
 FROM credentials
-WHERE lower(email) = lower($1::text)
+WHERE email = $1
 `
 
 type GetCredentialByEmailRow struct {
@@ -136,7 +221,8 @@ type GetCredentialByEmailRow struct {
 	PasswordHash string
 }
 
-// The email is compared as the unique index does, without regard to case.
+// Identity transaction presenting the email. The email is the normalised
+// form, compared as stored.
 func (q *Queries) GetCredentialByEmail(ctx context.Context, email string) (GetCredentialByEmailRow, error) {
 	row := q.db.QueryRow(ctx, getCredentialByEmail, email)
 	var i GetCredentialByEmailRow
@@ -152,8 +238,13 @@ func (q *Queries) GetCredentialByEmail(ctx context.Context, email string) (GetCr
 const getCredentialByMember = `-- name: GetCredentialByMember :one
 SELECT member_id, household_id, email, password_hash
 FROM credentials
-WHERE member_id = $1
+WHERE household_id = $1 AND member_id = $2
 `
+
+type GetCredentialByMemberParams struct {
+	HouseholdID uuid.UUID
+	MemberID    uuid.UUID
+}
 
 type GetCredentialByMemberRow struct {
 	MemberID     uuid.UUID
@@ -162,8 +253,9 @@ type GetCredentialByMemberRow struct {
 	PasswordHash string
 }
 
-func (q *Queries) GetCredentialByMember(ctx context.Context, memberID uuid.UUID) (GetCredentialByMemberRow, error) {
-	row := q.db.QueryRow(ctx, getCredentialByMember, memberID)
+// Household transaction.
+func (q *Queries) GetCredentialByMember(ctx context.Context, arg GetCredentialByMemberParams) (GetCredentialByMemberRow, error) {
+	row := q.db.QueryRow(ctx, getCredentialByMember, arg.HouseholdID, arg.MemberID)
 	var i GetCredentialByMemberRow
 	err := row.Scan(
 		&i.MemberID,
@@ -175,19 +267,27 @@ func (q *Queries) GetCredentialByMember(ctx context.Context, memberID uuid.UUID)
 }
 
 const getSession = `-- name: GetSession :one
-SELECT token_hash, member_id, household_id, created_at, last_used_at, expires_at
+SELECT token_hash, member_id, household_id, last_used_at, expires_at
 FROM sessions
 WHERE token_hash = $1
 `
 
-func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (Session, error) {
+type GetSessionRow struct {
+	TokenHash   []byte
+	MemberID    uuid.UUID
+	HouseholdID uuid.UUID
+	LastUsedAt  time.Time
+	ExpiresAt   time.Time
+}
+
+// Identity transaction presenting the token hash.
+func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionRow, error) {
 	row := q.db.QueryRow(ctx, getSession, tokenHash)
-	var i Session
+	var i GetSessionRow
 	err := row.Scan(
 		&i.TokenHash,
 		&i.MemberID,
 		&i.HouseholdID,
-		&i.CreatedAt,
 		&i.LastUsedAt,
 		&i.ExpiresAt,
 	)
@@ -222,39 +322,9 @@ func (q *Queries) HitRateLimit(ctx context.Context, arg HitRateLimitParams) (Hit
 	return i, err
 }
 
-const lockThrottle = `-- name: LockThrottle :one
-SELECT key, failures, level, blocked_until, last_failure_at
-FROM sign_in_throttles
-WHERE key = $1
-FOR UPDATE
-`
-
-type LockThrottleRow struct {
-	Key           []byte
-	Failures      int32
-	Level         int32
-	BlockedUntil  *time.Time
-	LastFailureAt *time.Time
-}
-
-// Held until the transaction ends, so concurrent tries for one key count
-// one after the other.
-func (q *Queries) LockThrottle(ctx context.Context, key []byte) (LockThrottleRow, error) {
-	row := q.db.QueryRow(ctx, lockThrottle, key)
-	var i LockThrottleRow
-	err := row.Scan(
-		&i.Key,
-		&i.Failures,
-		&i.Level,
-		&i.BlockedUntil,
-		&i.LastFailureAt,
-	)
-	return i, err
-}
-
 const saveThrottle = `-- name: SaveThrottle :exec
 UPDATE sign_in_throttles
-SET failures = $2, level = $3, blocked_until = $4, last_failure_at = $5, updated_at = $6
+SET failures = $2, level = $3, blocked_until = $4, last_failure_at = $5, counting_since = $6, updated_at = $7
 WHERE key = $1
 `
 
@@ -264,6 +334,7 @@ type SaveThrottleParams struct {
 	Level         int32
 	BlockedUntil  *time.Time
 	LastFailureAt *time.Time
+	CountingSince *time.Time
 	UpdatedAt     time.Time
 }
 
@@ -274,12 +345,13 @@ func (q *Queries) SaveThrottle(ctx context.Context, arg SaveThrottleParams) erro
 		arg.Level,
 		arg.BlockedUntil,
 		arg.LastFailureAt,
+		arg.CountingSince,
 		arg.UpdatedAt,
 	)
 	return err
 }
 
-const touchSession = `-- name: TouchSession :exec
+const touchSession = `-- name: TouchSession :execrows
 UPDATE sessions SET last_used_at = $2, expires_at = $3
 WHERE token_hash = $1
 `
@@ -290,7 +362,11 @@ type TouchSessionParams struct {
 	ExpiresAt  time.Time
 }
 
-func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) error {
-	_, err := q.db.Exec(ctx, touchSession, arg.TokenHash, arg.LastUsedAt, arg.ExpiresAt)
-	return err
+// Identity transaction presenting the token hash.
+func (q *Queries) TouchSession(ctx context.Context, arg TouchSessionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, touchSession, arg.TokenHash, arg.LastUsedAt, arg.ExpiresAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

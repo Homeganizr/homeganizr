@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -21,8 +22,20 @@ func TestPlausibleEmail(t *testing.T) {
 	for _, e := range []string{"a@b", "ada@example.com", "first.last+tag@sub.example.org"} {
 		assert.True(t, plausibleEmail(e), e)
 	}
-	for _, e := range []string{"", "ada", "@example.com", "ada@", "ada lovelace@example.com", "ada@exa\tmple.com"} {
-		assert.False(t, plausibleEmail(e), e)
+	for _, e := range []string{"", "ada", "@example.com", "ada@", "ada lovelace@example.com", "ada@exa\tmple.com",
+		"a\x00@example.com", "ada@exam\x07ple.com", "ada\u200b@example.com", "ada@example.com\u202e"} {
+		assert.False(t, plausibleEmail(e), "%q", e)
+	}
+}
+
+// Names refuse control characters and the characters that reorder text,
+// and keep everything a name can hold, emoji sequences included.
+func TestUnusableInName(t *testing.T) {
+	for _, n := range []string{"Ada", "Zoë", "李雷", "Ana-María O'Neil", "\U0001F469\u200D\U0001F467"} {
+		assert.False(t, strings.ContainsFunc(n, unusableInName), "%q", n)
+	}
+	for _, n := range []string{"A\x00da", "Ada\x07", "Ada\nLovelace", "\u202eCarol", "Ada\u2066", "\x7f"} {
+		assert.True(t, strings.ContainsFunc(n, unusableInName), "%q", n)
 	}
 }
 

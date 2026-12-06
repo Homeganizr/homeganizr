@@ -9,14 +9,24 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
-// SessionCookieName is the cookie the web app's session travels in.
-const SessionCookieName = "homeganizr_session"
+// The names of the cookie the web app's session travels in. With the Secure
+// attribute (session.cookie-secure, the default) it is SessionCookieName:
+// browsers accept a __Host- cookie only when it is Secure, has Path=/ and no
+// Domain, so a sibling subdomain cannot set one that the app would read
+// (cookie tossing). Plain-HTTP development, without Secure, cannot use the
+// prefix and uses InsecureSessionCookieName.
+const (
+	SessionCookieName         = "__Host-homeganizr_session"
+	InsecureSessionCookieName = "homeganizr_session"
+)
 
 // SessionCookie is the session's cookie carrier, for the web app: it reads
 // the session from the cookie, and writes the cookie when a session starts,
 // is renewed or ends. The cookie is HttpOnly (scripts cannot read it),
 // SameSite=Lax (a browser does not send it with a cross-site POST, PATCH or
-// DELETE), Path=/, and Secure unless turned off for plain-HTTP development.
+// DELETE), Path=/, without Domain, and Secure unless turned off for
+// plain-HTTP development. Only the name that matches the Secure setting is
+// read.
 //
 // Protection against cross-site requests is the cookie's concern, so it
 // lives here and not in the authenticator. Three layers:
@@ -30,9 +40,13 @@ const SessionCookieName = "homeganizr_session"
 //     net/http's CrossOriginProtection). That covers what SameSite does not:
 //     a sibling subdomain is "same site" but not the same origin.
 //
-// A request whose cookie is ignored is simply not signed in.
+// A request whose cookie is ignored is simply not signed in. The operations
+// that set or clear the cookie (signIn, createHousehold, signOut) are
+// refused outright on the same condition (CheckIssue), so another site can
+// neither plant its own session in the browser (login CSRF) nor end one.
 type SessionCookie struct {
 	secure bool
+	name   string
 	maxAge time.Duration
 	origin *http.CrossOriginProtection
 }
@@ -41,16 +55,30 @@ type SessionCookie struct {
 // attribute; maxAge is how long the browser keeps it (the session's
 // lifetime, renewed with the session).
 func NewSessionCookie(secure bool, maxAge time.Duration) *SessionCookie {
-	return &SessionCookie{secure: secure, maxAge: maxAge, origin: http.NewCrossOriginProtection()}
+	name := SessionCookieName
+	if !secure {
+		name = InsecureSessionCookieName
+	}
+	return &SessionCookie{secure: secure, name: name, maxAge: maxAge, origin: http.NewCrossOriginProtection()}
 }
 
-var _ Carrier = (*SessionCookie)(nil)
+var (
+	_ Carrier = (*SessionCookie)(nil)
+	_ Issuer  = (*SessionCookie)(nil)
+)
+
+// Name is the cookie's name, which depends on the Secure setting.
+func (c *SessionCookie) Name() string { return c.name }
+
+// CheckIssue refuses a request that sets or clears the cookie when the
+// browser says it comes from another origin: the check Read applies.
+func (c *SessionCookie) CheckIssue(r *http.Request) error { return c.origin.Check(r) }
 
 // Read returns the session the cookie carries. On a request that changes
 // something and does not come from the app's own origin, the cookie is
 // ignored.
 func (c *SessionCookie) Read(r *http.Request) (auth.Proof, bool) {
-	ck, err := r.Cookie(SessionCookieName)
+	ck, err := r.Cookie(c.name)
 	if err != nil || ck.Value == "" {
 		return auth.Proof{}, false
 	}
@@ -86,7 +114,7 @@ func (c *SessionCookie) Clear() string {
 
 func (c *SessionCookie) cookie(value string, maxAge int) *http.Cookie {
 	return &http.Cookie{
-		Name:     SessionCookieName,
+		Name:     c.name,
 		Value:    value,
 		Path:     "/",
 		MaxAge:   maxAge,

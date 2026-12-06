@@ -46,6 +46,25 @@ type Config struct {
 	Households HouseholdsConfig `mapstructure:"households"`
 	Preview    PreviewConfig    `mapstructure:"preview"`
 	Passwords  PasswordsConfig  `mapstructure:"passwords"`
+	SignIn     SignInConfig     `mapstructure:"sign-in"`
+	Sweep      SweepConfig      `mapstructure:"sweep"`
+}
+
+// SignInConfig is the ceiling on wrong sign-in tries per email. The other
+// limits (5 wrong tries for one email from one network address, 20 from one
+// address) are product rules, fixed in the service.
+type SignInConfig struct {
+	// EmailLimit wrong tries for one email, from every network address
+	// together, within EmailWindow pause that email.
+	EmailLimit  int           `mapstructure:"email-limit"`
+	EmailWindow time.Duration `mapstructure:"email-window"`
+}
+
+// SweepConfig is the background clean-up of expired sessions and stale
+// counters.
+type SweepConfig struct {
+	// Interval between two sweeps; the first runs at start-up.
+	Interval time.Duration `mapstructure:"interval"`
 }
 
 // SessionConfig is the session cookie.
@@ -181,6 +200,8 @@ func (c Config) Validate() error {
 		"database.idle-in-transaction-timeout": c.Database.IdleInTransactionTimeout,
 		"database.slow-query-threshold":        c.Database.SlowQueryThreshold,
 		"households.creation-window":           c.Households.CreationWindow,
+		"sign-in.email-window":                 c.SignIn.EmailWindow,
+		"sweep.interval":                       c.Sweep.Interval,
 	} {
 		if d <= 0 {
 			errs = append(errs, fmt.Errorf("%s must be positive", name))
@@ -200,6 +221,7 @@ func (c Config) Validate() error {
 		"preview.rate-per-minute":   c.Preview.RatePerMinute,
 		"preview.burst":             c.Preview.Burst,
 		"passwords.max-concurrent":  c.Passwords.MaxConcurrent,
+		"sign-in.email-limit":       c.SignIn.EmailLimit,
 	} {
 		if n <= 0 {
 			errs = append(errs, fmt.Errorf("%s must be positive", name))
@@ -269,6 +291,9 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Int("preview.rate-per-minute", 120, "schedule previews a member may ask for per minute, after a burst")
 	fs.Int("preview.burst", 20, "schedule previews a member may ask for at once")
 	fs.Int("passwords.max-concurrent", 4, "password hashes computed at once (19 MiB each); others wait")
+	fs.Int("sign-in.email-limit", 50, "wrong sign-in tries for one email, from all network addresses together, within sign-in.email-window that pause that email")
+	fs.Duration("sign-in.email-window", time.Hour, "the window of sign-in.email-limit")
+	fs.Duration("sweep.interval", time.Hour, "how often expired sessions and stale sign-in and creation counters are deleted (also once at start-up)")
 	fs.Bool("repository.cache.enabled", true, "wrap repositories with the cache layer")
 	fs.Bool("repository.metrics.enabled", true, "record repository call metrics")
 }
