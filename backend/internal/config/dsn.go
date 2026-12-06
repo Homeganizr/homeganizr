@@ -32,6 +32,9 @@ var harmlessParams = map[string]bool{
 	"application_name":     true,
 	"target_session_attrs": true,
 	"pool_max_conns":       true,
+	"channel_binding":      true,
+	"load_balance_hosts":   true,
+	"gssencmode":           true,
 }
 
 // secretParams are known connection URL query parameters whose values are
@@ -128,6 +131,9 @@ func (d DSN) ambiguity() string {
 	}
 	if p.query != "" {
 		for kv := range strings.SplitSeq(p.query, "&") {
+			if kv == "" {
+				continue // a trailing or doubled &: nothing there
+			}
 			if k, _, ok := strings.Cut(kv, "="); !ok || strings.Contains(k, "@") {
 				return "a query parameter without = or with an @ in its name"
 			}
@@ -168,14 +174,18 @@ func (d DSN) String() string {
 		return ""
 	}
 	p, ok := d.split()
+	p.scheme = strings.ToLower(p.scheme) // schemes are case-insensitive
 	if !ok || !schemeRe.MatchString(p.scheme) || p.hasFragment || !pathRe.MatchString(p.path) {
 		return HiddenDSN
 	}
 	if strings.ContainsAny(p.hosts+p.query, " \t\r\n\\") {
 		return HiddenDSN
 	}
+	// No host in the authority is fine when the query names it (a unix
+	// socket: postgres:///app?host=/var/run/postgresql).
+	socket := p.hosts == "" && strings.Contains("&"+p.query, "&host=")
 	for h := range strings.SplitSeq(p.hosts, ",") {
-		if !hostRe.MatchString(h) {
+		if !socket && !hostRe.MatchString(h) {
 			return HiddenDSN
 		}
 	}

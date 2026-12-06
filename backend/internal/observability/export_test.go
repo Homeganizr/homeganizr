@@ -12,9 +12,9 @@ func WithOwnFormats(t *testing.T, formats ...string) {
 	t.Helper()
 	saved := ownFormats
 	ownFormats = append(slices.Clone(saved), formats...)
-	ownFormatList = onceFormats()
+	ownFormatsByWraps = onceFormats()
 	t.Cleanup(func() {
 		ownFormats = saved
-		ownFormatList = onceFormats()
+		ownFormatsByWraps = onceFormats()
 	})
 }

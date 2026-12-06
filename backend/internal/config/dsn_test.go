@@ -34,6 +34,11 @@ func TestDSNNeverPrintsThePassword(t *testing.T) {
 		{"postgres://u:" + pw + "@db/app?password=" + pw + "&sslmode=disable", "postgres://db/app?password=redacted&sslmode=disable"},
 		{"redis://:" + pw + "@cache:6379/0", "redis://cache:6379/0"},
 		{"postgres://db/app", "postgres://db/app"},
+		{"postgres:///app?host=/var/run/postgresql", "postgres:///app?host=redacted"},
+		{"postgres://u:" + pw + "@/app?host=/tmp", "postgres:///app?host=redacted"},
+		{"POSTGRES://u:" + pw + "@db/app", "postgres://db/app"},
+		{"postgres://db/app?channel_binding=require&gssencmode=disable&load_balance_hosts=random", "postgres://db/app?channel_binding=require&gssencmode=disable&load_balance_hosts=random"},
+		{"postgres://u:" + pw + "@db/app?sslmode=disable&&connect_timeout=5&", "postgres://db/app?connect_timeout=5&sslmode=disable"},
 		{"postgres://h/db?password=ab&" + pw + "=x", config.HiddenDSN},
 		{"postgres://h/db?search_path=app&sslmode=disable", "postgres://h/db?search_path=redacted&sslmode=disable"},
 		{"u:" + pw + "@db:5432/app", config.HiddenDSN},
@@ -127,6 +132,8 @@ func TestAnAmbiguousURLIsRefused(t *testing.T) {
 		"postgres:///db?host=/var/run/postgresql&user=u@tenant",
 		"postgres://u:pw@h/db?sslrootcert=/etc/ca@2024.pem",
 		"host=db user=u password=x",
+		"postgres://u:p@db/app?sslmode=disable&",
+		"postgres://u:p@db/app?sslmode=disable&&connect_timeout=5",
 	} {
 		clearEnv(t)
 		t.Setenv("HOMEGANIZR_DATABASE_URL", raw)

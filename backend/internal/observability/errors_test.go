@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
+	"os"
 	"strconv"
+	"syscall"
 	"testing"
 	"time"
 
@@ -15,6 +19,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/postgres"
+	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 )
 
 const contentMarker = "member-written-content"
@@ -60,9 +65,9 @@ func TestErrDescribesEveryPostgresErrorInTheTree(t *testing.T) {
 	assert.Equal(t, "one: postgres error (SQLSTATE 23505)\ntwo: postgres error (SQLSTATE 23503)", text)
 }
 
-// An error type that hides a PostgreSQL error behind its own formatting is
-// not trusted: only its type and the PostgreSQL description are logged.
-func TestErrHidesAForeignWrapper(t *testing.T) {
+// An error type of this module that formats what it wraps its own way is
+// logged by its type name, with the PostgreSQL description.
+func TestErrOwnTypeThatReformatsItsChild(t *testing.T) {
 	pgErr := &pgconn.PgError{Code: "23505", Message: contentMarker}
 	text := errText(opaque{pgErr})
 	assert.NotContains(t, text, contentMarker)
@@ -139,4 +144,78 @@ func TestErrNeverHintsAtTheConnectionPassword(t *testing.T) {
 	assert.Equal(t, "ping database: failed to connect to the database (host 127.0.0.1, port 1, database homeganizr)", texts[0])
 	assert.Equal(t, texts[0], texts[1])
 	assert.Equal(t, texts[0], texts[2])
+}
+
+// A foreign error whose text merely has the shape of one of our formats is
+// not logged as written: what a verb other than %w matched is hidden.
+func TestErrHidesWhatAFreeVerbMatched(t *testing.T) {
+	assert.Equal(t, "[value hidden] must be positive", errText(errors.New("password="+contentMarker+" must be positive")))
+
+	// A schedule-style error: our own format quoting the rejected input.
+	err := fmt.Errorf("%w: %q is not YYYY-MM-DD", schedule.ErrInvalidDate, contentMarker)
+	assert.Equal(t, schedule.ErrInvalidDate.Error()+": [value hidden] is not YYYY-MM-DD", errText(err))
+
+	// A numeric verb keeps a plain number, and only that.
+	notANumber := fmt.Errorf("ping database: %w after %s attempts: %w", postgres.ErrInterrupted, contentMarker, context.Canceled)
+	assert.Equal(t, "ping database: database startup check interrupted after [value hidden] attempts: context canceled", errText(notANumber))
+}
+
+// A standard-library wrapper is foreign: its text (here a URL) is hidden,
+// what it wraps is still described.
+func TestErrHidesAStandardLibraryWrapper(t *testing.T) {
+	pgErr := &pgconn.PgError{Code: "23505", Message: contentMarker}
+	text := errText(&url.Error{Op: "Get", URL: "https://" + contentMarker, Err: pgErr})
+	assert.Equal(t, "*url.Error (detail hidden): postgres error (SQLSTATE 23505)", text)
+}
+
+// A network failure outside pgx is readable: operation, network, system
+// call and error number. Never the address.
+func TestErrDescribesANetworkFailureWithoutItsAddress(t *testing.T) {
+	ourWrapping(t)
+	err := &net.OpError{Op: "dial", Net: "unix", Addr: &net.UnixAddr{Name: "/run/" + contentMarker, Net: "unix"},
+		Err: &os.SyscallError{Syscall: "connect", Err: syscall.ECONNREFUSED}}
+	assert.Equal(t, "open database: network dial (unix) failed: system call connect failed: "+syscall.ECONNREFUSED.Error(),
+		errText(fmt.Errorf("open database: %w", err)))
+}
+
+type nilKids struct{}
+
+func (nilKids) Error() string   { return "x: context canceled" }
+func (nilKids) Unwrap() []error { return []error{nil, context.Canceled, nil} }
+
+type selfLoop struct{}
+
+func (selfLoop) Error() string { return "loop" }
+func (selfLoop) Unwrap() error { return selfLoop{} }
+
+// A nil wrapped error is skipped, and an Unwrap that returns its own error
+// neither hangs nor overflows the stack.
+func TestErrSurvivesOddUnwraps(t *testing.T) {
+	observability.WithOwnFormats(t, "x: %w")
+	assert.Equal(t, "x: context canceled", errText(nilKids{}))
+	assert.Equal(t, "detail hidden", errText(selfLoop{}))
+}
+
+// Rendering is cheap: the formats are parsed once, nothing is compiled per
+// call.
+func TestErrAllocatesLittle(t *testing.T) {
+	allocs := testing.AllocsPerRun(100, func() { _ = observability.Err(errBenchOwnChain) })
+	assert.Less(t, allocs, 100.0, "per-call compilation would cost thousands")
+}
+
+// A very deep chain is cut at the depth cap, and a huge join is rendered
+// once per member: both stay fast.
+func TestErrHandlesHugeChains(t *testing.T) {
+	deep := error(context.Canceled)
+	for range 2000 {
+		deep = fmt.Errorf("ping database: %w", deep)
+	}
+	members := make([]error, 10000)
+	for i := range members {
+		members[i] = context.Canceled
+	}
+	start := time.Now()
+	assert.Contains(t, errText(deep), "detail hidden")
+	assert.Contains(t, errText(errors.Join(members...)), "context canceled")
+	assert.Less(t, time.Since(start), 2*time.Second)
 }

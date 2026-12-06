@@ -115,12 +115,13 @@ func TestEveryDSNFieldIsCheckedForAmbiguity(t *testing.T) {
 		SMTP     *nested        `mapstructure:"smtp"`
 		Replicas []DSN          `mapstructure:"replicas"`
 		Named    map[string]DSN `mapstructure:"named"`
-	}{Main: "postgres://h/db", SMTP: &nested{URL: bad}, Replicas: []DSN{"postgres://h/db", bad}, Named: map[string]DSN{"x": bad}}
+		Weights  map[DSN]int    `mapstructure:"weights"`
+	}{Main: "postgres://h/db", SMTP: &nested{URL: bad}, Replicas: []DSN{"postgres://h/db", bad}, Named: map[string]DSN{"x": bad}, Weights: map[DSN]int{bad: 1}}
 	errs := ambiguousDSNs(reflect.ValueOf(v), "")
 	var names []string
 	for _, e := range errs {
 		assert.NotContains(t, e.Error(), leak)
 		names = append(names, strings.SplitN(e.Error(), " ", 2)[0])
 	}
-	assert.ElementsMatch(t, []string{"smtp.url", "replicas[1]", "named{}"}, names)
+	assert.ElementsMatch(t, []string{"smtp.url", "replicas[1]", "named{}", "weights{key}"}, names)
 }
