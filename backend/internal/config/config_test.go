@@ -126,7 +126,7 @@ func TestOutOfBoundsLimitsAreRejected(t *testing.T) {
 	cfg, err := config.Load(newFlags(t))
 	require.NoError(t, err)
 	assert.Equal(t, 50, cfg.Households.CreationNetworkLimit, "the default /48 creation limit")
-	assert.Equal(t, config.LiveConfig{PingInterval: 30 * time.Second, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10}, cfg.Live, "the live defaults")
+	assert.Equal(t, config.LiveConfig{PingInterval: 30 * time.Second, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10, MaxConnections: 10000}, cfg.Live, "the live defaults")
 
 	for name, c := range map[string]struct {
 		args []string
@@ -143,6 +143,7 @@ func TestOutOfBoundsLimitsAreRejected(t *testing.T) {
 		"live checks too often":     {[]string{"--live.session-check-interval", "10ms"}, "live.session-check-interval must be at least one second"},
 		"no live check":             {[]string{"--live.session-check-interval", "0s"}, "live.session-check-interval must be positive"},
 		"no live connections":       {[]string{"--live.max-connections-per-member", "0"}, "live.max-connections-per-member must be positive"},
+		"no live connection at all": {[]string{"--live.max-connections", "0"}, "live.max-connections must be positive"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := config.Load(newFlags(t, c.args...))
@@ -150,7 +151,7 @@ func TestOutOfBoundsLimitsAreRejected(t *testing.T) {
 			assert.Contains(t, err.Error(), c.want)
 		})
 	}
-	for _, args := range [][]string{{"--sweep.interval", "1m"}, {"--sign-in.email-window", "1h"}, {"--live.ping-interval", "1s", "--live.session-check-interval", "1s"}} {
+	for _, args := range [][]string{{"--sweep.interval", "1m"}, {"--sign-in.email-window", "1h"}, {"--live.ping-interval", "1s", "--live.session-check-interval", "1s"}, {"--live.max-connections", "1"}} {
 		_, err := config.Load(newFlags(t, args...))
 		require.NoError(t, err, "the bound itself is allowed: %v", args)
 	}

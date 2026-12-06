@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha1" //nolint:gosec // RFC 6455 defines the accept key with SHA-1
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -42,7 +44,7 @@ func newLiveStack(t *testing.T, cfg config.Config) liveStack {
 // tests.
 func liveConfig() config.Config {
 	cfg := appConfig(testHTTPConfig())
-	cfg.Live = config.LiveConfig{PingInterval: time.Minute, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10}
+	cfg.Live = config.LiveConfig{PingInterval: time.Minute, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10, MaxConnections: 10000}
 	return cfg
 }
 
@@ -88,6 +90,26 @@ func (s liveStack) open(t *testing.T, c *http.Cookie, headers ...string) *liveCl
 	require.NoError(t, err)
 	assert.Equal(t, "t", h.Version, "the version serve was given, as the version command prints it")
 	return l
+}
+
+// handshake sends a WebSocket handshake by hand, with the session cookie c
+// and the key given, from the app's own origin, and returns the answer.
+func (s liveStack) handshake(t *testing.T, c *http.Cookie, key string) *http.Response {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	t.Cleanup(cancel)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+s.host+"/api/v1/live", nil)
+	require.NoError(t, err)
+	for name, value := range map[string]string{
+		"Origin": s.sameOrigin(), "Cookie": cookieHeader(c), "Connection": "Upgrade", "Upgrade": "websocket",
+		"Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": key,
+	} {
+		req.Header.Set(name, value)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	return resp
 }
 
 // refused is dial that must be refused, before any upgrade: it returns the
@@ -307,7 +329,9 @@ func TestLiveSignOutEndsOnlyThatSession(t *testing.T) {
 // the connection at the next check.
 func TestLiveNoticesASessionThatEndedElsewhere(t *testing.T) {
 	cfg := liveConfig()
-	cfg.Live.SessionCheckInterval = 20 * time.Millisecond
+	// Long enough for a check's transaction under -race: a check times
+	// out after one interval, and three failures close the connection.
+	cfg.Live.SessionCheckInterval = 100 * time.Millisecond
 	s := newLiveStack(t, cfg)
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	bea := s.createHousehold(t, "bea@example.com", "en")
@@ -332,7 +356,9 @@ func TestLiveNoticesASessionThatEndedElsewhere(t *testing.T) {
 // end back. Opening the connection, like any request, is.
 func TestLiveSessionChecksDoNotRenewTheSession(t *testing.T) {
 	cfg := liveConfig()
-	cfg.Live.SessionCheckInterval = 10 * time.Millisecond
+	// Long enough for a check's transaction under -race: a check times
+	// out after one interval, and three failures close the connection.
+	cfg.Live.SessionCheckInterval = 100 * time.Millisecond
 	s := newLiveStack(t, cfg)
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaID := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(ada))).Member.Id.String()
@@ -427,6 +453,56 @@ func TestLiveNeedsASignedInMember(t *testing.T) {
 	assert.Empty(t, s.logs.Find("live connection opened"))
 }
 
+// A handshake whose key is not the base64 of 16 bytes is refused by the
+// app, 400 invalid_request in the usual shape, never by the WebSocket
+// library's plain text quoting the key; it is a refusal (Warn), not an
+// Error, and the key is not logged.
+func TestLiveRefusesAMalformedKey(t *testing.T) {
+	s := newLiveStack(t, liveConfig())
+	ada := s.createHousehold(t, "ada@example.com", "en")
+	for name, key := range map[string]string{
+		"24 characters ending in ==, not base64": "<b>!!injected!!!!!</b>==",
+		"base64 of 15 bytes":                     base64.StdEncoding.EncodeToString(make([]byte, 15)),
+		"base64 of 17 bytes":                     base64.StdEncoding.EncodeToString(make([]byte, 17)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			resp := s.handshake(t, ada, key)
+			assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+			assert.Equal(t, "application/json", resp.Header.Get("Content-Type"))
+			body, err := io.ReadAll(resp.Body)
+			require.NoError(t, err)
+			assert.NotContains(t, string(body), key)
+			var e gen.Error
+			require.NoError(t, json.Unmarshal(body, &e), string(body))
+			assert.Equal(t, "invalid_request", e.Code)
+		})
+	}
+	assert.Empty(t, s.logs.AtLevel("ERROR"))
+	refusals := s.logs.Find("request refused")
+	require.Len(t, refusals, 3)
+	for _, l := range refusals {
+		assert.Equal(t, "WARN", l.Level)
+		assert.Equal(t, "invalid_request", l.Str(observability.KeyRule))
+	}
+	assert.NotContains(t, s.logs.Text(), "injected")
+	assert.Empty(t, s.logs.Find("live connection opened"))
+}
+
+// The 101 answer is a real upgrade, never a bare status: it carries the
+// accept key RFC 6455 derives from the request's, and the connection then
+// speaks WebSocket.
+func TestLiveUpgradesForReal(t *testing.T) {
+	s := newLiveStack(t, liveConfig())
+	ada := s.createHousehold(t, "ada@example.com", "en")
+	key := base64.StdEncoding.EncodeToString([]byte("sixteen byte key"))
+	resp := s.handshake(t, ada, key)
+	require.Equal(t, http.StatusSwitchingProtocols, resp.StatusCode)
+	sum := sha1.Sum([]byte(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")) //nolint:gosec // see the import
+	assert.Equal(t, base64.StdEncoding.EncodeToString(sum[:]), resp.Header.Get("Sec-WebSocket-Accept"))
+	assert.True(t, strings.EqualFold(resp.Header.Get("Upgrade"), "websocket"))
+	require.Eventually(t, func() bool { return len(s.logs.Find("live connection opened")) == 1 }, 5*time.Second, 5*time.Millisecond)
+}
+
 // A member holds at most live.max-connections-per-member connections; one
 // more is refused with 429 until one closes.
 func TestLiveLimitsConnectionsPerMember(t *testing.T) {
@@ -464,16 +540,18 @@ func TestLiveClosesOnAMessageFromTheBrowser(t *testing.T) {
 	assert.Equal(t, "client_message", s.logs.One("live connection closed").Str("close_reason"))
 }
 
-// A frame larger than the small read limit closes the connection too.
+// A frame larger than the read limit closes the connection too, with the
+// same code: the server reads its header and never its payload.
 func TestLiveLimitsWhatTheBrowserSends(t *testing.T) {
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	l := s.open(t, ada)
-	err := l.ws.Write(t.Context(), websocket.MessageBinary, make([]byte, 64<<10))
-	if err == nil {
-		code := l.closedWith(t)
-		assert.Contains(t, []websocket.StatusCode{websocket.StatusPolicyViolation, websocket.StatusMessageTooBig}, code)
-	}
+	// Small enough to be written whole whatever the server does, larger
+	// than the 512-byte limit.
+	require.NoError(t, l.ws.Write(t.Context(), websocket.MessageBinary, make([]byte, 2<<10)))
+	assert.Equal(t, websocket.StatusPolicyViolation, l.closedWith(t))
+	require.Eventually(t, func() bool { return len(s.logs.Find("live connection closed")) == 1 }, 5*time.Second, 5*time.Millisecond)
+	assert.Equal(t, "client_message", s.logs.One("live connection closed").Str("close_reason"))
 }
 
 // On shutdown every connection is closed with "going away".
@@ -488,15 +566,45 @@ func TestLiveShutdownClosesConnections(t *testing.T) {
 	assert.Equal(t, websocket.StatusGoingAway, b.closedWith(t))
 	assert.InDelta(t, 2, s.logs.One("live connections closed").Attrs["connections"], 0)
 
-	ws, resp, err := s.dial(t, ada)
-	if err == nil {
-		// Accepted by the server before it saw the hub stop: closed at once.
-		l := newLiveClient(t, ws)
-		assert.Equal(t, websocket.StatusGoingAway, l.closedWith(t))
-		return
+	// The hub has stopped: a handshake now is refused, never upgraded.
+	status, e := s.refused(t, ada)
+	assert.Equal(t, http.StatusServiceUnavailable, status)
+	assert.Equal(t, "unavailable", e.Code)
+}
+
+// The instance holds at most live.max-connections connections, all
+// households together; one more is refused with 503 until one closes. The
+// refusals are logged at most once a minute, not one line each.
+func TestLiveLimitsConnectionsPerInstance(t *testing.T) {
+	cfg := liveConfig()
+	cfg.Live.MaxConnections = 2
+	s := newLiveStack(t, cfg)
+	ada := s.createHousehold(t, "ada@example.com", "en")
+	bea := s.createHousehold(t, "bea@example.com", "en")
+	cyd := s.createHousehold(t, "cyd@example.com", "en")
+	first := s.open(t, ada)
+	s.open(t, bea)
+
+	for _, c := range []*http.Cookie{cyd, ada, cyd} {
+		status, e := s.refused(t, c)
+		assert.Equal(t, http.StatusServiceUnavailable, status)
+		assert.Equal(t, "unavailable", e.Code)
 	}
-	require.NotNil(t, resp)
-	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+	warn := s.logs.One("live connections at the instance limit: refused")
+	assert.Equal(t, "WARN", warn.Level)
+	assert.InDelta(t, 1, warn.Attrs[observability.KeyCount], 0)
+	assert.InDelta(t, 2, warn.Attrs["limit"], 0)
+	assert.Empty(t, s.logs.Find("request refused"), "no refusal line per handshake")
+	assert.Empty(t, s.logs.AtLevel("ERROR"))
+
+	require.NoError(t, first.ws.Close(websocket.StatusNormalClosure, ""))
+	require.Eventually(t, func() bool {
+		ws, _, err := s.dial(t, cyd)
+		if err == nil {
+			_ = ws.CloseNow()
+		}
+		return err == nil
+	}, 5*time.Second, 10*time.Millisecond, "a closed connection frees its place")
 }
 
 // The connection outlives the request deadline and the server's read and

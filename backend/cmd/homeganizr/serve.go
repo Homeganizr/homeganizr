@@ -266,6 +266,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	hub, err := events.NewHub(events.Config{
 		Version:                 w.version,
 		MaxConnectionsPerMember: cfg.Live.MaxConnectionsPerMember,
+		MaxConnections:          cfg.Live.MaxConnections,
 		PingInterval:            cfg.Live.PingInterval,
 		SessionCheckInterval:    cfg.Live.SessionCheckInterval,
 	}, handler.EncodeLive, func(ctx context.Context) error { return accounts.CheckSession(ctx) }, w.reg)

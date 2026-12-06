@@ -23,6 +23,8 @@ var (
 	// ErrTooManyConnections: the member already holds
 	// Config.MaxConnectionsPerMember connections.
 	ErrTooManyConnections = errors.New("the member holds the most live connections allowed")
+	// ErrFull: the instance holds Config.MaxConnections connections.
+	ErrFull = errors.New("the instance holds the most live connections allowed")
 	// ErrStopped: the hub is shutting down.
 	ErrStopped = errors.New("the live hub is shutting down")
 )
@@ -37,6 +39,14 @@ const (
 	// readLimit is the largest frame read from the browser, which sends no
 	// application message at all.
 	readLimit = 512
+	// shutdownGrace is how long a connection is given to close cleanly
+	// once the hub stops: the write in progress and the close handshake.
+	// Past it the connection is cut, so a client that reads nothing holds
+	// the shutdown back by this much at most.
+	shutdownGrace = 2 * time.Second
+	// fullWarnEvery is how often, at most, refusals at the instance's
+	// limit are logged; each line counts the refusals since the last.
+	fullWarnEvery = time.Minute
 )
 
 // Log keys of the hub's lines.
@@ -46,6 +56,7 @@ const (
 	keyAudienceSize = "audience_size"
 	keyCloseReason  = "close_reason"
 	keyConnections  = "connections"
+	keyLimit        = "limit"
 )
 
 // SessionChecker tells whether the session a connection was opened with is
@@ -61,6 +72,9 @@ type Config struct {
 	Version string
 	// MaxConnectionsPerMember is how many connections one member may hold.
 	MaxConnectionsPerMember int
+	// MaxConnections is how many connections the instance holds, all
+	// households together.
+	MaxConnections int
 	// PingInterval is how often a connection is pinged; one that does not
 	// answer within it is dropped.
 	PingInterval time.Duration
@@ -79,10 +93,20 @@ type Hub struct {
 	sessions SessionChecker
 	metrics  hubMetrics
 
+	// now and grace are time.Now and shutdownGrace, except in tests.
+	now   func() time.Time
+	grace time.Duration
+
 	mu         sync.Mutex
 	households map[uuid.UUID]*householdConns
-	stopped    bool
-	wg         sync.WaitGroup
+	// total counts every connection, reserved ones included.
+	total   int
+	stopped bool
+	wg      sync.WaitGroup
+	// fullRefused counts the refusals at the instance's limit not logged
+	// yet; fullWarned is when the last were.
+	fullRefused int
+	fullWarned  time.Time
 }
 
 var _ Publisher = (*Hub)(nil)
@@ -104,8 +128,8 @@ type hubMetrics struct {
 // NewHub returns a hub; Run must run for it to deliver and to stop. Its
 // collectors are registered on reg.
 func NewHub(cfg Config, encode Encoder, sessions SessionChecker, reg prometheus.Registerer) (*Hub, error) {
-	if cfg.MaxConnectionsPerMember <= 0 || cfg.PingInterval <= 0 || cfg.SessionCheckInterval <= 0 {
-		return nil, errors.New("live hub: the connection limit and the intervals must be positive")
+	if cfg.MaxConnectionsPerMember <= 0 || cfg.MaxConnections <= 0 || cfg.PingInterval <= 0 || cfg.SessionCheckInterval <= 0 {
+		return nil, errors.New("live hub: the connection limits and the intervals must be positive")
 	}
 	if encode == nil || sessions == nil {
 		return nil, errors.New("live hub: an encoder and a session checker are required")
@@ -131,12 +155,16 @@ func NewHub(cfg Config, encode Encoder, sessions SessionChecker, reg prometheus.
 	for _, t := range messageTypes {
 		m.delivered.WithLabelValues(string(t))
 	}
-	return &Hub{cfg: cfg, encode: encode, sessions: sessions, metrics: m, households: map[uuid.UUID]*householdConns{}}, nil
+	return &Hub{
+		cfg: cfg, encode: encode, sessions: sessions, metrics: m,
+		now: time.Now, grace: shutdownGrace, households: map[uuid.UUID]*householdConns{},
+	}, nil
 }
 
 // Run keeps the hub open until ctx is cancelled, then closes every
 // connection with the "going away" code and returns once they are all
-// closed. No connection opens after that.
+// closed: within shutdownGrace, since a connection that has not closed by
+// then is cut. No connection opens after that.
 func (h *Hub) Run(ctx context.Context) {
 	log := observability.FromContext(ctx)
 	log.LogAttrs(ctx, slog.LevelDebug, "live hub started")
@@ -151,7 +179,7 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 	h.mu.Unlock()
 	for _, c := range open {
-		c.stop(reasonShutdown)
+		c.shutdown()
 	}
 	h.wg.Wait()
 	log.LogAttrs(ctx, slog.LevelInfo, "live connections closed", slog.Int(keyConnections, len(open)))
@@ -166,22 +194,40 @@ type Reservation struct {
 }
 
 // Reserve takes a place for a connection of id's member, or refuses with
-// ErrTooManyConnections or ErrStopped.
-func (h *Hub) Reserve(id auth.Identity) (*Reservation, error) {
+// ErrTooManyConnections, ErrFull or ErrStopped. Refusals at the instance's
+// limit are logged here, at most once every fullWarnEvery with their count,
+// so that a flood of them does not flood the log.
+func (h *Hub) Reserve(ctx context.Context, id auth.Identity) (*Reservation, error) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
 	if h.stopped {
+		h.mu.Unlock()
 		return nil, ErrStopped
 	}
 	hc := h.households[id.HouseholdID]
+	if hc != nil && hc.members[id.MemberID] >= h.cfg.MaxConnectionsPerMember {
+		h.mu.Unlock()
+		return nil, ErrTooManyConnections
+	}
+	if h.total >= h.cfg.MaxConnections {
+		h.fullRefused++
+		refused, warn := h.fullRefused, false
+		if now := h.now(); h.fullWarned.IsZero() || now.Sub(h.fullWarned) >= fullWarnEvery {
+			warn, h.fullWarned, h.fullRefused = true, now, 0
+		}
+		h.mu.Unlock()
+		if warn {
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "live connections at the instance limit: refused",
+				slog.Int(observability.KeyCount, refused), slog.Int(keyLimit, h.cfg.MaxConnections))
+		}
+		return nil, ErrFull
+	}
 	if hc == nil {
 		hc = &householdConns{members: map[uuid.UUID]int{}, conns: map[*conn]struct{}{}}
 		h.households[id.HouseholdID] = hc
 	}
-	if hc.members[id.MemberID] >= h.cfg.MaxConnectionsPerMember {
-		return nil, ErrTooManyConnections
-	}
 	hc.members[id.MemberID]++
+	h.total++
+	h.mu.Unlock()
 	return &Reservation{hub: h, id: id}, nil
 }
 
@@ -192,6 +238,7 @@ func (r *Reservation) Release() {
 		h := r.hub
 		h.mu.Lock()
 		defer h.mu.Unlock()
+		h.total--
 		hc := h.households[r.id.HouseholdID]
 		if hc == nil {
 			return

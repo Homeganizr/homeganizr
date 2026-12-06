@@ -55,7 +55,7 @@ func appConfig(httpCfg config.HTTPConfig) config.Config {
 		},
 		Counters: config.CountersConfig{MaxRows: service.DefaultMaxCounterRows},
 		Sweep:    config.SweepConfig{Interval: time.Hour},
-		Live:     config.LiveConfig{PingInterval: 30 * time.Second, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10},
+		Live:     config.LiveConfig{PingInterval: 30 * time.Second, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10, MaxConnections: 10000},
 	}
 }
 

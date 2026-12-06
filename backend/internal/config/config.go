@@ -64,6 +64,9 @@ type LiveConfig struct {
 	// MaxConnectionsPerMember is how many connections one member may hold
 	// at once; one more is refused with 429.
 	MaxConnectionsPerMember int `mapstructure:"max-connections-per-member"`
+	// MaxConnections is how many connections the instance holds at once,
+	// all households together; one more is refused with 503.
+	MaxConnections int `mapstructure:"max-connections"`
 }
 
 // CountersConfig bounds the tables that count wrong sign-in tries and
@@ -295,6 +298,7 @@ func (c Config) Validate() error {
 		"sign-in.network-limit":             c.SignIn.NetworkLimit,
 		"counters.max-rows":                 c.Counters.MaxRows,
 		"live.max-connections-per-member":   c.Live.MaxConnectionsPerMember,
+		"live.max-connections":              c.Live.MaxConnections,
 	} {
 		if n <= 0 {
 			errs = append(errs, fmt.Errorf("%s must be positive", name))
@@ -375,6 +379,7 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Duration("live.ping-interval", 30*time.Second, "how often the server pings each live connection; one that does not answer within it is dropped")
 	fs.Duration("live.session-check-interval", time.Minute, "how often each live connection checks that its session is still on (without renewing it)")
 	fs.Int("live.max-connections-per-member", 10, "live connections one member may hold at once; one more is refused with 429")
+	fs.Int("live.max-connections", 10000, "live connections this instance holds at once, all households together; one more is refused with 503")
 	fs.Bool("repository.cache.enabled", true, "wrap repositories with the cache layer")
 	fs.Bool("repository.metrics.enabled", true, "record repository call metrics")
 }

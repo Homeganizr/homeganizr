@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -17,7 +18,7 @@ import (
 
 // Live is what the handler needs from the live hub.
 type Live interface {
-	Reserve(id auth.Identity) (*events.Reservation, error)
+	Reserve(ctx context.Context, id auth.Identity) (*events.Reservation, error)
 }
 
 // WithLive gives the handler the live hub, which openLive needs. It returns
@@ -41,8 +42,11 @@ var errLiveNotWired = errors.New("live connection: the hub or the upgrade reques
 // refused a request from another origin (403 cross_origin) and one without
 // a signed-in member (401 not_signed_in), before any upgrade. Here: a
 // request that is not a WebSocket handshake is refused with 400, a member
-// at the connection limit with 429; otherwise the answer upgrades the
-// connection, which the hub then serves.
+// at the connection limit with 429, and a handshake the hub cannot take
+// (shutting down, or the instance at its limit) with 503; otherwise the
+// answer upgrades the connection, which the hub then serves. It never
+// returns the generated OpenLive101Response, which writes 101 without
+// upgrading anything.
 func (h *Handler) OpenLive(ctx context.Context, _ gen.OpenLiveRequestObject) (gen.OpenLiveResponseObject, error) {
 	r, ok := api.UpgradeRequest(ctx)
 	if !ok || h.live == nil {
@@ -57,7 +61,7 @@ func (h *Handler) OpenLive(ctx context.Context, _ gen.OpenLiveRequestObject) (ge
 			status: http.StatusBadRequest, code: codeInvalidRequest, id: i18n.ErrorContractRequestMismatch,
 		})), nil
 	}
-	slot, err := h.live.Reserve(id)
+	slot, err := h.live.Reserve(ctx, id)
 	switch {
 	case errors.Is(err, events.ErrTooManyConnections):
 		return gen.OpenLive429JSONResponse(refuse(ctx, refusal{
@@ -67,6 +71,12 @@ func (h *Handler) OpenLive(ctx context.Context, _ gen.OpenLiveRequestObject) (ge
 		return gen.OpenLive503JSONResponse(refuse(ctx, refusal{
 			status: http.StatusServiceUnavailable, code: codeUnavailable, id: i18n.ErrorUnavailableDependency,
 		})), nil
+	case errors.Is(err, events.ErrFull):
+		// Not a refusal line per handshake: the hub logs these, at most
+		// once a minute with their count.
+		return gen.OpenLive503JSONResponse(gen.Error{
+			Code: codeUnavailable, Message: i18n.RenderContext(ctx, i18n.ErrorUnavailableDependency, nil),
+		}), nil
 	case err != nil:
 		return nil, err
 	}
@@ -109,14 +119,14 @@ func headerHasToken(h http.Header, name, token string) bool {
 	return false
 }
 
-// validWebSocketKey reports whether there is exactly one key, of 16 bytes in
-// base64 (24 characters ending in "==").
+// validWebSocketKey reports whether there is exactly one key, the base64 of
+// 16 bytes, checked exactly as the WebSocket library checks it.
 func validWebSocketKey(keys []string) bool {
 	if len(keys) != 1 {
 		return false
 	}
-	k := strings.TrimSpace(keys[0])
-	return len(k) == 24 && strings.HasSuffix(k, "==")
+	k, err := base64.StdEncoding.DecodeString(strings.TrimSpace(keys[0]))
+	return err == nil && len(k) == 16
 }
 
 // errUnknownLiveMessage: a message the encoder does not know, or with the

@@ -30,9 +30,18 @@ const (
 	reasonSessionEnded closeReason = "session_ended"
 	// reasonShutdown: the server is stopping.
 	reasonShutdown closeReason = "shutdown"
-	// reasonWriteFailed: a message could not be written.
+	// reasonWriteFailed: a message could not be written, most often because
+	// the browser went away. Normal, so logged only as the close reason.
 	reasonWriteFailed closeReason = "write_failed"
+	// reasonSessionCheckFailed: the session could not be checked
+	// maxCheckFailures times in a row. The browser reconnects, and the
+	// handshake decides.
+	reasonSessionCheckFailed closeReason = "session_check_failed"
 )
+
+// maxCheckFailures is how many session checks in a row may fail, for a
+// reason other than the session being gone, before the connection closes.
+const maxCheckFailures = 3
 
 // closeCode is the WebSocket close code sent for a reason, and false when
 // the connection is cut without a close handshake: the browser is gone, or
@@ -45,6 +54,8 @@ func closeCode(r closeReason) (websocket.StatusCode, bool) {
 		return websocket.StatusNormalClosure, true
 	case reasonShutdown:
 		return websocket.StatusGoingAway, true
+	case reasonSessionCheckFailed:
+		return websocket.StatusInternalError, true
 	}
 	return 0, false
 }
@@ -58,6 +69,8 @@ func closeText(r closeReason) string {
 		return "session ended"
 	case reasonShutdown:
 		return "server shutting down"
+	case reasonSessionCheckFailed:
+		return "session could not be checked"
 	}
 	return ""
 }
@@ -101,6 +114,15 @@ func (c *conn) stop(r closeReason) {
 	})
 }
 
+// shutdown stops the connection because the hub is stopping, and cuts it
+// if it has not closed within the hub's grace: neither the write in
+// progress nor the close handshake may hold the shutdown back longer. It
+// applies whatever reason stopped the connection first.
+func (c *conn) shutdown() {
+	c.stop(reasonShutdown)
+	time.AfterFunc(c.hub.grace, c.abort)
+}
+
 // enqueue queues a message without waiting. A full queue drops the client:
 // it reconnects and refetches. A session.ended that cannot be queued still
 // ends the connection.
@@ -132,12 +154,14 @@ func (c *conn) run(ctx context.Context) {
 	wg.Go(func() { c.keep(ctx) })
 	reason := c.write(ctx)
 
-	c.hub.remove(c)
+	// Taken out of the registry only once closed, so that a shutdown
+	// meanwhile still finds it, and cuts a close handshake that hangs.
 	if code, handshake := closeCode(reason); handshake {
 		_ = c.ws.Close(code, closeText(reason))
 	} else {
 		_ = c.ws.CloseNow()
 	}
+	c.hub.remove(c)
 	c.abort()
 	wg.Wait()
 
@@ -152,7 +176,7 @@ func (c *conn) run(ctx context.Context) {
 const keyQueue = "queue"
 
 // write writes queued messages until the connection is stopped, and returns
-// why.
+// why. Once stopped it starts no other write, whatever is still queued.
 func (c *conn) write(ctx context.Context) closeReason {
 	for {
 		select {
@@ -162,10 +186,19 @@ func (c *conn) write(ctx context.Context) closeReason {
 			c.stop(reasonShutdown)
 			return c.reason
 		case out := <-c.send:
+			// A stop and a queued message may both be ready: the stop wins.
+			select {
+			case <-c.quit:
+				return c.reason
+			default:
+			}
 			wctx, cancel := context.WithTimeout(ctx, writeTimeout)
 			err := c.ws.Write(wctx, websocket.MessageText, out.data)
 			cancel()
 			if err != nil {
+				// Not an Error: the browser going away mid-write is normal
+				// (a phone's network, a closed lid). The closing line says
+				// write_failed.
 				c.stop(reasonWriteFailed)
 				return c.reason
 			}
@@ -191,13 +224,18 @@ func (c *conn) read(ctx context.Context) {
 }
 
 // keep pings the browser and checks the session, each on its timer, until
-// the connection stops.
+// the connection stops. A session that is gone ends the connection with
+// session.ended. A check that fails otherwise is tried again at the next
+// tick; maxCheckFailures in a row close the connection without
+// session.ended, so the browser reconnects and the handshake decides. A run
+// of failures is logged once, at Error; a success starts the count again.
 func (c *conn) keep(ctx context.Context) {
 	log := observability.FromContext(ctx)
 	ping := time.NewTicker(c.hub.cfg.PingInterval)
 	defer ping.Stop()
 	check := time.NewTicker(c.hub.cfg.SessionCheckInterval)
 	defer check.Stop()
+	failures := 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -220,9 +258,17 @@ func (c *conn) keep(ctx context.Context) {
 			case errors.Is(err, auth.ErrNotSignedIn):
 				c.endSession(ctx)
 				return
-			case err != nil && ctx.Err() == nil:
-				// The connection stays: the next check tries again.
-				log.LogAttrs(ctx, slog.LevelError, "live session check failed", observability.Err(err))
+			case err == nil:
+				failures = 0
+			case ctx.Err() == nil:
+				failures++
+				if failures == 1 {
+					log.LogAttrs(ctx, slog.LevelError, "live session check failed", observability.Err(err))
+				}
+				if failures >= maxCheckFailures {
+					c.stop(reasonSessionCheckFailed)
+					return
+				}
 			}
 		}
 	}
