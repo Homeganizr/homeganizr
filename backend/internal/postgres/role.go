@@ -20,6 +20,23 @@ import (
 // and one that reaches the server's files or programs is a superuser in all
 // but name. A role that can create roles can grant itself any of these. A
 // role that can take one of those roles (SET ROLE) counts as it.
+//
+// Also refused, because they read household data or secrets past the
+// policies: REPLICATION (a base backup or logical decoding hands over every
+// row, hashes included, with no policy applied), and the built-in roles that
+// read the server's state: pg_read_all_stats (the text of every session's
+// current query, the migration role's and an administrator's included),
+// pg_read_all_settings (every setting, such as primary_conninfo, which can
+// hold a replication password), pg_stat_scan_tables (functions that measure
+// the protected tables, such as how many accounts exist) and pg_monitor,
+// which holds all three. CREATEDB is refused too: the app never needs it, the
+// documented role does not have it, and it lets SQL run as the role create
+// databases of its own on the server.
+//
+// Accepted, because they reach no data: pg_signal_backend (cancel other
+// non-superuser sessions), pg_checkpoint, pg_use_reserved_connections and
+// pg_create_subscription (which also needs CREATE on the database, refused
+// above).
 var (
 	ErrRoleSuperuser    = errors.New("the database role of database-url is a superuser, or can become one: serve needs the application role (see docs/deployment.md)")
 	ErrRoleBypassesRLS  = errors.New("the database role of database-url can bypass row-level security: serve needs the application role (see docs/deployment.md)")
@@ -29,6 +46,9 @@ var (
 	ErrRoleBuiltIn      = errors.New("the database role of database-url is a member of a built-in role that reads or writes all data, maintains every table or reaches the server's files (pg_read_all_data, pg_write_all_data, pg_maintain, pg_read_server_files, pg_write_server_files, pg_execute_server_program): serve needs the application role (see docs/deployment.md)")
 	ErrRoleCreatesRoles = errors.New("the database role of database-url can create roles: serve needs the application role (see docs/deployment.md)")
 	ErrRoleTableRights  = errors.New("the database role of database-url holds TRUNCATE, TRIGGER or REFERENCES on a table: serve needs the application role, which the migrations grant only what the app uses (see docs/deployment.md)")
+	ErrRoleReplication  = errors.New("the database role of database-url can replicate (REPLICATION), which reads every row with no row-level security: serve needs the application role (see docs/deployment.md)")
+	ErrRoleCreatesDBs   = errors.New("the database role of database-url can create databases (CREATEDB): serve needs the application role (see docs/deployment.md)")
+	ErrRoleReadsServer  = errors.New("the database role of database-url is a member of a built-in role that reads other sessions' queries, the server's settings or measures of every table (pg_read_all_stats, pg_read_all_settings, pg_stat_scan_tables, pg_monitor): serve needs the application role (see docs/deployment.md)")
 )
 
 // roleQuery describes the connected role. Membership counts with or without
@@ -74,6 +94,13 @@ SELECT
         SELECT 1 FROM app_relations c
         WHERE c.relkind IN ('r', 'p', 'f')
           AND pg_catalog.has_table_privilege(current_user, c.oid, 'TRUNCATE, TRIGGER, REFERENCES')
+    ),
+    EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolreplication AND pg_catalog.pg_has_role(current_user, r.oid, 'MEMBER')),
+    EXISTS (SELECT 1 FROM pg_catalog.pg_roles r WHERE r.rolcreatedb AND pg_catalog.pg_has_role(current_user, r.oid, 'MEMBER')),
+    EXISTS (
+        SELECT 1 FROM pg_catalog.pg_roles r
+        WHERE r.rolname IN ('pg_read_all_stats', 'pg_read_all_settings', 'pg_stat_scan_tables', 'pg_monitor')
+          AND pg_catalog.pg_has_role(current_user, r.oid, 'MEMBER')
     )`
 
 // CheckApplicationRole refuses a connection whose role could escape or take
@@ -84,6 +111,7 @@ func CheckApplicationRole(ctx context.Context, pool *pgxpool.Pool) error {
 	reasons := []error{
 		ErrRoleSuperuser, ErrRoleBypassesRLS, ErrRoleOwnsRelation, ErrRoleOwnsDatabase,
 		ErrRoleCanCreate, ErrRoleBuiltIn, ErrRoleCreatesRoles, ErrRoleTableRights,
+		ErrRoleReplication, ErrRoleCreatesDBs, ErrRoleReadsServer,
 	}
 	refused := make([]bool, len(reasons))
 	dest := make([]any, len(reasons))

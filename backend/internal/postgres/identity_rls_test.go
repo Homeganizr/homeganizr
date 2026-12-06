@@ -48,6 +48,35 @@ func (d tenancyDB) asApp(t *testing.T, ctx context.Context, fn func(tx pgx.Tx)) 
 	fn(tx)
 }
 
+// The sweep function is the one thing that steps past the policies on
+// sessions. Whatever the application role sends, it deletes only sessions
+// that have ended by the database's clock: it takes no cut-off, so "delete
+// every session before infinity" cannot be asked.
+func TestTheSweepFunctionDeletesOnlyEndedSessions(t *testing.T) {
+	d := newTenancyDB(t)
+	a, memberA := d.household(t, "a@example.com")
+	b, memberB := d.household(t, "b@example.com")
+	d.session(t, a, memberA, "live a")
+	d.session(t, b, memberB, "live b")
+	ended := sha256.Sum256([]byte("ended"))
+	_, err := d.admin.Exec(t.Context(), `INSERT INTO sessions (token_hash, member_id, household_id, expires_at) VALUES ($1, $2, $3, now() - interval '1 second')`, ended[:], memberA, a)
+	require.NoError(t, err)
+
+	for _, call := range []string{
+		`SELECT public.sweep_expired_sessions('infinity')`,
+		`SELECT public.sweep_expired_sessions(now() + interval '100 years')`,
+	} {
+		_, err := d.app.Exec(t.Context(), call)
+		assert.Equal(t, "42883", pgCode(err), "%s: there is no such function: it takes no cut-off", call)
+	}
+	var swept int64
+	require.NoError(t, d.app.QueryRow(t.Context(), `SELECT public.sweep_expired_sessions()`).Scan(&swept))
+	assert.Equal(t, int64(1), swept, "only the ended session")
+	require.NoError(t, d.app.QueryRow(t.Context(), `SELECT public.sweep_expired_sessions()`).Scan(&swept))
+	assert.Zero(t, swept, "however often it is called")
+	assert.Equal(t, 2, count(t, t.Context(), d.admin, `SELECT count(*) FROM sessions`), "every live session of every household is kept")
+}
+
 func TestIdentityTablesShowOnlyWhatIsPresented(t *testing.T) {
 	d := newTenancyDB(t)
 	a, memberA := d.household(t, "a@example.com")
@@ -334,6 +363,31 @@ func TestCheckApplicationRoleRefusesWhatCouldTakeThePoliciesApart(t *testing.T) 
 		pool, _ := role(t, "", `GRANT TRIGGER ON public.households TO`)
 		assert.ErrorIs(t, CheckApplicationRole(t.Context(), pool), ErrRoleTableRights)
 	})
+	t.Run("can replicate", func(t *testing.T) {
+		pool, _ := role(t, "REPLICATION")
+		assert.ErrorIs(t, CheckApplicationRole(t.Context(), pool), ErrRoleReplication)
+	})
+	t.Run("can become a role that replicates", func(t *testing.T) {
+		_, replicatorIdent := role(t, "REPLICATION")
+		pool, _ := role(t, "NOINHERIT", `GRANT `+replicatorIdent+` TO`)
+		assert.ErrorIs(t, CheckApplicationRole(t.Context(), pool), ErrRoleReplication)
+	})
+	t.Run("can create databases", func(t *testing.T) {
+		pool, _ := role(t, "CREATEDB")
+		assert.ErrorIs(t, CheckApplicationRole(t.Context(), pool), ErrRoleCreatesDBs)
+	})
+	for _, builtIn := range []string{"pg_read_all_stats", "pg_read_all_settings", "pg_stat_scan_tables", "pg_monitor"} {
+		t.Run("is in "+builtIn, func(t *testing.T) {
+			pool, _ := role(t, "", `GRANT `+builtIn+` TO`)
+			assert.ErrorIs(t, CheckApplicationRole(t.Context(), pool), ErrRoleReadsServer)
+		})
+	}
+	for _, harmless := range []string{"pg_signal_backend", "pg_checkpoint"} {
+		t.Run("is in "+harmless+", which reaches no data", func(t *testing.T) {
+			pool, _ := role(t, "", `GRANT `+harmless+` TO`)
+			assert.NoError(t, CheckApplicationRole(t.Context(), pool))
+		})
+	}
 
 	require.NoError(t, CheckApplicationRole(t.Context(), d.app), "the application role still passes")
 }

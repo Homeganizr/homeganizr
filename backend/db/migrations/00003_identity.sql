@@ -17,10 +17,16 @@
 --     of the normalised email a sign-in or a creation was given, to read;
 --   - app.session_token_hash (set by the identity transactor, in hex): the one
 --     session whose token a request carries, to read, renew or end.
--- No setting, no row: nothing can list emails, password hashes or sessions
--- across households, and a credential or session can only be inserted into
--- the household the transaction is scoped to. Expired sessions are deleted
--- by sweep_expired_sessions, which runs as the tables' owner.
+-- No setting, no row: the application role cannot list emails, password
+-- hashes or sessions across households, and a credential or session can only
+-- be inserted into the household the transaction is scoped to.
+--
+-- One function steps past the policies, as the tables' owner:
+-- sweep_expired_sessions() deletes the sessions that have already ended, by
+-- the database's own clock, and returns how many it deleted. It takes no
+-- argument, so a caller cannot widen what it deletes: it never touches a
+-- live session, reads nothing back, and its count says only how many
+-- sessions of the whole deployment ended since the last sweep.
 --
 -- sign_in_throttles and rate_limits hold only hashed keys and counters, name
 -- no member and no household, and carry no row-level security.
@@ -32,8 +38,13 @@ CREATE TABLE credentials (
     household_id  uuid NOT NULL,
     -- Normalised by the server (trimmed and lower-cased), and stored and
     -- compared in that form only: uniqueness and lookups compare the stored
-    -- text itself, which no collation or locale can change.
+    -- text itself, which no collation or locale can change. The check refuses
+    -- an email with a capital A to Z, which a writer that forgot to normalise
+    -- would store. It lower-cases under the "C" collation (A to Z only), so it
+    -- gives the same answer whatever the database's locale, and never refuses
+    -- what the server's own lower-casing (Unicode, in Go) produced.
     email         text NOT NULL CHECK (email <> '' AND char_length(email) <= 254),
+    CONSTRAINT credentials_email_lower CHECK (email = lower(email COLLATE "C")),
     -- argon2id, encoded with its parameters.
     password_hash text NOT NULL CHECK (password_hash LIKE '$argon2id$%'),
     created_at    timestamptz NOT NULL DEFAULT now(),
@@ -90,18 +101,22 @@ CREATE POLICY sessions_presented_end ON sessions FOR DELETE
 CREATE POLICY sessions_sweep_read ON sessions FOR SELECT TO CURRENT_USER USING (true);
 CREATE POLICY sessions_sweep_delete ON sessions FOR DELETE TO CURRENT_USER USING (true);
 
--- Deletes the sessions that ended at or before cutoff, and says how many. It
--- runs as its owner, the tables' owner, so the application role can sweep
--- expired sessions without being able to see any; it fixes its own search
--- path, so nothing the caller planted can run inside it.
+-- Deletes the sessions that have ended (expires_at at or before now), and
+-- says how many. It runs as its owner, the tables' owner, so the application
+-- role can sweep expired sessions without being able to see any. "Now" is the
+-- database's transaction time, which a caller cannot move forward: the
+-- function takes no argument, so whoever calls it, however often, can only
+-- delete sessions that have really ended. It fixes its own search path and
+-- names every object with its schema, so nothing the caller planted can run
+-- inside it.
 -- +goose StatementBegin
-CREATE FUNCTION sweep_expired_sessions(cutoff timestamptz) RETURNS bigint
+CREATE FUNCTION sweep_expired_sessions() RETURNS bigint
     LANGUAGE sql
     SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
 AS $$
-    WITH gone AS (DELETE FROM public.sessions WHERE expires_at <= cutoff RETURNING 1)
-    SELECT count(*) FROM gone
+    WITH gone AS (DELETE FROM public.sessions WHERE expires_at <= pg_catalog.now() RETURNING 1)
+    SELECT pg_catalog.count(*) FROM gone
 $$;
 -- +goose StatementEnd
 
@@ -109,7 +124,9 @@ $$;
 -- address, and per email. The key is a SHA-256 of the kind and the values
 -- (the normalised email, the address), never the values themselves, and a row
 -- exists for an email whether or not an account has it. A row is written
--- only when a wrong try is counted; a refused try writes nothing.
+-- only when a wrong try is counted; a refused try writes nothing. The app
+-- caps the number of rows (counters.max-rows): once the table holds that
+-- many, a try that would need a new row is refused instead.
 CREATE TABLE sign_in_throttles (
     key             bytea PRIMARY KEY CHECK (octet_length(key) = 32),
     -- Wrong tries counted since counting_since.
@@ -127,7 +144,8 @@ CREATE TABLE sign_in_throttles (
 CREATE INDEX sign_in_throttles_updated_at_idx ON sign_in_throttles (updated_at);
 
 -- Fixed-window request counters (household creation per network address).
--- The key is a SHA-256 of the limit's name and the value.
+-- The key is a SHA-256 of the limit's name and the value. Capped by the app
+-- like sign_in_throttles (counters.max-rows).
 CREATE TABLE rate_limits (
     key          bytea PRIMARY KEY CHECK (octet_length(key) = 32),
     window_start timestamptz NOT NULL,
@@ -164,8 +182,8 @@ BEGIN
     EXECUTE pg_catalog.format('GRANT INSERT (token_hash, member_id, household_id, created_at, last_used_at, expires_at) ON public.sessions TO %I', app);
     EXECUTE pg_catalog.format('GRANT UPDATE (last_used_at, expires_at), DELETE ON public.sessions TO %I', app);
     -- Expired sessions are swept through the function alone.
-    EXECUTE 'REVOKE ALL ON FUNCTION public.sweep_expired_sessions(timestamptz) FROM PUBLIC';
-    EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION public.sweep_expired_sessions(timestamptz) TO %I', app);
+    EXECUTE 'REVOKE ALL ON FUNCTION public.sweep_expired_sessions() FROM PUBLIC';
+    EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION public.sweep_expired_sessions() TO %I', app);
     -- Counters are created, updated and swept.
     EXECUTE pg_catalog.format('GRANT SELECT, INSERT, DELETE, UPDATE (failures, level, blocked_until, last_failure_at, counting_since, updated_at) ON public.sign_in_throttles TO %I', app);
     EXECUTE pg_catalog.format('GRANT SELECT, INSERT, DELETE, UPDATE (window_start, hits) ON public.rate_limits TO %I', app);
@@ -181,7 +199,7 @@ SET LOCAL search_path TO DEFAULT;
 SET LOCAL search_path = pg_catalog, pg_temp;
 DROP TABLE public.rate_limits;
 DROP TABLE public.sign_in_throttles;
-DROP FUNCTION public.sweep_expired_sessions(timestamptz);
+DROP FUNCTION public.sweep_expired_sessions();
 DROP TABLE public.sessions;
 DROP TABLE public.credentials;
 SET LOCAL search_path TO DEFAULT;

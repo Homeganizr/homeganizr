@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -212,8 +213,8 @@ func TestTheApplicationRoleCannotDisableOrBypassThePolicies(t *testing.T) {
 		`DROP POLICY credentials_sign_in ON credentials`,
 		`ALTER POLICY sessions_household ON sessions USING (true)`,
 		`CREATE POLICY everything ON credentials USING (true)`,
-		`DROP FUNCTION sweep_expired_sessions(timestamptz)`,
-		`CREATE OR REPLACE FUNCTION sweep_expired_sessions(cutoff timestamptz) RETURNS bigint LANGUAGE sql AS $$ SELECT 0::bigint $$`,
+		`DROP FUNCTION sweep_expired_sessions()`,
+		`CREATE OR REPLACE FUNCTION sweep_expired_sessions() RETURNS bigint LANGUAGE sql AS $$ SELECT 0::bigint $$`,
 		`DROP POLICY households_tenant ON households`,
 		`ALTER POLICY members_tenant ON members USING (true)`,
 		`CREATE POLICY everything ON households USING (true)`,
@@ -275,6 +276,25 @@ func TestTheSchemaEnforcesUniqueness(t *testing.T) {
 			return err
 		})
 		assert.Equal(t, codeUniqueViolation, pgCode(err))
+	})
+
+	t.Run("an email is stored lower-cased", func(t *testing.T) {
+		insert := func(email string) error {
+			member := uuid.Must(uuid.NewV7())
+			_, err := d.admin.Exec(t.Context(), `INSERT INTO members (id, household_id, name, colour, language) VALUES ($1, $2, 'Lou', 'sky', 'en')`, member, b)
+			require.NoError(t, err)
+			_, err = d.admin.Exec(t.Context(), `INSERT INTO credentials (member_id, household_id, email, password_hash) VALUES ($1, $2, $3, '$argon2id$x')`, member, b, email)
+			if err != nil {
+				_, derr := d.admin.Exec(t.Context(), `DELETE FROM members WHERE id = $1`, member)
+				require.NoError(t, derr)
+			}
+			return err
+		}
+		assert.Equal(t, "23514", pgCode(insert("Lou@example.com")), "check_violation: not normalised")
+		// What the server's own normalising (Unicode lower-casing) makes
+		// passes, letters beyond A to Z included, whatever the database's
+		// locale.
+		require.NoError(t, insert(strings.ToLower("ÉLODIE.Ünal@Example.COM")))
 	})
 
 	t.Run("a colour is unique within a household, not across", func(t *testing.T) {
