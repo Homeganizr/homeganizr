@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { json, mockSession, renderApp, sam } from "../../test/server";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { memberKeys } from "../../members/queries";
+import { taskKeys } from "../../tasks/queries";
 import { alex, emptyNow, garage, id, kitchen, samMember, task, type Now, type Task } from "../../test/tasks";
 
 let server: ReturnType<typeof mockSession>;
@@ -473,14 +474,17 @@ describe("editing", () => {
   test("Try again: two presses send one read", async () => {
     let fail = true;
     const answer = held(() => json(200, existing));
-    await open(`/tasks/${existing.id}`, { [`GET ${path}`]: () => (fail ? json(429, { code: "too_many_requests", message: "Wait." }) : answer.handler()) });
+    const { client } = await open(`/tasks/${existing.id}`, { [`GET ${path}`]: () => (fail ? json(429, { code: "too_many_requests", message: "Wait." }) : answer.handler()) });
     expect(await screen.findByText("The task could not be loaded.")).toBeVisible();
     fail = false;
     const reads = count(`GET ${path}`);
+    // With no data yet the library shares a read on its way, so the requests alone cannot tell: count the reads asked for.
+    const asked = vi.spyOn(client.getQueryCache().find({ queryKey: taskKeys.one(existing.id), exact: true })!, "fetch");
     pressTwice(screen.getByRole("button", { name: "Try again" }));
     answer.release();
     expect(await screen.findByLabelText("Title")).toHaveValue("Bulk trash to the curb");
     expect(count(`GET ${path}`)).toBe(reads + 1);
+    expect(asked).toHaveBeenCalledTimes(1);
   });
 
   test("Try again, with a list that is kept but whose last read failed: two presses send one read of it", async () => {

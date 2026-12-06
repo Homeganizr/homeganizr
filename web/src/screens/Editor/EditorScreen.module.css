@@ -19,9 +19,11 @@
   color: var(--text-strong);
 }
 .hint { color: var(--text-dim); }
-/* An empty note takes no room: the live region stays in the page, but not in the gap of its column. */
-.field > .noteSlot:empty { margin-top: -6px; }
-.side > .noteSlot:empty { margin-top: -26px; }
+/*
+ * An empty note takes no room: the live region stays in the page (so a reader is listening when it fills), but out of
+ * the grid's flow, so it makes no track and no gap. It joins the flow when it has something to say.
+ */
+.noteSlot:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; }
 
 .side { display: grid; gap: 26px; min-width: 0; }
 .facts { display: grid; gap: 10px; }

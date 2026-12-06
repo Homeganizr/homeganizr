@@ -63,9 +63,10 @@ export type UndoWindow = {
  * it was, then folds away. The list is not server data: it is only what this window did in the last 6 seconds, and it
  * dies with the screen or the session.
  *
- * One press, one request: `busy` is read and set in the same breath as the press, because the second press of a double
- * click arrives before the screen has been drawn again. A row is busy from its press until its request settles, and
- * again from Undo until the undo settles.
+ * One press, one request: the guard is the session's own record of the writes waiting or on their way about the
+ * occurrence (see `useOccurrenceWrites`), set in the same breath as the press, because the second press of a double click
+ * arrives before the screen has been drawn again, and kept across screens, so that leaving Now and coming back cannot
+ * queue a second action. Undo is guarded by its row: the row leaves the window in the same breath as the press.
  */
 export function useUndoWindow(
   now: Now | undefined,
@@ -83,7 +84,6 @@ export function useUndoWindow(
   // A new session starts with an empty window: nothing of the last one is shown.
   const rows = state.epoch === epoch ? state.rows : noRows;
   const tracks = useRef(new Map<string, Track>());
-  const busy = useRef(new Set<string>());
   const focusAfter = useRef<(() => HTMLElement | null) | null>(null);
   const callbacks = useRef(say);
   const rowsNow = useRef(rows);
@@ -131,7 +131,6 @@ export function useUndoWindow(
       clearTimeout(track.leaveTimer);
     });
     tracks.current.clear();
-    busy.current.clear();
   }, []);
   useEffect(() => {
     mounted.current = true;
@@ -194,8 +193,9 @@ export function useUndoWindow(
   const start = useCallback(
     (action: OccurrenceAction, entry: NowEntry, section: NowSection) => {
       const id = entry.occurrence_id;
-      if (busy.current.has(id) || id in rowsNow.current) return; // one press, one request
-      busy.current.add(id);
+      // One press, one request: busy while a write about it is waiting or on its way in this session (whatever screen
+      // sent it), or while its row waits out its window.
+      if (writes.isBusy(id) || id in rowsNow.current) return;
       callbacks.current.onNote(null);
       const startedIn = epochNow.current;
       const order = itemsNow.current[section].map((item) => item.entry.occurrence_id);
@@ -208,13 +208,8 @@ export function useUndoWindow(
       // The Discard key has just gone: put focus on its replacement.
       if (action === "discard") focusAfter.current = () => rowOf(id)?.querySelector<HTMLElement>("[data-undo]") ?? null;
       void writes.act(action, entry, section, order).then((outcome) => {
-        if (!current(startedIn) || outcome.kind === "ended") return;
-        if (outcome.kind !== "refused") {
-          if (!track.undoing) busy.current.delete(id);
-          return;
-        }
+        if (!current(startedIn) || outcome.kind !== "refused") return;
         // The intent now says what the refusal means (see useOccurrenceWrites): the row shows that, and Now is read again.
-        busy.current.delete(id);
         if (tracks.current.get(id) === track) drop(id);
         callbacks.current.onLeft(id);
         callbacks.current.onNote(noteFor(outcome.error));
@@ -229,7 +224,6 @@ export function useUndoWindow(
       const track = tracks.current.get(id);
       if (!row || !track || track.undoing || row.leaving) return; // one press, one request
       track.undoing = true;
-      busy.current.add(id); // until the undo settles
       clearTimeout(track.timer);
       callbacks.current.onNote(null);
       tracks.current.delete(id);
@@ -241,10 +235,8 @@ export function useUndoWindow(
       callbacks.current.onBack(id, row.entry.title);
       const startedIn = epochNow.current;
       // The row is back at once; the undo follows the request that made the row, so the server never sees them out of order.
-      void writes.undo(id).then((outcome) => {
-        if (!current(startedIn) || outcome.kind === "ended") return;
-        busy.current.delete(id);
-        if (outcome.kind !== "refused") return;
+      void writes.undo(row.entry, row.section, row.order).then((outcome) => {
+        if (!current(startedIn) || outcome.kind !== "refused") return;
         callbacks.current.onLeft(id);
         callbacks.current.onNote(noteFor(outcome.error));
       });

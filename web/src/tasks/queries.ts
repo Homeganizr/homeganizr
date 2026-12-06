@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react";
-import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { hashKey, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { sessionEpoch, useSessionEpoch } from "../session/queries";
 import { api } from "../api/client";
 import { ensureOk, serverError } from "../api/request";
@@ -180,7 +180,37 @@ function subscribe(queryClient: QueryClient, listener: () => void) {
 }
 const notify = (queryClient: QueryClient) => listeners.get(queryClient)?.forEach((listener) => listener());
 
+/**
+ * An intent that has stopped counting is forgotten, with its chain of writes, as soon as a read that started after its
+ * last write has landed: what it said is now in the snapshot, and nothing waits on it any more.
+ */
+const pruning = new WeakSet<QueryClient>();
+function prune(queryClient: QueryClient, number: number) {
+  const state = writes.get(queryClient);
+  if (!state || state.epoch !== sessionEpoch(queryClient)) return;
+  const done = [...state.intents].filter(([, intent]) => intent.inFlight === 0 && intent.after !== null && intent.after < number).map(([id]) => id);
+  if (done.length === 0) return;
+  const intents = new Map(state.intents);
+  for (const id of done) {
+    intents.delete(id);
+    state.tails.delete(id);
+  }
+  state.intents = intents;
+  notify(queryClient);
+}
+function watchReads(queryClient: QueryClient) {
+  if (pruning.has(queryClient)) return;
+  pruning.add(queryClient);
+  queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== "updated" || event.action.type !== "success" || event.query.queryHash !== nowHash) return;
+    const number = readNumber.get(event.query.state.data as Now);
+    if (number !== undefined) prune(queryClient, number);
+  });
+}
+const nowHash = hashKey(taskKeys.now);
+
 function writesOf(queryClient: QueryClient): Writes {
+  watchReads(queryClient);
   const epoch = sessionEpoch(queryClient);
   let state = writes.get(queryClient);
   if (!state || state.epoch !== epoch) {
@@ -192,7 +222,7 @@ function writesOf(queryClient: QueryClient): Writes {
   return state;
 }
 
-function intentsOf(queryClient: QueryClient): ReadonlyMap<string, Intent> {
+export function intentsOf(queryClient: QueryClient): ReadonlyMap<string, Intent> {
   const state = writes.get(queryClient);
   return state && state.epoch === sessionEpoch(queryClient) ? state.intents : noIntents;
 }
@@ -279,42 +309,67 @@ function enqueue(
  * server never sees them out of order). The screen shows what was asked for at once, through the intents above; the
  * cache only ever holds what the server said. Writes are attempted even when the browser says it is offline, so that
  * a failure is told at once.
+ *
+ * One press, one request, across screens: an occurrence with a write waiting or on its way is busy (`isBusy`), read
+ * from this session's writes, not from a screen, so that leaving Now and coming back cannot queue a second action.
  */
+export function occurrenceWrites(queryClient: QueryClient) {
+  return {
+    isBusy: (occurrenceId: string) => (intentsOf(queryClient).get(occurrenceId)?.inFlight ?? 0) > 0,
+    /** Completes or discards: the entry leaves Now at once. `order` is the ids of its section as shown, to lay it back in place. */
+    act(action: OccurrenceAction, entry: NowEntry, section: NowSection, order: readonly string[]): Promise<Outcome> {
+      const state = writesOf(queryClient);
+      const id = entry.occurrence_id;
+      const inFlight = state.intents.get(id)?.inFlight ?? 0;
+      state.intents = new Map(state.intents).set(id, { entry, section, order, want: "gone", inFlight: inFlight + 1, after: null });
+      notify(queryClient);
+      return enqueue(
+        queryClient,
+        id,
+        async () => (await post(action, id), "sent"),
+        // Handled elsewhere a moment before: it is not open. Anything else: it was not done, so it is still open.
+        (error) => (["occurrence_not_open", "occurrence_not_found"].includes(refusalOf(error)) ? "gone" : "open"),
+      );
+    },
+    /**
+     * Undoes the last action on it: the entry is back on Now at once (where it was shown: `section`, `order`), and the
+     * undo is sent once that action is answered. A refused action leaves no row to undo, so an action already
+     * forgotten (see `prune`) was carried out.
+     */
+    undo(entry: NowEntry, section: NowSection, order: readonly string[]): Promise<Outcome> {
+      const state = writesOf(queryClient);
+      const id = entry.occurrence_id;
+      const intent = state.intents.get(id);
+      state.intents = new Map(state.intents).set(
+        id,
+        intent ? { ...intent, want: "open", inFlight: intent.inFlight + 1 } : { entry, section, order, want: "open", inFlight: 1, after: null },
+      );
+      notify(queryClient);
+      return enqueue(
+        queryClient,
+        id,
+        // The action it reverses was refused: there is nothing to undo, and that refusal has said what is true.
+        async (carriedOut) => (carriedOut ? (await post("undo", id), "sent") : "skipped"),
+        () => "gone", // not undone: it stays done or discarded
+      );
+    },
+  };
+}
+
 export function useOccurrenceWrites() {
   const queryClient = useQueryClient();
-  return useMemo(
-    () => ({
-      /** Completes or discards: the entry leaves Now at once. `order` is the ids of its section as shown, to lay it back in place. */
-      act(action: OccurrenceAction, entry: NowEntry, section: NowSection, order: readonly string[]): Promise<Outcome> {
-        const state = writesOf(queryClient);
-        const id = entry.occurrence_id;
-        const inFlight = state.intents.get(id)?.inFlight ?? 0;
-        state.intents = new Map(state.intents).set(id, { entry, section, order, want: "gone", inFlight: inFlight + 1, after: null });
-        notify(queryClient);
-        return enqueue(
-          queryClient,
-          id,
-          async () => (await post(action, id), "sent"),
-          // Handled elsewhere a moment before: it is not open. Anything else: it was not done, so it is still open.
-          (error) => (["occurrence_not_open", "occurrence_not_found"].includes(refusalOf(error)) ? "gone" : "open"),
-        );
-      },
-      /** Undoes the last action on it: the entry is back on Now at once, and the undo is sent once that action is answered. */
-      undo(occurrenceId: string): Promise<Outcome> {
-        const state = writesOf(queryClient);
-        if (!state.intents.has(occurrenceId)) return Promise.resolve({ kind: "skipped" });
-        change(queryClient, state, occurrenceId, (intent) => ({ want: "open", inFlight: intent.inFlight + 1 }));
-        return enqueue(
-          queryClient,
-          occurrenceId,
-          // The action it reverses was refused: there is nothing to undo, and that refusal has said what is true.
-          async (carriedOut) => (carriedOut ? (await post("undo", occurrenceId), "sent") : "skipped"),
-          () => "gone", // not undone: it stays done or discarded
-        );
-      },
-    }),
-    [queryClient],
+  return useMemo(() => occurrenceWrites(queryClient), [queryClient]);
+}
+
+/** The occurrences with a write waiting or on their way in this session: their controls are busy. */
+export function useBusyOccurrences(): ReadonlySet<string> {
+  const queryClient = useQueryClient();
+  useSessionEpoch();
+  const intents = useSyncExternalStore(
+    (listener) => subscribe(queryClient, listener),
+    () => intentsOf(queryClient),
   );
+  return useMemo(() => new Set([...intents].filter(([, intent]) => intent.inFlight > 0).map(([id]) => id)), [intents]);
 }
 
 /** Why a request about a task or an occurrence was refused, in the contract's terms; "failed" is anything else. */

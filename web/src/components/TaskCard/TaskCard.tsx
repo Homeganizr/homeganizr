@@ -30,6 +30,11 @@ export type TaskCardProps = {
   rowId?: string;
   /** The row folds away: its height, padding and opacity run down. Not used with reduced motion (the row just goes). */
   leaving?: boolean;
+  /**
+   * A request about it is awaited: the check and Discard are busy (aria-disabled, still focusable) and do nothing when
+   * pressed.
+   */
+  busy?: boolean;
 };
 
 /**
@@ -50,6 +55,7 @@ export function TaskCard({
   linkState,
   rowId,
   leaving,
+  busy,
 }: TaskCardProps) {
   const { t } = useTranslation();
   const isDone = status === "done" || status === "done-pending";
@@ -82,8 +88,11 @@ export function TaskCard({
         <Checkbox
           label={t("taskCard.doneLabel", { title })}
           checked={checked ?? isDone}
-          onChange={(e) => onCheckedChange?.(e.target.checked)}
+          onChange={(e) => {
+            if (!busy) onCheckedChange?.(e.target.checked);
+          }}
           readOnly={!onCheckedChange}
+          aria-disabled={busy || undefined}
           tabIndex={status.endsWith("pending") ? -1 : undefined}
         />
       </span>
@@ -106,7 +115,8 @@ export function TaskCard({
                 className={styles.discard}
                 aria-label={t("taskCard.discardLabel", { title })}
                 data-discard=""
-                onClick={onDiscard}
+                aria-disabled={busy || undefined}
+                onClick={busy ? undefined : onDiscard}
               >
                 {t("taskCard.discard")}
               </Button>

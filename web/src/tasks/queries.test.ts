@@ -1,6 +1,7 @@
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { entry, emptyNow, id } from "../test/tasks";
-import { applyTasksChanged, laidIn, refusalOf, taskKeys, withIntents, type Now } from "./queries";
+import { applyTasksChanged, intentsOf, laidIn, nowQuery, occurrenceWrites, refusalOf, taskKeys, withIntents, type Now } from "./queries";
+import { json, mockServer } from "../test/server";
 import { ServerMessage } from "../api/serverMessage";
 
 const one = entry(1, "One");
@@ -78,4 +79,41 @@ test("a refusal is known by its code, and a limit by its status", () => {
   expect(refusalOf(new ServerMessage("x", 429))).toBe("too_many_requests");
   expect(refusalOf(new ServerMessage("x", 500, "something_else"))).toBe("failed");
   expect(refusalOf(new Error("network"))).toBe("failed");
+});
+
+test("an intent is forgotten once a read that started after its last write has landed, and an Undo still works after", async () => {
+  const server = { now: now() };
+  const mock = mockServer({
+    "GET /api/v1/now": () => json(200, server.now),
+    [`POST /api/v1/occurrences/${three.occurrence_id}/complete`]: () => {
+      server.now = { ...server.now, any_time: [] };
+      return new Response(null, { status: 204 });
+    },
+    [`POST /api/v1/occurrences/${three.occurrence_id}/undo`]: () => {
+      server.now = now();
+      return new Response(null, { status: 204 });
+    },
+  });
+  try {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const watching = new QueryObserver(client, nowQuery()).subscribe(() => undefined); // a screen showing Now
+    await client.fetchQuery(nowQuery());
+    const writes = occurrenceWrites(client);
+    const outcome = await writes.act("complete", three, "any_time", [three.occurrence_id]);
+    expect(outcome.kind).toBe("ok");
+    expect(intentsOf(client).size).toBe(1);
+    await client.refetchQueries({ queryKey: taskKeys.now, type: "all" }); // a read that starts after the answer
+    expect(intentsOf(client).size).toBe(0);
+    // The row's window may still be open: its Undo is sent, and the row is back.
+    const undone = writes.undo(three, "any_time", [three.occurrence_id]);
+    expect(intentsOf(client).get(three.occurrence_id)?.want).toBe("open");
+    expect((await undone).kind).toBe("ok");
+    expect(mock.requests.filter((r) => r.endsWith("/undo"))).toHaveLength(1);
+    await client.refetchQueries({ queryKey: taskKeys.now, type: "all" });
+    expect(intentsOf(client).size).toBe(0);
+    expect(client.getQueryData<Now>(taskKeys.now)?.any_time).toEqual([three]);
+    watching();
+  } finally {
+    mock.restore();
+  }
 });

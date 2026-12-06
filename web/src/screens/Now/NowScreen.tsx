@@ -11,7 +11,8 @@ import { useFormat } from "../../i18n/format";
 import { PageHead } from "../../shell/PageHead";
 import { savedFor } from "../../tasks/backTarget";
 import { useSingleShot } from "../../lib/useSingleShot";
-import { useNow, type NowEntry, type NowSection } from "../../tasks/queries";
+import { useSessionEpoch } from "../../session/queries";
+import { useBusyOccurrences, useNow, type NowEntry, type NowSection } from "../../tasks/queries";
 import { useAnnouncer } from "../House/useAnnouncer";
 import { useFocusRescue } from "./useFocusRescue";
 import { useUndoWindow, type Item, type Note } from "./useUndoWindow";
@@ -29,18 +30,30 @@ export function NowScreen() {
   const location = useLocation();
   const navigate = useNavigate();
   const now = useNow();
-  const { say, clear, region } = useAnnouncer();
-  const [note, setNote] = useState<Note | { kind: "savedLater"; date: string } | null>(null);
+  // What is said and shown about the rows belongs to the session: nothing of one is announced or shown in the next.
+  const epoch = useSessionEpoch();
+  const { say, clear, region } = useAnnouncer(epoch);
+  const [noted, setNoted] = useState<{ epoch: number; note: Note | { kind: "savedLater"; date: string } | null }>({ epoch, note: null });
+  const note = noted.epoch === epoch ? noted.note : null;
+  const epochNow = useRef(epoch);
+  useEffect(() => {
+    epochNow.current = epoch;
+  });
+  const setNote = (next: Note | { kind: "savedLater"; date: string } | null) => setNoted({ epoch: epochNow.current, note: next });
   const todayId = useId();
   const openId = useId();
   const anyId = useId();
 
+  const busy = useBusyOccurrences();
   const area = useRef<HTMLDivElement>(null);
   useFocusRescue(area);
   const retry = useSingleShot();
 
   // What the reader was last told, and about which row: it goes with that row, and only with it.
   const announced = useRef<string | null>(null);
+  useEffect(() => {
+    announced.current = null;
+  }, [epoch]);
   const announce = (id: string, text: string) => {
     announced.current = id;
     say(text);
@@ -98,6 +111,8 @@ export function NowScreen() {
         }
         status={pending ? (pending.kind === "done" ? "done-pending" : "discarded-pending") : "open"}
         leaving={pending?.leaving}
+        // Brought back by Undo while its writes are still on their way: shown, but busy until they are answered.
+        busy={!pending && busy.has(id)}
         // A pressed check only completes: taking a completion back is the Undo key's job.
         onCheckedChange={(checked) => {
           if (checked && !pending) rows.complete(entry, section);

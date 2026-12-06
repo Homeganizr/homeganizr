@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { json, mockSession, renderApp, sam } from "../../test/server";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { sessionKeys } from "../../session/queries";
+import { taskKeys } from "../../tasks/queries";
 import { alex, emptyNow, entry, garage, kitchen, samMember, type Now } from "../../test/tasks";
 
 let server: ReturnType<typeof mockSession>;
@@ -544,9 +545,50 @@ describe("completing, discarding and undoing", () => {
     expect(announcer()).toHaveTextContent("Clean the gutters discarded.");
   });
 
+  test("a row brought back by Undo is busy until its writes are answered, also after leaving Now and coming back", async () => {
+    const answer = held(noContent);
+    const { user } = await open(sample, (s) => ({
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: handled(s, wiring),
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`]: async () => {
+        const res = await answer.handler();
+        s.now = { ...s.now, due_today: [wiring] };
+        return res;
+      },
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/discard`]: handled(s, wiring),
+      "GET /api/v1/rooms": () => json(200, []),
+    }));
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    act(() => check("Take the recycling out").click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`)).toBe(1));
+    act(() => screen.getByRole("button", { name: "Undo done: Take the recycling out" }).click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`)).toBe(1));
+    // Back on the list, visibly busy, and a press sends nothing.
+    expect(discard("Take the recycling out")).toHaveAttribute("aria-disabled", "true");
+    expect(check("Take the recycling out")).toHaveAttribute("aria-disabled", "true");
+    act(() => discard("Take the recycling out").click());
+    act(() => check("Take the recycling out").click());
+    // Leaving Now and coming back does not make it free.
+    await user.click(screen.getAllByRole("link", { name: /House/ })[0]!);
+    await screen.findByRole("heading", { level: 1, name: "House" });
+    await user.click(screen.getAllByRole("link", { name: /^Now/ })[0]!);
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    expect(discard("Take the recycling out")).toHaveAttribute("aria-disabled", "true");
+    act(() => discard("Take the recycling out").click());
+    act(() => check("Take the recycling out").click());
+    await advance(200);
+    expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/discard`)).toBe(0);
+    expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`)).toBe(1);
+    // Once the undo is answered, the row is free again.
+    answer.release();
+    await waitFor(() => expect(discard("Take the recycling out")).not.toHaveAttribute("aria-disabled"));
+    act(() => discard("Take the recycling out").click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/discard`)).toBe(1));
+  });
+
   describe("when the session changes while a write is on its way", () => {
     const other = { ...sam, member: { ...sam.member, id: "0198a000-0000-7000-8000-000000000009", name: "Alex" } };
     const theirs: Now = { ...emptyNow(), due_today: [entry(7, "Feed the cat")] };
+    const announcer = () => document.querySelector("[role=status].sr-only")!;
     /** Another tab signs in as somebody else on the shared cookie: this window's next read of `me` finds them. */
     async function changeHands(client: QueryClient, who: { me: typeof sam }) {
       who.me = other;
@@ -566,12 +608,36 @@ describe("completing, discarding and undoing", () => {
       }));
       await screen.findByRole("link", { name: "Change the AC filter" });
       act(() => discard("Change the AC filter").click());
+      await waitFor(() => expect(announcer()).toHaveTextContent("Change the AC filter discarded."));
       await changeHands(client, who);
+      expect(announcer().textContent).not.toMatch(/AC filter/);
       answer.release();
       await advance(300);
-      expect(screen.queryByText("Change the AC filter")).toBeNull();
+      expect(announcer().textContent).not.toMatch(/AC filter/);
+      expect(document.body.textContent).not.toMatch(/AC filter/);
       expect(screen.queryByText("That did not work. Try again in a moment.")).toBeNull();
       expect(titles("Today")).toEqual(["Feed the cat"]);
+    });
+
+    test("an announcement still waiting when the session changes is never made, and no note of the last session stays", async () => {
+      const who = { me: sam };
+      const { client } = await open(sample, (s) => ({
+        "GET /api/v1/me": () => json(200, who.me),
+        "GET /api/v1/now": () => json(200, who.me === sam ? s.now : theirs),
+        [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: () => refusal(429, "too_many_requests", "Slow down, Take the recycling out."),
+        [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: handled(s, filter),
+      }));
+      await screen.findByRole("link", { name: "Change the AC filter" });
+      act(() => check("Take the recycling out").click());
+      expect(await screen.findByText("Slow down, Take the recycling out.")).toBeVisible();
+      // Discarded, and the session changes before the announcement is made (it waits a moment, so a repeat is heard).
+      act(() => discard("Change the AC filter").click());
+      who.me = other;
+      await act(() => client.refetchQueries({ queryKey: sessionKeys.me }));
+      await screen.findByRole("link", { name: "Feed the cat" });
+      await advance(500);
+      expect(announcer().textContent).not.toMatch(/AC filter|recycling/);
+      expect(document.body.textContent).not.toMatch(/AC filter|recycling/);
     });
 
     test("an undo pressed in the last session is never sent in the next", async () => {
@@ -650,14 +716,17 @@ test("Try again: two presses send one read", async () => {
   let fail = true;
   const answer = held(() => json(200, sample));
   server = mockSession(sam, { "GET /api/v1/now": () => (fail ? json(404, { code: "not_found", message: "Nothing." }) : answer.handler()) });
-  renderApp("/now");
+  const { client } = renderApp("/now");
   expect(await screen.findByText("Now could not be loaded.")).toBeVisible();
   fail = false;
   const reads = count("GET /api/v1/now");
+  // With no data yet the library shares a read on its way, so the requests alone cannot tell: count the reads asked for.
+  const asked = vi.spyOn(client.getQueryCache().find({ queryKey: taskKeys.now, exact: true })!, "fetch");
   pressTwice(screen.getByRole("button", { name: "Try again" }));
   answer.release();
   expect(await screen.findByRole("link", { name: "Take the recycling out" })).toBeVisible();
   expect(count("GET /api/v1/now")).toBe(reads + 1);
+  expect(asked).toHaveBeenCalledTimes(1);
 });
 
 test("a live signal reads Now again, and a room signal does too", async () => {
