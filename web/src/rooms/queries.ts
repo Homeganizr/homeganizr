@@ -213,12 +213,26 @@ export function useReorderRooms(onFailed: (reason: "rooms_changed" | "failed") =
   };
 }
 
+/**
+ * The list is read again after a write settles, but the write is over when the server has answered it: the callback
+ * returns nothing, so the mutation (and the controls busy with it) does not wait for the read.
+ */
+const reconcile = (queryClient: QueryClient) => () => {
+  void invalidateRooms(queryClient);
+};
+
+/**
+ * The room writes use networkMode "always": offline, the request is attempted and fails at once into the screen's note,
+ * rather than waiting in the library's paused queue with the controls busy and firing later on its own.
+ */
+
 /** Adds a room. Throws a ServerMessage with the contract's code when the server refuses. */
 export function useAddRoom() {
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: async (name: string) => ensureOk(await api.POST("/api/v1/rooms", { body: { name } })),
-    onSettled: () => invalidateRooms(queryClient),
+    onSettled: reconcile(queryClient),
+    networkMode: "always",
   });
   return mutation.mutateAsync;
 }
@@ -227,7 +241,8 @@ export function useRenameRoom(roomId: string) {
   const queryClient = useQueryClient();
   const mutation = useMutation({
     mutationFn: async (name: string) => ensureOk(await api.PATCH("/api/v1/rooms/{roomId}", { params: { path: { roomId } }, body: { name } })),
-    onSettled: () => invalidateRooms(queryClient),
+    onSettled: reconcile(queryClient),
+    networkMode: "always",
   });
   return mutation.mutateAsync;
 }
@@ -239,7 +254,8 @@ export function useRemoveRoom() {
       const res = await api.DELETE("/api/v1/rooms/{roomId}", { params: { path: { roomId } } });
       if (res.error !== undefined) throw serverError(res.error, res.response.status);
     },
-    onSettled: () => invalidateRooms(queryClient),
+    onSettled: reconcile(queryClient),
+    networkMode: "always",
   });
   return mutation.mutateAsync;
 }

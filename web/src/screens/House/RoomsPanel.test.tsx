@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { onlineManager } from "@tanstack/react-query";
 import type { components } from "../../api/gen/schema";
 import { roomKeys } from "../../rooms/queries";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
@@ -957,4 +958,96 @@ test("a failed list shows a plain note with Try again", async () => {
   expect(view.container).toBeTruthy();
   await user.click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(count("GET /api/v1/rooms")).toBeGreaterThan(1));
+});
+
+test("a removal is over when the server has answered it: the dialog closes and the controls are free while the list is still being read", async () => {
+  let reads = 0;
+  const reread = held(() => json(200, [kitchen, attic, garden]));
+  const { user } = await open(four, {
+    "GET /api/v1/rooms": async () => {
+      reads += 1;
+      return reads === 1 ? json(200, four) : reread.handler();
+    },
+    [`DELETE /api/v1/rooms/${garage.id}`]: () => new Response(null, { status: 204 }),
+  });
+  await listed();
+  await user.click(screen.getByRole("button", { name: "Remove Garage" }));
+  await user.click(await screen.findByRole("button", { name: "Remove room" }));
+  expect(await within(panel()).findByText("Garage removed.")).toBeInTheDocument();
+  expect(reads).toBe(2); // the read has started and is held
+  expect(screen.queryByRole("dialog")).toBeNull();
+  const rename = screen.getByRole("button", { name: "Rename Attic" });
+  expect(rename).not.toHaveAttribute("aria-disabled");
+  await user.click(rename);
+  expect(within(panel()).getByLabelText("Room name")).toBeVisible();
+  await user.keyboard("{Escape}");
+  reread.release();
+  await waitFor(() => expect(names()).toEqual(["Kitchen", "Attic", "Garden"]));
+});
+
+test("an add is over when the server has answered, not when the list has been read again", async () => {
+  let reads = 0;
+  const reread = held(() => json(200, [kitchen, garage, attic, garden]));
+  const { user } = await open(four, {
+    "GET /api/v1/rooms": async () => {
+      reads += 1;
+      return reads === 1 ? json(200, four) : reread.handler();
+    },
+    "POST /api/v1/rooms": () => json(201, { id: "0198b000-0000-7000-8000-000000000005", name: "Pool" }),
+  });
+  await listed();
+  await user.type(addField(), "Pool");
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  expect(await within(panel()).findByText("Pool added.")).toBeInTheDocument();
+  expect(reads).toBe(2);
+  expect(addField()).not.toHaveAttribute("readonly");
+  expect(addField()).toHaveFocus();
+  expect(screen.getByRole("button", { name: "Add" })).not.toHaveAttribute("aria-disabled");
+  reread.release();
+});
+
+describe("offline", () => {
+  afterEach(() => onlineManager.setOnline(true));
+
+  test("a removal is attempted at once and fails into the note, leaving the dialog usable", async () => {
+    const { user } = await open(four, {
+      [`DELETE /api/v1/rooms/${garage.id}`]: () => Promise.reject(new TypeError("Failed to fetch")),
+    });
+    await listed();
+    await user.click(screen.getByRole("button", { name: "Remove Garage" }));
+    const confirm = await screen.findByRole("button", { name: "Remove room" });
+    act(() => onlineManager.setOnline(false));
+    await user.click(confirm);
+    expect(await screen.findByText("That did not work. Try again in a moment.")).toBeInTheDocument();
+    expect(count(`DELETE /api/v1/rooms/${garage.id}`)).toBe(1);
+    const dialog = screen.getByRole("dialog", { name: "Remove Garage?" });
+    expect(within(dialog).getByRole("button", { name: "Keep it" })).not.toHaveAttribute("aria-disabled");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("an add is attempted at once and fails into the note under the field, keeping the text", async () => {
+    const { user } = await open(four, { "POST /api/v1/rooms": () => Promise.reject(new TypeError("Failed to fetch")) });
+    await listed();
+    await user.type(addField(), "Pool");
+    act(() => onlineManager.setOnline(false));
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(await within(panel()).findByText("That did not work. Try again in a moment.")).toBeInTheDocument();
+    expect(addField()).toHaveValue("Pool");
+    expect(addField()).not.toHaveAttribute("readonly");
+  });
+
+  test("a rename is attempted at once and fails into the note, keeping the text", async () => {
+    const { user } = await open(four, { [`PATCH /api/v1/rooms/${garage.id}`]: () => Promise.reject(new TypeError("Failed to fetch")) });
+    await listed();
+    await user.click(screen.getByRole("button", { name: "Rename Garage" }));
+    const field = within(panel()).getByLabelText("Room name");
+    await user.clear(field);
+    await user.type(field, "Shed");
+    act(() => onlineManager.setOnline(false));
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText("That did not work. Try again in a moment.")).toBeInTheDocument();
+    expect(field).toHaveValue("Shed");
+    expect(field).not.toHaveAttribute("readonly");
+  });
 });
