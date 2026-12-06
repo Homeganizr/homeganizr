@@ -428,6 +428,9 @@ other = "le corps de la requête est trop volumineux"
 [error.unavailable.dependency]
 other = "un service dont l'application dépend est indisponible"
 
+[error.timeout.deadline]
+other = "la requête a pris trop de temps"
+
 [error.tool_disabled.disabled]
 other = "cet outil n'est pas activé"
 

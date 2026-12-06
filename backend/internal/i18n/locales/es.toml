@@ -428,6 +428,9 @@ other = "el cuerpo de la solicitud es demasiado grande"
 [error.unavailable.dependency]
 other = "un servicio del que depende la aplicación no está disponible"
 
+[error.timeout.deadline]
+other = "la solicitud tardó demasiado"
+
 [error.tool_disabled.disabled]
 other = "esta herramienta no está activada"
 
