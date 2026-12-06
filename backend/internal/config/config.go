@@ -49,6 +49,24 @@ type Config struct {
 	SignIn     SignInConfig     `mapstructure:"sign-in"`
 	Counters   CountersConfig   `mapstructure:"counters"`
 	Sweep      SweepConfig      `mapstructure:"sweep"`
+	Live       LiveConfig       `mapstructure:"live"`
+}
+
+// LiveConfig is the live connection (GET /api/v1/live): the WebSocket that
+// keeps open screens current.
+type LiveConfig struct {
+	// PingInterval is how often the server pings each connection; one that
+	// does not answer within it is dropped.
+	PingInterval time.Duration `mapstructure:"ping-interval"`
+	// SessionCheckInterval is how often each connection checks that its
+	// session is still on, without renewing it.
+	SessionCheckInterval time.Duration `mapstructure:"session-check-interval"`
+	// MaxConnectionsPerMember is how many connections one member may hold
+	// at once; one more is refused with 429.
+	MaxConnectionsPerMember int `mapstructure:"max-connections-per-member"`
+	// MaxConnections is how many connections the instance holds at once,
+	// all households together; one more is refused with 503.
+	MaxConnections int `mapstructure:"max-connections"`
 }
 
 // CountersConfig bounds the tables that count wrong sign-in tries and
@@ -205,6 +223,10 @@ const (
 	// MinSweepInterval is the shortest sweep.interval: each sweep runs
 	// several transactions, and rows only go stale after an hour.
 	MinSweepInterval = time.Minute
+	// MinLiveInterval is the shortest live.ping-interval and
+	// live.session-check-interval: each tick costs every connection a frame
+	// or a database transaction.
+	MinLiveInterval = time.Second
 	// MaxEmailWindow is the longest sign-in.email-window: a counter starts
 	// again from zero after an hour without a wrong try (service.ForgetAfter),
 	// so tries further apart never add up whatever the window.
@@ -234,6 +256,8 @@ func (c Config) Validate() error {
 		"households.creation-window":           c.Households.CreationWindow,
 		"sign-in.email-window":                 c.SignIn.EmailWindow,
 		"sweep.interval":                       c.Sweep.Interval,
+		"live.ping-interval":                   c.Live.PingInterval,
+		"live.session-check-interval":          c.Live.SessionCheckInterval,
 	} {
 		if d <= 0 {
 			errs = append(errs, fmt.Errorf("%s must be positive", name))
@@ -241,6 +265,14 @@ func (c Config) Validate() error {
 	}
 	if c.Sweep.Interval > 0 && c.Sweep.Interval < MinSweepInterval {
 		errs = append(errs, errors.New("sweep.interval must be at least one minute"))
+	}
+	for name, d := range map[string]time.Duration{
+		"live.ping-interval":          c.Live.PingInterval,
+		"live.session-check-interval": c.Live.SessionCheckInterval,
+	} {
+		if d > 0 && d < MinLiveInterval {
+			errs = append(errs, fmt.Errorf("%s must be at least one second", name))
+		}
 	}
 	if c.SignIn.EmailWindow > MaxEmailWindow {
 		errs = append(errs, errors.New("sign-in.email-window must be at most one hour: a counter starts again after an hour without a wrong try"))
@@ -265,6 +297,8 @@ func (c Config) Validate() error {
 		"sign-in.email-limit":               c.SignIn.EmailLimit,
 		"sign-in.network-limit":             c.SignIn.NetworkLimit,
 		"counters.max-rows":                 c.Counters.MaxRows,
+		"live.max-connections-per-member":   c.Live.MaxConnectionsPerMember,
+		"live.max-connections":              c.Live.MaxConnections,
 	} {
 		if n <= 0 {
 			errs = append(errs, fmt.Errorf("%s must be positive", name))
@@ -342,6 +376,10 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Int("sign-in.network-limit", 200, "wrong sign-in tries from one IPv6 /48, whatever the emails, within an hour that pause that /48")
 	fs.Int("counters.max-rows", 1000000, "most rows each sign-in and creation counter table may hold; at the ceiling, a request that needs a new row is refused until the sweep removes old ones")
 	fs.Duration("sweep.interval", time.Hour, "how often expired sessions and stale sign-in and creation counters are deleted (also once at start-up)")
+	fs.Duration("live.ping-interval", 30*time.Second, "how often the server pings each live connection; one that does not answer within it is dropped")
+	fs.Duration("live.session-check-interval", time.Minute, "how often each live connection checks that its session is still on (without renewing it)")
+	fs.Int("live.max-connections-per-member", 10, "live connections one member may hold at once; one more is refused with 429")
+	fs.Int("live.max-connections", 10000, "live connections this instance holds at once, all households together; one more is refused with 503")
 	fs.Bool("repository.cache.enabled", true, "wrap repositories with the cache layer")
 	fs.Bool("repository.metrics.enabled", true, "record repository call metrics")
 }

@@ -228,3 +228,97 @@ func TestTheCookieIsIgnoredOnCrossOriginWrites(t *testing.T) {
 	_, ok := c.Read(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
 	assert.False(t, ok, "no cookie, no proof")
 }
+
+// A WebSocket handshake is a GET, but it is checked as a write: the browser
+// sends the cookie with a cross-site handshake. The request itself is left
+// as it was.
+func TestTheUpgradeIsCheckedAsAWrite(t *testing.T) {
+	c := NewSessionCookie(true, 0)
+	for _, tt := range []struct {
+		name    string
+		headers map[string]string
+		ok      bool
+	}{
+		{"the app's own page", map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "http://example.com"}, true},
+		{"the same origin, older browser", map[string]string{"Origin": "http://example.com"}, true},
+		{"not a browser: neither header", nil, true},
+		{"another site", map[string]string{"Origin": "https://evil.example"}, false},
+		{"a cross-site page", map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "http://example.com"}, false},
+		{"a sibling subdomain", map[string]string{"Sec-Fetch-Site": "same-site"}, false},
+		{"an opaque origin", map[string]string{"Origin": "null"}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.com/live", nil)
+			for k, v := range tt.headers {
+				req.Header.Set(k, v)
+			}
+			err := c.CheckUpgrade(req)
+			if tt.ok {
+				assert.NoError(t, err)
+			} else {
+				assert.Error(t, err)
+			}
+			assert.Equal(t, http.MethodGet, req.Method, "the request is not changed")
+		})
+	}
+}
+
+const upgradeSpec = `openapi: 3.0.3
+info: {title: T, version: "1"}
+servers: [{url: /}]
+paths:
+  /live:
+    get:
+      operationId: openLive
+      responses:
+        "101": {description: switching}
+  /plain:
+    get:
+      operationId: plain
+      responses:
+        "200": {description: ok}
+`
+
+// The operations that answer 101 are refused from another origin, before
+// anything else, and hand their request to the handler; the others do
+// neither.
+func TestUpgradeOperationsGetTheirRequest(t *testing.T) {
+	spec, err := openapi3.NewLoader().LoadFromData([]byte(upgradeSpec))
+	require.NoError(t, err)
+	logger, logs := logtest.New(t)
+	var got *http.Request
+	h, err := NewPipeline(spec, PipelineConfig{MaxBodyBytes: 1024, Carriers: []Carrier{NewSessionCookie(true, 0)}}, func(m Mount) {
+		handle := func(w http.ResponseWriter, r *http.Request) {
+			got, _ = UpgradeRequest(r.Context())
+			w.WriteHeader(http.StatusNoContent)
+		}
+		m.Router.With(m.RouteMiddlewares...).Get("/live", handle)
+		m.Router.With(m.RouteMiddlewares...).Get("/plain", handle)
+	})
+	require.NoError(t, err)
+	serve := func(path string, headers ...string) *httptest.ResponseRecorder {
+		req := httptest.NewRequestWithContext(observability.WithLogger(t.Context(), logger), http.MethodGet, "http://example.com"+path, nil)
+		for i := 0; i+1 < len(headers); i += 2 {
+			req.Header.Set(headers[i], headers[i+1])
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	rec := serve("/live", "Origin", "http://example.com")
+	assert.Equal(t, http.StatusNoContent, rec.Code)
+	require.NotNil(t, got, "the upgrade's handler has its request")
+	assert.Equal(t, "/live", got.URL.Path)
+
+	got = nil
+	assert.Equal(t, http.StatusNoContent, serve("/plain", "Sec-Fetch-Site", "cross-site").Code, "a plain read is not checked")
+	assert.Nil(t, got, "and does not get its request")
+
+	rec = serve("/live", "Sec-Fetch-Site", "cross-site")
+	assert.Equal(t, http.StatusForbidden, rec.Code)
+	var e gen.Error
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &e))
+	assert.Equal(t, "cross_origin", e.Code)
+	assert.Equal(t, "cross_origin", logs.One("request refused").Str(observability.KeyRule))
+}

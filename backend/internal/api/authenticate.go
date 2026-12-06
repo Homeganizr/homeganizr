@@ -83,6 +83,52 @@ func (c *contract) checkIssue(ctx context.Context, w http.ResponseWriter, r *htt
 	return true
 }
 
+// UpgradeGuard is a carrier whose proof the browser attaches by itself to a
+// WebSocket handshake (the session cookie). The pipeline calls CheckUpgrade
+// before every operation that upgrades the connection (the contract declares
+// a 101 answer: openLive), before identifying the member, and refuses the
+// request with 403 cross_origin when it fails: another site must not open a
+// connection that acts for the member, nor make the server look up or renew
+// their session.
+type UpgradeGuard interface {
+	CheckUpgrade(r *http.Request) error
+}
+
+// checkUpgrade applies every guarding carrier's check to a request for an
+// operation that upgrades the connection, and answers 403 when one refuses
+// it.
+func (c *contract) checkUpgrade(ctx context.Context, w http.ResponseWriter, r *http.Request) bool {
+	for _, carrier := range c.readers {
+		guard, ok := carrier.(UpgradeGuard)
+		if !ok || guard.CheckUpgrade(r) == nil {
+			continue
+		}
+		observability.Refused(ctx, http.StatusForbidden, codeCrossOrigin, "", i18n.Render(i18n.English, i18n.ErrorCrossOrigin, nil))
+		writeJSONError(w, http.StatusForbidden, codeCrossOrigin, i18n.RenderContext(ctx, i18n.ErrorCrossOrigin, nil))
+		return false
+	}
+	return true
+}
+
+// upgrades reports whether op switches protocols: the contract declares a
+// 101 answer for it.
+func upgrades(op *openapi3.Operation) bool {
+	return op.Responses != nil && op.Responses.Value("101") != nil
+}
+
+type upgradeRequestKey struct{}
+
+// UpgradeRequest returns the HTTP request of an operation that upgrades the
+// connection (a 101 answer in the contract), for the handler's answer to
+// take it over: the strict-server interface hands a handler its decoded
+// request only, and a WebSocket handshake needs the request's headers. The
+// request's context is the operation's, the member identified. Any other
+// operation finds none.
+func UpgradeRequest(ctx context.Context) (*http.Request, bool) {
+	r, ok := ctx.Value(upgradeRequestKey{}).(*http.Request)
+	return r, ok
+}
+
 // setsProof reports whether one of op's answers sets a cookie (a Set-Cookie
 // header in the contract).
 func setsProof(op *openapi3.Operation) bool {

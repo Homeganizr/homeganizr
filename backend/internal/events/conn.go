@@ -1,0 +1,332 @@
+package events
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
+)
+
+// closeReason is why a connection closed. The set is fixed: it is logged.
+type closeReason string
+
+const (
+	// reasonClientClosed: the browser closed the connection, or the network
+	// dropped it.
+	reasonClientClosed closeReason = "client_closed"
+	// reasonClientMessage: the browser sent a data frame; it sends none.
+	// It is cut without a close handshake: the library would first read
+	// the frame's whole payload, however large it says it is.
+	reasonClientMessage closeReason = "client_message"
+	// reasonSlowClient: the send queue was full.
+	reasonSlowClient closeReason = "slow_client"
+	// reasonPingTimeout: no answer to a ping within the ping interval.
+	reasonPingTimeout closeReason = "ping_timeout"
+	// reasonSessionEnded: the session was signed out or ran out.
+	reasonSessionEnded closeReason = "session_ended"
+	// reasonShutdown: the server is stopping.
+	reasonShutdown closeReason = "shutdown"
+	// reasonWriteFailed: a message could not be written, most often because
+	// the browser went away. Normal, so logged only as the close reason.
+	reasonWriteFailed closeReason = "write_failed"
+	// reasonSessionCheckFailed: the session could not be checked
+	// maxCheckFailures times in a row. The browser reconnects, and the
+	// handshake decides.
+	reasonSessionCheckFailed closeReason = "session_check_failed"
+)
+
+// maxCheckFailures is how many session checks in a row may fail, for a
+// reason other than the session being gone, before the connection closes.
+const maxCheckFailures = 3
+
+// closeCode is the WebSocket close code sent for a reason, and false when
+// the connection is cut without a close handshake: the browser is gone,
+// cannot keep up and would not read the close frame either, or misbehaves.
+func closeCode(r closeReason) (websocket.StatusCode, bool) {
+	switch r {
+	case reasonSessionEnded:
+		return websocket.StatusNormalClosure, true
+	case reasonShutdown:
+		return websocket.StatusGoingAway, true
+	case reasonSessionCheckFailed:
+		return websocket.StatusInternalError, true
+	}
+	return 0, false
+}
+
+// closeText is the close frame's reason text: fixed, never content.
+func closeText(r closeReason) string {
+	switch r {
+	case reasonSessionEnded:
+		return "session ended"
+	case reasonShutdown:
+		return "server shutting down"
+	case reasonSessionCheckFailed:
+		return "session could not be checked"
+	}
+	return ""
+}
+
+// outgoing is a message encoded once for every connection it goes to.
+type outgoing struct {
+	typ  MessageType
+	data []byte
+	// final: the connection closes once it is written (session.ended).
+	final bool
+}
+
+// conn is one live connection.
+type conn struct {
+	hub *Hub
+	ws  socket
+	id  auth.Identity
+	res *Reservation
+	// abort cancels the connection's context: it cuts a write in progress
+	// and stops the reader and the keeper.
+	abort context.CancelFunc
+
+	send chan outgoing
+	// quit is closed by stop, with reason set first.
+	quit   chan struct{}
+	once   sync.Once
+	reason closeReason
+}
+
+// stop ends the connection for reason; the first reason wins. The
+// connection leaves the registry and gives its places back here, at once,
+// whatever its close will wait for. A slow client, a missed ping, a failed
+// write and a data frame are cut at once, a write in progress included; the
+// others are closed with a close handshake once the write in progress, if
+// any, is done. It is never called with the hub's lock held.
+func (c *conn) stop(r closeReason) {
+	c.once.Do(func() {
+		c.reason = r
+		close(c.quit)
+		c.hub.remove(c)
+		if _, handshake := closeCode(r); !handshake {
+			c.abort()
+		}
+	})
+}
+
+// shutdown stops the connection because the hub is stopping, and cuts it
+// if it has not closed within the hub's grace: neither the write in
+// progress nor the close handshake may hold the shutdown back longer. It
+// applies whatever reason stopped the connection first.
+func (c *conn) shutdown() {
+	c.stop(reasonShutdown)
+	time.AfterFunc(c.hub.grace, c.cut)
+}
+
+// cut ends the connection at once, whatever it is waiting for: its context
+// (a write, a read, a ping, a session check) and its TCP connection (a close
+// handshake). Safe to call more than once, and after the connection ended.
+func (c *conn) cut() {
+	c.abort()
+	_ = c.ws.Cut()
+}
+
+// enqueue queues a message without waiting. A full queue drops the client:
+// it reconnects and refetches. A session.ended that cannot be queued still
+// ends the connection, and one that is queued ends it within the hub's
+// grace even if a write in progress keeps it from being written by then.
+func (c *conn) enqueue(out outgoing) {
+	select {
+	case c.send <- out:
+		if out.final {
+			time.AfterFunc(c.hub.grace, func() { c.stop(reasonSessionEnded) })
+		}
+	default:
+		if out.final {
+			c.stop(reasonSessionEnded)
+			return
+		}
+		c.stop(reasonSlowClient)
+	}
+}
+
+// run serves the connection until it ends: a reader, which ends it on any
+// data frame or when the browser goes; a pinger; a session checker; and the
+// writer, here.
+//
+// No wait on the browser is unbounded, and none holds a place. The
+// connection's places (the member's and the instance's) are given back the
+// moment it is decided to end (stop), before anything waits on the
+// browser. A write waits writeTimeout at most, session.ended the hub's
+// grace; a ping waits one ping interval, a session check checkTimeout. A
+// close handshake is cut if the browser has not answered within the grace;
+// a misbehaving, slow or vanished browser gets no close handshake at all.
+// On shutdown the write in progress and the close handshake together get the
+// grace, after which the connection is cut; a connection already decided to
+// end just before the shutdown, while a write was in progress, may take up to
+// writeTimeout plus the grace.
+func (c *conn) run(ctx context.Context) {
+	defer c.hub.wg.Done()
+	defer c.abort()
+	log := observability.FromContext(ctx)
+	member := slog.String(observability.KeyMemberID, c.id.MemberID.String())
+	start := time.Now()
+	log.LogAttrs(ctx, slog.LevelInfo, "live connection opened", member)
+
+	var wg sync.WaitGroup
+	wg.Go(func() { c.read(ctx) })
+	wg.Go(func() { c.pings(ctx) })
+	wg.Go(func() { c.checks(ctx) })
+	reason := c.write(ctx)
+
+	// Stopped, so out of the registry and its places free: a shutdown no
+	// longer finds it, and the close bounds itself.
+	if code, handshake := closeCode(reason); handshake {
+		closeWithin(c.ws, c.hub.grace, code, closeText(reason))
+	} else {
+		_ = c.ws.CloseNow()
+	}
+	c.abort()
+	wg.Wait()
+
+	if reason == reasonSlowClient {
+		log.LogAttrs(ctx, slog.LevelWarn, "live client too slow: dropped", member, slog.Int(keyQueue, cap(c.send)))
+	}
+	log.LogAttrs(ctx, slog.LevelInfo, "live connection closed", member,
+		observability.DurationMS(time.Since(start)), slog.String(keyCloseReason, string(reason)))
+}
+
+// keyQueue is the log key of the send queue's size.
+const keyQueue = "queue"
+
+// write writes queued messages until the connection is stopped, and returns
+// why. Once stopped it starts no other write, whatever is still queued.
+func (c *conn) write(ctx context.Context) closeReason {
+	for {
+		select {
+		case <-c.quit:
+			return c.reason
+		case <-ctx.Done():
+			c.stop(reasonShutdown)
+			return c.reason
+		case out := <-c.send:
+			// A stop and a queued message may both be ready: the stop wins.
+			select {
+			case <-c.quit:
+				return c.reason
+			default:
+			}
+			// session.ended ends the connection: a browser that does not
+			// take it within the grace is not waited for any longer.
+			timeout := writeTimeout
+			if out.final {
+				timeout = c.hub.grace
+			}
+			wctx, cancel := context.WithTimeout(ctx, timeout)
+			err := c.ws.Write(wctx, websocket.MessageText, out.data)
+			cancel()
+			if err != nil {
+				// Not an Error: the browser going away mid-write is normal
+				// (a phone's network, a closed lid). The closing line says
+				// write_failed.
+				c.stop(reasonWriteFailed)
+				return c.reason
+			}
+			c.hub.metrics.delivered.WithLabelValues(string(out.typ)).Inc()
+			if out.final {
+				c.stop(reasonSessionEnded)
+				return c.reason
+			}
+		}
+	}
+}
+
+// read waits for a frame from the browser. Control frames (pongs, the
+// close) are handled by the library inside Reader; a data frame stops the
+// connection. Reading also ends when the browser goes.
+func (c *conn) read(ctx context.Context) {
+	_, _, err := c.ws.Reader(ctx)
+	if err == nil {
+		c.stop(reasonClientMessage)
+		return
+	}
+	c.stop(reasonClientClosed)
+}
+
+// pings pings the browser on its timer until the connection stops; one
+// that does not answer within the ping interval is cut.
+func (c *conn) pings(ctx context.Context) {
+	ticks, stopTicks := c.hub.cfg.PingTicker(c.hub.cfg.PingInterval)
+	defer stopTicks()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.quit:
+			return
+		case <-ticks:
+			pctx, cancel := context.WithTimeout(ctx, c.hub.cfg.PingInterval)
+			err := c.ws.Ping(pctx)
+			cancel()
+			if err != nil {
+				c.stop(reasonPingTimeout)
+				return
+			}
+		}
+	}
+}
+
+// checks checks the session on its timer until the connection stops. A
+// session that is gone ends the connection with session.ended. A check that
+// fails otherwise, or takes longer than checkTimeout, is tried again at the
+// next tick; maxCheckFailures in a row close the connection without
+// session.ended, so the browser reconnects and the handshake decides. A run
+// of failures is logged once, at Error; a success starts the count again.
+func (c *conn) checks(ctx context.Context) {
+	log := observability.FromContext(ctx)
+	ticks, stopTicks := c.hub.cfg.CheckTicker(c.hub.cfg.SessionCheckInterval)
+	defer stopTicks()
+	timeout := checkTimeout(c.hub.cfg.SessionCheckInterval)
+	failures := 0
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.quit:
+			return
+		case <-ticks:
+			cctx, cancel := context.WithTimeout(ctx, timeout)
+			err := c.hub.sessions(cctx)
+			cancel()
+			switch {
+			case errors.Is(err, auth.ErrNotSignedIn):
+				c.endSession(ctx)
+				return
+			case err == nil:
+				failures = 0
+			case ctx.Err() == nil:
+				failures++
+				if failures == 1 {
+					log.LogAttrs(ctx, slog.LevelError, "live session check failed", observability.Err(err))
+				}
+				if failures >= maxCheckFailures {
+					c.stop(reasonSessionCheckFailed)
+					return
+				}
+			}
+		}
+	}
+}
+
+// endSession sends session.ended to this connection, which then closes.
+func (c *conn) endSession(ctx context.Context) {
+	data, err := c.hub.encode(Message{Type: TypeSessionEnded})
+	if err != nil {
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "live event could not be delivered",
+			slog.String(keyMessageType, string(TypeSessionEnded)), observability.Err(err))
+		c.stop(reasonSessionEnded)
+		return
+	}
+	c.enqueue(outgoing{typ: TypeSessionEnded, data: data, final: true})
+}

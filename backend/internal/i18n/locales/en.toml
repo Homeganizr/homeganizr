@@ -591,7 +591,7 @@ description = "Create-household screen: the person running this server has switc
 other = "New households can't be created on this server. Ask the person who runs it."
 
 [error.too_many_requests.wait]
-description = "A request refused for a short while because too many came at once: creating households from one network, or the task editor's schedule preview while typing fast."
+description = "A request refused for a short while because too many came at once: creating households from one network, the task editor's schedule preview while typing fast, or opening one more live connection (the one that keeps screens up to date) when the member already has many open, for example in many tabs. The app does not show it for the live connection."
 other = "That's a lot at once. Wait a moment and try again."
 
 [error.invalid_name.blank]
@@ -607,7 +607,7 @@ description = "Create-household and sign-in screens: the email does not look lik
 other = "That doesn't look like an email address."
 
 [error.cross_origin.refused]
-description = "Signing in, creating a household or signing out, refused because the browser says the request was sent by another website, not by the app itself. A person sees it only if another site tried to act for them."
+description = "Signing in, creating a household, signing out or opening the live connection that keeps screens up to date, refused because the browser says the request was sent by another website, not by the app itself. A person sees it only if another site tried to act for them."
 other = "This request came from another website, so it was refused. Open the app itself and try again."
 
 [error.payload_too_large.body]

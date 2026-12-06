@@ -22,6 +22,7 @@ type Handler struct {
 	schedules SchedulePreviewer
 	accounts  Accounts
 	cookies   SessionCookies
+	live      Live
 }
 
 var _ gen.StrictServerInterface = (*Handler)(nil)

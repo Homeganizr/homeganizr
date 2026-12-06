@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Of what is described here, creating a household, signing in and out, the scheduling rules and the languages exist in code: the engine is used by no screen yet except a schedule preview on the development component sheet, and the app shell is translated.
+Status: v1 scope agreed on 2026-12-05. Of what is described here, creating a household, signing in and out, live updates (for what exists so far), the scheduling rules and the languages exist in code: the engine is used by no screen yet except a schedule preview on the development component sheet, and the app shell is translated.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -179,11 +179,13 @@ What a member sees stays current without reloading: a change made by someone els
 
 - **Every later feature arrives live**, the way it arrives logged and translated: rooms, members and tasks each bring their own updates. What exists today is the connection itself and the three behaviours below.
 - **Language follows.** A member signed in on several devices who changes their language on one sees the others switch without a reload.
-- **A session that ends, ends everywhere it is open.** When a member signs out, or their session runs out, every open window on that session shows the sign-in screen at once, not at the next click. Signing out still ends that device's session only.
+- **A session that ends, ends everywhere it is open.** When a member signs out, or their session runs out, every open window on that session shows the sign-in screen at once, not at the next click. Signing out still ends that device's session only. The window where the member pressed "Sign out" starts afresh: the next sign-in there opens Now. Any other window whose session ended (signed out from another window, or run out) remembers where the member was, and signing in again there brings them back to it (orchestrator's decision, 2026-12-06, the same as for any session that ends on its own).
 - **New version.** When the server has been updated while a window stayed open, a small note says "A new version is ready." with a "Refresh" key. The app never refreshes on its own, so nothing being typed is lost. The note stays until the member refreshes.
 - **The connection is never mentioned.** If it drops (a phone asleep, a network blip, a restart), the app reconnects on its own and brings everything up to date; nothing on screen says it was gone.
 - **Only one's own household.** Nothing about another household is ever sent. No-blame applies to what is sent as to what is shown: nothing about missed, discarded, expired or superseded occurrences.
-- A window left open does not keep a member signed in by itself: only using the app counts as use.
+- **An open window stays signed in** (owner's decision, 2026-12-06). Each time the connection is made again, after a sleep or a network blip, it counts as a use of the app like any request, so the 30 days of staying signed in ([[#Joining and signing in]]) only run once every window is closed or the device is off. Signing out still ends the session at once.
+
+How this is built, with the messages sent and a diagram of the path of a change, is in [[architecture#Real-time events]].
 
 ## Screens in v1
 
