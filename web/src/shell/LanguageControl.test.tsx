@@ -89,11 +89,25 @@ test("the keyboard can change the language: arrow keys move the choice", async (
   expect(document.documentElement).toHaveAttribute("lang", "fr");
 });
 
-test("a person who has not signed in can change the language on the sign-in screen", async () => {
+/** The create-household screen, where a person who has not signed in can choose a language: its language line opens the keys. */
+async function chooseOnCreateScreen(user: ReturnType<typeof userEvent.setup>, name: string) {
+  server = mockSession(null);
+  renderApp("/create");
+  await screen.findByLabelText("Your name");
+  await user.click(screen.getAllByRole("button", { name: "Change" })[1]);
+  await user.click(screen.getByRole("radio", { name }));
+}
+
+test("the sign-in screen has no language keys", async () => {
+  server = mockSession(null);
+  renderApp("/signin");
+  await screen.findByLabelText("Email");
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+});
+
+test("a person who has not signed in can change the language on the create-household screen", async () => {
   const user = userEvent.setup();
-  await renderAt("/signin", false);
-  expect(screen.getByRole("radio", { name: "Español" })).toBeInTheDocument();
-  await user.click(screen.getByRole("radio", { name: "Français" }));
+  await chooseOnCreateScreen(user, "Français");
   expect(document.documentElement).toHaveAttribute("lang", "fr");
 });
 
@@ -108,8 +122,7 @@ test("a signed-in member's choice is saved on their account and becomes this dev
 
 test("before sign-in the choice is only a device preference: nothing is sent to the server", async () => {
   const user = userEvent.setup();
-  await renderAt("/signin", false);
-  await user.click(screen.getByRole("radio", { name: "Français" }));
+  await chooseOnCreateScreen(user, "Français");
   expect(server.requests.filter((r) => r.startsWith("PATCH"))).toEqual([]);
   expect(readStoredLanguage()).toBe("fr");
 });
@@ -119,8 +132,7 @@ test("signing in switches the app to the member's saved language", async () => {
   server = mockSession(null, { "POST /api/v1/session": () => json(200, french) });
   const user = userEvent.setup();
   renderApp("/signin");
-  await screen.findByRole("radio", { name: "English" });
-  await user.type(screen.getByLabelText("Email"), "sam@example.com");
+  await user.type(await screen.findByLabelText("Email"), "sam@example.com");
   await user.type(screen.getByLabelText("Password"), "correct horse");
   await user.click(screen.getByRole("button", { name: "Sign in" }));
   await vi.waitFor(() => expect(document.documentElement).toHaveAttribute("lang", "fr"));

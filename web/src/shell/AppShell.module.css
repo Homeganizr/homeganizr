@@ -17,6 +17,7 @@
 .avatar {
   display: grid;
   place-items: center;
+  flex: none;
   width: 32px;
   height: 32px;
   color: var(--text-on-lit);
@@ -191,8 +192,9 @@
   .railLogo { margin-right: 0; padding: 0 24px; --logo-size: 1.375rem; }
   .railEnd { display: none; }
   .who { margin-top: auto; padding: 0 24px; }
-  .whoText { display: block; line-height: 1.25; min-width: 0; overflow-wrap: anywhere; }
-  .whoText b { display: block; }
+  .whoText { display: block; flex: 1; line-height: 1.25; min-width: 0; }
+  /* One line: a long name ends in an ellipsis (the full name is its title and is read in full) and never squeezes the marker */
+  .whoText b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .houseItem { display: flex; }
   .addItem { display: none; }
   /* The keys come after the page in the document (tab order) and are drawn in the rail */

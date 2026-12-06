@@ -79,7 +79,7 @@ test("the pointer for people who came to join comes before the form, as its own 
   expect(within(aside).getByText("Wrong screen: ask someone there to add you.")).toBeInTheDocument();
   const form = screen.getByLabelText("Your name").closest("form")!;
   expect(aside.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(aside.closest('[role="status"]')).toBeNull();
+  expect(aside.closest('[role="alert"]')).toBeNull();
 });
 
 test("the language is a line under the time zone line, named in itself; the keys open with Change and close with Done", async () => {
@@ -179,7 +179,7 @@ test("an email that already has an account: the server's note with a link to sig
   await open({ [create]: () => json(409, inUse) });
   await fill(user);
   await submit(user);
-  const note = (await screen.findByText(/That email already has an account\./)).closest('[role="status"]')!;
+  const note = (await screen.findByText(/That email already has an account\./)).closest('[role="alert"]')!;
   expect(within(note as HTMLElement).getByRole("link", { name: "Sign in instead." })).toHaveAttribute("href", "/signin");
   expect(screen.getByLabelText("Email")).toHaveFocus();
 });
@@ -190,7 +190,7 @@ test("an empty name is asked for without calling the server, focus on the name",
   await fill(user, { name: "  " });
   await submit(user);
   const note = screen.getByText("What should we call you? Add your name to start.");
-  expect(note.closest('[role="status"]')).not.toBeNull();
+  expect(note.closest('[role="alert"]')).not.toBeNull();
   expect(screen.getByLabelText("Your name")).toHaveFocus();
   expect(server.requests).not.toContain(create);
 });
@@ -211,7 +211,7 @@ test("a password under 10 characters is refused before sending, focus on the pas
   await fill(user, { password: "123456789" });
   await submit(user);
   const note = screen.getByText("That password is a bit short. Use at least 10 characters.");
-  expect(note.closest('[role="status"]')).not.toBeNull();
+  expect(note.closest('[role="alert"]')).not.toBeNull();
   expect(screen.getByLabelText("Password")).toHaveFocus();
   expect(server.requests).not.toContain(create);
 });
@@ -227,6 +227,26 @@ test("characters are counted as people see them: nine emoji are short, ten are e
   await user.paste("😀");
   await submit(user);
   await waitFor(() => expect(server.requests).toContain(create));
+});
+
+test("the name is limited to 80 characters counted as code points: 80 emoji fit, the 81st does not", async () => {
+  const user = userEvent.setup();
+  await open({ [create]: () => json(201, sam) });
+  const name = screen.getByLabelText("Your name") as HTMLInputElement;
+  expect(name).not.toHaveAttribute("maxlength"); // that counts UTF-16 units, which would stop 80 emoji at 40
+  await user.click(name);
+  await user.paste("😀".repeat(79));
+  await user.paste("😀😀");
+  expect([...name.value]).toHaveLength(80);
+  expect(name.value).toBe("😀".repeat(80));
+  await user.type(name, "x");
+  expect(name.value).toBe("😀".repeat(80));
+  await user.type(screen.getByLabelText("Email"), "sam@example.com");
+  await user.click(screen.getByLabelText("Password"));
+  await user.paste("correct horse");
+  await submit(user);
+  await waitFor(() => expect(server.bodies[create]).toHaveLength(1));
+  expect((server.bodies[create][0] as { name: string }).name).toBe("😀".repeat(80));
 });
 
 test("spaces and plain words are allowed in a password", async () => {
@@ -247,13 +267,41 @@ test("an unknown time zone: the server's note, and the picker opens with focus o
   expect(await screen.findByRole("combobox", { name: "Time zone" })).toHaveFocus();
 });
 
+test.each([
+  ["Europe/Kiev", "Kyiv", "Europe/Kyiv"],
+  ["Asia/Calcutta", "Kolkata", "Asia/Kolkata"],
+])("a browser reporting %s: the line says %s and the household is made in %s", async (reported, city, current) => {
+  const user = userEvent.setup();
+  browserZone(reported);
+  await open({ [create]: () => json(201, sam) });
+  expect(screen.getByText(city)).toBeInTheDocument();
+  await fill(user);
+  await submit(user);
+  await waitFor(() => expect(server.bodies[create]).toHaveLength(1));
+  expect(server.bodies[create][0]).toMatchObject({ time_zone: current });
+});
+
+test("a server that does not know the current name is asked again with the name the browser reported", async () => {
+  const user = userEvent.setup();
+  browserZone("Europe/Kiev");
+  let calls = 0;
+  await open({
+    [create]: () => (++calls === 1 ? json(422, { code: "invalid_time_zone", message: "unknown zone" }) : json(201, sam)),
+  });
+  await fill(user);
+  await submit(user);
+  await waitFor(() => expect(server.bodies[create]).toHaveLength(2));
+  expect(server.bodies[create].map((body) => (body as { time_zone: string }).time_zone)).toEqual(["Europe/Kyiv", "Europe/Kiev"]);
+  expect(screen.queryByText("unknown zone")).not.toBeInTheDocument();
+});
+
 test.each([[429, "too_many_requests", "Too many tries. Wait a few minutes and try again."]])("%i %s: the server's own message is shown, and not reported", async (status, code, message) => {
   const user = userEvent.setup();
   const reported = vi.spyOn(console, "error").mockImplementation(() => undefined);
   await open({ [create]: () => json(status, { code, message }) });
   await fill(user);
   await submit(user);
-  const note = (await screen.findByText(message)).closest('[role="status"]');
+  const note = (await screen.findByText(message)).closest('[role="alert"]');
   expect(note).not.toBeNull();
   expect(reported).not.toHaveBeenCalled();
 });
@@ -447,4 +495,38 @@ test("creation closed while the form was open: the person is sent to sign-in", a
   await submit(user);
   expect(await screen.findByRole("heading", { level: 1, name: "Welcome home" })).toBeInTheDocument();
   expect(screen.queryByLabelText("Your name")).not.toBeInTheDocument();
+});
+
+test("while the request is pending the key keeps keyboard focus, says it is unavailable, and a second press asks nothing more", async () => {
+  const user = userEvent.setup();
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await open({ [create]: async () => (await held, json(201, sam)) });
+  await fill(user);
+  const key = screen.getByRole("button", { name: "Create household" });
+  key.focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(key).toHaveAttribute("aria-disabled", "true"));
+  expect(key).not.toBeDisabled();
+  expect(key).toHaveFocus();
+  await user.keyboard("{Enter}");
+  await user.click(key);
+  release();
+  await waitFor(() => expect(server.bodies[create]).toHaveLength(1));
+});
+
+test("a name with no visible character gets the screen's own note, without asking the server", async () => {
+  const user = userEvent.setup();
+  await open();
+  for (const invisible of ["​​", "‍", "⁠﻿", "  "]) {
+    const name = screen.getByLabelText("Your name");
+    await user.clear(name);
+    await user.type(name, invisible);
+    await user.type(screen.getByLabelText("Email"), "{Control>}a{/Control}sam@example.com");
+    await user.click(screen.getByLabelText("Password"));
+    await user.paste("correct horse");
+    await submit(user);
+    expect(await screen.findByText("What should we call you? Add your name to start.")).toBeInTheDocument();
+  }
+  expect(server.requests).not.toContain("POST /api/v1/households");
 });

@@ -1,6 +1,5 @@
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { LanguageControl } from "../../shell/LanguageControl";
 import { Label } from "../../components/Type/Type";
 import styles from "./Auth.module.css";
 
@@ -16,15 +15,15 @@ const sun = [
 
 /**
  * The stage and the panel shared by the screens a person sees before they are signed in (sign in, create a household).
- * `compact` shrinks the stage to a strip on the phone so that the form reaches the first screen; from 640px it is the same.
- * The panel starts with the language keys, unless `compact`: that screen carries its own language line in the form, so
- * nothing sits over the stage.
+ * On the phone the stage is made smaller so that the form reaches the first screen: `sunset` (sign in) is a band with the
+ * sun half-set behind the logo, `compact` (create a household) is a strip. From 640px both are the same plain layout.
+ * No language keys here: the screens follow the browser's language (the create screen has its own language line).
  */
-export function AuthLayout({ compact, children }: { compact?: boolean; children: ReactNode }) {
+export function AuthLayout({ variant, children }: { variant: "sunset" | "compact"; children: ReactNode }) {
   const { t } = useTranslation();
   const sunGradient = useId();
   return (
-    <div className={[styles.signin, compact && styles.compact].filter(Boolean).join(" ")}>
+    <div className={[styles.signin, styles[variant]].join(" ")}>
       <header className={styles.stage}>
         <div className={styles.stars} aria-hidden="true">
           {stars.map(([left, top]) => (
@@ -57,11 +56,6 @@ export function AuthLayout({ compact, children }: { compact?: boolean; children:
       </header>
 
       <main className={styles.panel}>
-        {compact ? null : (
-          <div className={styles.lang}>
-            <LanguageControl size="sm" />
-          </div>
-        )}
         {children}
       </main>
     </div>

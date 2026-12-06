@@ -26,10 +26,16 @@ export function HouseScreen() {
       </section>
       {member ? (
         <div className={styles.foot}>
-          <span>
+          <span className={styles.signedIn}>
             <Trans i18nKey="screens.house.signedIn" values={{ name: member.name }} components={{ b: <b /> }} />
           </span>
-          <Button size="sm" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
+          <Button
+            size="sm"
+            aria-disabled={signOut.isPending || undefined}
+            onClick={() => {
+              if (!signOut.isPending) signOut.mutate();
+            }}
+          >
             {t("shell.signOut")}
           </Button>
         </div>

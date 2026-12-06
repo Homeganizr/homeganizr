@@ -55,7 +55,6 @@
 }
 
 .panel { width: 100%; max-width: 460px; margin: 0 auto; padding: 30px 20px 44px; }
-.lang { display: flex; align-items: center; justify-content: flex-end; margin: 0 0 18px; min-width: 0; }
 .welcome { margin-top: 10px; }
 .intro { margin-top: 12px; color: var(--text-dim); }
 .form { position: relative; display: grid; gap: 18px; margin-top: 22px; }
@@ -134,4 +133,34 @@
   .compact .aside { margin-top: 12px; padding: 8px 12px; gap: 2px; }
   .compact .aside p:not(.asideTitle) { font-size: var(--fs-small); }
   .compact .form { margin-top: 16px; gap: 14px; }
+}
+
+/* Sign in on a phone: the sunset band. The sun sits half-set behind the logo, cut by a magenta horizon line, with the grid
+   band below; the whole stage is about 200px, so the form reaches the first screen. From 640px up it is the plain layout. */
+@media (max-width: 639px) {
+  .sunset { position: relative; }
+  .sunset .stage { padding: 34px 20px 0; height: 200px; }
+  .sunset .eyebrow, .sunset .tag { display: none; }
+  .sunset .logo { z-index: 1; font-size: min(2.5rem, 11vw); text-shadow: 3px 3px 0 var(--surface-well), 5px 5px 0 var(--action-slab); }
+  .sunset .logo b { text-shadow: 3px 3px 0 var(--surface-well), 5px 5px 0 var(--state-slab); }
+  .sunset .horizon { position: absolute; left: 0; right: 0; bottom: 0; height: 160px; margin: 0; overflow: hidden; }
+  .sunset .sun { position: absolute; left: 50%; top: 6px; width: 230px; transform: translateX(-50%); opacity: 0.6; }
+  .sunset .floor { position: absolute; left: 0; right: 0; bottom: 0; height: 48px; margin: 0; background: var(--surface-card); border-top: 2px solid var(--action-face); }
+  .sunset .panel { padding-top: 14px; padding-bottom: 32px; }
+  .sunset .kicker { display: none; }
+  .sunset .welcome { margin-top: 6px; font-size: var(--fs-h2); }
+  .sunset .intro { margin-top: 6px; }
+  .sunset .form { margin-top: 14px; gap: 12px; }
+  .sunset .start { margin-top: 2px; }
+  .sunset .press { margin-bottom: 6px; }
+}
+
+/* Create a household on a computer: the panel is tightened so that the "Create household" key is on the first screen at
+   1280x800. Same tokens, same type sizes and touch targets; only the spacing is smaller. */
+@media (min-width: 1000px) {
+  .compact .panel { padding-top: 20px; padding-bottom: 20px; }
+  .compact .welcome { margin-top: 6px; }
+  .compact .intro { margin-top: 8px; }
+  .compact .aside { margin-top: 12px; padding: 8px 12px; gap: 2px; }
+  .compact .form { margin-top: 14px; gap: 12px; }
 }

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { i18n } from "../../i18n";
 import userEvent from "@testing-library/user-event";
 import { json, mockSession, renderApp, sam } from "../../test/server";
@@ -43,7 +43,7 @@ test("wrong credentials: the server's neutral note appears in the live region an
   await screen.findByLabelText("Email");
   await fillIn(user);
   const note = await screen.findByText(message);
-  expect(note.closest('[role="status"]')).not.toBeNull();
+  expect(note.closest('[role="alert"]')).not.toBeNull();
   expect(screen.getByLabelText("Email")).toHaveFocus();
   expect(server.bodies["POST /api/v1/session"]).toEqual([{ email: "sam@example.com", password: "correct horse" }]);
 });
@@ -135,6 +135,30 @@ test("a missing email or password is said again when it is repeated, and the fie
   expect(first).not.toBeInTheDocument();
 });
 
+test("there are no language keys on the sign-in screen", async () => {
+  server = mockSession(null);
+  renderApp("/signin");
+  await screen.findByLabelText("Email");
+  expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+  expect(screen.queryByRole("radiogroup")).not.toBeInTheDocument();
+  expect(screen.queryByText("Français")).not.toBeInTheDocument();
+});
+
+test("a refusal and a missing field are announced as alerts, not as polite statuses", async () => {
+  const user = userEvent.setup();
+  const message = "Too many tries. Wait a few minutes and try again.";
+  server = mockSession(null, { "POST /api/v1/session": () => json(429, { code: "too_many_attempts", message }) });
+  renderApp("/signin");
+  await screen.findByLabelText("Email");
+  const region = screen.getByRole("alert");
+  expect(region).toBeEmptyDOMElement();
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(within(screen.getByRole("alert")).getByText("Enter your email and your password.")).toBeInTheDocument();
+  await fillIn(user);
+  expect(await within(screen.getByRole("alert")).findByText(message)).toBeInTheDocument();
+  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+});
+
 describe("a note follows the language", () => {
   afterEach(async () => {
     await i18n.changeLanguage("en");
@@ -148,7 +172,7 @@ describe("a note follows the language", () => {
     await screen.findByLabelText("Email");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(screen.getByText("Enter your email and your password.")).toBeInTheDocument();
-    await user.click(screen.getByRole("radio", { name: "Français" }));
+    await act(() => i18n.changeLanguage("fr"));
     const french = i18n.t("screens.signIn.incomplete", { lng: "fr" });
     expect(await screen.findByText(french)).toBeInTheDocument();
     expect(screen.queryByText("Enter your email and your password.")).not.toBeInTheDocument();
@@ -162,7 +186,27 @@ describe("a note follows the language", () => {
     await screen.findByLabelText("Email");
     await fillIn(user);
     expect(await screen.findByText(message)).toBeInTheDocument();
-    await user.click(screen.getByRole("radio", { name: "Español" }));
+    await act(() => i18n.changeLanguage("es"));
     await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument());
   });
+});
+
+test("while the request is pending the key keeps keyboard focus, says it is unavailable, and a second press asks nothing more", async () => {
+  const user = userEvent.setup();
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  server = mockSession(null, { "POST /api/v1/session": async () => (await held, json(200, sam)) });
+  renderApp("/signin");
+  await user.type(await screen.findByLabelText("Email"), "sam@example.com");
+  await user.type(screen.getByLabelText("Password"), "correct horse");
+  const key = screen.getByRole("button", { name: "Sign in" });
+  key.focus();
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(key).toHaveAttribute("aria-disabled", "true"));
+  expect(key).not.toBeDisabled();
+  expect(key).toHaveFocus();
+  await user.keyboard("{Enter}");
+  await user.click(key);
+  release();
+  await waitFor(() => expect(server.bodies["POST /api/v1/session"]).toHaveLength(1));
 });

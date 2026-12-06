@@ -60,8 +60,15 @@ export function AppShell() {
               {Array.from(member.name)[0]?.toUpperCase()}
             </span>
             <span className={styles.whoText}>
-              <b>{member.name}</b>
-              <button type="button" className={styles.signout} disabled={signOut.isPending} onClick={() => signOut.mutate()}>
+              <b title={member.name}>{member.name}</b>
+              <button
+                type="button"
+                className={styles.signout}
+                aria-disabled={signOut.isPending || undefined}
+                onClick={() => {
+                  if (!signOut.isPending) signOut.mutate();
+                }}
+              >
                 {t("shell.signOut")}
               </button>
             </span>

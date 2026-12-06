@@ -15,7 +15,7 @@ import { householdCreationKey, useCreateHousehold, useHouseholdCreation } from "
 import { AuthLayout, authStyles } from "../Auth/AuthLayout";
 import { NoteRegion, useNote } from "../Auth/Note";
 import styles from "./CreateHouseholdScreen.module.css";
-import { browserTimeZone, timeZoneChoices, zoneCity } from "./timeZones";
+import { browserTimeZone, reportedTimeZone, timeZoneChoices, zoneCity } from "./timeZones";
 
 const zoneId = "create-zone";
 const zonePickerId = "create-zone-picker";
@@ -23,6 +23,24 @@ const languageId = "create-language";
 
 /** A password is at least this many characters (code points, so an emoji counts once). */
 const minPasswordLength = 10;
+
+/** A name is at most this many characters, counted as the server counts them: code points, so an emoji counts once. */
+const maxNameLength = 80;
+
+/** What the field holds, cut at `maxNameLength` characters. (`maxLength` counts UTF-16 units, so it would stop an emoji name at 40.) */
+function clipName(value: string) {
+  const characters = [...value];
+  return characters.length > maxNameLength ? characters.slice(0, maxNameLength).join("") : value;
+}
+
+/**
+ * Whether a name shows anything: it has a character that is not whitespace, zero-width or a format character (Unicode
+ * Cf, which holds zero-width space and joiners, word joiner and the byte-order mark). A simple approximation of what
+ * the server refuses as blank; the server stays the authority. The fillers (hangul filler, braille blank) count as visible here.
+ */
+function hasVisibleCharacter(name: string) {
+  return /[^\s\p{Cf}]/u.test(name);
+}
 
 type Field = "name" | "email" | "password";
 /** The fields a refusal can be about: the three inputs, and the time zone, whose picker opens. */
@@ -134,13 +152,16 @@ function CreateForm() {
     focusField(field);
   }
 
-  function refused(error: unknown) {
+  function refused(error: unknown, retry?: () => void) {
     // A refusal made on purpose comes in the person's language and is shown as it is; anything else is reported
     // (by the query client) and shown as a plain line.
     if (!(error instanceof ServerMessage) || error.status >= 500) {
       show({ kind: "unavailable" });
       return;
     }
+    // The server may not know the current name of a zone the browser reports under an old one: ask again with the
+    // name the browser gave, once, before telling the person anything.
+    if (error.code === "invalid_time_zone" && retry) return retry();
     const field = error.code ? fieldOfCode[error.code] : undefined;
     show({ kind: "server", text: error.message, signIn: error.code === "email_in_use", field }, { inLanguage: true });
     if (field === "timezone") openZone();
@@ -151,19 +172,28 @@ function CreateForm() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (create.isPending) return;
     const data = new FormData(event.currentTarget);
     const name = String(data.get("name") ?? "").trim();
     const email = String(data.get("email") ?? "").trim();
     const password = String(data.get("password") ?? "");
-    if (!name) return ask("nameMissing", "name");
+    if (!hasVisibleCharacter(name)) return ask("nameMissing", "name");
     if (!/^[^\s@]+@[^\s@]+$/.test(email)) return ask("emailInvalid", "email");
     if ([...password].length < minPasswordLength) return ask("passwordShort", "password");
     clear();
-    create.mutate({ name, email, password, time_zone: zone }, { onError: refused });
+    const reported = reportedTimeZone();
+    const fallBack = zone === browserTimeZone() && reported !== zone;
+    create.mutate(
+      { name, email, password, time_zone: zone },
+      {
+        onError: (error) =>
+          refused(error, fallBack ? () => create.mutate({ name, email, password, time_zone: reported }, { onError: (again) => refused(again) }) : undefined),
+      },
+    );
   }
 
   return (
-    <AuthLayout compact>
+    <AuthLayout variant="compact">
       <Label as="p" tint="yellow" className={authStyles.kicker}>
         {t("screens.create.kicker")}
       </Label>
@@ -188,7 +218,10 @@ function CreateForm() {
           name="name"
           autoComplete="name"
           placeholder={t("screens.create.namePlaceholder")}
-          maxLength={80}
+          onChange={(event) => {
+            const clipped = clipName(event.currentTarget.value);
+            if (clipped !== event.currentTarget.value) event.currentTarget.value = clipped;
+          }}
           {...marks.name}
         />
         <TextInput
@@ -262,7 +295,7 @@ function CreateForm() {
           <span className={authStyles.press} aria-hidden="true">
             {t("screens.signIn.press")}
           </span>
-          <Button type="submit" variant="primary" size="lg" block disabled={create.isPending}>
+          <Button type="submit" variant="primary" size="lg" block aria-disabled={create.isPending || undefined}>
             {t("screens.create.submit")}
           </Button>
         </div>

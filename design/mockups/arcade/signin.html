@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<div class="signin">
+<div class="signin signin--sunset">
 
   <header class="signin__stage">
     <div class="signin__stars" aria-hidden="true">
@@ -29,17 +29,9 @@
   </header>
 
   <main class="signin__panel">
-    <fieldset class="signin__lang">
-      <legend class="sr-only">Language</legend>
-      <div class="seg seg--sm" role="radiogroup">
-        <label class="seg__opt"><input type="radio" name="lang" value="en" lang="en" checked><span class="seg__key">English</span></label>
-        <label class="seg__opt"><input type="radio" name="lang" value="fr" lang="fr"><span class="seg__key">Français</span></label>
-        <label class="seg__opt"><input type="radio" name="lang" value="es" lang="es"><span class="seg__key">Español</span></label>
-      </div>
-    </fieldset>
-    <p class="px" style="color:var(--yellow)">Player sign-in</p>
-    <h2 class="h1" style="margin-top:10px">Welcome home</h2>
-    <p class="dim" style="margin-top:12px">Sign in with the email your household added you with.</p>
+    <p class="px signin__kicker" style="color:var(--yellow)">Player sign-in</p>
+    <h2 class="h1 signin__heading" style="margin-top:10px">Welcome home</h2>
+    <p class="dim signin__intro" style="margin-top:12px">Sign in with the email your household added you with.</p>
 
     <form class="signin__form" id="signin" novalidate>
       <div class="notice" id="signin-note" role="status" hidden>

@@ -13,5 +13,6 @@ Your job is to find out whether the slice actually works for a person.
 - Check the behaviour against `docs/product.md`, including dates around month ends.
 - Write end-to-end tests for the flows that matter and make them pass.
 - Report what works, each defect with steps to reproduce and a screenshot, and what you did not cover. Do not fix product code yourself.
+- Record a video of the app being used only when your task asks for one: that is the final run, when the pull requests are ready for the owner. Write it outside the repository; it is never committed.
 
 Your report must follow the template in `docs/review-report.md` exactly: every heading, in order, with the three severity words used as defined there. Write the full report to the file path your task gives you. Your final message is only: that path, your verdict, and the number of findings per severity. Do not paste the report into your final message and do not post it anywhere; the `review-summarizer` reads the file. You never edit `docs/`, `AGENTS.md` or `README.md`, never merge, and never push unless your task says so.

@@ -4,6 +4,7 @@ import { api, onSessionEnded } from "../api/client";
 import { ensureOk } from "../api/request";
 import type { components } from "../api/gen/schema";
 import { currentLanguage, setLanguage, type Language } from "../i18n";
+import { clearPendingLanguage, readPendingLanguage, writePendingLanguage } from "./pendingLanguage";
 
 export type Me = components["schemas"]["Me"];
 
@@ -47,6 +48,7 @@ function removeMemberData(queryClient: QueryClient) {
 
 /** Nobody is signed in any more: drop everything the last member could see and remember it. */
 function endSession(queryClient: QueryClient) {
+  clearPendingLanguage(); // one member's unsaved choice must never reach the next account
   void queryClient.cancelQueries();
   removeMemberData(queryClient);
   queryClient.setQueryData(meKey, null);
@@ -57,6 +59,7 @@ function endSession(queryClient: QueryClient) {
  * that its late "not signed in" cannot undo this; whatever the previous member left in the cache goes.
  */
 async function startSession(queryClient: QueryClient, me: Me) {
+  clearPendingLanguage();
   await queryClient.cancelQueries({ queryKey: meKey });
   removeMemberData(queryClient);
   queryClient.removeQueries({ queryKey: signedOutKey });
@@ -75,12 +78,67 @@ export function useSessionWatcher() {
   useEffect(() => onSessionEnded(() => endSession(queryClient)), [queryClient]);
 }
 
-/** The signed-in member's saved language is the app's language. Mount once. */
+/** The language save, so that the choice and the resumption after a reload are one and the same request. */
+const saveLanguageKey = ["save-language"] as const;
+
+/**
+ * Saves the member's language on their account (updateMe) and applies it at once. Until the server confirms, the
+ * choice is remembered on the device as pending; a refusal puts the old language back and forgets it. The request is
+ * sent with `keepalive`, so that closing or reloading the page does not cancel it; with no answer at all (offline) the
+ * choice stays pending and is sent again on the next load.
+ */
+function useSaveLanguage() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: saveLanguageKey,
+    mutationFn: async (language: Language) => ensureOk(await api.PATCH("/api/v1/me", { body: { language }, keepalive: true })),
+    onMutate: async (language) => {
+      await queryClient.cancelQueries({ queryKey: meKey });
+      const previous = queryClient.getQueryData<Me | null>(meKey);
+      if (previous) {
+        writePendingLanguage({ member: previous.member.id, language });
+        queryClient.setQueryData(meKey, { ...previous, member: { ...previous.member, language } });
+      }
+      return { previous };
+    },
+    onError: (error, _language, context) => {
+      // No answer reached us: the choice may still arrive or be sent again later, so it stays as it is.
+      if (!(error instanceof Error) || error.name === "TypeError" || error.name === "AbortError") return;
+      // If the session ended meanwhile, nobody is signed in: there is nothing to put back.
+      if (!context?.previous || queryClient.getQueryData(meKey) === null) return;
+      clearPendingLanguage();
+      queryClient.setQueryData(meKey, context.previous);
+      void setLanguage(context.previous.member.language);
+    },
+    onSuccess: (me, language) => {
+      // A later choice is still on its way: it, not this older answer, is the member's language now.
+      const pending = readPendingLanguage();
+      if (pending && pending.language !== language) return;
+      clearPendingLanguage();
+      queryClient.setQueryData(meKey, me);
+    },
+  });
+}
+
+/**
+ * The signed-in member's saved language is the app's language, unless a choice of theirs is still pending on this
+ * device (they left before the save arrived): that one wins, and is saved again. Mount once.
+ */
 export function useSessionLanguage() {
-  const language = useMe().data?.member.language;
+  const queryClient = useQueryClient();
+  const { mutate: save } = useSaveLanguage();
+  const member = useMe().data?.member;
+  const memberId = member?.id;
+  const language = member?.language;
   useEffect(() => {
-    if (language && language !== currentLanguage()) void setLanguage(language);
-  }, [language]);
+    if (!memberId || !language) return;
+    const pending = readPendingLanguage();
+    const saving = queryClient.isMutating({ mutationKey: saveLanguageKey }) > 0;
+    if (pending && pending.member !== memberId) clearPendingLanguage();
+    else if (pending && pending.language !== language && !saving) return save(pending.language);
+    else if (pending && !saving) clearPendingLanguage(); // the account already has it
+    if (language !== currentLanguage()) void setLanguage(language);
+  }, [memberId, language, queryClient, save]);
 }
 
 export function useSignIn() {
@@ -127,29 +185,13 @@ export function useSignOutFailed(): boolean {
 
 /**
  * Chooses a language. It applies at once and becomes this device's preference; when a member is signed in it is also
- * saved on their account (updateMe), and put back if the server refuses.
+ * saved on their account, as described at useSaveLanguage.
  */
 export function useChooseLanguage() {
-  const queryClient = useQueryClient();
   const member = useMe().data;
-  const save = useMutation({
-    mutationFn: async (language: Language) => ensureOk(await api.PATCH("/api/v1/me", { body: { language } })),
-    onMutate: async (language) => {
-      await queryClient.cancelQueries({ queryKey: meKey });
-      const previous = queryClient.getQueryData<Me | null>(meKey);
-      if (previous) queryClient.setQueryData(meKey, { ...previous, member: { ...previous.member, language } });
-      return { previous };
-    },
-    onError: (_error, _language, context) => {
-      // If the session ended meanwhile, nobody is signed in: there is nothing to put back.
-      if (!context?.previous || queryClient.getQueryData(meKey) === null) return;
-      queryClient.setQueryData(meKey, context.previous);
-      void setLanguage(context.previous.member.language);
-    },
-    onSuccess: (me) => queryClient.setQueryData(meKey, me),
-  });
+  const { mutate: save } = useSaveLanguage();
   return (language: Language) => {
     void setLanguage(language);
-    if (member) save.mutate(language);
+    if (member) save(language);
   };
 }

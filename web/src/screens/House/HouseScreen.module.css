@@ -11,3 +11,4 @@
   border: 2px dashed var(--border-line);
   border-radius: var(--radius-md);
 }
+.signedIn { min-width: 0; overflow-wrap: anywhere; }

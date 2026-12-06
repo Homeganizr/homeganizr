@@ -693,6 +693,7 @@ a { color: var(--cyan); }
 .who { display: flex; align-items: center; gap: 10px; }
 .avatar {
   display: grid; place-items: center;
+  flex: none;
   width: 32px; height: 32px;
   background: var(--magenta);
   color: var(--ink-950);
@@ -1010,8 +1011,9 @@ a { color: var(--cyan); }
     letter-spacing: 0.03em;
   }
   .who { order: 3; margin-top: auto; padding: 0 24px; }
-  .rail__who-text { display: block; line-height: 1.25; }
-  .rail__who-text b { display: block; }
+  .rail__who-text { display: block; flex: 1; min-width: 0; line-height: 1.25; }
+  /* A long name ends in an ellipsis and never squeezes the marker */
+  .rail__who-text b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rail__signout { display: inline-block; padding: 2px 0; }
   .rail__floor { display: block; order: 4; flex: none; }
 
@@ -1393,6 +1395,37 @@ a.minical__day.is-off { border-color: transparent; background: none; box-shadow:
   .signin--compact .signin__join { margin-top: 12px; padding: 8px 12px; gap: 2px; }
   .signin--compact .signin__join p:not(.signin__join-title) { font-size: var(--fs-small); }
   .signin--compact .signin__form { margin-top: 16px; gap: 14px; }
+}
+
+/* Sign in, sunset band (.signin--sunset): phone widths only. The sun sits half-set behind the logo, cut by a magenta
+   horizon line, with the grid band below; the whole stage is about 200px, so the form reaches the first screen.
+   From 640px up it looks exactly like the plain .signin layout. */
+@media (max-width: 639px) {
+  .signin--sunset { position: relative; }
+  .signin--sunset .signin__stage { padding: 34px 20px 0; height: 200px; }
+  .signin--sunset .signin__eyebrow, .signin--sunset .signin__tag { display: none; }
+  .signin--sunset .signin__logo { z-index: 1; font-size: min(2.5rem, 11vw); text-shadow: 3px 3px 0 var(--ink-950), 5px 5px 0 var(--magenta-deep); }
+  .signin--sunset .signin__logo b { text-shadow: 3px 3px 0 var(--ink-950), 5px 5px 0 var(--cyan-deep); }
+  .signin--sunset .signin__horizon { position: absolute; left: 0; right: 0; bottom: 0; height: 160px; margin: 0; overflow: hidden; }
+  .signin--sunset .signin__sun { position: absolute; left: 50%; top: 6px; width: 230px; transform: translateX(-50%); opacity: 0.6; }
+  .signin--sunset .signin__floor { position: absolute; left: 0; right: 0; bottom: 0; height: 48px; margin: 0; background: var(--ink-900); border-top: 2px solid var(--magenta); }
+  .signin--sunset .signin__panel { padding-top: 14px; padding-bottom: 32px; }
+  .signin--sunset .signin__kicker { display: none; }
+  .signin--sunset .signin__heading { margin-top: 6px !important; font-size: var(--fs-h2); }
+  .signin--sunset .signin__intro { margin-top: 6px !important; }
+  .signin--sunset .signin__form { margin-top: 14px; gap: 12px; }
+  .signin--sunset .signin__start { margin-top: 2px; }
+  .signin--sunset .signin__press { margin-bottom: 6px; }
+}
+
+/* Create a household on a computer (.signin--compact, 1000px up): the panel is tightened so that the "Create household"
+   key is on the first screen at 1280x800. Same tokens, same type sizes and touch targets; only the spacing is smaller. */
+@media (min-width: 1000px) {
+  .signin--compact .signin__panel { padding-top: 20px; padding-bottom: 20px; }
+  .signin--compact .signin__heading { margin-top: 6px !important; }
+  .signin--compact .signin__intro { margin-top: 8px !important; }
+  .signin--compact .signin__join { margin-top: 12px; padding: 8px 12px; gap: 2px; }
+  .signin--compact .signin__form { margin-top: 14px; gap: 12px; }
 }
 
 /* ---------- 17. Reduced motion ------------------------------------------- */

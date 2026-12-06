@@ -33,10 +33,13 @@ export function useNote<T extends { field?: string }>() {
   };
 }
 
-/** Where the note is announced. It is always in the page, empty, so that a reader is already listening when it fills. */
+/**
+ * Where the note is announced, as an alert: every note on these screens is a refusal or a missing field. It is always in
+ * the page, empty, so that a reader is already listening when it fills.
+ */
 export function NoteRegion({ noteKey, noteId, children }: { noteKey?: number; noteId: string; children?: ReactNode }) {
   return (
-    <div role="status" className={styles.live}>
+    <div role="alert" className={styles.live}>
       {children ? (
         <p key={noteKey} id={noteId} className={styles.notice}>
           {children}

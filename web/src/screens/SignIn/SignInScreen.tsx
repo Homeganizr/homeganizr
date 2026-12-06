@@ -36,6 +36,7 @@ export function SignInScreen() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (signIn.isPending) return;
     const data = new FormData(event.currentTarget);
     const email = String(data.get("email") ?? "").trim();
     const password = String(data.get("password") ?? "");
@@ -64,8 +65,8 @@ export function SignInScreen() {
   }
 
   return (
-    <AuthLayout>
-    <Label as="p" tint="yellow">
+    <AuthLayout variant="sunset">
+    <Label as="p" tint="yellow" className={styles.kicker}>
       {t("screens.signIn.player")}
     </Label>
     <Heading look="h1" className={styles.welcome}>
@@ -107,7 +108,7 @@ export function SignInScreen() {
         <span className={styles.press} aria-hidden="true">
           {t("screens.signIn.press")}
         </span>
-        <Button type="submit" variant="primary" size="lg" block disabled={signIn.isPending}>
+        <Button type="submit" variant="primary" size="lg" block aria-disabled={signIn.isPending || undefined}>
           {t("screens.signIn.title")}
         </Button>
       </div>
