@@ -1,5 +1,5 @@
 #!/bin/sh
-# Generates typed client definitions from the OpenAPI document.
+# Generates typed client definitions and Zod schemas from the OpenAPI document.
 set -e
 out=src/api/gen/schema.d.ts
 openapi-typescript ../api/openapi.yaml -o "$out"
@@ -8,3 +8,5 @@ openapi-typescript ../api/openapi.yaml -o "$out"
   cat "$out"
 } > "$out.tmp"
 mv "$out.tmp" "$out"
+# Zod schemas for the messages the browser checks (and, later, forms), from the same document. Writes src/api/gen/zod.gen.ts.
+openapi-ts -f scripts/zod.config.mjs

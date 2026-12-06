@@ -118,6 +118,10 @@
     "discard": "Écarter",
     "discardLabel": "Écarter : {{title}}"
   },
+  "newVersion": {
+    "text": "Une nouvelle version est prête.",
+    "refresh": "Actualiser"
+  },
   "undo": {
     "done": "Terminée",
     "discarded": "Écartée",
@@ -148,6 +152,7 @@
       "chips": "Pastilles",
       "task": "Ligne de tâche",
       "undo": "Fenêtre d'annulation",
+      "newVersion": "Nouvelle version",
       "empty": "État vide",
       "section": "En-tête de section",
       "nav": "Navigation",
@@ -287,6 +292,10 @@
       "garage": "Garage",
       "garden": "Jardin",
       "kitchen": "Cuisine"
+    },
+    "newVersion": {
+      "title": "Nouvelle version",
+      "note": "Affichée en haut de la page quand le serveur fait tourner une version plus récente que la fenêtre ouverte. Elle reste jusqu'à ce qu'on appuie sur la touche Actualiser, qui recharge la page une seule fois. Rien ne se recharge tout seul : ce qu'on est en train de saisir n'est pas perdu."
     },
     "undo": {
       "title": "Fenêtre d'annulation",

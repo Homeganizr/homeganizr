@@ -118,6 +118,10 @@
     "discard": "Descartar",
     "discardLabel": "Descartar: {{title}}"
   },
+  "newVersion": {
+    "text": "Hay una versión nueva lista.",
+    "refresh": "Actualizar"
+  },
   "undo": {
     "done": "Hecha",
     "discarded": "Descartada",
@@ -148,6 +152,7 @@
       "chips": "Fichas",
       "task": "Fila de tarea",
       "undo": "Ventana para deshacer",
+      "newVersion": "Versión nueva",
       "empty": "Estado vacío",
       "section": "Encabezado de sección",
       "nav": "Navegación",
@@ -287,6 +292,10 @@
       "garage": "Garaje",
       "garden": "Jardín",
       "kitchen": "Cocina"
+    },
+    "newVersion": {
+      "title": "Versión nueva",
+      "note": "Se muestra en la parte superior de la página cuando el servidor ejecuta una versión más reciente que la ventana abierta. Se queda hasta que se pulsa la tecla Actualizar, que recarga la página una sola vez. Nada se recarga solo, así que lo que se esté escribiendo no se pierde."
     },
     "undo": {
       "title": "Ventana para deshacer",

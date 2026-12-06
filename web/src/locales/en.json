@@ -118,6 +118,10 @@
     "discard": "Discard",
     "discardLabel": "Discard: {{title}}"
   },
+  "newVersion": {
+    "text": "A new version is ready.",
+    "refresh": "Refresh"
+  },
   "undo": {
     "done": "Done",
     "discarded": "Discarded",
@@ -148,6 +152,7 @@
       "chips": "Chips",
       "task": "Task row",
       "undo": "Undo window",
+      "newVersion": "New version",
       "empty": "Empty state",
       "section": "Section header",
       "nav": "Navigation",
@@ -298,6 +303,10 @@
       "guttersMeta": "Since {{date}} · one-off",
       "garden": "Garden",
       "caption": "Above: done, pending · discarded, pending"
+    },
+    "newVersion": {
+      "title": "New version",
+      "note": "Shown at the top of the page when the server runs a newer release than the open window. It stays until the Refresh key is pressed, which reloads the page once. Nothing reloads by itself, so nothing being typed is lost."
     },
     "empty": {
       "title": "Empty state",
