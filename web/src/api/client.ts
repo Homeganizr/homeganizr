@@ -18,21 +18,39 @@ api.use({
   },
 });
 
-const sessionEndedListeners = new Set<() => void>();
+type SessionEndedListener = {
+  /** Read when each request is sent: the session it belongs to. */
+  session: () => number;
+  /** Told when a request is answered "not signed in", with the session the request was sent in. */
+  ended: (sentIn: number) => void;
+};
 
-/** Called when any request is answered "not signed in" (the session ended). Returns a function that stops listening. */
-export function onSessionEnded(listener: () => void): () => void {
+const sessionEndedListeners = new Set<SessionEndedListener>();
+/** The session each listener said a request belongs to, noted when the request was sent. */
+const sentIn = new WeakMap<Request, Map<SessionEndedListener, number>>();
+
+/**
+ * Called when any request is answered "not signed in" (the session ended), with the session the request was sent in,
+ * so that the answer to a request of an older session can be told apart. Returns a function that stops listening.
+ */
+export function onSessionEnded(listener: SessionEndedListener): () => void {
   sessionEndedListeners.add(listener);
   return () => sessionEndedListeners.delete(listener);
 }
 
 api.use({
-  async onResponse({ response }) {
+  onRequest({ request }) {
+    sentIn.set(request, new Map([...sessionEndedListeners].map((listener) => [listener, listener.session()])));
+    return request;
+  },
+  async onResponse({ request, response }) {
     if (response.status !== 401) return undefined;
     try {
       const body: unknown = await response.clone().json();
       if (typeof body === "object" && body !== null && "code" in body && body.code === "not_signed_in") {
-        sessionEndedListeners.forEach((listener) => listener());
+        const sessions = sentIn.get(request);
+        // A listener added after the request was sent has nothing to compare: the request counts as its current session's.
+        sessionEndedListeners.forEach((listener) => listener.ended(sessions?.get(listener) ?? listener.session()));
       }
     } catch {
       // not the contract's error body: nothing to learn from it

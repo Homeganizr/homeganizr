@@ -1,16 +1,30 @@
 import { useEffect } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { onSessionEnded } from "../api/client";
 import { currentLanguage, setLanguage, type Language } from "../i18n";
 import { clearPendingLanguage, readPendingLanguage } from "./pendingLanguage";
-import { endSession, sessionMutationKeys, useMe, useSaveLanguage } from "./queries";
+import { endSession, sessionEpoch, sessionMutationKeys, useMe, useSaveLanguage } from "./queries";
 
 /** What the session does on top of its queries (see ./queries.ts): the app-wide effects that follow who is signed in. */
 
-/** Listens for the server saying the session ended, on any request, and returns the person to sign-in. Mount once. */
+/**
+ * Listens for the server saying the session ended, on any request, and returns the person to sign-in. The answer to a
+ * request sent in an older session ends nothing: that session is over already, and the one now open is not its.
+ * Returns a function that stops listening.
+ */
+export function watchSessionEnd(queryClient: QueryClient): () => void {
+  return onSessionEnded({
+    session: () => sessionEpoch(queryClient),
+    ended: (sentIn) => {
+      if (sentIn === sessionEpoch(queryClient)) endSession(queryClient);
+    },
+  });
+}
+
+/** watchSessionEnd, for the app. Mount once. */
 export function useSessionWatcher() {
   const queryClient = useQueryClient();
-  useEffect(() => onSessionEnded(() => endSession(queryClient)), [queryClient]);
+  useEffect(() => watchSessionEnd(queryClient), [queryClient]);
 }
 
 /**

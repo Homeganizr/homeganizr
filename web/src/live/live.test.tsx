@@ -89,8 +89,10 @@ test("me.updated replaces the member, and the language follows without a reload"
 test("a choice of this device that the server has not confirmed wins over a message that says otherwise", async () => {
   const user = userEvent.setup();
   let confirm!: () => void;
+  let saved = false; // once the save is answered, the account holds Spanish, and a read says so
   const { socket } = await openApp({
-    "PATCH /api/v1/me": () => new Promise<Response>((resolve) => (confirm = () => resolve(json(200, spanishSam)))),
+    "GET /api/v1/me": () => json(200, saved ? spanishSam : sam),
+    "PATCH /api/v1/me": () => new Promise<Response>((resolve) => (confirm = () => ((saved = true), resolve(json(200, spanishSam))))),
   });
   await user.click(screen.getByRole("radio", { name: "Español" }));
   await waitFor(() => expect(currentLanguage()).toBe("es"));
@@ -455,10 +457,11 @@ describe("the order in which the language reaches the screen", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     let answerSave: () => void = () => undefined;
+    let saved = false; // a read made once the save is answered finds Spanish
     const me = slowMe(sam); // the read finds English: it is made just before the save is written
     const { socket, client } = await openApp({
-      "GET /api/v1/me": me.handler,
-      "PATCH /api/v1/me": () => new Promise<Response>((resolve) => (answerSave = () => resolve(json(200, spanishSam)))),
+      "GET /api/v1/me": () => (saved ? json(200, spanishSam) : me.handler()),
+      "PATCH /api/v1/me": () => new Promise<Response>((resolve) => (answerSave = () => ((saved = true), resolve(json(200, spanishSam))))),
     });
     act(() => socket.receive({ type: "hello", version: "dev" }));
     await user.click(screen.getByRole("radio", { name: "Español" }));
@@ -514,5 +517,46 @@ describe("the order in which the language reaches the screen", () => {
     await act(async () => {});
     await act(async () => {});
     expect(currentLanguage()).toBe("fr");
+  });
+
+  test.each([
+    ["the save's answer comes first", true],
+    ["the read's answer comes first", false],
+  ])("a save's answer and a reconnect's read of a newer change from another device end on what the account holds: %s", async (_name, saveFirst) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    let holds: Me = sam; // what the account holds
+    let releaseRead: () => void = () => undefined;
+    let holdReads = false;
+    let answerSave: () => void = () => undefined;
+    const { socket, client } = await openApp({
+      "GET /api/v1/me": () => {
+        if (!holdReads) return json(200, holds);
+        holdReads = false; // only the reconnect's read is held
+        const answer = holds;
+        return new Promise<Response>((resolve) => (releaseRead = () => resolve(json(200, answer))));
+      },
+      "PATCH /api/v1/me": () => new Promise<Response>((resolve) => (answerSave = () => resolve(json(200, spanishSam)))),
+    });
+    act(() => socket.receive(hello));
+    await user.click(screen.getByRole("radio", { name: "Español" }));
+    await waitFor(() => expect(currentLanguage()).toBe("es"));
+    act(() => socket.drop()); // away: the save is written (Spanish), then another device chooses French; no echo is heard
+    holds = frenchSam;
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    holdReads = true;
+    const before = meRequests();
+    act(() => lastSocket().open());
+    act(() => lastSocket().receive(hello)); // the reconnect's read finds French, and is held
+    await waitFor(() => expect(meRequests()).toBeGreaterThan(before));
+    if (saveFirst) answerSave();
+    else releaseRead();
+    await act(() => vi.advanceTimersByTimeAsync(20));
+    if (saveFirst) releaseRead();
+    else answerSave();
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(client.getQueryData<Me>(sessionKeys.me)?.member.language).toBe("fr");
+    expect(currentLanguage()).toBe("fr");
+    expect(readPendingLanguage()).toBeNull();
   });
 });

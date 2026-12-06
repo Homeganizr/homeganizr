@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import {
   mutationOptions,
   queryOptions,
@@ -46,6 +46,9 @@ export const meQuery = () =>
       const res = await api.GET("/api/v1/me", { signal });
       const answer = res.response.status === 401 ? null : await ensureOk(res);
       if (!isCurrent(client, asked)) return client.getQueryData<Me | null>(sessionKeys.me) ?? null;
+      const shown = client.getQueryData<Me | null>(sessionKeys.me);
+      // Somebody else: the cookie changed hands (another tab signed in). That is a new session, not an update of this one.
+      if (answer && shown && shown.member.id !== answer.member.id) replaceSession(client);
       return answer && commit(client, answer);
     },
     staleTime: 60_000,
@@ -93,6 +96,13 @@ export function useRefreshHouseholdCreation() {
  * 3. The server confirms by saying the same language, in any snapshot or in the save's answer, applied or not, and
  *    the choice stops being pending at that moment. A lost answer then leaves nothing behind that could hide a later
  *    change made on another device.
+ * 4. When a save's answer cannot be ordered against a read (a read was on its way when the answer was applied, or a
+ *    newer snapshot says another language than the answer), `me` is asked again, so the screen ends on what the
+ *    account holds.
+ *
+ * A snapshot of another member than the one shown is never merged: a save's answer or a live message about somebody
+ * else is ignored, and a read that finds somebody else (the cookie changed hands in another tab) starts a new session.
+ * A "not signed in" answer ends the session only if the request was sent in it (see `watchSessionEnd`).
  */
 type SessionState = {
   epoch: number;
@@ -103,6 +113,8 @@ type SessionState = {
   choice: number;
   /** This window's sign-out requests still on their way: a new session is not asked for until they settle. */
   signingOut: Set<Promise<unknown>>;
+  /** A request that sets the session cookie (sign-in, household creation) is waiting or on its way: no other is sent. */
+  settingCookie: boolean;
   listeners: Set<() => void>;
 };
 
@@ -111,7 +123,7 @@ const states = new WeakMap<QueryClient, SessionState>();
 function stateOf(queryClient: QueryClient): SessionState {
   let state = states.get(queryClient);
   if (!state) {
-    state = { epoch: 0, revision: 0, server: undefined, choice: 0, signingOut: new Set(), listeners: new Set() };
+    state = { epoch: 0, revision: 0, server: undefined, choice: 0, signingOut: new Set(), settingCookie: false, listeners: new Set() };
     states.set(queryClient, state);
   }
   return state;
@@ -171,6 +183,12 @@ export function endSession(queryClient: QueryClient) {
   void queryClient.cancelQueries();
   removeMemberQueries(queryClient);
   queryClient.setQueryData(sessionKeys.me, null);
+}
+
+/** A `me` read found another member behind the cookie: what the previous member left goes, as at a sign-in. */
+function replaceSession(queryClient: QueryClient) {
+  nextEpoch(queryClient);
+  removeMemberQueries(queryClient);
 }
 
 /**
@@ -238,10 +256,21 @@ export const saveLanguageMutation = (queryClient: QueryClient) =>
     },
     onSuccess: (me, _language, context) => {
       if (!sameSession(queryClient, context)) return;
-      if (isCurrent(queryClient, context)) return queryClient.setQueryData(sessionKeys.me, commit(queryClient, me));
+      const shown = queryClient.getQueryData<Me | null>(sessionKeys.me);
+      if (!shown || shown.member.id !== me.member.id) return; // the answer is about somebody else: not for what is shown
+      const state = stateOf(queryClient);
+      if (isCurrent(queryClient, context)) {
+        // A read still on its way may have been served before or after this save: it is not applied, so ask again.
+        const overlapped = queryClient.isFetching({ queryKey: sessionKeys.me }) > 0;
+        queryClient.setQueryData(sessionKeys.me, commit(queryClient, me));
+        if (overlapped) void queryClient.refetchQueries({ queryKey: sessionKeys.me });
+        return;
+      }
       // Older than what the entry holds, so it only confirms; but newer than any read still on its way, which is not applied.
-      stateOf(queryClient).revision += 1;
+      state.revision += 1;
       reconcile(me);
+      // The newer snapshot says another language: which of the two the account holds now cannot be told, so ask again.
+      if (state.server && state.server.member.language !== me.member.language) void queryClient.refetchQueries({ queryKey: sessionKeys.me });
     },
   });
 
@@ -249,6 +278,32 @@ export function useSaveLanguage() {
   const queryClient = useQueryClient();
   return useMutation(saveLanguageMutation(queryClient));
 }
+
+/**
+ * One slot for the requests that set the session cookie (sign-in, household creation), shared by every form: while one
+ * is waiting or on its way, another press, on the same form or another, sends nothing. Returns `once(work)`, which runs
+ * `work` unless the slot is taken, like useSingleShot (one press, one request); the slot is taken and freed
+ * synchronously, so a second press before the next render is ignored too.
+ */
+export function useCookieRequest() {
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (work: () => Promise<void>) => {
+      const state = stateOf(queryClient);
+      if (state.settingCookie) return;
+      state.settingCookie = true;
+      try {
+        await work();
+      } finally {
+        state.settingCookie = false;
+      }
+    },
+    [queryClient],
+  );
+}
+
+/** How long this window's sign-out request may take before it is given up (and counts as settled for a new sign-in). */
+export const signOutTimeout = 10_000;
 
 /** A new session is asked for only once this window's sign-out requests have settled: their answer clears the cookie. */
 async function afterSignOut(queryClient: QueryClient) {
@@ -286,7 +341,10 @@ export const signOutMutation = (queryClient: QueryClient) =>
   mutationOptions({
     mutationKey: sessionMutationKeys.signOut,
     mutationFn: async () => {
-      const request = api.DELETE("/api/v1/session");
+      const startedIn = stateOf(queryClient).epoch;
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), signOutTimeout);
+      const request = api.DELETE("/api/v1/session", { signal: abort.signal });
       const settled = request.then(
         () => undefined,
         () => undefined,
@@ -296,7 +354,11 @@ export const signOutMutation = (queryClient: QueryClient) =>
       try {
         const res = await request;
         if (!res.response.ok) throw new Error(`sign-out failed (${res.response.status})`);
+      } catch (error) {
+        // Given up with no answer: a failure only if the person is still signed in; if the session ended meanwhile, it is done.
+        if (!abort.signal.aborted || stateOf(queryClient).epoch === startedIn) throw error;
       } finally {
+        clearTimeout(timer);
         signingOut.delete(settled);
       }
     },

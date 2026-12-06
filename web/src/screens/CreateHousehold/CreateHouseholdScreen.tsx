@@ -3,7 +3,6 @@ import { flushSync } from "react-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, Navigate } from "react-router";
 import { ServerMessage } from "../../api/serverMessage";
-import { useSingleShot } from "../../lib/useSingleShot";
 import { Button } from "../../components/Button/Button";
 import { Select } from "../../components/Select/Select";
 import { TextInput } from "../../components/TextInput/TextInput";
@@ -11,7 +10,7 @@ import { Heading, Label } from "../../components/Type/Type";
 import { languageNames, useLanguage } from "../../i18n";
 import { LanguageControl } from "../../shell/LanguageControl";
 import { SessionStatus } from "../../session/RequireMember";
-import { useCreateHousehold, useHouseholdCreation, useRefreshHouseholdCreation } from "../../session/queries";
+import { useCookieRequest, useCreateHousehold, useHouseholdCreation, useRefreshHouseholdCreation } from "../../session/queries";
 import { AuthLayout, authStyles } from "../Auth/AuthLayout";
 import { NoteRegion, useNote } from "../Auth/Note";
 import styles from "./CreateHouseholdScreen.module.css";
@@ -118,7 +117,7 @@ function CreateForm() {
   const language = useLanguage();
   const zones = useMemo(() => timeZoneChoices(zone), [zone]);
   const create = useCreateHousehold();
-  const once = useSingleShot();
+  const once = useCookieRequest(); // one press, one request; and no creation while a sign-in is on its way
 
   // What each field carries when a note is about it (its reason is read with it). Made here: attributes are text to the linter.
   const marks = { name: about("name"), email: about("email"), password: about("password"), timezone: about("timezone") };

@@ -2,9 +2,10 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { currentLanguage } from "../i18n";
 import { FakeWebSocket } from "../test/fakeWebSocket";
-import { json, mockSession, renderApp, sam, type Me } from "../test/server";
+import { memberKey } from "../lib/queryKeys";
+import { json, mockSession, notSignedIn, renderApp, sam, type Me } from "../test/server";
 import { readPendingLanguage, writePendingLanguage } from "./pendingLanguage";
-import { sessionKeys } from "./queries";
+import { sessionEpoch, sessionKeys } from "./queries";
 
 let server: ReturnType<typeof mockSession>;
 afterEach(() => {
@@ -241,5 +242,52 @@ describe("a save's answer belongs to the session it was made in", () => {
     expect(client.getQueryData<Me>(sessionKeys.me)).toEqual(sam);
     expect(readPendingLanguage()).toBeNull();
     expect(currentLanguage()).toBe("en");
+  });
+
+  test("a 'not signed in' answer to the old session's save, after another member signed in, does not end the new session", async () => {
+    const user = userEvent.setup();
+    let answer: () => void = () => undefined;
+    server = mockSession(sam, {
+      "PATCH /api/v1/me": () => new Promise<Response>((resolve) => (answer = () => resolve(notSignedIn()))),
+      "POST /api/v1/session": () => json(200, alex),
+    });
+    const { client } = await chooseThenSignInAgain(user);
+    expect(client.getQueryData<Me>(sessionKeys.me)?.member.id).toBe("alex-id");
+    await act(async () => answer());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(client.getQueryData<Me>(sessionKeys.me)?.member.id).toBe("alex-id");
+    expect(screen.getByRole("heading", { level: 1, name: "House" })).toBeInTheDocument();
+  });
+});
+
+describe("a snapshot of another member is never merged into this one", () => {
+  const alex: Me = { ...sam, member: { ...sam.member, id: "alex-id", name: "Alex" } };
+
+  test("a save's answer about another member (the cookie changed hands in another tab) is ignored", async () => {
+    const user = userEvent.setup();
+    server = mockSession(sam, { "PATCH /api/v1/me": () => json(200, { ...alex, member: { ...alex.member, language: "es" } }) });
+    const { client } = renderApp("/house");
+    await screen.findByRole("heading", { level: 1, name: "House" });
+    await chooseSpanish(user);
+    await waitFor(() => expect(patched()).toBe(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(client.getQueryData<Me>(sessionKeys.me)?.member.id).toBe(sam.member.id);
+  });
+
+  test("a read that finds another member starts a new session: the previous member's data and pending choice go", async () => {
+    let who = sam;
+    server = mockSession(sam, { "GET /api/v1/me": () => json(200, who) });
+    const { client } = renderApp("/house");
+    await screen.findByRole("heading", { level: 1, name: "House" });
+    const tasks = memberKey("any", "tasks");
+    client.setQueryData(tasks, ["Sam's"]);
+    writePendingLanguage({ member: sam.member.id, language: "fr" });
+    const before = sessionEpoch(client);
+    who = alex; // another tab signed in as Alex; this tab's live connection was away and heard nothing
+    await act(() => client.refetchQueries({ queryKey: sessionKeys.me }));
+    expect(client.getQueryData<Me>(sessionKeys.me)).toEqual(alex);
+    expect(client.getQueryData(tasks)).toBeUndefined();
+    expect(readPendingLanguage()).toBeNull();
+    expect(sessionEpoch(client)).toBeGreaterThan(before);
   });
 });
