@@ -908,8 +908,8 @@ paths:
         "409":
           description: >-
             The occurrence cannot be brought back (code cannot_undo): the
-            time to undo has passed, it is still open, its task has changed
-            since, or the household already has 1000 tasks with something still
+            time to undo has passed, it is still open, its task has been given
+            a new date since, or the household already has 1000 tasks with something still
             to do. One code for every reason. Nothing was changed: read Now
             again.
           content:
@@ -1028,9 +1028,10 @@ components:
             $ref: "#/components/schemas/Error"
     RoomsBusy:
       description: >-
-        The household's rooms are being changed by other requests and this one
-        could not take its turn within a few seconds (code unavailable). Nothing
-        was changed: try again.
+        The household's rooms are being changed by other requests, or, for a
+        room removal, its tasks are (removing a room also changes the tasks in
+        it), and this one could not take its turn within a few seconds (code
+        unavailable). Nothing was changed: try again.
       content:
         application/json:
           schema:

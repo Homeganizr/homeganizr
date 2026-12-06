@@ -851,7 +851,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The household's rooms are being changed by other requests and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again. */
+        /** @description The household's rooms are being changed by other requests, or, for a room removal, its tasks are (removing a room also changes the tasks in it), and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again. */
         RoomsBusy: {
             headers: {
                 [name: string]: unknown;
@@ -1810,7 +1810,7 @@ export interface operations {
             };
             401: components["responses"]["NotSignedIn"];
             404: components["responses"]["OccurrenceNotFound"];
-            /** @description The occurrence cannot be brought back (code cannot_undo): the time to undo has passed, it is still open, its task has changed since, or the household already has 1000 tasks with something still to do. One code for every reason. Nothing was changed: read Now again. */
+            /** @description The occurrence cannot be brought back (code cannot_undo): the time to undo has passed, it is still open, its task has been given a new date since, or the household already has 1000 tasks with something still to do. One code for every reason. Nothing was changed: read Now again. */
             409: {
                 headers: {
                     [name: string]: unknown;
