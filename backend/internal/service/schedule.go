@@ -101,10 +101,16 @@ func (s *ScheduleService) today(ctx context.Context) (schedule.Date, error) {
 	if err != nil {
 		return schedule.Date{}, err
 	}
+	return householdToday(h, s.now())
+}
+
+// householdToday is the date at now in the household's time zone: what
+// "today" is for it.
+func householdToday(h store.Household, now time.Time) (schedule.Date, error) {
 	loc, err := time.LoadLocation(h.TimeZone)
 	if err != nil {
 		return schedule.Date{}, fmt.Errorf("load the household's time zone: %w", err)
 	}
-	t := s.now().In(loc)
+	t := now.In(loc)
 	return schedule.Date{Year: t.Year(), Month: t.Month(), Day: t.Day()}, nil
 }
