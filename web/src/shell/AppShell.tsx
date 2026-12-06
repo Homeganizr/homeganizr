@@ -1,6 +1,6 @@
 import { useRef, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { NavLink, Link, Outlet, useMatch } from "react-router";
+import { NavLink, Link, Outlet, useLocation, useMatch } from "react-router";
 import { ButtonLink } from "../components/Button/Button";
 import { Logo } from "../components/Type/Type";
 import { useMe, useSignOut } from "../session/queries";
@@ -18,6 +18,7 @@ import styles from "./AppShell.module.css";
  */
 export function AppShell() {
   const { t } = useTranslation();
+  const { pathname, search } = useLocation();
   const onHouse = useMatch("/house") !== null;
   const onNewTask = useMatch("/tasks/new") !== null;
   const onTask = useMatch("/tasks/:taskId") !== null;
@@ -102,7 +103,7 @@ export function AppShell() {
           <Icon name="house" />
           {t("shell.nav.house")}
         </NavLink>
-        <Link to="/tasks/new" className={[styles.item, styles.addItem].join(" ")}>
+        <Link to="/tasks/new" state={{ from: pathname + search }} className={[styles.item, styles.addItem].join(" ")}>
           <Icon name="add" />
           <span aria-hidden="true">{t("shell.nav.add")}</span>
           <span className="sr-only">{t("shell.addTask")}</span>

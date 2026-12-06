@@ -6,6 +6,8 @@ import styles from "./UndoRow.module.css";
 export type UndoRowProps = {
   kind: "done" | "discarded";
   onUndo?: () => void;
+  /** The key's accessible name, when the visible "Undo" is not enough to tell this row's key from another's. */
+  name?: string;
   /** Review page only: freeze the draining bar at this fraction (0 to 1) left. */
   frozenAt?: number;
 };
@@ -14,7 +16,7 @@ export type UndoRowProps = {
  * The undo state of a task row: what happened, an Undo key and a bar that runs down over 6 seconds.
  * Render it inside a TaskCard (its `undo` slot). The card owns the timeout that removes the row.
  */
-export function UndoRow({ kind, onUndo, frozenAt }: UndoRowProps) {
+export function UndoRow({ kind, onUndo, name, frozenAt }: UndoRowProps) {
   const { t } = useTranslation();
   return (
     <div className={[styles.undo, kind === "discarded" && styles.discarded].filter(Boolean).join(" ")}>
@@ -22,7 +24,7 @@ export function UndoRow({ kind, onUndo, frozenAt }: UndoRowProps) {
         {kind === "done" ? t("undo.done") : t("undo.discarded")}
         <Label>{t("undo.leaves")}</Label>
       </p>
-      <Button variant="secondary" size="sm" className={styles.button} onClick={onUndo}>
+      <Button variant="secondary" size="sm" className={styles.button} onClick={onUndo} aria-label={name} data-undo="">
         {t("undo.undo")}
       </Button>
       <span

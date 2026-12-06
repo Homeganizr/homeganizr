@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ServerMessage } from "../../api/serverMessage";
 import { useSchedulePreview, type Schedule } from "../../schedule/queries";
@@ -15,9 +16,9 @@ function toDate(day: string) {
 
 /**
  * "In plain words": the sentence, its secondary note and the next dates, for a schedule.
- * The editor shows it under the schedule fields; the text comes from the server, in the current language.
+ * `children` are facts the editor adds under a dashed rule (the person and the room). The editor shows it beside the fields; the text comes from the server, in the current language.
  */
-export function SchedulePlain({ schedule }: { schedule: Schedule }) {
+export function SchedulePlain({ schedule, children }: { schedule: Schedule; children?: ReactNode }) {
   const { t } = useTranslation();
   const format = useFormat();
   const { data, error, isPending } = useSchedulePreview(schedule);
@@ -53,6 +54,7 @@ export function SchedulePlain({ schedule }: { schedule: Schedule }) {
           </ol>
         </div>
       )}
+      {children ? <div className={styles.extra}>{children}</div> : null}
     </div>
   );
 }

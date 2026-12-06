@@ -42,3 +42,14 @@
 
 .compact { gap: 12px; padding: 12px; }
 .compact .foot { margin-top: 8px; }
+
+/* Leaving: the row folds away (see TaskCard; the screen does not use it with reduced motion). */
+.leaving {
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    height var(--motion-leave) ease-in,
+    padding var(--motion-leave) ease-in,
+    opacity var(--motion-leave) ease-in,
+    border-width var(--motion-leave) ease-in;
+}

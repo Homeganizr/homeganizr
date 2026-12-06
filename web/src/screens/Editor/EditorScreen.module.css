@@ -1,0 +1,62 @@
+.back { margin-bottom: 18px; padding-right: var(--depth-sm); }
+
+/* The panels count themselves: 01, 02, 03 (see Panel.module.css). */
+.editor { display: grid; gap: 18px; counter-reset: panel; }
+.body { display: grid; gap: 18px; }
+.fields { display: grid; gap: 18px; }
+.cols { display: grid; gap: 18px; }
+.field { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.fieldLabel { font-weight: 700; font-size: 0.9375rem; }
+.sub { display: grid; gap: 16px; padding-top: 18px; border-top: 2px dashed var(--border-line); }
+
+.note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--border-key);
+  border-left: 6px solid var(--state-lit);
+  border-radius: var(--radius-sm);
+  background: var(--surface-well);
+  color: var(--text-strong);
+}
+.hint { color: var(--text-dim); }
+
+.side { display: grid; gap: 26px; min-width: 0; }
+.facts { display: grid; gap: 10px; }
+.fact { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+
+/* On the phone the keys are fixed to the foot of the screen, as in the mockup. */
+.actions {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 20px calc(16px + env(safe-area-inset-bottom, 0px)) 16px;
+  border-top: 2px solid var(--border-line);
+  background: var(--surface-card);
+}
+.saveKey { flex: 1 1 auto; }
+
+.gone { margin-top: var(--space-2); }
+
+@media (min-width: 640px) {
+  .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (min-width: 1000px) {
+  .editor { grid-template-columns: minmax(0, 1fr) 340px; gap: 22px 40px; align-items: start; }
+  .editor > * { grid-column: 1; }
+  .editor > .side { grid-column: 2; grid-row: 1 / span 3; position: sticky; top: 44px; }
+  .actions {
+    position: static;
+    flex-direction: column;
+    gap: 16px;
+    padding: 0 var(--depth) var(--depth) 0;
+    border: 0;
+    background: none;
+  }
+  .actions > * { width: 100%; }
+}
