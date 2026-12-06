@@ -46,6 +46,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/household-confirmations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request a household confirmation email
+         * @description Public. Starts household creation by requesting a confirmation email. Accept-Language chooses the email and future owner's language (English when none is supported). If the address already belongs to a member, the email points to sign-in. Mail is subject to a per-recipient cooldown, and the HTTP acceptance response is the same in either case, including when the cooldown suppresses mail. To request a new link, submit the same form again with the password re-entered. This step creates no household, member credential or session. Requests from another site or origin are refused before any signup side effects. Rate limits apply per network address and IPv6 network block.
+         */
+        post: operations["requestHouseholdConfirmation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/household-confirmations/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm an email and create a household
+         * @description Public. Opening the email link only renders the confirmation screen. The person explicitly submits this POST with the opaque token and their original signup password. The token is passed only in the API request body and kept out of client telemetry. It expires after 24 hours and can complete creation once. Requiring the original password prevents a recipient from activating a request with a password chosen by someone else. Only successful confirmation consumes the token and creates the household, owner credential and session. Browser requests from another site or origin are refused before any signup or session side effects. Rate limits apply per network address and IPv6 network block.
+         */
+        post: operations["confirmHousehold"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/household-creation": {
         parameters: {
             query?: never;
@@ -448,6 +488,18 @@ export interface components {
              */
             time_zone: string;
         };
+        ConfirmHouseholdRequest: {
+            /**
+             * Format: password
+             * @description Opaque single-use token from the confirmation email.
+             */
+            token: string;
+            /**
+             * Format: password
+             * @description The password supplied with the original signup request.
+             */
+            password: string;
+        };
         HouseholdCreation: {
             /** @description True when anyone who reaches the app can create a household; false when the operator has closed it. */
             open: boolean;
@@ -520,6 +572,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description Household confirmation is temporarily unavailable (code unavailable). */
+        ConfirmationUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description There is no valid session (code not_signed_in): the person is not signed in, or the session has ended. A request that changes something and that the browser says comes from another site or origin gets the same answer, because the session cookie is not read then (only the operations that set or clear the cookie answer 403 cross_origin). */
         NotSignedIn: {
             headers: {
@@ -680,6 +741,120 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    requestHouseholdConfirmation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateHouseholdRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted. The response has no body or session cookie, including for addresses already in use and addresses on cooldown. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the contract (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The operator has closed household creation (code household_creation_closed), or the browser says the request comes from another site or origin (code cross_origin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request fits the contract but a signup rule refuses it. The translated error identifies an unusable name (invalid_name), an invalid address (invalid_email), a password shorter than 10 characters (password_too_short), or an unknown IANA time zone (invalid_time_zone). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ConfirmationUnavailable"];
+        };
+    };
+    confirmHousehold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmHouseholdRequest"];
+            };
+        };
+        responses: {
+            /** @description The household was created and its owner is signed in. */
+            201: {
+                headers: {
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description The request does not match the contract (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The operator has closed household creation (code household_creation_closed), or the browser says the request comes from another site or origin (code cross_origin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The link is unusable (code confirmation_link_unusable). Invalid, expired and used tokens all get the same translated message. The person can request a new link. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The token is valid but the password does not match the original signup password (code confirmation_password_mismatch). The error is translated. The person can retry with the same token before it expires. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ConfirmationUnavailable"];
         };
     };
     getHouseholdCreation: {

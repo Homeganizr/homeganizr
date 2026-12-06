@@ -207,6 +207,11 @@ export const zCreateHouseholdRequest = z.object({
     time_zone: z.string().check(z.maxLength(64))
 });
 
+export const zConfirmHouseholdRequest = z.object({
+    token: z.string().check(z.minLength(1), z.maxLength(256)),
+    password: z.string().check(z.minLength(1), z.maxLength(256))
+});
+
 export const zHouseholdCreation = z.object({
     open: z.boolean()
 });
@@ -311,6 +316,15 @@ export const zCreateHouseholdBody = zCreateHouseholdRequest;
  * The household exists and the person is signed in.
  */
 export const zCreateHouseholdResponse = zMe;
+
+export const zRequestHouseholdConfirmationBody = zCreateHouseholdRequest;
+
+export const zConfirmHouseholdBody = zConfirmHouseholdRequest;
+
+/**
+ * The household was created and its owner is signed in.
+ */
+export const zConfirmHouseholdResponse = zMe;
 
 /**
  * Whether household creation is open.

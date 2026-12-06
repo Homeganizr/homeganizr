@@ -95,6 +95,138 @@ paths:
                 $ref: "#/components/schemas/Error"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /api/v1/household-confirmations:
+    post:
+      operationId: requestHouseholdConfirmation
+      summary: Request a household confirmation email
+      description: >-
+        Public. Starts household creation by requesting a confirmation email.
+        Accept-Language chooses the email and future owner's language (English
+        when none is supported). If the address already belongs to a member,
+        the email points to sign-in. Mail is subject to a per-recipient
+        cooldown, and the HTTP acceptance response is the same in either case,
+        including when the cooldown suppresses mail. To request a new link,
+        submit the same form again with the password re-entered. This step
+        creates no household, member credential or session. Requests from
+        another site or origin are refused before any signup side effects.
+        Rate limits apply per network address and IPv6 network block.
+      tags: [session]
+      x-mcp: false
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateHouseholdRequest"
+      responses:
+        "202":
+          description: >-
+            Accepted. The response has no body or session cookie, including for
+            addresses already in use and addresses on cooldown.
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            The operator has closed household creation (code
+            household_creation_closed), or the browser says the request comes
+            from another site or origin (code cross_origin).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The request fits the contract but a signup rule refuses it.
+            The translated error identifies an unusable name (invalid_name),
+            an invalid address (invalid_email), a password shorter than 10
+            characters (password_too_short), or an unknown IANA time zone
+            (invalid_time_zone).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ConfirmationUnavailable"
+  /api/v1/household-confirmations/confirm:
+    post:
+      operationId: confirmHousehold
+      summary: Confirm an email and create a household
+      description: >-
+        Public. Opening the email link only renders the confirmation screen.
+        The person explicitly submits this POST with the opaque token and
+        their original signup password. The token is passed only in the API
+        request body and kept out of client telemetry. It expires after 24
+        hours and can complete creation once. Requiring the original password
+        prevents a recipient from activating a request with a password chosen
+        by someone else. Only successful confirmation consumes the token and
+        creates the household, owner credential and session. Browser requests
+        from another site or origin are refused before any signup or session
+        side effects. Rate limits apply per network address and IPv6 network
+        block.
+      tags: [session]
+      x-mcp: false
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfirmHouseholdRequest"
+      responses:
+        "201":
+          description: The household was created and its owner is signed in.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            The operator has closed household creation (code
+            household_creation_closed), or the browser says the request comes
+            from another site or origin (code cross_origin).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "410":
+          description: >-
+            The link is unusable (code confirmation_link_unusable). Invalid,
+            expired and used tokens all get the same translated message. The
+            person can request a new link.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The token is valid but the password does not match the original
+            signup password (code confirmation_password_mismatch). The error
+            is translated. The person can retry with the same token before it
+            expires.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ConfirmationUnavailable"
   /api/v1/household-creation:
     get:
       operationId: getHouseholdCreation
@@ -593,6 +725,12 @@ components:
         type: integer
         minimum: 1
   responses:
+    ConfirmationUnavailable:
+      description: Household confirmation is temporarily unavailable (code unavailable).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     NotSignedIn:
       description: >-
         There is no valid session (code not_signed_in): the person is not signed
@@ -1013,6 +1151,23 @@ components:
           description: The household's IANA time zone name.
           maxLength: 64
           example: Europe/Paris
+    ConfirmHouseholdRequest:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          format: password
+          description: Opaque single-use token from the confirmation email.
+          minLength: 1
+          maxLength: 256
+        password:
+          type: string
+          format: password
+          description: The password supplied with the original signup request.
+          minLength: 1
+          maxLength: 256
     HouseholdCreation:
       type: object
       required: [open]
