@@ -73,3 +73,7 @@ One table for the web catalogues (`web/src/locales/*.json`) and the backend ones
 | Chips (component) | Pastilles | Fichas | "Etiqueta" is the type label |
 | Attic | Grenier | Ático | specimen text |
 | Next dates | Prochaines dates | Próximas fechas | |
+| Remove (a room) | Retirer | Quitar | takes the room off the list; tasks stay, without a room. Not "Supprimer" / "Eliminar", which stay for tasks. Same word in the web and server messages |
+| Rename | Renommer | Renombrar | |
+| Keep it (dialog, room) | La garder | Conservarla | agrees with "pièce" / "zona" (feminine) |
+| Move (a room in the list) | Déplacer | Mover | position read as "position 2 sur 4" / "posición 2 de 4" |

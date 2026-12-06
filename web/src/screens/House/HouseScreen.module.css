@@ -1,4 +1,5 @@
-.language { margin-top: var(--space-6); max-width: 520px; }
+/* The panels, one after the other; Panel.module.css numbers them with this counter. */
+.house { display: grid; gap: var(--space-5); counter-reset: panel; }
 .note { margin-bottom: var(--space-4); color: var(--text-dim); }
 .foot {
   display: flex;
