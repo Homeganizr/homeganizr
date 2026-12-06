@@ -860,6 +860,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description Other requests of the household are adding tasks or bringing tasks back to Now, and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again. */
+        TasksBusy: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description There is no such task in the household (code task_not_found). A task of another household gets the same answer. */
         TaskNotFound: {
             headers: {
@@ -1624,6 +1633,7 @@ export interface operations {
             409: components["responses"]["TooManyTasks"];
             422: components["responses"]["InvalidTask"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["TasksBusy"];
         };
     };
     getTask: {
@@ -1699,6 +1709,7 @@ export interface operations {
             409: components["responses"]["TooManyTasks"];
             422: components["responses"]["InvalidTask"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["TasksBusy"];
         };
     };
     completeOccurrence: {

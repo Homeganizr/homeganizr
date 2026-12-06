@@ -722,6 +722,8 @@ paths:
           $ref: "#/components/responses/InvalidTask"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/TasksBusy"
   /api/v1/tasks/{taskId}:
     parameters:
       - $ref: "#/components/parameters/TaskId"
@@ -798,6 +800,8 @@ paths:
           $ref: "#/components/responses/InvalidTask"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/TasksBusy"
   /api/v1/occurrences/{occurrenceId}/complete:
     parameters:
       - $ref: "#/components/parameters/OccurrenceId"
@@ -1012,6 +1016,15 @@ components:
         The household's rooms are being changed by other requests and this one
         could not take its turn within a few seconds (code unavailable). Nothing
         was changed: try again.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TasksBusy:
+      description: >-
+        Other requests of the household are adding tasks or bringing tasks back
+        to Now, and this one could not take its turn within a few seconds (code
+        unavailable). Nothing was changed: try again.
       content:
         application/json:
           schema:
