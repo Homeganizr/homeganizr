@@ -9,6 +9,7 @@ import { EmptyState } from "../../components/EmptyState/EmptyState";
 import { SchedulePlain, type Schedule } from "../../components/SchedulePlain/SchedulePlain";
 import { SectionHeader } from "../../components/SectionHeader/SectionHeader";
 import { FilterKeys, SegmentedControl } from "../../components/SegmentedControl/SegmentedControl";
+import { NewVersionNote } from "../../components/NewVersionNote/NewVersionNote";
 import { Select } from "../../components/Select/Select";
 import { TaskCard } from "../../components/TaskCard/TaskCard";
 import { TextInput } from "../../components/TextInput/TextInput";
@@ -155,6 +156,7 @@ export default function ComponentsPage() {
     ["chips", t("sheet.toc.chips")],
     ["task", t("sheet.toc.task")],
     ["undo", t("sheet.toc.undo")],
+    ["newVersion", t("sheet.toc.newVersion")],
     ["empty", t("sheet.toc.empty")],
     ["section", t("sheet.toc.section")],
     ["nav", t("sheet.toc.nav")],
@@ -427,6 +429,12 @@ export default function ComponentsPage() {
               />
             </ul>
             <Label as="p" className={styles.sub}>{t("sheet.undo.caption")}</Label>
+          </div>
+        </Spec>
+
+        <Spec id="newVersion" title={t("sheet.newVersion.title")} note={t("sheet.newVersion.note")}>
+          <div className={`${styles.specimen} ${styles.onPage}`}>
+            <NewVersionNote onRefresh={() => {}} />
           </div>
         </Spec>
 

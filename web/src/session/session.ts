@@ -48,11 +48,31 @@ function removeMemberData(queryClient: QueryClient) {
 }
 
 /** Nobody is signed in any more: drop everything the last member could see and remember it. */
-function endSession(queryClient: QueryClient) {
+export function endSession(queryClient: QueryClient) {
   clearPendingLanguage(); // one member's unsaved choice must never reach the next account
   void queryClient.cancelQueries();
   removeMemberData(queryClient);
   queryClient.setQueryData(meKey, null);
+}
+
+/**
+ * The server says this member's own record changed (the live message `me.updated`): it replaces the `me` entry, so
+ * the language follows. A choice of this device that the server has not confirmed yet still wins, so the message is
+ * kept from putting the old language back; one that equals the message is confirmed, and forgotten. The message that
+ * this device's own change causes carries what the cache already holds, and changes nothing.
+ */
+export function applyMeUpdated(queryClient: QueryClient, me: Me) {
+  const current = queryClient.getQueryData<Me | null>(meKey);
+  if (!current || current.member.id !== me.member.id) return; // nobody, or somebody else: this message is not for what is shown
+  const pending = readPendingLanguage();
+  if (pending && pending.member === me.member.id) {
+    if (pending.language !== me.member.language) {
+      queryClient.setQueryData(meKey, { ...me, member: { ...me.member, language: pending.language } });
+      return;
+    }
+    if (queryClient.isMutating({ mutationKey: saveLanguageKey }) === 0) clearPendingLanguage();
+  }
+  queryClient.setQueryData(meKey, me);
 }
 
 /**

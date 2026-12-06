@@ -1,0 +1,16 @@
+/* A plain line with a key: information, never an alarm (same look as the other notes). */
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0 0 var(--space-4);
+  padding: 12px 14px;
+  border: 2px solid var(--border-key);
+  border-left: 6px solid var(--state-lit);
+  border-radius: var(--radius-sm);
+  background: var(--surface-well);
+  color: var(--text-strong);
+}
+.text { flex: 1 1 12rem; min-width: 0; margin: 0; font-weight: 700; }
+.button { flex: none; margin: 0 var(--depth-sm) var(--depth-sm) 0; }

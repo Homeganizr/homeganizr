@@ -5,6 +5,7 @@ import { ButtonLink } from "./components/Button/Button";
 import { CreateHouseholdScreen } from "./screens/CreateHousehold/CreateHouseholdScreen";
 import { SignInScreen } from "./screens/SignIn/SignInScreen";
 import { HouseScreen } from "./screens/House/HouseScreen";
+import { useLiveConnection } from "./live/useLiveConnection";
 import { AppShell } from "./shell/AppShell";
 import { Placeholder } from "./shell/Placeholder";
 import { RedirectIfMember, RequireMember } from "./session/RequireMember";
@@ -61,6 +62,7 @@ export function App() {
   const { t } = useTranslation();
   useSessionWatcher();
   useSessionLanguage();
+  useLiveConnection();
   return (
     <>
       <RouteChange />
