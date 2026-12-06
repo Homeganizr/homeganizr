@@ -115,6 +115,9 @@ type GetLatestOccurrenceParams struct {
 }
 
 // The task's most recent occurrence: the only one an undo may bring back.
+// created_at is stamped by the application's clock (OpenOccurrence's @at),
+// and version 7 ids come from the same clock: the order is right as long as
+// the instances' clocks agree and do not step back.
 func (q *Queries) GetLatestOccurrence(ctx context.Context, arg GetLatestOccurrenceParams) (Occurrence, error) {
 	row := q.db.QueryRow(ctx, getLatestOccurrence, arg.HouseholdID, arg.TaskID)
 	var i Occurrence

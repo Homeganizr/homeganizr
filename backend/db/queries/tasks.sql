@@ -46,6 +46,9 @@ SELECT * FROM occurrences WHERE household_id = $1 AND task_id = $2 AND state = '
 
 -- name: GetLatestOccurrence :one
 -- The task's most recent occurrence: the only one an undo may bring back.
+-- created_at is stamped by the application's clock (OpenOccurrence's @at),
+-- and version 7 ids come from the same clock: the order is right as long as
+-- the instances' clocks agree and do not step back.
 SELECT * FROM occurrences WHERE household_id = $1 AND task_id = $2
 ORDER BY created_at DESC, id DESC
 LIMIT 1;
