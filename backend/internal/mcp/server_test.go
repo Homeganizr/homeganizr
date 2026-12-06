@@ -197,7 +197,7 @@ func TestAPanicIsLoggedWithItsStack(t *testing.T) {
 	logger, logs := logtest.New(t)
 	srv, err := New(Config{API: h, Logger: logger})
 	require.NoError(t, err)
-	tool := generatedTools()[0]
+	tool := healthTool(t)
 	res, err := srv.handler(tool)(t.Context(), &sdk.CallToolRequest{Params: &sdk.CallToolParamsRaw{Name: tool.Name}})
 	require.NoError(t, err)
 	assert.True(t, res.IsError)
@@ -233,7 +233,7 @@ func TestStrictMiddlewaresRunForTools(t *testing.T) {
 
 func TestAllowAllByDefault(t *testing.T) {
 	f := start(t, stubHealth{}, nil)
-	assert.Equal(t, []string{"get_health", "get_me", "preview_schedule", "update_me"}, toolNames(t, f.session))
+	assert.Equal(t, []string{"create_room", "delete_room", "get_health", "get_me", "list_rooms", "preview_schedule", "rename_room", "reorder_rooms", "update_me"}, toolNames(t, f.session))
 }
 
 func TestUnknownToolIsAProtocolError(t *testing.T) {

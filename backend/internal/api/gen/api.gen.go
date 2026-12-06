@@ -301,6 +301,21 @@ func (e WSMeUpdatedType) Valid() bool {
 	}
 }
 
+// Defines values for WSRoomsChangedType.
+const (
+	RoomsChanged WSRoomsChangedType = "rooms.changed"
+)
+
+// Valid indicates whether the value is a known member of the WSRoomsChangedType enum.
+func (e WSRoomsChangedType) Valid() bool {
+	switch e {
+	case RoomsChanged:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for WSSessionEndedType.
 const (
 	SessionEnded WSSessionEndedType = "session.ended"
@@ -419,6 +434,14 @@ type CreateHouseholdRequest struct {
 	//
 	// Example: Europe/Paris
 	TimeZone string `json:"time_zone"`
+}
+
+// CreateRoomRequest defines model for CreateRoomRequest.
+type CreateRoomRequest struct {
+	// Name The room's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the joiners emoji and some scripts need are allowed, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken is refused with 409 and code room_name_taken.
+	//
+	// Example: Kitchen
+	Name RoomName `json:"name"`
 }
 
 // DayOfMonthRule A day of the month, every N months; the last day of a month that is shorter. The month of the start date is the first.
@@ -574,6 +597,36 @@ type OneOffWhen struct {
 	union json.RawMessage
 }
 
+// RenameRoomRequest defines model for RenameRoomRequest.
+type RenameRoomRequest struct {
+	// Name The room's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the joiners emoji and some scripts need are allowed, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken is refused with 409 and code room_name_taken.
+	//
+	// Example: Kitchen
+	Name RoomName `json:"name"`
+}
+
+// ReorderRoomsRequest defines model for ReorderRoomsRequest.
+type ReorderRoomsRequest struct {
+	// RoomIds The id of every room of the household, once each, in the wanted order.
+	RoomIds []openapi_types.UUID `json:"roomIds"`
+}
+
+// Room A room of the household.
+type Room struct {
+	Id openapi_types.UUID `json:"id"`
+
+	// Name Example: Kitchen
+	Name string `json:"name"`
+}
+
+// RoomName The room's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the joiners emoji and some scripts need are allowed, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken is refused with 409 and code room_name_taken.
+//
+// Example: Kitchen
+type RoomName = string
+
+// Rooms The rooms of the household, in the household's order.
+type Rooms = []Room
+
 // Schedule When a task happens. Exactly one kind: once, repeating a set time after it was last done, or fixed to the calendar.
 type Schedule struct {
 	union json.RawMessage
@@ -635,6 +688,14 @@ type WSMessage struct {
 	union json.RawMessage
 }
 
+// WSRoomsChanged Sent to every connection of the household when its rooms changed (one was added, renamed, moved or removed), the one that caused it included. A signal only, with no list: the browser reads the rooms again with listRooms, so the list it shows always follows the last change.
+type WSRoomsChanged struct {
+	Type WSRoomsChangedType `json:"type"`
+}
+
+// WSRoomsChangedType defines model for WSRoomsChanged.Type.
+type WSRoomsChangedType string
+
 // WSSessionEnded Sent to the connections of one session when it was signed out or ran out. Carries nothing; the server then closes the connection.
 type WSSessionEnded struct {
 	Type WSSessionEndedType `json:"type"`
@@ -657,8 +718,23 @@ type WeekdaysRule struct {
 // WeekdaysRulePattern defines model for WeekdaysRule.Pattern.
 type WeekdaysRulePattern string
 
+// RoomId defines model for RoomId.
+type RoomId = openapi_types.UUID
+
+// InvalidRoomName defines model for InvalidRoomName.
+type InvalidRoomName = Error
+
 // NotSignedIn defines model for NotSignedIn.
 type NotSignedIn = Error
+
+// RoomConflict defines model for RoomConflict.
+type RoomConflict = Error
+
+// RoomNotFound defines model for RoomNotFound.
+type RoomNotFound = Error
+
+// RoomsBusy defines model for RoomsBusy.
+type RoomsBusy = Error
 
 // TooManyRequests defines model for TooManyRequests.
 type TooManyRequests = Error
@@ -668,6 +744,15 @@ type CreateHouseholdJSONRequestBody = CreateHouseholdRequest
 
 // UpdateMeJSONRequestBody defines body for UpdateMe for application/json ContentType.
 type UpdateMeJSONRequestBody = UpdateMeRequest
+
+// ReorderRoomsJSONRequestBody defines body for ReorderRooms for application/json ContentType.
+type ReorderRoomsJSONRequestBody = ReorderRoomsRequest
+
+// CreateRoomJSONRequestBody defines body for CreateRoom for application/json ContentType.
+type CreateRoomJSONRequestBody = CreateRoomRequest
+
+// RenameRoomJSONRequestBody defines body for RenameRoom for application/json ContentType.
+type RenameRoomJSONRequestBody = RenameRoomRequest
 
 // PreviewScheduleJSONRequestBody defines body for PreviewSchedule for application/json ContentType.
 type PreviewScheduleJSONRequestBody = Schedule
@@ -1224,6 +1309,40 @@ func (t *WSMessage) MergeWSSessionEnded(v WSSessionEnded) error {
 	return err
 }
 
+// AsWSRoomsChanged returns the union data inside the WSMessage as a WSRoomsChanged
+func (t WSMessage) AsWSRoomsChanged() (WSRoomsChanged, error) {
+	var body WSRoomsChanged
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromWSRoomsChanged overwrites any union data inside the WSMessage as the provided WSRoomsChanged
+func (t *WSMessage) FromWSRoomsChanged(v WSRoomsChanged) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"rooms.changed"}`))
+	t.union = b
+	return err
+}
+
+// MergeWSRoomsChanged performs a merge with any union data inside the WSMessage, using the provided WSRoomsChanged
+func (t *WSMessage) MergeWSRoomsChanged(v WSRoomsChanged) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+	b, err = runtime.JSONMerge(b, []byte(`{"type":"rooms.changed"}`))
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t WSMessage) Discriminator() (string, error) {
 	var discriminator struct {
 		Discriminator string `json:"type"`
@@ -1242,6 +1361,8 @@ func (t WSMessage) ValueByDiscriminator() (any, error) {
 		return t.AsWSHello()
 	case "me.updated":
 		return t.AsWSMeUpdated()
+	case "rooms.changed":
+		return t.AsWSRoomsChanged()
 	case "session.ended":
 		return t.AsWSSessionEnded()
 	default:
@@ -1279,6 +1400,21 @@ type ServerInterface interface {
 	// UpdateMe Update the signed-in member
 	// (PATCH /api/v1/me)
 	UpdateMe(w http.ResponseWriter, r *http.Request)
+	// ReorderRooms Put the rooms in a new order
+	// (PUT /api/v1/room-order)
+	ReorderRooms(w http.ResponseWriter, r *http.Request)
+	// ListRooms List the rooms
+	// (GET /api/v1/rooms)
+	ListRooms(w http.ResponseWriter, r *http.Request)
+	// CreateRoom Add a room
+	// (POST /api/v1/rooms)
+	CreateRoom(w http.ResponseWriter, r *http.Request)
+	// DeleteRoom Remove a room
+	// (DELETE /api/v1/rooms/{roomId})
+	DeleteRoom(w http.ResponseWriter, r *http.Request, roomId RoomId)
+	// RenameRoom Rename a room
+	// (PATCH /api/v1/rooms/{roomId})
+	RenameRoom(w http.ResponseWriter, r *http.Request, roomId RoomId)
 	// PreviewSchedule Preview a schedule
 	// (POST /api/v1/schedule/preview)
 	PreviewSchedule(w http.ResponseWriter, r *http.Request)
@@ -1326,6 +1462,36 @@ func (_ Unimplemented) GetMe(w http.ResponseWriter, r *http.Request) {
 // UpdateMe Update the signed-in member
 // (PATCH /api/v1/me)
 func (_ Unimplemented) UpdateMe(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ReorderRooms Put the rooms in a new order
+// (PUT /api/v1/room-order)
+func (_ Unimplemented) ReorderRooms(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListRooms List the rooms
+// (GET /api/v1/rooms)
+func (_ Unimplemented) ListRooms(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// CreateRoom Add a room
+// (POST /api/v1/rooms)
+func (_ Unimplemented) CreateRoom(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// DeleteRoom Remove a room
+// (DELETE /api/v1/rooms/{roomId})
+func (_ Unimplemented) DeleteRoom(w http.ResponseWriter, r *http.Request, roomId RoomId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// RenameRoom Rename a room
+// (PATCH /api/v1/rooms/{roomId})
+func (_ Unimplemented) RenameRoom(w http.ResponseWriter, r *http.Request, roomId RoomId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1431,6 +1597,100 @@ func (siw *ServerInterfaceWrapper) UpdateMe(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReorderRooms operation middleware
+func (siw *ServerInterfaceWrapper) ReorderRooms(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReorderRooms(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListRooms operation middleware
+func (siw *ServerInterfaceWrapper) ListRooms(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRooms(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRoom operation middleware
+func (siw *ServerInterfaceWrapper) CreateRoom(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRoom(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteRoom operation middleware
+func (siw *ServerInterfaceWrapper) DeleteRoom(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "roomId" -------------
+	var roomId RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "roomId", chi.URLParam(r, "roomId"), &roomId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "roomId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteRoom(w, r, roomId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RenameRoom operation middleware
+func (siw *ServerInterfaceWrapper) RenameRoom(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "roomId" -------------
+	var roomId RoomId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "roomId", chi.URLParam(r, "roomId"), &roomId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "roomId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RenameRoom(w, r, roomId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1623,11 +1883,34 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/v1/schedule/preview", wrapper.PreviewSchedule)
 	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/rooms", wrapper.ListRooms)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/rooms", wrapper.CreateRoom)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/rooms/{roomId}", wrapper.DeleteRoom)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/rooms/{roomId}", wrapper.RenameRoom)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/room-order", wrapper.ReorderRooms)
+	})
 
 	return r
 }
 
+type InvalidRoomNameJSONResponse Error
+
 type NotSignedInJSONResponse Error
+
+type RoomConflictJSONResponse Error
+
+type RoomNotFoundJSONResponse Error
+
+type RoomsBusyJSONResponse Error
 
 type TooManyRequestsResponseHeaders struct {
 	RetryAfter *int
@@ -1981,6 +2264,468 @@ func (response UpdateMe401JSONResponse) VisitUpdateMeResponse(w http.ResponseWri
 	return err
 }
 
+type ReorderRoomsRequestObject struct {
+	Body *ReorderRoomsJSONRequestBody
+}
+
+type ReorderRoomsResponseObject interface {
+	VisitReorderRoomsResponse(w http.ResponseWriter) error
+}
+
+type ReorderRooms200JSONResponse Rooms
+
+func (response ReorderRooms200JSONResponse) VisitReorderRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderRooms400JSONResponse Error
+
+func (response ReorderRooms400JSONResponse) VisitReorderRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderRooms401JSONResponse struct{ NotSignedInJSONResponse }
+
+func (response ReorderRooms401JSONResponse) VisitReorderRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotSignedInJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderRooms409JSONResponse Error
+
+func (response ReorderRooms409JSONResponse) VisitReorderRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderRooms429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response ReorderRooms429JSONResponse) VisitReorderRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReorderRooms503JSONResponse struct{ RoomsBusyJSONResponse }
+
+func (response ReorderRooms503JSONResponse) VisitReorderRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.RoomsBusyJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRoomsRequestObject struct {
+}
+
+type ListRoomsResponseObject interface {
+	VisitListRoomsResponse(w http.ResponseWriter) error
+}
+
+type ListRooms200JSONResponse Rooms
+
+func (response ListRooms200JSONResponse) VisitListRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRooms401JSONResponse struct{ NotSignedInJSONResponse }
+
+func (response ListRooms401JSONResponse) VisitListRoomsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotSignedInJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoomRequestObject struct {
+	Body *CreateRoomJSONRequestBody
+}
+
+type CreateRoomResponseObject interface {
+	VisitCreateRoomResponse(w http.ResponseWriter) error
+}
+
+type CreateRoom201JSONResponse Room
+
+func (response CreateRoom201JSONResponse) VisitCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoom400JSONResponse Error
+
+func (response CreateRoom400JSONResponse) VisitCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoom401JSONResponse struct{ NotSignedInJSONResponse }
+
+func (response CreateRoom401JSONResponse) VisitCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotSignedInJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoom409JSONResponse struct{ RoomConflictJSONResponse }
+
+func (response CreateRoom409JSONResponse) VisitCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.RoomConflictJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoom422JSONResponse struct{ InvalidRoomNameJSONResponse }
+
+func (response CreateRoom422JSONResponse) VisitCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidRoomNameJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoom429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response CreateRoom429JSONResponse) VisitCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRoom503JSONResponse struct{ RoomsBusyJSONResponse }
+
+func (response CreateRoom503JSONResponse) VisitCreateRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.RoomsBusyJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoomRequestObject struct {
+	RoomId RoomId `json:"roomId"`
+}
+
+type DeleteRoomResponseObject interface {
+	VisitDeleteRoomResponse(w http.ResponseWriter) error
+}
+
+type DeleteRoom204Response struct {
+}
+
+func (response DeleteRoom204Response) VisitDeleteRoomResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteRoom400JSONResponse Error
+
+func (response DeleteRoom400JSONResponse) VisitDeleteRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoom401JSONResponse struct{ NotSignedInJSONResponse }
+
+func (response DeleteRoom401JSONResponse) VisitDeleteRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotSignedInJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoom404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response DeleteRoom404JSONResponse) VisitDeleteRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.RoomNotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoom429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response DeleteRoom429JSONResponse) VisitDeleteRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteRoom503JSONResponse struct{ RoomsBusyJSONResponse }
+
+func (response DeleteRoom503JSONResponse) VisitDeleteRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.RoomsBusyJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(503)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameRoomRequestObject struct {
+	RoomId RoomId `json:"roomId"`
+	Body   *RenameRoomJSONRequestBody
+}
+
+type RenameRoomResponseObject interface {
+	VisitRenameRoomResponse(w http.ResponseWriter) error
+}
+
+type RenameRoom200JSONResponse Room
+
+func (response RenameRoom200JSONResponse) VisitRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameRoom400JSONResponse Error
+
+func (response RenameRoom400JSONResponse) VisitRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameRoom401JSONResponse struct{ NotSignedInJSONResponse }
+
+func (response RenameRoom401JSONResponse) VisitRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotSignedInJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameRoom404JSONResponse struct{ RoomNotFoundJSONResponse }
+
+func (response RenameRoom404JSONResponse) VisitRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.RoomNotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameRoom409JSONResponse Error
+
+func (response RenameRoom409JSONResponse) VisitRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameRoom422JSONResponse struct{ InvalidRoomNameJSONResponse }
+
+func (response RenameRoom422JSONResponse) VisitRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InvalidRoomNameJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(422)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RenameRoom429JSONResponse struct{ TooManyRequestsJSONResponse }
+
+func (response RenameRoom429JSONResponse) VisitRenameRoomResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.RetryAfter != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Retry-After", *response.Headers.RetryAfter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "integer", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Retry-After: %w", err)
+			}
+			w.Header().Set("Retry-After", v)
+		}
+	}
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PreviewScheduleRequestObject struct {
 	Body *PreviewScheduleJSONRequestBody
 }
@@ -2255,6 +3000,21 @@ type StrictServerInterface interface {
 	// UpdateMe Update the signed-in member
 	// (PATCH /api/v1/me)
 	UpdateMe(ctx context.Context, request UpdateMeRequestObject) (UpdateMeResponseObject, error)
+	// ReorderRooms Put the rooms in a new order
+	// (PUT /api/v1/room-order)
+	ReorderRooms(ctx context.Context, request ReorderRoomsRequestObject) (ReorderRoomsResponseObject, error)
+	// ListRooms List the rooms
+	// (GET /api/v1/rooms)
+	ListRooms(ctx context.Context, request ListRoomsRequestObject) (ListRoomsResponseObject, error)
+	// CreateRoom Add a room
+	// (POST /api/v1/rooms)
+	CreateRoom(ctx context.Context, request CreateRoomRequestObject) (CreateRoomResponseObject, error)
+	// DeleteRoom Remove a room
+	// (DELETE /api/v1/rooms/{roomId})
+	DeleteRoom(ctx context.Context, request DeleteRoomRequestObject) (DeleteRoomResponseObject, error)
+	// RenameRoom Rename a room
+	// (PATCH /api/v1/rooms/{roomId})
+	RenameRoom(ctx context.Context, request RenameRoomRequestObject) (RenameRoomResponseObject, error)
 	// PreviewSchedule Preview a schedule
 	// (POST /api/v1/schedule/preview)
 	PreviewSchedule(ctx context.Context, request PreviewScheduleRequestObject) (PreviewScheduleResponseObject, error)
@@ -2466,6 +3226,151 @@ func (sh *strictHandler) UpdateMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ReorderRooms operation middleware
+func (sh *strictHandler) ReorderRooms(w http.ResponseWriter, r *http.Request) {
+	var request ReorderRoomsRequestObject
+
+	var body ReorderRoomsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReorderRooms(ctx, request.(ReorderRoomsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReorderRooms")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReorderRoomsResponseObject); ok {
+		if err := validResponse.VisitReorderRoomsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRooms operation middleware
+func (sh *strictHandler) ListRooms(w http.ResponseWriter, r *http.Request) {
+	var request ListRoomsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRooms(ctx, request.(ListRoomsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRooms")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRoomsResponseObject); ok {
+		if err := validResponse.VisitListRoomsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRoom operation middleware
+func (sh *strictHandler) CreateRoom(w http.ResponseWriter, r *http.Request) {
+	var request CreateRoomRequestObject
+
+	var body CreateRoomJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateRoom(ctx, request.(CreateRoomRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRoom")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRoomResponseObject); ok {
+		if err := validResponse.VisitCreateRoomResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteRoom operation middleware
+func (sh *strictHandler) DeleteRoom(w http.ResponseWriter, r *http.Request, roomId RoomId) {
+	var request DeleteRoomRequestObject
+
+	request.RoomId = roomId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteRoom(ctx, request.(DeleteRoomRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteRoom")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteRoomResponseObject); ok {
+		if err := validResponse.VisitDeleteRoomResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RenameRoom operation middleware
+func (sh *strictHandler) RenameRoom(w http.ResponseWriter, r *http.Request, roomId RoomId) {
+	var request RenameRoomRequestObject
+
+	request.RoomId = roomId
+
+	var body RenameRoomJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RenameRoom(ctx, request.(RenameRoomRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RenameRoom")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RenameRoomResponseObject); ok {
+		if err := validResponse.VisitRenameRoomResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // PreviewSchedule operation middleware
 func (sh *strictHandler) PreviewSchedule(w http.ResponseWriter, r *http.Request) {
 	var request PreviewScheduleRequestObject
@@ -2557,97 +3462,124 @@ func (sh *strictHandler) SignIn(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"dlvuIPdCfHkWArotJ/SNKZOz5Jia/P97AA==",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
