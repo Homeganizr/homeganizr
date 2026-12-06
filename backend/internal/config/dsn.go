@@ -32,6 +32,9 @@ var harmlessParams = map[string]bool{
 	"application_name":     true,
 	"target_session_attrs": true,
 	"pool_max_conns":       true,
+	"channel_binding":      true,
+	"load_balance_hosts":   true,
+	"gssencmode":           true,
 }
 
 // secretParams are known connection URL query parameters whose values are
@@ -86,7 +89,7 @@ var (
 // the last @ of the authority, and the authority ends at the first /, ? or #.
 type dsnParts struct {
 	scheme, userinfo, hosts, path, query, fragment string
-	hasFragment                                    bool
+	hasFragment, hasPath                           bool
 }
 
 // split splits d, or reports false when it is not a URL (no "scheme://").
@@ -101,7 +104,7 @@ func (d DSN) split() (dsnParts, bool) {
 	rest, p.query, _ = strings.Cut(rest, "?")
 	authority := rest
 	if i := strings.Index(rest, "/"); i >= 0 {
-		authority, p.path = rest[:i], rest[i:]
+		authority, p.path, p.hasPath = rest[:i], rest[i:], true
 	}
 	if i := strings.LastIndex(authority, "@"); i >= 0 {
 		p.userinfo, authority = authority[:i], authority[i+1:]
@@ -123,11 +126,18 @@ func (d DSN) ambiguity() string {
 	switch {
 	case p.hasFragment:
 		return "a # (fragment)"
+	case !p.hasPath && strings.Contains(p.query, "@"):
+		// The authority ended at a ? and an @ follows: a ? left in the user
+		// or password, whose start would print as host:port.
+		return "an @ in the query of an address with no database path"
 	case strings.Contains(p.path, "@"):
 		return "an @ in the database path"
 	}
 	if p.query != "" {
 		for kv := range strings.SplitSeq(p.query, "&") {
+			if kv == "" {
+				continue // a trailing or doubled &: nothing there
+			}
 			if k, _, ok := strings.Cut(kv, "="); !ok || strings.Contains(k, "@") {
 				return "a query parameter without = or with an @ in its name"
 			}
@@ -168,14 +178,20 @@ func (d DSN) String() string {
 		return ""
 	}
 	p, ok := d.split()
-	if !ok || !schemeRe.MatchString(p.scheme) || p.hasFragment || !pathRe.MatchString(p.path) {
+	p.scheme = strings.ToLower(p.scheme) // schemes are case-insensitive
+	// What the start-up check refuses never prints either: part of the
+	// user or password could be read as a host.
+	if !ok || d.ambiguity() != "" || !schemeRe.MatchString(p.scheme) || p.hasFragment || !pathRe.MatchString(p.path) {
 		return HiddenDSN
 	}
 	if strings.ContainsAny(p.hosts+p.query, " \t\r\n\\") {
 		return HiddenDSN
 	}
+	// No host in the authority is fine when the query names it (a unix
+	// socket: postgres:///app?host=/var/run/postgresql).
+	socket := p.hosts == "" && strings.Contains("&"+p.query, "&host=")
 	for h := range strings.SplitSeq(p.hosts, ",") {
-		if !hostRe.MatchString(h) {
+		if !socket && !hostRe.MatchString(h) {
 			return HiddenDSN
 		}
 	}
@@ -204,6 +220,9 @@ func maskQuery(raw string) (string, bool) {
 		if !harmlessParams[k] || !plainValueRe.MatchString(vs[0]) {
 			q[k] = []string{redacted}
 		}
+	}
+	if len(q) == 0 {
+		return "", true // only empty pieces ("?&")
 	}
 	return "?" + q.Encode(), true
 }

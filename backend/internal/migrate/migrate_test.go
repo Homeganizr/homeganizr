@@ -74,7 +74,7 @@ func TestStatusWritesTheTableAndLogsASummary(t *testing.T) {
 func TestGooseWritesOnlyThroughSlog(t *testing.T) {
 	url := testdb.New(t)
 	var std bytes.Buffer
-	log.SetOutput(&std) //nolint:forbidigo // capturing what goose would write to the standard log
+	log.SetOutput(&std)                            //nolint:forbidigo // capturing what goose would write to the standard log
 	t.Cleanup(func() { log.SetOutput(os.Stderr) }) //nolint:forbidigo // restoring it
 	migrate.VerboseGoose(t)
 	rec := run(t, url, migrate.Up)

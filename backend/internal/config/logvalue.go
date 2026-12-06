@@ -143,7 +143,7 @@ func logValuer(v reflect.Value) (slog.LogValuer, bool) {
 // ambiguousDSNs checks every DSN in v (a struct, walked like LogValue walks
 // it: nested structs, pointers, slices, arrays, map values) and returns one
 // error per DSN that does not split as meant. path names the field as the
-// configuration does; a map value is named "{}" (its key may be secret).
+// configuration does; a map key is named "{key}" and a map value "{}" (a key may be secret).
 // The error never quotes the value.
 func ambiguousDSNs(v reflect.Value, path string) []error {
 	if v.Type() == reflect.TypeFor[DSN]() {
@@ -180,6 +180,7 @@ func ambiguousDSNs(v reflect.Value, path string) []error {
 		}
 	case reflect.Map:
 		for it := v.MapRange(); it.Next(); {
+			errs = append(errs, ambiguousDSNs(it.Key(), path+"{key}")...)
 			errs = append(errs, ambiguousDSNs(it.Value(), path+"{}")...)
 		}
 	}
