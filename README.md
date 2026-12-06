@@ -26,7 +26,7 @@ mise run dev        # backend on :8080, web on :5173
 | `mise run lint` / `build` | Linters and builds for backend and web. |
 | `mise run check-generated` | Fails if generated code is out of step with its sources. |
 | `mise run secrets` | Scans the repository for secrets. The same scan runs before every commit once `mise run setup` has enabled the hook. |
-| `mise run e2e:install`, `mise run e2e` | Installs the test browser inside the project, then runs the browser tests. |
+| `mise run e2e:install`, `mise run e2e` | Installs the test browser inside the project, then runs the browser tests against a real database and backend (needs Docker). |
 | `mise run obs:up` | Starts Prometheus, Loki, Alloy and Grafana. |
 | `mise run db:down` | Stops every service; data volumes are kept. |
 

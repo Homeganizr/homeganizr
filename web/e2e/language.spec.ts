@@ -1,25 +1,20 @@
-import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
-
-type Catalogue = { screens?: { house?: { title?: string } } };
-const catalogue = (language: string) => JSON.parse(readFileSync(new URL(`../src/locales/${language}.json`, import.meta.url), "utf8")) as Catalogue;
+import { type Page } from "@playwright/test";
+import { chooseLanguageAndSave, chooseLanguageOnCreate, expect, pressLanguage, signedIn, test, words } from "./support";
 
 // The text of the House heading, read from the catalogue files so these specs do not change when translations do.
-// A language whose catalogue does not have it yet shows the English text.
-const houseTitle = (language: "en" | "fr" | "es") => catalogue(language).screens?.house?.title ?? catalogue("en").screens!.house!.title!;
+const houseTitle = (language: "en" | "fr" | "es") => words(language, "screens.house.title");
 
 const lang = (page: Page) => page.locator("html");
-const chooseLanguage = (page: Page, name: string) => page.getByRole("radio", { name }).check({ force: true });
 
-test.describe("language, chosen by the member", () => {
-  test.use({ viewport: { width: 375, height: 812 } });
+signedIn.describe("language, chosen by the member", () => {
+  signedIn.use({ viewport: { width: 375, height: 812 } });
 
-  test("switching to French and Spanish changes the page at once, and the choice survives a reload", async ({ page }) => {
+  signedIn("switching to French and Spanish changes the page at once, and the choice survives a reload", async ({ page }) => {
     await page.goto("/house");
     await expect(lang(page)).toHaveAttribute("lang", "en");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(houseTitle("en"));
 
-    await chooseLanguage(page, "Français");
+    await chooseLanguageAndSave(page, "Français");
     await expect(lang(page)).toHaveAttribute("lang", "fr");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(houseTitle("fr"));
     await expect(page).toHaveTitle(new RegExp(`^${houseTitle("fr")} · Homeganizr$`));
@@ -29,7 +24,7 @@ test.describe("language, chosen by the member", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(houseTitle("fr"));
     await expect(page.getByRole("radio", { name: "Français" })).toBeChecked();
 
-    await chooseLanguage(page, "Español");
+    await chooseLanguageAndSave(page, "Español");
     await expect(lang(page)).toHaveAttribute("lang", "es");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(houseTitle("es"));
     await page.reload();
@@ -37,20 +32,26 @@ test.describe("language, chosen by the member", () => {
     await expect(page.getByRole("radio", { name: "Español" })).toBeChecked();
   });
 
-  test("each language is named in its own language", async ({ page }) => {
+  signedIn("each language is named in its own language", async ({ page }) => {
     await page.goto("/house");
     for (const [code, name] of [["en", "English"], ["fr", "Français"], ["es", "Español"]]) {
       await expect(page.locator(`label [lang="${code}"]`)).toHaveText(name);
     }
   });
 
-  test("the sign-in screen has the control too", async ({ page }) => {
+  test("the sign-in screen has no language keys: it follows the browser", async ({ page }) => {
     await page.goto("/signin");
-    await chooseLanguage(page, "Español");
+    await expect(page.getByRole("heading", { level: 1, name: words("en", "screens.signIn.welcome") })).toBeVisible();
+    await expect(page.getByRole("radio")).toHaveCount(0);
+  });
+
+  test("before sign-in, the create-household screen's language line chooses the language", async ({ page }) => {
+    await page.goto("/create");
+    await chooseLanguageOnCreate(page, "Español");
     await expect(lang(page)).toHaveAttribute("lang", "es");
   });
 
-  test("the control is reachable and usable with the keyboard", async ({ page }) => {
+  signedIn("the control is reachable and usable with the keyboard", async ({ page }) => {
     await page.goto("/house");
     await page.getByRole("radio", { name: "English" }).focus();
     await page.keyboard.press("ArrowRight");
@@ -83,23 +84,23 @@ test.describe("language, from the browser before any choice", () => {
   });
 });
 
-test.describe("language, chosen in another tab", () => {
-  test.use({ viewport: { width: 375, height: 812 } });
+signedIn.describe("language, chosen in another tab", () => {
+  signedIn.use({ viewport: { width: 375, height: 812 } });
 
-  test("an open tab follows the language chosen in a second tab, with no reload", async ({ context }) => {
+  signedIn("an open tab follows the language chosen in a second tab, with no reload", async ({ context }) => {
     const first = await context.newPage();
     const second = await context.newPage();
     await first.goto("/house");
     await second.goto("/house");
     await expect(lang(first)).toHaveAttribute("lang", "en");
 
-    await chooseLanguage(second, "Français");
+    await pressLanguage(second, "Français");
     await expect(lang(first)).toHaveAttribute("lang", "fr");
     await expect(first.getByRole("heading", { level: 1 })).toHaveText(houseTitle("fr"));
     await expect(first).toHaveTitle(new RegExp(`^${houseTitle("fr")} · Homeganizr$`));
     await expect(first.getByRole("radio", { name: "Français" })).toBeChecked();
 
-    await chooseLanguage(second, "Español");
+    await pressLanguage(second, "Español");
     await expect(lang(first)).toHaveAttribute("lang", "es");
     await expect(first.getByRole("heading", { level: 1 })).toHaveText(houseTitle("es"));
   });
