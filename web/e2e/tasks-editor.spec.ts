@@ -1,5 +1,5 @@
-import { expect, signedIn } from "./support";
-import { addDays, computer, createRoom, createTask, editor, householdToday, longDay, now, openNow, phone, shortDay, writes } from "./tasks";
+import { expect } from "./support";
+import { addDays, computer, createRoom, createTask, editor, householdToday, longDay, now, openNow, phone, shortDay, signedIn, titles, writes } from "./tasks";
 
 const noteTitle = "A task needs a title with at least one visible character.";
 const noteDate = "Pick a day for it, or choose No date.";
@@ -32,7 +32,7 @@ for (const viewport of [phone, computer]) {
       await editor.room(page).selectOption({ label: "Garage" });
       await editor.save(page).click();
       await expect(page).toHaveURL(/\/now$/);
-      await expect(now.section(page, "Today").locator("li[data-row-id] a")).toHaveText(["Pull the weeds"]);
+      await expect(titles(page, "Today")).toHaveText(["Pull the weeds"]);
       await expect(now.row(page, "Pull the weeds")).toContainText("Garage");
       await expect(now.row(page, "Pull the weeds")).toContainText(member.name);
 
