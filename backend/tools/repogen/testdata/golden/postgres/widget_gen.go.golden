@@ -8,43 +8,43 @@ import (
 	"net/url"
 	time2 "time"
 
-	"github.com/homeganizr/homeganizr/backend/tools/repogen/testdata/ok/internal/repository"
+	"github.com/homeganizr/homeganizr/backend/tools/repogen/testdata/ok/internal/store"
 	"github.com/homeganizr/homeganizr/backend/tools/repogen/testdata/ok/internal/tm"
 )
 
-var _ repository.WidgetRepository = (*WidgetRepository)(nil)
+var _ store.WidgetRepository = (*WidgetRepository)(nil)
 
 // Get is a generated stub. Write it by hand in a sibling file: the
 // generator then leaves it alone.
-func (r *WidgetRepository) Get(_ context.Context, _ string) (r0 repository.Item, err error) {
-	err = fmt.Errorf("%s.%s: %w", "WidgetRepository", "Get", repository.ErrNotImplemented)
+func (r *WidgetRepository) Get(_ context.Context, _ string) (r0 store.Item, err error) {
+	err = fmt.Errorf("%s.%s: %w", "WidgetRepository", "Get", store.ErrNotImplemented)
 	return r0, err
 }
 
 // Link is a generated stub. Write it by hand in a sibling file: the
 // generator then leaves it alone.
 func (r *WidgetRepository) Link(_ context.Context, _ *url.URL, _ time.Stamp) (r0 *url.URL, err error) {
-	err = fmt.Errorf("%s.%s: %w", "WidgetRepository", "Link", repository.ErrNotImplemented)
+	err = fmt.Errorf("%s.%s: %w", "WidgetRepository", "Link", store.ErrNotImplemented)
 	return r0, err
 }
 
 // List is a generated stub. Write it by hand in a sibling file: the
 // generator then leaves it alone.
-func (r *WidgetRepository) List(_ context.Context, _ time2.Time, _ ...repository.Option) (r0 []repository.Item, r1 int, err error) {
-	err = fmt.Errorf("%s.%s: %w", "WidgetRepository", "List", repository.ErrNotImplemented)
+func (r *WidgetRepository) List(_ context.Context, _ time2.Time, _ ...store.Option) (r0 []store.Item, r1 int, err error) {
+	err = fmt.Errorf("%s.%s: %w", "WidgetRepository", "List", store.ErrNotImplemented)
 	return r0, r1, err
 }
 
 // Save is a generated stub. Write it by hand in a sibling file: the
 // generator then leaves it alone.
-func (r *WidgetRepository) Save(_ context.Context, _ repository.Item) (err error) {
-	err = fmt.Errorf("%s.%s: %w", "WidgetRepository", "Save", repository.ErrNotImplemented)
+func (r *WidgetRepository) Save(_ context.Context, _ store.Item) (err error) {
+	err = fmt.Errorf("%s.%s: %w", "WidgetRepository", "Save", store.ErrNotImplemented)
 	return err
 }
 
 // Shadow is a generated stub. Write it by hand in a sibling file: the
 // generator then leaves it alone.
 func (r *WidgetRepository) Shadow(_ context.Context, _ string, _ int, _ error, _ bool) (err error) {
-	err = fmt.Errorf("%s.%s: %w", "WidgetRepository", "Shadow", repository.ErrNotImplemented)
+	err = fmt.Errorf("%s.%s: %w", "WidgetRepository", "Shadow", store.ErrNotImplemented)
 	return err
 }

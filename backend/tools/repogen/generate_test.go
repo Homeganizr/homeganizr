@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -26,7 +27,7 @@ func rel(t *testing.T, base, path string) string {
 }
 
 func TestGolden(t *testing.T) {
-	dir, err := filepath.Abs("testdata/ok/internal")
+	dir, err := filepath.Abs("testdata/ok/internal/store")
 	require.NoError(t, err)
 	res, err := Generate(dir)
 	require.NoError(t, err)
@@ -106,7 +107,7 @@ func TestOutputCompiles(t *testing.T) {
 	pkgs, err := packages.Load(&packages.Config{
 		Mode: packages.NeedName | packages.NeedTypes | packages.NeedSyntax | packages.NeedTypesInfo |
 			packages.NeedImports | packages.NeedDeps,
-		Dir: dir,
+		Dir: filepath.Dir(dir), // the fixture's internal directory, so that tm is checked too
 	}, "./...")
 	require.NoError(t, err)
 	require.Len(t, pkgs, 6)
@@ -116,68 +117,68 @@ func TestOutputCompiles(t *testing.T) {
 }
 
 func TestErrors(t *testing.T) {
-	const repoHead = "package repository\n\nimport \"context\"\n\nvar _ context.Context\n\n"
+	const repoHead = "package store\n\nimport \"context\"\n\nvar _ context.Context\n\n"
 	const pg = "package postgres\n\nimport \"context\"\n\ntype XRepository struct{}\n"
-	const ca = "package cache\n\nimport (\n\t\"context\"\n\n\t\"{{ROOT}}/repository\"\n)\n\ntype XRepository struct{ next repository.XRepository }\n"
+	const ca = "package cache\n\nimport (\n\t\"context\"\n\n\t\"{{ROOT}}\"\n)\n\ntype XRepository struct{ next store.XRepository }\n"
 	cases := []struct {
 		name  string
 		files map[string]string
 		want  string
 	}{
 		{"signature mismatch", map[string]string{
-			"repository/r.go": repoHead + "type XRepository interface{ Get(ctx context.Context, id string) error }\n",
+			"r.go": repoHead + "type XRepository interface{ Get(ctx context.Context, id string) error }\n",
 			"postgres/p.go":   pg + "func (*XRepository) Get(ctx context.Context, id int) error { return nil }\n",
 			"cache/c.go":      ca,
 		}, "hand-written method postgres.XRepository.Get has signature"},
 		{"method not in interface", map[string]string{
-			"repository/r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
+			"r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
 			"postgres/p.go":   pg,
 			"cache/c.go":      ca + "func (c *XRepository) Old(ctx context.Context) error { return nil }\n",
 		}, "hand-written method cache.XRepository.Old is not in the interface"},
 		{"embedded queries", map[string]string{
-			"repository/r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
+			"r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
 			"postgres/p.go": "package postgres\n\nimport \"context\"\n\ntype Queries struct{}\n\n" +
 				"func (*Queries) Ping(ctx context.Context) error { return nil }\n\n" +
 				"func (*XRepository) Get(ctx context.Context) error { return nil }\n\n" +
 				"type XRepository struct{ *Queries }\n",
 			"cache/c.go": ca,
-		}, "method postgres.XRepository.Ping is promoted from the embedded field Queries and is not in the interface repository.XRepository: " +
+		}, "method postgres.XRepository.Ping is promoted from the embedded field Queries and is not in the interface store.XRepository: " +
 			"hold sqlc's Queries and other helpers in a named field, never embedded"},
 		{"no context", map[string]string{
-			"repository/r.go": repoHead + "type XRepository interface{ Get(id string) error }\n",
+			"r.go": repoHead + "type XRepository interface{ Get(id string) error }\n",
 			"postgres/p.go":   pg, "cache/c.go": ca,
 		}, "method Get must take context.Context as its first parameter"},
 		{"no error", map[string]string{
-			"repository/r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) string }\n",
+			"r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) string }\n",
 			"postgres/p.go":   pg, "cache/c.go": ca,
 		}, "method Get must return error as its last result"},
 		{"generic", map[string]string{
-			"repository/r.go": repoHead + "type XRepository[T any] interface{ Get(ctx context.Context) (T, error) }\n",
+			"r.go": repoHead + "type XRepository[T any] interface{ Get(ctx context.Context) (T, error) }\n",
 			"postgres/p.go":   pg, "cache/c.go": ca,
 		}, "type parameters are not supported"},
 		{"label collision", map[string]string{
-			"repository/r.go": repoHead + "type ABTestRepository interface{ Get(ctx context.Context) error }\ntype AbTestRepository interface{ Get(ctx context.Context) error }\n",
+			"r.go": repoHead + "type ABTestRepository interface{ Get(ctx context.Context) error }\ntype AbTestRepository interface{ Get(ctx context.Context) error }\n",
 			"postgres/p.go":   "package postgres\n",
 			"cache/c.go":      "package cache\n",
-		}, "generates the same files as repository.ABTestRepository"},
+		}, "generates the same files as store.ABTestRepository"},
 		{"unexported type in a signature", map[string]string{
-			"repository/r.go": repoHead + "type item struct{}\ntype XRepository interface{ Get(ctx context.Context) ([]*item, error) }\n",
+			"r.go": repoHead + "type item struct{}\ntype XRepository interface{ Get(ctx context.Context) ([]*item, error) }\n",
 			"postgres/p.go":   pg, "cache/c.go": ca,
-		}, "method Get uses unexported type repository.item"},
+		}, "method Get uses unexported type store.item"},
 		{"unexported type nested in a map and a func", map[string]string{
-			"repository/r.go": repoHead + "type item struct{}\ntype XRepository interface{ Get(ctx context.Context, f func(map[string]item)) error }\n",
+			"r.go": repoHead + "type item struct{}\ntype XRepository interface{ Get(ctx context.Context, f func(map[string]item)) error }\n",
 			"postgres/p.go":   pg, "cache/c.go": ca,
-		}, "uses unexported type repository.item"},
+		}, "uses unexported type store.item"},
 		{"missing storage struct", map[string]string{
-			"repository/r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
+			"r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
 			"postgres/p.go":   "package postgres\n",
 			"cache/c.go":      ca,
 		}, "postgres.XRepository: struct not declared"},
 		{"missing next field", map[string]string{
-			"repository/r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
+			"r.go": repoHead + "type XRepository interface{ Get(ctx context.Context) error }\n",
 			"postgres/p.go":   pg,
 			"cache/c.go":      "package cache\n\ntype XRepository struct{}\n",
-		}, "struct needs a field `next repository.XRepository`"},
+		}, "struct needs a field `next store.XRepository`"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -241,7 +242,7 @@ func copyFixture(t *testing.T, name string) string {
 		}
 		return os.WriteFile(out, []byte(strings.ReplaceAll(string(b), oldRoot, newRoot)), 0o644)
 	}))
-	return dst
+	return filepath.Join(dst, "store")
 }
 
 // A real implementation that arrives through an embedded helper counts as
@@ -250,10 +251,10 @@ func TestPromotedMethodIsNotStubbed(t *testing.T) {
 	dir := tempUnderTestdata(t)
 	root := importRoot + rel(t, mustAbs(t, "testdata"), dir)
 	files := map[string]string{
-		"repository/r.go": "package repository\n\nimport \"context\"\n\ntype XRepository interface {\n\tPing(ctx context.Context) error\n\tGet(ctx context.Context) error\n}\n",
+		"r.go": "package store\n\nimport \"context\"\n\ntype XRepository interface {\n\tPing(ctx context.Context) error\n\tGet(ctx context.Context) error\n}\n",
 		"postgres/p.go": "package postgres\n\nimport \"context\"\n\ntype base struct{}\n\nfunc (base) Ping(ctx context.Context) error { return nil }\n\n" +
 			"type XRepository struct{ base }\n",
-		"cache/c.go": "package cache\n\nimport \"" + root + "/repository\"\n\ntype XRepository struct{ next repository.XRepository }\n",
+		"cache/c.go": "package cache\n\nimport \"" + root + "\"\n\ntype XRepository struct{ next store.XRepository }\n",
 	}
 	for name, content := range files {
 		path := filepath.Join(dir, filepath.FromSlash(name))
@@ -266,10 +267,10 @@ func TestPromotedMethodIsNotStubbed(t *testing.T) {
 	assert.NotContains(t, string(res.Files[filepath.Join(dir, "postgres", "x_gen.go")]), ") Ping(")
 }
 
-// queryLogRunTest is dropped into the generated fixture's repolog package by
+// queryLogRunTest is dropped into the generated fixture's querylog package by
 // TestQueryLogOutputRuns. It drives every generated method, with arguments
 // that must never reach the log.
-const queryLogRunTest = `package repolog_test
+const queryLogRunTest = `package querylog_test
 
 import (
 	"context"
@@ -281,25 +282,25 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	real "github.com/homeganizr/homeganizr/backend/internal/repolog"
+	real "github.com/homeganizr/homeganizr/backend/internal/store/querylog"
 
-	"{{ROOT}}/repolog"
-	"{{ROOT}}/repository"
-	fixtime "{{ROOT}}/tm"
+	"{{ROOT}}/querylog"
+	"{{ROOT}}"
+	fixtime "{{INTERNAL}}/tm"
 )
 
 const argumentValue = "argument-that-must-not-be-logged"
 
 type fake struct{ delay time.Duration }
 
-func (f fake) Get(ctx context.Context, id string) (repository.Item, error) {
+func (f fake) Get(ctx context.Context, id string) (store.Item, error) {
 	time.Sleep(f.delay)
-	return repository.Item{ID: argumentValue}, nil
+	return store.Item{ID: argumentValue}, nil
 }
-func (fake) List(context.Context, time.Time, ...repository.Option) ([]repository.Item, int, error) {
+func (fake) List(context.Context, time.Time, ...store.Option) ([]store.Item, int, error) {
 	return nil, 0, errors.New(argumentValue)
 }
-func (fake) Save(context.Context, repository.Item) error { return nil }
+func (fake) Save(context.Context, store.Item) error { return nil }
 func (fake) Link(context.Context, *url.URL, fixtime.Stamp) (*url.URL, error) { return nil, nil }
 func (fake) Ping(context.Context) error { return nil }
 func (fake) Shadow(context.Context, string, int, error, bool) error { return nil }
@@ -307,16 +308,16 @@ func (fake) Shadow(context.Context, string, int, error, bool) error { return nil
 func TestGeneratedQueryLog(t *testing.T) {
 	logger, rec := logtest.New(t)
 	ctx := observability.WithLogger(context.Background(), logger)
-	w := repolog.NewWidgetRepository(fake{delay: 20 * time.Millisecond}, real.NewQueryLog(10*time.Millisecond))
+	w := querylog.NewWidgetRepository(fake{delay: 20 * time.Millisecond}, real.NewQueryLog(10*time.Millisecond))
 
 	item, err := w.Get(ctx, argumentValue)
 	if err != nil || item.ID != argumentValue {
 		t.Fatalf("result not passed through: %v %v", item, err)
 	}
-	if _, _, err := w.List(ctx, time.Now(), func(*repository.Item) {}); err == nil || err.Error() != argumentValue {
+	if _, _, err := w.List(ctx, time.Now(), func(*store.Item) {}); err == nil || err.Error() != argumentValue {
 		t.Fatalf("error not passed through: %v", err)
 	}
-	_ = w.Save(ctx, repository.Item{ID: argumentValue})
+	_ = w.Save(ctx, store.Item{ID: argumentValue})
 	_, _ = w.Link(ctx, &url.URL{Host: argumentValue}, 7)
 	_ = w.Ping(ctx)
 	_ = w.Shadow(ctx, argumentValue, 1, errors.New(argumentValue), true)
@@ -370,7 +371,7 @@ func TestQueryLogOutputRuns(t *testing.T) {
 	require.NoError(t, err)
 	root := importRoot + rel(t, mustAbs(t, "testdata"), dir)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, packageQueryLog, "run_test.go"),
-		[]byte(strings.ReplaceAll(queryLogRunTest, "{{ROOT}}", root)), 0o644))
+		[]byte(strings.NewReplacer("{{ROOT}}", root, "{{INTERNAL}}", path.Dir(root)).Replace(queryLogRunTest)), 0o644))
 
 	cmd := exec.CommandContext(t.Context(), goBin, "test", "-count=1", "./"+packageQueryLog)
 	cmd.Dir = dir

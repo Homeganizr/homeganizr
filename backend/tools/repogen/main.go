@@ -1,7 +1,7 @@
 // Command repogen keeps the storage, cache, query-metrics and query-log
 // layers of every repository interface in step with the interface.
 //
-// Selection rule: every exported interface declared in the repository package
+// Selection rule: every exported interface declared in the store package
 // whose name ends in "Repository" is processed. Nothing else is.
 //
 // Run it from the backend directory (mise run generate does):
@@ -21,7 +21,7 @@ import (
 )
 
 func main() {
-	dir := flag.String("dir", "internal", "directory holding the repository, postgres, cache, repometrics and repolog packages")
+	dir := flag.String("dir", "internal/store", "directory holding the store package and its postgres, cache, querymetrics and querylog subpackages")
 	check := flag.Bool("check", false, "write nothing; exit non-zero and list every storage stub that remains")
 	flag.Parse()
 

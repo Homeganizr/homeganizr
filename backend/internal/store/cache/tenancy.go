@@ -1,0 +1,64 @@
+package cache
+
+import (
+	"github.com/homeganizr/homeganizr/backend/internal/store"
+)
+
+// The household and identity repositories are not cached: every method is a
+// generated pass-through. Household reads happen inside a transaction whose
+// writes a cache could not see, and the identity tables decide who is
+// signed in, where a stale answer is a security fault.
+
+// HouseholdRepository wraps a store.HouseholdRepository.
+type HouseholdRepository struct {
+	next store.HouseholdRepository
+}
+
+func NewHouseholdRepository(next store.HouseholdRepository) *HouseholdRepository {
+	return &HouseholdRepository{next: next}
+}
+
+// MemberRepository wraps a store.MemberRepository.
+type MemberRepository struct {
+	next store.MemberRepository
+}
+
+func NewMemberRepository(next store.MemberRepository) *MemberRepository {
+	return &MemberRepository{next: next}
+}
+
+// CredentialRepository wraps a store.CredentialRepository.
+type CredentialRepository struct {
+	next store.CredentialRepository
+}
+
+func NewCredentialRepository(next store.CredentialRepository) *CredentialRepository {
+	return &CredentialRepository{next: next}
+}
+
+// SessionRepository wraps a store.SessionRepository.
+type SessionRepository struct {
+	next store.SessionRepository
+}
+
+func NewSessionRepository(next store.SessionRepository) *SessionRepository {
+	return &SessionRepository{next: next}
+}
+
+// ThrottleRepository wraps a store.ThrottleRepository.
+type ThrottleRepository struct {
+	next store.ThrottleRepository
+}
+
+func NewThrottleRepository(next store.ThrottleRepository) *ThrottleRepository {
+	return &ThrottleRepository{next: next}
+}
+
+// RateLimitRepository wraps a store.RateLimitRepository.
+type RateLimitRepository struct {
+	next store.RateLimitRepository
+}
+
+func NewRateLimitRepository(next store.RateLimitRepository) *RateLimitRepository {
+	return &RateLimitRepository{next: next}
+}

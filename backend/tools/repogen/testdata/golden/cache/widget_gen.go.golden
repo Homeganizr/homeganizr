@@ -7,15 +7,15 @@ import (
 	"net/url"
 	time2 "time"
 
-	"github.com/homeganizr/homeganizr/backend/tools/repogen/testdata/ok/internal/repository"
+	"github.com/homeganizr/homeganizr/backend/tools/repogen/testdata/ok/internal/store"
 	"github.com/homeganizr/homeganizr/backend/tools/repogen/testdata/ok/internal/tm"
 )
 
-var _ repository.WidgetRepository = (*WidgetRepository)(nil)
+var _ store.WidgetRepository = (*WidgetRepository)(nil)
 
 // Get passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *WidgetRepository) Get(ctx context.Context, id string) (repository.Item, error) {
+func (r *WidgetRepository) Get(ctx context.Context, id string) (store.Item, error) {
 	return r.next.Get(ctx, id)
 }
 
@@ -27,7 +27,7 @@ func (r *WidgetRepository) Link(ctx context.Context, u *url.URL, at time.Stamp) 
 
 // List passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *WidgetRepository) List(ctx context.Context, since time2.Time, opts ...repository.Option) ([]repository.Item, int, error) {
+func (r *WidgetRepository) List(ctx context.Context, since time2.Time, opts ...store.Option) ([]store.Item, int, error) {
 	return r.next.List(ctx, since, opts...)
 }
 
@@ -39,12 +39,12 @@ func (r *WidgetRepository) Ping(ctx context.Context) error {
 
 // Save passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *WidgetRepository) Save(p0 context.Context, p1 repository.Item) error {
+func (r *WidgetRepository) Save(p0 context.Context, p1 store.Item) error {
 	return r.next.Save(p0, p1)
 }
 
 // Shadow passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *WidgetRepository) Shadow(ctx context.Context, repository2 string, time3 int, err error, start bool) error {
-	return r.next.Shadow(ctx, repository2, time3, err, start)
+func (r *WidgetRepository) Shadow(ctx context.Context, store2 string, time3 int, err error, start bool) error {
+	return r.next.Shadow(ctx, store2, time3, err, start)
 }

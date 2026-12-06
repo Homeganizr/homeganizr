@@ -13,7 +13,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/postgres"
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".

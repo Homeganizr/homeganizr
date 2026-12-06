@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/homeganizr/homeganizr/backend/internal/repository"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
 var t0 = time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
@@ -15,7 +15,7 @@ var t0 = time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)
 var pairRule = throttleRule{threshold: PairThreshold}
 
 // tries counts n wrong tries, one second apart, from at.
-func tries(th repository.Throttle, at time.Time, n int, rule throttleRule) (repository.Throttle, time.Time) {
+func tries(th store.Throttle, at time.Time, n int, rule throttleRule) (store.Throttle, time.Time) {
 	for range n {
 		th = countTry(th, at, rule)
 		at = at.Add(time.Second)
@@ -24,7 +24,7 @@ func tries(th repository.Throttle, at time.Time, n int, rule throttleRule) (repo
 }
 
 func TestThePauseStartsAtTheThreshold(t *testing.T) {
-	th, at := tries(repository.Throttle{}, t0, PairThreshold-1, pairRule)
+	th, at := tries(store.Throttle{}, t0, PairThreshold-1, pairRule)
 	assert.Zero(t, pausedFor(th, at), "four wrong tries: no pause")
 	th = countTry(th, at, pairRule)
 	assert.Equal(t, FirstPause, pausedFor(th, at), "the fifth starts a one-minute pause")
@@ -36,7 +36,7 @@ func TestThePauseStartsAtTheThreshold(t *testing.T) {
 // twice as long, up to fifteen minutes (docs/product.md: "doubling with each
 // further wrong try up to 15").
 func TestEachWrongTryAfterAPauseStartsTheNextOne(t *testing.T) {
-	th, at := tries(repository.Throttle{}, t0, PairThreshold, pairRule)
+	th, at := tries(store.Throttle{}, t0, PairThreshold, pairRule)
 	pauses := []time.Duration{pausedFor(th, at.Add(-time.Second))}
 	for range 6 {
 		at = *th.BlockedUntil
@@ -47,7 +47,7 @@ func TestEachWrongTryAfterAPauseStartsTheNextOne(t *testing.T) {
 }
 
 func TestWrongTriesAreForgottenAfterAnHour(t *testing.T) {
-	th, at := tries(repository.Throttle{}, t0, PairThreshold, pairRule)
+	th, at := tries(store.Throttle{}, t0, PairThreshold, pairRule)
 	require.NotZero(t, th.Level)
 	th, at = tries(th, at.Add(ForgetAfter), PairThreshold-1, pairRule)
 	assert.Zero(t, pausedFor(th, at), "the count started again")
@@ -60,7 +60,7 @@ func TestWrongTriesAreForgottenAfterAnHour(t *testing.T) {
 func TestTheEmailCeilingCountsWithinItsWindow(t *testing.T) {
 	rule := throttleRule{threshold: 50, window: time.Hour}
 	at := t0
-	var th repository.Throttle
+	var th store.Throttle
 	for range 49 {
 		th = countTry(th, at, rule)
 		at = at.Add(70 * time.Second) // 49 tries over 57 minutes
@@ -70,7 +70,7 @@ func TestTheEmailCeilingCountsWithinItsWindow(t *testing.T) {
 	th = countTry(th, at, rule)
 	assert.Equal(t, FirstPause, pausedFor(th, at), "the fiftieth within the hour pauses the email")
 
-	th = repository.Throttle{}
+	th = store.Throttle{}
 	at = t0
 	for range 49 {
 		th = countTry(th, at, rule)
@@ -82,7 +82,7 @@ func TestTheEmailCeilingCountsWithinItsWindow(t *testing.T) {
 }
 
 func TestARightPasswordClearsThePair(t *testing.T) {
-	th, _ := tries(repository.Throttle{}, t0, 3, pairRule)
+	th, _ := tries(store.Throttle{}, t0, 3, pairRule)
 	cleared := forgetTries(th)
 	assert.Zero(t, cleared.Failures)
 	assert.Zero(t, cleared.Level)
@@ -95,7 +95,7 @@ func TestARightPasswordClearsThePair(t *testing.T) {
 // alive, and any pause it started.
 func TestARightTryIsGivenBack(t *testing.T) {
 	rule := throttleRule{threshold: AddressThreshold}
-	before, at := tries(repository.Throttle{}, t0, AddressThreshold-1, rule)
+	before, at := tries(store.Throttle{}, t0, AddressThreshold-1, rule)
 	after := countTry(before, at, rule)
 	require.NotZero(t, pausedFor(after, at), "the right try, counted before its check, started a pause")
 
@@ -116,7 +116,7 @@ func TestARightTryIsGivenBack(t *testing.T) {
 	given := giveBack(other, before, after)
 	assert.Equal(t, other.Failures-1, given.Failures)
 	assert.Equal(t, other.LastFailureAt, given.LastFailureAt)
-	assert.Zero(t, giveBack(repository.Throttle{}, before, after).Failures)
+	assert.Zero(t, giveBack(store.Throttle{}, before, after).Failures)
 }
 
 func TestKeysHoldNoEmail(t *testing.T) {

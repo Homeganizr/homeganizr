@@ -19,7 +19,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/repository"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
@@ -122,12 +122,12 @@ type AccountConfig struct {
 
 // AccountDeps are the account service's collaborators.
 type AccountDeps struct {
-	Households  repository.HouseholdRepository
-	Members     repository.MemberRepository
-	Credentials repository.CredentialRepository
-	Sessions    repository.SessionRepository
-	Throttles   repository.ThrottleRepository
-	RateLimits  repository.RateLimitRepository
+	Households  store.HouseholdRepository
+	Members     store.MemberRepository
+	Credentials store.CredentialRepository
+	Sessions    store.SessionRepository
+	Throttles   store.ThrottleRepository
+	RateLimits  store.RateLimitRepository
 	// HouseholdTx scopes household work to the context's tenant; IdentityTx
 	// runs the lookups made before a household is known.
 	HouseholdTx Transactor
@@ -169,9 +169,9 @@ type Client struct {
 
 // Me is a member, their sign-in email and their household.
 type Me struct {
-	Member    repository.Member
+	Member    store.Member
 	Email     string
-	Household repository.Household
+	Household store.Household
 }
 
 // SignedIn is a new session: the member, and the session's secret value,
@@ -264,11 +264,11 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 	)
 	err = s.IdentityTx.Do(lookup.WithEmail(ctx, email), func(ctx context.Context) error {
 		for _, l := range limits {
-			var w repository.RateWindow
+			var w store.RateWindow
 			var err error
 			if full {
 				w, err = s.RateLimits.HitExisting(ctx, l.key, now, s.cfg.CreationWindow)
-				if errors.Is(err, repository.ErrNotFound) {
+				if errors.Is(err, store.ErrNotFound) {
 					retry = s.ceiling.retryAfter(now)
 					return nil
 				}
@@ -292,7 +292,7 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 		switch {
 		case err == nil:
 			inUse = true
-		case !errors.Is(err, repository.ErrNotFound):
+		case !errors.Is(err, store.ErrNotFound):
 			return err
 		}
 		return nil
@@ -333,21 +333,21 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 		if err != nil {
 			return err
 		}
-		m, err := s.Members.Create(ctx, repository.NewMember{
+		m, err := s.Members.Create(ctx, store.NewMember{
 			ID: memberID, Name: name, Colour: MemberColours[0], Language: language, Owner: true, CreatedAt: now,
 		})
 		if err != nil {
 			return err
 		}
-		err = s.Credentials.Create(ctx, repository.Credential{MemberID: memberID, Email: email, PasswordHash: hash}, now)
-		if errors.Is(err, repository.ErrEmailInUse) {
+		err = s.Credentials.Create(ctx, store.Credential{MemberID: memberID, Email: email, PasswordHash: hash}, now)
+		if errors.Is(err, store.ErrEmailInUse) {
 			// Taken since the check above, by a request running alongside.
 			return ErrEmailInUse
 		}
 		if err != nil {
 			return err
 		}
-		if err := s.Sessions.Create(ctx, repository.Session{
+		if err := s.Sessions.Create(ctx, store.Session{
 			TokenHash: tokenHash, MemberID: memberID, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(SessionLifetime),
 		}); err != nil {
 			return err
@@ -402,10 +402,10 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 	}
 
 	var (
-		cred          repository.Credential
+		cred          store.Credential
 		found         bool
 		retry         time.Duration
-		before, after []repository.Throttle
+		before, after []store.Throttle
 	)
 	err = s.IdentityTx.Do(ctx, func(ctx context.Context) error {
 		// A first look, locking and writing nothing: a paused try, or one
@@ -422,7 +422,7 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 		}
 		for _, k := range keys {
 			t, err := s.Throttles.Lock(ctx, k.key)
-			if errors.Is(err, repository.ErrNotFound) {
+			if errors.Is(err, store.ErrNotFound) {
 				if full {
 					return errCountersFull
 				}
@@ -461,7 +461,7 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 		switch {
 		case err == nil:
 			found = true
-		case !errors.Is(err, repository.ErrNotFound):
+		case !errors.Is(err, store.ErrNotFound):
 			return err
 		}
 		return nil
@@ -521,7 +521,7 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 	ctx = auth.With(ctx, auth.Identity{MemberID: cred.MemberID, HouseholdID: cred.HouseholdID, SessionKey: tokenHash})
 	var me Me
 	err = s.HouseholdTx.Do(ctx, func(ctx context.Context) error {
-		if err := s.Sessions.Create(ctx, repository.Session{
+		if err := s.Sessions.Create(ctx, store.Session{
 			TokenHash: tokenHash, MemberID: cred.MemberID, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(SessionLifetime),
 		}); err != nil {
 			return err
@@ -544,14 +544,14 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 // every other key; for a refused one it is given back to the pair and the
 // email only, and stays counted on the address and the network. before and
 // after are each key's throttle before and after the try was counted.
-func (s *AccountService) settle(ctx context.Context, keys []throttleKeyed, before, after []repository.Throttle, now time.Time, right bool) error {
+func (s *AccountService) settle(ctx context.Context, keys []throttleKeyed, before, after []store.Throttle, now time.Time, right bool) error {
 	return s.IdentityTx.Do(ctx, func(ctx context.Context) error {
 		for i, k := range keys {
 			if !right && k.name != throttlePair && k.name != throttleEmail {
 				continue
 			}
 			t, err := s.Throttles.Lock(ctx, k.key)
-			if errors.Is(err, repository.ErrNotFound) {
+			if errors.Is(err, store.ErrNotFound) {
 				// Swept since: nothing to give back.
 				continue
 			}
@@ -598,7 +598,7 @@ func (s *AccountService) peek(ctx context.Context, keys []throttleKeyed, now tim
 	if err != nil {
 		return 0, false, err
 	}
-	byKey := make(map[string]repository.Throttle, len(found))
+	byKey := make(map[string]store.Throttle, len(found))
 	for _, t := range found {
 		byKey[string(t.Key)] = t
 	}
@@ -714,7 +714,7 @@ func (s *AccountService) Authenticate(ctx context.Context, proof auth.Proof) (au
 	}
 	now := s.now()
 	var (
-		session          repository.Session
+		session          store.Session
 		expired, renewed bool
 	)
 	err := s.IdentityTx.Do(lookup.WithSession(ctx, tokenHash), func(ctx context.Context) error {
@@ -734,7 +734,7 @@ func (s *AccountService) Authenticate(ctx context.Context, proof auth.Proof) (au
 		}
 		return nil
 	})
-	if errors.Is(err, repository.ErrNotFound) || expired {
+	if errors.Is(err, store.ErrNotFound) || expired {
 		return auth.Identity{}, false, auth.ErrNotSignedIn
 	}
 	if err != nil {
@@ -749,7 +749,7 @@ func (s *AccountService) Authenticate(ctx context.Context, proof auth.Proof) (au
 		id.Language = m.Language
 		return nil
 	})
-	if errors.Is(err, repository.ErrNotFound) {
+	if errors.Is(err, store.ErrNotFound) {
 		return auth.Identity{}, false, auth.ErrNotSignedIn
 	}
 	if err != nil {
@@ -805,7 +805,7 @@ func (s *AccountService) UpdateLanguage(ctx context.Context, language string) (M
 
 // load reads a member (unless given), their email and their household,
 // inside a household transaction.
-func (s *AccountService) load(ctx context.Context, memberID uuid.UUID, member *repository.Member) (Me, error) {
+func (s *AccountService) load(ctx context.Context, memberID uuid.UUID, member *store.Member) (Me, error) {
 	if member == nil {
 		m, err := s.Members.Get(ctx, memberID)
 		if err != nil {

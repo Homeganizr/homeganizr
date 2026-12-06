@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
-	"github.com/homeganizr/homeganizr/backend/internal/postgres"
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
 )
 
 // Ctrl-C while the startup check waits for the database is a clean stop:

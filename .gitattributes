@@ -1,8 +1,9 @@
 backend/internal/api/gen/** linguist-generated=true
-backend/internal/postgres/gen/** linguist-generated=true
+backend/internal/store/postgres/gen/** linguist-generated=true
 web/src/api/gen/** linguist-generated=true
-backend/internal/postgres/*_gen.go linguist-generated=true
-backend/internal/cache/*_gen.go linguist-generated=true
-backend/internal/repometrics/*_gen.go linguist-generated=true
+backend/internal/store/postgres/*_gen.go linguist-generated=true
+backend/internal/store/cache/*_gen.go linguist-generated=true
+backend/internal/store/querymetrics/*_gen.go linguist-generated=true
+backend/internal/store/querylog/*_gen.go linguist-generated=true
 backend/internal/mcp/*_gen.go linguist-generated=true
 design/**/*.png filter=lfs diff=lfs merge=lfs -text

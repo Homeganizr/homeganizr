@@ -4,7 +4,7 @@ import (
 	"crypto/sha256"
 	"time"
 
-	"github.com/homeganizr/homeganizr/backend/internal/repository"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
 // The rules for too many wrong sign-in tries (docs/product.md, "Too many
@@ -92,7 +92,7 @@ func throttleKey(kind string, values ...string) []byte {
 }
 
 // pausedFor is how long t still refuses tries at now, or zero.
-func pausedFor(t repository.Throttle, now time.Time) time.Duration {
+func pausedFor(t store.Throttle, now time.Time) time.Duration {
 	if t.BlockedUntil == nil || !now.Before(*t.BlockedUntil) {
 		return 0
 	}
@@ -103,7 +103,7 @@ func pausedFor(t repository.Throttle, now time.Time) time.Duration {
 // password is checked, so that tries sent at the same moment cannot all slip
 // in before the pause: the try that reaches the threshold starts it. A try
 // that then turns out right is given back (giveBack, forgetTries).
-func countTry(t repository.Throttle, now time.Time, rule throttleRule) repository.Throttle {
+func countTry(t store.Throttle, now time.Time, rule throttleRule) store.Throttle {
 	if t.LastFailureAt == nil || now.Sub(*t.LastFailureAt) >= ForgetAfter {
 		t.Failures, t.Level, t.BlockedUntil, t.CountingSince = 0, 0, nil, nil
 	}
@@ -130,7 +130,7 @@ func countTry(t repository.Throttle, now time.Time, rule throttleRule) repositor
 
 // forgetTries clears a pair's throttle after a right password: the member
 // knows their password from there.
-func forgetTries(t repository.Throttle) repository.Throttle {
+func forgetTries(t store.Throttle) store.Throttle {
 	t.Failures, t.Level, t.BlockedUntil, t.LastFailureAt, t.CountingSince = 0, 0, nil, nil, nil
 	return t
 }
@@ -142,7 +142,7 @@ func forgetTries(t repository.Throttle) repository.Throttle {
 // (before): count, time of the last wrong try and any pause the try started.
 // Otherwise other tries were counted in between, and only the count is
 // lowered.
-func giveBack(current, before, after repository.Throttle) repository.Throttle {
+func giveBack(current, before, after store.Throttle) store.Throttle {
 	if sameThrottle(current, after) {
 		return before
 	}
@@ -150,7 +150,7 @@ func giveBack(current, before, after repository.Throttle) repository.Throttle {
 	return current
 }
 
-func sameThrottle(a, b repository.Throttle) bool {
+func sameThrottle(a, b store.Throttle) bool {
 	return a.Failures == b.Failures && a.Level == b.Level &&
 		sameTime(a.BlockedUntil, b.BlockedUntil) && sameTime(a.LastFailureAt, b.LastFailureAt) &&
 		sameTime(a.CountingSince, b.CountingSince)
