@@ -53,6 +53,7 @@ var ownFormats = []string{
 	"invalid occurrence transition",
 	"invalid schedule",
 	"listen on %s: %w",
+	"live connection: not implemented yet",
 	"load the household's time zone: %w",
 	"log.level must be debug, info, warn or error",
 	"look up the application role: %w",

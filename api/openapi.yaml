@@ -214,6 +214,60 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/v1/live:
+    get:
+      operationId: openLive
+      summary: Open the live connection
+      description: >-
+        Upgrades the request to a WebSocket over which the server pushes
+        messages (see WSMessage) so open screens stay current. The browser sends
+        no application messages. Needs a signed-in member (the session cookie);
+        without one the answer is 401 before any upgrade. Refused with 403 when
+        the request's Origin is not the app's own, because a browser sends
+        cookies on a cross-site WebSocket handshake. Clients treat messages as
+        hints on top of this API and refetch after a reconnect.
+      tags: [session]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      responses:
+        "101":
+          description: >-
+            Switching protocols: the connection is now a WebSocket. This is
+            not a JSON body; the messages that follow are described by WSMessage.
+        "400":
+          description: >-
+            The request is not a WebSocket handshake (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          description: >-
+            The request's Origin is not the app's own (code cross_origin). No
+            connection is opened.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          description: >-
+            The member already holds the maximum number of live connections
+            (code too_many_connections). Close one and retry.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: >-
+            The server is shutting down and takes no new connection (code
+            unavailable). Retry shortly.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/me:
     get:
       operationId: getMe
@@ -371,6 +425,60 @@ components:
         version:
           type: string
           example: 0.1.0
+    WSMessage:
+      description: >-
+        A message the server pushes over the live connection (openLive), told
+        apart by its type. The browser never sends one.
+      oneOf:
+        - $ref: "#/components/schemas/WSHello"
+        - $ref: "#/components/schemas/WSMeUpdated"
+        - $ref: "#/components/schemas/WSSessionEnded"
+      discriminator:
+        propertyName: type
+        mapping:
+          hello: "#/components/schemas/WSHello"
+          me.updated: "#/components/schemas/WSMeUpdated"
+          session.ended: "#/components/schemas/WSSessionEnded"
+    WSHello:
+      type: object
+      description: >-
+        Sent to the connection that just opened, as its first message. Carries
+        the server's version, so the app can tell whether a new version is out.
+      additionalProperties: false
+      required: [type, version]
+      properties:
+        type:
+          type: string
+          enum: [hello]
+        version:
+          type: string
+          description: The server's version.
+          example: 0.1.0
+    WSMeUpdated:
+      type: object
+      description: >-
+        Sent to every connection of one member when that member's own record
+        changed (today: their language), the one that caused it included.
+        Carries the member's resource as getMe returns it.
+      additionalProperties: false
+      required: [type, me]
+      properties:
+        type:
+          type: string
+          enum: [me.updated]
+        me:
+          $ref: "#/components/schemas/Me"
+    WSSessionEnded:
+      type: object
+      description: >-
+        Sent to the connections of one session when it was signed out or ran
+        out. Carries nothing; the server then closes the connection.
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [session.ended]
     Schedule:
       description: >-
         When a task happens. Exactly one kind: once, repeating a set time after
