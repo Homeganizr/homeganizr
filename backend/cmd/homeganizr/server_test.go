@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/clientaddr"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
@@ -65,17 +66,19 @@ func newStack(t *testing.T, cfg config.HTTPConfig) stack {
 	return newStackWith(t, cfg, &pinger{})
 }
 
-// newStackWith is the real public handler over the real chain: handler,
-// service, query log, and p as storage.
+// newStackWith is the real public handler over the health check's real
+// chain: handler, service, query log, and p as storage. It has no database
+// and nobody can sign in to it: every secured operation answers
+// not_signed_in. newAppStack is the whole app, over a database.
 func newStackWith(t *testing.T, cfg config.HTTPConfig, p *pinger) stack {
 	t.Helper()
 	logger, rec := logtest.New(t)
 	m := observability.NewMetrics()
 	repo := repolog.NewHealthRepository(p, repolog.NewQueryLog(time.Hour))
-	h := handler.New(service.NewHealthService(repo, "t"), service.NewScheduleService(testClock))
-	apiHandler, srv, err := newAPI(h, m, cfg, logger, "t")
+	h := handler.New(service.NewHealthService(repo, "t"), nil, nil, nil)
+	apiHandler, srv, err := newAPI(h, m, cfg, logger, "t", apiAuth{})
 	require.NoError(t, err)
-	return stack{public: newPublicHandler(apiHandler, srv, m, cfg, logger), metrics: m, pinger: p, logs: rec}
+	return stack{public: newPublicHandler(apiHandler, srv, m, cfg, logger, clientaddr.New(nil)), metrics: m, pinger: p, logs: rec}
 }
 
 func (s stack) do(t *testing.T, method, target, body string) *httptest.ResponseRecorder {

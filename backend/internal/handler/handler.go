@@ -19,12 +19,14 @@ type HealthChecker interface {
 type Handler struct {
 	health    HealthChecker
 	schedules SchedulePreviewer
+	accounts  Accounts
+	cookies   SessionCookies
 }
 
 var _ gen.StrictServerInterface = (*Handler)(nil)
 
-func New(health HealthChecker, schedules SchedulePreviewer) *Handler {
-	return &Handler{health: health, schedules: schedules}
+func New(health HealthChecker, schedules SchedulePreviewer, accounts Accounts, cookies SessionCookies) *Handler {
+	return &Handler{health: health, schedules: schedules, accounts: accounts, cookies: cookies}
 }
 
 func (h *Handler) GetHealth(ctx context.Context, _ gen.GetHealthRequestObject) (gen.GetHealthResponseObject, error) {

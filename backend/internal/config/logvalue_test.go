@@ -24,6 +24,8 @@ var plainStrings = map[string]bool{
 	"Metrics.Addr": true,
 	// A role name, not a secret: the password is in the URL.
 	"Migrate.AppRole": true,
+	// Proxy addresses, not secrets.
+	"HTTP.TrustedProxies": true,
 }
 
 const (

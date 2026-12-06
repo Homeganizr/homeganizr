@@ -16,6 +16,8 @@ import (
 
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
+
+	"github.com/homeganizr/homeganizr/backend/internal/clientaddr"
 )
 
 const envPrefix = "HOMEGANIZR"
@@ -40,6 +42,43 @@ type Config struct {
 	HTTP       HTTPConfig       `mapstructure:"http"`
 	Database   DatabaseConfig   `mapstructure:"database"`
 	Repository RepositoryConfig `mapstructure:"repository"`
+	Session    SessionConfig    `mapstructure:"session"`
+	Households HouseholdsConfig `mapstructure:"households"`
+	Preview    PreviewConfig    `mapstructure:"preview"`
+	Passwords  PasswordsConfig  `mapstructure:"passwords"`
+}
+
+// SessionConfig is the session cookie.
+type SessionConfig struct {
+	// CookieSecure sets the cookie's Secure attribute: the browser sends it
+	// over HTTPS only. On by default; the development tasks turn it off for
+	// plain-HTTP localhost.
+	CookieSecure bool `mapstructure:"cookie-secure"`
+}
+
+// HouseholdsConfig is who may create a household, and how often.
+type HouseholdsConfig struct {
+	// CreationOpen lets anyone who reaches the app create a household. When
+	// off, the sign-in screen does not offer it and the server refuses it.
+	CreationOpen bool `mapstructure:"creation-open"`
+	// CreationLimit households may be created from one network address per
+	// CreationWindow.
+	CreationLimit  int           `mapstructure:"creation-limit"`
+	CreationWindow time.Duration `mapstructure:"creation-window"`
+}
+
+// PreviewConfig limits the schedule preview, per member.
+type PreviewConfig struct {
+	// RatePerMinute previews a minute, after a Burst at once.
+	RatePerMinute int `mapstructure:"rate-per-minute"`
+	Burst         int `mapstructure:"burst"`
+}
+
+// PasswordsConfig bounds password hashing.
+type PasswordsConfig struct {
+	// MaxConcurrent password hashes are computed at once (each holds 19 MiB);
+	// others wait their turn.
+	MaxConcurrent int `mapstructure:"max-concurrent"`
 }
 
 // MigrateConfig is the configuration of `homeganizr migrate`.
@@ -89,6 +128,11 @@ type HTTPConfig struct {
 	ShutdownTimeout time.Duration `mapstructure:"shutdown-timeout"`
 	MaxHeaderBytes  int           `mapstructure:"max-header-bytes"`
 	MaxBodyBytes    int64         `mapstructure:"max-body-bytes"`
+	// TrustedProxies lists, separated by commas, the addresses and CIDR
+	// prefixes of the reverse proxies whose X-Forwarded-For header is
+	// believed when deciding a request's network address. Empty (the
+	// default): the connection's address is the client's.
+	TrustedProxies string `mapstructure:"trusted-proxies"`
 }
 
 // DatabaseConfig is the application's connection pool.
@@ -136,6 +180,7 @@ func (c Config) Validate() error {
 		"database.statement-timeout":           c.Database.StatementTimeout,
 		"database.idle-in-transaction-timeout": c.Database.IdleInTransactionTimeout,
 		"database.slow-query-threshold":        c.Database.SlowQueryThreshold,
+		"households.creation-window":           c.Households.CreationWindow,
 	} {
 		if d <= 0 {
 			errs = append(errs, fmt.Errorf("%s must be positive", name))
@@ -149,6 +194,19 @@ func (c Config) Validate() error {
 	}
 	if c.Database.MaxConns <= 0 {
 		errs = append(errs, errors.New("database.max-conns must be positive"))
+	}
+	for name, n := range map[string]int{
+		"households.creation-limit": c.Households.CreationLimit,
+		"preview.rate-per-minute":   c.Preview.RatePerMinute,
+		"preview.burst":             c.Preview.Burst,
+		"passwords.max-concurrent":  c.Passwords.MaxConcurrent,
+	} {
+		if n <= 0 {
+			errs = append(errs, fmt.Errorf("%s must be positive", name))
+		}
+	}
+	if _, err := clientaddr.ParseTrusted(c.HTTP.TrustedProxies); err != nil {
+		errs = append(errs, err)
 	}
 	var level slog.Level
 	if err := level.UnmarshalText([]byte(c.Log.Level)); err != nil {
@@ -203,6 +261,14 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.String("migrate.database-url", "", "PostgreSQL connection URL of the migration role (the tables' owner), used by migrate")
 	fs.String("migrate.app-role", "homeganizr_app", "name of the application role that migrations grant their rights to")
 	fs.String("valkey-url", "", "Valkey connection URL (unused for now)")
+	fs.String("http.trusted-proxies", "", "comma-separated addresses or CIDR prefixes of reverse proxies whose X-Forwarded-For is believed (default: none)")
+	fs.Bool("session.cookie-secure", true, "send the session cookie over HTTPS only (turn off for plain-HTTP development)")
+	fs.Bool("households.creation-open", true, "let anyone who reaches the app create a household")
+	fs.Int("households.creation-limit", 5, "households that may be created from one network address per households.creation-window")
+	fs.Duration("households.creation-window", time.Hour, "the window of households.creation-limit")
+	fs.Int("preview.rate-per-minute", 120, "schedule previews a member may ask for per minute, after a burst")
+	fs.Int("preview.burst", 20, "schedule previews a member may ask for at once")
+	fs.Int("passwords.max-concurrent", 4, "password hashes computed at once (19 MiB each); others wait")
 	fs.Bool("repository.cache.enabled", true, "wrap repositories with the cache layer")
 	fs.Bool("repository.metrics.enabled", true, "record repository call metrics")
 }

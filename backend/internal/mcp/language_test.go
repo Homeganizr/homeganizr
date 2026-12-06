@@ -34,7 +34,14 @@ var languages = []struct {
 // router does.
 func languageServer(t *testing.T, impl gen.StrictServerInterface, policy ToolPolicy) string {
 	t.Helper()
-	h, err := api.NewHandler(impl, api.PipelineConfig{MaxBodyBytes: 1 << 20})
+	return languageServerWith(t, impl, policy, api.PipelineConfig{})
+}
+
+// languageServerWith is languageServer with cfg's authentication.
+func languageServerWith(t *testing.T, impl gen.StrictServerInterface, policy ToolPolicy, cfg api.PipelineConfig) string {
+	t.Helper()
+	cfg.MaxBodyBytes = 1 << 20
+	h, err := api.NewHandler(impl, cfg)
 	require.NoError(t, err)
 	srv, err := New(Config{API: h, Policy: policy, Logger: logtest.Discard()})
 	require.NoError(t, err)
@@ -85,10 +92,12 @@ func TestToolResultsFollowTheRequestLanguage(t *testing.T) {
 	require.NotEqual(t, i18n.Render(i18n.English, i18n.ErrorToolDisabled, nil), i18n.Render(i18n.French, i18n.ErrorToolDisabled, nil),
 		"the test is only meaningful if the catalogues differ")
 
-	ok := languageServer(t, handler.New(stubHealth{}, nil), nil)
-	down := languageServer(t, handler.New(stubHealth{err: errors.New("db down")}, nil), nil)
-	disabled := languageServer(t, handler.New(stubHealth{}, nil), denyTool("get_health"))
+	ok := languageServer(t, handler.New(stubHealth{}, nil, nil, nil), nil)
+	down := languageServer(t, handler.New(stubHealth{err: errors.New("db down")}, nil, nil, nil), nil)
+	disabled := languageServer(t, handler.New(stubHealth{}, nil, nil, nil), denyTool("get_health"))
 	panics := languageServer(t, panicking{}, nil)
+	signedIn := languageServerWith(t, handler.New(stubHealth{}, nil, nil, nil), nil,
+		api.PipelineConfig{Authenticator: oneMember{}, Carriers: []api.Carrier{everyRequest{}}})
 
 	tests := []struct {
 		name   string
@@ -101,7 +110,8 @@ func TestToolResultsFollowTheRequestLanguage(t *testing.T) {
 		{"disabled tool", disabled, `{"name":"get_health"}`, "tool_disabled", i18n.ErrorToolDisabled, nil},
 		{"unknown argument", ok, `{"name":"get_health","arguments":{"x":1}}`, "invalid_arguments", i18n.ErrorInvalidArgumentsUnknownName, nil},
 		{"arguments not an object", ok, `{"name":"preview_schedule","arguments":[]}`, "invalid_arguments", i18n.ErrorInvalidArgumentsNotObject, nil},
-		{"refused by the pipeline", ok, `{"name":"preview_schedule","arguments":{"body":{"kind":"oneOff","when":{"mode":"noDate"},"Kind":"x"}}}`, "invalid_arguments", i18n.ErrorInvalidRequestBodyFieldSpelling, i18n.Data{"Field": "/kind"}},
+		{"not signed in", ok, `{"name":"get_me","arguments":{}}`, "not_signed_in", i18n.ErrorNotSignedIn, nil},
+		{"refused by the pipeline", signedIn, `{"name":"preview_schedule","arguments":{"body":{"kind":"oneOff","when":{"mode":"noDate"},"Kind":"x"}}}`, "invalid_arguments", i18n.ErrorInvalidRequestBodyFieldSpelling, i18n.Data{"Field": "/kind"}},
 		{"operation failed", down, `{"name":"get_health"}`, "unavailable", i18n.ErrorUnavailableDependency, nil},
 		{"panic", panics, `{"name":"get_health"}`, "internal", i18n.ErrorInternalUnexpected, nil},
 	}
@@ -128,8 +138,8 @@ func TestResultsWithoutABodyFollowTheLanguage(t *testing.T) {
 // The transport's own refusals are in the standard Error shape and in the
 // request's language; JSON-RPC protocol messages stay English.
 func TestTransportRefusalsFollowTheRequestLanguage(t *testing.T) {
-	url := languageServer(t, handler.New(stubHealth{}, nil), nil)
-	panicky := languageServer(t, handler.New(stubHealth{}, nil), panickingPolicy{})
+	url := languageServer(t, handler.New(stubHealth{}, nil, nil, nil), nil)
+	panicky := languageServer(t, handler.New(stubHealth{}, nil, nil, nil), panickingPolicy{})
 	for _, l := range languages {
 		t.Run(l.header, func(t *testing.T) {
 			check := func(status int, answer string, wantStatus int, code string, id i18n.MessageID) {

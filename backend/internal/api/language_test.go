@@ -118,9 +118,6 @@ func TestDirectErrorAnswersFollowTheLanguage(t *testing.T) {
 		{"validator failure", func(w http.ResponseWriter, r *http.Request) {
 			writeError(r.Context(), errors.New("x"), w, http.StatusInternalServerError)
 		}, 500, "internal", i18n.ErrorInternalUnexpected, nil},
-		{"authentication", func(w http.ResponseWriter, r *http.Request) {
-			writeError(r.Context(), errors.New("x"), w, http.StatusUnauthorized)
-		}, 401, "unauthorized", i18n.ErrorUnauthorizedRequired, nil},
 	}
 	for _, tt := range tests {
 		for _, l := range languages {

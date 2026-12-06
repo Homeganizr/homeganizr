@@ -18,7 +18,7 @@ type fakeRepo struct{ err error }
 func (f fakeRepo) Ping(context.Context) error { return f.err }
 
 func TestGetHealthOK(t *testing.T) {
-	h := handler.New(service.NewHealthService(fakeRepo{}, "9.9.9"), nil)
+	h := handler.New(service.NewHealthService(fakeRepo{}, "9.9.9"), nil, nil, nil)
 	resp, err := h.GetHealth(t.Context(), gen.GetHealthRequestObject{})
 	require.NoError(t, err)
 	ok, isOK := resp.(gen.GetHealth200JSONResponse)
@@ -28,7 +28,7 @@ func TestGetHealthOK(t *testing.T) {
 }
 
 func TestGetHealthUnavailable(t *testing.T) {
-	h := handler.New(service.NewHealthService(fakeRepo{err: errors.New("down")}, "v"), nil)
+	h := handler.New(service.NewHealthService(fakeRepo{err: errors.New("down")}, "v"), nil, nil, nil)
 	resp, err := h.GetHealth(t.Context(), gen.GetHealthRequestObject{})
 	require.NoError(t, err)
 	assert.IsType(t, gen.GetHealth503JSONResponse{}, resp)

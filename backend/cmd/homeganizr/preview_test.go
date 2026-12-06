@@ -6,20 +6,17 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/text/language"
 
+	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 )
-
-// testClock is the server's clock in these tests: Saturday 5 December 2026.
-func testClock() time.Time { return time.Date(2026, 12, 5, 9, 0, 0, 0, time.Local) }
 
 // onceOnSaturday is a schedule whose sentence and note the catalogues have
 // in every language, so each language's answer can be told apart.
@@ -32,16 +29,31 @@ func onceOnSaturdaySchedule(t *testing.T) schedule.Schedule {
 	return schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: d}}
 }
 
-func (s stack) preview(t *testing.T, acceptLanguage, body string) *httptest.ResponseRecorder {
+// previewStack is the app with one household, created in English, whose
+// member's session is cookie. Its clock reads Saturday 5 December 2026, in
+// the household's time zone too.
+type previewStack struct {
+	appStack
+	cookie *http.Cookie
+}
+
+func newPreviewStack(t *testing.T, cfg config.HTTPConfig) previewStack {
 	t.Helper()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/schedule/preview", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	if acceptLanguage != "" {
-		req.Header.Set("Accept-Language", acceptLanguage)
-	}
-	rec := httptest.NewRecorder()
-	s.public.ServeHTTP(rec, req)
-	return rec
+	s := newAppStack(t, appConfig(cfg))
+	return previewStack{appStack: s, cookie: s.createHousehold(t, "ada@example.com", "en")}
+}
+
+// preview asks for a preview as the member, with an Accept-Language header.
+func (s previewStack) preview(t *testing.T, acceptLanguage, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	return s.call(t, http.MethodPost, "/api/v1/schedule/preview", body, "Accept-Language", acceptLanguage, "Cookie", cookieHeader(s.cookie))
+}
+
+// setLanguage saves the member's language.
+func (s previewStack) setLanguage(t *testing.T, lang string) {
+	t.Helper()
+	rec := s.call(t, http.MethodPatch, "/api/v1/me", `{"language":"`+lang+`"}`, "Cookie", cookieHeader(s.cookie))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 }
 
 type previewAnswer struct {
@@ -50,25 +62,25 @@ type previewAnswer struct {
 	NextDates []string `json:"nextDates"`
 }
 
-// The same request answers in the language of its Accept-Language header,
-// English when that language is not supported.
-func TestPreviewFollowsAcceptLanguage(t *testing.T) {
-	s := newStack(t, testHTTPConfig())
+// The preview answers in the member's language: the request's language when
+// the household was created, then the one they choose, whatever the
+// Accept-Language header of the request.
+func TestPreviewFollowsTheMembersLanguage(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
 	sentences := map[string]string{}
 	for _, tt := range []struct {
-		header string
-		lang   language.Tag
+		created string
+		lang    language.Tag
 	}{
 		{"en", i18n.English},
 		{"fr-FR,fr;q=0.9", i18n.French},
 		{"es", i18n.Spanish},
 		{"de", i18n.English},
-		{"", i18n.English},
 	} {
-		t.Run(tt.header, func(t *testing.T) {
-			rec := s.preview(t, tt.header, onceOnSaturday)
+		t.Run(tt.created, func(t *testing.T) {
+			ps := previewStack{appStack: s, cookie: s.createHousehold(t, "member-"+tt.lang.String()+"-"+tt.created+"@example.com", tt.created)}
+			rec := ps.preview(t, "ja", onceOnSaturday)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			assert.Contains(t, rec.Header().Values("Vary"), "Accept-Language")
 			var got previewAnswer
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 			want, err := schedule.Describe(onceOnSaturdaySchedule(t), tt.lang)
@@ -83,10 +95,17 @@ func TestPreviewFollowsAcceptLanguage(t *testing.T) {
 	assert.NotEqual(t, sentences["en"], sentences["fr"], "French is not English")
 	assert.NotEqual(t, sentences["en"], sentences["es"], "Spanish is not English")
 	assert.NotEqual(t, sentences["fr"], sentences["es"])
+
+	// The language the member chooses wins from then on.
+	ps := previewStack{appStack: s, cookie: s.createHousehold(t, "chooser@example.com", "en")}
+	ps.setLanguage(t, "fr")
+	rec := ps.preview(t, "en", onceOnSaturday)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), sentences["fr"])
 }
 
 func TestPreviewPatterns(t *testing.T) {
-	s := newStack(t, testHTTPConfig())
+	s := newPreviewStack(t, testHTTPConfig())
 	tests := []struct {
 		body, sentence, note string
 		dates                []string
@@ -126,7 +145,7 @@ func TestPreviewPatterns(t *testing.T) {
 // A well-formed schedule the engine refuses answers 422 with a stable code
 // and the reason in the request's language.
 func TestPreviewInvalidSchedule(t *testing.T) {
-	s := newStack(t, testHTTPConfig())
+	s := newPreviewStack(t, testHTTPConfig())
 	past, err := schedule.ParseDate("2026-12-04")
 	require.NoError(t, err)
 	refused := schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: past}}
@@ -134,13 +153,14 @@ func TestPreviewInvalidSchedule(t *testing.T) {
 	var ve *schedule.ValidationError
 	require.ErrorAs(t, err, &ve)
 
-	for header, lang := range map[string]language.Tag{"en": i18n.English, "fr": i18n.French, "es-MX": i18n.Spanish, "ja": i18n.English} {
-		rec := s.preview(t, header, `{"kind":"oneOff","when":{"mode":"scheduledDay","date":"2026-12-04"}}`)
-		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, header)
+	for _, lang := range []language.Tag{i18n.French, i18n.Spanish, i18n.English} {
+		s.setLanguage(t, lang.String())
+		rec := s.preview(t, "ja", `{"kind":"oneOff","when":{"mode":"scheduledDay","date":"2026-12-04"}}`)
+		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, lang)
 		var got struct{ Code, Message string }
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 		assert.Equal(t, "invalid_schedule", got.Code)
-		assert.Equal(t, ve.Message(lang), got.Message, header)
+		assert.Equal(t, ve.Message(lang), got.Message, lang)
 	}
 
 	rec := s.preview(t, "en", `{"kind":"calendar","from":"2026-12-01","end":"2026-11-01","rule":{"pattern":"interval","every":1,"unit":"days"}}`)
@@ -151,7 +171,7 @@ func TestPreviewInvalidSchedule(t *testing.T) {
 	// stable reason, in English whatever the answer's language, and never
 	// the translated message.
 	refusals := s.logs.Find("request refused")
-	require.Len(t, refusals, 5)
+	require.Len(t, refusals, 4)
 	for _, line := range refusals {
 		assert.Equal(t, "WARN", line.Level)
 		assert.Equal(t, "invalid_schedule", line.Str(observability.KeyRule))
@@ -159,14 +179,14 @@ func TestPreviewInvalidSchedule(t *testing.T) {
 	}
 	assert.Equal(t, ve.Field, refusals[0].Str(observability.KeyField))
 	assert.Equal(t, string(ve.Reason), refusals[0].Str(observability.KeyReason))
-	assert.Equal(t, "calendar.end", refusals[4].Str(observability.KeyField))
-	assert.Equal(t, string(schedule.EndBeforeStart), refusals[4].Str(observability.KeyReason))
+	assert.Equal(t, "calendar.end", refusals[3].Str(observability.KeyField))
+	assert.Equal(t, string(schedule.EndBeforeStart), refusals[3].Str(observability.KeyReason))
 	assert.NotContains(t, s.logs.Text(), ve.Message(i18n.French))
 }
 
 // The contract refuses what does not fit its shape, before the engine.
 func TestPreviewContractRefusals(t *testing.T) {
-	s := newStack(t, testHTTPConfig())
+	s := newPreviewStack(t, testHTTPConfig())
 	for name, body := range map[string]string{
 		"unknown kind":        `{"kind":"sometimes"}`,
 		"no kind":             `{"when":{"mode":"noDate"}}`,
@@ -193,7 +213,7 @@ func TestPreviewContractRefusals(t *testing.T) {
 // An integer written with a zero fraction fits the contract, so it is
 // answered like the plain integer, not refused as a schedule of unknown kind.
 func TestPreviewAcceptsWholeNumbersWithAFraction(t *testing.T) {
-	s := newStack(t, testHTTPConfig())
+	s := newPreviewStack(t, testHTTPConfig())
 	for _, tt := range []struct{ plain, fractional string }{
 		{`{"kind":"afterCompletion","every":1,"unit":"days","firstDue":"2026-12-05"}`, `{"kind":"afterCompletion","every":1.0,"unit":"days","firstDue":"2026-12-05"}`},
 		{`{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"dayOfMonth","every":1,"day":31}}`, `{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"dayOfMonth","every":1.0,"day":31.0}}`},
@@ -215,12 +235,14 @@ func (l languageTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return http.DefaultTransport.RoundTrip(r)
 }
 
-// The MCP tool answers like the HTTP operation, in the language of the /mcp
-// request's Accept-Language header.
-func TestPreviewOverMCPFollowsAcceptLanguage(t *testing.T) {
+// Over MCP nobody is signed in until access tokens exist: the tool answers
+// not_signed_in, in the language of the /mcp request's Accept-Language
+// header, and the preview is not made.
+func TestPreviewOverMCPNeedsSignIn(t *testing.T) {
 	cfg := testHTTPConfig()
 	cfg.MaxBodyBytes = 64 << 10
-	s := newStack(t, cfg)
+	s := newAppStack(t, appConfig(cfg))
+	s.createHousehold(t, "ada@example.com", "en")
 	ts := httptest.NewServer(s.public)
 	t.Cleanup(ts.Close)
 
@@ -236,30 +258,21 @@ func TestPreviewOverMCPFollowsAcceptLanguage(t *testing.T) {
 			require.NoError(t, err)
 			t.Cleanup(func() { _ = session.Close() })
 
-			call, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: "preview_schedule", Arguments: args})
-			require.NoError(t, err)
-			require.False(t, call.IsError, "%+v", call.Content)
-			want, err := schedule.Describe(onceOnSaturdaySchedule(t), lang)
-			require.NoError(t, err)
-			assert.Equal(t, map[string]any{"sentence": want, "nextDates": []any{"2026-12-12"}}, call.StructuredContent)
-
-			// A refusal is translated too.
-			bad := map[string]any{"body": map[string]any{"kind": "calendar", "from": "2026-12-01", "rule": map[string]any{"pattern": "weekdays", "every": 1, "weekdays": []any{"monday"}}, "end": "2026-11-01"}}
-			call, err = session.CallTool(t.Context(), &sdk.CallToolParams{Name: "preview_schedule", Arguments: bad})
-			require.NoError(t, err)
-			assert.True(t, call.IsError)
-			first, err := schedule.ParseDate("2026-12-01")
-			require.NoError(t, err)
-			refusal := (&schedule.ValidationError{Field: "calendar.end", Reason: schedule.EndBeforeStart, Start: first}).Message(lang)
-			require.NotEmpty(t, call.Content)
-			text, ok := call.Content[0].(*sdk.TextContent)
-			require.True(t, ok)
-			assert.Contains(t, text.Text, `"invalid_schedule"`)
-			msg, err := json.Marshal(refusal)
-			require.NoError(t, err)
-			assert.Contains(t, text.Text, string(msg))
+			for name, arguments := range map[string]map[string]any{"preview_schedule": args, "get_me": {}} {
+				call, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: name, Arguments: arguments})
+				require.NoError(t, err)
+				assert.True(t, call.IsError, name)
+				require.NotEmpty(t, call.Content)
+				text, ok := call.Content[0].(*sdk.TextContent)
+				require.True(t, ok)
+				assert.Contains(t, text.Text, `"not_signed_in"`, name)
+				msg, err := json.Marshal(i18n.Render(lang, i18n.ErrorNotSignedIn, nil))
+				require.NoError(t, err)
+				assert.Contains(t, text.Text, string(msg), name)
+			}
 		})
 	}
+	assert.Empty(t, s.logs.Find("schedule previewed"), "no preview was made")
 }
 
 // The tool is published with the contract's schedule as its input.
@@ -287,4 +300,22 @@ func TestPreviewToolIsListed(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(schema), `"$defs"`)
 	assert.Contains(t, string(schema), `"CalendarRule"`)
+}
+
+// A member who previews too fast is told to wait.
+func TestPreviewIsLimitedPerMember(t *testing.T) {
+	cfg := appConfig(testHTTPConfig())
+	cfg.Preview = config.PreviewConfig{RatePerMinute: 60, Burst: 2}
+	s := newAppStack(t, cfg)
+	ps := previewStack{appStack: s, cookie: s.createHousehold(t, "ada@example.com", "en")}
+	for range 2 {
+		require.Equal(t, http.StatusOK, ps.preview(t, "en", onceOnSaturday).Code)
+	}
+	rec := ps.preview(t, "en", onceOnSaturday)
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"code":"too_many_requests"`)
+	assert.Equal(t, "1", rec.Header().Get("Retry-After"))
+
+	other := previewStack{appStack: s, cookie: s.createHousehold(t, "bea@example.com", "en")}
+	assert.Equal(t, http.StatusOK, other.preview(t, "en", onceOnSaturday).Code)
 }

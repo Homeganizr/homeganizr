@@ -6,7 +6,9 @@ Also built, reviewed, with the review's fixes applied: the MCP server with its g
 
 Also built: the repository generator (`repogen`) with the query-metrics and query-log layers, and the scheduling engine (`backend/internal/schedule/`), called so far only by the schedule preview endpoint.
 
-Not built yet: tenancy and the two database roles, the WebSocket hub, authentication, and every product feature.
+Also built: tenancy with the two database roles and row-level security, the transactors, sessions and the authenticator, with the first product feature, "Create a household and sign in".
+
+Not built yet: the WebSocket hub, access tokens, and every other product feature.
 
 ## Requirements
 
@@ -122,15 +124,19 @@ WebSocket event payloads are defined as schemas in the same OpenAPI document, so
 One deployment serves many households from one database. A self-hosted install is the same application with one household (or a few).
 
 - Every household-owned row carries a `household_id`.
-- A request's household is resolved once, at the edge, into a **tenant context** that travels with the request. Resolution is pluggable: by subdomain, by full custom domain, by path prefix, or a fixed single household for self-hosting.
+- A request's household is resolved once into a **tenant context** that travels with the request. Today it comes from the signed-in member: the authenticator (below) finds the session, and the session names the member and the household. A member belongs to exactly one household, so nothing in the address is needed. Resolving by subdomain, custom domain or path prefix remains possible later, as a check added in front; it is not built.
 - Repositories take the tenant context and cannot run a household-scoped query without it. Services never write a `household_id` filter by hand.
 - The database enforces the same rule a second time with row-level security, so a missed filter returns nothing instead of another household's data. For this to hold:
   - There are two database roles. The **migration role** owns the tables and is used only by `homeganizr migrate`. The **application role** is used by `serve`; it is not a superuser, owns nothing and cannot bypass row-level security. Each has its own connection setting.
-  - **The application role is not created by migrations** (owner's decision, 2026-12-05). In development, a database init script in the Docker setup creates it when the database is first started. Anywhere else, the operator creates it before the first start; `docs/deployment.md` gives the exact statements. Migrations only grant that role its rights on the tables they create, and fail with a clear message if the role does not exist.
-  - Every household-owned table has row-level security enabled **and forced**, with a policy on the transaction-local setting `app.household_id`. An unset value matches no row.
+  - **The application role is not created by migrations** (owner's decision, 2026-12-05). In development, a database init script in the Docker setup (`ops/postgres/init/`) creates it when the database is first started, and `mise run db:role`, run by `db:up` and safe to repeat, creates it in a database that already existed. CI creates it in its own step. The role's name is a setting of the migrations (`migrate.app-role`, default `homeganizr_app`). Anywhere else, the operator creates it before the first start; `docs/deployment.md` gives the exact statements. Migrations only grant that role its rights on the tables they create, and fail with a clear message if the role does not exist.
+  - Every table of household data (`households`, `members`, and every later one: tasks, occurrences, rooms) has row-level security enabled **and forced**, with a policy on the transaction-local setting `app.household_id`. An unset value matches no row.
+  - **Identity tables are the one exception** (orchestrator's decision, 2026-12-05, to be challenged by the database and security reviews). Some questions must be answered before any household is known: which account has this email, which session has this token. The tables that answer them (`credentials`: email, password hash, member and household ids; `sessions`: token hash, member and household ids; `sign_in_throttles` and `rate_limits`: hashed keys only) hold no household content, have no row-level security, and are granted to the application role as narrowly as each needs. They are reached only through their own repositories and their own helper, the **identity transactor**, which sets no household. A household repository refuses a transaction that is not a household one, or whose household differs from the tenant context, so the identity path cannot be used to read household data.
+  - `serve` refuses to start when it is connected as a superuser, as a role that can bypass row-level security, or as the owner of any of the app's tables.
   - Household repositories reach the database only through one helper, the **transactor** (owner's decision, 2026-12-05). A service calls `tx.Do(ctx, func(ctx) error { ... })`; the helper opens a transaction, sets `app.household_id` for that transaction from the tenant context, puts the transaction in the context, and commits or rolls back. Repository methods take their queries from the transaction in the context and return an error if there is none, so no household query can run outside `Do`. Services never import the database driver, and repository interfaces carry no transaction method, so the cache and metrics layers are unaffected. `repogen` keeps refusing extra exported methods on repository structs. The setting is never made at session level, because connections are pooled.
-  - Not built yet: this arrives with the first household-owned table, in the "Create a household and sign in" slice.
-- The signed-in member must belong to the resolved household; otherwise the request is rejected.
+- The authenticator runs after routing, per operation, in the shared request pipeline, so HTTP and MCP behave the same: an operation the contract marks as needing a member answers 401 `not_signed_in` without one. The contract validator is given a no-op authentication function; it checks the shape of a request, never who sent it.
+- **Sessions.** A session is a random 32-byte value; only its SHA-256 is stored. It lasts 30 days after its last use (`last_used_at` is written at most about once an hour). Signing in or creating a household always issues a new one; signing out deletes that one. The web cookie is `homeganizr_session`: HttpOnly, SameSite=Lax, Path=/, and Secure unless `session.cookie-secure` is turned off, which only the development tasks do. The cookie reader refuses a state-changing request that the browser says comes from another site.
+- **Passwords** are hashed with argon2id, the parameters stored with the hash; at most `passwords.max-concurrent` (default 4) are hashed at once. Sign-in with an unknown email costs the same time as a wrong password.
+- **Limits.** Wrong sign-in tries and household creation are counted in PostgreSQL, under hashed keys, so they hold across several instances. The schedule preview's limit per member (`preview.rate-per-minute`, `preview.burst`) is kept in each instance's memory. The client's address is the connection's address unless `http.trusted-proxies` lists proxies whose forwarded header may be believed (default: none).
 - **Identifying a request is separate from how the proof arrives** (owner's decision, 2026-12-05). The web app carries its session in a cookie. Mobile apps will come later, and agents use access tokens, so the backend must accept other carriers. One step, the authenticator, turns a request into "this member of this household" and places it in the context; each carrier (the session cookie today; a header for apps and tokens later) is a small reader in front of it. Nothing below that step knows or asks how the member was identified. A session is a record of a signed-in device, not a cookie: nothing about it depends on the browser. Protections that exist only because of cookies, such as those against cross-site requests, belong to the cookie reader and are not required of other carriers.
 - Custom domains as a paid option are not built now. The resolver design leaves room for them.
 
@@ -351,7 +357,9 @@ None at the moment.
 | `backend/tools/errgen/` | Lists the project's own error texts, for the allowlist that decides what an error may show in the log. |
 | `backend/internal/config/` | The typed configuration struct, loaded by Viper. |
 | `backend/internal/postgres/` | Repository implementations; `gen/` holds sqlc output, never edited. |
-| `backend/internal/tenant/` | Household resolution and tenant context. |
+| `backend/internal/tenant/` | The tenant context. |
+| `backend/internal/auth/` | The authenticator: from a carried proof to a member of a household. |
+| `backend/internal/clientaddr/` | The client's network address, with trusted proxies. |
 | `backend/internal/events/` | Event publisher and WebSocket hub. |
 | `backend/db/migrations/`, `backend/db/queries/` | SQL migrations and sqlc queries. |
 | `web/` | The React app; `web/src/api/gen/` holds generated client types, never edited. |
@@ -365,8 +373,9 @@ None at the moment.
 | Member actions (complete, discard, undo) | Sent to the server at once and applied to the cache optimistically, rolled back if the server refuses. Undo is a second call that reverses the first. |
 | Filters and current view | The URL, so that back, reload and shared links work. |
 | Form input | Local to the form until saved. |
-| Device preferences (the language, until members exist; later: colour variant) | Browser storage. |
+| Who is signed in | The `me` query (`GET /api/v1/me`), and nowhere else. Every route except sign-in and create-household needs it. Any answer `not_signed_in` drops the cached data and shows sign-in; signing out clears the cache. |
+| Device preferences (the language before sign-in; later: colour variant) | Browser storage. A signed-in member's language is saved with their account (`PATCH /api/v1/me`) and copied to the device. |
 
-Scheduling rules exist only on the server. The editor's plain sentence and next-dates preview come from a preview endpoint, so the rules are never written twice. The endpoint is `POST /api/v1/schedule/preview` (MCP tool `preview_schedule`): it takes a schedule and returns the sentence, the note under it and up to three next dates. "Today" is the server's date until households bring a time zone. Until the task editor exists, the development component sheet shows it.
+Scheduling rules exist only on the server. The editor's plain sentence and next-dates preview come from a preview endpoint, so the rules are never written twice. The endpoint is `POST /api/v1/schedule/preview` (MCP tool `preview_schedule`): it takes a schedule and returns the sentence, the note under it and up to three next dates. It needs a signed-in member, and "today" is today in the household's time zone. Until the task editor exists, the development component sheet shows it.
 
 The app is a single-page app served as static files; there is no server-side rendering, since every screen is behind sign-in.

@@ -8,6 +8,9 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	// The time zone database is built in, so a household's time zone loads
+	// on an image without one (the container is distroless).
+	_ "time/tzdata"
 
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/postgres"

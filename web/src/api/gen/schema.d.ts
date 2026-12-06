@@ -308,7 +308,7 @@ export interface components {
             email: string;
             /**
              * Format: password
-             * @description At least 10 characters, with no other rule.
+             * @description At least 10 characters, counted as characters and not bytes, with no other rule. A shorter one is refused with 422 and code password_too_short.
              */
             password: string;
             /**
@@ -476,7 +476,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The time zone is not an IANA time zone name (code invalid_time_zone). */
+            /** @description The password is shorter than 10 characters (code password_too_short), or the time zone is not an IANA time zone name (code invalid_time_zone). */
             422: {
                 headers: {
                     [name: string]: unknown;

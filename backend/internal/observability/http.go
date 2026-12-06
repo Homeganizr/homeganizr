@@ -82,7 +82,8 @@ func routePattern(r *http.Request) string {
 }
 
 // Middleware records metrics and writes one log line per request, when it
-// completes: method, route pattern, status, duration and response bytes; the
+// completes: method, route pattern, status, duration and response bytes, and
+// the household id once the request was identified (WithHouseholdID); the
 // request id comes from the context. The line is at Info, or at Debug for a
 // quiet route (the health check, so that probes do not flood the log) that
 // answered below 400.
@@ -96,7 +97,7 @@ func (m *Metrics) Middleware(logger *slog.Logger, quietRoutes ...string) func(ht
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			ctx := WithLogger(r.Context(), logger)
+			ctx, facts := withRequestFacts(WithLogger(r.Context(), logger))
 			r = r.WithContext(ctx)
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			next.ServeHTTP(ww, r)
@@ -117,13 +118,18 @@ func (m *Metrics) Middleware(logger *slog.Logger, quietRoutes ...string) func(ht
 				// A probe that fails is worth seeing; one that succeeds is not.
 				level = slog.LevelDebug
 			}
-			logger.LogAttrs(ctx, level, "request",
+			attrs := []slog.Attr{
 				slog.String(KeyMethod, method),
 				slog.String(KeyRoute, route),
 				slog.Int(KeyStatus, status),
 				DurationMS(elapsed),
 				slog.Int(KeyBytes, ww.BytesWritten()),
-			)
+			}
+			// The household, when the request was identified further in.
+			if id := facts.household(); id != "" {
+				attrs = append(attrs, slog.String(KeyHouseholdID, id))
+			}
+			logger.LogAttrs(ctx, level, "request", attrs...)
 		})
 	}
 }

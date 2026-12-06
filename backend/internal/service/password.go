@@ -1,0 +1,160 @@
+package service
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strings"
+
+	"golang.org/x/crypto/argon2"
+)
+
+// PasswordConfig sets how passwords are hashed: argon2id, with the cost
+// parameters stored in each hash, so they can be raised later and the old
+// hashes still verify.
+type PasswordConfig struct {
+	MemoryKiB   uint32
+	Iterations  uint32
+	Parallelism uint8
+	// MaxConcurrent bounds how many hashes are computed at once, so that a
+	// burst of sign-ins cannot exhaust memory: each one holds MemoryKiB.
+	MaxConcurrent int
+}
+
+// DefaultPasswordConfig follows the OWASP Password Storage Cheat Sheet's
+// argon2id configuration: 19 MiB of memory, 2 iterations, 1 degree of
+// parallelism.
+func DefaultPasswordConfig(maxConcurrent int) PasswordConfig {
+	return PasswordConfig{MemoryKiB: 19 * 1024, Iterations: 2, Parallelism: 1, MaxConcurrent: maxConcurrent}
+}
+
+const (
+	saltBytes = 16
+	keyBytes  = 32
+)
+
+// Bounds on the parameters a stored hash may ask for, so that a damaged or
+// tampered hash cannot make one verification take the server down.
+const (
+	maxMemoryKiB   = 256 * 1024
+	maxIterations  = 16
+	maxParallelism = 16
+)
+
+// errMalformedHash is a stored hash that cannot be read.
+var errMalformedHash = errors.New("password hash is malformed")
+
+// Passwords hashes and verifies passwords.
+type Passwords struct {
+	cfg   PasswordConfig
+	slots chan struct{}
+	// dummy is a hash of a random password, verified when the email is
+	// unknown so that the answer takes as long as for a wrong password.
+	dummy string
+}
+
+// NewPasswords returns the hasher. It computes the dummy hash once.
+func NewPasswords(ctx context.Context, cfg PasswordConfig) (*Passwords, error) {
+	if cfg.MaxConcurrent < 1 {
+		return nil, errors.New("passwords: at least one hash must be allowed at a time")
+	}
+	p := &Passwords{cfg: cfg, slots: make(chan struct{}, cfg.MaxConcurrent)}
+	random := make([]byte, 32)
+	if _, err := rand.Read(random); err != nil {
+		return nil, fmt.Errorf("passwords: %w", err)
+	}
+	dummy, err := p.Hash(ctx, base64.RawStdEncoding.EncodeToString(random))
+	if err != nil {
+		return nil, err
+	}
+	p.dummy = dummy
+	return p, nil
+}
+
+// acquire waits for a hashing slot, or for ctx to end.
+func (p *Passwords) acquire(ctx context.Context) error {
+	select {
+	case p.slots <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return fmt.Errorf("wait for a password hashing slot: %w", ctx.Err())
+	}
+}
+
+func (p *Passwords) release() { <-p.slots }
+
+// Hash returns password's argon2id hash in the usual encoding:
+// $argon2id$v=19$m=<KiB>,t=<iterations>,p=<parallelism>$<salt>$<key>.
+func (p *Passwords) Hash(ctx context.Context, password string) (string, error) {
+	salt := make([]byte, saltBytes)
+	if _, err := rand.Read(salt); err != nil {
+		return "", fmt.Errorf("password salt: %w", err)
+	}
+	if err := p.acquire(ctx); err != nil {
+		return "", err
+	}
+	key := argon2.IDKey([]byte(password), salt, p.cfg.Iterations, p.cfg.MemoryKiB, p.cfg.Parallelism, keyBytes)
+	p.release()
+	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, p.cfg.MemoryKiB, p.cfg.Iterations, p.cfg.Parallelism,
+		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key)), nil
+}
+
+// Verify reports whether password matches the encoded hash, with the
+// parameters the hash names.
+func (p *Passwords) Verify(ctx context.Context, password, encoded string) (bool, error) {
+	h, err := decodeHash(encoded)
+	if err != nil {
+		return false, err
+	}
+	if err := p.acquire(ctx); err != nil {
+		return false, err
+	}
+	key := argon2.IDKey([]byte(password), h.salt, h.iterations, h.memory, h.parallelism, uint32(len(h.key))) //nolint:gosec // decodeHash bounds the key length
+	p.release()
+	return subtle.ConstantTimeCompare(key, h.key) == 1, nil
+}
+
+// VerifyNobody spends the time of a verification that fails, for an email
+// no member has.
+func (p *Passwords) VerifyNobody(ctx context.Context, password string) error {
+	_, err := p.Verify(ctx, password, p.dummy)
+	return err
+}
+
+type decodedHash struct {
+	memory, iterations uint32
+	parallelism        uint8
+	salt, key          []byte
+}
+
+func decodeHash(encoded string) (decodedHash, error) {
+	parts := strings.Split(encoded, "$")
+	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" {
+		return decodedHash{}, errMalformedHash
+	}
+	var version int
+	if _, err := fmt.Sscanf(parts[2], "v=%d", &version); err != nil || version != argon2.Version {
+		return decodedHash{}, errMalformedHash
+	}
+	var h decodedHash
+	var parallelism uint32
+	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &h.memory, &h.iterations, &parallelism); err != nil {
+		return decodedHash{}, errMalformedHash
+	}
+	if h.memory < 8 || h.memory > maxMemoryKiB || h.iterations < 1 || h.iterations > maxIterations ||
+		parallelism < 1 || parallelism > maxParallelism {
+		return decodedHash{}, errMalformedHash
+	}
+	h.parallelism = uint8(parallelism)
+	var err error
+	if h.salt, err = base64.RawStdEncoding.DecodeString(parts[4]); err != nil || len(h.salt) < 8 {
+		return decodedHash{}, errMalformedHash
+	}
+	if h.key, err = base64.RawStdEncoding.DecodeString(parts[5]); err != nil || len(h.key) < 16 || len(h.key) > 64 {
+		return decodedHash{}, errMalformedHash
+	}
+	return h, nil
+}

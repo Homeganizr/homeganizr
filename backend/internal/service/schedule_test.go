@@ -1,22 +1,62 @@
 package service_test
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/repository"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
-// fixedClock is Saturday 5 December 2026, late in the evening in the
-// server's zone: the preview counts from that day, in that zone.
-func fixedClock() time.Time { return time.Date(2026, 12, 5, 23, 30, 0, 0, time.Local) }
+// fixedClock is Saturday 5 December 2026, late in the evening in UTC: the
+// preview counts from that day in the household's time zone, which is
+// already Sunday in New Zealand.
+func fixedClock() time.Time { return time.Date(2026, 12, 5, 23, 30, 0, 0, time.UTC) }
+
+// oneHousehold is a household repository holding one household.
+type oneHousehold struct{ timeZone string }
+
+func (h oneHousehold) Create(context.Context, string, time.Time) (repository.Household, error) {
+	return repository.Household{}, errors.New("not in this test")
+}
+
+func (h oneHousehold) Get(ctx context.Context) (repository.Household, error) {
+	id, ok := tenant.From(ctx)
+	if !ok {
+		return repository.Household{}, errors.New("no tenant")
+	}
+	return repository.Household{ID: id, TimeZone: h.timeZone}, nil
+}
+
+// inline runs fn without a database.
+type inline struct{}
+
+func (inline) Do(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+
+// previewIn is a schedule service for a household in timeZone, and a context
+// signed in to it.
+func previewIn(t *testing.T, timeZone string) (*service.ScheduleService, context.Context) {
+	t.Helper()
+	svc := service.NewScheduleService(fixedClock, oneHousehold{timeZone: timeZone}, inline{}, service.NewMemberLimiter(60, 100, fixedClock))
+	return svc, signedIn(t.Context())
+}
+
+func signedIn(ctx context.Context) context.Context {
+	return auth.With(ctx, auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), Language: "en"})
+}
 
 func date(t *testing.T, s string) schedule.Date {
 	t.Helper()
@@ -26,13 +66,13 @@ func date(t *testing.T, s string) schedule.Date {
 }
 
 func TestSchedulePreview(t *testing.T) {
-	svc := service.NewScheduleService(fixedClock)
+	svc, ctx := previewIn(t, "UTC")
 	thursday := time.Thursday
 	s := schedule.Schedule{Kind: schedule.CalendarKind, Calendar: schedule.Calendar{
 		Pattern: schedule.ChosenWeekdays, Every: 1, Weekdays: []time.Weekday{thursday, time.Monday}, From: date(t, "2026-11-30"),
 	}}
 
-	got, err := svc.Preview(t.Context(), s)
+	got, err := svc.Preview(ctx, s)
 	require.NoError(t, err)
 	assert.Equal(t, "Monday and Thursday, every week.", got.Sentence)
 	assert.Equal(t, "Counted from Monday 30 November 2026. Fixed to the calendar: doing it early or late never moves the next one.", got.Note)
@@ -40,7 +80,7 @@ func TestSchedulePreview(t *testing.T) {
 		"three dates from today, the clock's day")
 
 	// The language comes from the context.
-	fr := i18n.WithLanguage(t.Context(), i18n.French)
+	fr := i18n.WithLanguage(ctx, i18n.French)
 	got, err = svc.Preview(fr, s)
 	require.NoError(t, err)
 	want, err := schedule.Describe(s, i18n.French)
@@ -52,7 +92,8 @@ func TestSchedulePreview(t *testing.T) {
 }
 
 func TestSchedulePreviewNoDate(t *testing.T) {
-	got, err := service.NewScheduleService(fixedClock).Preview(t.Context(),
+	svc, ctx := previewIn(t, "UTC")
+	got, err := svc.Preview(ctx,
 		schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}})
 	require.NoError(t, err)
 	assert.Equal(t, "Once, whenever it gets done.", got.Sentence)
@@ -61,7 +102,8 @@ func TestSchedulePreviewNoDate(t *testing.T) {
 }
 
 func TestSchedulePreviewOneOffHasNoNote(t *testing.T) {
-	got, err := service.NewScheduleService(fixedClock).Preview(t.Context(),
+	svc, ctx := previewIn(t, "UTC")
+	got, err := svc.Preview(ctx,
 		schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.Deadline, Date: date(t, "2026-12-12")}})
 	require.NoError(t, err)
 	assert.Equal(t, "Once, by Saturday 12 December 2026.", got.Sentence)
@@ -70,7 +112,7 @@ func TestSchedulePreviewOneOffHasNoNote(t *testing.T) {
 }
 
 func TestSchedulePreviewRefusals(t *testing.T) {
-	svc := service.NewScheduleService(fixedClock)
+	svc, ctx := previewIn(t, "UTC")
 	tests := []struct {
 		name   string
 		s      schedule.Schedule
@@ -85,7 +127,7 @@ func TestSchedulePreviewRefusals(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := svc.Preview(t.Context(), tt.s)
+			_, err := svc.Preview(ctx, tt.s)
 			var ve *schedule.ValidationError
 			require.ErrorAs(t, err, &ve)
 			assert.Equal(t, tt.field, ve.Field)
@@ -97,11 +139,12 @@ func TestSchedulePreviewRefusals(t *testing.T) {
 // The preview's decision is logged at Debug with ids only: the kind, the
 // pattern, how many dates and the language, never the sentence.
 func TestSchedulePreviewIsLoggedAtDebug(t *testing.T) {
-	ctx, rec := logtest.Context(t, i18n.WithLanguage(t.Context(), i18n.French))
+	svc, signed := previewIn(t, "UTC")
+	ctx, rec := logtest.Context(t, i18n.WithLanguage(signed, i18n.French))
 	s := schedule.Schedule{Kind: schedule.CalendarKind, Calendar: schedule.Calendar{
 		Pattern: schedule.ChosenWeekdays, Every: 1, Weekdays: []time.Weekday{time.Monday}, From: date(t, "2026-11-30"),
 	}}
-	got, err := service.NewScheduleService(fixedClock).Preview(ctx, s)
+	got, err := svc.Preview(ctx, s)
 	require.NoError(t, err)
 
 	line := rec.One("schedule previewed")
@@ -111,4 +154,46 @@ func TestSchedulePreviewIsLoggedAtDebug(t *testing.T) {
 	assert.Equal(t, i18n.French.String(), line.Str("language"))
 	assert.InDelta(t, 3, line.Attrs[observability.KeyCount], 0)
 	assert.NotContains(t, rec.Text(), got.Sentence)
+}
+
+// "Today" is the date in the household's time zone, not the server's.
+func TestSchedulePreviewCountsFromTodayInTheHouseholdsTimeZone(t *testing.T) {
+	saturday := schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: date(t, "2026-12-05")}}
+
+	svc, ctx := previewIn(t, "America/Los_Angeles") // Saturday afternoon
+	got, err := svc.Preview(ctx, saturday)
+	require.NoError(t, err)
+	assert.Equal(t, []schedule.Date{date(t, "2026-12-05")}, got.NextDates)
+
+	svc, ctx = previewIn(t, "Pacific/Auckland") // already Sunday
+	_, err = svc.Preview(ctx, saturday)
+	var ve *schedule.ValidationError
+	require.ErrorAs(t, err, &ve)
+	assert.Equal(t, schedule.OneOffDatePast, ve.Reason)
+}
+
+// The preview is for signed-in members only.
+func TestSchedulePreviewNeedsAMember(t *testing.T) {
+	svc, _ := previewIn(t, "UTC")
+	_, err := svc.Preview(t.Context(), schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}})
+	require.Error(t, err)
+}
+
+// A member who asks too often is told to wait; another member is not.
+func TestSchedulePreviewIsLimitedPerMember(t *testing.T) {
+	svc := service.NewScheduleService(fixedClock, oneHousehold{timeZone: "UTC"}, inline{}, service.NewMemberLimiter(60, 2, fixedClock))
+	s := schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}
+	ctx := signedIn(t.Context())
+	for range 2 {
+		_, err := svc.Preview(ctx, s)
+		require.NoError(t, err)
+	}
+	_, err := svc.Preview(ctx, s)
+	var tooMany *service.TooManyError
+	require.ErrorAs(t, err, &tooMany)
+	assert.Equal(t, service.LimitPreview, tooMany.Limit)
+	assert.Equal(t, time.Second, tooMany.RetryAfter, "one a second refills")
+
+	_, err = svc.Preview(signedIn(t.Context()), s)
+	assert.NoError(t, err, "each member has their own allowance")
 }

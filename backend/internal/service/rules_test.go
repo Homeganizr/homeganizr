@@ -1,0 +1,82 @@
+package service
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+)
+
+func TestValidTimeZone(t *testing.T) {
+	for _, tz := range []string{"Europe/Paris", "America/Argentina/Buenos_Aires", "UTC", "Etc/GMT+5", "Pacific/Auckland"} {
+		assert.True(t, ValidTimeZone(tz), tz)
+	}
+	for _, tz := range []string{"", "Local", "Mars/Olympus", "../../etc/passwd", "Europe/Paris ", "/Europe/Paris", "europe"} {
+		assert.False(t, ValidTimeZone(tz), tz)
+	}
+}
+
+func TestPlausibleEmail(t *testing.T) {
+	for _, e := range []string{"a@b", "ada@example.com", "first.last+tag@sub.example.org"} {
+		assert.True(t, plausibleEmail(e), e)
+	}
+	for _, e := range []string{"", "ada", "@example.com", "ada@", "ada lovelace@example.com", "ada@exa\tmple.com"} {
+		assert.False(t, plausibleEmail(e), e)
+	}
+}
+
+func TestNormalizeEmail(t *testing.T) {
+	assert.Equal(t, "ada@example.com", NormalizeEmail("  Ada@Example.COM\t"))
+}
+
+func TestSupportedLanguage(t *testing.T) {
+	assert.Equal(t, "fr", supportedLanguage("fr"))
+	assert.Equal(t, "en", supportedLanguage("de"))
+	assert.Equal(t, "en", supportedLanguage(""))
+}
+
+func TestSessionTokens(t *testing.T) {
+	token, hash, err := newSessionToken()
+	assert.NoError(t, err)
+	assert.Len(t, token, 43, "32 bytes, URL-safe base64 without padding")
+	assert.Len(t, hash, 32)
+	got, ok := sessionTokenHash(token)
+	assert.True(t, ok)
+	assert.Equal(t, hash, got, "only the hash is stored, and the value finds it")
+
+	other, _, err := newSessionToken()
+	assert.NoError(t, err)
+	assert.NotEqual(t, token, other)
+
+	for _, bad := range []string{"", "short", token + "x", "!" + token[1:]} {
+		_, ok := sessionTokenHash(bad)
+		assert.False(t, ok, bad)
+	}
+}
+
+func TestMemberLimiter(t *testing.T) {
+	now := t0
+	l := NewMemberLimiter(60, 3, func() time.Time { return now })
+	a, b := uuid.New(), uuid.New()
+	for range 3 {
+		ok, _ := l.Allow(a)
+		assert.True(t, ok)
+	}
+	ok, wait := l.Allow(a)
+	assert.False(t, ok)
+	assert.Equal(t, time.Second, wait)
+	ok, _ = l.Allow(b)
+	assert.True(t, ok, "members do not share a bucket")
+
+	now = now.Add(time.Second)
+	ok, _ = l.Allow(a)
+	assert.True(t, ok, "one a second refills")
+	ok, _ = l.Allow(a)
+	assert.False(t, ok)
+
+	// Idle buckets are dropped.
+	now = now.Add(time.Hour)
+	l.Allow(b)
+	assert.Len(t, l.buckets, 1)
+}

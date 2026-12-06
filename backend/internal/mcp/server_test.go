@@ -48,7 +48,7 @@ type fixture struct {
 
 func start(t *testing.T, health stubHealth, policy ToolPolicy) fixture {
 	t.Helper()
-	return startAPI(t, handler.New(health, nil), policy, nil)
+	return startAPI(t, handler.New(health, nil, nil, nil), policy, nil)
 }
 
 // startAPI serves the real contract's tools over the real pipeline for impl.
@@ -225,7 +225,7 @@ func TestStrictMiddlewaresRunForTools(t *testing.T) {
 			return next(ctx, w, r, req)
 		}
 	}
-	f := startAPI(t, handler.New(stubHealth{}, nil), nil, nil, seen)
+	f := startAPI(t, handler.New(stubHealth{}, nil, nil, nil), nil, nil, seen)
 	_, err := f.session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_health"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"GetHealth"}, ops)

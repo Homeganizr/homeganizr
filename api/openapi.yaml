@@ -79,8 +79,9 @@ paths:
                 $ref: "#/components/schemas/Error"
         "422":
           description: >-
-            The time zone is not an IANA time zone name (code
-            invalid_time_zone).
+            The password is shorter than 10 characters (code
+            password_too_short), or the time zone is not an IANA time zone
+            name (code invalid_time_zone).
           content:
             application/json:
               schema:
@@ -584,8 +585,10 @@ components:
         password:
           type: string
           format: password
-          description: At least 10 characters, with no other rule.
-          minLength: 10
+          description: >-
+            At least 10 characters, counted as characters and not bytes, with
+            no other rule. A shorter one is refused with 422 and code
+            password_too_short.
           maxLength: 256
         time_zone:
           type: string

@@ -43,18 +43,24 @@ func operationFrom(ctx context.Context) (string, bool) {
 // validator, the binding and the handler all follow that decision.
 type contract struct {
 	routes  map[string]*routers.Route // by "METHOD /path/{template}"
+	secured map[string]bool           // by "METHOD /path/{template}": needs a signed-in member
 	options *openapi3filter.Options
+	auth    Authenticator
+	readers []Carrier
 }
 
-func newContract(spec *openapi3.T) *contract {
+func newContract(spec *openapi3.T, cfg PipelineConfig) *contract {
 	registerStrictJSON()
 	c := &contract{
-		routes: map[string]*routers.Route{},
+		routes:  map[string]*routers.Route{},
+		secured: map[string]bool{},
+		auth:    cfg.Authenticator,
+		readers: cfg.Carriers,
 		// The validated value is what the handler binds (see strictjson.go).
 		// The contract's security scheme (the session cookie) is not checked
-		// here: with no authentication function the validator would refuse
-		// every operation that declares one. Who is signed in is decided by the
-		// session step that runs after routing, which answers not_signed_in.
+		// by the validator: who is signed in is decided by the authentication
+		// step (authenticate.go), which runs before it and answers
+		// not_signed_in.
 		options: &openapi3filter.Options{
 			KeepValidatedValue: true,
 			AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
@@ -63,6 +69,7 @@ func newContract(spec *openapi3.T) *contract {
 	for path, item := range spec.Paths.Map() {
 		for method, op := range item.Operations() {
 			c.routes[method+" "+path] = &routers.Route{Spec: spec, Path: path, PathItem: item, Method: method, Operation: op}
+			c.secured[method+" "+path] = secured(spec, op)
 		}
 	}
 	return c
@@ -79,7 +86,8 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 		if rctx != nil && len(rctx.RoutePatterns) > 0 {
 			pattern = rctx.RoutePatterns[len(rctx.RoutePatterns)-1]
 		}
-		route := c.routes[r.Method+" "+pattern]
+		key := r.Method + " " + pattern
+		route := c.routes[key]
 		if route == nil {
 			// A route the router has and the contract does not: never let it
 			// through unchecked.
@@ -100,6 +108,11 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 			writeJSONError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", i18n.RenderContext(ctx, i18n.ErrorUnsupportedMediaTypeNoJSON, nil))
 			return
 		}
+		ctx, ok := c.authenticate(ctx, w, r, c.secured[key])
+		if !ok {
+			return
+		}
+		r = r.WithContext(ctx)
 		params := map[string]string{}
 		if rctx != nil {
 			for i, name := range rctx.URLParams.Keys {
@@ -126,12 +139,8 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 		})
 		if err != nil {
 			status := http.StatusInternalServerError
-			var secErr *openapi3filter.SecurityRequirementsError
 			var reqErr *openapi3filter.RequestError
-			switch {
-			case errors.As(err, &secErr):
-				status = http.StatusUnauthorized
-			case errors.As(err, &reqErr):
+			if errors.As(err, &reqErr) {
 				status = http.StatusBadRequest
 			}
 			writeError(ctx, err, w, status)
@@ -182,12 +191,9 @@ func writeError(ctx context.Context, err error, w http.ResponseWriter, status in
 		return
 	}
 	var ref refusal
-	switch status {
-	case http.StatusUnauthorized:
-		code, ref = "unauthorized", refusal{rule: "unauthorized", id: i18n.ErrorUnauthorizedRequired}
-	case http.StatusRequestEntityTooLarge:
+	if status == http.StatusRequestEntityTooLarge {
 		code, ref = "payload_too_large", refusal{rule: observability.RuleBodyTooLarge, id: i18n.ErrorPayloadTooLargeBody}
-	default:
+	} else {
 		ref = describe(err)
 	}
 	// kin-openapi's own message carries the schema and the rejected value: it

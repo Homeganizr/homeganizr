@@ -134,6 +134,9 @@ services:
       HOMEGANIZR_MIGRATE_APP_ROLE: ${POSTGRES_APP_USER:-homeganizr_app}
       HOMEGANIZR_VALKEY_URL: redis://valkey:6379/0
       HOMEGANIZR_LOG_LEVEL: ${HOMEGANIZR_LOG_LEVEL:-debug}
+      # This stack serves plain HTTP on localhost: the session cookie cannot be
+      # Secure-only here. Behind HTTPS, leave it on (the default).
+      HOMEGANIZR_SESSION_COOKIE_SECURE: ${HOMEGANIZR_SESSION_COOKIE_SECURE:-false}
     depends_on:
       postgres:
         condition: service_healthy
