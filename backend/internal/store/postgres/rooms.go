@@ -35,8 +35,15 @@ func (r *RoomRepository) Lock(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// Local to the transaction, so nothing leaks to the connection's next use.
-	if err := q.SetRoomsLockWait(ctx, fmt.Sprintf("%dms", r.lockWait.Milliseconds())); err != nil {
+	// Only the wait for the household's lock is bounded: the timeout is set
+	// (local to the transaction) for the lock call and put back right after,
+	// so a later wait (a row or index wait behind another request) is not cut
+	// short, and a 55P03 there cannot surface as an unmapped 500.
+	previous, err := q.GetLockTimeout(ctx)
+	if err != nil {
+		return err
+	}
+	if err := q.SetLockTimeout(ctx, fmt.Sprintf("%dms", r.lockWait.Milliseconds())); err != nil {
 		return err
 	}
 	err = q.LockRooms(ctx, household.String())
@@ -44,7 +51,10 @@ func (r *RoomRepository) Lock(ctx context.Context) error {
 	if errors.As(err, &pgErr) && pgErr.Code == "55P03" { // lock_not_available
 		return store.ErrRoomsBusy
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return q.SetLockTimeout(ctx, previous)
 }
 
 func (r *RoomRepository) List(ctx context.Context) ([]store.Room, error) {

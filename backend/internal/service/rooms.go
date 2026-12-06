@@ -286,11 +286,20 @@ func sameRooms(current []store.Room, order []uuid.UUID) bool {
 // cleanRoomName returns a room name ready to store, and its key. The name
 // is normalised (Unicode NFC) and trimmed, then must be 1 to 40 characters
 // with at least one visible one, and hold no control character, line or
-// paragraph separator, or invisible formatting character (the joiners emoji
-// and some scripts need are allowed). The key is the name with its case
-// folded, what the household's uniqueness rule compares: it does not depend
-// on the database's locale, and "Écurie", "ÉCURIE" and a name typed with a
-// combining accent are one name.
+// paragraph separator, or invisible character (see unusableInRoomName; only
+// the joiners emoji and some scripts need, and a variation selector right
+// after a character, are allowed).
+//
+// The key is what the household's uniqueness rule compares, and does not
+// depend on the database's locale. It is built in this order: the name is
+// already NFC, so canonically equivalent spellings are the same string; every
+// default-ignorable code point is removed, so that a joiner or selector
+// hidden in a name cannot make it differ from the name without it; the rest
+// is case folded (Unicode full case folding); and the result is normalised to
+// NFC again, because folding and the removals can leave text that is not.
+// "Écurie", "ÉCURIE" and a name typed with a combining accent are one name,
+// and so are "Kitchen" and "Kit" + ZWNJ + "chen". Anything that computes the
+// key again must follow the same order.
 func cleanRoomName(name string) (clean, key string, err error) {
 	name = strings.TrimSpace(norm.NFC.String(name))
 	n := utf8.RuneCountInString(name)
@@ -299,25 +308,49 @@ func cleanRoomName(name string) (clean, key string, err error) {
 		return "", "", ErrRoomNameBlank
 	case n > maxRoomNameChars:
 		return "", "", ErrRoomNameTooLong
-	case strings.ContainsFunc(name, unusableInRoomName):
+	case strings.ContainsFunc(name, unusableInRoomName), misplacedSelector(name):
 		return "", "", ErrRoomNameUnusable
 	case !strings.ContainsFunc(name, visibleInName):
 		return "", "", ErrRoomNameBlank
 	}
 	// A new caser each time: a cases.Caser keeps state and is not safe to share.
-	return name, norm.NFC.String(cases.Fold().String(name)), nil
+	key = norm.NFC.String(cases.Fold().String(stripIgnorable(name)))
+	if key == "" { // cannot happen with a visible character; the index must never see it
+		return "", "", ErrRoomNameBlank
+	}
+	return name, key, nil
+}
+
+// misplacedSelector reports whether name has a variation selector that is
+// not U+FE0E or U+FE0F placed directly after a character that is visible
+// itself (so not at the start, not after another selector or a joiner). With
+// at most one per character the selectors cannot carry hidden text.
+func misplacedSelector(name string) bool {
+	prev := rune(-1)
+	for _, r := range name {
+		if isVariationSelector(r) && (!isEmojiSelector(r) || prev < 0 || !visibleInName(prev)) {
+			return true
+		}
+		prev = r
+	}
+	return false
 }
 
 // unusableInRoomName is stricter than a member's name: names of rooms are
-// also read by agents, so text people cannot see must not hide in them. Not
-// allowed: what a member's name refuses, every other formatting character
-// (soft hyphen, zero-width space, word joiner, tag characters...) except the
-// zero-width joiner and non-joiner, and the line and paragraph separators.
-// Variation selectors are not formatting characters and pass.
+// also read by agents, so text people cannot see must not hide in them, and
+// two rooms must not look the same while being different. Not allowed: what
+// a member's name refuses, every formatting character (soft hyphen,
+// zero-width space, word joiner, tag characters...), every other
+// default-ignorable code point (Hangul fillers, the combining grapheme
+// joiner, Khmer inherent vowels, Mongolian and other variation selectors),
+// the blank Braille pattern, and the line and paragraph separators. Two
+// exceptions: the zero-width joiner and non-joiner (emoji sequences,
+// Persian), and U+FE0E and U+FE0F, whose place misplacedSelector checks.
 func unusableInRoomName(r rune) bool {
 	switch r {
-	case '\u200C', '\u200D':
+	case '\u200C', '\u200D', '\uFE0E', '\uFE0F':
 		return false
 	}
-	return unusableInName(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r)
+	return unusableInName(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) ||
+		isDefaultIgnorable(r) || r == '\u2800'
 }

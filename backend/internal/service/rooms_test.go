@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -156,7 +157,17 @@ func TestRoomNameRules(t *testing.T) {
 		"spaces only":           {in: "   ", err: service.ErrRoomNameBlank},
 		"zero width only":       {in: "\u200b\u200b", err: service.ErrRoomNameUnusable},
 		"joiners only":          {in: "\u200d\u200c", err: service.ErrRoomNameBlank},
-		"blank braille":         {in: "\u2800", err: service.ErrRoomNameBlank},
+		"blank braille":         {in: "\u2800", err: service.ErrRoomNameUnusable},
+		"selector at start":     {in: "\ufe0fKitchen", err: service.ErrRoomNameUnusable},
+		"two selectors":         {in: "K\ufe0f\ufe0f", err: service.ErrRoomNameUnusable},
+		"selector after joiner": {in: "K\u200d\ufe0f", err: service.ErrRoomNameUnusable},
+		"text selector":         {in: "K\ufe0e", want: "K\ufe0e"},
+		"emoji family":          {in: "👨\u200d👩\u200d👧\u200d👦", want: "👨\u200d👩\u200d👧\u200d👦"},
+		"keycap":                {in: "1\ufe0f\u20e3", want: "1\ufe0f\u20e3"},
+		"selector 1":            {in: "K\ufe00", err: service.ErrRoomNameUnusable},
+		"selector 15":           {in: "K\ufe0d", err: service.ErrRoomNameUnusable},
+		"supplement selector":   {in: "K\U000e0100", err: service.ErrRoomNameUnusable},
+		"hidden bytes":          {in: "K" + strings.Repeat("\ufe01", 38), err: service.ErrRoomNameUnusable},
 		"control character":     {in: "Kit\nchen", err: service.ErrRoomNameUnusable},
 		"bidirectional control": {in: "Kit\u202echen", err: service.ErrRoomNameUnusable},
 		"emoji with a joiner":   {in: "🛁\u200d🛁", want: "🛁\u200d🛁"},
@@ -380,6 +391,82 @@ func TestRoomNamesAreTheSameByFoldingAndNormalising(t *testing.T) {
 	for _, n := range []string{"Écurie", "Ecurie", "Hall"} {
 		_, err := f.svc.Create(ctx, n)
 		require.NoError(t, err, n)
+	}
+}
+
+// The invisible code points no real name needs are refused, whatever their
+// category; every default-ignorable code point is in the list or is a joiner,
+// a non-joiner, or U+FE0E and U+FE0F (which have their own rules).
+func TestInvisibleCharactersAreRefusedInRoomNames(t *testing.T) {
+	for name, r := range map[string]rune{
+		"hangul choseong filler":    0x115F,
+		"hangul jungseong filler":   0x1160,
+		"hangul filler":             0x3164,
+		"halfwidth hangul filler":   0xFFA0,
+		"combining grapheme joiner": 0x034F,
+		"blank braille":             0x2800,
+		"khmer inherent vowel aq":   0x17B4,
+		"khmer inherent vowel aa":   0x17B5,
+		"mongolian selector 1":      0x180B,
+		"mongolian selector 3":      0x180D,
+		"mongolian vowel separator": 0x180E,
+		"mongolian selector 4":      0x180F,
+		"arabic letter mark":        0x061C,
+		"invisible times":           0x2062,
+		"unassigned ignorable":      0x2065,
+		"unassigned specials":       0xFFF0,
+		"shorthand format control":  0x1BCA0,
+		"musical format control":    0x1D173,
+		"language tag":              0xE0001,
+		"unassigned tag block":      0xE0FFF,
+	} {
+		for where, in := range map[string]string{"inside": "Kit" + string(r) + "chen", "after": "Kitchen" + string(r), "alone": string(r)} {
+			f, ctx := newRoomsFixture(t)
+			_, err := f.svc.Create(ctx, in)
+			require.Error(t, err, name+" "+where)
+			assert.Contains(t, []error{service.ErrRoomNameUnusable, service.ErrRoomNameBlank}, err, name+" "+where)
+			assert.Empty(t, f.repo.rooms)
+		}
+	}
+	// Names with those characters in them are refused, not just the lists
+	// above: every code point of the Unicode tables for ignorables and
+	// variation selectors, bar the ones that are allowed in their place.
+	allowed := map[rune]bool{0x200C: true, 0x200D: true, 0xFE0E: true, 0xFE0F: true}
+	tables := []*unicode.RangeTable{unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector, unicode.Cf}
+	f, ctx := newRoomsFixture(t)
+	for _, tab := range tables {
+		for r := rune(0); r <= unicode.MaxRune; r++ {
+			if !unicode.Is(tab, r) || allowed[r] {
+				continue
+			}
+			if _, err := f.svc.Create(ctx, "Kit"+string(r)+"chen"); err == nil {
+				t.Fatalf("U+%04X is accepted in a room name", r)
+			}
+		}
+	}
+	assert.Empty(t, f.repo.rooms)
+}
+
+// A name differing only by what cannot be seen (a joiner that is allowed in
+// a name, a selector) is the same name as the one without it.
+func TestInvisibleJoinersAndSelectorsDoNotMakeAnotherRoom(t *testing.T) {
+	for name, tc := range map[string]struct{ first, second string }{
+		"non-joiner inside":     {"Kitchen", "Kit\u200cchen"},
+		"joiner inside":         {"Kitchen", "Kit\u200dchen"},
+		"selector after":        {"Kitchen", "Kitchen\ufe0f"},
+		"text selector after":   {"Kitchen", "Kitchen\ufe0e"},
+		"selector in the first": {"Kitchen\ufe0f", "KITCHEN"},
+		"joiner at the end":     {"Kitchen", "Kitchen\u200d"},
+		"both":                  {"Kit\u200dchen\ufe0f", "Kit\u200cchen"},
+		"accent over a joiner":  {"Écurie", "E\u200d\u0301curie"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, ctx := newRoomsFixture(t)
+			_, err := f.svc.Create(ctx, tc.first)
+			require.NoError(t, err)
+			_, err = f.svc.Create(ctx, tc.second)
+			assert.ErrorIs(t, err, service.ErrRoomNameTaken)
+		})
 	}
 }
 
