@@ -2,6 +2,7 @@ version: "2"
 linters:
   enable:
     - contextcheck
+    - depguard
     - noctx
     - containedctx
     - fatcontext
@@ -9,6 +10,20 @@ linters:
     - nolintlint
     - sloglint
   settings:
+    depguard:
+      rules:
+        # The PostgreSQL implementation is wired in by main (cmd/), used by
+        # the store packages themselves, and by tests that need a real
+        # database. Everything else under internal/ works against the store
+        # interfaces (internal/store).
+        postgres-only-for-wiring-and-tests:
+          files:
+            - "**/internal/**"
+            - "!**/internal/store/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/homeganizr/homeganizr/backend/internal/store/postgres
+              desc: only cmd/, internal/store and tests import the PostgreSQL implementation; depend on the store interfaces (internal/store) instead
     forbidigo:
       # Patterns match the package path, not the local name: a variable named
       # log (log := observability.FromContext(ctx)) is not the log package.

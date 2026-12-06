@@ -16,7 +16,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
-	"github.com/homeganizr/homeganizr/backend/internal/repository"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
@@ -44,9 +44,9 @@ type meAccounts struct{ handler.Accounts }
 func (meAccounts) Me(ctx context.Context) (service.Me, error) {
 	id, _ := auth.From(ctx)
 	return service.Me{
-		Member:    repository.Member{ID: id.MemberID, Name: "Ada", Colour: "magenta", Language: "en", Owner: true},
+		Member:    store.Member{ID: id.MemberID, Name: "Ada", Colour: "magenta", Language: "en", Owner: true},
 		Email:     "ada@example.com",
-		Household: repository.Household{ID: id.HouseholdID, TimeZone: "Europe/Paris"},
+		Household: store.Household{ID: id.HouseholdID, TimeZone: "Europe/Paris"},
 	}, nil
 }
 

@@ -21,7 +21,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/repolog"
+	"github.com/homeganizr/homeganizr/backend/internal/store/querylog"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
@@ -74,7 +74,7 @@ func newStackWith(t *testing.T, cfg config.HTTPConfig, p *pinger) stack {
 	t.Helper()
 	logger, rec := logtest.New(t)
 	m := observability.NewMetrics()
-	repo := repolog.NewHealthRepository(p, repolog.NewQueryLog(time.Hour))
+	repo := querylog.NewHealthRepository(p, querylog.NewQueryLog(time.Hour))
 	h := handler.New(service.NewHealthService(repo, "t"), nil, nil, nil)
 	apiHandler, srv, err := newAPI(h, m, cfg, logger, "t", apiAuth{})
 	require.NoError(t, err)

@@ -15,7 +15,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/repository"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 	"github.com/homeganizr/homeganizr/backend/internal/tenant"
@@ -29,16 +29,16 @@ func fixedClock() time.Time { return time.Date(2026, 12, 5, 23, 30, 0, 0, time.U
 // oneHousehold is a household repository holding one household.
 type oneHousehold struct{ timeZone string }
 
-func (h oneHousehold) Create(context.Context, string, time.Time) (repository.Household, error) {
-	return repository.Household{}, errors.New("not in this test")
+func (h oneHousehold) Create(context.Context, string, time.Time) (store.Household, error) {
+	return store.Household{}, errors.New("not in this test")
 }
 
-func (h oneHousehold) Get(ctx context.Context) (repository.Household, error) {
+func (h oneHousehold) Get(ctx context.Context) (store.Household, error) {
 	id, ok := tenant.From(ctx)
 	if !ok {
-		return repository.Household{}, errors.New("no tenant")
+		return store.Household{}, errors.New("no tenant")
 	}
-	return repository.Household{ID: id, TimeZone: h.timeZone}, nil
+	return store.Household{ID: id, TimeZone: h.timeZone}, nil
 }
 
 // inline runs fn without a database.

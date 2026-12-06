@@ -18,7 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/postgres"
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 )
 

@@ -9,7 +9,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/repository"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 )
 
@@ -36,7 +36,7 @@ type SchedulePreview struct {
 // is, and limits how often a member may ask.
 type ScheduleService struct {
 	now        func() time.Time
-	households repository.HouseholdRepository
+	households store.HouseholdRepository
 	tx         Transactor
 	limiter    *MemberLimiter
 }
@@ -45,7 +45,7 @@ type ScheduleService struct {
 // (time.Now in production, a fixed clock in tests), the household from
 // households through the household transactor tx, and limiting each member
 // with limiter.
-func NewScheduleService(now func() time.Time, households repository.HouseholdRepository, tx Transactor, limiter *MemberLimiter) *ScheduleService {
+func NewScheduleService(now func() time.Time, households store.HouseholdRepository, tx Transactor, limiter *MemberLimiter) *ScheduleService {
 	return &ScheduleService{now: now, households: households, tx: tx, limiter: limiter}
 }
 
@@ -92,7 +92,7 @@ func (s *ScheduleService) Preview(ctx context.Context, sch schedule.Schedule) (S
 // today is the date the preview counts from: the current date in the
 // household's time zone.
 func (s *ScheduleService) today(ctx context.Context) (schedule.Date, error) {
-	var h repository.Household
+	var h store.Household
 	err := s.tx.Do(ctx, func(ctx context.Context) error {
 		var err error
 		h, err = s.households.Get(ctx)

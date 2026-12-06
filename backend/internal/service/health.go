@@ -5,7 +5,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/homeganizr/homeganizr/backend/internal/repository"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
 // HealthStatus is the result of a health check.
@@ -15,11 +15,11 @@ type HealthStatus struct {
 }
 
 type HealthService struct {
-	repo    repository.HealthRepository
+	repo    store.HealthRepository
 	version string
 }
 
-func NewHealthService(repo repository.HealthRepository, version string) *HealthService {
+func NewHealthService(repo store.HealthRepository, version string) *HealthService {
 	return &HealthService{repo: repo, version: version}
 }
 

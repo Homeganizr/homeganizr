@@ -146,9 +146,9 @@ run = [
 description = "Regenerate and fail if generated files change (content hash and git diff) or a storage stub remains"
 run = """
 set -e
-gen='backend/internal/api/gen backend/internal/postgres/gen web/src/api/gen backend/internal/mcp/fixture/gen backend/internal/mcp/fixture/tools_gen.go'
-# every *_gen.go directly in a backend/internal package: repogen's layers and mcpgen's backend/internal/mcp/tools_gen.go
-repogen() { find backend/internal -maxdepth 2 -name '*_gen.go' | sort; }
+gen='backend/internal/api/gen backend/internal/store/postgres/gen web/src/api/gen backend/internal/mcp/fixture/gen backend/internal/mcp/fixture/tools_gen.go'
+# every *_gen.go directly in a backend/internal package or in a backend/internal/store package: repogen's layers and mcpgen's backend/internal/mcp/tools_gen.go
+repogen() { find backend/internal backend/internal/store -maxdepth 2 -name '*_gen.go' | sort -u; }
 sum() { { find $gen -type f; repogen; } | sort | xargs shasum; }
 before=$(sum)
 mise run generate

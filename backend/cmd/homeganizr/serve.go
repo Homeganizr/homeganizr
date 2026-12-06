@@ -13,15 +13,15 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
-	"github.com/homeganizr/homeganizr/backend/internal/cache"
+	"github.com/homeganizr/homeganizr/backend/internal/store/cache"
 	"github.com/homeganizr/homeganizr/backend/internal/clientaddr"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/postgres"
-	"github.com/homeganizr/homeganizr/backend/internal/repolog"
-	"github.com/homeganizr/homeganizr/backend/internal/repometrics"
-	"github.com/homeganizr/homeganizr/backend/internal/repository"
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
+	"github.com/homeganizr/homeganizr/backend/internal/store/querylog"
+	"github.com/homeganizr/homeganizr/backend/internal/store/querymetrics"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
@@ -153,7 +153,7 @@ type app struct {
 // wiring is what wireApp builds from.
 type wiring struct {
 	pool    *pgxpool.Pool
-	health  repository.HealthRepository // the health check's storage
+	health  store.HealthRepository // the health check's storage
 	cfg     config.Config
 	reg     prometheus.Registerer
 	version string
@@ -176,69 +176,69 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	}
 	c := newChain(cfg, w.reg)
 	health := wire(c, w.health,
-		func(r repository.HealthRepository, l repolog.QueryLog) repository.HealthRepository {
-			return repolog.NewHealthRepository(r, l)
+		func(r store.HealthRepository, l querylog.QueryLog) store.HealthRepository {
+			return querylog.NewHealthRepository(r, l)
 		},
-		func(r repository.HealthRepository, g prometheus.Registerer) repository.HealthRepository {
-			return repometrics.NewHealthRepository(r, g)
+		func(r store.HealthRepository, g prometheus.Registerer) store.HealthRepository {
+			return querymetrics.NewHealthRepository(r, g)
 		},
-		func(r repository.HealthRepository) repository.HealthRepository { return cache.NewHealthRepository(r) })
-	households := wire(c, repository.HouseholdRepository(postgres.NewHouseholdRepository()),
-		func(r repository.HouseholdRepository, l repolog.QueryLog) repository.HouseholdRepository {
-			return repolog.NewHouseholdRepository(r, l)
+		func(r store.HealthRepository) store.HealthRepository { return cache.NewHealthRepository(r) })
+	households := wire(c, store.HouseholdRepository(postgres.NewHouseholdRepository()),
+		func(r store.HouseholdRepository, l querylog.QueryLog) store.HouseholdRepository {
+			return querylog.NewHouseholdRepository(r, l)
 		},
-		func(r repository.HouseholdRepository, g prometheus.Registerer) repository.HouseholdRepository {
-			return repometrics.NewHouseholdRepository(r, g)
+		func(r store.HouseholdRepository, g prometheus.Registerer) store.HouseholdRepository {
+			return querymetrics.NewHouseholdRepository(r, g)
 		},
-		func(r repository.HouseholdRepository) repository.HouseholdRepository {
+		func(r store.HouseholdRepository) store.HouseholdRepository {
 			return cache.NewHouseholdRepository(r)
 		})
-	members := wire(c, repository.MemberRepository(postgres.NewMemberRepository()),
-		func(r repository.MemberRepository, l repolog.QueryLog) repository.MemberRepository {
-			return repolog.NewMemberRepository(r, l)
+	members := wire(c, store.MemberRepository(postgres.NewMemberRepository()),
+		func(r store.MemberRepository, l querylog.QueryLog) store.MemberRepository {
+			return querylog.NewMemberRepository(r, l)
 		},
-		func(r repository.MemberRepository, g prometheus.Registerer) repository.MemberRepository {
-			return repometrics.NewMemberRepository(r, g)
+		func(r store.MemberRepository, g prometheus.Registerer) store.MemberRepository {
+			return querymetrics.NewMemberRepository(r, g)
 		},
-		func(r repository.MemberRepository) repository.MemberRepository { return cache.NewMemberRepository(r) })
-	credentials := wire(c, repository.CredentialRepository(postgres.NewCredentialRepository()),
-		func(r repository.CredentialRepository, l repolog.QueryLog) repository.CredentialRepository {
-			return repolog.NewCredentialRepository(r, l)
+		func(r store.MemberRepository) store.MemberRepository { return cache.NewMemberRepository(r) })
+	credentials := wire(c, store.CredentialRepository(postgres.NewCredentialRepository()),
+		func(r store.CredentialRepository, l querylog.QueryLog) store.CredentialRepository {
+			return querylog.NewCredentialRepository(r, l)
 		},
-		func(r repository.CredentialRepository, g prometheus.Registerer) repository.CredentialRepository {
-			return repometrics.NewCredentialRepository(r, g)
+		func(r store.CredentialRepository, g prometheus.Registerer) store.CredentialRepository {
+			return querymetrics.NewCredentialRepository(r, g)
 		},
-		func(r repository.CredentialRepository) repository.CredentialRepository {
+		func(r store.CredentialRepository) store.CredentialRepository {
 			return cache.NewCredentialRepository(r)
 		})
-	sessions := wire(c, repository.SessionRepository(postgres.NewSessionRepository()),
-		func(r repository.SessionRepository, l repolog.QueryLog) repository.SessionRepository {
-			return repolog.NewSessionRepository(r, l)
+	sessions := wire(c, store.SessionRepository(postgres.NewSessionRepository()),
+		func(r store.SessionRepository, l querylog.QueryLog) store.SessionRepository {
+			return querylog.NewSessionRepository(r, l)
 		},
-		func(r repository.SessionRepository, g prometheus.Registerer) repository.SessionRepository {
-			return repometrics.NewSessionRepository(r, g)
+		func(r store.SessionRepository, g prometheus.Registerer) store.SessionRepository {
+			return querymetrics.NewSessionRepository(r, g)
 		},
-		func(r repository.SessionRepository) repository.SessionRepository {
+		func(r store.SessionRepository) store.SessionRepository {
 			return cache.NewSessionRepository(r)
 		})
-	throttles := wire(c, repository.ThrottleRepository(postgres.NewThrottleRepository()),
-		func(r repository.ThrottleRepository, l repolog.QueryLog) repository.ThrottleRepository {
-			return repolog.NewThrottleRepository(r, l)
+	throttles := wire(c, store.ThrottleRepository(postgres.NewThrottleRepository()),
+		func(r store.ThrottleRepository, l querylog.QueryLog) store.ThrottleRepository {
+			return querylog.NewThrottleRepository(r, l)
 		},
-		func(r repository.ThrottleRepository, g prometheus.Registerer) repository.ThrottleRepository {
-			return repometrics.NewThrottleRepository(r, g)
+		func(r store.ThrottleRepository, g prometheus.Registerer) store.ThrottleRepository {
+			return querymetrics.NewThrottleRepository(r, g)
 		},
-		func(r repository.ThrottleRepository) repository.ThrottleRepository {
+		func(r store.ThrottleRepository) store.ThrottleRepository {
 			return cache.NewThrottleRepository(r)
 		})
-	rateLimits := wire(c, repository.RateLimitRepository(postgres.NewRateLimitRepository()),
-		func(r repository.RateLimitRepository, l repolog.QueryLog) repository.RateLimitRepository {
-			return repolog.NewRateLimitRepository(r, l)
+	rateLimits := wire(c, store.RateLimitRepository(postgres.NewRateLimitRepository()),
+		func(r store.RateLimitRepository, l querylog.QueryLog) store.RateLimitRepository {
+			return querylog.NewRateLimitRepository(r, l)
 		},
-		func(r repository.RateLimitRepository, g prometheus.Registerer) repository.RateLimitRepository {
-			return repometrics.NewRateLimitRepository(r, g)
+		func(r store.RateLimitRepository, g prometheus.Registerer) store.RateLimitRepository {
+			return querymetrics.NewRateLimitRepository(r, g)
 		},
-		func(r repository.RateLimitRepository) repository.RateLimitRepository {
+		func(r store.RateLimitRepository) store.RateLimitRepository {
 			return cache.NewRateLimitRepository(r)
 		})
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "repository chain wired", slog.Any(keyLayers, c.layers()))
@@ -284,7 +284,7 @@ type apiAuth struct {
 // when enabled, then the services. A disabled layer is simply absent. The
 // query log is always there: the log level decides whether it writes.
 type chain struct {
-	log     repolog.QueryLog
+	log     querylog.QueryLog
 	reg     prometheus.Registerer
 	metrics bool
 	cache   bool
@@ -292,7 +292,7 @@ type chain struct {
 
 func newChain(cfg config.Config, reg prometheus.Registerer) chain {
 	return chain{
-		log:     repolog.NewQueryLog(cfg.Database.SlowQueryThreshold),
+		log:     querylog.NewQueryLog(cfg.Database.SlowQueryThreshold),
 		reg:     reg,
 		metrics: cfg.Repository.Metrics.Enabled,
 		cache:   cfg.Repository.Cache.Enabled,
@@ -312,7 +312,7 @@ func (c chain) layers() []string {
 }
 
 // wire wraps a storage repository in the chain's layers.
-func wire[R any](c chain, storage R, logged func(R, repolog.QueryLog) R, measured func(R, prometheus.Registerer) R, cached func(R) R) R {
+func wire[R any](c chain, storage R, logged func(R, querylog.QueryLog) R, measured func(R, prometheus.Registerer) R, cached func(R) R) R {
 	repo := logged(storage, c.log)
 	if c.metrics {
 		repo = measured(repo, c.reg)
