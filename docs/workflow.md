@@ -54,11 +54,11 @@ The orchestrator hands each piece of work to a role. Role definitions are in `.c
 | `backend-dev` | Go code for a slice, with tests | Sonnet |
 | `backend-reviewer` | Reviews Go changes: correctness, layering, context use, tests | Opus |
 | `frontend-dev` | React code for a slice, from the arcade mockups, with tests | Sonnet |
-| `frontend-reviewer` | Reviews React changes: data flow, accessibility, tokens, tests | Sonnet |
+| `frontend-reviewer` | Reviews React changes: data flow, accessibility, tokens, tests | Codex `gpt-6.2-sol`, medium effort |
 | `database-reviewer` | Reviews migrations and SQL: safety, indexes, tenancy rules | Opus |
 | `security-reviewer` | Reviews a change for auth, tenancy isolation, input handling, secrets | Opus |
 | `review-summarizer` | Reads the reviewers' report files, merges them into one consolidated report, posts a single comment, and gives the orchestrator a short summary | Sonnet |
-| `qa` | Runs the app, tries the slice as a member would, writes end-to-end tests | Sonnet |
+| `qa` | Runs the app, tries the slice as a member would, writes end-to-end tests | Sonnet (Codex on trial, see below) |
 | `design-reviewer` | Screenshots the built screen in a browser and compares it with the mockup | Sonnet |
 | `translator` | Fills in missing French and Spanish text after each change, looking at the screen each text appears on | Sonnet |
 | `integrator` | Git and GitHub mechanics: commits, stacks, pull request descriptions, pre-push checks, issue and board upkeep | Sonnet |
@@ -77,7 +77,9 @@ Rules:
 - Which reviews a pull request gets depends on what it touches: Go → backend review; `web/` → frontend review, and design review if a screen changed; migrations or SQL → database review; auth, tenancy, tokens, MCP or anything reading request input → security review. QA runs once per slice, on the top of the stack. QA records a video of the app being used only once, when every round of review and fixes is finished and the pull requests are ready for the owner to look at; never during the rounds, since the screens may still change (owner's rule, 2026-12-05). The video is shown to the owner and is never committed or uploaded. The translator runs after any change that adds or alters text a person reads, before QA.
 - The orchestrator does no hands-on work (owner's rule, 2026-12-05): it chooses, briefs and coordinates agents. Code, configuration, git and GitHub mechanics all go to a role.
 - The orchestrator owns product decisions and all documentation, and updates the docs in the same stack as the change.
-- The orchestrator picks a stronger model for a hard piece of work, and never the top-tier model.
+- The orchestrator picks a stronger model for a hard piece of work, and never a top-tier model for a subagent, on any provider: no Fable or Mythos on Claude, no Astra on Codex. Orchestrating threads themselves run on Fable (owner's choice, 2026-12-06).
+- **Some roles run on Codex, to spare Claude usage** (owner's decision, 2026-12-06). Frontend review runs on Codex `gpt-6.2-sol` at medium effort. QA runs on the same model as a one-time trial on the "Live updates over WebSocket" slice; until the owner decides from that trial, QA stays on Sonnet elsewhere. Everything else stays on Claude. The owner's Codex plan is small: one Codex task at a time, medium effort, never Astra.
+- A Codex agent does not load `.claude/agents/`. Its brief names the role file to read and follow (for example `.claude/agents/frontend-reviewer.md`), along with `AGENTS.md` and, for a reviewer, `docs/review-report.md`. It writes its report file like any reviewer and the `review-summarizer` consolidates it.
 
 ## Repository settings
 

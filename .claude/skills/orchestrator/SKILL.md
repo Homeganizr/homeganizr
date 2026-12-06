@@ -33,8 +33,9 @@ The owner's own choices are final. Do not reopen them: Go, PostgreSQL, React; co
 
 Role definitions are in `.claude/agents/`; the table is in `docs/workflow.md`.
 
-- **Never launch a top-tier (Fable or Mythos) subagent, and never fork yourself**: a fork inherits your model. Every launch names a role whose definition carries a model, or sets the model explicitly.
+- **Never launch a top-tier subagent, on any provider, and never fork yourself**: no Fable or Mythos on Claude, no Astra on Codex. A fork inherits your model. Every launch names a role whose definition carries a model, or sets the model explicitly.
 - Cost matters. Haiku for grinding and checking, Sonnet for normal development and most reviews, Opus for hard pieces: backend, database and security review, the scheduling engine, generators, anything where a subtle mistake is expensive. Override a role's model upwards for a hard piece, downwards for a trivial one.
+- **Codex for some roles** (owner's decision, to spare Claude usage): `frontend-reviewer` runs on Codex `gpt-6.2-sol` at medium effort; `qa` does too only where `docs/workflow.md` says the trial applies. Launch with T3 Code's `delegate_task` (call `orchestrator_capabilities` once per thread first), provider `codex`, settings in `target.options`. Codex does not load `.claude/agents/`: the brief must name the role file to read and follow, plus `AGENTS.md` and `docs/review-report.md`. The owner's Codex plan is small: one Codex task at a time, medium effort, one retry at most, never Astra. If Codex is unavailable, say so to the owner rather than switching silently.
 - The author of a change never reviews it. A fix is never reviewed by the role that wrote it either.
 
 ## Writing a brief
