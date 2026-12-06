@@ -13,7 +13,7 @@ export function Health() {
     queryKey: ["health", language],
     queryFn: async () => {
       const res = await api.GET("/api/v1/health");
-      if (res.error) throw new ServerMessage(res.error.message); // already in our language: the request sent Accept-Language
+      if (res.error) throw new ServerMessage(res.error.message, res.response.status); // already in our language: the request sent Accept-Language
       if (!res.data) throw new Error("no answer");
       return res.data;
     },

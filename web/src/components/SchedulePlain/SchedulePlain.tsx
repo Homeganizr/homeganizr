@@ -23,7 +23,7 @@ export function useSchedulePreview(schedule: Schedule) {
     queryFn: async () => {
       const res = await api.POST("/api/v1/schedule/preview", { body: schedule });
       if (res.data) return res.data;
-      if (res.error?.message) throw new ServerMessage(res.error.message);
+      if (res.error?.message) throw new ServerMessage(res.error.message, res.response.status);
       throw new Error("no answer");
     },
   });
