@@ -669,6 +669,30 @@ other = "Ça fait beaucoup d'un coup. Attends un instant, puis réessaie."
 [error.invalid_name.blank]
 other = "Ton nom ne peut pas être composé uniquement d'espaces."
 
+[error.invalid_name.room_blank]
+other = "Le nom d'une pièce ne peut pas être composé uniquement d'espaces."
+
+[error.invalid_name.room_characters]
+other = "Ce nom de pièce contient des caractères invisibles qu'on ne peut pas utiliser. Retape-le."
+
+[error.invalid_name.room_too_long]
+other = "Le nom d'une pièce ne peut pas dépasser 40 caractères."
+
+[error.unavailable.rooms_busy]
+other = "Les pièces sont occupées pour le moment. Rien n'a changé. Réessaie dans un instant."
+
+[error.room_name_taken.taken]
+other = "Tu as déjà une pièce avec ce nom."
+
+[error.too_many_rooms.limit]
+other = "Tu as atteint la limite de 100 pièces. Retire-en une pour en ajouter une autre."
+
+[error.rooms_changed.stale]
+other = "Les pièces viennent de changer, donc ton nouvel ordre n'a pas été enregistré. Vérifie la liste et réessaie."
+
+[error.room_not_found.missing]
+other = "Cette pièce n'existe plus."
+
 [error.invalid_email.shape]
 other = "Ça ne ressemble pas à une adresse e-mail."
 

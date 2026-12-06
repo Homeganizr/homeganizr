@@ -587,7 +587,7 @@ description = "Create-household screen: the person running this server has switc
 other = "New households can't be created on this server. Ask the person who runs it."
 
 [error.too_many_requests.wait]
-description = "A request refused for a short while because too many came at once: creating households from one network, the task editor's schedule preview while typing fast, or opening one more live connection (the one that keeps screens up to date) when the member already has many open, for example in many tabs. The app does not show it for the live connection."
+description = "A request refused for a short while because too many came at once: creating households from one network, the task editor's schedule preview while typing fast, adding, renaming, moving or removing rooms very fast, or opening one more live connection (the one that keeps screens up to date) when the member already has many open, for example in many tabs. The app does not show it for the live connection."
 other = "That's a lot at once. Wait a moment and try again."
 
 [error.invalid_name.blank]
@@ -597,6 +597,38 @@ other = "Your name can't be only spaces."
 [error.invalid_name.characters]
 description = "Create-household screen: the name holds invisible control characters (such as a line break, or a character that reverses the direction of the text), usually pasted by accident."
 other = "Your name has invisible characters that can't be used. Type it again."
+
+[error.invalid_name.room_blank]
+description = "House screen: the name given to a new or renamed room is only spaces."
+other = "A room's name can't be only spaces."
+
+[error.invalid_name.room_characters]
+description = "House screen: the name given to a new or renamed room holds invisible control characters (such as a line break), usually pasted by accident."
+other = "That room name has invisible characters that can't be used. Type it again."
+
+[error.invalid_name.room_too_long]
+description = "House screen: the name given to a new or renamed room is longer than 40 characters."
+other = "A room's name can't be longer than 40 characters."
+
+[error.unavailable.rooms_busy]
+description = "House screen: adding, removing or moving a room did not go through because other changes to the household's rooms were still being made. Nothing changed; trying again works."
+other = "The rooms are busy right now. Nothing changed. Try again in a moment."
+
+[error.room_name_taken.taken]
+description = "House screen: a room of the household already has this name (capital letters do not make a difference)."
+other = "You already have a room with that name."
+
+[error.too_many_rooms.limit]
+description = "House screen: the household already has the most rooms it can have (100), so a new one can't be added."
+other = "You've reached the limit of 100 rooms. Remove one to add another."
+
+[error.rooms_changed.stale]
+description = "House screen: the rooms were moved while another member added or removed one, so the new order was not saved. The list on screen is refreshed."
+other = "The rooms just changed, so your order wasn't saved. Have another look and try again."
+
+[error.room_not_found.missing]
+description = "House screen: the room being renamed or removed no longer exists, for example another member removed it a moment ago."
+other = "That room doesn't exist anymore."
 
 [error.invalid_email.shape]
 description = "Create-household and sign-in screens: the email does not look like an email address (no @, spaces in it, or invisible control characters)."

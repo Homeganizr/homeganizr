@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
+Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, rooms, live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -157,6 +157,29 @@ stateDiagram-v2
 - Each member has a colour marker, unique within the household.
 - Removing a room leaves its tasks without a room. Removing a member leaves their tasks unassigned. Both ask for confirmation.
 
+### Rooms
+
+Rooms are managed on the House screen (see [[#Screens in v1]]), by any member (owner's decisions, 2026-12-06, unless marked otherwise).
+
+- **Name.** 1 to 40 characters once the spaces around it are removed, with at least one visible character. Nothing invisible can make two rooms differ: characters that cannot be seen or that show as a blank (control characters, invisible formatting marks, line breaks, blank fillers) are refused; the few invisible marks that real names need, the joiners inside emoji families or Persian words, are kept but never make a name count as a different one; and every kind of space is stored as one ordinary space, so "Living  room" with two spaces, or with a non-breaking space, is "Living room". Emoji are fine. Letters of different alphabets that happen to look alike (a Latin K and a Cyrillic К) are different letters and are not unified (orchestrator's decision: out of scope for v1). "Ignoring case" covers accents and other alphabets: "Écurie" and "écurie" are the same name. The field does not cut a long name while it is typed: a name over 40 characters gets a plain note when it is submitted. Two rooms of one household cannot have the same name, ignoring case: "kitchen" is refused while "Kitchen" exists, with a plain note under the field. The same rules apply to a rename.
+- **Order.** A new room goes last. A member can move a room by dragging it, or with the keyboard from the same handle (orchestrator's decision: nothing in the app is reachable by pointer only). The order belongs to the household: everyone sees the same one, and it is the order the room filter and the task editor will offer.
+- **Removing** asks for confirmation, naming the room. Its tasks keep going, without a room; nothing else about them changes. Removing cannot be undone, but a room is only a name: adding it again is the way back, and the tasks it had are not put back in it.
+- **How fast.** A member can make about 60 changes to the rooms a minute (orchestrator's decision, from the security review); beyond that a change is refused for a moment with a plain note. Nobody arranging rooms by hand should meet it: moving a room with a held key counts as one change.
+- **How many.** A household can have up to 100 rooms (orchestrator's decision: a ceiling nobody should meet, so the list cannot be flooded).
+- **Live.** A change to the rooms by anyone in the household, or by their agent, appears on every open House screen without a reload, as [[#Live updates]] requires.
+- **Agents.** Listing, adding, renaming, moving and removing rooms are available through MCP like any other operation (see [[#AI agents (MCP)]]).
+
+```mermaid
+flowchart LR
+    Add[Add a room] --> List[Listed last]
+    List -- rename --> List
+    List -- drag or keyboard --> Moved[New place, for the whole household]
+    Moved --> List
+    List -- remove --> Confirm{Confirm?}
+    Confirm -- keep it --> List
+    Confirm -- remove --> Gone[Room gone, its tasks keep going without a room]
+```
+
 ### Joining and signing in
 
 - Members sign in with an email and a password.
@@ -180,7 +203,8 @@ How the confirmation request becomes a signed-in household is in [[architecture#
 
 What a member sees stays current without reloading: a change made by someone else in the household, or by the same member on another device, appears on its own (owner's decisions, 2026-12-06).
 
-- **Every later feature arrives live**, the way it arrives logged and translated: rooms, members and tasks each bring their own updates. What exists today is the connection itself and the three behaviours below.
+- **Every later feature arrives live**, the way it arrives logged and translated: rooms, members and tasks each bring their own updates. What exists today is the connection itself, the three behaviours below, and rooms.
+- **Rooms follow.** A room added, renamed, moved or removed by anyone in the household appears on every open House screen ([[#Rooms]]). Something being typed there, a new name for instance, is not lost when the list changes.
 - **Language follows.** A member signed in on several devices who changes their language on one sees the others switch without a reload.
 - **A session that ends, ends everywhere it is open.** When a member signs out, or their session runs out, every open window on that session shows the sign-in screen at once, not at the next click. Signing out still ends that device's session only. The window where the member pressed "Sign out" starts afresh: the next sign-in there opens Now. Any other window whose session ended (signed out from another window, or run out) remembers where the member was, and signing in again there brings them back to it (orchestrator's decision, 2026-12-06, the same as for any session that ends on its own).
 - **New version.** When the server has been updated while a window stayed open, a small note says "A new version is ready." with a "Refresh" key. The app never refreshes on its own, so nothing being typed is lost. The note stays until the member refreshes.
@@ -200,7 +224,7 @@ How this is built, with the messages sent and a diagram of the path of a change,
 | Upcoming | What is coming from tomorrow on, grouped by date. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
 | All tasks | Every task definition, with its schedule in words and its next date ("On the list now" when an occurrence is open). Search by name; sort by next date or by name. Paused tasks in their own section. |
 | Task editor | Create and edit a task: title, notes, schedule, miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. |
-| House | Manage the list of rooms and the household's members. Each member also chooses their own language here. |
+| House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language here. The sections come in that order: rooms, members, language. Rooms and language are built; members come with their own slice. |
 
 Phone and computer layouts carry equal weight.
 

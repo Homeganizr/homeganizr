@@ -45,6 +45,7 @@ type Config struct {
 	Session         SessionConfig    `mapstructure:"session"`
 	Households      HouseholdsConfig `mapstructure:"households"`
 	Preview         PreviewConfig    `mapstructure:"preview"`
+	Rooms           RoomsConfig      `mapstructure:"rooms"`
 	Passwords       PasswordsConfig  `mapstructure:"passwords"`
 	SignIn          SignInConfig     `mapstructure:"sign-in"`
 	Counters        CountersConfig   `mapstructure:"counters"`
@@ -126,6 +127,14 @@ type PreviewConfig struct {
 	// RatePerMinute previews a minute, after a Burst at once.
 	RatePerMinute int `mapstructure:"rate-per-minute"`
 	Burst         int `mapstructure:"burst"`
+}
+
+// RoomsConfig limits the changes to rooms (add, rename, move, remove), per
+// member.
+type RoomsConfig struct {
+	// WriteRatePerMinute changes a minute, after a WriteBurst at once.
+	WriteRatePerMinute int `mapstructure:"write-rate-per-minute"`
+	WriteBurst         int `mapstructure:"write-burst"`
 }
 
 // PasswordsConfig bounds password hashing.
@@ -293,6 +302,8 @@ func (c Config) Validate() error {
 		"households.creation-network-limit": c.Households.CreationNetworkLimit,
 		"preview.rate-per-minute":           c.Preview.RatePerMinute,
 		"preview.burst":                     c.Preview.Burst,
+		"rooms.write-rate-per-minute":       c.Rooms.WriteRatePerMinute,
+		"rooms.write-burst":                 c.Rooms.WriteBurst,
 		"passwords.max-concurrent":          c.Passwords.MaxConcurrent,
 		"passwords.max-waiting":             c.Passwords.MaxWaiting,
 		"passwords.max-per-address":         c.Passwords.MaxPerAddress,
@@ -380,6 +391,8 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Duration("households.creation-window", time.Hour, "the window of households.creation-limit")
 	fs.Int("preview.rate-per-minute", 120, "schedule previews a member may ask for per minute, after a burst")
 	fs.Int("preview.burst", 20, "schedule previews a member may ask for at once")
+	fs.Int("rooms.write-rate-per-minute", 60, "changes to rooms (add, rename, move, remove) a member may make per minute, after a burst")
+	fs.Int("rooms.write-burst", 20, "changes to rooms a member may make at once")
 	fs.Int("passwords.max-concurrent", 4, "password hashes computed at once (19 MiB each); others wait")
 	fs.Int("passwords.max-waiting", 64, "sign-ins and household creations that may wait to hash beyond passwords.max-concurrent; more are refused at once")
 	fs.Int("passwords.max-per-address", 3, "sign-ins and household creations one network address may have hashing or waiting at once; more are refused at once")

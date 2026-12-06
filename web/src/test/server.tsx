@@ -29,7 +29,7 @@ type Schemas = components["schemas"];
  * The bodies the contract accepts, one entry per operation the app sends a body with. Each lists every property of the
  * contract's request schema, typed from it: a property added to, removed from or renamed in `api/openapi.yaml` is a type
  * error here (after `mise run generate`) until this table follows, and a request the app sends that does not match is a
- * violation, which fails the test. A value is "string", or the list of the strings the contract allows.
+ * violation, which fails the test. A value is "string", "strings" (a list of strings), or the list of the strings the contract allows.
  */
 const bodyShapes = {
   "POST /api/v1/household-confirmations": {
@@ -46,6 +46,15 @@ const bodyShapes = {
     email: "string",
     password: "string",
   } satisfies Record<keyof Schemas["SignInRequest"], "string">,
+  "POST /api/v1/rooms": {
+    name: "string",
+  } satisfies Record<keyof Schemas["CreateRoomRequest"], "string">,
+  "PATCH /api/v1/rooms/{roomId}": {
+    name: "string",
+  } satisfies Record<keyof Schemas["RenameRoomRequest"], "string">,
+  "PUT /api/v1/room-order": {
+    roomIds: "strings",
+  } satisfies Record<keyof Schemas["ReorderRoomsRequest"], "strings">,
   "PATCH /api/v1/me": {
     language: ["en", "fr", "es"] satisfies Schemas["Language"][],
   } satisfies Record<keyof Schemas["UpdateMeRequest"], "string" | string[]>,
@@ -53,13 +62,18 @@ const bodyShapes = {
 
 /** What is wrong with a request body against the contract, or null. */
 function bodyProblem(key: string, body: unknown): string | null {
-  const shape = (bodyShapes as Record<string, Record<string, "string" | readonly string[]>>)[key];
+  // A path with an id in it is looked up by its template: "PATCH /api/v1/rooms/<id>" is "PATCH /api/v1/rooms/{roomId}".
+  const shape = (bodyShapes as Record<string, Record<string, "string" | "strings" | readonly string[]>>)[key.replace(/\/rooms\/[^/]+$/, "/rooms/{roomId}")];
   if (!shape) return body === undefined ? null : `${key} is not an operation of the contract that takes a body`;
   if (typeof body !== "object" || body === null || Array.isArray(body)) return `${key}: the body is not an object`;
   const sent = body as Record<string, unknown>;
   for (const [name, type] of Object.entries(shape)) {
     const value = sent[name];
     if (value === undefined) return `${key}: property "${name}" is required`;
+    if (type === "strings") {
+      if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) return `${key}: property "${name}" must be a list of strings`;
+      continue;
+    }
     if (typeof value !== "string") return `${key}: property "${name}" must be a string`;
     if (type !== "string" && !type.includes(value)) return `${key}: property "${name}" must be one of ${type.join(", ")}`;
   }
@@ -123,6 +137,8 @@ export function mockSession(me: Me | null, extra: Record<string, Handler> = {}, 
   return mockServer({
     "GET /api/v1/me": () => (me ? json(200, me) : notSignedIn()),
     "GET /api/v1/household-creation": () => json(200, { open: creationOpen }),
+    // Every House screen asks for the rooms; a test about them says what they are.
+    "GET /api/v1/rooms": () => json(200, []),
     ...extra,
   });
 }

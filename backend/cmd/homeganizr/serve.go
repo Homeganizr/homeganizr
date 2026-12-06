@@ -244,6 +244,14 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			return querymetrics.NewMemberRepository(r, g)
 		},
 		func(r store.MemberRepository) store.MemberRepository { return cache.NewMemberRepository(r) })
+	rooms := wire(c, store.RoomRepository(postgres.NewRoomRepository()),
+		func(r store.RoomRepository, l querylog.QueryLog) store.RoomRepository {
+			return querylog.NewRoomRepository(r, l)
+		},
+		func(r store.RoomRepository, g prometheus.Registerer) store.RoomRepository {
+			return querymetrics.NewRoomRepository(r, g)
+		},
+		func(r store.RoomRepository) store.RoomRepository { return cache.NewRoomRepository(r) })
 	credentials := wire(c, store.CredentialRepository(postgres.NewCredentialRepository()),
 		func(r store.CredentialRepository, l querylog.QueryLog) store.CredentialRepository {
 			return querylog.NewCredentialRepository(r, l)
@@ -331,11 +339,15 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	})
 	schedules := service.NewScheduleService(now, households, householdTx,
 		service.NewMemberLimiter(cfg.Preview.RatePerMinute, cfg.Preview.Burst, now))
+	roomService := &service.RoomService{
+		Rooms: rooms, Tx: householdTx, Now: now, Events: hub,
+		Limiter: service.NewMemberLimiter(cfg.Rooms.WriteRatePerMinute, cfg.Rooms.WriteBurst, now),
+	}
 	cookie := api.NewSessionCookie(cfg.Session.CookieSecure, service.SessionLifetime)
 	confirmations := service.NewConfirmations(ctx, accounts, w.confirmationSender, w.publicOrigin)
 	return app{
 		handler: handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).
-			WithLive(hub).WithConfirmations(confirmations),
+			WithLive(hub).WithRooms(roomService).WithConfirmations(confirmations),
 		confirmations: confirmations,
 		auth:          apiAuth{authenticator: accounts, carriers: []api.Carrier{cookie}},
 		clients:       clientaddr.New(trusted),

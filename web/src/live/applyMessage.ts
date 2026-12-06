@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { components } from "../api/gen/schema";
+import { applyRoomsChanged } from "../rooms/queries";
 import { applyMeUpdated, endSession } from "../session/queries";
 import { setServerVersion } from "./version";
 
@@ -22,6 +23,8 @@ export function applyMessage(queryClient: QueryClient, message: WSMessage, conne
       return setServerVersion(message.version);
     case "me.updated":
       return applyMeUpdated(queryClient, message.me);
+    case "rooms.changed":
+      return applyRoomsChanged(queryClient);
     case "session.ended":
       connection.stop();
       return endSession(queryClient);

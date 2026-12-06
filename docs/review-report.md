@@ -16,7 +16,7 @@ Rules:
 ## Template
 
 ```markdown
-## <role> review of #<pull request number>
+## <role> review of "<pull request title>"
 
 **Verdict:** approve | approve with fixes | changes required
 **Commit reviewed:** <short sha>
@@ -55,7 +55,7 @@ Rules:
 Written by the `review-summarizer` from the individual report files, and the only thing posted on the pull request.
 
 ```markdown
-## Review of #<pull request number>
+## Review of "<pull request title>"
 
 **Verdict:** approve | approve with fixes | changes required
 **Commit reviewed:** <short sha>
