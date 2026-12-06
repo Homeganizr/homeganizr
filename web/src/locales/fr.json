@@ -141,7 +141,7 @@
       "sampleMega": "À faire",
       "sampleH1": "Modifier la tâche",
       "sampleH2": "En attente",
-      "sampleH3": "Si la journée passe",
+      "sampleH3": "Si le jour passe",
       "sampleTaskTitle": "Arroser le ficus lyrata",
       "sampleBody": "Le premier mercredi du mois, tous les 3 mois. Les vieux pots de peinture vont à la déchetterie, pas sur le trottoir.",
       "sampleSmall": "Chaque mois, une fois qu'elle est faite",
@@ -165,7 +165,7 @@
     },
     "check": {
       "title": "Case « terminer »",
-      "note": "Une touche carrée en relief. Terminée veut dire qu'elle reste enfoncée et s'allume en cyan.",
+      "note": "Une touche carrée en relief. Fait veut dire qu'elle reste enfoncée et s'allume en cyan.",
       "example": "Exemple, {{state}}"
     },
     "toggle": {
@@ -228,7 +228,7 @@
     },
     "task": {
       "title": "Ligne de tâche",
-      "note": "La même ligne, que la tâche soit pour aujourd'hui ou en attente depuis un jour précédent : la date est écrite simplement et rien ne change de couleur. Texte d'exemple seulement, aucune donnée de tâche.",
+      "note": "La même ligne, que la tâche soit pour aujourd'hui ou en attente depuis un jour précédent : la date est écrite simplement et rien ne change de couleur. Texte d'exemple seulement, aucune donnée de tâche.",
       "curb": "Sortir les encombrants sur le trottoir",
       "curbMeta": "Premier mercredi, tous les 3 mois",
       "gutters": "Nettoyer les gouttières",
@@ -250,7 +250,7 @@
       "gutters": "Nettoyer les gouttières",
       "guttersMeta": "Depuis le {{date}} · une seule fois",
       "garden": "Jardin",
-      "caption": "Ci-dessus : terminée, bientôt retirée · écartée, bientôt retirée",
+      "caption": "Ci-dessus : terminée, bientôt retirée · écartée, bientôt retirée",
       "note_many": "Terminer ou écarter ne demande jamais confirmation. La ligne reste en place pendant {{count}} de secondes avec une touche Annuler, une fine barre se vide le long de son bord inférieur, puis la ligne se replie. Les lignes écartées passent en pointillés et se font discrètes. Avec le mouvement réduit, la barre n'est pas affichée."
     },
     "empty": {
@@ -271,7 +271,7 @@
     },
     "nav": {
       "title": "Navigation",
-      "note": "Sur téléphone, la barre du bas contient À faire, À venir, Tâches et la touche magenta Ajouter, côté pouce ; Maison est une touche de la barre du haut. Sur ordinateur, les quatre s'empilent dans le rail de gauche et Ajouter une tâche se trouve dans chaque en-tête de page. L'écran actuel est la touche enfoncée.",
+      "note": "Sur téléphone, la barre du bas contient À faire, À venir, Tâches et la touche magenta Ajouter, côté pouce ; Maison est une touche de la barre du haut. Sur ordinateur, les quatre s'empilent dans le rail de gauche et Ajouter une tâche se trouve dans chaque en-tête de page. L'écran actuel est la touche enfoncée.",
       "example": "Exemple de navigation",
       "topBar": "Barre du haut sur téléphone :",
       "restCurrent": "Repos · actuel"

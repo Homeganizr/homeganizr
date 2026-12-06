@@ -95,4 +95,29 @@ describe("the check finds each kind of problem", () => {
     expect(text).toContain('fr: "a.rich" has variables {}, English has {name}');
     expect(text).toContain('fr: "a.rich" has tags <>, English has <b>');
   });
+
+  test("options that do not cover the text's variables, and count without plural forms", () => {
+    const en2 = { a: { hello: "Hello {{name}}", plain: "Plain", items_one: "{{count}} item", items_other: "{{count}} items" } };
+    const calls = `
+      import { useTranslation } from "react-i18next";
+      export function Screen() {
+        const { t } = useTranslation();
+        return <p>{t("a.hello", { who })}{t("a.plain", { count: 2 })}{t("a.items")}{t("a.items", { ...rest })}</p>;
+      }`;
+    const fr2 = { a: { hello: "Bonjour {{name}}", plain: "Simple", items_one: "{{count}} élément", items_many: "{{count}} d'éléments", items_other: "{{count}} éléments" } };
+    const text = checkCatalogues(project({ en: en2, fr: fr2, es: fr2, code: calls })).structure.join("\n");
+    expect(text).toContain('t("a.hello") does not pass {{name}}');
+    expect(text).toContain('t("a.plain") passes count but the key has no plural forms');
+    expect(text).toContain('t("a.items") has plural forms but the call does not pass count');
+    expect(text.match(/a\.items/g)).toHaveLength(1); // the spread call cannot be known, so it is not judged
+  });
+
+  test("a translation identical to the English is a warning, not a failure", () => {
+    const copied = { a: { ...complete.a, title: "Title", rich: "<b>Gras</b> {{name}}" } };
+    const report = checkCatalogues(project({ en, fr: copied, es: complete, code }));
+    expect(report.structure).toEqual([]);
+    expect(report.missing.fr).toEqual([]);
+    expect(report.identical.fr).toEqual([{ key: "a.title", english: "Title" }]);
+    expect(report.identical.es).toEqual([]);
+  });
 });

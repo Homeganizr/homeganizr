@@ -19,8 +19,7 @@ afterEach(() => {
   fetchSpy.mockRestore();
 });
 
-function show() {
-  const client = new QueryClient();
+function show(client = new QueryClient()) {
   stop = refetchOnLanguageChange(client);
   render(
     <QueryClientProvider client={client}>
@@ -84,4 +83,44 @@ test("asks again in the new language when the language changes", async () => {
   expect(screen.getByText("lundi 7 décembre 2026")).toBeInTheDocument();
   expect(fetchSpy).toHaveBeenCalledTimes(2);
   expect(i18n.language).toBe("fr");
+});
+
+test("a failed refetch takes the previous sentence, note and dates off the screen", async () => {
+  fetchSpy.mockResolvedValueOnce(json(200, { sentence: "Whenever.", note: "A note.", nextDates: ["2026-12-07"] }));
+  const client = new QueryClient();
+  show(client);
+  expect(await screen.findByText("Monday 7 December 2026")).toBeInTheDocument();
+
+  fetchSpy.mockRejectedValue(new TypeError("Failed to fetch"));
+  await act(async () => {
+    await client.invalidateQueries();
+  });
+  expect(await screen.findByText(/could not be read out just now/)).toBeInTheDocument();
+  expect(screen.queryByText("Whenever.")).not.toBeInTheDocument();
+  expect(screen.queryByText("A note.")).not.toBeInTheDocument();
+  expect(screen.queryByText("Monday 7 December 2026")).not.toBeInTheDocument();
+  expect(screen.queryByText("Next dates")).not.toBeInTheDocument();
+});
+
+test("the language is part of the question: no old-language text stays, even when nothing ever goes stale", async () => {
+  let resolveFrench: (r: Response) => void = () => {};
+  fetchSpy.mockImplementation((input: RequestInfo | URL) => {
+    if ((input as Request).headers.get("Accept-Language") === "fr") return new Promise<Response>((resolve) => (resolveFrench = resolve));
+    return Promise.resolve(json(200, { sentence: "Every week.", nextDates: [] }));
+  });
+  // No refetchOnLanguageChange here, and nothing is ever stale: only the key can ask again.
+  const client = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity } } });
+  render(
+    <QueryClientProvider client={client}>
+      <SchedulePlain schedule={schedule} />
+    </QueryClientProvider>,
+  );
+  expect(await screen.findByText("Every week.")).toBeInTheDocument();
+
+  await act(async () => {
+    await setLanguage("fr");
+  });
+  expect(screen.queryByText("Every week.")).not.toBeInTheDocument();
+  await act(async () => resolveFrench(json(200, { sentence: "Chaque semaine.", nextDates: [] })));
+  expect(await screen.findByText("Chaque semaine.")).toBeInTheDocument();
 });

@@ -25,6 +25,7 @@ export function initI18n(language: Language = detectLanguage()) {
     supportedLngs: [...languages],
     nonExplicitSupportedLngs: false,
     interpolation: { escapeValue: false }, // React escapes
+    react: { transKeepBasicHtmlNodesFor: [] }, // <Trans> renders only the elements the code gives it, never markup from a value
     returnNull: false,
     initAsync: false, // the catalogues are bundled, so the first render already has its text
   });
@@ -41,11 +42,14 @@ export async function setLanguage(language: Language) {
 
 /**
  * Server-made text (error messages, later the schedule sentence) arrives in the language the request asked for.
- * So when the language changes, every query is refetched: one rule in one place, instead of the language being
- * remembered in each query key.
+ * Such a query puts the language in its key (useLanguage()), so a new language is a new question and needs no help.
+ * This invalidation is the safety net for every other query: those without a language in their key are refetched.
  */
 export function refetchOnLanguageChange(queryClient: QueryClient) {
-  const refetch = () => void queryClient.invalidateQueries();
+  const refetch = () =>
+    void queryClient.invalidateQueries({
+      predicate: (query) => !query.queryKey.some((part) => typeof part === "string" && isLanguage(part)),
+    });
   i18next.on("languageChanged", refetch);
   return () => i18next.off("languageChanged", refetch);
 }

@@ -5,8 +5,10 @@ One table for the web catalogues (`web/src/locales/*.json`) and the backend ones
 
 ## Conventions
 
-- Second person: French "tu", Spanish "tú". Spanish is neutral international: "Añadir" is kept; words that belong to one country ("punto limpio", "baldas", "ordenador", "nevera", "cabecera") are replaced by words understood everywhere. French is from France.
+- Second person: French "tu", Spanish "tú". Spanish is neutral international: "Añadir" is kept; words that belong to one country ("punto limpio", "baldas", "ordenador", "cabecera", "botes de pintura", "trastos") are replaced by words understood everywhere. French is from France.
 - Typography, French: a no-break space (U+00A0, not the narrow U+202F) before `:` `;` `?` `!` and inside « guillemets ». Spanish: opening `¿` `¡`; guillemets «like this», without inner spaces.
+- Characters: no `º` or `ª` in screen text (the pixel font lacks them; write "primer", "enésimo" in words, never "1.º" or "N.º"). Other characters used are basic Latin, accented letters, `¿ ¡ « » … · –` and the no-break space.
+- Voice: API errors (`error.*`) are impersonal, with no "tu" / "tú"; text shown in the task editor (`schedule.invalid.*`) and on screens uses "tu" / "tú".
 - Sentence case. Uppercase display labels come from CSS. Weekday and month names are lowercase in both languages (the code capitalises the first letter of a sentence).
 - Gender: avoid agreement that depends on a person. A task is feminine in both languages, so a state said of a task agrees with it (terminée, écartée, hecha, descartada); states of controls use the invariant masculine (fait, sélectionné, hecho).
 - Plurals: `one`, `many`, `other`. `many` is only reached by millions in French and Spanish and takes "de" ("1 million de secondes"); it is written anyway.
@@ -35,7 +37,7 @@ One table for the web catalogues (`web/src/locales/*.json`) and the backend ones
 | Discard | Écarter | Descartar | softer than delete; never red |
 | Discarded (state of a task) | Écartée | Descartada | |
 | Done (state of a task) | Terminée | Hecha | |
-| Done (state of a control) | Fait | Hecho | invariant |
+| Done (state of a control) | Fait | Hecho | invariant; the check control itself is named by the verb: Case « terminer » / Casilla «completar» |
 | Complete (verb) | Terminer | Completar | |
 | Undo | Annuler | Deshacer | French "Annuler" also means "Cancel" |
 | Cancel | Annuler | Cancelar | |

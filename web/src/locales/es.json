@@ -74,7 +74,7 @@
   "undo": {
     "done": "Hecha",
     "discarded": "Descartada",
-    "leaves": "Sale de la lista en unos segundos",
+    "leaves": "Sale en unos segundos",
     "undo": "Deshacer"
   },
   "sheet": {
@@ -94,7 +94,7 @@
       "colour": "Color",
       "type": "Tipografía",
       "buttons": "Botones",
-      "check": "Casilla «hecha»",
+      "check": "Casilla «completar»",
       "toggle": "Interruptor",
       "seg": "Segmentado",
       "fields": "Campo y lista",
@@ -111,7 +111,7 @@
     "states": {
       "rest": "Reposo",
       "hover": "Cursor encima",
-      "pressed": "Pulsado",
+      "pressed": "Presionado",
       "focus": "Foco",
       "disabled": "Inactivo",
       "done": "Hecho",
@@ -143,13 +143,13 @@
       "sampleH2": "Pendientes",
       "sampleH3": "Si el día pasa",
       "sampleTaskTitle": "Regar el ficus lyrata",
-      "sampleBody": "El primer miércoles del mes, cada 3 meses. Los botes de pintura viejos van al centro de reciclaje, no a la acera.",
+      "sampleBody": "El primer miércoles del mes, cada 3 meses. Las latas de pintura viejas van al centro de reciclaje, no a la acera.",
       "sampleSmall": "Cada mes, una vez hecha",
       "sampleLabel": "{{date}} · De días anteriores"
     },
     "buttons": {
       "title": "Botones",
-      "note": "En relieve sobre una base dura en reposo. Al pulsar, la cara baja hasta la página y la base desaparece; al soltar, vuelve a subir. Inactivo queda a ras y apagado. Pulsa los de «reposo».",
+      "note": "En relieve sobre una base dura en reposo. Al presionar, la cara baja hasta la página y la base desaparece; al soltar, vuelve a subir. Inactivo queda a ras y apagado. Presiona los de «reposo».",
       "primary": "Principal",
       "secondary": "Secundario",
       "quiet": "Discreto",
@@ -164,8 +164,8 @@
       "small": "Pequeño"
     },
     "check": {
-      "title": "Casilla «hecha»",
-      "note": "Una tecla cuadrada en relieve. Hecha significa que se queda hundida y se ilumina en cian.",
+      "title": "Casilla «completar»",
+      "note": "Una tecla cuadrada en relieve. Hecho significa que se queda hundida y se ilumina en cian.",
       "example": "Ejemplo, {{state}}"
     },
     "toggle": {
@@ -200,7 +200,7 @@
     },
     "fields": {
       "title": "Campo y lista desplegable",
-      "note": "En un campo se escribe, así que los campos de texto van hundidos en la página. Una lista desplegable se pulsa, así que va en relieve como una tecla.",
+      "note": "En un campo se escribe, así que los campos de texto van hundidos en la página. Una lista desplegable se presiona, así que va en relieve como una tecla.",
       "titleLabel": "Título",
       "titleValue": "Limpiar las canaletas",
       "titleEmpty": "Título · vacío",
@@ -221,7 +221,7 @@
     },
     "chips": {
       "title": "Fichas",
-      "note": "Las fichas informan, no se pulsan, así que van planas. Las personas llevan un bloque de color con su inicial; las zonas, un contorno cian.",
+      "note": "Las fichas informan, no se presionan, así que van planas. Las personas llevan un bloque de color con su inicial; las zonas, un contorno cian.",
       "kitchen": "Cocina",
       "garage": "Garaje",
       "attic": "Ático"
@@ -229,7 +229,7 @@
     "task": {
       "title": "Fila de tarea",
       "note": "La misma fila tanto si la tarea es de hoy como si sigue pendiente de un día anterior: la fecha se dice con claridad y nada cambia de color. Solo texto de ejemplo; sin datos de tareas.",
-      "curb": "Sacar los trastos a la acera",
+      "curb": "Sacar los objetos voluminosos a la acera",
       "curbMeta": "Primer miércoles, cada 3 meses",
       "gutters": "Limpiar las canaletas",
       "guttersMeta": "Desde el {{date}} · una sola vez",
@@ -283,7 +283,7 @@
       "heading": "¿Eliminar esta tarea?",
       "keep": "Conservarla",
       "delete": "Eliminar tarea",
-      "body": "<strong>Sacar los trastos a la acera</strong> desaparece de todas las listas y no vuelve a salir nada nuevo. No se puede deshacer. Si solo necesitas un descanso, mejor ponla en pausa.",
+      "body": "<strong>Sacar los objetos voluminosos a la acera</strong> desaparece de todas las listas y no vuelve a salir nada nuevo. No se puede deshacer. Si solo necesitas un descanso, mejor ponla en pausa.",
       "openReal": "Abrirlo de verdad",
       "demo": "Esto es una demostración; no se elimina nada."
     },
@@ -297,7 +297,7 @@
         "interval": "Cada N semanas",
         "weekdays": "Días de la semana",
         "dayOfMonth": "Día del mes",
-        "nthWeekday": "N.º día de la semana del mes",
+        "nthWeekday": "Enésimo día de la semana del mes",
         "invalid": "Una programación que el servidor no puede usar"
       }
     },
@@ -309,7 +309,7 @@
   "schedulePlain": {
     "label": "En palabras sencillas",
     "loading": "Calculando la programación…",
-    "unavailable": "No se pudo leer la programación en este momento. Inténtalo de nuevo en un instante.",
+    "unavailable": "No se pudo mostrar la programación en este momento. Inténtalo de nuevo en un momento.",
     "nextDates": "Próximas fechas"
   }
 }

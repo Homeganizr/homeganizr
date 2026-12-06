@@ -31,28 +31,41 @@ export default tseslint.config(
           "should-validate-template": true,
           "jsx-components": { exclude: ["Trans"] },
           "jsx-attributes": {
-            include: [
-              "title",
-              "alt",
-              "placeholder",
-              "label",
-              "legend",
-              "hint",
-              "eyebrow",
-              "sub",
-              "note",
-              "meta",
-              "barLabel",
-              "accessibleName",
-              "defaultValue",
-              "aria-label",
-              "aria-description",
-              "aria-placeholder",
-              "aria-roledescription",
-              "aria-valuetext",
+            // Every attribute is checked, except these, which are never language: styling, identity, routing,
+            // state and kind switches (variant-like enums), test hooks and the aria attributes that point or toggle.
+            // A new attribute that carries text (message, caption, tooltip...) is therefore checked without being listed.
+            exclude: [
+              "className",
+              "style",
+              "key",
+              "ref",
+              "id",
+              "name",
+              "type",
+              "role",
+              "as",
+              "variant",
+              "look",
+              "tint",
+              "size",
+              "color",
+              "kind",
+              "status",
+              "to",
+              "href",
+              "path",
+              "value",
+              "tokens",
+              "src",
+              "iconPath",
+              "previewState",
+              "data-.*",
+              ".*(Id|Ids|Ref|ClassName)",
+              "aria-(current|controls|labelledby|describedby|owns|activedescendant|expanded|haspopup|hidden|live|atomic|relevant|busy|pressed|selected|checked|disabled|modal|orientation|sort|level)",
             ],
-            exclude: [],
           },
+          // In an object inside JSX, these keys hold values and roles, never text (the label next to them is checked).
+          "object-properties": { exclude: ["[A-Z_-]+", "value", "role"] },
           words: {
             exclude: [
               "[0-9!-/:-@\\[-`{-~]+", // digits and ASCII punctuation
@@ -64,6 +77,30 @@ export default tseslint.config(
               /^\p{Emoji}+$/u,
             ],
           },
+        },
+      ],
+    },
+  },
+  {
+    // The literal-text rule above reads JSX only: the plugin's "all" mode flags every string in a .ts file (keys,
+    // enum values, event names, locale codes), which cannot be tuned into a useful rule. So in .ts and .tsx, outside
+    // JSX, the places text reaches a person are named: the page title, text set on an element, and the browser's dialogs.
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: ["src/**/*.test.{ts,tsx}", "src/api/gen/**"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "AssignmentExpression[left.property.name=/^(title|textContent|innerText|ariaLabel|placeholder)$/][right.type=/^(Literal|TemplateLiteral)$/]",
+          message: "Text a person reads goes through t(): write the text in en.json.",
+        },
+        {
+          selector: "CallExpression[callee.name=/^(alert|confirm|prompt)$/][arguments.0.type=/^(Literal|TemplateLiteral)$/]",
+          message: "Text a person reads goes through t(): write the text in en.json.",
+        },
+        {
+          selector: "CallExpression[callee.property.name=/^(setAttribute)$/][arguments.0.value=/^(title|alt|placeholder|aria-label|aria-description)$/][arguments.1.type=/^(Literal|TemplateLiteral)$/]",
+          message: "Text a person reads goes through t(): write the text in en.json.",
         },
       ],
     },

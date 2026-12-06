@@ -12,8 +12,13 @@
 //   - every key used in code (t("..."), i18n.t("..."), i18nKey="...") exists in en.json;
 //   - every key in en.json is used by some code;
 //   - a translation keeps the same {{variables}} and <tags> as the English;
+//   - the options a t("...", { ... }) call passes cover the {{variables}} of the text, and pass count exactly when the
+//     key has plural forms (a call that passes something other than an object literal is not checked);
 //   - keys are literal strings, so this check can be static. A dynamic key is an error: write one literal
 //     t("...") per key, in a list if need be.
+//
+// It also lists, as a warning that never fails the check, translations identical to the English: often a slip
+// (copied and not translated), sometimes right (a name, "OK").
 //
 // Written as plain TypeScript Node can run directly (no enums, no parameter properties).
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -35,6 +40,8 @@ export type Report = {
   structure: string[];
   /** Per language: what is not translated yet. */
   missing: Record<TranslatedLanguage, Missing[]>;
+  /** Per language: texts identical to the English. A warning only: some words are the same in every language. */
+  identical: Record<TranslatedLanguage, Missing[]>;
 };
 
 const pluralSuffix = /_(zero|one|two|few|many|other)$/;
@@ -87,7 +94,8 @@ function placeholders(text: string) {
 
 // ---- Keys used in code --------------------------------------------------------------------------------------
 
-export type KeyUse = { key: string; file: string; line: number };
+/** `options` are the names a call passes as its second argument, or null when they cannot be known statically. */
+export type KeyUse = { key: string; file: string; line: number; options: string[] | null };
 export type DynamicUse = { file: string; line: number; text: string };
 
 function sourceFiles(dir: string, root: string): string[] {
@@ -104,6 +112,20 @@ function stringValue(node: ts.Node | undefined): string | null {
   if (!node) return null;
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
   return null;
+}
+
+function optionNames(node: ts.Expression | undefined): string[] | null {
+  if (!node) return [];
+  if (!ts.isObjectLiteralExpression(node)) return null;
+  const names: string[] = [];
+  for (const property of node.properties) {
+    if (ts.isShorthandPropertyAssignment(property) || ts.isPropertyAssignment(property)) {
+      const name = property.name;
+      if (ts.isIdentifier(name) || ts.isStringLiteral(name)) names.push(name.text);
+      else return null;
+    } else return null; // a spread or a method: unknown
+  }
+  return names;
 }
 
 export function keysUsedInCode(srcDir: string): { uses: KeyUse[]; dynamic: DynamicUse[] } {
@@ -124,14 +146,14 @@ export function keysUsedInCode(srcDir: string): { uses: KeyUse[]; dynamic: Dynam
           (ts.isPropertyAccessExpression(callee) && callee.name.text === "t");
         if (isT && node.arguments.length > 0) {
           const key = stringValue(node.arguments[0]);
-          if (key !== null) uses.push({ key, ...where(node) });
+          if (key !== null) uses.push({ key, ...where(node), options: optionNames(node.arguments[1]) });
           else dynamic.push({ ...where(node), text: node.getText(source) });
         }
       }
       if (ts.isJsxAttribute(node) && node.name.getText(source) === "i18nKey") {
         const init = node.initializer;
         const key = init && ts.isStringLiteral(init) ? init.text : init && ts.isJsxExpression(init) ? stringValue(init.expression) : null;
-        if (key !== null) uses.push({ key, ...where(node) });
+        if (key !== null) uses.push({ key, ...where(node), options: null }); // <Trans> takes its values as props
         else dynamic.push({ ...where(node), text: node.getText(source) });
       }
       ts.forEachChild(node, visit);
@@ -152,6 +174,7 @@ export function checkCatalogues(srcDir = join(import.meta.dirname, "../src")): R
   const english = unitsOf(readCatalogue(localesDir, "en"));
   const structure: string[] = [];
   const missing = { fr: [], es: [] } as Record<TranslatedLanguage, Missing[]>;
+  const identical = { fr: [], es: [] } as Record<TranslatedLanguage, Missing[]>;
 
   // English must carry the plural forms English uses.
   const englishForms = pluralForms("en");
@@ -170,6 +193,11 @@ export function checkCatalogues(srcDir = join(import.meta.dirname, "../src")): R
     const forms = pluralForms(language);
     for (const [base, en] of english) {
       const unit = units.get(base);
+      for (const [form, text] of unit?.forms ?? (unit ? [["", unit.text] as const] : [])) {
+        const englishText = form ? en.forms?.get(form) : en.text;
+        const letters = text.replace(/\{\{[^}]*\}\}|<\/?\w+\s*\/?>/g, "");
+        if (englishText === text && /\p{L}/u.test(letters)) identical[language].push({ key: form ? `${base}_${form}` : base, english: text });
+      }
       if (!en.forms) {
         if (!unit || unit.forms || unit.text.trim() === "") {
           if (unit?.forms) structure.push(`${language}: "${base}" must be a single text, not plural forms`);
@@ -209,12 +237,25 @@ export function checkCatalogues(srcDir = join(import.meta.dirname, "../src")): R
   const used = new Set<string>();
   for (const use of uses) {
     used.add(use.key);
-    if (!english.has(use.key)) structure.push(`${use.file}:${use.line}: key "${use.key}" is used but is not in en.json`);
+    const unit = english.get(use.key);
+    if (!unit) {
+      structure.push(`${use.file}:${use.line}: key "${use.key}" is used but is not in en.json`);
+      continue;
+    }
+    if (!use.options) continue;
+    const where = `${use.file}:${use.line}: t("${use.key}")`;
+    const texts = unit.forms ? [...unit.forms.values()] : [unit.text];
+    const needed = new Set(texts.flatMap((text) => [...text.matchAll(/\{\{\s*([\w.]+)[^}]*\}\}/g)].map((m) => m[1])));
+    for (const name of [...needed].sort()) {
+      if (name !== "count" && !use.options.includes(name)) structure.push(`${where} does not pass {{${name}}}, which the text uses (passes: ${use.options.join(", ") || "nothing"})`);
+    }
+    if (unit.forms && !use.options.includes("count")) structure.push(`${where} has plural forms but the call does not pass count`);
+    if (!unit.forms && use.options.includes("count") && !needed.has("count")) structure.push(`${where} passes count but the key has no plural forms`);
   }
   for (const base of english.keys()) {
     if (!used.has(base)) structure.push(`en: "${base}" is not used by any code (remove it, or use it)`);
   }
-  return { structure, missing };
+  return { structure, missing, identical };
 }
 
 // ---- Command line -------------------------------------------------------------------------------------------
@@ -238,6 +279,13 @@ export function formatReport(report: Report): string {
   for (const language of translatedLanguages) {
     const items = report.missing[language];
     lines.push(items.length === 0 ? `${language}.json: complete` : `${language}.json: ${items.length} missing (key = English text)`);
+    for (const { key, english } of items) lines.push(`  ${key} = ${JSON.stringify(english)}`);
+    lines.push("");
+  }
+  for (const language of translatedLanguages) {
+    const items = report.identical[language];
+    if (items.length === 0) continue;
+    lines.push(`${language}.json: ${items.length} the same as the English (a warning: check each, some are right)`);
     for (const { key, english } of items) lines.push(`  ${key} = ${JSON.stringify(english)}`);
     lines.push("");
   }

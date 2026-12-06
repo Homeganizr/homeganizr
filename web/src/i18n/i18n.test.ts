@@ -80,3 +80,7 @@ test("queries are refetched when the language changes", async () => {
   unwatch();
   unsubscribe();
 });
+
+test("<Trans> keeps no basic HTML nodes: markup in an interpolated value stays text", () => {
+  expect(i18n.options.react?.transKeepBasicHtmlNodesFor).toEqual([]);
+});
