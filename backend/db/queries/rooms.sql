@@ -11,6 +11,11 @@
 -- lock by a hash collision, which only makes them wait for each other.
 SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.rooms:' || $1::text, 0));
 
+-- name: SetRoomsLockWait :exec
+-- Bounds how long this transaction waits for any lock, so that a request
+-- queued behind others gives up instead of holding a connection.
+SELECT set_config('lock_timeout', @wait::text, true);
+
 -- name: ListRooms :many
 SELECT id, household_id, name, created_at, updated_at
 FROM rooms
@@ -19,14 +24,14 @@ ORDER BY position, id;
 
 -- name: CreateRoom :one
 -- Placed after every room of the household.
-INSERT INTO rooms (id, household_id, name, position, created_at, updated_at)
-SELECT @id::uuid, @household_id::uuid, @name::text, COALESCE(MAX(position) + 1, 0), @at::timestamptz, @at::timestamptz
+INSERT INTO rooms (id, household_id, name, name_key, position, created_at, updated_at)
+SELECT @id::uuid, @household_id::uuid, @name::text, @name_key::text, COALESCE(MAX(position) + 1, 0), @at::timestamptz, @at::timestamptz
 FROM rooms
 WHERE household_id = @household_id::uuid
 RETURNING id, household_id, name, created_at, updated_at;
 
 -- name: RenameRoom :one
-UPDATE rooms SET name = $3, updated_at = $4
+UPDATE rooms SET name = $3, name_key = $4, updated_at = $5
 WHERE household_id = $1 AND id = $2
 RETURNING id, household_id, name, created_at, updated_at;
 

@@ -8,8 +8,13 @@
 CREATE TABLE rooms (
     id           uuid PRIMARY KEY,
     household_id uuid NOT NULL REFERENCES households (id) ON DELETE CASCADE,
-    -- Trimmed by the server; 1 to 40 characters.
+    -- As typed, trimmed and normalised (Unicode NFC) by the server; 1 to 40
+    -- characters.
     name         text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 40),
+    -- What "the same name" means: the name with its case folded (Unicode
+    -- full case folding, then NFC), computed by the server so that the rule
+    -- does not depend on the database's locale or collation.
+    name_key     text NOT NULL CHECK (name_key <> ''),
     -- The room's place in the household's order, counted from 0. Deleting a
     -- room leaves a gap: only the order matters, never the number. The
     -- server changes the order of a household only while holding the
@@ -27,7 +32,7 @@ CREATE TABLE rooms (
 );
 
 -- A name is unique within the household, ignoring case.
-CREATE UNIQUE INDEX rooms_household_name_key ON rooms (household_id, lower(name));
+CREATE UNIQUE INDEX rooms_household_name_key ON rooms (household_id, name_key);
 
 ALTER TABLE rooms ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
 
@@ -54,7 +59,7 @@ BEGIN
             USING ERRCODE = 'invalid_grant_operation';
     END IF;
     -- A room is added, read, renamed, moved and removed.
-    EXECUTE pg_catalog.format('GRANT SELECT, INSERT, DELETE, UPDATE (name, position, updated_at) ON public.rooms TO %I', app);
+    EXECUTE pg_catalog.format('GRANT SELECT, INSERT, DELETE, UPDATE (name, name_key, position, updated_at) ON public.rooms TO %I', app);
 END
 $$;
 -- +goose StatementEnd
