@@ -6,6 +6,7 @@ node = "26.14.0"
 "aqua:pressly/goose" = "3.30.2"
 "aqua:gitleaks/gitleaks" = "8.30.1"
 "aqua:golangci/golangci-lint" = "2.15.0"
+"aqua:gotestyourself/gotestsum" = "1.13.0"
 
 [env]
 # .env (copy of .env.example) is loaded first; each default below applies only
@@ -71,7 +72,7 @@ run = [
 [tasks.test]
 description = "Run backend and web tests"
 run = [
-  "cd backend && go test ./...",
+  "cd backend && gotestsum --format pkgname -- ./...",
   "npm --prefix web test",
 ]
 
