@@ -22,7 +22,7 @@ import (
 )
 
 // migrations are the embedded migrations, in order.
-var migrations = []string{"00001_placeholder.sql", "00002_households_and_members.sql", "00003_identity.sql"}
+var migrations = []string{"00001_placeholder.sql", "00002_households_and_members.sql", "00003_identity.sql", "00004_rooms.sql"}
 
 // cfg is the run configuration for the database at url, granting the
 // application role of the test environment.
@@ -215,6 +215,13 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"rate_limits SELECT",
 		"rate_limits UPDATE(hits)",
 		"rate_limits UPDATE(window_start)",
+		"rooms DELETE",
+		"rooms INSERT",
+		"rooms SELECT",
+		"rooms UPDATE(name)",
+		"rooms UPDATE(name_key)",
+		"rooms UPDATE(position)",
+		"rooms UPDATE(updated_at)",
 		"sessions DELETE",
 		"sessions INSERT(created_at)",
 		"sessions INSERT(expires_at)",

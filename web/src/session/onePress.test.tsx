@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, mockSession, renderApp, sam } from "../test/server";
 
@@ -56,7 +56,7 @@ test("signing out from House: two presses send one request", async () => {
   server = mockSession(sam, { "DELETE /api/v1/session": answer.handler });
   renderApp("/house");
   await screen.findByRole("heading", { level: 1, name: "House" });
-  pressTwice(screen.getByRole("main").querySelector("button") as HTMLElement);
+  pressTwice(within(screen.getByRole("main")).getByRole("button", { name: "Sign out" }));
   answer.release();
   await screen.findByRole("heading", { level: 1, name: "Welcome home" });
   expect(count("DELETE /api/v1/session")).toBe(1);

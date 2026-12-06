@@ -39,7 +39,8 @@
     },
     "house": {
       "title": "House",
-      "sub": "Members and rooms.",
+      "eyebrow": "Rooms",
+      "sub": "The rooms a task can belong to.",
       "signedIn": "Signed in as <b>{{name}}</b>"
     },
     "editor": {
@@ -371,5 +372,41 @@
     "checking": "Checking who is signed in…",
     "unavailable": "Could not reach the server to check who is signed in.",
     "retry": "Try again"
+  },
+  "rooms": {
+    "title": "Rooms",
+    "hint": "Giving a task a room is always optional. Rooms are what the room filter offers.",
+    "loading": "Loading the rooms…",
+    "loadFailed": "The rooms could not be loaded.",
+    "retry": "Try again",
+    "emptyTitle": "No rooms yet",
+    "emptyText": "Rooms are optional. Add one if it helps to sort the jobs.",
+    "addLabel": "Add a room",
+    "addPlaceholder": "Bathroom, Hallway…",
+    "addKey": "Add",
+    "renameKey": "Rename",
+    "renameName": "Rename {{name}}",
+    "removeKey": "Remove",
+    "removeName": "Remove {{name}}",
+    "nameLabel": "Room name",
+    "saveKey": "Save",
+    "cancelKey": "Cancel",
+    "handleName": "Move {{name}}",
+    "handleHelp": "Press the up or down arrow to move this room in the list. Home and End move it to the first or last place. A pointer can drag it.",
+    "noteInvalid": "A room needs a name with at least one visible character, up to 40.",
+    "noteTaken": "There is already a room with that name. Pick another one.",
+    "noteTooMany": "The house cannot hold more than 100 rooms. Remove one to make space.",
+    "noteFailed": "That did not work. Try again in a moment.",
+    "reorderChanged": "The rooms were changed by someone else, so the list is shown as it is now.",
+    "reorderFailed": "The new order could not be saved, so the list is shown as it is now.",
+    "removeBar": "Remove room",
+    "removeTitle": "Remove {{name}}?",
+    "removeText": "Tasks in this room keep going, just without a room.",
+    "keepKey": "Keep it",
+    "removeConfirmKey": "Remove room",
+    "added": "{{name}} added.",
+    "renamed": "Renamed to {{name}}.",
+    "removed": "{{name}} removed.",
+    "moved": "{{name}}, position {{position}} of {{total}}"
   }
 }
