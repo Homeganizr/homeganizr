@@ -1,10 +1,10 @@
 # Homeganizr — architecture
 
-Status: requirements and stack set on 2026-12-05. This document describes the target. What exists today is the skeleton: tooling, the Docker services, configuration, logging, HTTP metrics, and one health-check endpoint running through handler, service, cache and storage.
+Status: requirements and stack set on 2026-12-05. This document describes the target. What exists today is the skeleton: tooling, the Docker services, configuration, logging to the standard below, HTTP metrics, and one health-check endpoint running through handler, service, cache, query metrics, query log and storage.
 
-Also built, in the open foundation pull request, reviewed, with the review's fixes applied: the MCP server with its generator (`mcpgen`), request validation against the contract, the React app shell with the arcade components, and the fixes from the first reviews (server limits and timeouts, separate metrics listener, pool settings, migration locking).
+Also built, reviewed, with the review's fixes applied: the MCP server with its generator (`mcpgen`), request validation against the contract, the React app shell with the arcade components, and the fixes from the first reviews (server limits and timeouts, separate metrics listener, pool settings, migration locking). Translations are built (see "Translations"), with the schedule preview endpoint as the first caller of the scheduling engine.
 
-Also built: the repository generator (`repogen`) with the query-metrics layer, and the scheduling engine (`backend/internal/schedule/`), which nothing calls yet.
+Also built: the repository generator (`repogen`) with the query-metrics and query-log layers, and the scheduling engine (`backend/internal/schedule/`), called so far only by the schedule preview endpoint.
 
 Not built yet: tenancy and the two database roles, the WebSocket hub, authentication, and every product feature.
 
@@ -24,7 +24,7 @@ Not built yet: tenancy and the two database roles, the WebSocket hub, authentica
 | R10 | The Docker setup includes the database, Redis or an open-source fork, Grafana and Loki. | Owner |
 | R11 | The owner can track the app's performance, including database query performance through a dedicated repository layer. | Owner |
 | R12 | Members can connect an AI agent to their household through MCP. | Owner |
-| R13 | A command generates and keeps in step the storage stubs, the cache pass-throughs and the metrics wrappers from the repository interfaces. Cache and metrics are switchable by configuration. | Owner |
+| R13 | A command generates and keeps in step the storage stubs, the cache pass-throughs, the metrics wrappers and the query-log wrappers from the repository interfaces. Cache and metrics are switchable by configuration. | Owner |
 ## Layers
 
 Dependencies point downward only.
@@ -38,22 +38,24 @@ Dependencies point downward only.
 | Repositories (interfaces) | What the services need from storage, expressed per aggregate (tasks, occurrences, members, rooms, households). |
 | Cache | Wraps each repository behind the same interface. A pass-through at first. Optional, by configuration. |
 | Query metrics | Wraps each repository behind the same interface and records the duration and outcome of every call. Optional, by configuration. |
+| Query log | Wraps each repository behind the same interface and logs every call at Debug, and a slow call at Warn. Always present; the log level decides what is written. |
 | Storage | The database implementation of the repositories. |
 | Events | A publisher interface the services call after a change. Delivers to WebSocket connections. |
 
 ## Repository layers and their generator
 
-Each repository interface in `backend/internal/repository/` is the single source of truth. A generator in the repository (`backend/tools/repogen`, run by `mise run generate`) reads every interface and keeps three structs in step with it.
+Each repository interface in `backend/internal/repository/` is the single source of truth. A generator in the repository (`backend/tools/repogen`, run by `mise run generate`) reads every interface and keeps four structs in step with it. (A third, small generator, `backend/tools/errgen`, also run by `mise run generate` and covered by `check-generated`, lists the project's own error texts for the logging allowlist; see "Logging".)
 
 | Struct | What the generator writes for each interface method | Hand-written code |
 |---|---|---|
 | Storage (PostgreSQL) | If the method is missing: a stub that returns a "not implemented" error. | The real query. Once written, the generator leaves the method alone. |
 | Query metrics | Always: a method that times the call, records duration and outcome under the repository and method name, and calls the next layer. | None. Fully generated. |
+| Query log | Always: a method that times the call, logs repository, operation, duration and outcome at Debug, logs a Warn when the call is slower than `database.slow-query-threshold`, and calls the next layer. Never arguments, results or error text. | None. Fully generated. |
 | Cache | If the method is missing: a pass-through to the next layer. | Real caching for a method, when wanted. Once written, the generator leaves the method alone. |
 
 How it finds and names things:
 
-- It processes every exported interface in `internal/repository/` whose name ends in `Repository`. `HealthRepository` produces `health_gen.go` in `internal/postgres/`, `internal/cache/` and `internal/repometrics/`.
+- It processes every exported interface in `internal/repository/` whose name ends in `Repository`. `HealthRepository` produces `health_gen.go` in `internal/postgres/`, `internal/repolog/`, `internal/repometrics/` and `internal/cache/`.
 - Every interface method must take `context.Context` first and return `error` last; the generator refuses anything else.
 - The storage and cache struct declarations and constructors are hand-written. The cache struct must have a field `next` of the interface type.
 - The metric is `homeganizr_repository_call_duration_seconds`, labelled `repository`, `method` and `outcome` (`ok` or `error`).
@@ -69,7 +71,8 @@ Rules:
 
 Wiring, at startup, from configuration:
 
-- The chain is storage, then query metrics, then cache, then the services. Metrics sit directly on storage so they measure real database time, not cache hits.
+- The chain is storage, then query log, then query metrics, then cache, then the services. The query log and the metrics sit under the cache so they measure real database time, not cache hits.
+- The query log has no switch: it is always in the chain, and costs nothing measurable when Debug is off and the call is not slow.
 - A layer that is switched off is simply not placed in the chain. No no-op type is needed: the services hold the interface and cannot tell the difference.
 - Cache hit and miss counts belong to the cache layer when real caching is added.
 
@@ -78,7 +81,7 @@ Wiring, at startup, from configuration:
 - **Context everywhere.** One root context is created in `main`, cancelled on interrupt or termination, and passed down to every component. Every function that does I/O or can block takes `ctx` as its first parameter, from the handler through service, cache, metrics and repository to the database call. Goroutines are started with a context and stop when it is cancelled.
 - `context.Background()` and `context.TODO()` appear only in `main` and in tests. A context is never stored in a struct.
 - The request id, the tenant context and logger attributes travel in the context.
-- The linter enforces these rules (contextcheck, noctx, containedctx, fatcontext).
+- The linter enforces these rules (contextcheck, noctx, containedctx, fatcontext), and the logging rules: sloglint requires the context-aware `slog` calls, constant messages and constant snake_case keys, global `slog` calls are banned, and so are printing (`fmt.Print*`, `print`, `println`, writing to standard output or error directly), the standard `log` package and building a logger anywhere but in the logging package and its test helper, in `backend/internal/` and `backend/cmd/`. Command writers and raw file handles are banned the same way. The marked exceptions are the bridge that sends net/http's own error log through `slog`, the table printed by `migrate status` and the output of `version`; every `//nolint` must name its linter and give a reason. Generators under `backend/tools/` are command-line tools and may print.
 - Configuration is read once, by Viper, from flags, then environment variables prefixed `HOMEGANIZR_`, then an optional file, into one typed struct validated at startup. Nothing else reads the environment.
 
 ## Agent access (MCP)
@@ -91,6 +94,7 @@ Members can connect their own AI agent to their household through the Model Cont
 - The backend serves MCP over streamable HTTP at `/mcp`, in the same process as the API, using the official Go SDK (`github.com/modelcontextprotocol/go-sdk`).
 - MCP tools contain no business rules of their own. A tool call goes through the same contract validation and the same strict middlewares as the HTTP operation, in one shared pipeline, so MCP accepts exactly what HTTP accepts and a check added for one cannot be missing from the other.
 - Authentication and household resolution are done once per transport (HTTP middleware; the MCP connection) and placed in the context. Authorisation, such as owner-only settings, lives in the services, which both transports call.
+- Each tool call gets its own request id; the id of the HTTP request that carried it is logged beside it as `parent_request_id`. A call logs one Info line when it completes, with the tool, the outcome and the duration, and never its arguments or its result. The server is stateless, so a session's opening (`initialize` or `server/discover`) is logged as `mcp session opened` and there is no closing to log. An MCP method that fails inside the server logs an Error, `mcp method failed`. A transport failure is logged at Error once, by the SDK through our logger; our own line for it is at Debug.
 - A panic in any MCP method (a tool call, the tool list, the household policy) is recovered, logged and counted like an HTTP panic, and answered with the standard error. Invalid arguments are reported as invalid, the equivalent of HTTP 400.
 - A tool result that is a JSON object is returned as structured content; a list is returned as text only.
 - One deliberate difference: an unknown argument name is refused over MCP, so the published input schema stays truthful, while HTTP ignores an unknown query parameter.
@@ -160,7 +164,7 @@ The owner must be able to track the app's performance.
 
 | Signal | Produced by | Stored in | Viewed in |
 |---|---|---|---|
-| Logs | The backend, as structured JSON on standard output, one line per request with route, status, duration and household | Loki, collected from the containers by Grafana Alloy | Grafana |
+| Logs | The backend, as structured JSON on standard output, one line per request with `method`, `route`, `status`, `duration_ms`, `bytes` and `request_id` (and the household id once tenancy exists) | Loki, collected from the containers by Grafana Alloy | Grafana |
 | Metrics | The backend's `/metrics` endpoint: request rate, duration and errors per route, database query duration, open WebSocket connections, events delivered | Prometheus | Grafana |
 
 - Grafana, Loki, Alloy and Prometheus run in the compose file, with the data sources and a starter dashboard provisioned from files in `ops/`.
@@ -178,44 +182,62 @@ Valkey (the open-source fork of Redis) runs in the compose file. It is the inten
 
 ## Logging
 
-Not built to this standard yet; scheduled as the first work after the foundation stack (see `workflow.md`).
+Built to this standard across everything that exists (start-up and shutdown, configuration, the request pipeline, handler and repository layers, migrations, the connection pool, MCP). The only service so far, the health check, takes no decision and logs nothing; its handler logs its failures. Every later slice arrives logged. The examples in the table describe the standard: those for features not built yet (sign-in, tokens, WebSocket, jobs) are not logged yet.
 
 Everything that happens is logged, with `log/slog`, as JSON, through the logger carried in the context (which already holds the request id and, once tenancy exists, the household id).
 
 | Level | Used for | Examples |
 |---|---|---|
-| Debug | Detail needed to follow one request or one decision. Off in production by default. | Each repository call with its duration; a cache hit or miss; the scheduling engine's decision for a task; an MCP tool's dispatch; a WebSocket event and its audience size. |
+| Debug | Detail needed to follow one request or one decision. Off in production by default. | Each repository call with its duration; a cache hit or miss; the scheduling engine's decision for a task; an MCP tool's dispatch; a WebSocket event and its audience size; a health-check request that succeeded. |
 | Info | Things that happened and are normal. | Start-up with the effective configuration (secrets masked); each HTTP request and MCP call; a state change (task created, occurrence completed, member invited, token revoked); a migration applied; the roll-forward job's summary. |
-| Warn | Something wrong that the app handled, or that a person should look at eventually. | A refused sign-in; a request rejected by validation or by a disabled MCP tool; a retry; a slow query over a threshold; a WebSocket client dropped for being too slow. |
+| Warn | Something wrong that the app handled, or that a person should look at eventually. | A refused sign-in; a request rejected by validation or by a disabled MCP tool; a retry; a slow query over a threshold; a request that passed its deadline; a WebSocket client dropped for being too slow. |
 | Error | A failure: the operation did not do what was asked. | A database error; a panic; an event that could not be delivered; a job that failed. |
 
 Rules:
 
 - Every layer logs: handlers and MCP at the edge, services for decisions and state changes, repositories at debug, jobs and the hub for their own work.
 - An error is logged once, where it is handled, with the wrapped chain; layers below return it without logging.
-- The level is configuration (`log.level`, default `info`; `debug` in development).
-- Logs carry ids, never content: no task titles, notes, names, emails, tokens, passwords or request bodies.
+- The level is configuration (`log.level`, default `info`). `mise run dev` runs the backend at `debug` unless `HOMEGANIZR_LOG_LEVEL` says otherwise.
+- Logs carry ids, never content: no task titles, notes, names, emails, tokens, passwords or request bodies. This holds at every level, Debug included.
 - The frontend reports unexpected errors to the browser console in development; shipping them to the server is not planned yet.
+
+How it is done:
+
+- Code takes its logger from the context with `observability.FromContext(ctx)` and uses the context-aware `slog` calls. The request id is added to every line when it is written. If a context carries no logger, a fallback logger is used: it writes at Info whatever `log.level` says and marks each line `fallback_logger: true`, so a lost logger is visible and not silent.
+- Keys that recur are constants in `backend/internal/observability/` (`request_id`, `route`, `method`, `status`, `duration_ms`, `repository`, `operation`, `tool`, `outcome`, `error`, ...). Elapsed time is always `duration_ms`, a number of milliseconds with fractions. A configured limit or delay uses a key that names its unit (`timeout_ms`, `threshold_ms`, `retry_in_ms`); the configuration logged at start-up shows durations as text (`200ms`). Messages are short constant strings.
+- **Requests.** Each HTTP request logs one `request` line when it completes: Info, or Debug for a health check that succeeded so probes do not fill the log. A request with no matching route is logged with the route `unmatched`, never its raw path.
+- **Refusals.** A request the app refuses (validation, unknown route, wrong method, body too large, wrong content type, strict JSON, a path routed to another operation, a JSON-RPC batch, disabled MCP tool, invalid tool arguments, an MCP method that is not accepted, a value a domain rule refuses such as an invalid schedule) logs one Warn: `request refused`, `mcp tool refused` for a tool call, or `mcp request refused` for an MCP method. It carries the `rule` that was broken, the `field` when there is one, and a fixed `reason` when there is one. Never the rejected value, the body or the schema. The `reason` is a stable identifier or the English text, never the translated message sent to the client.
+- **Repositories.** The generated query-log layer (see "Repository layers and their generator") logs each call at Debug and a `slow query` Warn over `database.slow-query-threshold` (default `200ms`). There is no database driver tracer: SQL text and arguments are never logged.
+- **Start-up and shutdown.** Start-up logs the effective configuration, the database pool's limits, the repository chain as wired, each listener with its address, then that it is ready. Shutdown logs the signal, the start of the drain, each component stopped, and completion. A command that fails logs one Error with the cause and exits with a non-zero status. A start-up interrupted while it waits for the database is not a failure: it logs an Info line and exits cleanly.
+- **Secrets are masked by type.** Database and Valkey addresses have the type `config.DSN`, which never shows its raw value, however it is printed: it prints without user or password, with query values only for a few harmless keys such as `sslmode`, and is hidden whole when it cannot be parsed with confidence or carries a query key it does not know. An address that is ambiguous (a `#`, an `@` in the database path, a query parameter without `=`) is refused at start-up, naming the setting and never the value; every `DSN` field is checked. The configuration logs itself field by field, and a test fails when a field is added that is neither a masking type nor on the list of fields known to be harmless. A kind of field the code cannot classify is masked, and so is any text inside a list or a map, keys included.
+- **Errors carry no content either.** "Never content" wins over "the wrapped chain". The `error` attribute is built from an allowlist: text written by this project's own code (a generator, `backend/tools/errgen`, lists the constant text of every error the project creates), a few safe standard errors such as a cancelled context, and a fixed description for each known kind. A PostgreSQL error is its error code, constraint, table and column; a connection error is a fixed text with host, port and database, never the user or the password. The message of any other library error is replaced by `detail hidden` and its Go type, because such messages can quote the value they refused. A consequence for developers: put ids in log attributes, and keep error text constant; a value formatted into an error with a verb other than `%w` is the one way content could still reach the log, and is not done.
+- **Migrations** log each migration applied or rolled back, a summary after `up` and `status`, a Warn when they wait for the advisory lock or give up on a lock, and an Error naming the migration that failed. `migrate status` still prints its table.
+- **The scheduling engine** stays free of logging, being pure; the services that call it log its decisions.
+- **Not logged on purpose:** scrapes of `/metrics`; the generated cache pass-throughs (cache hits and misses are logged when real caching exists).
+- **Tests assert the log lines that matter**, through the capturing helper in `backend/internal/logtest/`, including that a rejected value or a secret is absent from the log.
+- **In the web app**, every unexpected error goes through one function, `reportError` in `web/src/lib/report-error.ts`: render errors (a top-level error boundary), uncaught exceptions, unhandled promise rejections, and failed queries and mutations. In development it writes to the console; in production it does nothing yet, and it is the single place errors would be shipped from. The error boundary shows no fallback screen yet: that needs a design and translated text, and is tracked as its own issue, "Show a fallback screen when the app crashes". Once the API has its own error type, `reportError` logs that error's name, status and code and not the whole value. A failed query or mutation is reported only when it is unexpected: an answer the server made on purpose for the person (a 4xx, carried as `ServerMessage` with its status and translated message) is shown, not reported.
 
 ## Translations
 
-Not built yet; scheduled right after logging.
+Built for everything that exists today. Every later slice arrives translated.
 
 Every piece of text a person reads is translated, in the app and from the server.
 
 | Where | How |
 |---|---|
-| Frontend | i18next with react-i18next. One JSON catalogue per language in `web/src/locales/`. No literal text in components; a lint rule enforces it. Dates, numbers and plurals go through the browser's `Intl`. |
-| Backend | go-i18n (`github.com/nicksnyder/go-i18n`) with `golang.org/x/text/language`. One catalogue per language in `backend/internal/i18n/locales/`, embedded in the binary. |
-| Which language | The member's saved preference; before sign-in, or if none, the request's `Accept-Language`; otherwise English. The language travels in the context. |
-| API errors | Carry a stable `code` for programs and a `message` translated for people. |
-| Schedule sentences | The scheduling engine returns the sentence in the requested language. Today it is English only and must be reworked: weekday and month names, ordinals and plurals differ per language. |
-| MCP | Tool names and descriptions stay in English, since they are read by agents. Text returned inside results follows the member's language. |
-| Checks | A test fails if a key is missing from any catalogue, or if a catalogue has a key no code uses. |
+| Frontend | i18next with react-i18next. One JSON catalogue per language in `web/src/locales/`, bundled with the app; keys are typed from the English catalogue. No literal text in components: the ESLint rule `i18next/no-literal-string` fails on literal text in JSX and in every JSX attribute except a list of attributes that never hold language (`className`, `variant`, `href`…). In plain TypeScript it catches only direct cases such as assigning a literal to `document.title`; a string kept in a variable and shown later is not seen, so text never lives outside the catalogue. Plurals use i18next's plural keys. |
+| Dates and numbers in the browser | Weekday names, month names and numbers come from the browser's `Intl`. The arrangement of a date is set per language in `web/src/i18n/format.ts`, so that the app and the server write a date the same way: English is day-first without commas ("Saturday 12 December 2026"), French writes "1er" for the first of the month, Spanish has no comma after the weekday. No component formats a date or number by hand. |
+| Backend | go-i18n (`github.com/nicksnyder/go-i18n`) with `golang.org/x/text/language`. One TOML catalogue per language in `backend/internal/i18n/locales/`, embedded in the binary and loaded once at startup; a catalogue that does not load stops the program. Message ids are constants in `backend/internal/i18n/messages.go`. |
+| Which language | The member's saved preference; before sign-in, or if none, the request's `Accept-Language`; otherwise English. The language travels in the context. Until members exist, only `Accept-Language` is used: the app keeps the chosen language as a device preference (browser storage, key `homeganizr.language`; first visit: the browser's languages) and sends it as `Accept-Language` on every request. A query for server-made text has the language in its key; when the language changes, every other query is refetched as a safety net. `Accept-Language` is read entry by entry: an unreadable entry is skipped, and a header over 1024 bytes or 20 entries is not read further. |
+| API errors | Carry a stable `code` for programs and a `message` translated for people. Log lines stay in English and never carry the translated text. |
+| Schedule sentences | `schedule.Describe`, `Note` and `LongDate` take the language. Each schedule pattern is a whole message, plural on the interval, so that "every month" and "every 3 months" can be two different sentences in a language ("Le 15 de chaque mois." and "Le 15 du mois, tous les 3 mois."). Weekdays have three forms in the catalogue: as in a date, repeating ("le lundi"), and plural ("lundis"). A schedule the engine refuses carries a stable reason and a translated message. |
+| Fallback | A text missing in a language is shown in English. A text built from several messages, such as a schedule sentence with its "Until …" sentence, falls back as a whole: never half in each language. |
+| MCP | Tool names and descriptions stay in English, since they are read by agents, and so do JSON-RPC protocol errors. Text returned inside results follows the language of the request, the same way as the API. |
+| Checks | Missing or unused text fails the build. Frontend: `npm --prefix web run i18n:check`, also run by the web tests, fails on a key missing from a language (including the plural forms that language needs), a key that English lacks, a key no code uses, a key built at run time, a translation whose variables or tags differ from English, and a call that does not pass the variables or the count its text needs. A translation identical to the English is listed as a warning. Backend: tests in `backend/internal/i18n` fail on a missing id or plural form, an id English lacks, an id no code uses, and a translation using a placeholder its message does not offer; ids are Go constants, so none is built at run time. Both run under `mise run test` and in CI. |
 
 English is the source language. French and Spanish ship with it (owner's decision, 2026-12-05).
 
-Translating is a role of its own (`translator`, see `workflow.md`): after each piece of work it lists the missing keys, looks at the screen each text appears on, and chooses the translation in that context. Developers add the English text and the key; they do not translate.
+Translating is a role of its own (`translator`, see `workflow.md`): after each piece of work it lists the missing keys, looks at the screen each text appears on, and chooses the translation in that context. Developers add the English text and the key; they do not translate. When a developer renames a key or message id, the translated text moves with it; when the meaning changes, the old translation is removed so the check reports it. The terms chosen for each concept are in `web/src/locales/GLOSSARY.md`, for the app and the server.
 
 ## HTTP server rules
 
@@ -224,9 +246,13 @@ Translating is a role of its own (`translator`, see `workflow.md`): after each p
 - In-flight requests are allowed to finish on shutdown, up to the shutdown timeout.
 - A panic is logged with its stack, counted, and answered with the standard error shape.
 - Errors sent to clients never carry internal detail; the detail goes to the log. A validation error names the field and the rule it broke, and never echoes the schema or the rejected value.
+- A request that fits the contract but that a domain rule refuses is answered with 422 and a code of its own (`invalid_schedule` for a schedule the engine refuses). 400 is for a request that breaks the contract or cannot be decoded. A 422 message may restate a value the server parsed and formats itself, such as a date; it never repeats raw request text.
+- Where the contract says integer, a whole number written with a zero fraction (`1.0`) is accepted.
 - Request bodies are JSON only. A body with any other content type is refused with 415, and generation fails if the contract declares a non-JSON request body. This is what guarantees the handler receives exactly the value that was validated.
 - JSON keys must match the contract exactly, including case. The strict decoder refuses, with 400: a key that matches a contract property only loosely (case, Unicode folding, `-` and `_`), duplicate keys, anything after the first value, invalid UTF-8, numbers out of range, and nesting deeper than 64.
-- The database pool sets a statement timeout and an idle-in-transaction timeout (`database.*`), and the server refuses to start if the database is unreachable; the startup check gives up after 10 seconds.
+- The database pool sets a statement timeout and an idle-in-transaction timeout (`database.*`), and the server refuses to start if the database is unreachable: the startup check retries an unreachable database, with a growing pause, and gives up after 10 seconds. A database that says it is starting up or shutting down is retried too. Any other error answer, such as a wrong password, is not retried.
+- A request still running at its deadline is logged at Warn, and answered with 504, in the standard error shape with the code `timeout`, if its handler has not answered yet.
+- A shutdown that has to cut requests off at the shutdown timeout logs a Warn and still exits cleanly.
 - Storage code keeps PostgreSQL `date` values as `pgtype.Date`; repositories convert them to the engine's `schedule.Date`.
 
 ## Local tooling
@@ -248,6 +274,8 @@ Notes:
 - **Worktrees are independent.** Ports, the Compose project name and the URLs built from them come from variables: defaults in `mise.toml`, overrides in `.env`. In a linked git worktree, `worktree:env` (run by `mise run setup`) derives the project name from the folder plus a hash of the full path (`homeganizr-<folder>-<hash>`) and a block of ten ports from a hash of the path, skipping blocks that are busy or reserved in another worktree's `.env`, and keeps them across runs. The block records its path and owns its variables: a copied or damaged block is regenerated, and earlier assignments of those variables in `.env` are commented out. In a worktree, every task that uses Compose or the ports goes through `worktree:guard` and refuses until the block is valid, so a worktree can never fall back to the main checkout's project. The tool is `backend/tools/worktreeenv`. Vite uses a strict port only when `WEB_PORT` is set. The main checkout keeps the default ports. `mise run worktree:clean` removes a worktree's containers, network and volumes; `db:down` stops only the current checkout's services.
 - The observability stack is one shared set, started from the main checkout with `obs:up`. It scrapes and collects logs from the main checkout only; a worktree's backend is not in Grafana.
 - Tests that need PostgreSQL skip when none is reachable; run `mise run db:up` first. CI starts a PostgreSQL service, and there (`CI=true`) a test that cannot reach it fails.
+- `mise run test` runs the Go tests through gotestsum (`gotestsum --format pkgname -- ./...`), with the same `go test` flags and database settings as a plain `go test ./...`. To run a subset, call it directly from `backend/`, with `go test` arguments after the `--`: `gotestsum -- ./internal/schedule/... -run TestName`.
+- CI runs the same task. There, gotestsum also writes a JUnit report and a JSON log (through `GOTESTSUM_JUNITFILE` and `GOTESTSUM_JSONFILE`, outside the checkout); the job summary shows the totals, any failed tests and the slowest tests, and the JUnit file is kept for 7 days as the `go-test-report` artifact.
 - Go's module cache and npm's cache stay in their default locations in the home directory. They are caches, not installed tools.
 - The backend on the host and the backend in a container (compose profile `app`, needed for its logs to reach Loki) both use port 8080; run one at a time.
 
@@ -285,6 +313,7 @@ None at the moment.
 | Process lifecycle | `golang.org/x/sync/errgroup` |
 | Valkey client (when needed) | `github.com/valkey-io/valkey-go` |
 | Go tests | Standard `testing` with `github.com/stretchr/testify` (assert and require); testcontainers-go for tests against a real PostgreSQL |
+| Go test runner | gotestsum, a wrapper around `go test`, pinned in `mise.toml`. It prints one line per package and groups failures at the end, and writes the JUnit report CI publishes. |
 | Go lint | golangci-lint |
 | Frontend routing | React Router |
 | Frontend styling | Plain CSS with variables, in CSS modules. No component library. |
@@ -310,11 +339,15 @@ None at the moment.
 | `backend/internal/schedule/` | The scheduling engine: pure functions, no I/O. |
 | `backend/internal/repository/` | Repository interfaces and domain types. |
 | `backend/internal/cache/` | Cache wrappers around repositories (pass-through). |
-| `backend/internal/repometrics/` | Query-metrics wrappers around repositories. Fully generated. |
+| `backend/internal/repometrics/` | Query-metrics wrappers around repositories, generated; the shared collectors are hand-written. |
+| `backend/internal/repolog/` | Query-log wrappers around repositories, generated; the shared `QueryLog` they call is hand-written. |
+| `backend/internal/observability/` | The logger, the request id, the shared log keys, HTTP metrics. |
+| `backend/internal/logtest/` | Test helper that captures log lines so tests can assert them. |
 | `backend/internal/api/` | The request pipeline shared by HTTP and MCP: validation, exact property names, error answers. |
 | `backend/internal/mcp/` | MCP server and tools. `fixture/` holds the test contract and its generated code. |
 | `backend/tools/repogen/` | The repository-layer generator. |
 | `backend/tools/mcpgen/` | The MCP tool generator. |
+| `backend/tools/errgen/` | Lists the project's own error texts, for the allowlist that decides what an error may show in the log. |
 | `backend/internal/config/` | The typed configuration struct, loaded by Viper. |
 | `backend/internal/postgres/` | Repository implementations; `gen/` holds sqlc output, never edited. |
 | `backend/internal/tenant/` | Household resolution and tenant context. |
@@ -331,8 +364,8 @@ None at the moment.
 | Member actions (complete, discard, undo) | Sent to the server at once and applied to the cache optimistically, rolled back if the server refuses. Undo is a second call that reverses the first. |
 | Filters and current view | The URL, so that back, reload and shared links work. |
 | Form input | Local to the form until saved. |
-| Device preferences (later: colour variant) | Browser storage. |
+| Device preferences (the language, until members exist; later: colour variant) | Browser storage. |
 
-Scheduling rules exist only on the server. The editor's plain sentence and next-dates preview come from a preview endpoint, so the rules are never written twice.
+Scheduling rules exist only on the server. The editor's plain sentence and next-dates preview come from a preview endpoint, so the rules are never written twice. The endpoint is `POST /api/v1/schedule/preview` (MCP tool `preview_schedule`): it takes a schedule and returns the sentence, the note under it and up to three next dates. "Today" is the server's date until households bring a time zone. Until the task editor exists, the development component sheet shows it.
 
 The app is a single-page app served as static files; there is no server-side rendering, since every screen is behind sign-in.

@@ -18,9 +18,11 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
+	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/mcp"
 	"github.com/homeganizr/homeganizr/backend/internal/mcp/fixture"
 	"github.com/homeganizr/homeganizr/backend/internal/mcp/fixture/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
 // fake records the request objects the handler receives.
@@ -91,6 +93,8 @@ type env struct {
 	reg     *prometheus.Registry
 	ops     *[]string // operations seen by the strict middleware
 	url     string    // the MCP endpoint
+	logger  *slog.Logger
+	logs    *logtest.Recorder // every line logged, over HTTP and MCP
 }
 
 func start(t *testing.T) env {
@@ -109,8 +113,9 @@ func start(t *testing.T) env {
 	h, err := fixture.NewHandler(f, api.PipelineConfig{MaxBodyBytes: 4096, Strict: []api.StrictMiddleware{seen}})
 	require.NoError(t, err)
 	reg := prometheus.NewRegistry()
+	logger, logs := logtest.New(t)
 	srv, err := mcp.New(mcp.Config{
-		API: h, Tools: fixture.Tools(), Logger: slog.New(slog.DiscardHandler), Registerer: reg, Version: "t",
+		API: h, Tools: fixture.Tools(), Logger: logger, Registerer: reg, Version: "t",
 	})
 	require.NoError(t, err)
 	ts := httptest.NewServer(srv.Handler())
@@ -119,7 +124,7 @@ func start(t *testing.T) env {
 	session, err := client.Connect(t.Context(), &sdk.StreamableClientTransport{Endpoint: ts.URL}, nil)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = session.Close() })
-	return env{api: h, session: session, fake: f, reg: reg, ops: ops, url: ts.URL}
+	return env{api: h, session: session, fake: f, reg: reg, ops: ops, url: ts.URL, logger: logger, logs: logs}
 }
 
 func (e env) call(t *testing.T, tool string, args string) *sdk.CallToolResult {
@@ -131,10 +136,19 @@ func (e env) call(t *testing.T, tool string, args string) *sdk.CallToolResult {
 
 func (e env) http(t *testing.T, method, target, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
+	req := httptest.NewRequestWithContext(observability.WithLogger(t.Context(), e.logger), method, target, strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	rec := httptest.NewRecorder()
+	e.api.ServeHTTP(rec, req)
+	return rec
+}
+
+func (e env) httpWithType(t *testing.T, method, target, body, contentType string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(observability.WithLogger(t.Context(), e.logger), method, target, strings.NewReader(body))
+	req.Header.Set("Content-Type", contentType)
 	rec := httptest.NewRecorder()
 	e.api.ServeHTTP(rec, req)
 	return rec

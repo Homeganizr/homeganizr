@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type HTMLAttributes, type ReactNode, type Ref } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
 import { Heading } from "../Type/Type";
 import styles from "./Dialog.module.css";
 
@@ -22,11 +23,13 @@ export type DialogSurfaceProps = {
 
 /** The look of the dialog without the behaviour; the /components page shows it inline. */
 export function DialogSurface({ barLabel, title, titleId, children, actions, specimen, panelRef, panelProps }: DialogSurfaceProps) {
+  const { t } = useTranslation();
+  const specimenProps = specimen ? { role: "group", "aria-label": t("dialog.specimenLabel", { name: barLabel }) } : {};
   return (
     <div
       ref={panelRef}
       className={styles.dialog}
-      {...(specimen ? { role: "group", "aria-label": `${barLabel} example` } : {})}
+      {...specimenProps}
       {...panelProps}
     >
       <div className={styles.bar}>

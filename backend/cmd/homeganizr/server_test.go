@@ -2,8 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
 	"io"
-	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -18,7 +18,9 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
+	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/repolog"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
@@ -27,6 +29,7 @@ type pinger struct {
 	deadline time.Time
 	hasDL    bool
 	pings    int
+	err      error
 }
 
 func (p *pinger) calls() int {
@@ -40,7 +43,7 @@ func (p *pinger) Ping(ctx context.Context) error {
 	defer p.mu.Unlock()
 	p.pings++
 	p.deadline, p.hasDL = ctx.Deadline()
-	return nil
+	return p.err
 }
 
 func testHTTPConfig() config.HTTPConfig {
@@ -55,17 +58,24 @@ type stack struct {
 	public  http.Handler
 	metrics *observability.Metrics
 	pinger  *pinger
+	logs    *logtest.Recorder
 }
 
 func newStack(t *testing.T, cfg config.HTTPConfig) stack {
+	return newStackWith(t, cfg, &pinger{})
+}
+
+// newStackWith is the real public handler over the real chain: handler,
+// service, query log, and p as storage.
+func newStackWith(t *testing.T, cfg config.HTTPConfig, p *pinger) stack {
 	t.Helper()
-	logger := slog.New(slog.DiscardHandler)
+	logger, rec := logtest.New(t)
 	m := observability.NewMetrics()
-	p := &pinger{}
-	h := handler.New(service.NewHealthService(p, "t"))
+	repo := repolog.NewHealthRepository(p, repolog.NewQueryLog(time.Hour))
+	h := handler.New(service.NewHealthService(repo, "t"), service.NewScheduleService(testClock))
 	apiHandler, srv, err := newAPI(h, m, cfg, logger, "t")
 	require.NoError(t, err)
-	return stack{public: newPublicHandler(apiHandler, srv, m, cfg, logger), metrics: m, pinger: p}
+	return stack{public: newPublicHandler(apiHandler, srv, m, cfg, logger), metrics: m, pinger: p, logs: rec}
 }
 
 func (s stack) do(t *testing.T, method, target, body string) *httptest.ResponseRecorder {
@@ -213,6 +223,7 @@ func TestMCPBatchesAreRefused(t *testing.T) {
 func TestShutdownDrainsInFlightRequests(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+	lctx, rec := logtest.Context(t, ctx)
 
 	started, release := make(chan struct{}), make(chan struct{})
 	var ctxErr error
@@ -228,7 +239,7 @@ func TestShutdownDrainsInFlightRequests(t *testing.T) {
 
 	served := make(chan error, 1)
 	go func() {
-		served <- runServers(ctx, slog.New(slog.DiscardHandler), 5*time.Second, boundServer{name: "t", srv: srv, ln: ln})
+		served <- runServers(lctx, 5*time.Second, boundServer{name: "t", srv: srv, ln: ln})
 	}()
 
 	type result struct {
@@ -262,6 +273,11 @@ func TestShutdownDrainsInFlightRequests(t *testing.T) {
 	assert.Equal(t, "finished", r.body)
 	assert.NoError(t, ctxErr, "the request context was not cancelled by the signal")
 	require.NoError(t, <-served)
+	assert.Equal(t, "INFO", rec.One("shutdown started: draining in-flight requests").Level)
+	assert.Equal(t, "t", rec.One("server stopped").Str(observability.KeyServer))
+	assert.Empty(t, rec.AtLevel("WARN"))
+	assert.Len(t, rec.Find("server goroutine started"), 1)
+	assert.Len(t, rec.Find("server goroutine stopped"), 1)
 
 	// New connections are refused afterwards.
 	dialer := net.Dialer{Timeout: time.Second}
@@ -272,9 +288,12 @@ func TestShutdownDrainsInFlightRequests(t *testing.T) {
 	assert.Error(t, err)
 }
 
+// A drain that runs out of time closes what is left, with a Warn: the
+// shutdown is complete, not failed.
 func TestShutdownForceClosesAfterTheTimeout(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
+	lctx, rec := logtest.Context(t, ctx)
 	started := make(chan struct{})
 	srv := newServer(ctx, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		close(started)
@@ -286,7 +305,7 @@ func TestShutdownForceClosesAfterTheTimeout(t *testing.T) {
 
 	served := make(chan error, 1)
 	go func() {
-		served <- runServers(ctx, slog.New(slog.DiscardHandler), 200*time.Millisecond, boundServer{name: "t", srv: srv, ln: ln})
+		served <- runServers(lctx, 200*time.Millisecond, boundServer{name: "t", srv: srv, ln: ln})
 	}()
 	go func() {
 		req, _ := http.NewRequestWithContext(context.WithoutCancel(ctx), http.MethodGet, "http://"+ln.Addr().String(), nil)
@@ -298,8 +317,119 @@ func TestShutdownForceClosesAfterTheTimeout(t *testing.T) {
 	cancel()
 	select {
 	case err := <-served:
-		assert.Error(t, err, "a drain that ran out of time is reported")
+		require.NoError(t, err)
 	case <-time.After(2 * time.Second):
 		t.Fatal("shutdown did not stop at its timeout")
 	}
+	warn := rec.One("shutdown timeout reached: closing the requests still running")
+	assert.Equal(t, "WARN", warn.Level)
+	assert.Equal(t, "t", warn.Str(observability.KeyServer))
+	assert.Equal(t, "INFO", rec.One("server stopped").Level)
+}
+
+// One Info line per request, with the fields that identify it; the health
+// check's at Debug, so that probes do not flood the log.
+func TestEachRequestIsLoggedOnce(t *testing.T) {
+	s := newStack(t, testHTTPConfig())
+	rec := s.do(t, http.MethodGet, "/api/v1/health", "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	s.do(t, http.MethodGet, "/no/such/path?token=s3cr3t", "")
+
+	lines := s.logs.Find("request")
+	require.Len(t, lines, 2)
+	health, unmatched := lines[0], lines[1]
+	assert.Equal(t, "DEBUG", health.Level, "the health check is logged at Debug")
+	assert.Equal(t, "GET", health.Str(observability.KeyMethod))
+	assert.Equal(t, "/api/v1/health", health.Str(observability.KeyRoute))
+	assert.InDelta(t, 200, health.Attrs[observability.KeyStatus], 0)
+	assert.Contains(t, health.Attrs, observability.KeyDurationMS)
+	assert.InDelta(t, rec.Body.Len(), health.Attrs[observability.KeyBytes], 0)
+	assert.Equal(t, rec.Header().Get(observability.HeaderRequestID), health.Str(observability.KeyRequestID))
+
+	assert.Equal(t, "INFO", unmatched.Level)
+	assert.Equal(t, "unmatched", unmatched.Str(observability.KeyRoute), "never the raw path")
+	assert.NotContains(t, s.logs.Text(), "/no/such/path")
+	assert.NotContains(t, s.logs.Text(), "s3cr3t")
+
+	// Below the request line: the query log, with the same request id.
+	call := s.logs.One("repository call")
+	assert.Equal(t, health.Str(observability.KeyRequestID), call.Str(observability.KeyRequestID))
+}
+
+// A refused request is one Warn where it is refused, naming the rule, never
+// the rejected value or the body.
+func TestARefusedRequestIsOneWarnWithoutTheValue(t *testing.T) {
+	s := newStack(t, testHTTPConfig())
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/health", strings.NewReader("password=hunter2"))
+	req.Header.Set("Content-Type", "text/plain")
+	rec := httptest.NewRecorder()
+	s.public.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusUnsupportedMediaType, rec.Code)
+
+	warns := s.logs.AtLevel("WARN")
+	require.Len(t, warns, 1)
+	assert.Equal(t, "request refused", warns[0].Message)
+	assert.Equal(t, observability.RuleContentType, warns[0].Str(observability.KeyRule))
+	assert.InDelta(t, 415, warns[0].Attrs[observability.KeyStatus], 0)
+	assert.Equal(t, rec.Header().Get(observability.HeaderRequestID), warns[0].Str(observability.KeyRequestID))
+	assert.NotContains(t, s.logs.Text(), "hunter2")
+	assert.Empty(t, s.logs.AtLevel("ERROR"))
+}
+
+// A failure is logged once, at Error, where it is handled, with the error
+// chain. The layers below return it without logging (the query log records
+// it as an outcome at Debug).
+func TestAFailingRequestIsLoggedAtErrorExactlyOnce(t *testing.T) {
+	s := newStackWith(t, testHTTPConfig(), &pinger{err: errors.New("connection refused")})
+	rec := s.do(t, http.MethodGet, "/api/v1/health", "")
+	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+
+	errs := s.logs.AtLevel("ERROR")
+	require.Len(t, errs, 1, s.logs.Text())
+	assert.Equal(t, "health check failed", errs[0].Message)
+	assert.Equal(t, "database ping: detail hidden", errs[0].Str(observability.KeyError), "our wrapping, not the library's message")
+	assert.Equal(t, rec.Header().Get(observability.HeaderRequestID), errs[0].Str(observability.KeyRequestID))
+	assert.Equal(t, "error", s.logs.One("repository call").Str(observability.KeyOutcome))
+	assert.InDelta(t, 503, s.logs.One("request").Attrs[observability.KeyStatus], 0)
+}
+
+// An MCP tool call has a request id of its own, a Debug line at dispatch and
+// an Info line when it completes; its arguments are never logged.
+func TestMCPToolCallsAreLogged(t *testing.T) {
+	cfg := testHTTPConfig()
+	cfg.MaxBodyBytes = 64 << 10
+	s := newStack(t, cfg)
+	ts := httptest.NewServer(s.public)
+	t.Cleanup(ts.Close)
+	client := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "0"}, nil)
+	session, err := client.Connect(t.Context(), &sdk.StreamableClientTransport{Endpoint: ts.URL + "/mcp"}, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = session.Close() })
+
+	_, err = session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_health"})
+	require.NoError(t, err)
+	_, err = session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_health", Arguments: map[string]any{"s3cr3t-name": "s3cr3t-value"}})
+	require.NoError(t, err)
+
+	assert.Equal(t, "INFO", s.logs.One("mcp session opened").Level)
+	dispatched := s.logs.Find("mcp tool dispatched")
+	require.Len(t, dispatched, 2)
+	assert.Equal(t, "DEBUG", dispatched[0].Level)
+	assert.Equal(t, "getHealth", dispatched[0].Str(observability.KeyOperation))
+
+	calls := s.logs.Find("mcp tool call")
+	require.Len(t, calls, 2)
+	assert.Equal(t, "INFO", calls[0].Level)
+	assert.Equal(t, "get_health", calls[0].Str(observability.KeyTool))
+	assert.Equal(t, "ok", calls[0].Str(observability.KeyOutcome))
+	assert.Equal(t, "invalid", calls[1].Str(observability.KeyOutcome))
+	assert.NotEmpty(t, calls[0].Str(observability.KeyParentRequestID), "the HTTP request it arrived in")
+	assert.NotEqual(t, calls[0].Str(observability.KeyParentRequestID), calls[0].Str(observability.KeyRequestID))
+	assert.NotEqual(t, calls[0].Str(observability.KeyRequestID), calls[1].Str(observability.KeyRequestID))
+
+	refused := s.logs.One("mcp tool refused")
+	assert.Equal(t, "WARN", refused.Level)
+	assert.Equal(t, "invalid_arguments", refused.Str(observability.KeyRule))
+	assert.NotContains(t, s.logs.Text(), "s3cr3t")
+	assert.Empty(t, s.logs.AtLevel("ERROR"))
 }

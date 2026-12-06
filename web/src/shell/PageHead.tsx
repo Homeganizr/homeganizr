@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { ButtonLink, ButtonPlus } from "../components/Button/Button";
 import { Heading, Label } from "../components/Type/Type";
 import styles from "./PageHead.module.css";
@@ -14,6 +15,7 @@ export type PageHeadProps = {
 
 /** The mega page title with its small label, line of explanation and, on the computer, Add task. */
 export function PageHead({ eyebrow, title, sub, showAdd = true, look = "mega" }: PageHeadProps) {
+  const { t } = useTranslation();
   return (
     <div className={styles.head}>
       <div>
@@ -27,7 +29,7 @@ export function PageHead({ eyebrow, title, sub, showAdd = true, look = "mega" }:
       </div>
       {showAdd ? (
         <ButtonLink to="/tasks/new" variant="primary" size="lg" className={styles.add}>
-          <ButtonPlus /> Add task
+          <ButtonPlus /> {t("shell.addTask")}
         </ButtonLink>
       ) : null}
     </div>

@@ -8,6 +8,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"log/slog"
+	"reflect"
 	"strings"
 	"time"
 
@@ -18,15 +20,35 @@ import (
 const envPrefix = "HOMEGANIZR"
 
 // Config is the validated application configuration.
+//
+// It is logged at startup (see LogValue): a field that can hold a secret
+// must have a type that masks itself, such as DSN. A test fails on any new
+// string field that is not classified.
 type Config struct {
 	Addr        string `mapstructure:"addr"`
-	DatabaseURL string `mapstructure:"database-url"`
+	DatabaseURL DSN    `mapstructure:"database-url"`
 	// ValkeyURL is read but not used yet; the cache is a pass-through.
-	ValkeyURL  string           `mapstructure:"valkey-url"`
+	ValkeyURL  DSN              `mapstructure:"valkey-url"`
+	Log        LogConfig        `mapstructure:"log"`
 	Metrics    MetricsConfig    `mapstructure:"metrics"`
 	HTTP       HTTPConfig       `mapstructure:"http"`
 	Database   DatabaseConfig   `mapstructure:"database"`
 	Repository RepositoryConfig `mapstructure:"repository"`
+}
+
+// LogConfig is the application log.
+type LogConfig struct {
+	// Level is the minimum level written: debug, info, warn or error.
+	Level string `mapstructure:"level"`
+}
+
+// SlogLevel is Level as a slog.Level (Validate has checked it parses).
+func (c LogConfig) SlogLevel() slog.Level {
+	var l slog.Level
+	if err := l.UnmarshalText([]byte(c.Level)); err != nil {
+		return slog.LevelInfo
+	}
+	return l
 }
 
 // MetricsConfig is the operator-only metrics listener. /metrics is never
@@ -60,6 +82,9 @@ type DatabaseConfig struct {
 	// IdleInTransactionTimeout is set on every connection
 	// (idle_in_transaction_session_timeout): a transaction left open is ended.
 	IdleInTransactionTimeout time.Duration `mapstructure:"idle-in-transaction-timeout"`
+	// SlowQueryThreshold is the repository call duration above which the
+	// query log writes a "slow query" Warn.
+	SlowQueryThreshold time.Duration `mapstructure:"slow-query-threshold"`
 }
 
 type RepositoryConfig struct {
@@ -90,6 +115,7 @@ func (c Config) Validate() error {
 		"database.max-conn-lifetime":           c.Database.MaxConnLifetime,
 		"database.statement-timeout":           c.Database.StatementTimeout,
 		"database.idle-in-transaction-timeout": c.Database.IdleInTransactionTimeout,
+		"database.slow-query-threshold":        c.Database.SlowQueryThreshold,
 	} {
 		if d <= 0 {
 			errs = append(errs, fmt.Errorf("%s must be positive", name))
@@ -104,9 +130,16 @@ func (c Config) Validate() error {
 	if c.Database.MaxConns <= 0 {
 		errs = append(errs, errors.New("database.max-conns must be positive"))
 	}
+	var level slog.Level
+	if err := level.UnmarshalText([]byte(c.Log.Level)); err != nil {
+		errs = append(errs, errors.New("log.level must be debug, info, warn or error"))
+	}
 	if c.DatabaseURL == "" {
 		errs = append(errs, errors.New("database-url is required (flag --database-url or HOMEGANIZR_DATABASE_URL)"))
 	}
+	// Every DSN field, found by reflection. The message never quotes the
+	// URL: it may hold a password.
+	errs = append(errs, ambiguousDSNs(reflect.ValueOf(c), "")...)
 	return errors.Join(errs...)
 }
 
@@ -114,6 +147,7 @@ func (c Config) Validate() error {
 func AddFlags(fs *pflag.FlagSet) {
 	fs.String("config", "", "path to an optional config file (yaml, toml or json)")
 	fs.String("addr", ":8080", "HTTP listen address")
+	fs.String("log.level", "info", "minimum log level: debug, info, warn or error")
 	fs.String("metrics.addr", "127.0.0.1:9090", "listen address of the operator-only /metrics endpoint (never the public address)")
 	fs.Duration("http.read-header-timeout", 5*time.Second, "time allowed to read request headers")
 	fs.Duration("http.read-timeout", 30*time.Second, "time allowed to read a whole request, body included")
@@ -127,6 +161,7 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Duration("database.max-conn-lifetime", 30*time.Minute, "recycle pooled connections after this long")
 	fs.Duration("database.statement-timeout", 10*time.Second, "PostgreSQL statement_timeout for every connection")
 	fs.Duration("database.idle-in-transaction-timeout", 30*time.Second, "PostgreSQL idle_in_transaction_session_timeout for every connection")
+	fs.Duration("database.slow-query-threshold", 200*time.Millisecond, "repository calls slower than this are logged as slow queries (Warn)")
 	fs.String("database-url", "", "PostgreSQL connection URL")
 	fs.String("valkey-url", "", "Valkey connection URL (unused for now)")
 	fs.Bool("repository.cache.enabled", true, "wrap repositories with the cache layer")

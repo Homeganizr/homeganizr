@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "../Button/Button";
 import { Label } from "../Type/Type";
 import styles from "./UndoRow.module.css";
@@ -14,14 +15,15 @@ export type UndoRowProps = {
  * Render it inside a TaskCard (its `undo` slot). The card owns the timeout that removes the row.
  */
 export function UndoRow({ kind, onUndo, frozenAt }: UndoRowProps) {
+  const { t } = useTranslation();
   return (
     <div className={[styles.undo, kind === "discarded" && styles.discarded].filter(Boolean).join(" ")}>
       <p className={styles.text}>
-        {kind === "done" ? "Done" : "Discarded"}
-        <Label>Leaves the list in a few seconds</Label>
+        {kind === "done" ? t("undo.done") : t("undo.discarded")}
+        <Label>{t("undo.leaves")}</Label>
       </p>
       <Button variant="secondary" size="sm" className={styles.button} onClick={onUndo}>
-        Undo
+        {t("undo.undo")}
       </Button>
       <span
         className={styles.timer}

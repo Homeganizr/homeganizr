@@ -1,5 +1,5 @@
-// Command repogen keeps the storage, cache and metrics layers of every
-// repository interface in step with the interface.
+// Command repogen keeps the storage, cache, query-metrics and query-log
+// layers of every repository interface in step with the interface.
 //
 // Selection rule: every exported interface declared in the repository package
 // whose name ends in "Repository" is processed. Nothing else is.
@@ -21,7 +21,7 @@ import (
 )
 
 func main() {
-	dir := flag.String("dir", "internal", "directory holding the repository, postgres, cache and repometrics packages")
+	dir := flag.String("dir", "internal", "directory holding the repository, postgres, cache, repometrics and repolog packages")
 	check := flag.Bool("check", false, "write nothing; exit non-zero and list every storage stub that remains")
 	flag.Parse()
 

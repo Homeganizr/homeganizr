@@ -6,13 +6,84 @@ linters:
     - containedctx
     - fatcontext
     - forbidigo
+    - nolintlint
+    - sloglint
   settings:
     forbidigo:
+      # Patterns match the package path, not the local name: a variable named
+      # log (log := observability.FromContext(ctx)) is not the log package.
+      analyze-types: true
       forbid:
         - pattern: ^context\.(Background|TODO)$
+          pkg: ^context$
           msg: derive from the context you were given; only main and tests create root contexts
+        - pattern: ^fmt\.Print(f|ln)?$
+          pkg: ^fmt$
+          msg: log through the context's logger (observability.FromContext); command output goes to cmd.OutOrStdout()
+        # The whole standard log package: log.Print*, log.New, log.Default,
+        # log.SetOutput, ... The one bridge to it, net/http's ErrorLog, is
+        # built with slog.NewLogLogger (see the slog constructors below).
+        - pattern: ^log\.
+          pkg: ^log$
+          msg: log through the context's logger (observability.FromContext) with log/slog, never the standard log package
+        # Writing to the process's stdout or stderr, by any means (fmt.Fprint*,
+        # a handler, a writer): only main (the logger's output) and the
+        # fallback logger do. Command output goes to cmd.OutOrStdout().
+        - pattern: ^os\.(Stdout|Stderr)$
+          pkg: ^os$
+          msg: log through the context's logger (observability.FromContext); command output goes to cmd.OutOrStdout()
+        # Cobra's writers default to the process's stdout and stderr. The one
+        # command output, the migrate status table, is marked where it is.
+        - pattern: ^cobra\.Command\.(OutOrStdout|OutOrStderr|ErrOrStderr)$
+          pkg: ^github\.com/spf13/cobra$
+          msg: log through the context's logger (observability.FromContext); only the migrate status table is command output
+        - pattern: ^os\.NewFile$
+          pkg: ^os$
+          msg: log through the context's logger (observability.FromContext), never through a file descriptor
+        - pattern: ^print(ln)?$
+          msg: log through the context's logger (observability.FromContext) with log/slog
+        - pattern: ^slog\.(Default|SetDefault)$
+          pkg: ^log/slog$
+          msg: no global logger; take it from the context (observability.FromContext). main alone sets the default
+        # Loggers are built in one place, so that every line is JSON with the
+        # context's ids: observability (NewLogger, AtLeast) and logtest.
+        - pattern: ^slog\.(New|NewJSONHandler|NewTextHandler|NewLogLogger)$
+          pkg: ^log/slog$
+          msg: build loggers with observability (NewLogger, AtLeast) or, in tests, logtest; take the request's from the context
+    nolintlint:
+      # Every //nolint names the linter it silences and says why.
+      require-explanation: true
+      require-specific: true
+    sloglint:
+      # One argument style: slog.Attr values only (slog.String, slog.Int, ...).
+      attr-only: true
+      # No global logger: slog.Info and friends are refused.
+      no-global: all
+      # Every call takes the context, which carries the request id.
+      context: all
+      # Messages are constant strings; the variable parts are attributes.
+      static-msg: true
+      # Keys are constants (observability.Key*, or a package's own), snake_case.
+      no-raw-keys: true
+      key-naming-case: snake
+      forbidden-keys: [time, level, msg, source]
   exclusions:
     generated: strict
     rules:
       - path: (cmd/homeganizr/main\.go|_test\.go)
         linters: [forbidigo]
+        text: context\.(Background|TODO)
+      - path: cmd/homeganizr/main\.go
+        linters: [forbidigo]
+        text: slog\.SetDefault
+      - path: (cmd/homeganizr/main\.go|internal/observability/log\.go)
+        linters: [forbidigo]
+        text: os\.Stdout
+      - path: (internal/observability/|internal/logtest/)
+        linters: [forbidigo]
+        text: slog\.(New|NewJSONHandler|NewTextHandler|NewLogLogger)
+      # The generators are command-line tools: they print. Only the print
+      # bans are lifted; the rest (no global logger, no log package) stays.
+      - path: ^tools/
+        linters: [forbidigo]
+        text: (fmt\.Print|os\.(Stdout|Stderr)|`print(ln)?`)

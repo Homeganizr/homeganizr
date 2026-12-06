@@ -24,9 +24,9 @@ A feature is not done until a person can see it and try it in the app. Work is n
 ## Order of work
 
 1. The foundation pull request: docs, mockups, skeleton, scheduling engine, MCP generator, app shell and the fixes from the first reviews.
-2. **Logging** to the standard in `architecture.md`, across everything already built.
+2. **Logging** to the standard in `architecture.md`, across everything already built. Done.
 3. **Translations**, front and back, across everything already built.
-4. The slices, in issue order. From here on, every slice arrives logged and translated; a pull request with literal text or silent code paths is sent back.
+4. The slices, in issue order. From here on, every slice arrives logged and translated; a pull request with literal text or silent code paths is sent back. Literal text, a missing translation and an unused key fail lint or the tests.
 
 Logging and translations come first because both touch every file: the later they are added, the more there is to rework.
 
@@ -85,10 +85,10 @@ The repository is public, under the MIT licence.
 | Secret scanning and push protection | On. GitHub blocks a push that contains a recognised secret. |
 | Browser tests | The `e2e` workflow runs the Playwright specs on every push to `main`. On a pull request they run only on request: add the label `run-e2e`; the workflow removes the label and runs the tests once. Add it again to run them again. (Owner's rule, 2026-12-05.) |
 | Dependabot alerts | On. Automatic security updates are off. |
-| CI | The `ci` workflow runs lint, tests, build, the generated-code check and the secret scan once per pull request update and on every push to `main`; a newer push cancels the run before it. It starts a PostgreSQL service, runs the migrations up, down and up again, and runs the database tests against it. In CI (`CI=true`) a database test that cannot reach PostgreSQL fails; locally, without Docker, it is skipped. |
+| CI | The `ci` workflow runs lint, tests, build, the generated-code check and the secret scan once per pull request update and on every push to `main`; a newer push cancels the run before it. It starts a PostgreSQL service, runs the migrations up, down and up again, and runs the database tests against it. The Go test results appear in the job summary, and the JUnit report is kept as an artifact. In CI (`CI=true`) a database test that cannot reach PostgreSQL fails; locally, without Docker, it is skipped. |
 
 ## Not set up yet
 
 - Requiring the CI check before a merge. CI runs on every push and pull request, but the rule protecting `main` does not require it to pass yet.
 - The board's columns are GitHub's defaults (Todo, In progress, Done), not yet the five listed above.
-- The `qa`, `translator`, `database-reviewer` and `docs-checker` roles have not been exercised yet.
+- The `qa`, `database-reviewer` and `docs-checker` roles have not been exercised yet. The `translator` ran for the first time on the translations work; its first output was read by a separate reviewer fluent in French and Spanish, which found real faults, so a first translation of a new kind of text gets such a read.

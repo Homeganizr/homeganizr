@@ -1,0 +1,97 @@
+# Throwaway French for the tests only: it proves the catalogue can express
+# French word order, agreement, ordinals, lists, recurring weekdays and a
+# sentence for an interval of 1 worded differently from the others. Not the
+# real translation, which lives in locales/fr.toml and is the translator's.
+# schedule.shorter_months is left out on purpose: it must fall back to English.
+
+[schedule.once.on]
+other = "Une fois, le {{.Date}}."
+
+[schedule.after_completion.month]
+one = "Chaque mois, à compter de la dernière fois."
+many = "Tous les {{.Count}} mois, à compter de la dernière fois."
+other = "Tous les {{.Count}} mois, à compter de la dernière fois."
+
+[schedule.calendar.weekdays]
+one = "Tous les {{.WeekdaysPlural}}."
+many = "{{.WeekdaysRecurring}}, toutes les {{.Count}} semaines."
+other = "{{.WeekdaysRecurring}}, toutes les {{.Count}} semaines."
+
+[schedule.calendar.day_of_month]
+one = "Le {{.DayOrdinal}} de chaque mois."
+many = "Le {{.DayOrdinal}} du mois, tous les {{.Count}} mois."
+other = "Le {{.DayOrdinal}} du mois, tous les {{.Count}} mois."
+
+[schedule.calendar.nth_weekday.first]
+one = "Le premier {{.Weekday}} de chaque mois."
+many = "Le premier {{.Weekday}} du mois, tous les {{.Count}} mois."
+other = "Le premier {{.Weekday}} du mois, tous les {{.Count}} mois."
+
+[schedule.invalid.weekdays_empty]
+other = "Choisis au moins un jour."
+
+[date.long]
+other = "{{.Weekday}} {{.DayOrdinal}} {{.Month}} {{.Year}}"
+
+[date.weekday.monday]
+other = "lundi"
+
+[date.weekday.wednesday]
+other = "mercredi"
+
+[date.weekday.thursday]
+other = "jeudi"
+
+[date.weekday.saturday]
+other = "samedi"
+
+[date.weekday.sunday]
+other = "dimanche"
+
+[date.weekday_recurring.monday]
+other = "le lundi"
+
+[date.weekday_recurring.wednesday]
+other = "le mercredi"
+
+[date.weekday_recurring.thursday]
+other = "le jeudi"
+
+[date.weekday_recurring.saturday]
+other = "le samedi"
+
+[date.weekday_plural.monday]
+other = "lundis"
+
+[date.weekday_plural.thursday]
+other = "jeudis"
+
+[date.weekday_plural.saturday]
+other = "samedis"
+
+[date.month.march]
+other = "mars"
+
+[date.month.december]
+other = "décembre"
+
+[date.day_ordinal.1]
+other = "1er"
+
+[date.day_ordinal.12]
+other = "12"
+
+[date.day_ordinal.15]
+other = "15"
+
+[date.day_ordinal.31]
+other = "31"
+
+[list.pair]
+other = "{{.First}} et {{.Rest}}"
+
+[list.middle]
+other = "{{.First}}, {{.Rest}}"
+
+[list.end]
+other = "{{.First}} et {{.Rest}}"

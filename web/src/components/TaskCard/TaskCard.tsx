@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { Button } from "../Button/Button";
 import { Checkbox } from "../Checkbox/Checkbox";
@@ -41,6 +42,7 @@ export function TaskCard({
   undo,
   compact,
 }: TaskCardProps) {
+  const { t } = useTranslation();
   const isDone = status === "done" || status === "done-pending";
   const cls = [
     styles.task,
@@ -56,7 +58,7 @@ export function TaskCard({
     <li className={cls}>
       <span className={styles.check}>
         <Checkbox
-          label={`Done: ${title}`}
+          label={t("taskCard.doneLabel", { title })}
           checked={checked ?? isDone}
           onChange={(e) => onCheckedChange?.(e.target.checked)}
           readOnly={!onCheckedChange}
@@ -76,8 +78,14 @@ export function TaskCard({
           <div className={styles.foot}>
             {chips ? <div className={styles.chips}>{chips}</div> : null}
             {onDiscard ? (
-              <Button variant="discard" size="sm" className={styles.discard} onClick={onDiscard}>
-                Discard<span className="sr-only">: {title}</span>
+              <Button
+                variant="discard"
+                size="sm"
+                className={styles.discard}
+                aria-label={t("taskCard.discardLabel", { title })}
+                onClick={onDiscard}
+              >
+                {t("taskCard.discard")}
               </Button>
             ) : null}
           </div>

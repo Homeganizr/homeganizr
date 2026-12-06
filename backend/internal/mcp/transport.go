@@ -5,11 +5,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
@@ -20,6 +22,8 @@ func writeErrorResponse(w http.ResponseWriter, status int, code, message string)
 	h.Del("X-Content-Type-Options")
 	h.Set("Content-Type", "application/json")
 	w.WriteHeader(status)
+	// Encoding a struct of two strings cannot fail; a write error means the
+	// client is gone, and the refusal is already logged.
 	_ = json.NewEncoder(w).Encode(gen.Error{Code: code, Message: message})
 }
 
@@ -43,11 +47,12 @@ func refuseBatches(next http.Handler) http.Handler {
 			if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
 				continue // white space before a JSON value means nothing
 			}
+			// Unreading the byte just read cannot fail.
 			_ = br.UnreadByte()
 			if c == '[' {
 				ctx := r.Context()
-				observability.Logger(ctx).WarnContext(ctx, "mcp request refused", "reason", "batch")
-				writeErrorResponse(w, http.StatusBadRequest, "invalid_request", "JSON-RPC batches are not supported: send one message per request")
+				observability.Refused(ctx, http.StatusBadRequest, "batch", "", i18n.Render(i18n.English, i18n.ErrorInvalidRequestBatch, nil))
+				writeErrorResponse(w, http.StatusBadRequest, "invalid_request", i18n.RenderContext(ctx, i18n.ErrorInvalidRequestBatch, nil))
 				return
 			}
 			break
@@ -135,6 +140,8 @@ func (w *rpcWriter) finish() {
 			Code int `json:"code"`
 		}
 		if json.Unmarshal(out, &msg) == nil && msg["error"] != nil && json.Unmarshal(msg["error"], &rpcErr) == nil {
+			// msg["error"] was just decoded as an object above, and
+			// re-encoding decoded JSON values cannot fail.
 			var full map[string]json.RawMessage
 			_ = json.Unmarshal(msg["error"], &full)
 			text, ok := rpcMessages[rpcErr.Code]
@@ -152,19 +159,21 @@ func (w *rpcWriter) finish() {
 	h.Del("Content-Length")
 	h.Set("Content-Length", strconv.Itoa(len(out)))
 	w.ResponseWriter.WriteHeader(w.status)
+	// A failed write means the client is gone; the request line records the status.
 	_, _ = w.ResponseWriter.Write(out)
 }
 
 // sdkMessages are the SDK's transport refusals that quote nothing from the
-// request: they are passed on as the message. Any other refusal gets a fixed
-// message for its status, since some SDK messages quote the request (the
-// malformed payload, the Host header).
-var sdkMessages = map[string]bool{
-	"Method Not Allowed":                      true,
-	"Content-Type must be 'application/json'": true,
-	"POST requires a non-empty body":          true,
-	"session not found":                       true,
-	"Accept must contain both 'application/json' and 'text/event-stream'": true,
+// request, with the catalogue message each is answered with, in the
+// request's language. Any other refusal gets a fixed message for its status,
+// since some SDK messages quote the request (the malformed payload, the Host
+// header).
+var sdkMessages = map[string]i18n.MessageID{
+	"Method Not Allowed":                      i18n.ErrorMethodNotAllowedPath,
+	"Content-Type must be 'application/json'": i18n.ErrorUnsupportedMediaTypeNoJSON,
+	"POST requires a non-empty body":          i18n.ErrorContractBodyRequired,
+	"session not found":                       i18n.ErrorNotFoundSession,
+	"Accept must contain both 'application/json' and 'text/event-stream'": i18n.ErrorInvalidRequestMCPAccept,
 }
 
 // standardErrors turns the SDK's plain-text transport refusals (405, 415,
@@ -179,26 +188,43 @@ func standardErrors(next http.Handler) http.Handler {
 		}
 		text := strings.TrimSpace(ew.body.String())
 		ctx := r.Context()
-		observability.Logger(ctx).DebugContext(ctx, "mcp transport refused the request", "status", ew.status, "error", text)
-		code, message := "invalid_request", "the request is not a valid MCP request"
+		code, message, rule := "invalid_request", i18n.ErrorInvalidRequestNotMCP, "mcp_transport"
 		switch {
 		case ew.status >= http.StatusInternalServerError:
-			code, message = "internal", "internal error"
+			code, message = "internal", i18n.ErrorInternalUnexpected
 		case ew.status == http.StatusNotFound:
-			code, message = "not_found", "session not found"
+			code, message, rule = "not_found", i18n.ErrorNotFoundSession, "session_not_found"
 		case ew.status == http.StatusMethodNotAllowed:
-			code, message = "method_not_allowed", "this method is not allowed on this path"
+			code, message, rule = "method_not_allowed", i18n.ErrorMethodNotAllowedPath, observability.RuleMethodNotAllowed
 		case ew.status == http.StatusRequestEntityTooLarge:
-			code, message = "payload_too_large", "the request body is too large"
+			code, message, rule = "payload_too_large", i18n.ErrorPayloadTooLargeBody, observability.RuleBodyTooLarge
 		case ew.status == http.StatusUnsupportedMediaType:
-			code = "unsupported_media_type"
+			code, rule = "unsupported_media_type", observability.RuleContentType
 		case ew.status == http.StatusForbidden:
-			code, message = "forbidden", "the request was refused"
+			code, message, rule = "forbidden", i18n.ErrorForbiddenRefused, "forbidden"
 		}
-		if sdkMessages[text] && ew.status < http.StatusInternalServerError {
-			message = text
+		// The reason logged is English: the SDK's own fixed text when it is
+		// one of them, otherwise the English text of the answer.
+		reason := ""
+		if id, ok := sdkMessages[text]; ok && ew.status < http.StatusInternalServerError {
+			message, reason = id, text
 		}
-		writeErrorResponse(w, ew.status, code, message)
+		if reason == "" {
+			reason = i18n.Render(i18n.English, message, nil)
+		}
+		if ew.status >= http.StatusInternalServerError {
+			// The SDK logs the failure itself, at Error, through this
+			// server's logger ("failed to connect", with the cause), and that
+			// line cannot be turned off: this one is Debug, so the failure is
+			// logged at Error once. The request line records the 500.
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelDebug, "mcp transport failed",
+				slog.Int(observability.KeyStatus, ew.status))
+		} else {
+			// Only the SDK's fixed messages are logged: the others can quote
+			// the request.
+			observability.Refused(ctx, ew.status, rule, "", reason)
+		}
+		writeErrorResponse(w, ew.status, code, i18n.RenderContext(ctx, message, nil))
 	})
 }
 

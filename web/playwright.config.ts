@@ -12,6 +12,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${port}`,
     ...devices["Desktop Chrome"],
+    // The browser language is pinned, so the specs read English whatever the machine is set to.
+    locale: "en-US",
   },
   webServer: {
     command: `npm run dev -- --port ${port} --strictPort`,

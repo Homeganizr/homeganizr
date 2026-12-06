@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Of what is described here, only the scheduling rules exist in code, as an engine that no screen uses yet.
+Status: v1 scope agreed on 2026-12-05. Of what is described here, only the scheduling rules and the languages exist in code: the engine is used by no screen yet except a schedule preview on the development component sheet, and the app shell is translated.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -158,7 +158,7 @@ All states are kept in the database with their timestamp and the member who acte
 | Upcoming | What is coming from tomorrow on, grouped by date. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
 | All tasks | Every task definition, with its schedule in words and its next date ("On the list now" when an occurrence is open). Search by name; sort by next date or by name. Paused tasks in their own section. |
 | Task editor | Create and edit a task: title, notes, schedule, miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. |
-| House | Manage the list of rooms and the household's members. |
+| House | Manage the list of rooms and the household's members. Each member also chooses their own language here. |
 
 Phone and computer layouts carry equal weight.
 
@@ -167,6 +167,10 @@ Phone and computer layouts carry equal weight.
 The app is translated. Each member chooses their language; before sign-in the browser's language is used. Everything a person reads follows it: screens, the schedule sentence, dates, error messages.
 
 English is the source language. French and Spanish are offered from the first version.
+
+The language is chosen on the House screen, and on the sign-in screen for someone who has not signed in yet. Each language is named in itself: English, Français, Español. Until members exist, the choice is remembered by the browser.
+
+Translated text keeps the product's voice: plain, friendly, informal (French "tu", Spanish "tú"), in Spanish that is understood in every country, and never blaming.
 
 ## Agent access
 

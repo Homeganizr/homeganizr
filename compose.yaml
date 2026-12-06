@@ -124,6 +124,7 @@ services:
       HOMEGANIZR_METRICS_ADDR: "0.0.0.0:9090"
       HOMEGANIZR_DATABASE_URL: postgres://${POSTGRES_USER:-homeganizr}:${POSTGRES_PASSWORD:-homeganizr}@postgres:5432/${POSTGRES_DB:-homeganizr}?sslmode=disable
       HOMEGANIZR_VALKEY_URL: redis://valkey:6379/0
+      HOMEGANIZR_LOG_LEVEL: ${HOMEGANIZR_LOG_LEVEL:-debug}
     depends_on:
       postgres:
         condition: service_healthy

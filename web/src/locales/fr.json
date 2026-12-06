@@ -1,0 +1,315 @@
+{
+  "app": {
+    "title": "Homeganizr",
+    "titleWithPage": "{{page}} · Homeganizr"
+  },
+  "shell": {
+    "skipLink": "Aller au contenu",
+    "logoLink": "Homeganizr, À faire",
+    "addTask": "Ajouter une tâche",
+    "nav": {
+      "label": "Navigation principale",
+      "now": "À faire",
+      "upcoming": "À venir",
+      "tasks": "Tâches",
+      "house": "Maison",
+      "add": "Ajouter"
+    }
+  },
+  "placeholder": {
+    "eyebrow": "Provisoire",
+    "title": "Bientôt disponible",
+    "text": "Cet écran n'est pas encore prêt."
+  },
+  "screens": {
+    "now": {
+      "title": "À faire",
+      "sub": "Les tâches du jour dans la maison, et celles qui restent en attente."
+    },
+    "upcoming": {
+      "title": "À venir",
+      "sub": "Ce qui est prévu pour les jours qui viennent."
+    },
+    "tasks": {
+      "title": "Toutes les tâches",
+      "sub": "Toutes les tâches de la maison."
+    },
+    "house": {
+      "title": "Maison",
+      "sub": "Membres et pièces."
+    },
+    "editor": {
+      "back": "Retour",
+      "newTitle": "Nouvelle tâche",
+      "editTitle": "Modifier la tâche"
+    },
+    "signIn": {
+      "title": "Connexion",
+      "text": "Le formulaire de connexion n'est pas encore prêt."
+    }
+  },
+  "language": {
+    "title": "Langue",
+    "legend": "Langue",
+    "note": "Choisie pour cet appareil. Elle change tout de suite et reste mémorisée."
+  },
+  "health": {
+    "checking": "Vérification du serveur…",
+    "unavailable": "Serveur indisponible : {{message}}",
+    "noAnswer": "Le serveur n'a pas répondu.",
+    "ok": "Serveur : {{status}} (version {{version}})"
+  },
+  "chip": {
+    "nobody": "Personne",
+    "noRoom": "Aucune pièce"
+  },
+  "dialog": {
+    "specimenLabel": "{{name}} (exemple)"
+  },
+  "taskCard": {
+    "doneLabel": "Terminée : {{title}}",
+    "discard": "Écarter",
+    "discardLabel": "Écarter : {{title}}"
+  },
+  "undo": {
+    "done": "Terminée",
+    "discarded": "Écartée",
+    "leaves": "Quitte la liste dans quelques secondes",
+    "undo": "Annuler"
+  },
+  "sheet": {
+    "title": "Feuille de composants · direction arcade",
+    "logoLink": "Homeganizr, À faire",
+    "screensNav": "Écrans",
+    "tocLabel": "Sur cette page",
+    "screens": {
+      "now": "À faire",
+      "upcoming": "À venir",
+      "tasks": "Toutes les tâches",
+      "editor": "Éditeur",
+      "house": "Maison",
+      "signIn": "Connexion"
+    },
+    "toc": {
+      "colour": "Couleur",
+      "type": "Typographie",
+      "buttons": "Boutons",
+      "check": "Case « terminer »",
+      "toggle": "Interrupteur",
+      "seg": "Segmenté",
+      "fields": "Champ et liste",
+      "chips": "Pastilles",
+      "task": "Ligne de tâche",
+      "undo": "Fenêtre d'annulation",
+      "empty": "État vide",
+      "section": "En-tête de section",
+      "nav": "Navigation",
+      "dialog": "Boîte de dialogue",
+      "schedule": "Phrase de planification",
+      "server": "Lien serveur"
+    },
+    "states": {
+      "rest": "Repos",
+      "hover": "Survol",
+      "pressed": "Appuyé",
+      "focus": "Focus",
+      "disabled": "Inactif",
+      "done": "Fait",
+      "selected": "Sélectionné",
+      "off": "Désactivé",
+      "on": "Activé"
+    },
+    "colour": {
+      "title": "Couleur",
+      "note": "Les surfaces indigo portent tout. Le magenta est l'unique action principale, le cyan indique un état (sélectionné, terminé, en cours), le jaune est réservé au focus et aux petites étiquettes. Chaque personne a une couleur de repère ; le cyan n'est jamais la couleur d'une personne. Voici les variables sémantiques et ce qu'elles valent.",
+      "surfaces": "Surfaces et lignes",
+      "accents": "Action, état et accents",
+      "members": "Repères des membres · les personnes seulement, jamais un état",
+      "text": "Texte"
+    },
+    "type": {
+      "title": "Typographie",
+      "note": "Bungee pour les titres et les étiquettes clés, Atkinson Hyperlegible pour tout ce qui se lit, Silkscreen pour les petites étiquettes de borne d'arcade.",
+      "mega": "Méga · Bungee 44–72",
+      "h1": "H1 · Bungee 28–40",
+      "h2": "H2 · Bungee 20",
+      "h3": "H3 · Bungee 16",
+      "taskTitle": "Titre de tâche · Atkinson 17 gras",
+      "body": "Texte · Atkinson 16",
+      "small": "Petit · Atkinson 14",
+      "label": "Étiquette · Silkscreen 12",
+      "sampleMega": "À faire",
+      "sampleH1": "Modifier la tâche",
+      "sampleH2": "En attente",
+      "sampleH3": "Si le jour passe",
+      "sampleTaskTitle": "Arroser le ficus lyrata",
+      "sampleBody": "Le premier mercredi du mois, tous les 3 mois. Les vieux pots de peinture vont à la déchetterie, pas sur le trottoir.",
+      "sampleSmall": "Chaque mois, une fois qu'elle est faite",
+      "sampleLabel": "{{date}} · Des jours précédents"
+    },
+    "buttons": {
+      "title": "Boutons",
+      "note": "En relief sur un socle dur au repos. Quand on appuie, la face descend sur la page et le socle disparaît ; au relâchement, il remonte. Inactif reste à plat et éteint. Appuie sur ceux au « repos ».",
+      "primary": "Principal",
+      "secondary": "Secondaire",
+      "quiet": "Discret",
+      "discard": "Écarter · jamais rouge, jamais bruyant",
+      "sizes": "Tailles",
+      "save": "Enregistrer",
+      "edit": "Modifier",
+      "cancel": "Annuler",
+      "discardKey": "Écarter",
+      "addTask": "Ajouter une tâche",
+      "default": "Par défaut",
+      "small": "Petit"
+    },
+    "check": {
+      "title": "Case « terminer »",
+      "note": "Une touche carrée en relief. Fait veut dire qu'elle reste enfoncée et s'allume en cyan.",
+      "example": "Exemple, {{state}}"
+    },
+    "toggle": {
+      "title": "Interrupteur",
+      "note": "Un bloc en relief qui glisse dans un rail enfoncé. Activé : il glisse à droite et le rail s'allume en magenta.",
+      "label": "Se termine à une date"
+    },
+    "seg": {
+      "title": "Contrôle segmenté",
+      "note": "Une rangée de touches séparées. La touche choisie est enfoncée et allumée ; les autres restent en relief. Les touches de filtre sont les petites, dans une rangée qui défile sur le côté sur téléphone.",
+      "default": "Par défaut",
+      "weekdays": "Jours de la semaine (choix multiple)",
+      "filterKeys": "Touches de filtre",
+      "everyone": "Tout le monde",
+      "mine": "Moi",
+      "anyRoom": "Toutes les pièces",
+      "garage": "Garage",
+      "attic": "Grenier",
+      "stateExample": "Exemple, {{state}}",
+      "days": {
+        "mo": "Lu",
+        "tu": "Ma",
+        "we": "Me",
+        "th": "Je",
+        "fr": "Ve",
+        "monday": "Lundi",
+        "tuesday": "Mardi",
+        "wednesday": "Mercredi",
+        "thursday": "Jeudi",
+        "friday": "Vendredi"
+      }
+    },
+    "fields": {
+      "title": "Champ et liste déroulante",
+      "note": "On écrit dans un puits, donc les champs de texte sont enfoncés dans la page. On appuie sur une liste déroulante, donc elle est en relief comme une touche.",
+      "titleLabel": "Titre",
+      "titleValue": "Nettoyer les gouttières",
+      "titleEmpty": "Titre · vide",
+      "titlePlaceholder": "Qu'y a-t-il à faire ?",
+      "focus": "Focus",
+      "focusValue": "Tester les détecteurs de fumée",
+      "disabled": "Inactif",
+      "disabledValue": "Changer le filtre de la clim",
+      "notes": "Notes",
+      "notesValue": "Les filtres sont sur l'étagère au-dessus du sèche-linge.",
+      "notesHint": "Facultatif. Affiché à l'ouverture de la tâche.",
+      "interval": "Intervalle",
+      "room": "Pièce, {{state}}",
+      "garage": "Garage",
+      "kitchen": "Cuisine",
+      "attic": "Grenier",
+      "garden": "Jardin"
+    },
+    "chips": {
+      "title": "Pastilles",
+      "note": "Les pastilles informent, elles ne se commandent pas : elles restent donc à plat. Les personnes portent un bloc d'initiale coloré ; les pièces, un contour cyan.",
+      "kitchen": "Cuisine",
+      "garage": "Garage",
+      "attic": "Grenier"
+    },
+    "task": {
+      "title": "Ligne de tâche",
+      "note": "La même ligne, que la tâche soit pour aujourd'hui ou en attente depuis un jour précédent : la date est écrite simplement et rien ne change de couleur. Texte d'exemple seulement, aucune donnée de tâche.",
+      "curb": "Sortir les encombrants sur le trottoir",
+      "curbMeta": "Premier mercredi, tous les 3 mois",
+      "gutters": "Nettoyer les gouttières",
+      "guttersMeta": "Depuis le {{date}} · une seule fois",
+      "smoke": "Tester les détecteurs de fumée",
+      "smokeMeta": "Le 2 du mois, tous les 6 mois · personne, aucune pièce",
+      "fridge": "Essuyer les étagères du frigo",
+      "fridgeMeta": "Terminée",
+      "garage": "Garage",
+      "garden": "Jardin",
+      "kitchen": "Cuisine"
+    },
+    "undo": {
+      "title": "Fenêtre d'annulation",
+      "note_one": "Terminer ou écarter ne demande jamais confirmation. La ligne reste en place pendant {{count}} seconde avec une touche Annuler, une fine barre se vide le long de son bord inférieur, puis la ligne se replie. Les lignes écartées passent en pointillés et se font discrètes. Avec le mouvement réduit, la barre n'est pas affichée.",
+      "note_other": "Terminer ou écarter ne demande jamais confirmation. La ligne reste en place pendant {{count}} secondes avec une touche Annuler, une fine barre se vide le long de son bord inférieur, puis la ligne se replie. Les lignes écartées passent en pointillés et se font discrètes. Avec le mouvement réduit, la barre n'est pas affichée.",
+      "plant": "Arroser le ficus lyrata",
+      "plantMeta": "Terminée par {{name}} à l'instant",
+      "gutters": "Nettoyer les gouttières",
+      "guttersMeta": "Depuis le {{date}} · une seule fois",
+      "garden": "Jardin",
+      "caption": "Ci-dessus : terminée, bientôt retirée · écartée, bientôt retirée",
+      "note_many": "Terminer ou écarter ne demande jamais confirmation. La ligne reste en place pendant {{count}} de secondes avec une touche Annuler, une fine barre se vide le long de son bord inférieur, puis la ligne se replie. Les lignes écartées passent en pointillés et se font discrètes. Avec le mouvement réduit, la barre n'est pas affichée."
+    },
+    "empty": {
+      "title": "État vide",
+      "note": "Neutre et chaleureux. Il dit ce qui est (ou n'est pas) là et, quand c'est un filtre qui en est la cause, propose un chemin de retour. Il ne félicite jamais, ne compte rien et ne tient aucun score.",
+      "nothingTitle": "Rien de prévu aujourd'hui",
+      "nothingText": "La maison peut se débrouiller seule un moment.",
+      "noMatchTitle": "Aucune tâche ne correspond",
+      "noMatchText": "Essaie un autre mot, ou retire les filtres pour voir toutes les tâches.",
+      "showAll": "Afficher toutes les tâches"
+    },
+    "section": {
+      "title": "En-tête de section",
+      "note": "Un titre cyan au-dessus d'un filet, avec une petite note en pixels à droite.",
+      "today": "Aujourd'hui",
+      "stillOpen": "En attente",
+      "fromEarlier": "Des jours précédents"
+    },
+    "nav": {
+      "title": "Navigation",
+      "note": "Sur téléphone, la barre du bas contient À faire, À venir, Tâches et la touche magenta Ajouter, côté pouce ; Maison est une touche de la barre du haut. Sur ordinateur, les quatre s'empilent dans le rail de gauche et Ajouter une tâche se trouve dans chaque en-tête de page. L'écran actuel est la touche enfoncée.",
+      "example": "Exemple de navigation",
+      "topBar": "Barre du haut sur téléphone :",
+      "restCurrent": "Repos · actuel"
+    },
+    "dialog": {
+      "title": "Boîte de dialogue",
+      "note": "Flotte sur un socle magenta au-dessus d'une page assombrie. Réservée aux actions irréversibles. Le focus y entre, Tab reste à l'intérieur, Échap la ferme. Le choix prudent est la touche simple ; le texte dit ce qui se passe, rien de plus.",
+      "bar": "Supprimer la tâche",
+      "heading": "Supprimer cette tâche ?",
+      "keep": "La garder",
+      "delete": "Supprimer la tâche",
+      "body": "<strong>Sortir les encombrants sur le trottoir</strong> disparaît de toutes les listes et rien de nouveau n'apparaît. Cette action est irréversible. Si tu veux juste souffler un peu, mets-la plutôt en pause.",
+      "openReal": "L'ouvrir pour de vrai",
+      "demo": "Ceci est une démonstration ; rien n'est supprimé."
+    },
+    "schedule": {
+      "title": "Phrase de planification",
+      "note": "Le serveur reformule une planification en mots simples, avec sa note et les prochaines dates, dans la langue choisie. L'éditeur de tâche l'affichera sous les champs de planification. Chaque exemple ci-dessous est demandé tel quel au serveur.",
+      "samples": {
+        "oneOffDay": "Une fois, un jour précis",
+        "oneOffNoDate": "Une fois, sans date",
+        "afterCompletion": "Après avoir été faite",
+        "interval": "Toutes les N semaines",
+        "weekdays": "Jours de la semaine",
+        "dayOfMonth": "Jour du mois",
+        "nthWeekday": "Un jour précis de la semaine dans le mois",
+        "invalid": "Une planification inutilisable pour le serveur"
+      }
+    },
+    "server": {
+      "title": "Lien serveur",
+      "note": "Développement seulement. Prouve la liaison avec l'API ; ne fait partie d'aucun écran."
+    }
+  },
+  "schedulePlain": {
+    "label": "En clair",
+    "loading": "Calcul de la planification…",
+    "unavailable": "Impossible d'afficher la planification pour le moment. Réessaie dans un instant.",
+    "nextDates": "Prochaines dates"
+  }
+}

@@ -6,7 +6,7 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -17,6 +17,7 @@ import (
 	"github.com/getkin/kin-openapi/routers"
 	"github.com/go-chi/chi/v5"
 
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
@@ -75,21 +76,21 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 		if route == nil {
 			// A route the router has and the contract does not: never let it
 			// through unchecked.
-			observability.Logger(ctx).ErrorContext(ctx, "route not in the contract", "method", r.Method, "route", pattern)
-			writeJSONError(w, http.StatusInternalServerError, "internal", "internal error")
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "route not in the contract",
+				slog.String(observability.KeyMethod, observability.MethodLabel(r.Method)), slog.String(observability.KeyRoute, pattern))
+			writeJSONError(w, http.StatusInternalServerError, "internal", i18n.RenderContext(ctx, i18n.ErrorInternalUnexpected, nil))
 			return
 		}
 		if want, ok := operationFrom(ctx); ok && !sameOperation(want, route.Operation.OperationID) {
-			message := "the path arguments lead to another operation"
-			observability.Logger(ctx).WarnContext(ctx, "request rejected by validation", "status", http.StatusBadRequest, "reason", message, "route", pattern)
-			writeJSONError(w, http.StatusBadRequest, "invalid_request", message)
+			observability.Refused(ctx, http.StatusBadRequest, "other_operation", "", i18n.Render(i18n.English, i18n.ErrorInvalidRequestWrongOperation, nil))
+			writeJSONError(w, http.StatusBadRequest, "invalid_request", i18n.RenderContext(ctx, i18n.ErrorInvalidRequestWrongOperation, nil))
 			return
 		}
 		// The API takes JSON bodies only (see strictjson.go). A body without
 		// a Content-Type is left to the validator, which refuses it too.
 		if ct := r.Header.Get("Content-Type"); ct != "" && hasBody(r) && !isJSONContentType(ct) {
-			observability.Logger(ctx).WarnContext(ctx, "request rejected by validation", "status", http.StatusUnsupportedMediaType, "reason", "request body is not JSON", "route", pattern)
-			writeJSONError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "the request body must be JSON (Content-Type: application/json)")
+			observability.Refused(ctx, http.StatusUnsupportedMediaType, observability.RuleContentType, "", i18n.Render(i18n.English, i18n.ErrorUnsupportedMediaTypeNoJSON, nil))
+			writeJSONError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", i18n.RenderContext(ctx, i18n.ErrorUnsupportedMediaTypeNoJSON, nil))
 			return
 		}
 		params := map[string]string{}
@@ -167,45 +168,65 @@ func writeError(ctx context.Context, err error, w http.ResponseWriter, status in
 		status = http.StatusRequestEntityTooLarge
 	}
 	if status >= http.StatusInternalServerError {
-		observability.Logger(ctx).ErrorContext(ctx, "request validation failed", "error", err)
-		writeJSONError(w, http.StatusInternalServerError, "internal", "internal error")
+		// Not a refusal: the validator itself failed. Its error is about the
+		// contract, not the request, so it is logged whole.
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "request validation failed", observability.Err(err))
+		writeJSONError(w, http.StatusInternalServerError, "internal", i18n.RenderContext(ctx, i18n.ErrorInternalUnexpected, nil))
 		return
 	}
-	var message string
+	var ref refusal
 	switch status {
 	case http.StatusUnauthorized:
-		code, message = "unauthorized", "authentication is required"
+		code, ref = "unauthorized", refusal{rule: "unauthorized", id: i18n.ErrorUnauthorizedRequired}
 	case http.StatusRequestEntityTooLarge:
-		code, message = "payload_too_large", "the request body is too large"
+		code, ref = "payload_too_large", refusal{rule: observability.RuleBodyTooLarge, id: i18n.ErrorPayloadTooLargeBody}
 	default:
-		message = describe(err)
+		ref = describe(err)
 	}
 	// kin-openapi's own message carries the schema and the rejected value: it
-	// is kept for the debug log, never sent, never logged above debug.
-	observability.Logger(ctx).WarnContext(ctx, "request rejected by validation", "status", status, "reason", message)
-	observability.Logger(ctx).DebugContext(ctx, "request rejected by validation", "error", err)
-	writeJSONError(w, status, code, message)
+	// is never sent and never logged, at any level. The reason logged is the
+	// English text of the message, whatever language the answer is in.
+	observability.Refused(ctx, status, ref.rule, ref.field, i18n.Render(i18n.English, ref.id, ref.data))
+	writeJSONError(w, status, code, i18n.RenderContext(ctx, ref.id, ref.data))
+}
+
+// refusal is what a refused request is answered and logged with: the rule it
+// broke, the field it is about (a JSON pointer into the body, or a parameter
+// name) and the client-safe message with its data, rendered in the request's
+// language for the answer and in English for the log. None of it quotes the
+// request.
+type refusal struct {
+	rule, field string
+	id          i18n.MessageID
+	data        i18n.Data
 }
 
 // describe says which part of the request broke which rule of the contract,
-// and nothing else: no schema, no value, no name the client chose.
-func describe(err error) string {
+// and nothing else: no schema, no value, no name the client chose. Its
+// message is rendered in the request's language when answered.
+func describe(err error) refusal {
 	var be *bodyError
 	if errors.As(err, &be) {
-		return be.message
+		return refusal{rule: be.rule, field: be.field, id: be.id, data: be.data}
 	}
-	where := "the request"
+	ids := requestMessages
+	data := i18n.Data{}
+	field := ""
 	var schema *openapi3.Schema
 	var re *openapi3filter.RequestError
 	if errors.As(err, &re) {
 		switch {
 		case re.Parameter != nil:
-			where = fmt.Sprintf("%s parameter %q", re.Parameter.In, re.Parameter.Name)
+			field = re.Parameter.Name
+			if m, ok := parameterMessages[re.Parameter.In]; ok {
+				ids = m
+				data["Name"] = re.Parameter.Name
+			}
 			if re.Parameter.Schema != nil {
 				schema = re.Parameter.Schema.Value
 			}
 		case re.RequestBody != nil:
-			where = "the request body"
+			ids = bodyMessages
 			if re.Input != nil && re.Input.Request != nil {
 				if mt := re.RequestBody.Content.Get(re.Input.Request.Header.Get("Content-Type")); mt != nil && mt.Schema != nil {
 					schema = mt.Schema.Value
@@ -224,27 +245,81 @@ func describe(err error) string {
 			}
 			se = inner
 		}
+		unsatisfied, mismatch := ids.unsatisfied, ids.mismatch
 		if p := se.JSONPointer(); len(p) > 0 {
 			if schema == nil {
 				schema = &openapi3.Schema{}
 			}
-			where += fmt.Sprintf(" field %q", contractPointer(schema, p))
+			pointer := contractPointer(schema, p)
+			data["Field"] = pointer
+			if field == "" {
+				field = pointer
+			} else {
+				field += pointer
+			}
+			unsatisfied, mismatch = ids.fieldUnsatisfied, ids.fieldMismatch
 		}
 		if se.SchemaField != "" {
-			return fmt.Sprintf("%s does not satisfy %q", where, se.SchemaField)
+			data["Keyword"] = se.SchemaField
+			return refusal{rule: se.SchemaField, field: field, id: unsatisfied, data: data}
 		}
-		return where + " does not match the contract"
+		return refusal{rule: "contract", field: field, id: mismatch, data: data}
 	}
 	var pe *openapi3filter.ParseError
 	switch {
 	case errors.Is(err, openapi3filter.ErrInvalidRequired):
-		return where + " is required"
+		return refusal{rule: "required", field: field, id: ids.required, data: data}
 	case errors.Is(err, openapi3filter.ErrInvalidEmptyValue):
-		return where + " must not be empty"
+		return refusal{rule: "not_empty", field: field, id: ids.empty, data: data}
 	case errors.As(err, &pe):
-		return where + " could not be parsed"
+		return refusal{rule: "parse", field: field, id: ids.unparsable, data: data}
 	case re != nil && re.RequestBody != nil:
-		return where + " could not be decoded"
+		return refusal{rule: "body_decode", field: field, id: i18n.ErrorInvalidRequestBodyUndecodable, data: data}
 	}
-	return where + " does not match the contract"
+	return refusal{rule: "contract", field: field, id: ids.mismatch, data: data}
 }
+
+// contractMessages are the messages for one part of a request: the request
+// as a whole, the body, or a parameter in one place.
+type contractMessages struct {
+	unsatisfied, mismatch, required, empty, unparsable i18n.MessageID
+	fieldUnsatisfied, fieldMismatch                    i18n.MessageID
+}
+
+var (
+	requestMessages = contractMessages{
+		i18n.ErrorContractRequestUnsatisfied, i18n.ErrorContractRequestMismatch,
+		i18n.ErrorContractRequestRequired, i18n.ErrorContractRequestEmpty, i18n.ErrorContractRequestUnparsable,
+		i18n.ErrorContractRequestFieldUnsatisfied, i18n.ErrorContractRequestFieldMismatch,
+	}
+	bodyMessages = contractMessages{
+		i18n.ErrorContractBodyUnsatisfied, i18n.ErrorContractBodyMismatch,
+		i18n.ErrorContractBodyRequired, i18n.ErrorContractBodyEmpty, i18n.ErrorContractBodyUnparsable,
+		i18n.ErrorContractBodyFieldUnsatisfied, i18n.ErrorContractBodyFieldMismatch,
+	}
+	// parameterMessages are by the parameter's "in". The contract allows
+	// only these four (kin-openapi refuses any other when it loads it); a
+	// parameter anywhere else would be described as part of the request.
+	parameterMessages = map[string]contractMessages{
+		openapi3.ParameterInPath: {
+			i18n.ErrorContractPathParameterUnsatisfied, i18n.ErrorContractPathParameterMismatch,
+			i18n.ErrorContractPathParameterRequired, i18n.ErrorContractPathParameterEmpty, i18n.ErrorContractPathParameterUnparsable,
+			i18n.ErrorContractPathParameterFieldUnsatisfied, i18n.ErrorContractPathParameterFieldMismatch,
+		},
+		openapi3.ParameterInQuery: {
+			i18n.ErrorContractQueryParameterUnsatisfied, i18n.ErrorContractQueryParameterMismatch,
+			i18n.ErrorContractQueryParameterRequired, i18n.ErrorContractQueryParameterEmpty, i18n.ErrorContractQueryParameterUnparsable,
+			i18n.ErrorContractQueryParameterFieldUnsatisfied, i18n.ErrorContractQueryParameterFieldMismatch,
+		},
+		openapi3.ParameterInHeader: {
+			i18n.ErrorContractHeaderParameterUnsatisfied, i18n.ErrorContractHeaderParameterMismatch,
+			i18n.ErrorContractHeaderParameterRequired, i18n.ErrorContractHeaderParameterEmpty, i18n.ErrorContractHeaderParameterUnparsable,
+			i18n.ErrorContractHeaderParameterFieldUnsatisfied, i18n.ErrorContractHeaderParameterFieldMismatch,
+		},
+		openapi3.ParameterInCookie: {
+			i18n.ErrorContractCookieParameterUnsatisfied, i18n.ErrorContractCookieParameterMismatch,
+			i18n.ErrorContractCookieParameterRequired, i18n.ErrorContractCookieParameterEmpty, i18n.ErrorContractCookieParameterUnparsable,
+			i18n.ErrorContractCookieParameterFieldUnsatisfied, i18n.ErrorContractCookieParameterFieldMismatch,
+		},
+	}
+)

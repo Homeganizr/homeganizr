@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/text/language"
 )
 
 // fuzzCase holds raw inputs from which a task, an open occurrence and a day
@@ -196,7 +197,7 @@ func checkInvariants(t *testing.T, f fuzzCase) {
 		}
 	}
 
-	_, err = Describe(tk.Schedule)
+	_, err = Describe(tk.Schedule, language.English)
 	require.NoError(t, err)
 }
 
