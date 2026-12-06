@@ -169,7 +169,7 @@ export interface paths {
         put?: never;
         /**
          * Add a room
-         * @description Adds a room to the household, placed last. Any signed-in member may do it. A household holds at most 100 rooms. Every connection of the household receives the new list as a rooms.changed message.
+         * @description Adds a room to the household, placed last. Any signed-in member may do it. A household holds at most 100 rooms. Every connection of the household receives a rooms.changed message. Limited per member (writes to rooms of any kind count together).
          */
         post: operations["createRoom"];
         delete?: never;
@@ -193,14 +193,14 @@ export interface paths {
         post?: never;
         /**
          * Remove a room
-         * @description Removes a room. Its tasks keep going, without a room. It cannot be undone; adding a room with the same name again does not put the tasks back. Any signed-in member may do it. Every connection of the household receives the new list as a rooms.changed message.
+         * @description Removes a room. Its tasks keep going, without a room. It cannot be undone; adding a room with the same name again does not put the tasks back. Any signed-in member may do it. Every connection of the household receives a rooms.changed message. Limited per member (writes to rooms of any kind count together).
          */
         delete: operations["deleteRoom"];
         options?: never;
         head?: never;
         /**
          * Rename a room
-         * @description Changes the name of a room. The same rules as for a new room apply; giving a room its own name in another case ("kitchen" to "Kitchen") is allowed. Any signed-in member may do it. Every connection of the household receives the new list as a rooms.changed message.
+         * @description Changes the name of a room. The same rules as for a new room apply; giving a room its own name in another case ("kitchen" to "Kitchen") is allowed. Any signed-in member may do it. Every connection of the household receives a rooms.changed message. Limited per member (writes to rooms of any kind count together).
          */
         patch: operations["renameRoom"];
         trace?: never;
@@ -215,7 +215,7 @@ export interface paths {
         get?: never;
         /**
          * Put the rooms in a new order
-         * @description Sets the order of the household's rooms. The body holds the id of every room, once each, in the wanted order. If the list is not exactly the household's current set of rooms (a room was added or removed since the client read the list) nothing changes and the answer is 409 with code rooms_changed: read the list again. Any signed-in member may do it. Every connection of the household receives the new list as a rooms.changed message.
+         * @description Sets the order of the household's rooms. The body holds the id of every room, once each, in the wanted order. If the list is not exactly the household's current set of rooms (a room was added or removed since the client read the list) nothing changes and the answer is 409 with code rooms_changed: read the list again. Any signed-in member may do it. Every connection of the household receives a rooms.changed message. Limited per member (writes to rooms of any kind count together).
          */
         put: operations["reorderRooms"];
         post?: never;
@@ -267,14 +267,13 @@ export interface components {
              */
             type: "session.ended";
         };
-        /** @description Sent to every connection of the household when its rooms changed (one was added, renamed, moved or removed), the one that caused it included. Carries the complete list as listRooms returns it. */
+        /** @description Sent to every connection of the household when its rooms changed (one was added, renamed, moved or removed), the one that caused it included. A signal only, with no list: the browser reads the rooms again with listRooms, so the list it shows always follows the last change. */
         WSRoomsChanged: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "rooms.changed";
-            rooms: components["schemas"]["Rooms"];
         };
         /** @description When a task happens. Exactly one kind: once, repeating a set time after it was last done, or fixed to the calendar. */
         Schedule: components["schemas"]["OneOffSchedule"] | components["schemas"]["AfterCompletionSchedule"] | components["schemas"]["CalendarSchedule"];
@@ -502,7 +501,7 @@ export interface components {
             name: components["schemas"]["RoomName"];
         };
         /**
-         * @description The room's name; surrounding spaces are removed. 1 to 40 characters after that, with at least one visible one. A name that is only spaces, or that holds control characters, is refused with 422 and code invalid_name. Unique within the household ignoring case: a name already taken is refused with 409 and code room_name_taken.
+         * @description The room's name. Surrounding spaces are removed and the text is normalised (Unicode NFC); the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible formatting character (the joiners emoji and some scripts need are allowed). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case and letter-form differences (Unicode case folding): a name already taken is refused with 409 and code room_name_taken.
          * @example Kitchen
          */
         RoomName: string;
@@ -521,7 +520,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description There is no valid session (code not_signed_in): the person is not signed in, or the session has ended. */
+        /** @description There is no valid session (code not_signed_in): the person is not signed in, or the session has ended. A request that changes something and that the browser says comes from another site or origin gets the same answer, because the session cookie is not read then (only the operations that set or clear the cookie answer 403 cross_origin). */
         NotSignedIn: {
             headers: {
                 [name: string]: unknown;
@@ -548,8 +547,17 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The request fits the contract but the name is only spaces or holds control characters (code invalid_name). The field is named in the log, never its value. */
+        /** @description The request fits the contract but the name cannot be used (code invalid_name): after the surrounding spaces are removed it is empty, shows no visible character, is longer than 40 characters, or holds a control character, a line or paragraph separator, or an invisible formatting character other than the joiners emoji and some scripts need. The message says which, in the request's language. The field is named in the log, never its value. */
         InvalidRoomName: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The household's rooms are being changed by other requests and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again. */
+        RoomsBusy: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1002,6 +1010,8 @@ export interface operations {
             401: components["responses"]["NotSignedIn"];
             409: components["responses"]["RoomConflict"];
             422: components["responses"]["InvalidRoomName"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["RoomsBusy"];
         };
     };
     deleteRoom: {
@@ -1034,6 +1044,8 @@ export interface operations {
             };
             401: components["responses"]["NotSignedIn"];
             404: components["responses"]["RoomNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["RoomsBusy"];
         };
     };
     renameRoom: {
@@ -1082,6 +1094,8 @@ export interface operations {
                 };
             };
             422: components["responses"]["InvalidRoomName"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["RoomsBusy"];
         };
     };
     reorderRooms: {
@@ -1125,6 +1139,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["RoomsBusy"];
         };
     };
 }

@@ -11,8 +11,8 @@ func generatedTools() []Tool {
 			OperationID: "createRoom",
 			Description: `Add a room
 
-Adds a room to the household, placed last. Any signed-in member may do it. A household holds at most 100 rooms. Every connection of the household receives the new list as a rooms.changed message.`,
-			InputSchema: `{"$defs":{"CreateRoomRequest":{"additionalProperties":false,"properties":{"name":{"$ref":"#/$defs/RoomName"}},"required":["name"],"type":"object"},"RoomName":{"description":"The room's name; surrounding spaces are removed. 1 to 40 characters after that, with at least one visible one. A name that is only spaces, or that holds control characters, is refused with 422 and code invalid_name. Unique within the household ignoring case: a name already taken is refused with 409 and code room_name_taken.","maxLength":40,"minLength":1,"type":"string"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/CreateRoomRequest"}},"required":["body"],"type":"object"}`,
+Adds a room to the household, placed last. Any signed-in member may do it. A household holds at most 100 rooms. Every connection of the household receives a rooms.changed message. Limited per member (writes to rooms of any kind count together).`,
+			InputSchema: `{"$defs":{"CreateRoomRequest":{"additionalProperties":false,"properties":{"name":{"$ref":"#/$defs/RoomName"}},"required":["name"],"type":"object"},"RoomName":{"description":"The room's name. Surrounding spaces are removed and the text is normalised (Unicode NFC); the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible formatting character (the joiners emoji and some scripts need are allowed). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case and letter-form differences (Unicode case folding): a name already taken is refused with 409 and code room_name_taken.","maxLength":200,"minLength":1,"type":"string"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/CreateRoomRequest"}},"required":["body"],"type":"object"}`,
 			Method:      "POST",
 			Path:        "/api/v1/rooms",
 			Body:        true,
@@ -22,7 +22,7 @@ Adds a room to the household, placed last. Any signed-in member may do it. A hou
 			OperationID: "deleteRoom",
 			Description: `Remove a room
 
-Removes a room. Its tasks keep going, without a room. It cannot be undone; adding a room with the same name again does not put the tasks back. Any signed-in member may do it. Every connection of the household receives the new list as a rooms.changed message.`,
+Removes a room. Its tasks keep going, without a room. It cannot be undone; adding a room with the same name again does not put the tasks back. Any signed-in member may do it. Every connection of the household receives a rooms.changed message. Limited per member (writes to rooms of any kind count together).`,
 			InputSchema: `{"additionalProperties":false,"properties":{"roomId":{"description":"The id of a room of the household.","format":"uuid","type":"string"}},"required":["roomId"],"type":"object"}`,
 			Method:      "DELETE",
 			Path:        "/api/v1/rooms/{roomId}",
@@ -77,8 +77,8 @@ Restates a schedule as a plain sentence, with a secondary note, in the request's
 			OperationID: "renameRoom",
 			Description: `Rename a room
 
-Changes the name of a room. The same rules as for a new room apply; giving a room its own name in another case ("kitchen" to "Kitchen") is allowed. Any signed-in member may do it. Every connection of the household receives the new list as a rooms.changed message.`,
-			InputSchema: `{"$defs":{"RenameRoomRequest":{"additionalProperties":false,"properties":{"name":{"$ref":"#/$defs/RoomName"}},"required":["name"],"type":"object"},"RoomName":{"description":"The room's name; surrounding spaces are removed. 1 to 40 characters after that, with at least one visible one. A name that is only spaces, or that holds control characters, is refused with 422 and code invalid_name. Unique within the household ignoring case: a name already taken is refused with 409 and code room_name_taken.","maxLength":40,"minLength":1,"type":"string"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/RenameRoomRequest"},"roomId":{"description":"The id of a room of the household.","format":"uuid","type":"string"}},"required":["body","roomId"],"type":"object"}`,
+Changes the name of a room. The same rules as for a new room apply; giving a room its own name in another case ("kitchen" to "Kitchen") is allowed. Any signed-in member may do it. Every connection of the household receives a rooms.changed message. Limited per member (writes to rooms of any kind count together).`,
+			InputSchema: `{"$defs":{"RenameRoomRequest":{"additionalProperties":false,"properties":{"name":{"$ref":"#/$defs/RoomName"}},"required":["name"],"type":"object"},"RoomName":{"description":"The room's name. Surrounding spaces are removed and the text is normalised (Unicode NFC); the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible formatting character (the joiners emoji and some scripts need are allowed). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case and letter-form differences (Unicode case folding): a name already taken is refused with 409 and code room_name_taken.","maxLength":200,"minLength":1,"type":"string"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/RenameRoomRequest"},"roomId":{"description":"The id of a room of the household.","format":"uuid","type":"string"}},"required":["body","roomId"],"type":"object"}`,
 			Method:      "PATCH",
 			Path:        "/api/v1/rooms/{roomId}",
 			PathParams:  []string{"roomId"},
@@ -89,7 +89,7 @@ Changes the name of a room. The same rules as for a new room apply; giving a roo
 			OperationID: "reorderRooms",
 			Description: `Put the rooms in a new order
 
-Sets the order of the household's rooms. The body holds the id of every room, once each, in the wanted order. If the list is not exactly the household's current set of rooms (a room was added or removed since the client read the list) nothing changes and the answer is 409 with code rooms_changed: read the list again. Any signed-in member may do it. Every connection of the household receives the new list as a rooms.changed message.`,
+Sets the order of the household's rooms. The body holds the id of every room, once each, in the wanted order. If the list is not exactly the household's current set of rooms (a room was added or removed since the client read the list) nothing changes and the answer is 409 with code rooms_changed: read the list again. Any signed-in member may do it. Every connection of the household receives a rooms.changed message. Limited per member (writes to rooms of any kind count together).`,
 			InputSchema: `{"$defs":{"ReorderRoomsRequest":{"additionalProperties":false,"properties":{"roomIds":{"description":"The id of every room of the household, once each, in the wanted order.","items":{"format":"uuid","type":"string"},"maxItems":100,"type":"array","uniqueItems":true}},"required":["roomIds"],"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/ReorderRoomsRequest"}},"required":["body"],"type":"object"}`,
 			Method:      "PUT",
 			Path:        "/api/v1/room-order",

@@ -23,6 +23,13 @@ export const zWsSessionEnded = z.object({
 });
 
 /**
+ * Sent to every connection of the household when its rooms changed (one was added, renamed, moved or removed), the one that caused it included. A signal only, with no list: the browser reads the rooms again with listRooms, so the list it shows always follows the last change.
+ */
+export const zWsRoomsChanged = z.object({
+    type: z.enum(['rooms.changed'])
+});
+
+/**
  * Done on this day.
  */
 export const zOneOffOnDay = z.object({
@@ -244,6 +251,16 @@ export const zWsMeUpdated = z.object({
 });
 
 /**
+ * A message the server pushes over the live connection (openLive), told apart by its type. The browser never sends one.
+ */
+export const zWsMessage = z.discriminatedUnion('type', [
+    z.extend(zWsHello, { type: z.literal('hello') }),
+    z.extend(zWsMeUpdated, { type: z.literal('me.updated') }),
+    z.extend(zWsSessionEnded, { type: z.literal('session.ended') }),
+    z.extend(zWsRoomsChanged, { type: z.literal('rooms.changed') })
+]);
+
+/**
  * A room of the household.
  */
 export const zRoom = z.object({
@@ -257,27 +274,9 @@ export const zRoom = z.object({
 export const zRooms = z.array(zRoom).check(z.maxLength(100));
 
 /**
- * Sent to every connection of the household when its rooms changed (one was added, renamed, moved or removed), the one that caused it included. Carries the complete list as listRooms returns it.
+ * The room's name. Surrounding spaces are removed and the text is normalised (Unicode NFC); the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible formatting character (the joiners emoji and some scripts need are allowed). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case and letter-form differences (Unicode case folding): a name already taken is refused with 409 and code room_name_taken.
  */
-export const zWsRoomsChanged = z.object({
-    type: z.enum(['rooms.changed']),
-    rooms: zRooms
-});
-
-/**
- * A message the server pushes over the live connection (openLive), told apart by its type. The browser never sends one.
- */
-export const zWsMessage = z.discriminatedUnion('type', [
-    z.extend(zWsHello, { type: z.literal('hello') }),
-    z.extend(zWsMeUpdated, { type: z.literal('me.updated') }),
-    z.extend(zWsSessionEnded, { type: z.literal('session.ended') }),
-    z.extend(zWsRoomsChanged, { type: z.literal('rooms.changed') })
-]);
-
-/**
- * The room's name; surrounding spaces are removed. 1 to 40 characters after that, with at least one visible one. A name that is only spaces, or that holds control characters, is refused with 422 and code invalid_name. Unique within the household ignoring case: a name already taken is refused with 409 and code room_name_taken.
- */
-export const zRoomName = z.string().check(z.minLength(1), z.maxLength(40));
+export const zRoomName = z.string().check(z.minLength(1), z.maxLength(200));
 
 export const zCreateRoomRequest = z.object({
     name: zRoomName

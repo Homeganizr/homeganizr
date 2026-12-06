@@ -161,7 +161,7 @@ stateDiagram-v2
 
 Rooms are managed on the House screen (see [[#Screens in v1]]), by any member (owner's decisions, 2026-12-06, unless marked otherwise).
 
-- **Name.** 1 to 40 characters once the spaces around it are removed, with at least one visible character. Two rooms of one household cannot have the same name, ignoring case: "kitchen" is refused while "Kitchen" exists, with a plain note under the field. The same rules apply to a rename.
+- **Name.** 1 to 40 characters once the spaces around it are removed, with at least one visible character. Characters that cannot be seen (control characters, invisible formatting marks, line breaks) are refused, so two rooms can never look the same while being different; emoji are fine. "Ignoring case" covers accents and other alphabets: "Écurie" and "écurie" are the same name. The field does not cut a long name while it is typed: a name over 40 characters gets a plain note when it is submitted. Two rooms of one household cannot have the same name, ignoring case: "kitchen" is refused while "Kitchen" exists, with a plain note under the field. The same rules apply to a rename.
 - **Order.** A new room goes last. A member can move a room by dragging it, or with the keyboard from the same handle (orchestrator's decision: nothing in the app is reachable by pointer only). The order belongs to the household: everyone sees the same one, and it is the order the room filter and the task editor will offer.
 - **Removing** asks for confirmation, naming the room. Its tasks keep going, without a room; nothing else about them changes. Removing cannot be undone, but a room is only a name: adding it again is the way back, and the tasks it had are not put back in it.
 - **How many.** A household can have up to 100 rooms (orchestrator's decision: a ceiling nobody should meet, so the list cannot be flooded).
@@ -199,7 +199,8 @@ flowchart LR
 
 What a member sees stays current without reloading: a change made by someone else in the household, or by the same member on another device, appears on its own (owner's decisions, 2026-12-06).
 
-- **Every later feature arrives live**, the way it arrives logged and translated: rooms, members and tasks each bring their own updates. What exists today is the connection itself and the three behaviours below.
+- **Every later feature arrives live**, the way it arrives logged and translated: rooms, members and tasks each bring their own updates. What exists today is the connection itself, the three behaviours below, and rooms.
+- **Rooms follow.** A room added, renamed, moved or removed by anyone in the household appears on every open House screen ([[#Rooms]]). Something being typed there, a new name for instance, is not lost when the list changes.
 - **Language follows.** A member signed in on several devices who changes their language on one sees the others switch without a reload.
 - **A session that ends, ends everywhere it is open.** When a member signs out, or their session runs out, every open window on that session shows the sign-in screen at once, not at the next click. Signing out still ends that device's session only. The window where the member pressed "Sign out" starts afresh: the next sign-in there opens Now. Any other window whose session ended (signed out from another window, or run out) remembers where the member was, and signing in again there brings them back to it (orchestrator's decision, 2026-12-06, the same as for any session that ends on its own).
 - **New version.** When the server has been updated while a window stayed open, a small note says "A new version is ready." with a "Refresh" key. The app never refreshes on its own, so nothing being typed is lost. The note stays until the member refreshes.
