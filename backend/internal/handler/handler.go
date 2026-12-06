@@ -23,6 +23,7 @@ type Handler struct {
 	accounts  Accounts
 	cookies   SessionCookies
 	live      Live
+	rooms     Rooms
 }
 
 var _ gen.StrictServerInterface = (*Handler)(nil)

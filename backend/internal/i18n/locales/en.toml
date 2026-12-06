@@ -602,6 +602,30 @@ other = "Your name can't be only spaces."
 description = "Create-household screen: the name holds invisible control characters (such as a line break, or a character that reverses the direction of the text), usually pasted by accident."
 other = "Your name has invisible characters that can't be used. Type it again."
 
+[error.invalid_name.room_blank]
+description = "House screen: the name given to a new or renamed room is only spaces."
+other = "A room's name can't be only spaces."
+
+[error.invalid_name.room_characters]
+description = "House screen: the name given to a new or renamed room holds invisible control characters (such as a line break), usually pasted by accident."
+other = "That room name has invisible characters that can't be used. Type it again."
+
+[error.room_name_taken.taken]
+description = "House screen: a room of the household already has this name (capital letters do not make a difference)."
+other = "You already have a room with that name."
+
+[error.too_many_rooms.limit]
+description = "House screen: the household already has the most rooms it can have (100), so a new one can't be added."
+other = "You've reached the limit of 100 rooms. Remove one to add another."
+
+[error.rooms_changed.stale]
+description = "House screen: the rooms were moved while another member added or removed one, so the new order was not saved. The list on screen is refreshed."
+other = "The rooms just changed, so your order wasn't saved. Have another look and try again."
+
+[error.room_not_found.missing]
+description = "House screen: the room being renamed or removed no longer exists, for example another member removed it a moment ago."
+other = "That room doesn't exist anymore."
+
 [error.invalid_email.shape]
 description = "Create-household and sign-in screens: the email does not look like an email address (no @, spaces in it, or invisible control characters)."
 other = "That doesn't look like an email address."
