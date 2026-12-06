@@ -4,6 +4,7 @@ import { api, onSessionEnded } from "../api/client";
 import { ensureOk } from "../api/request";
 import type { components } from "../api/gen/schema";
 import { currentLanguage, setLanguage, type Language } from "../i18n";
+import { useSingleShot } from "../lib/useSingleShot";
 import { clearPendingLanguage, readPendingLanguage, writePendingLanguage } from "./pendingLanguage";
 
 export type Me = components["schemas"]["Me"];
@@ -111,6 +112,10 @@ function useSaveLanguage() {
       void setLanguage(context.previous.member.language);
     },
     onSuccess: (me, language) => {
+      // The answer came after the session ended or another member signed in: the `me` query is the record of who is
+      // signed in, and this answer is about someone else.
+      const current = queryClient.getQueryData<Me | null>(meKey);
+      if (!current || current.member.id !== me.member.id) return;
       // A later choice is still on its way: it, not this older answer, is the member's language now.
       const pending = readPendingLanguage();
       if (pending && pending.language !== language) return;
@@ -162,7 +167,8 @@ export function useCreateHousehold() {
 
 export function useSignOut() {
   const queryClient = useQueryClient();
-  return useMutation({
+  const once = useSingleShot();
+  const mutation = useMutation({
     mutationKey: signOutKey,
     mutationFn: async () => {
       const res = await api.DELETE("/api/v1/session");
@@ -175,6 +181,9 @@ export function useSignOut() {
       endSession(queryClient);
     },
   });
+  // One press, one request. A failure is shown by useSignOutFailed.
+  const mutate = () => void once(() => mutation.mutateAsync().catch(() => undefined));
+  return { ...mutation, mutate };
 }
 
 /** Whether the last attempt to sign out failed: the person is still signed in and should be told. */

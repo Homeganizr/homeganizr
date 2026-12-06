@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { ServerMessage } from "../../api/serverMessage";
+import { useSingleShot } from "../../lib/useSingleShot";
 import { Button } from "../../components/Button/Button";
 import { TextInput } from "../../components/TextInput/TextInput";
 import { Heading, Label } from "../../components/Type/Type";
@@ -25,6 +26,7 @@ export function SignInScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const { note, noteKey, noteId, show, clear, about } = useNote<Note>();
   const signIn = useSignIn();
+  const once = useSingleShot();
   const creationOpen = useHouseholdCreation().data?.open === true;
 
   // What each field carries when a note is about it (its reason is read with it). Made here: attributes are text to the linter.
@@ -36,7 +38,6 @@ export function SignInScreen() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (signIn.isPending) return;
     const data = new FormData(event.currentTarget);
     const email = String(data.get("email") ?? "").trim();
     const password = String(data.get("password") ?? "");
@@ -47,21 +48,22 @@ export function SignInScreen() {
       return;
     }
     clear();
-    signIn.mutate(
-      { email, password },
-      {
-        onError: (error) => {
-          // The server's own words for a refusal (wrong credentials, too many tries); a plain line for anything else.
-          show(
-            error instanceof ServerMessage && error.status < 500
-              ? { kind: "server", text: error.message, field: "email" }
-              : { kind: "unavailable", field: "email" },
-            { inLanguage: error instanceof ServerMessage },
-          );
-          focusField("email");
-        },
-      },
-    );
+    void once(() => send(email, password));
+  }
+
+  async function send(email: string, password: string) {
+    try {
+      await signIn.mutateAsync({ email, password });
+    } catch (error) {
+      // The server's own words for a refusal (wrong credentials, too many tries); a plain line for anything else.
+      show(
+        error instanceof ServerMessage && error.status < 500
+          ? { kind: "server", text: error.message, field: "email" }
+          : { kind: "unavailable", field: "email" },
+        { inLanguage: error instanceof ServerMessage },
+      );
+      focusField("email");
+    }
   }
 
   return (

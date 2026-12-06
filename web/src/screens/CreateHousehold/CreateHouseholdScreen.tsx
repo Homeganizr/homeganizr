@@ -4,6 +4,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { Link, Navigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { ServerMessage } from "../../api/serverMessage";
+import { useSingleShot } from "../../lib/useSingleShot";
 import { Button } from "../../components/Button/Button";
 import { Select } from "../../components/Select/Select";
 import { TextInput } from "../../components/TextInput/TextInput";
@@ -16,6 +17,8 @@ import { AuthLayout, authStyles } from "../Auth/AuthLayout";
 import { NoteRegion, useNote } from "../Auth/Note";
 import styles from "./CreateHouseholdScreen.module.css";
 import { browserTimeZone, reportedTimeZone, timeZoneChoices, zoneCity } from "./timeZones";
+
+type CreateBody = Parameters<ReturnType<typeof useCreateHousehold>["mutateAsync"]>[0];
 
 const zoneId = "create-zone";
 const zonePickerId = "create-zone-picker";
@@ -116,6 +119,7 @@ function CreateForm() {
   const language = useLanguage();
   const zones = useMemo(() => timeZoneChoices(zone), [zone]);
   const create = useCreateHousehold();
+  const once = useSingleShot();
 
   // What each field carries when a note is about it (its reason is read with it). Made here: attributes are text to the linter.
   const marks = { name: about("name"), email: about("email"), password: about("password"), timezone: about("timezone") };
@@ -152,16 +156,13 @@ function CreateForm() {
     focusField(field);
   }
 
-  function refused(error: unknown, retry?: () => void) {
+  function refused(error: unknown) {
     // A refusal made on purpose comes in the person's language and is shown as it is; anything else is reported
     // (by the query client) and shown as a plain line.
     if (!(error instanceof ServerMessage) || error.status >= 500) {
       show({ kind: "unavailable" });
       return;
     }
-    // The server may not know the current name of a zone the browser reports under an old one: ask again with the
-    // name the browser gave, once, before telling the person anything.
-    if (error.code === "invalid_time_zone" && retry) return retry();
     const field = error.code ? fieldOfCode[error.code] : undefined;
     show({ kind: "server", text: error.message, signIn: error.code === "email_in_use", field }, { inLanguage: true });
     if (field === "timezone") openZone();
@@ -172,7 +173,6 @@ function CreateForm() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (create.isPending) return;
     const data = new FormData(event.currentTarget);
     const name = String(data.get("name") ?? "").trim();
     const email = String(data.get("email") ?? "").trim();
@@ -183,13 +183,24 @@ function CreateForm() {
     clear();
     const reported = reportedTimeZone();
     const fallBack = zone === browserTimeZone() && reported !== zone;
-    create.mutate(
-      { name, email, password, time_zone: zone },
-      {
-        onError: (error) =>
-          refused(error, fallBack ? () => create.mutate({ name, email, password, time_zone: reported }, { onError: (again) => refused(again) }) : undefined),
-      },
-    );
+    void once(() => send({ name, email, password, time_zone: zone }, fallBack ? { name, email, password, time_zone: reported } : undefined));
+  }
+
+  /** Sends the request, and the second try with the browser's own zone name if the server did not know the first. */
+  async function send(body: CreateBody, again?: CreateBody) {
+    try {
+      await create.mutateAsync(body);
+    } catch (error) {
+      if (again && error instanceof ServerMessage && error.code === "invalid_time_zone") {
+        try {
+          await create.mutateAsync(again);
+        } catch (second) {
+          refused(second);
+        }
+      } else {
+        refused(error);
+      }
+    }
   }
 
   return (
@@ -258,7 +269,11 @@ function CreateForm() {
           <p className={styles.tzLine}>
             <Trans i18nKey="screens.create.zoneLine" values={{ zone: zoneCity(zone) }} components={{ b: <b /> }} />
           </p>
-          <Button ref={zoneKey} size="sm" aria-expanded={zoneOpen} aria-controls={zonePickerId} onClick={toggleZone}>
+          <Button
+            ref={zoneKey}
+            size="sm"
+            aria-label={zoneOpen ? t("screens.create.zoneDoneName") : t("screens.create.zoneChangeName")}
+            aria-expanded={zoneOpen} aria-controls={zonePickerId} onClick={toggleZone}>
             {zoneOpen ? t("screens.create.zoneDone") : t("screens.create.zoneChange")}
           </Button>
         </div>
@@ -281,7 +296,11 @@ function CreateForm() {
           <p className={styles.tzLine}>
             <Trans i18nKey="screens.create.languageLine" values={{ language: languageNames[language] }} components={{ b: <b lang={language} /> }} />
           </p>
-          <Button ref={languageKey} size="sm" aria-expanded={languageOpen} aria-controls={languageId} onClick={toggleLanguage}>
+          <Button
+            ref={languageKey}
+            size="sm"
+            aria-label={languageOpen ? t("screens.create.languageDoneName") : t("screens.create.languageChangeName")}
+            aria-expanded={languageOpen} aria-controls={languageId} onClick={toggleLanguage}>
             {languageOpen ? t("screens.create.zoneDone") : t("screens.create.zoneChange")}
           </Button>
         </div>

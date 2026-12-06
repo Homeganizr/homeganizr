@@ -33,8 +33,8 @@ async function fill(user: ReturnType<typeof userEvent.setup>, values: { name?: s
 }
 
 /** The Change key of the time zone line; the language line has its own, right under it. */
-const zoneChange = () => screen.getAllByRole("button", { name: "Change" })[0];
-const languageChange = () => screen.getAllByRole("button", { name: "Change" })[1];
+const zoneChange = () => screen.getByRole("button", { name: /^(Change|Done with) time zone$/ });
+const languageChange = () => screen.getByRole("button", { name: /^(Change|Done with) language$/ });
 
 const submit = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole("button", { name: "Create household" }));
 
@@ -131,8 +131,8 @@ test("the time zone is the browser's, on one line, and the picker opens with Cha
   await user.click(change);
   const picker = screen.getByRole("combobox", { name: "Time zone" });
   expect(picker).toHaveValue("America/Bogota");
-  expect(screen.getAllByRole("button", { name: "Done" })[0]).toHaveAttribute("aria-expanded", "true");
-  await user.click(screen.getAllByRole("button", { name: "Done" })[0]);
+  expect(zoneChange()).toHaveAttribute("aria-expanded", "true");
+  await user.click(zoneChange());
   expect(screen.queryByRole("combobox", { name: "Time zone" })).not.toBeInTheDocument();
 });
 
@@ -344,7 +344,7 @@ test("Change on the time zone line moves focus into the picker it reveals, and D
   await user.click(change);
   expect(screen.getByRole("combobox", { name: "Time zone" })).toHaveFocus();
   expect(change).toHaveAttribute("aria-controls", screen.getByRole("combobox", { name: "Time zone" }).closest("div")!.id);
-  await user.click(screen.getAllByRole("button", { name: "Done" })[0]);
+  await user.click(zoneChange());
   expect(screen.queryByRole("combobox", { name: "Time zone" })).not.toBeInTheDocument();
   expect(zoneChange()).toHaveFocus();
 });
@@ -354,7 +354,7 @@ test("Change on the language line moves focus to the chosen language key, and Do
   await open();
   await user.click(languageChange());
   expect(screen.getByRole("radio", { name: "English" })).toHaveFocus();
-  await user.click(screen.getAllByRole("button", { name: "Done" })[0]);
+  await user.click(languageChange());
   expect(screen.queryByRole("radio", { name: "Français" })).not.toBeInTheDocument();
   expect(languageChange()).toHaveFocus();
 });

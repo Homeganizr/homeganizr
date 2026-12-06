@@ -135,3 +135,53 @@ test("signing in as someone else clears a pending choice", async () => {
   expect(readPendingLanguage()).toBeNull();
   expect(currentLanguage()).toBe("en");
 });
+
+/** A save the server answers only when the test says so. */
+function deferredSave(answer: Me) {
+  let release: () => void = () => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  return { release, handler: async () => (await held, json(200, answer)) };
+}
+
+test("a save answered after signing out does not bring the member back", async () => {
+  const user = userEvent.setup();
+  const save = deferredSave(spanishSam);
+  server = mockSession(sam, {
+    "PATCH /api/v1/me": save.handler,
+    "DELETE /api/v1/session": () => new Response(null, { status: 204 }),
+  });
+  const { client } = renderApp("/house");
+  await screen.findByRole("heading", { level: 1, name: "House" });
+  await chooseSpanish(user);
+  await user.click(screen.getAllByRole("button", { name: /sign out|cerrar sesión/i })[0]);
+  await screen.findByRole("heading", { level: 1, name: "Te damos la bienvenida" });
+  expect(client.getQueryData(["me"])).toBeNull();
+  save.release();
+  await waitFor(() => expect(patched()).toBe(1));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(client.getQueryData(["me"])).toBeNull();
+});
+
+test("a save answered after another member signed in leaves the new member as they are", async () => {
+  const user = userEvent.setup();
+  const save = deferredSave(spanishSam);
+  const alex: Me = { ...sam, member: { ...sam.member, id: "alex-id", name: "Alex" } };
+  server = mockSession(sam, {
+    "PATCH /api/v1/me": save.handler,
+    "DELETE /api/v1/session": () => new Response(null, { status: 204 }),
+    "POST /api/v1/session": () => json(200, alex),
+  });
+  const { client } = renderApp("/house");
+  await screen.findByRole("heading", { level: 1, name: "House" });
+  await chooseSpanish(user);
+  await user.click(screen.getAllByRole("button", { name: /sign out|cerrar sesión/i })[0]);
+  await user.type(await screen.findByLabelText("Correo electrónico"), "alex@example.com");
+  await user.type(screen.getByLabelText("Contraseña", { selector: "input" }), "correct horse");
+  await user.click(screen.getByRole("button", { name: "Iniciar sesión" }));
+  await waitFor(() => expect(client.getQueryData<Me>(["me"])?.member.id).toBe("alex-id"));
+  save.release();
+  await waitFor(() => expect(patched()).toBe(1));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(client.getQueryData<Me>(["me"])?.member.id).toBe("alex-id");
+  expect(client.getQueryData<Me>(["me"])?.member.language).toBe("en");
+});

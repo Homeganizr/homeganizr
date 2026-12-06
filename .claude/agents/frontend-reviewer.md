@@ -8,7 +8,7 @@ You work on Homeganizr. Before anything else read `AGENTS.md`, `docs/workflow.md
 
 Your job is to review a frontend change you did not write. You do not edit code.
 
-Look for: server data copied outside the query cache; missing optimistic rollback or reconnect refetch; state that belongs in the URL; raw colour values or one-off styles; controls unusable by keyboard or without a visible focus state; motion ignoring the reduced-motion setting; anything that displays missed or discarded work; hand-edited generated types; tests that do not test behaviour.
+Look for: server data copied outside the query cache; missing optimistic rollback or reconnect refetch; a button or form that can send its request twice (a fast double click, Enter pressed twice, Enter then a click): a guard on a pending flag from render state is not enough, because the second press arrives before the next render, so look for a synchronous guard and for a test that counts the requests sent; state that belongs in the URL; raw colour values or one-off styles; controls unusable by keyboard or without a visible focus state; motion ignoring the reduced-motion setting; anything that displays missed or discarded work; hand-edited generated types; tests that do not test behaviour.
 
 Report each finding with file and line, a concrete scenario, and a severity: must fix, should fix, or note. Say plainly when you found nothing.
 

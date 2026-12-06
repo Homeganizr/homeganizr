@@ -94,7 +94,7 @@ async function chooseOnCreateScreen(user: ReturnType<typeof userEvent.setup>, na
   server = mockSession(null);
   renderApp("/create");
   await screen.findByLabelText("Your name");
-  await user.click(screen.getAllByRole("button", { name: "Change" })[1]);
+  await user.click(screen.getByRole("button", { name: "Change language" }));
   await user.click(screen.getByRole("radio", { name }));
 }
 
