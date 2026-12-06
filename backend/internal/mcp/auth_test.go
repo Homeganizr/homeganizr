@@ -76,15 +76,24 @@ func TestSecuredToolsAnswerNotSignedIn(t *testing.T) {
 		Authenticator: oneMember{},
 		Carriers:      []api.Carrier{api.NewSessionCookie(true, 0)},
 	}, nil)
+	oneOffTask := map[string]any{"title": "Water the plants", "schedule": map[string]any{"kind": "oneOff", "when": map[string]any{"mode": "noDate"}}}
 	for name, args := range map[string]map[string]any{
-		"get_me":           {},
-		"update_me":        {"body": map[string]any{"language": "fr"}},
-		"preview_schedule": {"body": map[string]any{"kind": "oneOff", "when": map[string]any{"mode": "noDate"}}},
-		"list_rooms":       {},
-		"create_room":      {"body": map[string]any{"name": "Kitchen"}},
-		"rename_room":      {"roomId": uuid.NewString(), "body": map[string]any{"name": "Kitchen"}},
-		"delete_room":      {"roomId": uuid.NewString()},
-		"reorder_rooms":    {"body": map[string]any{"roomIds": []string{}}},
+		"get_me":              {},
+		"update_me":           {"body": map[string]any{"language": "fr"}},
+		"preview_schedule":    {"body": map[string]any{"kind": "oneOff", "when": map[string]any{"mode": "noDate"}}},
+		"list_rooms":          {},
+		"create_room":         {"body": map[string]any{"name": "Kitchen"}},
+		"rename_room":         {"roomId": uuid.NewString(), "body": map[string]any{"name": "Kitchen"}},
+		"delete_room":         {"roomId": uuid.NewString()},
+		"reorder_rooms":       {"body": map[string]any{"roomIds": []string{}}},
+		"list_members":        {},
+		"get_now":             {},
+		"create_task":         {"body": oneOffTask},
+		"get_task":            {"taskId": uuid.NewString()},
+		"update_task":         {"taskId": uuid.NewString(), "body": oneOffTask},
+		"complete_occurrence": {"occurrenceId": uuid.NewString()},
+		"discard_occurrence":  {"occurrenceId": uuid.NewString()},
+		"undo_occurrence":     {"occurrenceId": uuid.NewString()},
 	} {
 		t.Run(name, func(t *testing.T) {
 			call, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: name, Arguments: args})

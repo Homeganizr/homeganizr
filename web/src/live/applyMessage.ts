@@ -25,6 +25,9 @@ export function applyMessage(queryClient: QueryClient, message: WSMessage, conne
       return applyMeUpdated(queryClient, message.me);
     case "rooms.changed":
       return applyRoomsChanged(queryClient);
+    case "tasks.changed":
+      // The Now screen follows with its own cache entries; the screen step wires it.
+      return;
     case "session.ended":
       connection.stop();
       return endSession(queryClient);

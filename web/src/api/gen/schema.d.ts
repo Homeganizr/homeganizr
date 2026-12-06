@@ -245,6 +245,162 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the members
+         * @description Returns every member of the household (id, name, colour marker), the oldest first. Use it to choose who a task is given to: the id goes in a task's assignee_id. Needs a signed-in member; any member may use it.
+         */
+        get: operations["listMembers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read what is on Now
+         * @description Returns what the household has to do now: the household's day (today, in the household's time zone) and three lists of open occurrences. today holds what is planned for today, a scheduled day or a deadline that is today, in the order the tasks were created. still_open holds what was planned for an earlier day and is still to do, the earliest date first. any_time holds tasks with no date and tasks whose deadline has not arrived yet, those with a deadline first (nearest first), then those with no date (oldest first). A task planned for a later day is in none of the lists until that day. Each entry names the occurrence (use its occurrence_id to complete or discard it) and its task (use task_id to read or edit the task). Only what is still to do is ever returned. Needs a signed-in member; any member may use it.
+         */
+        get: operations["getNow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a task
+         * @description Creates a one-off task: a title, optional notes, when it happens (on a day, by a deadline, or with no date) and, optionally, the member it is given to (assignee_id, from listMembers) and its room (room_id, from listRooms). A date must be today or later, in the household's time zone. The task is on Now at once when it has no date, a deadline or today's date; a task on a later day shows on Now on that day. Any signed-in member may do it. A household holds at most 1000 tasks with something still to do. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together: creating, editing, completing, discarding, undoing).
+         */
+        post: operations["createTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a task of the household. */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read a task
+         * @description Returns a task's definition, as the task editor shows it: its title, notes, schedule, the member it is given to and its room. Needs a signed-in member; any member may use it.
+         */
+        get: operations["getTask"];
+        /**
+         * Edit a task
+         * @description Replaces a task's definition with the one sent: every field is given again, and a field left out is emptied (no notes, nobody, no room). The last save wins. Changing only the title, notes, member or room leaves the task where it is on Now. Changing when it happens replaces what is on Now with the new date, which must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. Giving a new date to a task that was already done brings it back. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         */
+        put: operations["updateTask"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/occurrences/{occurrenceId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an occurrence of the household, as getNow gives it (occurrence_id). */
+                occurrenceId: components["parameters"]["OccurrenceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an occurrence done
+         * @description Marks an open occurrence (an entry of getNow) as done, today. It leaves Now at once. It can be undone with undoOccurrence for 10 seconds. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         */
+        post: operations["completeOccurrence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/occurrences/{occurrenceId}/discard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an occurrence of the household, as getNow gives it (occurrence_id). */
+                occurrenceId: components["parameters"]["OccurrenceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Discard an occurrence
+         * @description Takes an open occurrence (an entry of getNow) off Now without doing it. Nothing about it is shown afterwards. It can be undone with undoOccurrence for 10 seconds. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         */
+        post: operations["discardOccurrence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/occurrences/{occurrenceId}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an occurrence of the household, as getNow gives it (occurrence_id). */
+                occurrenceId: components["parameters"]["OccurrenceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo marking an occurrence done or discarding it
+         * @description Brings an occurrence that was just marked done or discarded back to Now, as it was. Accepted for 10 seconds after that action, from any member of the household. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         */
+        post: operations["undoOccurrence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -256,7 +412,7 @@ export interface components {
             version: string;
         };
         /** @description A message the server pushes over the live connection (openLive), told apart by its type. The browser never sends one. */
-        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"] | components["schemas"]["WSRoomsChanged"];
+        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"] | components["schemas"]["WSRoomsChanged"] | components["schemas"]["WSTasksChanged"];
         /** @description Sent to the connection that just opened, as its first message. Carries the server's version, so the app can tell whether a new version is out. */
         WSHello: {
             /**
@@ -294,6 +450,14 @@ export interface components {
              * @enum {string}
              */
             type: "rooms.changed";
+        };
+        /** @description Sent to every connection of the household when its tasks or what is on Now changed (a task was created or edited, an occurrence was marked done, discarded or brought back), the one that caused it included. A signal only, carrying nothing: the browser reads Now again with getNow, and an open task again with getTask. */
+        WSTasksChanged: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "tasks.changed";
         };
         /** @description When a task happens. Exactly one kind: once, repeating a set time after it was last done, or fixed to the calendar. */
         Schedule: components["schemas"]["OneOffSchedule"] | components["schemas"]["AfterCompletionSchedule"] | components["schemas"]["CalendarSchedule"];
@@ -541,6 +705,96 @@ export interface components {
             /** @description The id of every room of the household, once each, in the wanted order. */
             roomIds: string[];
         };
+        /** @description A member of the household, as others see them: no email, no settings. */
+        HouseholdMember: {
+            /** Format: uuid */
+            id: string;
+            /** @example Sam */
+            name: string;
+            colour: components["schemas"]["MemberColour"];
+        };
+        /** @description The members of the household, the oldest first. Each member has their own colour marker, so a household has at most as many members as there are colours. */
+        Members: components["schemas"]["HouseholdMember"][];
+        /** @description What the household has to do now. Only open occurrences: nothing that was done, discarded or replaced. */
+        Now: {
+            /**
+             * Format: date
+             * @description The household's day, in its time zone.
+             */
+            today: string;
+            /** @description Planned for today (a scheduled day or a deadline that is today), in the order the tasks were created. */
+            due_today: components["schemas"]["NowEntry"][];
+            /** @description Planned for an earlier day and still to do, the earliest date first. */
+            still_open: components["schemas"]["NowEntry"][];
+            /** @description No date, or a deadline still ahead: those with a deadline first, the nearest first, then those with no date, the oldest first. */
+            any_time: components["schemas"]["NowEntry"][];
+        };
+        /** @description An open occurrence on Now, with what its row shows. */
+        NowEntry: {
+            /**
+             * Format: uuid
+             * @description Use it to complete, discard or undo.
+             */
+            occurrence_id: string;
+            /**
+             * Format: uuid
+             * @description Use it to read or edit the task.
+             */
+            task_id: string;
+            /** @example Take the recycling out */
+            title: string;
+            schedule: components["schemas"]["OneOffSchedule"];
+            /**
+             * Format: date
+             * @description The occurrence's date (its scheduled day or deadline). Absent when it has none.
+             */
+            date?: string;
+            assignee?: components["schemas"]["HouseholdMember"];
+            room?: components["schemas"]["Room"];
+        };
+        /** @description A task's definition, as the task editor shows it. */
+        Task: {
+            /** Format: uuid */
+            id: string;
+            /** @example Take the recycling out */
+            title: string;
+            /** @description Absent when the task has no notes. */
+            notes?: string;
+            schedule: components["schemas"]["OneOffSchedule"];
+            /**
+             * Format: uuid
+             * @description The member it is given to. Absent when nobody.
+             */
+            assignee_id?: string;
+            /**
+             * Format: uuid
+             * @description Its room. Absent when none.
+             */
+            room_id?: string;
+        };
+        /** @description A task's definition, to create a task or to replace one. A field left out is empty: no notes, nobody, no room. */
+        TaskInput: {
+            title: components["schemas"]["TaskTitle"];
+            notes?: components["schemas"]["TaskNotes"];
+            schedule: components["schemas"]["OneOffSchedule"];
+            /**
+             * Format: uuid
+             * @description The member it is given to, from listMembers. Leave it out for nobody. One that is not a member of the household is refused with 422 and code member_not_found.
+             */
+            assignee_id?: string;
+            /**
+             * Format: uuid
+             * @description Its room, from listRooms. Leave it out for no room. One that is not a room of the household is refused with 422 and code room_not_found.
+             */
+            room_id?: string;
+        };
+        /**
+         * @description The task's title. Surrounding spaces are removed; it is then 1 to 120 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character, by the same rule as a room's name (see RoomName). Otherwise it is refused with 422 and code invalid_title, the message telling which rule. At most 600 characters as sent, so that spaces around a valid title never make a request invalid. Two tasks may have the same title.
+         * @example Take the recycling out
+         */
+        TaskTitle: string;
+        /** @description Optional notes. Line breaks are kept. Up to 2000 characters once the surrounding spaces and blank lines are removed, with no control character other than a line break; otherwise refused with 422 and code invalid_notes. Empty, or only spaces, means no notes. At most 4000 characters as sent. */
+        TaskNotes: string;
         Error: {
             /**
              * @description Stable machine-readable error code.
@@ -606,6 +860,51 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description There is no such task in the household (code task_not_found). A task of another household gets the same answer. */
+        TaskNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description There is no such occurrence in the household (code occurrence_not_found). An occurrence of another household gets the same answer. */
+        OccurrenceNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The occurrence is no longer on Now (code occurrence_not_open): it was handled or replaced meanwhile. Nothing was changed: read Now again. */
+        OccurrenceNotOpen: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The household already has 1000 tasks with something still to do (code too_many_tasks). Nothing was saved. The message is translated. */
+        TooManyTasks: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The request fits the contract but a task rule refuses it. The code says which: invalid_title (after the surrounding spaces are removed the title is empty, shows no visible character, is longer than 120 characters, or holds a control, separator or invisible character, by the same rule as a room's name), invalid_notes (longer than 2000 characters, or holding a control character other than a line break), invalid_schedule (a date before today, in the household's time zone), member_not_found (assignee_id is not a member of the household) or room_not_found (room_id is not a room of the household). A member or room of another household gets the same answer as an unknown one. The message says why, in the request's language. The field is named in the log, never its value. */
+        InvalidTask: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Too many requests in a short time (code too_many_requests). Each operation says what its limit counts. The Retry-After header says how many seconds to wait. */
         TooManyRequests: {
             headers: {
@@ -620,6 +919,10 @@ export interface components {
     parameters: {
         /** @description The id of a room of the household. */
         RoomId: string;
+        /** @description The id of a task of the household. */
+        TaskId: string;
+        /** @description The id of an occurrence of the household, as getNow gives it (occurrence_id). */
+        OccurrenceId: string;
     };
     requestBodies: never;
     headers: {
@@ -1242,6 +1545,270 @@ export interface operations {
             };
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["RoomsBusy"];
+        };
+    };
+    listMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The members, the oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Members"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+        };
+    };
+    getNow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The household's day and the three lists, each in order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Now"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+        };
+    };
+    createTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskInput"];
+            };
+        };
+        responses: {
+            /** @description The task was created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            409: components["responses"]["TooManyTasks"];
+            422: components["responses"]["InvalidTask"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    getTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a task of the household. */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["TaskNotFound"];
+        };
+    };
+    updateTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a task of the household. */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskInput"];
+            };
+        };
+        responses: {
+            /** @description The task, after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["TaskNotFound"];
+            409: components["responses"]["TooManyTasks"];
+            422: components["responses"]["InvalidTask"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    completeOccurrence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an occurrence of the household, as getNow gives it (occurrence_id). */
+                occurrenceId: components["parameters"]["OccurrenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["OccurrenceNotFound"];
+            409: components["responses"]["OccurrenceNotOpen"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    discardOccurrence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an occurrence of the household, as getNow gives it (occurrence_id). */
+                occurrenceId: components["parameters"]["OccurrenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Taken off Now. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["OccurrenceNotFound"];
+            409: components["responses"]["OccurrenceNotOpen"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    undoOccurrence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an occurrence of the household, as getNow gives it (occurrence_id). */
+                occurrenceId: components["parameters"]["OccurrenceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The occurrence is open again. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["OccurrenceNotFound"];
+            /** @description The occurrence cannot be brought back (code cannot_undo): the 10 seconds have passed, it is still open, or its task has changed since. Nothing was changed: read Now again. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
         };
     };
 }

@@ -628,6 +628,279 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/RoomsBusy"
+  /api/v1/members:
+    get:
+      operationId: listMembers
+      summary: List the members
+      description: >-
+        Returns every member of the household (id, name, colour marker), the
+        oldest first. Use it to choose who a task is given to: the id goes in a
+        task's assignee_id. Needs a signed-in member; any member may use it.
+      tags: [members]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The members, the oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Members"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+  /api/v1/now:
+    get:
+      operationId: getNow
+      summary: Read what is on Now
+      description: >-
+        Returns what the household has to do now: the household's day (today,
+        in the household's time zone) and three lists of open occurrences.
+        today holds what is planned for today, a scheduled day or a deadline
+        that is today, in the order the tasks were created. still_open holds
+        what was planned for an earlier day and is still to do, the earliest
+        date first. any_time holds tasks with no date and tasks whose deadline
+        has not arrived yet, those with a deadline first (nearest first), then
+        those with no date (oldest first). A task planned for a later day is in
+        none of the lists until that day. Each entry names the occurrence (use
+        its occurrence_id to complete or discard it) and its task (use task_id
+        to read or edit the task). Only what is still to do is ever returned.
+        Needs a signed-in member; any member may use it.
+      tags: [now]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The household's day and the three lists, each in order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Now"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+  /api/v1/tasks:
+    post:
+      operationId: createTask
+      summary: Create a task
+      description: >-
+        Creates a one-off task: a title, optional notes, when it happens (on a
+        day, by a deadline, or with no date) and, optionally, the member it is
+        given to (assignee_id, from listMembers) and its room (room_id, from
+        listRooms). A date must be today or later, in the household's time
+        zone. The task is on Now at once when it has no date, a deadline or
+        today's date; a task on a later day shows on Now on that day. Any
+        signed-in member may do it. A household holds at most 1000 tasks with
+        something still to do. Every connection of the household receives a
+        tasks.changed message. Limited per member (every change to tasks counts
+        together: creating, editing, completing, discarding, undoing).
+      tags: [tasks]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskInput"
+      responses:
+        "201":
+          description: The task was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "409":
+          $ref: "#/components/responses/TooManyTasks"
+        "422":
+          $ref: "#/components/responses/InvalidTask"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/tasks/{taskId}:
+    parameters:
+      - $ref: "#/components/parameters/TaskId"
+    get:
+      operationId: getTask
+      summary: Read a task
+      description: >-
+        Returns a task's definition, as the task editor shows it: its title,
+        notes, schedule, the member it is given to and its room. Needs a
+        signed-in member; any member may use it.
+      tags: [tasks]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The task.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/TaskNotFound"
+    put:
+      operationId: updateTask
+      summary: Edit a task
+      description: >-
+        Replaces a task's definition with the one sent: every field is given
+        again, and a field left out is emptied (no notes, nobody, no room). The
+        last save wins. Changing only the title, notes, member or room leaves
+        the task where it is on Now. Changing when it happens replaces what is
+        on Now with the new date, which must be today or later; a schedule sent
+        unchanged is not checked again, so a task from an earlier day can still
+        be renamed. Giving a new date to a task that was already done brings it
+        back. Any signed-in member may do it. Every connection of the household
+        receives a tasks.changed message. Limited per member (every change to
+        tasks counts together).
+      tags: [tasks]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskInput"
+      responses:
+        "200":
+          description: The task, after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/TaskNotFound"
+        "409":
+          $ref: "#/components/responses/TooManyTasks"
+        "422":
+          $ref: "#/components/responses/InvalidTask"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/occurrences/{occurrenceId}/complete:
+    parameters:
+      - $ref: "#/components/parameters/OccurrenceId"
+    post:
+      operationId: completeOccurrence
+      summary: Mark an occurrence done
+      description: >-
+        Marks an open occurrence (an entry of getNow) as done, today. It leaves
+        Now at once. It can be undone with undoOccurrence for 10 seconds. Any
+        signed-in member may do it. Every connection of the household receives
+        a tasks.changed message. Limited per member (every change to tasks
+        counts together).
+      tags: [now]
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Done.
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/OccurrenceNotFound"
+        "409":
+          $ref: "#/components/responses/OccurrenceNotOpen"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/occurrences/{occurrenceId}/discard:
+    parameters:
+      - $ref: "#/components/parameters/OccurrenceId"
+    post:
+      operationId: discardOccurrence
+      summary: Discard an occurrence
+      description: >-
+        Takes an open occurrence (an entry of getNow) off Now without doing it.
+        Nothing about it is shown afterwards. It can be undone with
+        undoOccurrence for 10 seconds. Any signed-in member may do it. Every
+        connection of the household receives a tasks.changed message. Limited
+        per member (every change to tasks counts together).
+      tags: [now]
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: Taken off Now.
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/OccurrenceNotFound"
+        "409":
+          $ref: "#/components/responses/OccurrenceNotOpen"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/occurrences/{occurrenceId}/undo:
+    parameters:
+      - $ref: "#/components/parameters/OccurrenceId"
+    post:
+      operationId: undoOccurrence
+      summary: Undo marking an occurrence done or discarding it
+      description: >-
+        Brings an occurrence that was just marked done or discarded back to
+        Now, as it was. Accepted for 10 seconds after that action, from any
+        member of the household. Any signed-in member may do it. Every
+        connection of the household receives a tasks.changed message. Limited
+        per member (every change to tasks counts together).
+      tags: [now]
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: The occurrence is open again.
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/OccurrenceNotFound"
+        "409":
+          description: >-
+            The occurrence cannot be brought back (code cannot_undo): the 10
+            seconds have passed, it is still open, or its task has changed
+            since. Nothing was changed: read Now again.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 components:
   securitySchemes:
     sessionCookie:
@@ -649,6 +922,24 @@ components:
       in: path
       required: true
       description: The id of a room of the household.
+      schema:
+        type: string
+        format: uuid
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      description: The id of a task of the household.
+      schema:
+        type: string
+        format: uuid
+    OccurrenceId:
+      name: occurrenceId
+      in: path
+      required: true
+      description: >-
+        The id of an occurrence of the household, as getNow gives it
+        (occurrence_id).
       schema:
         type: string
         format: uuid
@@ -725,6 +1016,57 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    TaskNotFound:
+      description: >-
+        There is no such task in the household (code task_not_found). A task of
+        another household gets the same answer.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    OccurrenceNotFound:
+      description: >-
+        There is no such occurrence in the household (code
+        occurrence_not_found). An occurrence of another household gets the same
+        answer.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    OccurrenceNotOpen:
+      description: >-
+        The occurrence is no longer on Now (code occurrence_not_open): it was
+        handled or replaced meanwhile. Nothing was changed: read Now again.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TooManyTasks:
+      description: >-
+        The household already has 1000 tasks with something still to do (code
+        too_many_tasks). Nothing was saved. The message is translated.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InvalidTask:
+      description: >-
+        The request fits the contract but a task rule refuses it. The code says
+        which: invalid_title (after the surrounding spaces are removed the
+        title is empty, shows no visible character, is longer than 120
+        characters, or holds a control, separator or invisible character, by
+        the same rule as a room's name), invalid_notes (longer than 2000
+        characters, or holding a control character other than a line break),
+        invalid_schedule (a date before today, in the household's time zone),
+        member_not_found (assignee_id is not a member of the household) or
+        room_not_found (room_id is not a room of the household). A member or
+        room of another household gets the same answer as an unknown one. The
+        message says why, in the request's language. The field is named in the
+        log, never its value.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     TooManyRequests:
       description: >-
         Too many requests in a short time (code too_many_requests). Each
@@ -757,6 +1099,7 @@ components:
         - $ref: "#/components/schemas/WSMeUpdated"
         - $ref: "#/components/schemas/WSSessionEnded"
         - $ref: "#/components/schemas/WSRoomsChanged"
+        - $ref: "#/components/schemas/WSTasksChanged"
       discriminator:
         propertyName: type
         mapping:
@@ -764,6 +1107,7 @@ components:
           me.updated: "#/components/schemas/WSMeUpdated"
           session.ended: "#/components/schemas/WSSessionEnded"
           rooms.changed: "#/components/schemas/WSRoomsChanged"
+          tasks.changed: "#/components/schemas/WSTasksChanged"
     WSHello:
       type: object
       description: >-
@@ -817,6 +1161,20 @@ components:
         type:
           type: string
           enum: [rooms.changed]
+    WSTasksChanged:
+      type: object
+      description: >-
+        Sent to every connection of the household when its tasks or what is on
+        Now changed (a task was created or edited, an occurrence was marked
+        done, discarded or brought back), the one that caused it included. A
+        signal only, carrying nothing: the browser reads Now again with getNow,
+        and an open task again with getTask.
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [tasks.changed]
     Schedule:
       description: >-
         When a task happens. Exactly one kind: once, repeating a set time after
@@ -1243,6 +1601,167 @@ components:
           items:
             type: string
             format: uuid
+    HouseholdMember:
+      type: object
+      description: >-
+        A member of the household, as others see them: no email, no
+        settings.
+      required: [id, name, colour]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Sam
+        colour:
+          $ref: "#/components/schemas/MemberColour"
+    Members:
+      type: array
+      description: >-
+        The members of the household, the oldest first. Each member has their
+        own colour marker, so a household has at most as many members as there
+        are colours.
+      maxItems: 5
+      items:
+        $ref: "#/components/schemas/HouseholdMember"
+    Now:
+      type: object
+      description: >-
+        What the household has to do now. Only open occurrences: nothing that
+        was done, discarded or replaced.
+      required: [today, due_today, still_open, any_time]
+      properties:
+        today:
+          type: string
+          format: date
+          description: The household's day, in its time zone.
+        due_today:
+          type: array
+          description: >-
+            Planned for today (a scheduled day or a deadline that is today), in
+            the order the tasks were created.
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/NowEntry"
+        still_open:
+          type: array
+          description: >-
+            Planned for an earlier day and still to do, the earliest date
+            first.
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/NowEntry"
+        any_time:
+          type: array
+          description: >-
+            No date, or a deadline still ahead: those with a deadline first,
+            the nearest first, then those with no date, the oldest first.
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/NowEntry"
+    NowEntry:
+      type: object
+      description: An open occurrence on Now, with what its row shows.
+      required: [occurrence_id, task_id, title, schedule]
+      properties:
+        occurrence_id:
+          type: string
+          format: uuid
+          description: Use it to complete, discard or undo.
+        task_id:
+          type: string
+          format: uuid
+          description: Use it to read or edit the task.
+        title:
+          type: string
+          example: Take the recycling out
+        schedule:
+          $ref: "#/components/schemas/OneOffSchedule"
+        date:
+          type: string
+          format: date
+          description: >-
+            The occurrence's date (its scheduled day or deadline). Absent when
+            it has none.
+        assignee:
+          $ref: "#/components/schemas/HouseholdMember"
+        room:
+          $ref: "#/components/schemas/Room"
+    Task:
+      type: object
+      description: A task's definition, as the task editor shows it.
+      required: [id, title, schedule]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          example: Take the recycling out
+        notes:
+          type: string
+          description: Absent when the task has no notes.
+        schedule:
+          $ref: "#/components/schemas/OneOffSchedule"
+        assignee_id:
+          type: string
+          format: uuid
+          description: The member it is given to. Absent when nobody.
+        room_id:
+          type: string
+          format: uuid
+          description: Its room. Absent when none.
+    TaskInput:
+      type: object
+      description: >-
+        A task's definition, to create a task or to replace one. A field left
+        out is empty: no notes, nobody, no room.
+      additionalProperties: false
+      required: [title, schedule]
+      properties:
+        title:
+          $ref: "#/components/schemas/TaskTitle"
+        notes:
+          $ref: "#/components/schemas/TaskNotes"
+        schedule:
+          $ref: "#/components/schemas/OneOffSchedule"
+        assignee_id:
+          type: string
+          format: uuid
+          description: >-
+            The member it is given to, from listMembers. Leave it out for
+            nobody. One that is not a member of the household is refused with
+            422 and code member_not_found.
+        room_id:
+          type: string
+          format: uuid
+          description: >-
+            Its room, from listRooms. Leave it out for no room. One that is not
+            a room of the household is refused with 422 and code
+            room_not_found.
+    TaskTitle:
+      type: string
+      description: >-
+        The task's title. Surrounding spaces are removed; it is then 1 to 120
+        characters, with at least one visible one, and holds no control
+        character, line or paragraph separator or invisible character, by the
+        same rule as a room's name (see RoomName). Otherwise it is refused with
+        422 and code invalid_title, the message telling which rule. At most 600
+        characters as sent, so that spaces around a valid title never make a
+        request invalid. Two tasks may have the same title.
+      minLength: 1
+      maxLength: 600
+      example: Take the recycling out
+    TaskNotes:
+      type: string
+      description: >-
+        Optional notes. Line breaks are kept. Up to 2000 characters once the
+        surrounding spaces and blank lines are removed, with no control
+        character other than a line break; otherwise refused with 422 and code
+        invalid_notes. Empty, or only spaces, means no notes. At most 4000
+        characters as sent.
+      maxLength: 4000
     Error:
       type: object
       required: [code, message]

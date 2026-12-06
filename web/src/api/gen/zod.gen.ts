@@ -30,6 +30,13 @@ export const zWsRoomsChanged = z.object({
 });
 
 /**
+ * Sent to every connection of the household when its tasks or what is on Now changed (a task was created or edited, an occurrence was marked done, discarded or brought back), the one that caused it included. A signal only, carrying nothing: the browser reads Now again with getNow, and an open task again with getTask.
+ */
+export const zWsTasksChanged = z.object({
+    type: z.enum(['tasks.changed'])
+});
+
+/**
  * Done on this day.
  */
 export const zOneOffOnDay = z.object({
@@ -262,7 +269,8 @@ export const zWsMessage = z.discriminatedUnion('type', [
     z.extend(zWsHello, { type: z.literal('hello') }),
     z.extend(zWsMeUpdated, { type: z.literal('me.updated') }),
     z.extend(zWsSessionEnded, { type: z.literal('session.ended') }),
-    z.extend(zWsRoomsChanged, { type: z.literal('rooms.changed') })
+    z.extend(zWsRoomsChanged, { type: z.literal('rooms.changed') }),
+    z.extend(zWsTasksChanged, { type: z.literal('tasks.changed') })
 ]);
 
 /**
@@ -295,6 +303,76 @@ export const zReorderRoomsRequest = z.object({
     roomIds: z.array(z.uuid()).check(z.maxLength(100))
 });
 
+/**
+ * A member of the household, as others see them: no email, no settings.
+ */
+export const zHouseholdMember = z.object({
+    id: z.uuid(),
+    name: z.string(),
+    colour: zMemberColour
+});
+
+/**
+ * The members of the household, the oldest first. Each member has their own colour marker, so a household has at most as many members as there are colours.
+ */
+export const zMembers = z.array(zHouseholdMember).check(z.maxLength(5));
+
+/**
+ * An open occurrence on Now, with what its row shows.
+ */
+export const zNowEntry = z.object({
+    occurrence_id: z.uuid(),
+    task_id: z.uuid(),
+    title: z.string(),
+    schedule: zOneOffSchedule,
+    date: z.optional(z.iso.date()),
+    assignee: z.optional(zHouseholdMember),
+    room: z.optional(zRoom)
+});
+
+/**
+ * What the household has to do now. Only open occurrences: nothing that was done, discarded or replaced.
+ */
+export const zNow = z.object({
+    today: z.iso.date(),
+    due_today: z.array(zNowEntry).check(z.maxLength(1000)),
+    still_open: z.array(zNowEntry).check(z.maxLength(1000)),
+    any_time: z.array(zNowEntry).check(z.maxLength(1000))
+});
+
+/**
+ * A task's definition, as the task editor shows it.
+ */
+export const zTask = z.object({
+    id: z.uuid(),
+    title: z.string(),
+    notes: z.optional(z.string()),
+    schedule: zOneOffSchedule,
+    assignee_id: z.optional(z.uuid()),
+    room_id: z.optional(z.uuid())
+});
+
+/**
+ * The task's title. Surrounding spaces are removed; it is then 1 to 120 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character, by the same rule as a room's name (see RoomName). Otherwise it is refused with 422 and code invalid_title, the message telling which rule. At most 600 characters as sent, so that spaces around a valid title never make a request invalid. Two tasks may have the same title.
+ */
+export const zTaskTitle = z.string().check(z.minLength(1), z.maxLength(600));
+
+/**
+ * Optional notes. Line breaks are kept. Up to 2000 characters once the surrounding spaces and blank lines are removed, with no control character other than a line break; otherwise refused with 422 and code invalid_notes. Empty, or only spaces, means no notes. At most 4000 characters as sent.
+ */
+export const zTaskNotes = z.string().check(z.maxLength(4000));
+
+/**
+ * A task's definition, to create a task or to replace one. A field left out is empty: no notes, nobody, no room.
+ */
+export const zTaskInput = z.object({
+    title: zTaskTitle,
+    notes: z.optional(zTaskNotes),
+    schedule: zOneOffSchedule,
+    assignee_id: z.optional(z.uuid()),
+    room_id: z.optional(z.uuid())
+});
+
 export const zError = z.object({
     code: z.string(),
     message: z.string()
@@ -304,6 +382,16 @@ export const zError = z.object({
  * The id of a room of the household.
  */
 export const zRoomId = z.uuid();
+
+/**
+ * The id of a task of the household.
+ */
+export const zTaskId = z.uuid();
+
+/**
+ * The id of an occurrence of the household, as getNow gives it (occurrence_id).
+ */
+export const zOccurrenceId = z.uuid();
 
 /**
  * The service is healthy.
@@ -393,3 +481,67 @@ export const zReorderRoomsBody = zReorderRoomsRequest;
  * The rooms, in their new order.
  */
 export const zReorderRoomsResponse = zRooms;
+
+/**
+ * The members, the oldest first.
+ */
+export const zListMembersResponse = zMembers;
+
+/**
+ * The household's day and the three lists, each in order.
+ */
+export const zGetNowResponse = zNow;
+
+export const zCreateTaskBody = zTaskInput;
+
+/**
+ * The task was created.
+ */
+export const zCreateTaskResponse = zTask;
+
+export const zGetTaskPath = z.object({
+    taskId: z.uuid()
+});
+
+/**
+ * The task.
+ */
+export const zGetTaskResponse = zTask;
+
+export const zUpdateTaskBody = zTaskInput;
+
+export const zUpdateTaskPath = z.object({
+    taskId: z.uuid()
+});
+
+/**
+ * The task, after the change.
+ */
+export const zUpdateTaskResponse = zTask;
+
+export const zCompleteOccurrencePath = z.object({
+    occurrenceId: z.uuid()
+});
+
+/**
+ * Done.
+ */
+export const zCompleteOccurrenceResponse = z.void();
+
+export const zDiscardOccurrencePath = z.object({
+    occurrenceId: z.uuid()
+});
+
+/**
+ * Taken off Now.
+ */
+export const zDiscardOccurrenceResponse = z.void();
+
+export const zUndoOccurrencePath = z.object({
+    occurrenceId: z.uuid()
+});
+
+/**
+ * The occurrence is open again.
+ */
+export const zUndoOccurrenceResponse = z.void();

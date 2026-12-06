@@ -7,6 +7,17 @@ package mcp
 func generatedTools() []Tool {
 	return []Tool{
 		{
+			Name:        "complete_occurrence",
+			OperationID: "completeOccurrence",
+			Description: `Mark an occurrence done
+
+Marks an open occurrence (an entry of getNow) as done, today. It leaves Now at once. It can be undone with undoOccurrence for 10 seconds. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).`,
+			InputSchema: `{"additionalProperties":false,"properties":{"occurrenceId":{"description":"The id of an occurrence of the household, as getNow gives it (occurrence_id).","format":"uuid","type":"string"}},"required":["occurrenceId"],"type":"object"}`,
+			Method:      "POST",
+			Path:        "/api/v1/occurrences/{occurrenceId}/complete",
+			PathParams:  []string{"occurrenceId"},
+		},
+		{
 			Name:        "create_room",
 			OperationID: "createRoom",
 			Description: `Add a room
@@ -15,6 +26,17 @@ Adds a room to the household, placed last. Any signed-in member may do it. A hou
 			InputSchema: `{"$defs":{"CreateRoomRequest":{"additionalProperties":false,"properties":{"name":{"$ref":"#/$defs/RoomName"}},"required":["name"],"type":"object"},"RoomName":{"description":"The room's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the joiners emoji and some scripts need are allowed, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken is refused with 409 and code room_name_taken.","maxLength":200,"minLength":1,"type":"string"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/CreateRoomRequest"}},"required":["body"],"type":"object"}`,
 			Method:      "POST",
 			Path:        "/api/v1/rooms",
+			Body:        true,
+		},
+		{
+			Name:        "create_task",
+			OperationID: "createTask",
+			Description: `Create a task
+
+Creates a one-off task: a title, optional notes, when it happens (on a day, by a deadline, or with no date) and, optionally, the member it is given to (assignee_id, from listMembers) and its room (room_id, from listRooms). A date must be today or later, in the household's time zone. The task is on Now at once when it has no date, a deadline or today's date; a task on a later day shows on Now on that day. Any signed-in member may do it. A household holds at most 1000 tasks with something still to do. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together: creating, editing, completing, discarding, undoing).`,
+			InputSchema: `{"$defs":{"OneOffByDeadline":{"additionalProperties":false,"description":"Done at any time up to this day.","properties":{"date":{"format":"date","type":"string"},"mode":{"enum":["deadline"],"type":"string"}},"required":["mode","date"],"type":"object"},"OneOffNoDate":{"additionalProperties":false,"description":"Done whenever; it has no date.","properties":{"mode":{"enum":["noDate"],"type":"string"}},"required":["mode"],"type":"object"},"OneOffOnDay":{"additionalProperties":false,"description":"Done on this day.","properties":{"date":{"format":"date","type":"string"},"mode":{"enum":["scheduledDay"],"type":"string"}},"required":["mode","date"],"type":"object"},"OneOffSchedule":{"additionalProperties":false,"description":"Done once.","properties":{"kind":{"enum":["oneOff"],"type":"string"},"when":{"$ref":"#/$defs/OneOffWhen"}},"required":["kind","when"],"type":"object"},"OneOffWhen":{"description":"On a chosen day, at the latest by a deadline, or whenever (no date).","oneOf":[{"$ref":"#/$defs/OneOffOnDay"},{"$ref":"#/$defs/OneOffByDeadline"},{"$ref":"#/$defs/OneOffNoDate"}]},"TaskInput":{"additionalProperties":false,"description":"A task's definition, to create a task or to replace one. A field left out is empty: no notes, nobody, no room.","properties":{"assignee_id":{"description":"The member it is given to, from listMembers. Leave it out for nobody. One that is not a member of the household is refused with 422 and code member_not_found.","format":"uuid","type":"string"},"notes":{"$ref":"#/$defs/TaskNotes"},"room_id":{"description":"Its room, from listRooms. Leave it out for no room. One that is not a room of the household is refused with 422 and code room_not_found.","format":"uuid","type":"string"},"schedule":{"$ref":"#/$defs/OneOffSchedule"},"title":{"$ref":"#/$defs/TaskTitle"}},"required":["title","schedule"],"type":"object"},"TaskNotes":{"description":"Optional notes. Line breaks are kept. Up to 2000 characters once the surrounding spaces and blank lines are removed, with no control character other than a line break; otherwise refused with 422 and code invalid_notes. Empty, or only spaces, means no notes. At most 4000 characters as sent.","maxLength":4000,"type":"string"},"TaskTitle":{"description":"The task's title. Surrounding spaces are removed; it is then 1 to 120 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character, by the same rule as a room's name (see RoomName). Otherwise it is refused with 422 and code invalid_title, the message telling which rule. At most 600 characters as sent, so that spaces around a valid title never make a request invalid. Two tasks may have the same title.","maxLength":600,"minLength":1,"type":"string"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/TaskInput"}},"required":["body"],"type":"object"}`,
+			Method:      "POST",
+			Path:        "/api/v1/tasks",
 			Body:        true,
 		},
 		{
@@ -27,6 +49,17 @@ Removes a room. Its tasks keep going, without a room. It cannot be undone; addin
 			Method:      "DELETE",
 			Path:        "/api/v1/rooms/{roomId}",
 			PathParams:  []string{"roomId"},
+		},
+		{
+			Name:        "discard_occurrence",
+			OperationID: "discardOccurrence",
+			Description: `Discard an occurrence
+
+Takes an open occurrence (an entry of getNow) off Now without doing it. Nothing about it is shown afterwards. It can be undone with undoOccurrence for 10 seconds. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).`,
+			InputSchema: `{"additionalProperties":false,"properties":{"occurrenceId":{"description":"The id of an occurrence of the household, as getNow gives it (occurrence_id).","format":"uuid","type":"string"}},"required":["occurrenceId"],"type":"object"}`,
+			Method:      "POST",
+			Path:        "/api/v1/occurrences/{occurrenceId}/discard",
+			PathParams:  []string{"occurrenceId"},
 		},
 		{
 			Name:        "get_health",
@@ -49,6 +82,40 @@ Returns the member the request acts as (id, name, email, colour marker, language
 			ReadOnly:    true,
 			Method:      "GET",
 			Path:        "/api/v1/me",
+		},
+		{
+			Name:        "get_now",
+			OperationID: "getNow",
+			Description: `Read what is on Now
+
+Returns what the household has to do now: the household's day (today, in the household's time zone) and three lists of open occurrences. today holds what is planned for today, a scheduled day or a deadline that is today, in the order the tasks were created. still_open holds what was planned for an earlier day and is still to do, the earliest date first. any_time holds tasks with no date and tasks whose deadline has not arrived yet, those with a deadline first (nearest first), then those with no date (oldest first). A task planned for a later day is in none of the lists until that day. Each entry names the occurrence (use its occurrence_id to complete or discard it) and its task (use task_id to read or edit the task). Only what is still to do is ever returned. Needs a signed-in member; any member may use it.`,
+			InputSchema: `{"additionalProperties":false,"type":"object"}`,
+			ReadOnly:    true,
+			Method:      "GET",
+			Path:        "/api/v1/now",
+		},
+		{
+			Name:        "get_task",
+			OperationID: "getTask",
+			Description: `Read a task
+
+Returns a task's definition, as the task editor shows it: its title, notes, schedule, the member it is given to and its room. Needs a signed-in member; any member may use it.`,
+			InputSchema: `{"additionalProperties":false,"properties":{"taskId":{"description":"The id of a task of the household.","format":"uuid","type":"string"}},"required":["taskId"],"type":"object"}`,
+			ReadOnly:    true,
+			Method:      "GET",
+			Path:        "/api/v1/tasks/{taskId}",
+			PathParams:  []string{"taskId"},
+		},
+		{
+			Name:        "list_members",
+			OperationID: "listMembers",
+			Description: `List the members
+
+Returns every member of the household (id, name, colour marker), the oldest first. Use it to choose who a task is given to: the id goes in a task's assignee_id. Needs a signed-in member; any member may use it.`,
+			InputSchema: `{"additionalProperties":false,"type":"object"}`,
+			ReadOnly:    true,
+			Method:      "GET",
+			Path:        "/api/v1/members",
 		},
 		{
 			Name:        "list_rooms",
@@ -96,6 +163,17 @@ Sets the order of the household's rooms. The body holds the id of every room, on
 			Body:        true,
 		},
 		{
+			Name:        "undo_occurrence",
+			OperationID: "undoOccurrence",
+			Description: `Undo marking an occurrence done or discarding it
+
+Brings an occurrence that was just marked done or discarded back to Now, as it was. Accepted for 10 seconds after that action, from any member of the household. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).`,
+			InputSchema: `{"additionalProperties":false,"properties":{"occurrenceId":{"description":"The id of an occurrence of the household, as getNow gives it (occurrence_id).","format":"uuid","type":"string"}},"required":["occurrenceId"],"type":"object"}`,
+			Method:      "POST",
+			Path:        "/api/v1/occurrences/{occurrenceId}/undo",
+			PathParams:  []string{"occurrenceId"},
+		},
+		{
 			Name:        "update_me",
 			OperationID: "updateMe",
 			Description: `Update the signed-in member
@@ -104,6 +182,18 @@ Changes the signed-in member's own settings. For now only the language, which th
 			InputSchema: `{"$defs":{"Language":{"description":"A language the app is translated into.","enum":["en","fr","es"],"type":"string"},"UpdateMeRequest":{"additionalProperties":false,"properties":{"language":{"$ref":"#/$defs/Language"}},"required":["language"],"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/UpdateMeRequest"}},"required":["body"],"type":"object"}`,
 			Method:      "PATCH",
 			Path:        "/api/v1/me",
+			Body:        true,
+		},
+		{
+			Name:        "update_task",
+			OperationID: "updateTask",
+			Description: `Edit a task
+
+Replaces a task's definition with the one sent: every field is given again, and a field left out is emptied (no notes, nobody, no room). The last save wins. Changing only the title, notes, member or room leaves the task where it is on Now. Changing when it happens replaces what is on Now with the new date, which must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. Giving a new date to a task that was already done brings it back. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).`,
+			InputSchema: `{"$defs":{"OneOffByDeadline":{"additionalProperties":false,"description":"Done at any time up to this day.","properties":{"date":{"format":"date","type":"string"},"mode":{"enum":["deadline"],"type":"string"}},"required":["mode","date"],"type":"object"},"OneOffNoDate":{"additionalProperties":false,"description":"Done whenever; it has no date.","properties":{"mode":{"enum":["noDate"],"type":"string"}},"required":["mode"],"type":"object"},"OneOffOnDay":{"additionalProperties":false,"description":"Done on this day.","properties":{"date":{"format":"date","type":"string"},"mode":{"enum":["scheduledDay"],"type":"string"}},"required":["mode","date"],"type":"object"},"OneOffSchedule":{"additionalProperties":false,"description":"Done once.","properties":{"kind":{"enum":["oneOff"],"type":"string"},"when":{"$ref":"#/$defs/OneOffWhen"}},"required":["kind","when"],"type":"object"},"OneOffWhen":{"description":"On a chosen day, at the latest by a deadline, or whenever (no date).","oneOf":[{"$ref":"#/$defs/OneOffOnDay"},{"$ref":"#/$defs/OneOffByDeadline"},{"$ref":"#/$defs/OneOffNoDate"}]},"TaskInput":{"additionalProperties":false,"description":"A task's definition, to create a task or to replace one. A field left out is empty: no notes, nobody, no room.","properties":{"assignee_id":{"description":"The member it is given to, from listMembers. Leave it out for nobody. One that is not a member of the household is refused with 422 and code member_not_found.","format":"uuid","type":"string"},"notes":{"$ref":"#/$defs/TaskNotes"},"room_id":{"description":"Its room, from listRooms. Leave it out for no room. One that is not a room of the household is refused with 422 and code room_not_found.","format":"uuid","type":"string"},"schedule":{"$ref":"#/$defs/OneOffSchedule"},"title":{"$ref":"#/$defs/TaskTitle"}},"required":["title","schedule"],"type":"object"},"TaskNotes":{"description":"Optional notes. Line breaks are kept. Up to 2000 characters once the surrounding spaces and blank lines are removed, with no control character other than a line break; otherwise refused with 422 and code invalid_notes. Empty, or only spaces, means no notes. At most 4000 characters as sent.","maxLength":4000,"type":"string"},"TaskTitle":{"description":"The task's title. Surrounding spaces are removed; it is then 1 to 120 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character, by the same rule as a room's name (see RoomName). Otherwise it is refused with 422 and code invalid_title, the message telling which rule. At most 600 characters as sent, so that spaces around a valid title never make a request invalid. Two tasks may have the same title.","maxLength":600,"minLength":1,"type":"string"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/TaskInput"},"taskId":{"description":"The id of a task of the household.","format":"uuid","type":"string"}},"required":["body","taskId"],"type":"object"}`,
+			Method:      "PUT",
+			Path:        "/api/v1/tasks/{taskId}",
+			PathParams:  []string{"taskId"},
 			Body:        true,
 		},
 	}
