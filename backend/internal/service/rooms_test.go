@@ -156,7 +156,14 @@ func TestRoomNameRules(t *testing.T) {
 		"empty":                 {in: "", err: service.ErrRoomNameBlank},
 		"spaces only":           {in: "   ", err: service.ErrRoomNameBlank},
 		"zero width only":       {in: "\u200b\u200b", err: service.ErrRoomNameUnusable},
-		"joiners only":          {in: "\u200d\u200c", err: service.ErrRoomNameBlank},
+		"joiners only":          {in: "\u200d\u200c", err: service.ErrRoomNameUnusable},
+		"joiner first":          {in: "\u200dKitchen", err: service.ErrRoomNameUnusable},
+		"joiner last":           {in: "Kitchen\u200c", err: service.ErrRoomNameUnusable},
+		"two joiners in a row":  {in: "Kit\u200d\u200dchen", err: service.ErrRoomNameUnusable},
+		"joiner by a space":     {in: "Guest \u200droom", err: service.ErrRoomNameUnusable},
+		"hidden joiner bits":    {in: "K" + strings.Repeat("i\u200d", 19), err: service.ErrRoomNameUnusable},
+		"heart on fire":         {in: "❤\ufe0f\u200d🔥", want: "❤\ufe0f\u200d🔥"},
+		"tone and joiner":       {in: "👩🏽\u200d🍳 corner", want: "👩🏽\u200d🍳 corner"},
 		"blank braille":         {in: "\u2800", err: service.ErrRoomNameUnusable},
 		"selector at start":     {in: "\ufe0fKitchen", err: service.ErrRoomNameUnusable},
 		"two selectors":         {in: "K\ufe0f\ufe0f", err: service.ErrRoomNameUnusable},
@@ -456,7 +463,7 @@ func TestInvisibleJoinersAndSelectorsDoNotMakeAnotherRoom(t *testing.T) {
 		"selector after":        {"Kitchen", "Kitchen\ufe0f"},
 		"text selector after":   {"Kitchen", "Kitchen\ufe0e"},
 		"selector in the first": {"Kitchen\ufe0f", "KITCHEN"},
-		"joiner at the end":     {"Kitchen", "Kitchen\u200d"},
+		"emoji joiner":          {"Bath 🛁🛁", "Bath 🛁\u200d🛁"},
 		"both":                  {"Kit\u200dchen\ufe0f", "Kit\u200cchen"},
 		"accent over a joiner":  {"Écurie", "E\u200d\u0301curie"},
 		"no-break space":        {"Living room", "Living\u00a0room"},
@@ -544,4 +551,39 @@ func TestRoomWritesAreLimitedPerMember(t *testing.T) {
 	other := auth.With(ctx, auth.Identity{MemberID: uuid.New(), HouseholdID: f.household})
 	_, err = f.svc.Create(other, "Hall")
 	assert.NoError(t, err)
+}
+
+// tasksLockSpy is the household's lock on its tasks, recording when it is
+// taken against the rooms removed.
+type tasksLockSpy struct {
+	rooms *memRooms
+	// roomsLeft is how many rooms there were when the lock was taken.
+	roomsLeft []int
+	err       error
+}
+
+func (s *tasksLockSpy) Lock(context.Context) error {
+	s.roomsLeft = append(s.roomsLeft, len(s.rooms.rooms))
+	return s.err
+}
+
+// Removing a room writes its tasks' rows (they are left without a room), so
+// it takes the tasks' lock before it touches the room: the order every task
+// change takes its locks in, so that the two never wait on each other.
+func TestDeleteTakesTheTasksLockBeforeTheRoom(t *testing.T) {
+	f, ctx := newRoomsFixture(t)
+	spy := &tasksLockSpy{rooms: f.repo}
+	f.svc.Tasks = spy
+	kitchen, err := f.svc.Create(ctx, "Kitchen")
+	require.NoError(t, err)
+	require.Empty(t, spy.roomsLeft, "adding a room does not touch tasks")
+
+	require.NoError(t, f.svc.Delete(ctx, kitchen.ID))
+	assert.Equal(t, []int{1}, spy.roomsLeft, "taken once, while the room was still there")
+
+	hall, err := f.svc.Create(ctx, "Hall")
+	require.NoError(t, err)
+	spy.err = store.ErrTasksBusy
+	assert.ErrorIs(t, f.svc.Delete(ctx, hall.ID), service.ErrRoomsBusy)
+	assert.Len(t, f.repo.rooms, 1, "nothing removed")
 }

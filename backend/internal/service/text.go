@@ -27,9 +27,9 @@ const (
 // collapse) and the ends trimmed. It must then be 1 to maxChars characters
 // with at least one visible one, and hold no control character, line or
 // paragraph separator, or invisible character (see unusableInText; only the
-// joiners emoji and some scripts need, and a variation selector right after
-// a character, are allowed). Otherwise it returns why, checked in that
-// order.
+// joiners emoji and some scripts need, between two visible characters, and a
+// variation selector right after a character, are allowed). Otherwise it
+// returns why, checked in that order.
 func cleanLine(s string, maxChars int) (string, lineProblem) {
 	s = unifySpaces(norm.NFC.String(s))
 	n := utf8.RuneCountInString(s)
@@ -38,7 +38,7 @@ func cleanLine(s string, maxChars int) (string, lineProblem) {
 		return "", lineBlank
 	case n > maxChars:
 		return "", lineTooLong
-	case strings.ContainsFunc(s, unusableInText), misplacedSelector(s):
+	case strings.ContainsFunc(s, unusableInText), misplacedSelector(s), misplacedJoiner(s):
 		return "", lineUnusable
 	case !strings.ContainsFunc(s, visibleInName):
 		return "", lineBlank
@@ -50,10 +50,12 @@ func cleanLine(s string, maxChars int) (string, lineProblem) {
 // of cleanLine with line breaks allowed: normalised (Unicode NFC), every
 // line ending written as one line feed, every space separator turned into an
 // ordinary space (runs are kept: they may line things up), and the spaces
-// and blank lines around the whole text trimmed. A text with no visible
-// character is "" with lineOK: no text at all. Otherwise it is at most
-// maxChars characters and holds no control character but the line feed, no
-// line or paragraph separator and no invisible character.
+// and blank lines around the whole text trimmed. A text left empty is ""
+// with lineOK: no text at all. Otherwise it is at most maxChars characters,
+// holds no control character but the line feed, no line or paragraph
+// separator and no invisible character (the joiners and selectors as in
+// cleanLine), and at least one visible character: a text of only invisible
+// characters is refused, not taken for no text.
 func cleanLines(s string, maxChars int) (string, lineProblem) {
 	s = norm.NFC.String(s)
 	s = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s)
@@ -64,7 +66,7 @@ func cleanLines(s string, maxChars int) (string, lineProblem) {
 		return r
 	}, s)
 	s = strings.Trim(s, " \n")
-	if !strings.ContainsFunc(s, visibleInName) {
+	if s == "" {
 		return "", lineOK
 	}
 	switch {
@@ -74,9 +76,12 @@ func cleanLines(s string, maxChars int) (string, lineProblem) {
 		return "", lineUnusable
 	}
 	for _, line := range strings.Split(s, "\n") {
-		if misplacedSelector(line) {
+		if misplacedSelector(line) || misplacedJoiner(line) {
 			return "", lineUnusable
 		}
+	}
+	if !strings.ContainsFunc(s, visibleInName) {
+		return "", lineUnusable
 	}
 	return s, lineOK
 }
@@ -118,6 +123,36 @@ func misplacedSelector(name string) bool {
 	return false
 }
 
+// misplacedJoiner reports whether s has a zero-width joiner or non-joiner
+// that is not between two visible characters: one at the start or the end,
+// or next to a space or another joiner. Directly before it may also stand an
+// emoji variation selector that is itself in its place (as in a red heart
+// joined to fire). Emoji sequences (ZWJ) and Persian words (ZWNJ) only ever
+// put one between two characters; with no runs, joiners cannot carry hidden
+// text of any length.
+func misplacedJoiner(s string) bool {
+	runes := []rune(s)
+	for i, r := range runes {
+		if !isJoiner(r) {
+			continue
+		}
+		if i == 0 || i == len(runes)-1 || !visibleInName(runes[i+1]) {
+			return true
+		}
+		prev := runes[i-1]
+		if isEmojiSelector(prev) && i >= 2 {
+			prev = runes[i-2]
+		}
+		if !visibleInName(prev) {
+			return true
+		}
+	}
+	return false
+}
+
+// isJoiner is the zero-width joiner or non-joiner.
+func isJoiner(r rune) bool { return r == '\u200C' || r == '\u200D' }
+
 // unusableInText is stricter than a member's name: room names and task
 // texts are also read by agents, so text people cannot see must not hide in
 // them, and two rooms must not look the same while being different. Not allowed: what
@@ -127,7 +162,8 @@ func misplacedSelector(name string) bool {
 // joiner, Khmer inherent vowels, Mongolian and other variation selectors),
 // the blank Braille pattern, and the line and paragraph separators. Two
 // exceptions: the zero-width joiner and non-joiner (emoji sequences,
-// Persian), and U+FE0E and U+FE0F, whose place misplacedSelector checks.
+// Persian), whose place misplacedJoiner checks, and U+FE0E and U+FE0F,
+// whose place misplacedSelector checks.
 func unusableInText(r rune) bool {
 	switch r {
 	case '\u200C', '\u200D', '\uFE0E', '\uFE0F':

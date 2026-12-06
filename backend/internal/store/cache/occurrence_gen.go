@@ -31,6 +31,12 @@ func (r *OccurrenceRepository) GetOpen(ctx context.Context, taskID uuid.UUID) (s
 	return r.next.GetOpen(ctx, taskID)
 }
 
+// Latest passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *OccurrenceRepository) Latest(ctx context.Context, taskID uuid.UUID) (store.Occurrence, error) {
+	return r.next.Latest(ctx, taskID)
+}
+
 // ListOpen passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurrence, error) {

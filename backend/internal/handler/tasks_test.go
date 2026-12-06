@@ -17,6 +17,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
@@ -179,6 +180,7 @@ func TestTaskAnswers(t *testing.T) {
 		"update too many":         {service.ErrTooManyTasks, update, gen.UpdateTask409JSONResponse{}, "too_many_tasks", i18n.ErrorTooManyTasks, ""},
 		"create busy":             {service.ErrTasksBusy, create, gen.CreateTask503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
 		"update busy":             {service.ErrTasksBusy, update, gen.UpdateTask503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
+		"undo busy":               {service.ErrTasksBusy, undo, gen.UndoOccurrence503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
 		"create schedule in past": {&schedule.ValidationError{Field: "oneOff.date", Reason: schedule.OneOffDatePast}, create, gen.CreateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidOneOffDatePast, "oneOff.date"},
 		"update schedule in past": {&schedule.ValidationError{Field: "oneOff.date", Reason: schedule.OneOffDatePast}, update, gen.UpdateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidOneOffDatePast, "oneOff.date"},
 	}
@@ -299,6 +301,29 @@ func TestNowAnswer(t *testing.T) {
 	raw, err = json.Marshal(resp)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"today":"2026-12-07","due_today":[],"still_open":[],"any_time":[]}`, string(raw))
+}
+
+// An entry whose schedule the contract cannot carry is left out of Now, and
+// the bug is logged with its ids, never silently.
+func TestNowLogsAnEntryItLeavesOut(t *testing.T) {
+	ctx, logs := logtest.Context(t, t.Context())
+	kept := store.NowOccurrence{ID: uuid.New(), Task: store.Task{ID: uuid.New(), Title: "Kept",
+		Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}}
+	unknown := store.NowOccurrence{ID: uuid.New(), Task: store.Task{ID: uuid.New(), Title: "secret title",
+		Schedule: schedule.Schedule{Kind: schedule.Kind(99)}}}
+	resp, err := tasksHandler(stubTasks{now: service.Now{
+		Today: schedule.Date{Year: 2026, Month: 12, Day: 7}, AnyTime: []store.NowOccurrence{unknown, kept},
+	}}).GetNow(ctx, gen.GetNowRequestObject{})
+	require.NoError(t, err)
+	now, ok := resp.(gen.GetNow200JSONResponse)
+	require.True(t, ok)
+	require.Len(t, now.AnyTime, 1)
+	assert.Equal(t, kept.ID, now.AnyTime[0].OccurrenceId)
+	line := logs.One("entry left out of Now: its schedule cannot be sent")
+	assert.Equal(t, "ERROR", line.Level)
+	assert.Equal(t, unknown.Task.ID.String(), line.Str(observability.KeyTaskID))
+	assert.Equal(t, unknown.ID.String(), line.Str(observability.KeyOccurrenceID))
+	assert.NotContains(t, logs.Text(), "secret title")
 }
 
 func TestMembersAnswer(t *testing.T) {

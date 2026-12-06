@@ -174,7 +174,7 @@ flowchart LR
 ```
 
 - "Today" is today in the household's time zone, decided by the server. The date at the top of Now is the household's day, not the device's.
-- **A scheduled day in the future** (orchestrator's decision). The task is saved and is not on Now until its day. Until the Upcoming screen exists nothing shows it, so after saving the editor says so in one plain line: "Saved. It will show on Now on" and the date.
+- **A scheduled day in the future** (orchestrator's decision). The task is saved and is not on Now until its day. Until the Upcoming screen exists nothing shows it, so after saving the editor goes to Now, whatever screen it was opened from, and one plain line there says so: "Saved. It will show on Now on" and the date.
 - **Order inside a section** (orchestrator's decision). Today: in the order the tasks were created, oldest first. Still open: the earliest date first. Any time: tasks with a deadline first, the nearest deadline first, then tasks with no date, oldest first.
 - **Empty sections** (from the mockup). Today always shows, with a plain line when nothing is planned. Still open and Any time are hidden while they hold nothing.
 - **The line under a title** (orchestrator's decision, from the mockup's wording). Today: "One-off". Still open: "Since" and the date, then "one-off". Any time: "By" and the date, or "Whenever", then "one-off". No count of days, no word such as "late" or "overdue" ([[#Principles]], principle 1).
@@ -185,22 +185,24 @@ flowchart LR
 
 - It asks for a title, optional notes, the date (on a day, by a deadline, no date), and optionally a person and a room. A new task starts as "on a day", today, with nobody and no room.
 - **Title** (orchestrator's decision): 1 to 120 characters once the spaces around it are removed, with at least one visible character, and no invisible or control characters, by the same rule as a room's name ([[#Rooms]]), every kind of space stored as one ordinary space included. Two tasks may have the same title.
-- **Notes** (orchestrator's decision): optional, up to 2000 characters, line breaks kept.
+- **Notes** (orchestrator's decision): optional, up to 2000 characters, line breaks kept. Invisible and control characters other than line breaks are refused, and notes that hold only invisible characters are refused, not taken as empty.
 - **Only one-off for now.** The choice between one-off and the two repeating kinds is not shown until a repeating kind exists. The miss policy is not shown either: a one-off task stays until handled, which is its default ([[#Miss policy]]); the choice arrives with auto-discard (orchestrator's decision).
 - **In plain words.** The editor restates the schedule ("Once, on Saturday 12 December 2026.") with the sentence the server writes, as the mockup does.
 - **Person** offers "Nobody" and each member of the household; **room** offers "No room" and the household's rooms in the household's order. Both start empty and both can be emptied again.
 - **Editing.** The title of a task on Now opens the editor on it. Changing its title, notes, person or room leaves it where it is on Now. Changing its date is a schedule change and follows [[#Scheduling details (decided)]]: the new date must be today or later, the entry on the list is replaced silently, and a date left unchanged is never checked again, so a task from an earlier day can still be renamed.
 - **Two people editing the same task** (orchestrator's decision): the last save wins. What is being typed in an open editor is never replaced by a change made elsewhere.
 - **Not in the editor yet:** deleting, "Done before" and pausing. Deleting comes with All tasks. A one-off task cannot be paused ([[#Pausing]]).
-- After saving or cancelling, the editor returns to the screen it was opened from.
+- After saving or cancelling, the editor returns to the screen it was opened from (with the one exception of a task saved for a later day, above). While a save is on its way the form cannot be changed.
+- A person or a room removed by someone else while the editor is open falls back, visibly, to "Nobody" or "No room".
 - **Plain notes, at the field concerned.** An empty title, or "on a day" or "by a deadline" with no day chosen, gets a note when the form is submitted, without anything being sent. A date in the past, a person or a room that has just been removed, and the limits below get the server's note. A task that no longer exists shows "This task isn't here any more." with a way back to Now.
 
 ### Completing, discarding and undoing
 
 - The row of a completed or discarded task stays in place for 6 seconds with **Undo**, in the window where it was done. On every other open screen of the household it simply leaves the list, and comes back if the action is undone (orchestrator's decision: nothing is said elsewhere about what was discarded, and a completion is confirmed to the person who made it).
 - The action is saved at once, not after the 6 seconds: reloading, or leaving the screen, during those seconds keeps it, and the chance to undo is gone.
-- **Undo is refused once it is too late.** The server accepts an undo up to 10 seconds after the action (orchestrator's decision: the 6 seconds shown, plus room for a slow connection). After that the answer is a refusal and the screen shows the current state. Any member, or their agent, can undo within that time.
+- **Undo is refused once it is too late.** The server accepts an undo up to 10 seconds after the action (orchestrator's decision: the 6 seconds shown, plus room for a slow connection). After that the answer is a refusal and the screen shows the current state. Any member, or their agent, can undo within that time. Two rarer refusals, both orchestrator's decisions after the first reviews: an undo is refused when the task's date was changed in between (only the task's latest entry can come back), and when bringing the task back would take the household past its limit ([[#Limits]]).
 - **Acting on something that changed meanwhile** (completed or discarded elsewhere a moment before, or its date edited): the action is refused and the screen is read again, as [[#Scheduling details (decided)]] says under "Acting too late". Nothing is said about who did what.
+- **When the server cannot answer** (it is busy, or the connection failed), a plain note says so in the server's words and the list is read again; the task is shown as the server has it.
 
 ```mermaid
 sequenceDiagram
@@ -228,7 +230,7 @@ sequenceDiagram
 ### Live, and agents
 
 - A task created, edited, completed, discarded or brought back by anyone in the household, or by their agent, appears on every open Now screen without a reload ([[#Live updates]]). A room renamed or removed shows on its tasks at once too.
-- Everything above is available through MCP like any other operation ([[#Agent access]]): what is on Now, creating and editing a task, completing, discarding and undoing, and the list of members. An agent is given only what Now shows.
+- Everything above is available through MCP like any other operation ([[#Agent access]]): what is on Now, creating and editing a task, completing, discarding and undoing, and the list of members. An agent sees only what the app shows: what is on Now, task definitions and members; nothing discarded or replaced.
 
 ## People and rooms
 
@@ -244,7 +246,7 @@ sequenceDiagram
 
 Rooms are managed on the House screen (see [[#Screens in v1]]), by any member (owner's decisions, 2026-12-06, unless marked otherwise).
 
-- **Name.** 1 to 40 characters once the spaces around it are removed, with at least one visible character. Nothing invisible can make two rooms differ: characters that cannot be seen or that show as a blank (control characters, invisible formatting marks, line breaks, blank fillers) are refused; the few invisible marks that real names need, the joiners inside emoji families or Persian words, are kept but never make a name count as a different one; and every kind of space is stored as one ordinary space, so "Living  room" with two spaces, or with a non-breaking space, is "Living room". Emoji are fine. Letters of different alphabets that happen to look alike (a Latin K and a Cyrillic К) are different letters and are not unified (orchestrator's decision: out of scope for v1). "Ignoring case" covers accents and other alphabets: "Écurie" and "écurie" are the same name. The field does not cut a long name while it is typed: a name over 40 characters gets a plain note when it is submitted. Two rooms of one household cannot have the same name, ignoring case: "kitchen" is refused while "Kitchen" exists, with a plain note under the field. The same rules apply to a rename.
+- **Name.** 1 to 40 characters once the spaces around it are removed, with at least one visible character. Nothing invisible can make two rooms differ: characters that cannot be seen or that show as a blank (control characters, invisible formatting marks, line breaks, blank fillers) are refused; the few invisible marks that real names need, the joiners inside emoji families or Persian words, are kept when they stand between two visible characters, one at a time, but never make a name count as a different one; and every kind of space is stored as one ordinary space, so "Living  room" with two spaces, or with a non-breaking space, is "Living room". Emoji are fine. Letters of different alphabets that happen to look alike (a Latin K and a Cyrillic К) are different letters and are not unified (orchestrator's decision: out of scope for v1). "Ignoring case" covers accents and other alphabets: "Écurie" and "écurie" are the same name. The field does not cut a long name while it is typed: a name over 40 characters gets a plain note when it is submitted. Two rooms of one household cannot have the same name, ignoring case: "kitchen" is refused while "Kitchen" exists, with a plain note under the field. The same rules apply to a rename.
 - **Order.** A new room goes last. A member can move a room by dragging it, or with the keyboard from the same handle (orchestrator's decision: nothing in the app is reachable by pointer only). The order belongs to the household: everyone sees the same one, and it is the order the room filter and the task editor will offer.
 - **Removing** asks for confirmation, naming the room. Its tasks keep going, without a room; nothing else about them changes. Removing cannot be undone, but a room is only a name: adding it again is the way back, and the tasks it had are not put back in it.
 - **How fast.** A member can make about 60 changes to the rooms a minute (orchestrator's decision, from the security review); beyond that a change is refused for a moment with a plain note. Nobody arranging rooms by hand should meet it: moving a room with a held key counts as one change.

@@ -185,6 +185,18 @@ func (r *OccurrenceRepository) GetOpen(ctx context.Context, taskID uuid.UUID) (s
 	return occurrenceFromRow(row)
 }
 
+func (r *OccurrenceRepository) Latest(ctx context.Context, taskID uuid.UUID) (store.Occurrence, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return store.Occurrence{}, err
+	}
+	row, err := q.GetLatestOccurrence(ctx, gen.GetLatestOccurrenceParams{HouseholdID: household, TaskID: taskID})
+	if err != nil {
+		return store.Occurrence{}, notFound(err)
+	}
+	return occurrenceFromRow(row)
+}
+
 func (r *OccurrenceRepository) Close(ctx context.Context, id uuid.UUID, a store.Action) error {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
@@ -240,7 +252,7 @@ func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurre
 	out := make([]store.NowOccurrence, 0, len(rows))
 	for _, row := range rows {
 		task, err := taskFromRow(gen.Task{
-			ID: row.TaskID, HouseholdID: household, Title: row.Title, Notes: row.Notes,
+			ID: row.TaskID, HouseholdID: household, Title: row.Title,
 			ScheduleKind: row.ScheduleKind, OneOffMode: row.OneOffMode, OneOffDate: row.OneOffDate,
 			AssigneeID: row.AssigneeID, RoomID: row.RoomID, CreatedAt: row.TaskCreatedAt, UpdatedAt: row.TaskUpdatedAt,
 		})

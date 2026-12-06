@@ -41,6 +41,11 @@ const (
 // signed-in member's household. Any member may do any of it.
 type RoomService struct {
 	Rooms store.RoomRepository
+	// Tasks is the household's lock on its tasks. Removing a room empties
+	// the room of its tasks, which writes their rows, so it takes that lock
+	// first, in the order every task change takes it (see TaskService.lock).
+	// Nil takes none.
+	Tasks TasksLock
 	// Tx scopes the work to the context's tenant (the household transactor).
 	Tx  Transactor
 	Now func() time.Time
@@ -50,6 +55,12 @@ type RoomService struct {
 	// Limiter limits the writes of one member (every operation but List).
 	// Nil limits nothing.
 	Limiter *MemberLimiter
+}
+
+// TasksLock is the household's lock on its tasks (store.TaskRepository's
+// Lock).
+type TasksLock interface {
+	Lock(ctx context.Context) error
 }
 
 // allow takes one write from the member's bucket.
@@ -182,8 +193,9 @@ func (s *RoomService) Rename(ctx context.Context, roomID uuid.UUID, name string)
 	return room, nil
 }
 
-// Delete removes a room. A room that is not the household's is
-// ErrRoomNotFound.
+// Delete removes a room; its tasks are left without a room. A room that is
+// not the household's is ErrRoomNotFound. Waiting too long for the rooms'
+// or the tasks' lock is ErrRoomsBusy.
 func (s *RoomService) Delete(ctx context.Context, roomID uuid.UUID) error {
 	id, ok := auth.From(ctx)
 	if !ok {
@@ -195,6 +207,17 @@ func (s *RoomService) Delete(ctx context.Context, roomID uuid.UUID) error {
 	err := s.Tx.Do(ctx, func(ctx context.Context) error {
 		if err := s.lock(ctx); err != nil {
 			return err
+		}
+		// Before the room's row: a task change holds the tasks' lock, then
+		// its task's row, then the room's row it names; removing the room
+		// holds the room's row, then its tasks' rows. Taking the tasks' lock
+		// first keeps the two from waiting on each other.
+		if s.Tasks != nil {
+			if err := s.Tasks.Lock(ctx); errors.Is(err, store.ErrTasksBusy) {
+				return ErrRoomsBusy
+			} else if err != nil {
+				return err
+			}
 		}
 		if err := s.Rooms.Delete(ctx, roomID); errors.Is(err, store.ErrNotFound) {
 			return ErrRoomNotFound

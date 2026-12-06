@@ -101,7 +101,7 @@ func (s *TaskService) GetNow(ctx context.Context) (Now, error) {
 	var open []store.NowOccurrence
 	err := s.Tx.Do(ctx, func(ctx context.Context) error {
 		var err error
-		if now.Today, err = s.today(ctx); err != nil {
+		if now.Today, err = s.today(ctx, s.now()); err != nil {
 			return err
 		}
 		open, err = s.Occurrences.ListOpen(ctx)
@@ -193,10 +193,15 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (store.Task, err
 	if err != nil {
 		return store.Task{}, fmt.Errorf("occurrence id: %w", err)
 	}
-	now := s.now()
 	var task store.Task
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
-		today, err := s.today(ctx)
+		if err := s.lock(ctx); err != nil {
+			return err
+		}
+		// The clock is read once the lock is held: what is recorded is the
+		// moment the change is made, not when it started waiting.
+		now := s.now()
+		today, err := s.today(ctx, now)
 		if err != nil {
 			return err
 		}
@@ -204,7 +209,7 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (store.Task, err
 		if err != nil {
 			return err
 		}
-		if err := s.makeRoom(ctx); err != nil {
+		if err := s.checkRoom(ctx); err != nil {
 			return err
 		}
 		task, err = s.Tasks.Create(ctx, taskID, fields, now)
@@ -256,18 +261,23 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 	if err != nil {
 		return store.Task{}, fmt.Errorf("occurrence id: %w", err)
 	}
-	now := s.now()
 	var task store.Task
 	var opened uuid.UUID
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
-		today, err := s.today(ctx)
-		if err != nil {
+		// The household's lock, then the task's row: the one order every
+		// change takes them in.
+		if err := s.lock(ctx); err != nil {
 			return err
 		}
 		old, err := s.Tasks.GetForUpdate(ctx, taskID)
 		if errors.Is(err, store.ErrNotFound) {
 			return ErrTaskNotFound
 		}
+		if err != nil {
+			return err
+		}
+		now := s.now()
+		today, err := s.today(ctx, now)
 		if err != nil {
 			return err
 		}
@@ -296,7 +306,7 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 		if replace && open == nil {
 			// Something opens where nothing was open: the household gets
 			// one more open task.
-			if err := s.makeRoom(ctx); err != nil {
+			if err := s.checkRoom(ctx); err != nil {
 				return err
 			}
 		}
@@ -350,7 +360,6 @@ func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how sched
 	if err := s.allow(id.MemberID); err != nil {
 		return err
 	}
-	now := s.now()
 	var taskID uuid.UUID
 	err := s.Tx.Do(ctx, func(ctx context.Context) error {
 		task, occ, err := s.lockOccurrence(ctx, occurrenceID)
@@ -361,7 +370,8 @@ func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how sched
 		if occ.State != schedule.Open {
 			return ErrOccurrenceNotOpen
 		}
-		today, err := s.today(ctx)
+		now := s.now()
+		today, err := s.today(ctx, now)
 		if err != nil {
 			return err
 		}
@@ -407,10 +417,13 @@ func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how sched
 }
 
 // Undo brings a done or discarded occurrence back to open and clears its
-// recorded action, when the action is at most UndoWindow old and the task
-// has no other open occurrence. Any member may do it. Otherwise it is
+// recorded action, when the action is at most UndoWindow old, the occurrence
+// is the task's latest (the task has had no other since, as after a new
+// date), the task has no other open occurrence, and the household has fewer
+// than MaxOpenTasks open tasks. Any member may do it. Otherwise it is
 // ErrCannotUndo, whatever the reason; an occurrence that is not the
-// household's is ErrOccurrenceNotFound.
+// household's is ErrOccurrenceNotFound. Waiting too long for the household's
+// lock is ErrTasksBusy.
 func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 	id, ok := auth.From(ctx)
 	if !ok {
@@ -419,9 +432,12 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 	if err := s.allow(id.MemberID); err != nil {
 		return err
 	}
-	now := s.now()
 	var taskID uuid.UUID
 	err := s.Tx.Do(ctx, func(ctx context.Context) error {
+		// The household's lock, then the task's row, as every change.
+		if err := s.lock(ctx); err != nil {
+			return err
+		}
 		task, occ, err := s.lockOccurrence(ctx, occurrenceID)
 		if err != nil {
 			return err
@@ -430,13 +446,27 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 		if occ.State != schedule.Done && occ.State != schedule.Discarded {
 			return ErrCannotUndo
 		}
-		if now.Sub(occ.ActedAt) > s.UndoWindow {
+		if s.now().Sub(occ.ActedAt) > s.UndoWindow {
+			return ErrCannotUndo
+		}
+		latest, err := s.Occurrences.Latest(ctx, task.ID)
+		if err != nil {
+			return err
+		}
+		if latest.ID != occ.ID {
 			return ErrCannotUndo
 		}
 		switch _, err := s.Occurrences.GetOpen(ctx, task.ID); {
 		case err == nil:
 			return ErrCannotUndo
 		case !errors.Is(err, store.ErrNotFound):
+			return err
+		}
+		// Bringing it back adds an open task, so the ceiling holds for it
+		// too: the place the action freed may have been taken meanwhile.
+		if err := s.checkRoom(ctx); errors.Is(err, ErrTooManyTasks) {
+			return ErrCannotUndo
+		} else if err != nil {
 			return err
 		}
 		err = s.Occurrences.Reopen(ctx, occ.ID)
@@ -477,18 +507,24 @@ func (s *TaskService) lockOccurrence(ctx context.Context, occurrenceID uuid.UUID
 	return task, occ, nil
 }
 
-// makeRoom takes the household's lock on its open tasks and refuses one
-// more when the household has MaxOpenTasks already. The lock is held until
-// the transaction ends, so the count stays true until the new task is
-// written.
-func (s *TaskService) makeRoom(ctx context.Context) error {
+// lock takes the household's lock on its tasks, held until the
+// transaction ends. Every change that can add an open task takes it first,
+// before the task's row, so that the count checkRoom makes stays true until
+// the change is written, and so that locks are always taken in one order:
+// the household's lock, then a task's row, then the row of a room or member
+// it names. Removing a room takes the same lock before the room's row.
+// Complete and discard add nothing and take only the task's row.
+func (s *TaskService) lock(ctx context.Context) error {
 	err := s.Tasks.Lock(ctx)
 	if errors.Is(err, store.ErrTasksBusy) {
 		return ErrTasksBusy
 	}
-	if err != nil {
-		return err
-	}
+	return err
+}
+
+// checkRoom refuses one more open task when the household has MaxOpenTasks
+// already. It needs the household's lock (lock).
+func (s *TaskService) checkRoom(ctx context.Context) error {
 	n, err := s.Tasks.CountOpen(ctx)
 	if err != nil {
 		return err
@@ -510,13 +546,13 @@ func (s *TaskService) allow(member uuid.UUID) error {
 	return nil
 }
 
-// today is the household's day, inside the transaction.
-func (s *TaskService) today(ctx context.Context) (schedule.Date, error) {
+// today is the household's day at now, inside the transaction.
+func (s *TaskService) today(ctx context.Context, now time.Time) (schedule.Date, error) {
 	h, err := s.Households.Get(ctx)
 	if err != nil {
 		return schedule.Date{}, err
 	}
-	return householdToday(h, s.Now())
+	return householdToday(h, now)
 }
 
 // now is the service's clock, to the microsecond: the precision the

@@ -358,7 +358,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	schedules := service.NewScheduleService(now, households, householdTx,
 		service.NewMemberLimiter(cfg.Preview.RatePerMinute, cfg.Preview.Burst, now))
 	roomService := &service.RoomService{
-		Rooms: rooms, Tx: householdTx, Now: now, Events: hub,
+		Rooms: rooms, Tasks: tasks, Tx: householdTx, Now: now, Events: hub,
 		Limiter: service.NewMemberLimiter(cfg.Rooms.WriteRatePerMinute, cfg.Rooms.WriteBurst, now),
 	}
 	taskService := &service.TaskService{

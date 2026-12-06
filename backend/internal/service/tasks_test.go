@@ -1,7 +1,9 @@
 package service_test
 
 import (
+	"cmp"
 	"context"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -34,6 +36,10 @@ type memTasks struct {
 	extraOpen int
 	lockErr   error
 	locked    int
+	counted   int
+	// waited runs when a lock is granted (the household's or a task's row),
+	// as if the request had waited for it.
+	waited func()
 }
 
 func newMemTasks() *memTasks {
@@ -43,9 +49,16 @@ func newMemTasks() *memTasks {
 	}
 }
 
-func (m *memTasks) Lock(context.Context) error { m.locked++; return m.lockErr }
+func (m *memTasks) Lock(context.Context) error {
+	m.locked++
+	if m.lockErr == nil && m.waited != nil {
+		m.waited()
+	}
+	return m.lockErr
+}
 
 func (m *memTasks) CountOpen(context.Context) (int, error) {
+	m.counted++
 	n := m.extraOpen
 	for _, o := range m.occurrences {
 		if o.State == schedule.Open {
@@ -85,7 +98,12 @@ func (m *memTasks) Get(_ context.Context, id uuid.UUID) (store.Task, error) {
 	return t, nil
 }
 
-func (m *memTasks) GetForUpdate(ctx context.Context, id uuid.UUID) (store.Task, error) { return m.Get(ctx, id) }
+func (m *memTasks) GetForUpdate(ctx context.Context, id uuid.UUID) (store.Task, error) {
+	if m.waited != nil {
+		m.waited()
+	}
+	return m.Get(ctx, id)
+}
 
 func (m *memTasks) Update(_ context.Context, id uuid.UUID, f store.TaskFields, at time.Time) (store.Task, error) {
 	t, ok := m.tasks[id]
@@ -127,6 +145,23 @@ func (m memOccurrences) GetOpen(_ context.Context, taskID uuid.UUID) (store.Occu
 		}
 	}
 	return store.Occurrence{}, store.ErrNotFound
+}
+
+func (m memOccurrences) Latest(_ context.Context, taskID uuid.UUID) (store.Occurrence, error) {
+	var latest store.Occurrence
+	found := false
+	for _, o := range m.occurrences {
+		if o.TaskID != taskID {
+			continue
+		}
+		if !found || cmp.Or(o.CreatedAt.Compare(latest.CreatedAt), slices.Compare(o.ID[:], latest.ID[:])) > 0 {
+			latest, found = o, true
+		}
+	}
+	if !found {
+		return store.Occurrence{}, store.ErrNotFound
+	}
+	return latest, nil
 }
 
 func (m memOccurrences) Close(_ context.Context, id uuid.UUID, a store.Action) error {
@@ -386,7 +421,14 @@ func TestTaskTextRules(t *testing.T) {
 	}{
 		"empty title":                 {title: "", want: service.ErrTitleBlank},
 		"spaces only":                 {title: " 　 ", want: service.ErrTitleBlank},
-		"invisible only":              {title: "\u200d", want: service.ErrTitleBlank},
+		"invisible only":              {title: "\u200b", want: service.ErrTitleUnusable},
+		"a joiner alone":              {title: "\u200d", want: service.ErrTitleUnusable},
+		"a joiner first":              {title: "\u200da", want: service.ErrTitleUnusable},
+		"a joiner last":               {title: "a\u200d", want: service.ErrTitleUnusable},
+		"two joiners in a row":        {title: "a\u200d\u200cb", want: service.ErrTitleUnusable},
+		"a run of joiners":            {title: "Dishes" + strings.Repeat("\u200d\u200c", 56), want: service.ErrTitleUnusable},
+		"a joiner after a space":      {title: "a \u200db", want: service.ErrTitleUnusable},
+		"a joiner before a space":     {title: "a\u200c b", want: service.ErrTitleUnusable},
 		"title of 121":                {title: strings.Repeat("é", 121), want: service.ErrTitleTooLong},
 		"line break in title":         {title: "a\nb", want: service.ErrTitleUnusable},
 		"tab in title":                {title: "a\tb", want: service.ErrTitleUnusable},
@@ -399,6 +441,13 @@ func TestTaskTextRules(t *testing.T) {
 		"zero-width space in notes":   {title: "t", notes: "a\u200bb", want: service.ErrNotesUnusable},
 		"paragraph separator in note": {title: "t", notes: "a b", want: service.ErrNotesUnusable},
 		"selector starting a line":    {title: "t", notes: "a\n️b", want: service.ErrNotesUnusable},
+		"joiners hiding text":         {title: "t", notes: "see" + strings.Repeat("\u200c\u200d", 995), want: service.ErrNotesUnusable},
+		"a joiner ending a line":      {title: "t", notes: "a\u200d\nb", want: service.ErrNotesUnusable},
+		"a joiner starting a line":    {title: "t", notes: "a\n\u200db", want: service.ErrNotesUnusable},
+		"only invisible notes":        {title: "t", notes: "\u200b", want: service.ErrNotesUnusable},
+		"only a joiner":               {title: "t", notes: " \u200d ", want: service.ErrNotesUnusable},
+		"only a tab":                  {title: "t", notes: "\t", want: service.ErrNotesUnusable},
+		"only a direction mark":       {title: "t", notes: "\n\u202e\n", want: service.ErrNotesUnusable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := f.svc.Create(ctx, service.TaskInput{Title: c.title, Notes: c.notes, Schedule: noDate()})
@@ -411,6 +460,11 @@ func TestTaskTextRules(t *testing.T) {
 		"title of 120":        {title: strings.Repeat("é", 120)},
 		"title of 120 padded": {title: "   " + strings.Repeat("x", 120) + "   "},
 		"emoji family":        {title: "👨\u200d👩\u200d👧 chores"},
+		"emoji with a tone":   {title: "👩🏽\u200d💻 taxes"},
+		"heart on fire":       {title: "❤\ufe0f\u200d🔥 date night"},
+		"persian word":        {title: "می\u200cخواهم بشویم"},
+		"persian notes":       {title: "t", notes: "می\u200cخواهم\nخانه"},
+		"emoji in notes":      {title: "t", notes: "👨\u200d👩\u200d👧\n❤\ufe0f\u200d🔥"},
 		"emoji selector":      {title: "☀️ laundry"},
 		"notes of 2000":       {title: "t", notes: "\n\n" + strings.Repeat("n", 2000) + "  \n"},
 		"two titles alike":    {title: "Same"},
@@ -421,6 +475,10 @@ func TestTaskTextRules(t *testing.T) {
 			assert.NoError(t, err)
 		})
 	}
+	// Ordinary spaces and line breaks only: no notes, not a refusal.
+	task, err := f.svc.Create(ctx, service.TaskInput{Title: "t", Notes: " \u00a0\r\n \n ", Schedule: noDate()})
+	require.NoError(t, err)
+	assert.Empty(t, task.Notes)
 }
 
 func TestTheMemberAndRoomMustBeTheHouseholds(t *testing.T) {
@@ -455,7 +513,7 @@ func TestEditingWithTheSameScheduleLeavesTheOccurrenceAlone(t *testing.T) {
 	assert.Equal(t, &room, updated.RoomID)
 	assert.Equal(t, before, f.openOf(t, ctx, task.ID), "the same occurrence, untouched")
 	assert.Len(t, f.repo.occurrences, 1)
-	assert.Zero(t, f.repo.locked-1, "no ceiling check: nothing new opens")
+	assert.Equal(t, 1, f.repo.counted, "no ceiling check (only the creation's): nothing new opens")
 	assert.Equal(t, []string{"New title"}, titles(f.now(t, ctx).StillOpen))
 
 	// Every field is replaced: what is left out is emptied.
@@ -511,11 +569,12 @@ func TestANewDateBringsADoneTaskBack(t *testing.T) {
 	require.ErrorIs(t, err, store.ErrNotFound)
 
 	// A new date: back on Now.
-	locks := f.repo.locked
+	locks, counts := f.repo.locked, f.repo.counted
 	_, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "renamed", Schedule: onDay(6)})
 	require.NoError(t, err)
 	assert.Equal(t, day(6), f.openOf(t, ctx, task.ID).Due)
-	assert.Equal(t, locks+1, f.repo.locked, "opening where nothing was open is counted under the lock")
+	assert.Equal(t, locks+1, f.repo.locked)
+	assert.Equal(t, counts+1, f.repo.counted, "opening where nothing was open is counted under the lock")
 }
 
 func TestTheCeilingOnOpenTasks(t *testing.T) {
@@ -660,6 +719,97 @@ func TestUndo(t *testing.T) {
 	t.Run("unknown", func(t *testing.T) {
 		assert.ErrorIs(t, f.svc.Undo(ctx, uuid.New()), service.ErrOccurrenceNotFound)
 	})
+}
+
+// The ceiling holds for undo too: a place freed by a discard and taken by a
+// new task cannot be taken back by undoing the discard. Discard, create and
+// undo, again and again, never takes the household past MaxOpenTasks.
+func TestUndoKeepsTheCeiling(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	tasks := make([]store.Task, 5)
+	for i := range tasks {
+		tasks[i] = f.create(t, ctx, "t", noDate())
+	}
+	f.repo.extraOpen = service.MaxOpenTasks - len(tasks) // exactly the ceiling
+	open := func() int {
+		n, err := f.repo.CountOpen(ctx)
+		require.NoError(t, err)
+		return n
+	}
+	for _, task := range tasks {
+		o := f.openOf(t, ctx, task.ID)
+		require.NoError(t, f.svc.Discard(ctx, o.ID))
+		f.create(t, ctx, "takes the place", noDate())
+		assert.ErrorIs(t, f.svc.Undo(ctx, o.ID), service.ErrCannotUndo, "the one answer for a refused undo")
+		assert.Equal(t, schedule.Discarded, f.repo.occurrences[o.ID].State)
+		assert.Equal(t, service.MaxOpenTasks, open())
+	}
+
+	// Under the ceiling, the undo is taken under the household's lock.
+	f.repo.extraOpen -= 2
+	last := f.create(t, ctx, "last", noDate())
+	lo := f.openOf(t, ctx, last.ID)
+	require.NoError(t, f.svc.Complete(ctx, lo.ID))
+	locks := f.repo.locked
+	require.NoError(t, f.svc.Undo(ctx, lo.ID))
+	assert.Equal(t, locks+1, f.repo.locked)
+
+	// The lock could not be had: busy, nothing changed.
+	require.NoError(t, f.svc.Complete(ctx, lo.ID))
+	f.repo.lockErr = store.ErrTasksBusy
+	assert.ErrorIs(t, f.svc.Undo(ctx, lo.ID), service.ErrTasksBusy)
+	assert.Equal(t, schedule.Done, f.repo.occurrences[lo.ID].State)
+}
+
+// Undo brings back only the task's latest occurrence: once a new date has
+// given the task another occurrence, the earlier one stays as it is, even
+// when the new one was handled too and the time to undo has not passed.
+func TestUndoBringsBackOnlyTheLatestOccurrence(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	task := f.create(t, ctx, "t", onDay(6))
+	first := f.openOf(t, ctx, task.ID)
+	require.NoError(t, f.svc.Complete(ctx, first.ID))
+	f.clock.Advance(time.Second)
+	_, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: onDay(9)})
+	require.NoError(t, err)
+	second := f.openOf(t, ctx, task.ID)
+	f.clock.Advance(time.Second)
+	require.NoError(t, f.svc.Complete(ctx, second.ID))
+
+	assert.ErrorIs(t, f.svc.Undo(ctx, first.ID), service.ErrCannotUndo)
+	assert.Equal(t, schedule.Done, f.repo.occurrences[first.ID].State)
+	assert.Empty(t, f.now(t, ctx).DueToday, "nothing dated the 6th comes back")
+
+	require.NoError(t, f.svc.Undo(ctx, second.ID), "the latest one can be")
+	assert.Equal(t, day(9), f.openOf(t, ctx, task.ID).Due)
+}
+
+// What a change records is the moment it is made, once its locks are held,
+// not when it started waiting for them; the day recorded is that moment's.
+func TestTheClockIsReadOnceTheLocksAreHeld(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	wait := time.Second
+	f.repo.waited = func() { f.clock.Advance(wait) }
+
+	task, err := f.svc.Create(ctx, service.TaskInput{Title: "t", Schedule: noDate()})
+	require.NoError(t, err)
+	assert.Equal(t, f.clock.t, task.CreatedAt, "created when the lock was had")
+
+	// Sent at 23:59:59.5 in Auckland, it gets the task's row at midnight
+	// and a half: done on the 7th, at that moment.
+	f.clock.t = time.Date(2026, 12, 6, 10, 59, 59, 500_000_000, time.UTC)
+	o := f.openOf(t, ctx, task.ID)
+	require.NoError(t, f.svc.Complete(ctx, o.ID))
+	done := f.repo.occurrences[o.ID]
+	assert.Equal(t, f.clock.t, done.ActedAt, "done when the task's row was had")
+	assert.Equal(t, day(7), done.ActedOn, "the day of that same moment, in the household")
+
+	// The time to undo is counted to the moment the undo holds its locks:
+	// an undo sent in time that waits past the window is too late.
+	f.repo.waited = nil
+	f.clock.Advance(service.DefaultUndoWindow - time.Second)
+	f.repo.waited = func() { f.clock.Advance(wait) }
+	assert.ErrorIs(t, f.svc.Undo(ctx, o.ID), service.ErrCannotUndo)
 }
 
 func TestTaskWritesAreLimitedPerMember(t *testing.T) {

@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -52,9 +53,9 @@ func (h *Handler) GetNow(ctx context.Context, _ gen.GetNowRequestObject) (gen.Ge
 	}
 	return gen.GetNow200JSONResponse{
 		Today:     dateToAPI(now.Today),
-		DueToday:  nowEntriesToAPI(now.DueToday),
-		StillOpen: nowEntriesToAPI(now.StillOpen),
-		AnyTime:   nowEntriesToAPI(now.AnyTime),
+		DueToday:  nowEntriesToAPI(ctx, now.DueToday),
+		StillOpen: nowEntriesToAPI(ctx, now.StillOpen),
+		AnyTime:   nowEntriesToAPI(ctx, now.AnyTime),
 	}, nil
 }
 
@@ -185,6 +186,9 @@ func (h *Handler) UndoOccurrence(ctx context.Context, req gen.UndoOccurrenceRequ
 		return gen.UndoOccurrence409JSONResponse(refuse(ctx, refusal{status: http.StatusConflict, code: codeCannotUndo, id: i18n.ErrorCannotUndo})), nil
 	case errors.As(err, &tooMany):
 		return gen.UndoOccurrence429JSONResponse{TooManyRequestsJSONResponse: tooManyTaskWrites(ctx, tooMany)}, nil
+	case errors.Is(err, service.ErrTasksBusy):
+		r, _ := taskRefusal(err)
+		return gen.UndoOccurrence503JSONResponse{TasksBusyJSONResponse: gen.TasksBusyJSONResponse(refuse(ctx, r))}, nil
 	}
 	return nil, err
 }
@@ -316,12 +320,16 @@ func taskToAPI(t store.Task) (gen.Task, error) {
 
 // nowEntriesToAPI is the section in its order; never nil, so that an empty
 // section is [] and not null. An entry whose schedule the contract cannot
-// carry is left out (none exists yet: only one-off tasks are stored).
-func nowEntriesToAPI(list []store.NowOccurrence) []gen.NowEntry {
+// carry is left out, and logged as an error with its ids: none exists yet,
+// since only one-off tasks are stored, so one is a bug.
+func nowEntriesToAPI(ctx context.Context, list []store.NowOccurrence) []gen.NowEntry {
 	out := make([]gen.NowEntry, 0, len(list))
 	for _, o := range list {
 		sch, err := oneOffToAPI(o.Task.Schedule)
 		if err != nil {
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "entry left out of Now: its schedule cannot be sent",
+				slog.String(observability.KeyTaskID, o.Task.ID.String()), slog.String(observability.KeyOccurrenceID, o.ID.String()),
+				observability.Err(err))
 			continue
 		}
 		e := gen.NowEntry{OccurrenceId: o.ID, TaskId: o.Task.ID, Title: o.Task.Title, Schedule: sch}

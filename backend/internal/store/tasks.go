@@ -61,10 +61,12 @@ type TaskFields struct {
 
 // TaskRepository stores the tasks of the transaction's household.
 type TaskRepository interface {
-	// Lock holds the household's lock on its set of open tasks until the
-	// transaction ends. A service takes it before counting the open tasks in
-	// order to add one, so that the count is still true when it writes. It
-	// waits a few seconds at most, then returns ErrTasksBusy.
+	// Lock holds the household's lock on its tasks until the transaction
+	// ends. Every change that can add an open task (create, edit, undo) and
+	// the removal of a room take it first, before any row: the count of open
+	// tasks is still true when the change writes, and the locks are always
+	// taken in one order. It waits a few seconds at most, then returns
+	// ErrTasksBusy.
 	Lock(ctx context.Context) error
 	// CountOpen returns how many tasks of the household have an open
 	// occurrence.
@@ -113,7 +115,7 @@ type Action struct {
 type NowOccurrence struct {
 	ID       uuid.UUID
 	Due      schedule.Date
-	Task     Task
+	Task     Task    // without its notes: Now does not show them
 	Assignee *Member // ID, Name and Colour only
 	Room     *Room   // ID and Name only
 }
@@ -130,6 +132,9 @@ type OccurrenceRepository interface {
 	// GetOpen returns the task's open occurrence, or ErrNotFound when it has
 	// none.
 	GetOpen(ctx context.Context, taskID uuid.UUID) (Occurrence, error)
+	// Latest returns the task's most recently created occurrence, or
+	// ErrNotFound when it has none.
+	Latest(ctx context.Context, taskID uuid.UUID) (Occurrence, error)
 	// Close records the action on the occurrence. It returns
 	// ErrOccurrenceNotOpen when the occurrence is not open (or not the
 	// household's).

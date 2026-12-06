@@ -232,13 +232,15 @@ func TestTasksStayInTheirHousehold(t *testing.T) {
 	task := ada.create(t, taskBody(t, "Ada's", "noDate", "", nil))
 	occ := ada.now(t).AnyTime[0].OccurrenceID
 
-	unknown := func(target, method string) {
+	unknown := func(path, method string) {
 		t.Helper()
-		mine := bea.do(t, method, target, taskBody(t, "x", "noDate", "", nil))
-		assert.Equal(t, http.StatusNotFound, mine.Code, target)
+		body := taskBody(t, "x", "noDate", "", nil)
+		theirs := requireRefusal(t, bea.do(t, method, path+task.ID, body), http.StatusNotFound, "task_not_found")
+		none := requireRefusal(t, bea.do(t, method, path+uuid.NewString(), body), http.StatusNotFound, "task_not_found")
+		assert.Equal(t, none, theirs, "the same answer as for a task that does not exist")
 	}
-	unknown("/api/v1/tasks/"+task.ID, http.MethodGet)
-	unknown("/api/v1/tasks/"+task.ID, http.MethodPut)
+	unknown("/api/v1/tasks/", http.MethodGet)
+	unknown("/api/v1/tasks/", http.MethodPut)
 	for _, action := range []string{"complete", "discard", "undo"} {
 		e := requireRefusal(t, bea.do(t, http.MethodPost, occurrencePath(occ, action), ""), http.StatusNotFound, "occurrence_not_found")
 		u := requireRefusal(t, bea.do(t, http.MethodPost, occurrencePath(uuid.NewString(), action), ""), http.StatusNotFound, "occurrence_not_found")
@@ -406,4 +408,148 @@ func TestLiveTasksChangedReachesTheHousehold(t *testing.T) {
 	require.Equal(t, "tasks.changed", m.typ, "the other household's first message is its own")
 	assert.NotContains(t, s.logs.Text(), "Water the")
 	assert.Contains(t, s.scrape(t), `homeganizr_live_events_delivered_total{type="tasks.changed"}`)
+}
+
+// race sends both requests at the same moment and returns their statuses.
+func race(t *testing.T, first, second func() int) (int, int) {
+	t.Helper()
+	start := make(chan struct{})
+	var a, b int
+	var wg sync.WaitGroup
+	wg.Go(func() { <-start; a = first() })
+	wg.Go(func() { <-start; b = second() })
+	close(start)
+	wg.Wait()
+	return a, b
+}
+
+// occurrenceStates is every occurrence of the task, oldest first, as stored.
+func (s appStack) occurrenceStates(t *testing.T, task string) []string {
+	t.Helper()
+	rows, err := s.admin.Query(t.Context(), `SELECT state FROM occurrences WHERE task_id = $1 ORDER BY created_at, id`, task)
+	require.NoError(t, err)
+	defer rows.Close()
+	var states []string
+	for rows.Next() {
+		var st string
+		require.NoError(t, rows.Scan(&st))
+		states = append(states, st)
+	}
+	require.NoError(t, rows.Err())
+	return states
+}
+
+// The races the task's row lock exists for, against the real database:
+// each pair of requests ends as if one had run after the other, never with
+// a failure, two open occurrences or a replaced occurrence later done.
+func TestRacingChangesToOneTask(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	const trials = 25
+	openOf := func(task string) string {
+		t.Helper()
+		var id string
+		require.NoError(t, s.admin.QueryRow(t.Context(), `SELECT id FROM occurrences WHERE task_id = $1 AND state = 'open'`, task).Scan(&id))
+		return id
+	}
+	post := func(occ, action string) func() int {
+		return func() int { return api.do(t, http.MethodPost, occurrencePath(occ, action), "").Code }
+	}
+
+	t.Run("a date change against a complete", func(t *testing.T) {
+		for range trials {
+			task := api.create(t, taskBody(t, "t", "scheduledDay", "2026-12-05", nil))
+			first := openOf(task.ID)
+			edit, done := race(t, func() int {
+				return api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, taskBody(t, "t", "deadline", "2026-12-09", nil)).Code
+			}, post(first, "complete"))
+			require.Equal(t, http.StatusOK, edit)
+			switch done {
+			case http.StatusNoContent: // completed first; the new date brought the task back
+				assert.Equal(t, []string{"done", "open"}, s.occurrenceStates(t, task.ID))
+			case http.StatusConflict: // edited first; the old occurrence was replaced
+				assert.Equal(t, []string{"superseded", "open"}, s.occurrenceStates(t, task.ID))
+			default:
+				t.Fatalf("complete answered %d", done)
+			}
+		}
+	})
+	t.Run("an undo against a complete", func(t *testing.T) {
+		for range trials {
+			task := api.create(t, taskBody(t, "t", "noDate", "", nil))
+			occ := openOf(task.ID)
+			require.Equal(t, http.StatusNoContent, post(occ, "complete")())
+			undo, done := race(t, post(occ, "undo"), post(occ, "complete"))
+			require.Equal(t, http.StatusNoContent, undo)
+			switch done {
+			case http.StatusNoContent: // undone, then completed again
+				assert.Equal(t, []string{"done"}, s.occurrenceStates(t, task.ID))
+			case http.StatusConflict: // completed while still done, then undone
+				assert.Equal(t, []string{"open"}, s.occurrenceStates(t, task.ID))
+			default:
+				t.Fatalf("complete answered %d", done)
+			}
+		}
+	})
+	t.Run("two undos", func(t *testing.T) {
+		for range trials {
+			task := api.create(t, taskBody(t, "t", "noDate", "", nil))
+			occ := openOf(task.ID)
+			require.Equal(t, http.StatusNoContent, post(occ, "discard")())
+			a, b := race(t, post(occ, "undo"), post(occ, "undo"))
+			assert.ElementsMatch(t, []int{http.StatusNoContent, http.StatusConflict}, []int{a, b})
+			assert.Equal(t, []string{"open"}, s.occurrenceStates(t, task.ID))
+		}
+	})
+	t.Run("an undo against a date change", func(t *testing.T) {
+		for range trials {
+			task := api.create(t, taskBody(t, "t", "noDate", "", nil))
+			occ := openOf(task.ID)
+			require.Equal(t, http.StatusNoContent, post(occ, "complete")())
+			undo, edit := race(t, post(occ, "undo"), func() int {
+				return api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, taskBody(t, "t", "deadline", "2026-12-09", nil)).Code
+			})
+			require.Equal(t, http.StatusOK, edit)
+			switch undo {
+			case http.StatusNoContent: // undone, then replaced by the new date
+				assert.Equal(t, []string{"superseded", "open"}, s.occurrenceStates(t, task.ID))
+			case http.StatusConflict: // the new date first: no longer the latest
+				assert.Equal(t, []string{"done", "open"}, s.occurrenceStates(t, task.ID))
+			default:
+				t.Fatalf("undo answered %d", undo)
+			}
+		}
+	})
+	assert.Empty(t, s.logs.Find("handler failed"), "no request failed")
+}
+
+// At the ceiling, discarding, creating and undoing again and again never
+// takes the household past 1000 tasks with something to do: the contract's
+// bound on Now holds.
+func TestUndoKeepsTheCeilingOnNow(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	me := decodeMe(t, api.do(t, http.MethodGet, "/api/v1/me", ""))
+	_, err := s.admin.Exec(t.Context(), `WITH t AS (
+			INSERT INTO tasks (id, household_id, title, schedule_kind, one_off_mode)
+			SELECT gen_random_uuid(), $1, 'Task ' || n, 'one_off', 'no_date' FROM generate_series(1, 995) AS n
+			RETURNING id, household_id)
+		INSERT INTO occurrences (id, household_id, task_id, state) SELECT gen_random_uuid(), household_id, id, 'open' FROM t`, me.Household.Id)
+	require.NoError(t, err)
+	for i := range 5 {
+		api.create(t, taskBody(t, fmt.Sprintf("Mine %d", i), "noDate", "", nil))
+	}
+	count := func() int {
+		n := api.now(t)
+		return len(n.DueToday) + len(n.StillOpen) + len(n.AnyTime)
+	}
+	require.Equal(t, 1000, count())
+
+	for i := range 5 {
+		occ := api.now(t).AnyTime[0].OccurrenceID
+		require.Equal(t, http.StatusNoContent, api.do(t, http.MethodPost, occurrencePath(occ, "discard"), "").Code)
+		api.create(t, taskBody(t, fmt.Sprintf("Takes the place %d", i), "noDate", "", nil))
+		requireRefusal(t, api.do(t, http.MethodPost, occurrencePath(occ, "undo"), ""), http.StatusConflict, "cannot_undo")
+		assert.Equal(t, 1000, count())
+	}
 }

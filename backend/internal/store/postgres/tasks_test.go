@@ -138,6 +138,21 @@ func TestTaskAndOccurrenceRepositories(t *testing.T) {
 		assert.True(t, back.ActedAt.IsZero())
 		assert.ErrorIs(t, occurrences.Reopen(ctx, occ.ID), store.ErrOccurrenceNotOpen, "an open occurrence is not brought back")
 
+		// The latest occurrence is the one created last.
+		latest, err := occurrences.Latest(ctx, task.ID)
+		require.NoError(t, err)
+		assert.Equal(t, occ.ID, latest.ID, "the only one")
+		require.NoError(t, occurrences.Close(ctx, occ.ID, store.Action{State: schedule.Done, On: tomorrow, By: &member, At: acted}))
+		next, err := occurrences.Open(ctx, newID(), task.ID, schedule.Date{}, at.Add(4*time.Hour))
+		require.NoError(t, err)
+		latest, err = occurrences.Latest(ctx, task.ID)
+		require.NoError(t, err)
+		assert.Equal(t, next.ID, latest.ID)
+		_, err = occurrences.Latest(ctx, newID())
+		assert.ErrorIs(t, err, store.ErrNotFound)
+		require.NoError(t, occurrences.Close(ctx, next.ID, store.Action{State: schedule.Done, On: tomorrow, By: &member, At: acted}))
+		require.NoError(t, occurrences.Reopen(ctx, occ.ID))
+
 		// A superseded one cannot be brought back.
 		require.NoError(t, occurrences.Close(ctx, occ.ID, store.Action{State: schedule.Superseded, On: tomorrow, By: &member, At: acted}))
 		assert.ErrorIs(t, occurrences.Reopen(ctx, occ.ID), store.ErrOccurrenceNotOpen)
@@ -150,6 +165,7 @@ func TestTaskAndOccurrenceRepositories(t *testing.T) {
 		assert.Len(t, list, 3)
 		for _, o := range list {
 			assert.Equal(t, "Bins", o.Task.Title)
+			assert.Empty(t, o.Task.Notes, "Now does not read the notes")
 			require.NotNil(t, o.Assignee)
 			assert.Equal(t, store.Member{ID: member, HouseholdID: hh, Name: "Sam", Colour: "magenta"}, *o.Assignee)
 			require.NotNil(t, o.Room)
@@ -400,6 +416,8 @@ func TestTaskTableRules(t *testing.T) {
 	assert.Equal(t, "23514", pgCode(insertTask("t", nil, "scheduled_day", nil)), "a scheduled day has a date")
 	assert.Equal(t, "23514", pgCode(insertTask("t", nil, nil, nil)), "a one-off task has a mode")
 	assert.Equal(t, "23514", pgCode(insertTask("t", nil, "sometime", nil)), "a known mode")
+	assert.Equal(t, "23514", pgCode(insertTask("t", nil, "deadline", "infinity")), "a date is a real day")
+	assert.Equal(t, "23514", pgCode(insertTask("t", nil, "scheduled_day", "-infinity")), "a date is a real day")
 	require.NoError(t, insertTask(strings.Repeat("x", 120), &[]string{strings.Repeat("n", 2000)}[0], "scheduled_day", "2026-12-06"))
 
 	insertOcc := func(state string, actedOn, actedAt any) error {
@@ -411,9 +429,21 @@ func TestTaskTableRules(t *testing.T) {
 	assert.Equal(t, "23514", pgCode(insertOcc("done", nil, at)), "a state change has its day")
 	assert.Equal(t, "23514", pgCode(insertOcc("done", "2026-12-06", nil)), "a state change has its time")
 	assert.Equal(t, "23514", pgCode(insertOcc("open", "2026-12-06", at)), "an open occurrence has no action")
+	assert.Equal(t, "23514", pgCode(insertOcc("done", "infinity", at)), "the day of an action is a real day")
+	assert.Equal(t, "23514", pgCode(insertOcc("discarded", "-infinity", at)), "the day of an action is a real day")
 	require.NoError(t, insertOcc("expired", "2026-12-06", at), "nobody acts on an expired one")
 	_, err := d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, acted_by) VALUES ($1, $2, $3, 'open', $4)`, newID(), hh, task.ID, member)
 	assert.Equal(t, "23514", pgCode(err), "an open occurrence names nobody who acted")
+	_, err = d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, acted_on, acted_by, acted_at) VALUES ($1, $2, $3, 'expired', '2026-12-06', $4, $5)`,
+		newID(), hh, task.ID, member, at)
+	assert.Equal(t, "23514", pgCode(err), "an expired occurrence names nobody: the day passing expired it")
+	_, err = d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, acted_on, acted_by, acted_at) VALUES ($1, $2, $3, 'done', '2026-12-06', $4, $5)`,
+		newID(), hh, task.ID, member, at)
+	require.NoError(t, err, "a done occurrence names who did it")
+	for _, due := range []string{"infinity", "-infinity"} {
+		_, err = d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, due) VALUES ($1, $2, $3, 'expired', $4)`, newID(), hh, task.ID, due)
+		assert.Equal(t, "23514", pgCode(err), "an occurrence's date is a real day: "+due)
+	}
 }
 
 // Two transactions close the same occurrence at once: exactly one does.
