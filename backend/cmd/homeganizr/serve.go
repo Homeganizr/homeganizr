@@ -60,9 +60,13 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 			postgres.ClosePool(ctx, pool)
 		}
 	}()
+	if err := postgres.CheckServerVersion(ctx, pool); err != nil {
+		return err
+	}
 	// Row-level security is what keeps households apart in the database: it
-	// does nothing for a superuser, a role that bypasses it, or a table's
-	// owner. serve refuses to run as any of them.
+	// does nothing for a superuser or a role that bypasses it, and a role
+	// that owns or can create objects can take it apart. serve refuses to run
+	// as any of them.
 	if err := postgres.CheckApplicationRole(ctx, pool); err != nil {
 		return err
 	}

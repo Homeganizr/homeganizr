@@ -21,6 +21,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/db"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/pgversion"
 )
 
 // Action is a migration command.
@@ -102,7 +103,8 @@ const (
 // The status table, the output of the status action, is written to out.
 // A failure is returned, not logged: the command logs it once.
 //
-// Up first checks that the application role exists, and stops with
+// Every action first refuses a PostgreSQL older than 15
+// (pgversion.ErrTooOld). Up then checks that the application role exists, and stops with
 // ErrAppRoleMissing when it does not, before taking the lock.
 func Run(ctx context.Context, cfg Config, action Action, out io.Writer) error {
 	log := observability.FromContext(ctx)
@@ -121,6 +123,13 @@ func Run(ctx context.Context, cfg Config, action Action, out io.Writer) error {
 	}()
 	if err := sqlDB.PingContext(ctx); err != nil {
 		return fmt.Errorf("ping database: %w", err)
+	}
+	var version string
+	if err := sqlDB.QueryRowContext(ctx, pgversion.Query).Scan(&version); err != nil {
+		return fmt.Errorf("read the server version: %w", err)
+	}
+	if err := pgversion.Check(version); err != nil {
+		return err
 	}
 	if action == Up {
 		if err := checkAppRole(ctx, sqlDB, cfg.AppRole); err != nil {

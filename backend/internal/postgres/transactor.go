@@ -2,12 +2,14 @@ package postgres
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
@@ -23,6 +25,10 @@ var (
 	// ErrNotHouseholdTransaction: a household repository method ran in an
 	// identity transaction, which names no household (and would see no row).
 	ErrNotHouseholdTransaction = errors.New("household repository call outside a household transaction")
+	// ErrNotIdentityTransaction: a lookup made before any household is known
+	// (by email, by session token, on a counter) ran in a household
+	// transaction.
+	ErrNotIdentityTransaction = errors.New("identity repository call outside an identity transaction")
 	// ErrTenantChanged: the context's tenant is not the household the
 	// transaction was opened for.
 	ErrTenantChanged = errors.New("tenant context differs from the transaction's household")
@@ -60,12 +66,15 @@ func (t *Transactor) Do(ctx context.Context, fn func(ctx context.Context) error)
 	return run(ctx, t.db, id, fn)
 }
 
-// IdentityTransactor runs work on the deployment-level identity tables
-// (credentials, sessions, sign-in counters), which answer questions asked
-// before a household is known. Its transaction sets no household: a
-// household repository called inside it fails with
-// ErrNotHouseholdTransaction, and the forced row-level security of the
-// household tables would show it no row anyway.
+// IdentityTransactor runs the lookups made before a household is known: a
+// credential by email, a session by token hash, the sign-in counters. Its
+// transaction sets no household: a household repository called inside it
+// fails with ErrNotHouseholdTransaction, and the forced row-level security
+// of the household tables would show it no row anyway. It sets, for that
+// transaction alone, what the context presents (lookup.WithEmail,
+// lookup.WithSession): the row-level security of credentials and sessions
+// shows it the credential of that email and the session of that hash, and
+// no other. It is the only code that sets those settings.
 type IdentityTransactor struct {
 	db Beginner
 }
@@ -78,6 +87,10 @@ func NewIdentityTransactor(db Beginner) *IdentityTransactor { return &IdentityTr
 func (t *IdentityTransactor) Do(ctx context.Context, fn func(ctx context.Context) error) error {
 	return run(ctx, t.db, uuid.Nil, fn)
 }
+
+// setPresented sets, for the current transaction only, the email and the
+// session token hash (in hex) the identity tables' policies compare with.
+const setPresented = "SELECT set_config('app.sign_in_email', $1, true), set_config('app.session_token_hash', $2, true)"
 
 type txKey struct{}
 
@@ -114,6 +127,10 @@ func run(ctx context.Context, db Beginner, household uuid.UUID, fn func(ctx cont
 		if _, err := tx.Exec(ctx, setHousehold, household.String()); err != nil {
 			return fmt.Errorf("set the transaction's household: %w", err)
 		}
+	} else if p := lookup.From(ctx); p.Email != "" || p.SessionHash != nil {
+		if _, err := tx.Exec(ctx, setPresented, p.Email, hex.EncodeToString(p.SessionHash)); err != nil {
+			return fmt.Errorf("set what the transaction presents: %w", err)
+		}
 	}
 	if err := fn(context.WithValue(ctx, txKey{}, &txScope{tx: tx, household: household})); err != nil {
 		return err
@@ -142,15 +159,17 @@ func householdTx(ctx context.Context) (pgx.Tx, error) {
 	return s.tx, nil
 }
 
-// identityTx returns the transaction ctx carries, for the identity
-// repositories. A household transaction serves too, so that creating a
-// household writes its first member's credentials and session atomically
-// with it; the identity tables have no row-level security, so the
-// transaction's household changes nothing for them.
+// identityTx returns the identity transaction ctx carries, for the lookups
+// made before a household is known. A household transaction is refused:
+// what a household does with its own credentials and sessions goes through
+// householdTx, scoped to it.
 func identityTx(ctx context.Context) (pgx.Tx, error) {
 	s, ok := ctx.Value(txKey{}).(*txScope)
 	if !ok {
 		return nil, ErrNoTransaction
+	}
+	if s.household != uuid.Nil {
+		return nil, ErrNotIdentityTransaction
 	}
 	return s.tx, nil
 }

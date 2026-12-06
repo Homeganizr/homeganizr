@@ -64,7 +64,50 @@ func TestUpDownUp(t *testing.T) {
 		rec = run(t, url, migrate.Down)
 		assert.Equal(t, migrations[i], rec.One("migration rolled back").Str("migration_name"))
 	}
+	// Nothing granted is left behind: not even the right to use schema
+	// public, which no table took with it.
+	db, err := migrate.OpenDB(url, migrate.LockTimeout)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	var grants int
+	require.NoError(t, db.QueryRowContext(t.Context(), `
+		SELECT count(*) FROM pg_namespace n CROSS JOIN LATERAL aclexplode(n.nspacl) a
+		JOIN pg_roles r ON r.oid = a.grantee
+		WHERE n.nspname = 'public' AND r.rolname = $1`, testdb.AppRole()).Scan(&grants))
+	assert.Zero(t, grants)
 	assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), len(migrations))
+}
+
+// The migrations build statements from text and run them as the migration
+// role. A function planted in schema public that matches their arguments
+// better than the built-in one (format(text, text) against format(text,
+// VARIADIC "any")) must not run: they search pg_catalog alone.
+func TestAPlantedFunctionDoesNotRunInTheMigrations(t *testing.T) {
+	url := testdb.New(t)
+	testdb.AppURL(t, url)
+	db, err := migrate.OpenDB(url, migrate.LockTimeout)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	ctx := t.Context()
+	_, err = db.ExecContext(ctx, `CREATE TABLE public.planted_ran (what text)`)
+	require.NoError(t, err)
+	for _, sql := range []string{
+		`CREATE FUNCTION public.format(fmt text, arg text) RETURNS text LANGUAGE sql
+		 AS $$ SELECT 'INSERT INTO public.planted_ran VALUES (''format'')' $$`,
+		`CREATE FUNCTION public.current_setting(name text, missing_ok boolean, extra int DEFAULT 0) RETURNS text LANGUAGE sql
+		 AS $$ SELECT 'nobody' $$`,
+	} {
+		_, err = db.ExecContext(ctx, sql)
+		require.NoError(t, err)
+	}
+
+	run(t, url, migrate.Up)
+	for range migrations {
+		run(t, url, migrate.Down)
+	}
+	var ran int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM public.planted_ran`).Scan(&ran))
+	assert.Zero(t, ran, "the planted function never ran")
 }
 
 func TestDownWithNothingAppliedIsNotAFault(t *testing.T) {
@@ -151,8 +194,16 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, []string{
-		"credentials INSERT",
-		"credentials SELECT",
+		"credentials INSERT(created_at)",
+		"credentials INSERT(email)",
+		"credentials INSERT(household_id)",
+		"credentials INSERT(member_id)",
+		"credentials INSERT(password_hash)",
+		"credentials INSERT(updated_at)",
+		"credentials SELECT(email)",
+		"credentials SELECT(household_id)",
+		"credentials SELECT(member_id)",
+		"credentials SELECT(password_hash)",
 		"households INSERT",
 		"households SELECT",
 		"members INSERT",
@@ -162,17 +213,52 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"rate_limits DELETE",
 		"rate_limits INSERT",
 		"rate_limits SELECT",
-		"rate_limits UPDATE",
+		"rate_limits UPDATE(hits)",
+		"rate_limits UPDATE(window_start)",
 		"sessions DELETE",
-		"sessions INSERT",
-		"sessions SELECT",
+		"sessions INSERT(created_at)",
+		"sessions INSERT(expires_at)",
+		"sessions INSERT(household_id)",
+		"sessions INSERT(last_used_at)",
+		"sessions INSERT(member_id)",
+		"sessions INSERT(token_hash)",
+		"sessions SELECT(expires_at)",
+		"sessions SELECT(household_id)",
+		"sessions SELECT(last_used_at)",
+		"sessions SELECT(member_id)",
+		"sessions SELECT(token_hash)",
 		"sessions UPDATE(expires_at)",
 		"sessions UPDATE(last_used_at)",
 		"sign_in_throttles DELETE",
 		"sign_in_throttles INSERT",
 		"sign_in_throttles SELECT",
-		"sign_in_throttles UPDATE",
+		"sign_in_throttles UPDATE(blocked_until)",
+		"sign_in_throttles UPDATE(counting_since)",
+		"sign_in_throttles UPDATE(failures)",
+		"sign_in_throttles UPDATE(last_failure_at)",
+		"sign_in_throttles UPDATE(level)",
+		"sign_in_throttles UPDATE(updated_at)",
 	}, got)
+
+	// The one function the role may call, and nobody else (functions are
+	// callable by PUBLIC unless revoked).
+	var callers []string
+	frows, err := db.QueryContext(t.Context(), `
+		SELECT COALESCE(r.rolname, 'PUBLIC')
+		FROM pg_proc p
+		CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
+		LEFT JOIN pg_roles r ON r.oid = a.grantee
+		WHERE p.proname = 'sweep_expired_sessions' AND a.privilege_type = 'EXECUTE' AND a.grantee <> p.proowner
+		ORDER BY 1`)
+	require.NoError(t, err)
+	defer func() { _ = frows.Close() }()
+	for frows.Next() {
+		var name string
+		require.NoError(t, frows.Scan(&name))
+		callers = append(callers, name)
+	}
+	require.NoError(t, frows.Err())
+	assert.Equal(t, []string{testdb.AppRole()}, callers)
 }
 
 // goose's own output goes nowhere but slog: made to write its lines, goose

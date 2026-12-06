@@ -4,12 +4,12 @@ Status: the two-user setup described here is built. No hosting target is chosen 
 
 ## Database users
 
-Homeganizr needs **two** PostgreSQL users. This is required, not optional: it is what stops one household from ever reading another's data.
+Homeganizr needs PostgreSQL 15 or later, and **two** PostgreSQL users. This is required, not optional: it is what stops one household from ever reading another's data.
 
 | User | Used by | Must be |
 |---|---|---|
 | Migration user | `homeganizr migrate` only | The owner of the database's tables. May be the database's admin user. |
-| Application user | `homeganizr serve` | An ordinary user: **not** a superuser, **not** the owner of any table, and without the right to bypass row-level security. |
+| Application user | `homeganizr serve` | An ordinary user: **not** a superuser, **not** the owner of the database, of a schema or of any table, without the right to bypass row-level security, to create roles or to create objects in the database or its schemas, and not a member of PostgreSQL's built-in all-data, maintenance or server-file roles. |
 
 Why: the database filters every query to the current household by itself. PostgreSQL does not apply that filter to superusers or to a table's owner. If `serve` connects as either, the filter silently does nothing.
 
@@ -50,7 +50,7 @@ After `homeganizr migrate up`, this query, run as the application user, must ret
 SELECT rolsuper, rolbypassrls, rolcreaterole FROM pg_roles WHERE rolname = current_user;
 ```
 
-`homeganizr serve` refuses to start if it finds itself connected as a superuser, as a user that can bypass row-level security, or as a table owner.
+`homeganizr serve` checks more than this query and refuses to start if its user breaks any rule in the table above, or if the server is older than PostgreSQL 15.
 
 ## Other requirements
 
@@ -62,4 +62,6 @@ SELECT rolsuper, rolbypassrls, rolcreaterole FROM pg_roles WHERE rolname = curre
 | Sign-in cookie | `HOMEGANIZR_SESSION_COOKIE_SECURE` is on by default and must stay on: serve the app over HTTPS. |
 | Behind a proxy | Set `HOMEGANIZR_HTTP_TRUSTED_PROXIES` to your proxy's addresses. Without it every visitor appears to come from the proxy, and the limits on wrong sign-in tries and on household creation count them as one. |
 | Who may create a household | Anyone who reaches the app, by default. Set `HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN=false` once your household exists if the app is reachable from the internet. `HOMEGANIZR_HOUSEHOLDS_CREATION_LIMIT` (5) and `HOMEGANIZR_HOUSEHOLDS_CREATION_WINDOW` (1h) limit creation per network address. |
+| Sign-in limits | `HOMEGANIZR_SIGN_IN_EMAIL_LIMIT` (50) wrong tries for one email from all addresses within `HOMEGANIZR_SIGN_IN_EMAIL_WINDOW` (1h) pause that email. |
+| Clean-up | Expired sessions and old counters are removed every `HOMEGANIZR_SWEEP_INTERVAL` (1h). |
 | Migrations | Safe to run from several places at once; they take a lock. Run them before starting a new version of `serve`. |

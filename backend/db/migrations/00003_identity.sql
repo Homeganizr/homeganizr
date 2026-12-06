@@ -1,33 +1,49 @@
 -- +goose Up
 -- Deployment-level identity tables. They answer the questions asked before a
 -- household is known: whose account is this email (sign-in, and whether an
--- email is free), whose session is this token, and how many wrong tries a
--- network address or an email has made. They are not household data: they
--- hold no household content, only what identifies a member (a normalised
--- email, a password hash, the member's and household's ids) and counters. So
--- they carry no row-level security, and households and members (00002) stay
--- forced. They are reached only through their own repositories and their own
--- non-tenant transaction helper, and the application role gets the narrowest
--- rights each table needs.
+-- email is free), whose session is this token, and how many wrong tries have
+-- been made. They hold no household content, only what identifies a member (a
+-- normalised email, a password hash, the member's and household's ids) and
+-- counters under hashed keys.
+--
+-- credentials and sessions name members, so they get row-level security,
+-- enabled and forced, like the household tables (00002). Their policies are
+-- keyed on what the request presents, through transaction-local settings:
+--   - app.household_id (set by the household transactor): a household's own
+--     rows, to read and to write. This is how a household is created with its
+--     first member's credentials and session, how a member's email is read,
+--     and how a device signs out;
+--   - app.sign_in_email (set by the identity transactor): the one credential
+--     of the normalised email a sign-in or a creation was given, to read;
+--   - app.session_token_hash (set by the identity transactor, in hex): the one
+--     session whose token a request carries, to read, renew or end.
+-- No setting, no row: nothing can list emails, password hashes or sessions
+-- across households, and a credential or session can only be inserted into
+-- the household the transaction is scoped to. Expired sessions are deleted
+-- by sweep_expired_sessions, which runs as the tables' owner.
+--
+-- sign_in_throttles and rate_limits hold only hashed keys and counters, name
+-- no member and no household, and carry no row-level security.
 
 -- How a member signs in. An email belongs to one member across the whole
 -- deployment.
 CREATE TABLE credentials (
     member_id     uuid PRIMARY KEY,
     household_id  uuid NOT NULL,
-    -- Normalised by the server: trimmed and lower-cased.
+    -- Normalised by the server (trimmed and lower-cased), and stored and
+    -- compared in that form only: uniqueness and lookups compare the stored
+    -- text itself, which no collation or locale can change.
     email         text NOT NULL CHECK (email <> '' AND char_length(email) <= 254),
     -- argon2id, encoded with its parameters.
     password_hash text NOT NULL CHECK (password_hash LIKE '$argon2id$%'),
     created_at    timestamptz NOT NULL DEFAULT now(),
     updated_at    timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT credentials_email_key UNIQUE (email),
     CONSTRAINT credentials_member_fkey FOREIGN KEY (household_id, member_id)
         REFERENCES members (household_id, id) ON DELETE CASCADE
 );
 
--- Unique without regard to case, whatever the server stored: lookups compare
--- lower(email) and use this index.
-CREATE UNIQUE INDEX credentials_email_key ON credentials (lower(email));
+CREATE INDEX credentials_household_idx ON credentials (household_id, member_id);
 
 -- A signed-in device. Only the SHA-256 of the session's random value is
 -- stored; the value itself is held by the device alone.
@@ -45,19 +61,66 @@ CREATE TABLE sessions (
 CREATE INDEX sessions_member_idx ON sessions (household_id, member_id);
 CREATE INDEX sessions_expires_at_idx ON sessions (expires_at);
 
--- Wrong sign-in tries, per email and per network address. The key is a
--- SHA-256 of the kind and the value (the normalised email, or the address),
--- never the value itself, and a row exists for an email whether or not an
--- account has it.
+ALTER TABLE credentials ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+ALTER TABLE sessions ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
+
+CREATE POLICY credentials_household ON credentials
+    USING (household_id = NULLIF(current_setting('app.household_id', true), '')::uuid)
+    WITH CHECK (household_id = NULLIF(current_setting('app.household_id', true), '')::uuid);
+
+CREATE POLICY credentials_sign_in ON credentials FOR SELECT
+    USING (email = NULLIF(current_setting('app.sign_in_email', true), ''));
+
+CREATE POLICY sessions_household ON sessions
+    USING (household_id = NULLIF(current_setting('app.household_id', true), '')::uuid)
+    WITH CHECK (household_id = NULLIF(current_setting('app.household_id', true), '')::uuid);
+
+CREATE POLICY sessions_presented_read ON sessions FOR SELECT
+    USING (token_hash = decode(NULLIF(current_setting('app.session_token_hash', true), ''), 'hex'));
+
+CREATE POLICY sessions_presented_renew ON sessions FOR UPDATE
+    USING (token_hash = decode(NULLIF(current_setting('app.session_token_hash', true), ''), 'hex'))
+    WITH CHECK (token_hash = decode(NULLIF(current_setting('app.session_token_hash', true), ''), 'hex'));
+
+CREATE POLICY sessions_presented_end ON sessions FOR DELETE
+    USING (token_hash = decode(NULLIF(current_setting('app.session_token_hash', true), ''), 'hex'));
+
+-- The sweep, below, runs as the role that owns the tables (this one); these
+-- two policies are for that role alone, never the application role.
+CREATE POLICY sessions_sweep_read ON sessions FOR SELECT TO CURRENT_USER USING (true);
+CREATE POLICY sessions_sweep_delete ON sessions FOR DELETE TO CURRENT_USER USING (true);
+
+-- Deletes the sessions that ended at or before cutoff, and says how many. It
+-- runs as its owner, the tables' owner, so the application role can sweep
+-- expired sessions without being able to see any; it fixes its own search
+-- path, so nothing the caller planted can run inside it.
+-- +goose StatementBegin
+CREATE FUNCTION sweep_expired_sessions(cutoff timestamptz) RETURNS bigint
+    LANGUAGE sql
+    SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+AS $$
+    WITH gone AS (DELETE FROM public.sessions WHERE expires_at <= cutoff RETURNING 1)
+    SELECT count(*) FROM gone
+$$;
+-- +goose StatementEnd
+
+-- Wrong sign-in tries, per email and network address together, per network
+-- address, and per email. The key is a SHA-256 of the kind and the values
+-- (the normalised email, the address), never the values themselves, and a row
+-- exists for an email whether or not an account has it. A row is written
+-- only when a wrong try is counted; a refused try writes nothing.
 CREATE TABLE sign_in_throttles (
     key             bytea PRIMARY KEY CHECK (octet_length(key) = 32),
-    -- Wrong tries since the last pause, the last success or the last quiet
-    -- period.
+    -- Wrong tries counted since counting_since.
     failures        integer NOT NULL DEFAULT 0 CHECK (failures >= 0),
-    -- How many pauses in a row so far: each one is longer.
+    -- How many pauses so far: each one is longer.
     level           integer NOT NULL DEFAULT 0 CHECK (level >= 0),
     blocked_until   timestamptz,
     last_failure_at timestamptz,
+    -- When the current count started (the first wrong try counted since the
+    -- last reset).
+    counting_since  timestamptz,
     updated_at      timestamptz NOT NULL DEFAULT now()
 );
 
@@ -73,33 +136,52 @@ CREATE TABLE rate_limits (
 
 CREATE INDEX rate_limits_window_start_idx ON rate_limits (window_start);
 
+-- The block below builds statements from text and runs them as the migration
+-- role: while it runs only pg_catalog is searched (see 00002), and every
+-- object is named with its schema.
+SET LOCAL search_path = pg_catalog, pg_temp;
+
 -- +goose StatementBegin
 DO $$
 DECLARE
-    app text := current_setting('homeganizr.app_role', true);
+    app text := pg_catalog.current_setting('homeganizr.app_role', true);
 BEGIN
-    IF app IS NULL OR app = '' OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = app) THEN
+    IF app IS NULL OR app = '' OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = app) THEN
         RAISE EXCEPTION 'the application role does not exist: create it before migrating'
             USING ERRCODE = 'undefined_object';
     END IF;
-    IF app = current_user THEN
+    IF app = CURRENT_USER THEN
         RAISE EXCEPTION 'the application role must not be the role that runs the migrations'
             USING ERRCODE = 'invalid_grant_operation';
     END IF;
-    -- A credential is created with its member and read at sign-in; it is
+    -- Exactly the columns and commands the app uses. A credential is created
+    -- with its member and read at sign-in and for the member's email; it is
     -- never changed or deleted by the app yet (a member's removal cascades).
-    EXECUTE format('GRANT SELECT, INSERT ON credentials TO %I', app);
+    EXECUTE pg_catalog.format('GRANT SELECT (member_id, household_id, email, password_hash) ON public.credentials TO %I', app);
+    EXECUTE pg_catalog.format('GRANT INSERT (member_id, household_id, email, password_hash, created_at, updated_at) ON public.credentials TO %I', app);
     -- A session is created, read, renewed and ended.
-    EXECUTE format('GRANT SELECT, INSERT, DELETE, UPDATE (last_used_at, expires_at) ON sessions TO %I', app);
+    EXECUTE pg_catalog.format('GRANT SELECT (token_hash, member_id, household_id, last_used_at, expires_at) ON public.sessions TO %I', app);
+    EXECUTE pg_catalog.format('GRANT INSERT (token_hash, member_id, household_id, created_at, last_used_at, expires_at) ON public.sessions TO %I', app);
+    EXECUTE pg_catalog.format('GRANT UPDATE (last_used_at, expires_at), DELETE ON public.sessions TO %I', app);
+    -- Expired sessions are swept through the function alone.
+    EXECUTE 'REVOKE ALL ON FUNCTION public.sweep_expired_sessions(timestamptz) FROM PUBLIC';
+    EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION public.sweep_expired_sessions(timestamptz) TO %I', app);
     -- Counters are created, updated and swept.
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON sign_in_throttles TO %I', app);
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON rate_limits TO %I', app);
+    EXECUTE pg_catalog.format('GRANT SELECT, INSERT, DELETE, UPDATE (failures, level, blocked_until, last_failure_at, counting_since, updated_at) ON public.sign_in_throttles TO %I', app);
+    EXECUTE pg_catalog.format('GRANT SELECT, INSERT, DELETE, UPDATE (window_start, hits) ON public.rate_limits TO %I', app);
 END
 $$;
 -- +goose StatementEnd
 
+-- Back to the usual search path for what runs after this file in the same
+-- transaction (goose records the migration).
+SET LOCAL search_path TO DEFAULT;
+
 -- +goose Down
-DROP TABLE rate_limits;
-DROP TABLE sign_in_throttles;
-DROP TABLE sessions;
-DROP TABLE credentials;
+SET LOCAL search_path = pg_catalog, pg_temp;
+DROP TABLE public.rate_limits;
+DROP TABLE public.sign_in_throttles;
+DROP FUNCTION public.sweep_expired_sessions(timestamptz);
+DROP TABLE public.sessions;
+DROP TABLE public.credentials;
+SET LOCAL search_path TO DEFAULT;

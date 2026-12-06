@@ -58,7 +58,9 @@ jobs:
       - name: Migrations apply, revert and apply again
         run: |
           mise run migrate
-          (cd backend && go run ./cmd/homeganizr migrate down)
+          # Every migration is reverted, one step per file, down to an empty schema.
+          (cd backend && go build -o "$RUNNER_TEMP/homeganizr" ./cmd/homeganizr)
+          for _ in backend/db/migrations/*.sql; do "$RUNNER_TEMP/homeganizr" migrate down; done
           mise run migrate
       - run: mise run test
         env:

@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 	"github.com/homeganizr/homeganizr/backend/internal/testdb"
 )
@@ -67,11 +68,7 @@ func (d tenancyDB) household(t *testing.T, email string) (uuid.UUID, uuid.UUID) 
 		if _, err := tx.Exec(ctx, `INSERT INTO members (id, household_id, name, colour, language, owner) VALUES ($1, $2, 'Sam', 'magenta', 'en', true)`, member, hh); err != nil {
 			return err
 		}
-		itx, err := identityTx(ctx)
-		if err != nil {
-			return err
-		}
-		_, err = itx.Exec(ctx, `INSERT INTO credentials (member_id, household_id, email, password_hash) VALUES ($1, $2, $3, '$argon2id$x')`, member, hh, email)
+		_, err = tx.Exec(ctx, `INSERT INTO credentials (member_id, household_id, email, password_hash) VALUES ($1, $2, $3, '$argon2id$x')`, member, hh, email)
 		return err
 	})
 	require.NoError(t, err)
@@ -88,7 +85,7 @@ func pgCode(err error) string {
 
 const (
 	insufficientPrivilege = "42501"
-	uniqueViolation       = "23505"
+	codeUniqueViolation   = "23505"
 )
 
 func count(t *testing.T, ctx context.Context, q interface {
@@ -113,12 +110,12 @@ func TestAQueryWithoutTheHouseholdSettingSeesNothing(t *testing.T) {
 	_, err := d.app.Exec(ctx, `INSERT INTO households (id, time_zone) VALUES ($1, 'UTC')`, uuid.Must(uuid.NewV7()))
 	assert.Equal(t, insufficientPrivilege, pgCode(err), "new row violates row-level security")
 
-	require.NoError(t, NewIdentityTransactor(d.app).Do(ctx, func(ctx context.Context) error {
+	require.NoError(t, NewIdentityTransactor(d.app).Do(lookup.WithEmail(ctx, "a@example.com"), func(ctx context.Context) error {
 		tx, err := identityTx(ctx)
 		require.NoError(t, err)
 		assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM households`))
 		assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM members`))
-		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM credentials`), "identity tables are reachable")
+		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM credentials`), "the credential of the email presented is reachable")
 		return nil
 	}))
 }
@@ -210,6 +207,13 @@ func TestTheApplicationRoleCannotDisableOrBypassThePolicies(t *testing.T) {
 	for _, sql := range []string{
 		`ALTER TABLE households DISABLE ROW LEVEL SECURITY`,
 		`ALTER TABLE members NO FORCE ROW LEVEL SECURITY`,
+		`ALTER TABLE credentials DISABLE ROW LEVEL SECURITY`,
+		`ALTER TABLE sessions NO FORCE ROW LEVEL SECURITY`,
+		`DROP POLICY credentials_sign_in ON credentials`,
+		`ALTER POLICY sessions_household ON sessions USING (true)`,
+		`CREATE POLICY everything ON credentials USING (true)`,
+		`DROP FUNCTION sweep_expired_sessions(timestamptz)`,
+		`CREATE OR REPLACE FUNCTION sweep_expired_sessions(cutoff timestamptz) RETURNS bigint LANGUAGE sql AS $$ SELECT 0::bigint $$`,
 		`DROP POLICY households_tenant ON households`,
 		`ALTER POLICY members_tenant ON members USING (true)`,
 		`CREATE POLICY everything ON households USING (true)`,
@@ -250,9 +254,9 @@ func TestTheSchemaEnforcesUniqueness(t *testing.T) {
 	a, _ := d.household(t, "sam@example.com")
 	b, memberB := d.household(t, "alex@example.com")
 
-	t.Run("an email belongs to one member, whatever its case", func(t *testing.T) {
+	t.Run("an email belongs to one member", func(t *testing.T) {
 		err := NewTransactor(d.app).Do(tenant.With(t.Context(), b), func(ctx context.Context) error {
-			tx, err := identityTx(ctx)
+			tx, err := householdTx(ctx)
 			require.NoError(t, err)
 			_, err = tx.Exec(ctx, `UPDATE credentials SET email = email`) // no UPDATE right
 			assert.Equal(t, insufficientPrivilege, pgCode(err))
@@ -266,10 +270,11 @@ func TestTheSchemaEnforcesUniqueness(t *testing.T) {
 			if _, err := tx.Exec(ctx, `INSERT INTO members (id, household_id, name, colour, language) VALUES ($1, $2, 'Kim', 'lime', 'en')`, other, b); err != nil {
 				return err
 			}
-			_, err = tx.Exec(ctx, `INSERT INTO credentials (member_id, household_id, email, password_hash) VALUES ($1, $2, 'SAM@Example.com', '$argon2id$x')`, other, b)
+			// Stored and compared in the normalised form the server makes.
+			_, err = tx.Exec(ctx, `INSERT INTO credentials (member_id, household_id, email, password_hash) VALUES ($1, $2, 'sam@example.com', '$argon2id$x')`, other, b)
 			return err
 		})
-		assert.Equal(t, uniqueViolation, pgCode(err))
+		assert.Equal(t, codeUniqueViolation, pgCode(err))
 	})
 
 	t.Run("a colour is unique within a household, not across", func(t *testing.T) {
@@ -281,7 +286,7 @@ func TestTheSchemaEnforcesUniqueness(t *testing.T) {
 				return err
 			})
 		}
-		assert.Equal(t, uniqueViolation, pgCode(insert(a, "magenta")))
+		assert.Equal(t, codeUniqueViolation, pgCode(insert(a, "magenta")))
 		require.NoError(t, insert(a, "yellow"))
 		require.NoError(t, insert(b, "yellow"), "another household may use the same colour")
 	})
@@ -293,13 +298,13 @@ func TestTheSchemaEnforcesUniqueness(t *testing.T) {
 			_, err = tx.Exec(ctx, `INSERT INTO members (id, household_id, name, colour, language, owner) VALUES (gen_random_uuid(), $1, 'X', 'violet', 'en', true)`, a)
 			return err
 		})
-		assert.Equal(t, uniqueViolation, pgCode(err))
+		assert.Equal(t, codeUniqueViolation, pgCode(err))
 	})
 
 	t.Run("a session cannot pair a member with another household", func(t *testing.T) {
 		hash := sha256.Sum256([]byte("token"))
-		err := NewIdentityTransactor(d.app).Do(t.Context(), func(ctx context.Context) error {
-			tx, err := identityTx(ctx)
+		err := NewTransactor(d.app).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
+			tx, err := householdTx(ctx)
 			require.NoError(t, err)
 			_, err = tx.Exec(ctx, `INSERT INTO sessions (token_hash, member_id, household_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, hash[:], memberB, a)
 			return err
@@ -327,6 +332,11 @@ func TestTheTransactorRules(t *testing.T) {
 	require.NoError(t, NewIdentityTransactor(d.app).Do(ctx, func(ctx context.Context) error {
 		_, err := householdTx(ctx)
 		assert.ErrorIs(t, err, ErrNotHouseholdTransaction, "an identity transaction names no household")
+		return nil
+	}))
+	require.NoError(t, tx.Do(ctx, func(ctx context.Context) error {
+		_, err := identityTx(ctx)
+		assert.ErrorIs(t, err, ErrNotIdentityTransaction, "a household transaction is not an identity one")
 		return nil
 	}))
 

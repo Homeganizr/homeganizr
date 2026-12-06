@@ -120,3 +120,28 @@ func TestPoolRejectsAMalformedURL(t *testing.T) {
 	require.Error(t, err)
 	assert.NotContains(t, err.Error(), ":p@")
 }
+
+// A temporary table the application role creates does not shadow a real one
+// for the app's unqualified queries on that connection: pg_temp is searched
+// last.
+func TestPoolATemporaryTableDoesNotShadowARealOne(t *testing.T) {
+	_, appURL := testdb.Migrated(t)
+	pool, err := postgres.NewPool(t.Context(), appURL, poolCfg)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+
+	conn, err := pool.Acquire(t.Context())
+	require.NoError(t, err)
+	defer conn.Release()
+	_, err = conn.Exec(t.Context(), "CREATE TEMPORARY TABLE members (name text)")
+	require.NoError(t, err, "PUBLIC keeps TEMPORARY on the database")
+	_, err = conn.Exec(t.Context(), "INSERT INTO pg_temp.members VALUES ('SHADOW')")
+	require.NoError(t, err)
+
+	var path string
+	require.NoError(t, conn.QueryRow(t.Context(), "SHOW search_path").Scan(&path))
+	assert.Equal(t, "public, pg_temp", path)
+	var n int
+	require.NoError(t, conn.QueryRow(t.Context(), "SELECT count(*) FROM members WHERE name = 'SHADOW'").Scan(&n))
+	assert.Zero(t, n, "members is public.members, not the temporary table")
+}

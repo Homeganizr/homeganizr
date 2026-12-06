@@ -52,27 +52,59 @@ CREATE POLICY members_tenant ON members
 -- The application role, named by `homeganizr migrate` in the session setting
 -- homeganizr.app_role (migrate.app-role), must exist already: migrations
 -- never create it.
+--
+-- The block below builds statements from text and runs them as the migration
+-- role, so it must not resolve a name a less trusted role could have planted:
+-- a function or operator in schema public that matches its arguments better
+-- than the built-in one would run instead. While it runs only pg_catalog is
+-- searched, and the tables are named with their schema.
+SET LOCAL search_path = pg_catalog, pg_temp;
+
 -- +goose StatementBegin
 DO $$
 DECLARE
-    app text := current_setting('homeganizr.app_role', true);
+    app text := pg_catalog.current_setting('homeganizr.app_role', true);
 BEGIN
-    IF app IS NULL OR app = '' OR NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = app) THEN
+    IF app IS NULL OR app = '' OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = app) THEN
         RAISE EXCEPTION 'the application role does not exist: create it before migrating'
             USING ERRCODE = 'undefined_object';
     END IF;
-    IF app = current_user THEN
+    IF app = CURRENT_USER THEN
         RAISE EXCEPTION 'the application role must not be the role that runs the migrations'
             USING ERRCODE = 'invalid_grant_operation';
     END IF;
-    EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', app);
-    EXECUTE format('GRANT SELECT, INSERT ON households TO %I', app);
-    EXECUTE format('GRANT SELECT, INSERT, UPDATE (language, updated_at) ON members TO %I', app);
+    EXECUTE pg_catalog.format('GRANT USAGE ON SCHEMA public TO %I', app);
+    EXECUTE pg_catalog.format('GRANT SELECT, INSERT ON public.households TO %I', app);
+    EXECUTE pg_catalog.format('GRANT SELECT, INSERT, UPDATE (language, updated_at) ON public.members TO %I', app);
 END
 $$;
 -- +goose StatementEnd
 
+-- Back to the usual search path for what runs after this file in the same
+-- transaction (goose records the migration).
+SET LOCAL search_path TO DEFAULT;
+
 -- +goose Down
--- Dropping a table drops its policies and the rights granted on it.
-DROP TABLE members;
-DROP TABLE households;
+-- Dropping a table drops its policies and the rights granted on it. The
+-- right to use schema public, granted above, is taken back by hand, with
+-- only pg_catalog searched (see above).
+SET LOCAL search_path = pg_catalog, pg_temp;
+
+-- +goose StatementBegin
+DO $$
+DECLARE
+    app text := pg_catalog.current_setting('homeganizr.app_role', true);
+BEGIN
+    IF app IS NOT NULL AND app <> '' AND EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = app) THEN
+        EXECUTE pg_catalog.format('REVOKE USAGE ON SCHEMA public FROM %I', app);
+    END IF;
+END
+$$;
+-- +goose StatementEnd
+
+-- Back to the usual search path for what runs after this file in the same
+-- transaction (goose records the migration).
+SET LOCAL search_path TO DEFAULT;
+
+DROP TABLE public.members;
+DROP TABLE public.households;

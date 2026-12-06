@@ -62,5 +62,6 @@ type SignInThrottle struct {
 	Level         int32
 	BlockedUntil  *time.Time
 	LastFailureAt *time.Time
+	CountingSince *time.Time
 	UpdatedAt     time.Time
 }
