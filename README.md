@@ -30,6 +30,15 @@ mise run dev        # backend on :8080, web on :5173
 | `mise run obs:up` | Starts Prometheus, Loki, Alloy and Grafana. |
 | `mise run db:down` | Stops every service; data volumes are kept. |
 
+### Working in several worktrees
+
+Each linked git worktree gets its own PostgreSQL, Valkey and ports, so several can run at once. `mise run setup` runs `worktree:env`, which writes a block to `.env` with a Compose project named `homeganizr-<folder>-<path hash>` and a set of ports above 20000, and prints the URLs. The main checkout keeps 5432, 6379, 8080, 9090 and 5173.
+
+- In a worktree, every task that uses Docker or the ports refuses to run until `mise run setup` has run there. A worktree created before this existed must be rebased and set up again.
+- The block owns its variables: an earlier line in `.env` setting one of them (a port, an address, the database URL) is commented out and reported.
+- Run `mise run worktree:clean` before deleting a worktree to remove its containers and volumes. It never touches the main checkout's.
+- Grafana, Loki and Prometheus are one shared set, started from the main checkout. A worktree's backend does not appear there.
+
 Seeing the logs: `mise run dev` prints the backend's log in the terminal, one JSON line per event, at `debug` level (set `HOMEGANIZR_LOG_LEVEL=info` for what production writes). To read them in Grafana, the backend must run as a container, because the collector reads container output: stop `mise run dev`, then `mise run obs:up` and `docker compose --profile app up -d --build backend`, and open Grafana at http://localhost:3000 (development login `admin` / `admin`), then Explore, and choose the Loki data source. The container also runs at `debug` unless `HOMEGANIZR_LOG_LEVEL` is set. The standard the log follows is in [`docs/architecture.md`](docs/architecture.md), "Logging".
 
 The backend binary has three subcommands: `serve`, `migrate` (`up`, `down`, `status`) and `version`. It is configured by flags, by `HOMEGANIZR_*` environment variables, or by a file given with `--config`.

@@ -1,5 +1,6 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// E2E_PORT is set per worktree (mise run worktree:env); 5199 in the main checkout.
 const port = Number(process.env.E2E_PORT ?? 5199);
 
 // Browsers live in node_modules (PLAYWRIGHT_BROWSERS_PATH=0, set by the npm scripts), never in a global location.
