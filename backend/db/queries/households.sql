@@ -22,3 +22,10 @@ WHERE household_id = $1 AND id = $2;
 UPDATE members SET language = $3, updated_at = $4
 WHERE household_id = $1 AND id = $2
 RETURNING id, household_id, name, colour, language, owner, created_at, updated_at;
+
+-- name: ListMembers :many
+-- The oldest first.
+SELECT id, household_id, name, colour, language, owner, created_at, updated_at
+FROM members
+WHERE household_id = $1
+ORDER BY created_at, id;

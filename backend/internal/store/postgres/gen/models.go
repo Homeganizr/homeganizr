@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 type AppMeta struct {
@@ -39,6 +40,18 @@ type Member struct {
 	Owner       bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+}
+
+type Occurrence struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	TaskID      uuid.UUID
+	State       string
+	Due         pgtype.Date
+	ActedOn     pgtype.Date
+	ActedBy     *uuid.UUID
+	ActedAt     *time.Time
+	CreatedAt   time.Time
 }
 
 type PendingHouseholdConfirmation struct {
@@ -85,4 +98,18 @@ type SignInThrottle struct {
 	LastFailureAt *time.Time
 	CountingSince *time.Time
 	UpdatedAt     time.Time
+}
+
+type Task struct {
+	ID           uuid.UUID
+	HouseholdID  uuid.UUID
+	Title        string
+	Notes        *string
+	ScheduleKind string
+	OneOffMode   *string
+	OneOffDate   pgtype.Date
+	AssigneeID   *uuid.UUID
+	RoomID       *uuid.UUID
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }

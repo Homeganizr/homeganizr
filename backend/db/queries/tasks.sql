@@ -1,0 +1,69 @@
+-- Tasks and occurrences (00006_tasks.sql). These run only inside the
+-- transactor's household transaction. Each one names the household itself
+-- (the repository passes the transaction's household, never a value from a
+-- service), and row-level security enforces the same rule a second time.
+
+-- name: LockTasks :exec
+-- Serialises, until the transaction ends, the changes that add an open task
+-- to the household (creating a task, giving a finished task a new date), so
+-- that the ceiling on open tasks is counted and written without another such
+-- change in between. Same pattern as LockRooms, under another key.
+SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.tasks:' || $1::text, 0));
+
+-- name: CountOpenOccurrences :one
+SELECT count(*)::int FROM occurrences WHERE household_id = $1 AND state = 'open';
+
+-- name: CreateTask :one
+INSERT INTO tasks (id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at)
+VALUES (@id, @household_id, @title, @notes, @schedule_kind, @one_off_mode, @one_off_date, @assignee_id, @room_id, @at, @at)
+RETURNING *;
+
+-- name: GetTask :one
+SELECT * FROM tasks WHERE household_id = $1 AND id = $2;
+
+-- name: GetTaskForUpdate :one
+-- Holds the task's row until the transaction ends: every change to a task or
+-- to its occurrences takes it first, so they happen one after the other.
+SELECT * FROM tasks WHERE household_id = $1 AND id = $2 FOR UPDATE;
+
+-- name: UpdateTask :one
+UPDATE tasks SET title = @title, notes = @notes, schedule_kind = @schedule_kind, one_off_mode = @one_off_mode,
+    one_off_date = @one_off_date, assignee_id = @assignee_id, room_id = @room_id, updated_at = @at
+WHERE household_id = @household_id AND id = @id
+RETURNING *;
+
+-- name: OpenOccurrence :one
+INSERT INTO occurrences (id, household_id, task_id, state, due, created_at)
+VALUES (@id, @household_id, @task_id, 'open', @due, @at)
+RETURNING *;
+
+-- name: GetOccurrence :one
+SELECT * FROM occurrences WHERE household_id = $1 AND id = $2;
+
+-- name: GetOpenOccurrence :one
+SELECT * FROM occurrences WHERE household_id = $1 AND task_id = $2 AND state = 'open';
+
+-- name: CloseOccurrence :execrows
+-- Only an open occurrence changes state; 0 rows means it was not open.
+UPDATE occurrences SET state = @state, acted_on = @acted_on, acted_by = @acted_by, acted_at = @acted_at
+WHERE household_id = @household_id AND id = @id AND state = 'open';
+
+-- name: ReopenOccurrence :execrows
+-- Only a done or discarded occurrence is brought back; the recorded action
+-- is cleared.
+UPDATE occurrences SET state = 'open', acted_on = NULL, acted_by = NULL, acted_at = NULL
+WHERE household_id = @household_id AND id = @id AND state IN ('done', 'discarded');
+
+-- name: ListOpenOccurrences :many
+-- What Now shows: every open occurrence of the household, with its task, its
+-- task's member and room when it has them.
+SELECT o.id AS occurrence_id, o.due,
+    t.id AS task_id, t.title, t.notes, t.schedule_kind, t.one_off_mode, t.one_off_date,
+    t.assignee_id, t.room_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
+    m.name AS assignee_name, m.colour AS assignee_colour,
+    r.name AS room_name
+FROM occurrences o
+JOIN tasks t ON t.household_id = o.household_id AND t.id = o.task_id
+LEFT JOIN members m ON m.household_id = t.household_id AND m.id = t.assignee_id
+LEFT JOIN rooms r ON r.household_id = t.household_id AND r.id = t.room_id
+WHERE o.household_id = $1 AND o.state = 'open';
