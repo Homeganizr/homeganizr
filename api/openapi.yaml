@@ -440,6 +440,194 @@ paths:
                 $ref: "#/components/schemas/Error"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+  /api/v1/rooms:
+    get:
+      operationId: listRooms
+      summary: List the rooms
+      description: >-
+        Returns every room of the household, in the household's order (the order
+        members see on the House screen). Needs a signed-in member; any member
+        may use it.
+      tags: [rooms]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The rooms, in order. Empty when there are none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Rooms"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+    post:
+      operationId: createRoom
+      summary: Add a room
+      description: >-
+        Adds a room to the household, placed last. Any signed-in member may do
+        it. A household holds at most 100 rooms. Every connection of the
+        household receives a rooms.changed message. Limited per member (writes to
+        rooms of any kind count together).
+      tags: [rooms]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRoomRequest"
+      responses:
+        "201":
+          description: The room was added, last.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Room"
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "409":
+          $ref: "#/components/responses/RoomConflict"
+        "422":
+          $ref: "#/components/responses/InvalidRoomName"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/RoomsBusy"
+  /api/v1/rooms/{roomId}:
+    parameters:
+      - $ref: "#/components/parameters/RoomId"
+    patch:
+      operationId: renameRoom
+      summary: Rename a room
+      description: >-
+        Changes the name of a room. The same rules as for a new room apply;
+        giving a room its own name in another case ("kitchen" to "Kitchen") is
+        allowed. Any signed-in member may do it. Every connection of the
+        household receives a rooms.changed message. Limited per member (writes to
+        rooms of any kind count together).
+      tags: [rooms]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RenameRoomRequest"
+      responses:
+        "200":
+          description: The room, after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Room"
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        "409":
+          description: >-
+            Another room of the household already has this name, ignoring case
+            (code room_name_taken). The message is translated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          $ref: "#/components/responses/InvalidRoomName"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    delete:
+      operationId: deleteRoom
+      summary: Remove a room
+      description: >-
+        Removes a room. Its tasks keep going, without a room. It cannot be
+        undone; adding a room with the same name again does not put the tasks
+        back. Any signed-in member may do it. Every connection of the household
+        receives a rooms.changed message. Limited per member (writes to rooms of
+        any kind count together).
+      tags: [rooms]
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: The room is gone.
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/RoomNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/RoomsBusy"
+  /api/v1/room-order:
+    put:
+      operationId: reorderRooms
+      summary: Put the rooms in a new order
+      description: >-
+        Sets the order of the household's rooms. The body holds the id of every
+        room, once each, in the wanted order. If the list is not exactly the
+        household's current set of rooms (a room was added or removed since the
+        client read the list) nothing changes and the answer is 409 with code
+        rooms_changed: read the list again. Any signed-in member may do it.
+        Every connection of the household receives a
+        rooms.changed message. Limited per member (writes to rooms of any kind
+        count together).
+      tags: [rooms]
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReorderRoomsRequest"
+      responses:
+        "200":
+          description: The rooms, in their new order.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Rooms"
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "409":
+          description: >-
+            The list is not exactly the household's current rooms (code
+            rooms_changed). Nothing was changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/RoomsBusy"
 components:
   securitySchemes:
     sessionCookie:
@@ -455,6 +643,15 @@ components:
         attribute off (session.cookie-secure, plain-HTTP development only) it
         is homeganizr_session instead. The server reads only the name that
         matches its setting.
+  parameters:
+    RoomId:
+      name: roomId
+      in: path
+      required: true
+      description: The id of a room of the household.
+      schema:
+        type: string
+        format: uuid
   headers:
     SessionCookie:
       description: >-
@@ -479,7 +676,51 @@ components:
     NotSignedIn:
       description: >-
         There is no valid session (code not_signed_in): the person is not signed
-        in, or the session has ended.
+        in, or the session has ended. A request that changes something and that
+        the browser says comes from another site or origin gets the same
+        answer, because the session cookie is not read then (only the
+        operations that set or clear the cookie answer 403 cross_origin).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RoomNotFound:
+      description: >-
+        There is no such room in the household (code room_not_found). A room of
+        another household gets the same answer.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RoomConflict:
+      description: >-
+        Another room of the household already has this name, ignoring case
+        (code room_name_taken), or the household already holds 100 rooms (code
+        too_many_rooms). The message is translated.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InvalidRoomName:
+      description: >-
+        The request fits the contract but the name cannot be used (code
+        invalid_name): after the surrounding spaces are removed it is empty,
+        shows no visible character, is longer than 40 characters, or holds a
+        control character, a line or paragraph separator, or an invisible
+        character (a formatting character, a Hangul filler, the combining
+        grapheme joiner, the blank Braille pattern, a variation selector
+        other than one U+FE0E or U+FE0F right after a character) other than
+        the joiners emoji and some scripts need. The message says which, in the request's language. The field is
+        named in the log, never its value.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    RoomsBusy:
+      description: >-
+        The household's rooms are being changed by other requests and this one
+        could not take its turn within a few seconds (code unavailable). Nothing
+        was changed: try again.
       content:
         application/json:
           schema:
@@ -515,12 +756,14 @@ components:
         - $ref: "#/components/schemas/WSHello"
         - $ref: "#/components/schemas/WSMeUpdated"
         - $ref: "#/components/schemas/WSSessionEnded"
+        - $ref: "#/components/schemas/WSRoomsChanged"
       discriminator:
         propertyName: type
         mapping:
           hello: "#/components/schemas/WSHello"
           me.updated: "#/components/schemas/WSMeUpdated"
           session.ended: "#/components/schemas/WSSessionEnded"
+          rooms.changed: "#/components/schemas/WSRoomsChanged"
     WSHello:
       type: object
       description: >-
@@ -561,6 +804,19 @@ components:
         type:
           type: string
           enum: [session.ended]
+    WSRoomsChanged:
+      type: object
+      description: >-
+        Sent to every connection of the household when its rooms changed (one
+        was added, renamed, moved or removed), the one that caused it included.
+        A signal only, with no list: the browser reads the rooms again with
+        listRooms, so the list it shows always follows the last change.
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [rooms.changed]
     Schedule:
       description: >-
         When a task happens. Exactly one kind: once, repeating a set time after
@@ -922,6 +1178,71 @@ components:
           type: string
           description: The household's IANA time zone name.
           example: Europe/Paris
+    Room:
+      type: object
+      description: A room of the household.
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Kitchen
+    Rooms:
+      type: array
+      description: The rooms of the household, in the household's order.
+      maxItems: 100
+      items:
+        $ref: "#/components/schemas/Room"
+    CreateRoomRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          $ref: "#/components/schemas/RoomName"
+    RenameRoomRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          $ref: "#/components/schemas/RoomName"
+    RoomName:
+      type: string
+      description: >-
+        The room's name. The text is normalised (Unicode NFC), every kind of
+        space becomes an ordinary space, runs of spaces become one and
+        surrounding spaces are removed; the name is then 1 to 40 characters, with at
+        least one visible one, and holds no control character, line or
+        paragraph separator or invisible character (the joiners emoji and
+        some scripts need are allowed, and one U+FE0E or U+FE0F right after a
+        character). Otherwise it is refused with
+        422 and code invalid_name, the message telling which rule. At most 200
+        characters as sent, so that spaces around a valid name never make a
+        request invalid. Unique within the household ignoring case, letter-form
+        differences (Unicode case folding) and any invisible joiner or selector
+        left in the name: a name already taken is
+        refused with 409 and code room_name_taken.
+      minLength: 1
+      maxLength: 200
+      example: Kitchen
+    ReorderRoomsRequest:
+      type: object
+      additionalProperties: false
+      required: [roomIds]
+      properties:
+        roomIds:
+          type: array
+          description: >-
+            The id of every room of the household, once each, in the wanted
+            order.
+          maxItems: 100
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
     Error:
       type: object
       required: [code, message]

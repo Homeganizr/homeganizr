@@ -45,8 +45,9 @@ var (
 
 // Which limit refused a request (TooManyError.Limit).
 const (
-	LimitSignIn  = "sign_in" // too many wrong sign-in tries
-	LimitPreview = "preview" // too many schedule previews from one member
+	LimitSignIn     = "sign_in"     // too many wrong sign-in tries
+	LimitPreview    = "preview"     // too many schedule previews from one member
+	LimitRoomWrites = "room_writes" // too many changes to rooms from one member
 )
 
 // TooManyError refuses a request for a while: too many tries or requests.

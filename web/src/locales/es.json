@@ -39,7 +39,8 @@
     },
     "house": {
       "title": "Casa",
-      "sub": "Miembros y zonas.",
+      "eyebrow": "Zonas",
+      "sub": "Las zonas a las que puede pertenecer una tarea.",
       "signedIn": "Sesión de <b>{{name}}</b>"
     },
     "editor": {
@@ -386,5 +387,41 @@
     "checking": "Comprobando tu sesión…",
     "unavailable": "No se pudo contactar con el servidor para comprobar tu sesión.",
     "retry": "Reintentar"
+  },
+  "rooms": {
+    "title": "Zonas",
+    "hint": "Elegir una zona para una tarea es siempre opcional. Estas zonas son también las que ofrece el filtro por zona.",
+    "loading": "Cargando las zonas…",
+    "loadFailed": "No se pudieron cargar las zonas.",
+    "retry": "Reintentar",
+    "emptyTitle": "Aún no hay zonas",
+    "emptyText": "Las zonas son opcionales. Añade una si ayuda a ordenar las tareas.",
+    "addLabel": "Añadir una zona",
+    "addPlaceholder": "Baño, Pasillo…",
+    "addKey": "Añadir",
+    "renameKey": "Renombrar",
+    "renameName": "Renombrar {{name}}",
+    "removeKey": "Quitar",
+    "removeName": "Quitar {{name}}",
+    "nameLabel": "Nombre de la zona",
+    "saveKey": "Guardar",
+    "cancelKey": "Cancelar",
+    "handleName": "Mover {{name}}",
+    "handleHelp": "Pulsa la flecha arriba o abajo para mover esta zona en la lista. Inicio y Fin la llevan al primer o al último lugar. También puedes arrastrarla.",
+    "noteInvalid": "Una zona necesita un nombre con al menos un carácter visible, 40 como máximo.",
+    "noteTaken": "Ya hay una zona con ese nombre. Elige otro.",
+    "noteTooMany": "La casa no puede tener más de 100 zonas. Quita una para dejar espacio.",
+    "noteFailed": "No funcionó. Inténtalo de nuevo en un momento.",
+    "reorderChanged": "Alguien más cambió las zonas, así que la lista se muestra como está ahora.",
+    "reorderFailed": "No se pudo guardar el nuevo orden, así que la lista se muestra como está ahora.",
+    "removeBar": "Quitar zona",
+    "removeTitle": "¿Quitar {{name}}?",
+    "removeText": "Las tareas de esta zona se quedan, solo que sin zona.",
+    "keepKey": "Conservarla",
+    "removeConfirmKey": "Quitar zona",
+    "added": "{{name}} añadida.",
+    "renamed": "Renombrada como {{name}}.",
+    "removed": "{{name}} quitada.",
+    "moved": "{{name}}, posición {{position}} de {{total}}"
   }
 }

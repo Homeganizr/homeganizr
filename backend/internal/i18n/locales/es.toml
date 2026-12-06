@@ -669,6 +669,30 @@ other = "Demasiadas solicitudes a la vez. Espera un momento e inténtalo de nuev
 [error.invalid_name.blank]
 other = "Tu nombre no puede ser solo espacios."
 
+[error.invalid_name.room_blank]
+other = "El nombre de una zona no puede ser solo espacios."
+
+[error.invalid_name.room_characters]
+other = "Ese nombre de zona tiene caracteres invisibles que no se pueden usar. Vuelve a escribirlo."
+
+[error.invalid_name.room_too_long]
+other = "El nombre de una zona no puede tener más de 40 caracteres."
+
+[error.unavailable.rooms_busy]
+other = "Las zonas están ocupadas en este momento. No se ha cambiado nada. Inténtalo de nuevo en un momento."
+
+[error.room_name_taken.taken]
+other = "Ya tienes una zona con ese nombre."
+
+[error.too_many_rooms.limit]
+other = "Has llegado al límite de 100 zonas. Quita una para añadir otra."
+
+[error.rooms_changed.stale]
+other = "Las zonas acaban de cambiar, así que tu orden no se guardó. Revisa la lista e inténtalo de nuevo."
+
+[error.room_not_found.missing]
+other = "Esa zona ya no existe."
+
 [error.invalid_email.shape]
 other = "Eso no parece una dirección de correo."
 

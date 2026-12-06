@@ -129,7 +129,7 @@ func run(ctx context.Context, db Beginner, household uuid.UUID, confirmationHash
 	if _, open := ctx.Value(txKey{}).(*txScope); open {
 		return ErrNestedTransaction
 	}
-	tx, err := db.BeginTx(ctx, pgx.TxOptions{})
+	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}

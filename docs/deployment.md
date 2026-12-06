@@ -4,7 +4,7 @@ Status: the two-user database setup and SMTP configuration described here are bu
 
 ## Database users
 
-Homeganizr needs PostgreSQL 15 or later, and **two** PostgreSQL users. This is required, not optional: it is what stops one household from ever reading another's data.
+Homeganizr needs PostgreSQL 15 or later, a database in the UTF-8 encoding (lengths of names are counted in characters, which another encoding would count wrongly), and **two** PostgreSQL users. This is required, not optional: it is what stops one household from ever reading another's data.
 
 | User | Used by | Must be |
 |---|---|---|
