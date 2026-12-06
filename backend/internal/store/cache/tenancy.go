@@ -27,6 +27,15 @@ func NewMemberRepository(next store.MemberRepository) *MemberRepository {
 	return &MemberRepository{next: next}
 }
 
+// RoomRepository wraps a store.RoomRepository.
+type RoomRepository struct {
+	next store.RoomRepository
+}
+
+func NewRoomRepository(next store.RoomRepository) *RoomRepository {
+	return &RoomRepository{next: next}
+}
+
 // CredentialRepository wraps a store.CredentialRepository.
 type CredentialRepository struct {
 	next store.CredentialRepository
