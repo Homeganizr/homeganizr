@@ -269,8 +269,8 @@ func TestTheSessionCookieNameFollowsTheSecureSetting(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, dev.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", api.SessionCookieName+"="+d.Value).Code)
 }
 
-// Signing in and creating a household from another site are refused: they
-// would set the cookie, so they get the cookie's cross-site refusal.
+// Signing in, requesting a confirmation email and completing signup must
+// all refuse requests from another origin.
 func TestCrossSiteSignInAndCreationAreRefused(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.createHousehold(t, "ada@example.com", "en")
@@ -286,10 +286,15 @@ func TestCrossSiteSignInAndCreationAreRefused(t *testing.T) {
 			assert.Equal(t, "cross_origin", decodeError(t, rec).Code)
 			assert.Nil(t, sessionCookie(rec))
 
-			rec = s.call(t, http.MethodPost, "/api/v1/households", householdBody(t, "Bea", "bea@example.com", testPassword, "Europe/Paris"), headers...)
-			assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-			assert.Equal(t, "cross_origin", decodeError(t, rec).Code)
-			assert.Nil(t, sessionCookie(rec))
+			for path, body := range map[string]string{
+				requestConfirmationPath: householdBody(t, "Bea", "bea@example.com", testPassword, "Europe/Paris"),
+				confirmHouseholdPath:    confirmBody(t, "unused-token", testPassword),
+			} {
+				rec = s.call(t, http.MethodPost, path, body, headers...)
+				assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+				assert.Equal(t, "cross_origin", decodeError(t, rec).Code)
+				assert.Nil(t, sessionCookie(rec))
+			}
 		})
 	}
 	assert.Equal(t, http.StatusOK, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "ada@example.com", testPassword), "Sec-Fetch-Site", "same-origin").Code)
@@ -315,7 +320,7 @@ func TestTheSweepDeletesWhatHasExpired(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), r.Sessions, "the first household's session ended")
 	assert.Equal(t, int64(6), r.Throttles, "both tries' counters are over an hour old")
-	assert.Equal(t, int64(1), r.RateLimits, "the creations' window is over")
+	assert.Equal(t, int64(6), r.RateLimits, "signup address, confirmation address, both recipients and both tokens")
 	assert.Equal(t, 1, s.rows(t, "sessions"))
 	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(old)).Code)
 	assert.Equal(t, http.StatusOK, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(fresh)).Code)

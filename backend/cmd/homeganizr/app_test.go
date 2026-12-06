@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -228,11 +227,19 @@ const testPassword = "correct horse battery"
 // acceptLanguage, and returns its first member's session cookie.
 func (s appStack) createHousehold(t *testing.T, email, acceptLanguage string) *http.Cookie {
 	t.Helper()
-	body, err := json.Marshal(map[string]string{"name": "Ada", "email": email, "password": testPassword, "time_zone": "Europe/Paris"})
-	require.NoError(t, err)
-	rec := s.call(t, http.MethodPost, "/api/v1/households", string(body), "Accept-Language", acceptLanguage)
-	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	rec := s.completeSignup(t, "Ada", email, testPassword, "Europe/Paris", acceptLanguage)
 	c := sessionCookie(rec)
 	require.NotNil(t, c)
 	return c
+}
+
+// completeSignup submits the signup form and explicitly redeems the emailed link.
+func (s appStack) completeSignup(t *testing.T, name, email, password, zone, acceptLanguage string) *httptest.ResponseRecorder {
+	t.Helper()
+	acceptedSignup(t, s.call(t, http.MethodPost, requestConfirmationPath,
+		householdBody(t, name, email, password, zone), "Accept-Language", acceptLanguage))
+	token := confirmationToken(t, s.mailbox.receive(t))
+	rec := s.call(t, http.MethodPost, confirmHouseholdPath, confirmBody(t, token, password))
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	return rec
 }

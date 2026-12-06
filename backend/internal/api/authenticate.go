@@ -60,7 +60,7 @@ type Carrier interface {
 // Issuer is a carrier whose proof the server hands to the client itself (the
 // session cookie). The pipeline calls CheckIssue before every operation
 // whose answers set that proof (the contract declares a Set-Cookie header on
-// them: signIn, createHousehold, signOut), and refuses the request with 403
+// them: signIn, confirmHousehold, signOut), and refuses the request with 403
 // cross_origin when it fails.
 type Issuer interface {
 	CheckIssue(r *http.Request) error

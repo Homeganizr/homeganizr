@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import {
   mutationOptions,
   queryOptions,
@@ -10,7 +10,8 @@ import {
   type QueryClient,
 } from "@tanstack/react-query";
 import { api } from "../api/client";
-import { ensureOk } from "../api/request";
+import { ensureOk, serverError } from "../api/request";
+import { isExpectedRefusal } from "../api/serverMessage";
 import type { components } from "../api/gen/schema";
 import { setLanguage, type Language } from "../i18n";
 import { publicKey, removeMemberQueries, sessionKey } from "../lib/queryKeys";
@@ -325,16 +326,60 @@ export function useSignIn() {
   return useMutation(signInMutation(queryClient));
 }
 
-/** Creates a household and its first member; the answer signs that person in, like signing in does. */
-export function useCreateHousehold() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (household: components["schemas"]["CreateHouseholdRequest"]) => {
-      await afterSignOut(queryClient);
-      return ensureOk(await api.POST("/api/v1/households", { body: household }));
+/** Hands credentials to the request without making them mutation variables or reporting unexpected errors verbatim. */
+function useHouseholdCredentialMutation<Body, Result>(send: (body: Body) => Promise<Result>, onSuccess?: (data: Result) => void) {
+  const credentials = useRef<Body | undefined>(undefined);
+  const mutation = useMutation({
+    networkMode: "always",
+    retry: false,
+    mutationFn: async () => {
+      const body = credentials.current;
+      credentials.current = undefined;
+      if (body === undefined) throw new Error("Household confirmation request has no credentials");
+      try {
+        return await send(body);
+      } catch (error) {
+        if (isExpectedRefusal(error)) throw error;
+      }
+      throw new Error("Household confirmation request failed");
     },
-    onSuccess: (me) => startSession(queryClient, me),
+    onSuccess,
   });
+  return {
+    isPending: mutation.isPending,
+    submit: async (body: Body) => {
+      credentials.current = body;
+      try {
+        return await mutation.mutateAsync();
+      } finally {
+        credentials.current = undefined;
+      }
+    },
+  };
+}
+
+/** Acceptance only means the signup request was processed. The member session begins at confirmation. */
+export function useRequestHouseholdConfirmation() {
+  return useHouseholdCredentialMutation(async (body: components["schemas"]["HouseholdSignup"]) => {
+    const res = await api.POST("/api/v1/household-confirmations", { body });
+    if (res.response.status !== 202) throw serverError(res.error, res.response.status);
+  });
+}
+
+/** Confirms the email and starts the owner session through the same barriers as sign-in. */
+export function useConfirmHousehold() {
+  const queryClient = useQueryClient();
+  return useHouseholdCredentialMutation(
+    async (body: components["schemas"]["ConfirmHouseholdRequest"]) => {
+      await afterSignOut(queryClient);
+      if (queryClient.getQueryData<Me | null>(sessionKeys.me)) return;
+      const res = await api.POST("/api/v1/household-confirmations/confirm", { body });
+      return res.response.status === 410 ? null : ensureOk(res);
+    },
+    (me) => {
+      if (me) startSession(queryClient, me);
+    },
+  );
 }
 
 export const signOutMutation = (queryClient: QueryClient) =>

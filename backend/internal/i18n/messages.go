@@ -171,7 +171,6 @@ const (
 	// Signing in and creating a household.
 	ErrorInvalidCredentials        MessageID = "error.invalid_credentials.wrong"
 	ErrorTooManyAttempts           MessageID = "error.too_many_attempts.sign_in"
-	ErrorEmailInUse                MessageID = "error.email_in_use.taken"
 	ErrorPasswordTooShort          MessageID = "error.password_too_short.creation"
 	ErrorInvalidTimeZone           MessageID = "error.invalid_time_zone.unknown"
 	ErrorHouseholdCreationClosed   MessageID = "error.household_creation_closed.closed"

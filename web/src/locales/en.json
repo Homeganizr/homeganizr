@@ -77,7 +77,7 @@
       "joinText": "Wrong screen: ask someone there to add you.",
       "name": "Your name",
       "namePlaceholder": "Sam",
-      "passwordHint": "At least 10 characters. Anything goes: spaces, words, whatever you'll remember.",
+      "passwordHint": "Use 10 to 256 characters. Spaces and words are fine.",
       "zoneLine": "Your days follow <b>{{zone}}</b>",
       "zoneChange": "Change",
       "zoneDone": "Done",
@@ -86,14 +86,28 @@
       "languageChangeName": "Change language",
       "languageDoneName": "Done with language",
       "zoneLabel": "Time zone",
+      "browserZone": "Browser time zone ({{zone}})",
       "languageLine": "Language: <b>{{language}}</b>",
       "submit": "Create household",
       "haveAccount": "Already have an account? <signin>Sign in</signin>",
-      "signInInstead": "Sign in instead.",
       "nameMissing": "What should we call you? Add your name to start.",
       "emailInvalid": "That email doesn't look quite right. Check it and try again.",
       "passwordShort": "That password is a bit short. Use at least 10 characters.",
+      "passwordLong": "That password is too long. Use at most {{max}} characters.",
       "unavailable": "Creating a household is not available right now. Try again in a moment."
+    },
+    "confirmation": {
+      "inboxTitle": "Check your inbox",
+      "inboxIntro": "Open the email for the next step.",
+      "title": "Confirm your email",
+      "passwordHint": "Enter the password you chose when you filled out the household form.",
+      "submit": "Confirm email",
+      "alreadySignedIn": "You're already signed in. Sign out and reopen the same link to confirm your email.",
+      "openAccount": "Open signed-in account",
+      "unusableTitle": "This link can’t be used",
+      "unusableIntro": "Fill out the household form again to get a new link.",
+      "newLink": "Send a new link",
+      "unavailable": "We couldn’t confirm your email right now. Try again in a moment."
     }
   },
   "language": {

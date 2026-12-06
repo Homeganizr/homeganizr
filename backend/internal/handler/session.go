@@ -17,7 +17,6 @@ import (
 // Accounts is what the handler needs from the account service.
 type Accounts interface {
 	CreationOpen() bool
-	CreateHousehold(ctx context.Context, in service.NewHousehold) (service.SignedIn, error)
 	SignIn(ctx context.Context, email, password string, client service.Client) (service.SignedIn, error)
 	SignOut(ctx context.Context) error
 	Me(ctx context.Context) (service.Me, error)
@@ -34,7 +33,6 @@ type SessionCookies interface {
 // Error codes of the account operations (see the contract).
 const (
 	codeHouseholdCreationClosed = "household_creation_closed"
-	codeEmailInUse              = "email_in_use"
 	codePasswordTooShort        = "password_too_short"
 	codeInvalidName             = "invalid_name"
 	codeInvalidEmail            = "invalid_email"
@@ -71,43 +69,6 @@ func retryAfter(d time.Duration) *int {
 // household.
 func (h *Handler) GetHouseholdCreation(_ context.Context, _ gen.GetHouseholdCreationRequestObject) (gen.GetHouseholdCreationResponseObject, error) {
 	return gen.GetHouseholdCreation200JSONResponse{Open: h.accounts.CreationOpen()}, nil
-}
-
-// CreateHousehold creates a household and its first member, and signs them
-// in.
-func (h *Handler) CreateHousehold(ctx context.Context, req gen.CreateHouseholdRequestObject) (gen.CreateHouseholdResponseObject, error) {
-	var body gen.CreateHouseholdRequest
-	if req.Body != nil {
-		body = *req.Body
-	}
-	signedIn, err := h.accounts.CreateHousehold(ctx, signupInput(ctx, body))
-	var tooMany *service.TooManyError
-	switch {
-	case err == nil:
-		// The request is identified now: its request line carries the id.
-		observability.WithHouseholdID(ctx, signedIn.Me.Household.ID.String())
-		cookie := h.cookies.Issue(signedIn.Token)
-		return gen.CreateHousehold201JSONResponse{Body: meToAPI(signedIn.Me), Headers: gen.CreateHousehold201ResponseHeaders{SetCookie: &cookie}}, nil
-	case errors.Is(err, service.ErrEmailInUse):
-		return gen.CreateHousehold409JSONResponse(refuse(ctx, refusal{status: http.StatusConflict, code: codeEmailInUse, field: "/email", id: i18n.ErrorEmailInUse})), nil
-	case errors.As(err, &tooMany):
-		return gen.CreateHousehold429JSONResponse{TooManyRequestsJSONResponse: gen.TooManyRequestsJSONResponse{
-			Body:    refuse(ctx, refusal{status: http.StatusTooManyRequests, code: codeTooManyRequests, id: i18n.ErrorTooManyRequests}),
-			Headers: gen.TooManyRequestsResponseHeaders{RetryAfter: retryAfter(tooMany.RetryAfter)},
-		}}, nil
-	}
-	if r, ok := signupRefusal(err); ok {
-		body := refuse(ctx, r)
-		switch r.status {
-		case http.StatusForbidden:
-			return gen.CreateHousehold403JSONResponse(body), nil
-		case http.StatusBadRequest:
-			return gen.CreateHousehold400JSONResponse(body), nil
-		default:
-			return gen.CreateHousehold422JSONResponse(body), nil
-		}
-	}
-	return nil, err
 }
 
 // SignIn signs a member in with their email and password.

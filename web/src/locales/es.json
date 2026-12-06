@@ -77,7 +77,7 @@
       "joinText": "Pantalla equivocada: pide que te añadan.",
       "name": "Tu nombre",
       "namePlaceholder": "Lucía",
-      "passwordHint": "Al menos 10 caracteres. Vale todo: espacios, palabras, lo que recuerdes.",
+      "passwordHint": "Usa de 10 a 256 caracteres. Puedes incluir espacios y palabras.",
       "zoneLine": "Tus días siguen <b>{{zone}}</b>",
       "zoneChange": "Cambiar",
       "zoneDone": "Listo",
@@ -86,14 +86,28 @@
       "languageChangeName": "Cambiar el idioma",
       "languageDoneName": "Listo con el idioma",
       "zoneLabel": "Zona horaria",
+      "browserZone": "Navegador ({{zone}})",
       "languageLine": "Idioma: <b>{{language}}</b>",
       "submit": "Crear hogar",
       "haveAccount": "¿Ya tienes cuenta? <signin>Inicia sesión</signin>",
-      "signInInstead": "Mejor inicia sesión.",
       "nameMissing": "¿Cómo te llamamos? Escribe tu nombre para empezar.",
       "emailInvalid": "Ese correo no parece correcto. Revísalo e inténtalo de nuevo.",
       "passwordShort": "Esa contraseña es un poco corta. Usa al menos 10 caracteres.",
+      "passwordLong": "Esa contraseña es demasiado larga. Usa como máximo {{max}} caracteres.",
       "unavailable": "Ahora mismo no se puede crear un hogar. Inténtalo de nuevo en un momento."
+    },
+    "confirmation": {
+      "inboxTitle": "Revisa tu bandeja de entrada",
+      "inboxIntro": "Abre el correo para saber cómo continuar.",
+      "title": "Confirma tu correo",
+      "passwordHint": "Escribe la contraseña que elegiste al llenar el formulario para crear tu hogar.",
+      "submit": "Confirmar correo",
+      "alreadySignedIn": "Ya tienes una sesión abierta. Cierra sesión y vuelve a abrir el mismo enlace para confirmar tu correo.",
+      "openAccount": "Abrir la sesión activa",
+      "unusableTitle": "Este enlace no se puede usar",
+      "unusableIntro": "Vuelve a llenar el formulario para crear tu hogar y recibir un enlace nuevo.",
+      "newLink": "Pedir un enlace nuevo",
+      "unavailable": "Ahora mismo no podemos confirmar tu correo. Inténtalo de nuevo en un momento."
     }
   },
   "language": {

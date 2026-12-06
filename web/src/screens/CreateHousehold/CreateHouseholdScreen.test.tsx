@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { i18n } from "../../i18n";
-import { json, mockSession, renderApp, sam } from "../../test/server";
+import { confirmationRequested, json, mockSession, renderApp, sam } from "../../test/server";
 import { sessionKeys } from "../../session/queries";
 
 
@@ -12,13 +12,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const create = "POST /api/v1/households";
-const inUse = { code: "email_in_use", message: "That email already has an account." };
+const create = "POST /api/v1/household-confirmations";
+const invalidEmail = { code: "invalid_email", message: "Check that email address and try again." };
 
 /** Shows the screen once it has asked whether creation is open. */
 async function open(handlers: Parameters<typeof mockSession>[1] = {}, creationOpen = true) {
   server = mockSession(null, handlers, creationOpen);
-  const view = renderApp("/create");
+  const view = renderApp("/create", { navigation: true });
   await screen.findByLabelText("Your name");
   return view;
 }
@@ -57,7 +57,39 @@ test("the fields have the right autocomplete, and the password rule is shown bef
   expect(screen.getByLabelText("Email")).toHaveAttribute("autocomplete", "username");
   const password = screen.getByLabelText("Password");
   expect(password).toHaveAttribute("autocomplete", "new-password");
-  expect(password).toHaveAccessibleDescription("At least 10 characters. Anything goes: spaces, words, whatever you'll remember.");
+  expect(password).toHaveAccessibleDescription("Use 10 to 256 characters. Spaces and words are fine.");
+});
+
+test("the full 256-code-point password is sent unchanged at signup and confirmation", async () => {
+  const user = userEvent.setup();
+  const password = ` ${"😀".repeat(254)} `;
+  const confirm = "POST /api/v1/household-confirmations/confirm";
+  const { navigate } = await open({ [create]: confirmationRequested, [confirm]: () => json(201, sam) });
+  await fill(user, { password: "" });
+  await user.type(screen.getByLabelText("Password"), password);
+  await submit(user);
+  await screen.findByRole("heading", { name: "Check your inbox" });
+  act(() => void navigate("/confirm#token=email-token"));
+  await user.type(await screen.findByLabelText("Password"), password);
+  await user.click(screen.getByRole("button", { name: "Confirm email" }));
+  await screen.findByRole("heading", { name: "Now" });
+  expect(server.bodies[create]).toEqual([expect.objectContaining({ password })]);
+  expect(server.bodies[confirm]).toEqual([{ token: "email-token", password }]);
+});
+
+test("signup keeps a password over 256 code points visible to edit and marks the field", async () => {
+  const user = userEvent.setup();
+  await open({ [create]: confirmationRequested });
+  const password = "😀".repeat(257);
+  await fill(user, { password: "" });
+  const field = screen.getByLabelText("Password");
+  await user.type(field, password);
+  await submit(user);
+  expect(field).toHaveValue(password);
+  expect(field).toHaveFocus();
+  expect(field).toHaveAttribute("aria-invalid", "true");
+  expect(field).toHaveAccessibleDescription(expect.stringContaining("Use at most 256 characters."));
+  expect(server.requests).not.toContain(create);
 });
 
 test("Show and Hide reveal the password; the key names the field and says what it will do, and is not also a toggle", async () => {
@@ -141,7 +173,7 @@ test("the choices come from the browser's list; a zone chosen is the one sent", 
   const user = userEvent.setup();
   browserZone("Europe/Paris");
   vi.spyOn(Intl, "supportedValuesOf").mockReturnValue(["Asia/Tokyo", "Europe/Paris", "Pacific/Auckland"]);
-  await open({ [create]: () => json(201, sam) });
+  await open({ [create]: confirmationRequested });
   await user.click(zoneChange());
   await user.selectOptions(screen.getByRole("combobox", { name: "Time zone" }), "Pacific/Auckland");
   expect(screen.getByText("Auckland", { selector: "b" })).toBeInTheDocument();
@@ -164,25 +196,41 @@ test("where the browser cannot list zones, the picker still offers the current o
   expect(within(picker).getByRole("option", { name: "UTC" })).toBeInTheDocument();
 });
 
-test("a good form is sent with the browser's zone, signs the person in and goes to Now", async () => {
+test.each(["new@example.com", "sam@example.com"])("acceptance for %s shows the same inbox screen and leaves the app signed out", async (email) => {
   const user = userEvent.setup();
   browserZone("Europe/Paris");
-  const view = await open({ [create]: () => json(201, sam) });
-  await fill(user, { name: "  Sam ", email: " sam@example.com " });
+  const { client, navigate } = await open({ [create]: confirmationRequested });
+  await fill(user, { name: "  Sam ", email: ` ${email} ` });
   await submit(user);
-  expect(await screen.findByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
-  expect(server.bodies[create]).toEqual([{ name: "Sam", email: "sam@example.com", password: "correct horse", time_zone: "Europe/Paris" }]);
-  expect(view.client.getQueryData(sessionKeys.me)).toEqual(sam);
+  expect(await screen.findByRole("heading", { level: 1, name: "Check your inbox" })).toHaveFocus();
+  expect(document.title).toContain("Check your inbox");
+  expect(screen.getByText("Open the email for the next step.")).toBeInTheDocument();
+  expect(screen.queryByText(email)).not.toBeInTheDocument();
+  expect(server.bodies[create]).toEqual([{ name: "Sam", email, password: "correct horse", time_zone: "Europe/Paris" }]);
+  expect(client.getMutationCache().getAll().map(({ state }) => state.variables)).toEqual([undefined]);
+  expect(client.getQueryData(sessionKeys.me)).toBeNull();
+
+  await act(() => navigate("/house"));
+  expect(await screen.findByRole("heading", { level: 1, name: "Welcome home" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { level: 1, name: "House" })).not.toBeInTheDocument();
 });
 
-test("an email that already has an account: the server's note with a link to sign in, announced, focus on the email", async () => {
+test("sending a new link brings back the signup form with a blank password", async () => {
   const user = userEvent.setup();
-  await open({ [create]: () => json(409, inUse) });
+  await open({ [create]: confirmationRequested });
   await fill(user);
   await submit(user);
-  const note = (await screen.findByText(/That email already has an account\./)).closest('[role="alert"]')!;
-  expect(within(note as HTMLElement).getByRole("link", { name: "Sign in instead." })).toHaveAttribute("href", "/signin");
-  expect(screen.getByLabelText("Email")).toHaveFocus();
+  await user.click(await screen.findByRole("button", { name: "Send a new link" }));
+  expect(screen.getByRole("heading", { level: 1, name: "Set up your household" })).toHaveFocus();
+  expect(screen.getByLabelText("Password")).toHaveValue("");
+  await fill(user, { password: "" });
+  await submit(user);
+  expect(await screen.findByText("That password is a bit short. Use at least 10 characters.")).toBeInTheDocument();
+  expect(server.bodies[create]).toHaveLength(1);
+  await user.type(screen.getByLabelText("Password"), "another correct horse");
+  await submit(user);
+  await screen.findByRole("heading", { name: "Check your inbox" });
+  expect(server.bodies[create]).toHaveLength(2);
 });
 
 test("an empty name is asked for without calling the server, focus on the name", async () => {
@@ -219,7 +267,7 @@ test("a password under 10 characters is refused before sending, focus on the pas
 
 test("characters are counted as people see them: nine emoji are short, ten are enough", async () => {
   const user = userEvent.setup();
-  await open({ [create]: () => json(201, sam) });
+  await open({ [create]: confirmationRequested });
   await fill(user, { password: "😀".repeat(9) }); // 18 UTF-16 units, 9 characters
   await submit(user);
   expect(screen.getByText("That password is a bit short. Use at least 10 characters.")).toBeInTheDocument();
@@ -232,7 +280,7 @@ test("characters are counted as people see them: nine emoji are short, ten are e
 
 test("the name is limited to 80 characters counted as code points: 80 emoji fit, the 81st does not", async () => {
   const user = userEvent.setup();
-  await open({ [create]: () => json(201, sam) });
+  await open({ [create]: confirmationRequested });
   const name = screen.getByLabelText("Your name") as HTMLInputElement;
   expect(name).not.toHaveAttribute("maxlength"); // that counts UTF-16 units, which would stop 80 emoji at 40
   await user.click(name);
@@ -252,7 +300,7 @@ test("the name is limited to 80 characters counted as code points: 80 emoji fit,
 
 test("spaces and plain words are allowed in a password", async () => {
   const user = userEvent.setup();
-  await open({ [create]: () => json(201, sam) });
+  await open({ [create]: confirmationRequested });
   await fill(user, { password: "          " });
   await submit(user);
   await waitFor(() => expect(server.bodies[create]).toHaveLength(1));
@@ -274,7 +322,7 @@ test.each([
 ])("a browser reporting %s: the line says %s and the household is made in %s", async (reported, city, current) => {
   const user = userEvent.setup();
   browserZone(reported);
-  await open({ [create]: () => json(201, sam) });
+  await open({ [create]: confirmationRequested });
   expect(screen.getByText(city)).toBeInTheDocument();
   await fill(user);
   await submit(user);
@@ -282,18 +330,32 @@ test.each([
   expect(server.bodies[create][0]).toMatchObject({ time_zone: current });
 });
 
-test("a server that does not know the current name is asked again with the name the browser reported", async () => {
+test("a refused current zone shows the browser's alternate and waits for an explicit retry", async () => {
   const user = userEvent.setup();
   browserZone("Europe/Kiev");
   let calls = 0;
   await open({
-    [create]: () => (++calls === 1 ? json(422, { code: "invalid_time_zone", message: "unknown zone" }) : json(201, sam)),
+    [create]: () => (++calls === 1 ? json(422, { code: "invalid_time_zone", message: "unknown zone" }) : confirmationRequested()),
   });
   await fill(user);
   await submit(user);
-  await waitFor(() => expect(server.bodies[create]).toHaveLength(2));
-  expect(server.bodies[create].map((body) => (body as { time_zone: string }).time_zone)).toEqual(["Europe/Kyiv", "Europe/Kiev"]);
-  expect(screen.queryByText("unknown zone")).not.toBeInTheDocument();
+  expect(await screen.findByText("unknown zone")).toBeInTheDocument();
+  const picker = screen.getByRole("combobox", { name: "Time zone" });
+  expect(picker).toHaveFocus();
+  expect(picker).toHaveValue("Europe/Kyiv");
+  expect(screen.getByLabelText("Your name")).toHaveValue("Sam");
+  expect(screen.getByLabelText("Email")).toHaveValue("sam@example.com");
+  expect(screen.getByLabelText("Password")).toHaveValue("correct horse");
+  expect(server.bodies[create]).toHaveLength(1);
+  await user.selectOptions(picker, screen.getByRole("option", { name: "Browser time zone (Europe/Kiev)" }));
+  expect(screen.getByText("Kyiv", { selector: "b" })).toBeInTheDocument();
+  expect(server.bodies[create]).toHaveLength(1);
+  await submit(user);
+  await screen.findByRole("heading", { name: "Check your inbox" });
+  expect(server.bodies[create]).toEqual([
+    { name: "Sam", email: "sam@example.com", password: "correct horse", time_zone: "Europe/Kyiv" },
+    { name: "Sam", email: "sam@example.com", password: "correct horse", time_zone: "Europe/Kiev" },
+  ]);
 });
 
 test.each([[429, "too_many_requests", "Too many tries. Wait a few minutes and try again."]])("%i %s: the server's own message is shown, and not reported", async (status, code, message) => {
@@ -391,14 +453,13 @@ describe("a note follows the language", () => {
 
   test("a sentence the server wrote cannot be put in the new language, so it is dropped", async () => {
     const user = userEvent.setup();
-    await open({ [create]: () => json(409, inUse) });
+    await open({ [create]: () => json(422, invalidEmail) });
     await fill(user);
     await submit(user);
-    expect(await screen.findByText(/That email already has an account\./)).toBeInTheDocument();
+    expect(await screen.findByText(invalidEmail.message)).toBeInTheDocument();
     await user.click(languageChange());
     await user.click(screen.getByRole("radio", { name: "Español" }));
-    await waitFor(() => expect(screen.queryByText(/That email already has an account\./)).not.toBeInTheDocument());
-    expect(screen.queryByRole("link", { name: /Sign in instead/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(invalidEmail.message)).not.toBeInTheDocument());
   });
 });
 
@@ -421,7 +482,7 @@ test("the same mistake twice is announced twice: the note is drawn again, and th
 
 test("the marks go when the form is sent again", async () => {
   const user = userEvent.setup();
-  await open({ [create]: () => json(201, sam) });
+  await open({ [create]: confirmationRequested });
   await fill(user, { name: "  " });
   await submit(user);
   const name = screen.getByLabelText("Your name");
@@ -502,7 +563,7 @@ test("while the request is pending the key keeps keyboard focus, says it is unav
   const user = userEvent.setup();
   let release: () => void = () => undefined;
   const held = new Promise<void>((resolve) => (release = resolve));
-  await open({ [create]: async () => (await held, json(201, sam)) });
+  await open({ [create]: async () => (await held, confirmationRequested()) });
   await fill(user);
   const key = screen.getByRole("button", { name: "Create household" });
   key.focus();
@@ -529,5 +590,5 @@ test("a name with no visible character gets the screen's own note, without askin
     await submit(user);
     expect(await screen.findByText("What should we call you? Add your name to start.")).toBeInTheDocument();
   }
-  expect(server.requests).not.toContain("POST /api/v1/households");
+  expect(server.requests).not.toContain(create);
 });

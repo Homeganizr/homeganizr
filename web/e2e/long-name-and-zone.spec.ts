@@ -1,4 +1,4 @@
-import { createMember, expect, test } from "./support";
+import { createMember, expect, fillCreate, finishSignup, submitCreate, test, uniqueEmail, whoAmI } from "./support";
 
 const longName = "Wolfeschlegelsteinhausenbergerdorff-Wolfeschlegelsteinhausenbergerdorff Wolfesch";
 const unbroken = "W".repeat(80);
@@ -43,13 +43,12 @@ for (const [reported, city, current] of [["Europe/Kiev", "Kyiv", "Europe/Kyiv"],
     test(`the line says ${city} and the household is made in ${current}`, async ({ page }) => {
       await page.goto("/create");
       await expect(page.getByText(`Your days follow ${city}`)).toBeVisible();
-      await page.getByLabel("Your name").fill("Sam");
-      await page.getByLabel("Email", { exact: true }).fill(`zone-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`);
-      await page.getByLabel("Password", { exact: true }).fill("correct horse battery");
-      await page.getByRole("button", { name: "Create household" }).click();
+      const email = uniqueEmail("zone");
+      await fillCreate(page, { email });
+      await submitCreate(page).click();
+      await finishSignup(page, email);
       await expect(page.getByRole("heading", { level: 1, name: "Now" })).toBeVisible();
-      const me = (await (await page.request.get("/api/v1/me")).json()) as { household: { time_zone: string } };
-      expect(me.household.time_zone).toBe(current);
+      expect((await whoAmI(page)).body?.household.time_zone).toBe(current);
     });
   });
 }

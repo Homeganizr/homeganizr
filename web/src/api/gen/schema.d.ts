@@ -26,26 +26,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/households": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create a household
-         * @description Creates a household and its first member, who becomes its owner, and signs that person in: the answer sets the session cookie. The household has no name of its own. The member's language is the request's language (Accept-Language; English when none is supported), not a field of the body. The member gets a colour marker automatically. Refused when the operator has closed household creation (see getHouseholdCreation), and limited per network address. Like every operation that sets or clears the session cookie, it is refused when the browser says the request comes from another site or origin.
-         */
-        post: operations["createHousehold"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/household-confirmations": {
         parameters: {
             query?: never;
@@ -466,7 +446,7 @@ export interface components {
          * @enum {string}
          */
         MemberColour: "magenta" | "yellow" | "lime" | "violet" | "sky";
-        CreateHouseholdRequest: {
+        HouseholdSignup: {
             /**
              * @description The person's name; surrounding spaces are removed. A name that is only spaces, or that holds control characters, is refused with 422 and code invalid_name.
              * @example Sam
@@ -681,68 +661,6 @@ export interface operations {
             };
         };
     };
-    createHousehold: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateHouseholdRequest"];
-            };
-        };
-        responses: {
-            /** @description The household exists and the person is signed in. */
-            201: {
-                headers: {
-                    "Set-Cookie": components["headers"]["SessionCookie"];
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Me"];
-                };
-            };
-            /** @description The request does not match the contract. */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The operator has closed household creation on this deployment (code household_creation_closed), or the browser says the request comes from another site or origin (code cross_origin). */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The email already belongs to a member of this deployment (code email_in_use). The message points the person to sign-in. */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            /** @description The request fits the contract but a rule refuses it: the name is only spaces or holds control characters (code invalid_name), the email is not an email address or holds control characters (code invalid_email), the password is shorter than 10 characters (code password_too_short), or the time zone is not an IANA time zone name (code invalid_time_zone). The field is named in the log, never its value. */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Error"];
-                };
-            };
-            429: components["responses"]["TooManyRequests"];
-        };
-    };
     requestHouseholdConfirmation: {
         parameters: {
             query?: never;
@@ -752,7 +670,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateHouseholdRequest"];
+                "application/json": components["schemas"]["HouseholdSignup"];
             };
         };
         responses: {

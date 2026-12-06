@@ -240,15 +240,8 @@ func (s *Confirmations) Confirm(ctx context.Context, token, password string, cli
 	if !ok {
 		return SignedIn{}, ErrConfirmationPassword
 	}
-	result, err := a.createHousehold(ctx, pending.PendingConfirmationDetails, func(ctx context.Context, create func(context.Context) error) error {
-		return a.ConfirmationTx.DoConfirmation(ctx, hash, func(ctx context.Context) error {
-			if err := a.PendingConfirmations.Claim(ctx, hash); err != nil {
-				return err
-			}
-			return create(ctx)
-		})
-	})
-	if errors.Is(err, store.ErrNotFound) || errors.Is(err, ErrEmailInUse) {
+	result, err := a.completeHousehold(ctx, hash, pending.PendingConfirmationDetails)
+	if errors.Is(err, store.ErrNotFound) || errors.Is(err, store.ErrEmailInUse) {
 		return SignedIn{}, ErrConfirmationLink
 	}
 	return result, err

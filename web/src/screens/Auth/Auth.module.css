@@ -1,5 +1,14 @@
 /* The screens before sign-in (sign in, create a household), from design/mockups/arcade. Semantic variables only. */
 .signin { min-height: 100vh; display: grid; grid-template-rows: auto 1fr; }
+.skip {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 2;
+  padding: 8px;
+  background: var(--surface-well);
+}
+.skip:not(:focus) { clip-path: inset(50%); }
 .stage {
   position: relative;
   overflow: hidden;
@@ -57,6 +66,7 @@
 .panel { width: 100%; max-width: 460px; margin: 0 auto; padding: 30px 20px 44px; }
 .welcome { margin-top: 10px; }
 .intro { margin-top: 12px; color: var(--text-dim); }
+.confirmationIntro { color: var(--text-strong); }
 .form { position: relative; display: grid; gap: 18px; margin-top: 22px; }
 
 /* Neutral notice: information, never an alarm */
@@ -71,6 +81,8 @@
 }
 
 .start { margin-top: 6px; padding-right: var(--depth); padding-bottom: var(--depth); }
+.intro + .start { margin-top: 24px; }
+.compact .start > :is(a, button) { white-space: normal; text-align: center; }
 .press {
   display: block;
   margin-bottom: 10px;
@@ -119,13 +131,10 @@
    From 640px up it looks exactly like the plain layout. */
 @media (max-width: 639px) {
   .compact { position: relative; }
-  .compact .stage { padding: 50px 20px 0; }
-  .compact .eyebrow, .compact .tag { display: none; }
+  .compact .stage { padding: 50px 20px 26px; }
+  .compact .eyebrow, .compact .tag, .compact .stars, .compact .horizon { display: none; }
   .compact .logo { font-size: 1.75rem; text-shadow: 2px 2px 0 var(--action-face), 4px 4px 0 var(--state-slab); }
   .compact .logo b { text-shadow: 2px 2px 0 var(--state-slab), 4px 4px 0 var(--action-slab); }
-  .compact .horizon { margin-top: 2px; height: 26px; overflow: hidden; }
-  .compact .sun { width: 72px; position: relative; top: 2px; }
-  .compact .floor { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; margin: 0; }
   .compact .panel { padding-top: 16px; padding-bottom: 32px; }
   .compact .kicker { display: none; }
   .compact .welcome { margin-top: 0; font-size: var(--fs-h2); }

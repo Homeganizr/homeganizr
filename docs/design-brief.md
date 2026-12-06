@@ -71,6 +71,8 @@ Static HTML mockups live in `design/mockups/<direction>/`; `design/mockups/READM
 
 The arcade folder holds: `signin.html` (on a phone its stage is a "sunset band": the sun half-set behind the logo above a horizon line, so the whole form and its button fit one screen; no language keys), `create.html` (create a household; on a phone its stage is reduced to the logo so the whole form, down to its button, fits one 375x812 screen in every language), `now.html`, `upcoming.html`, `tasks.html`, `editor.html` (`?new=1` for a new task), `house.html`, `components.html`, and the shared `styles.css` and `app.js`. In the mockups, "today" is Wednesday 2 December 2026.
 
+The `create.html` mockup also shows the email confirmation flow. Open `create.html?state=inbox` for the inbox prompt, `create.html?state=confirm` for the password form, or `create.html?state=unusable` for a link that can’t be used. These screens share the signup layout and its logo-only stage on phones. See [[product#Joining and signing in]].
+
 Known gaps in the arcade mockups:
 
 - Checked only in headless Chrome, by script. Not checked in Safari or Firefox, on a real phone, with a screen reader, or by hand.
