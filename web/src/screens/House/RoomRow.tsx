@@ -6,10 +6,14 @@ import { Button } from "../../components/Button/Button";
 import { TextInput } from "../../components/TextInput/TextInput";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { refusalOf, useRenameRoom, type Room } from "../../rooms/queries";
+import { Icon } from "../../shell/icons";
 import { RoomNote, type NameProblem } from "./RoomNote";
 import styles from "./RoomsPanel.module.css";
 
 export const nameLimit = 40;
+
+/** A room name is trimmed and counted in characters (code points), as the server counts it. */
+export const tooLong = (name: string) => [...name].length > nameLimit;
 
 export type Move = -1 | 1 | "first" | "last";
 
@@ -39,6 +43,9 @@ export function RoomRow({ room, onMove, onRemove, say, helpId }: Props) {
   const form = useRef<HTMLFormElement>(null);
   const renameKey = useRef<HTMLButtonElement>(null);
   const backToKey = useRef(false);
+  /** Which opening of the form this is: 0 when closed. What a request does when it settles belongs to one opening. */
+  const opening = useRef(0);
+  const openings = useRef(0);
   const once = useSingleShot();
   const rename = useRenameRoom(room.id);
 
@@ -63,9 +70,12 @@ export function RoomRow({ room, onMove, onRemove, say, helpId }: Props) {
   function open() {
     setDraft(room.name);
     setProblem(null);
+    opening.current = openings.current += 1;
     setEditing(true);
   }
   function close() {
+    if (opening.current === 0) return;
+    opening.current = 0;
     backToKey.current = true;
     setEditing(false);
   }
@@ -78,14 +88,21 @@ export function RoomRow({ room, onMove, onRemove, say, helpId }: Props) {
       field()?.focus();
       return;
     }
+    if (tooLong(name)) {
+      setProblem("invalid_name");
+      field()?.focus();
+      return;
+    }
     if (name === room.name) return close();
+    const mine = opening.current;
     void once(async () => {
       setSaving(true);
       try {
         await rename(name);
         say(t("rooms.renamed", { name }));
-        close();
+        if (opening.current === mine) close(); // a form opened since is not this request's to close
       } catch (error) {
+        if (opening.current !== mine) return;
         const reason = refusalOf(error);
         if (reason === "room_not_found") return close(); // someone removed it: the list refreshes by itself
         setProblem(reason === "invalid_name" || reason === "room_name_taken" ? reason : "failed");
@@ -124,7 +141,6 @@ export function RoomRow({ room, onMove, onRemove, say, helpId }: Props) {
             <TextInput
               label={t("rooms.nameLabel")}
               value={draft}
-              maxLength={nameLimit}
               autoComplete="off"
               aria-invalid={problem ? true : undefined}
               aria-describedby={problem ? noteId : undefined}
@@ -164,7 +180,9 @@ export function RoomRow({ room, onMove, onRemove, say, helpId }: Props) {
         data-room-key="handle"
         {...listeners}
         onKeyDown={onHandleKey}
-      />
+      >
+        <Icon name="grip" />
+      </button>
       <span className={styles.main}>
         <span className={styles.name}>{room.name}</span>
       </span>

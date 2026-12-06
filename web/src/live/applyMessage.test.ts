@@ -54,15 +54,14 @@ test("a type this build does not handle throws instead of being dropped silently
   expect(() => applyMessage(client, { type: "unknown" } as unknown as WSMessage, connection)).toThrow("unhandled live message");
 });
 
-test("rooms.changed replaces the list, and again with the same message changes nothing", () => {
+test("rooms.changed carries no list: it marks the rooms entry out of date and writes nothing, again and again", () => {
   const { client, connection } = setup();
   const kitchen = { id: "0198b000-0000-7000-8000-000000000001", name: "Kitchen" };
-  const garage = { id: "0198b000-0000-7000-8000-000000000002", name: "Garage" };
   client.setQueryData(roomKeys.list, [kitchen]);
-  const message: WSMessage = { type: "rooms.changed", rooms: [garage, kitchen] };
+  const message = { type: "rooms.changed" } as unknown as WSMessage;
   applyMessage(client, message, connection);
-  expect(client.getQueryData(roomKeys.list)).toEqual([garage, kitchen]);
   applyMessage(client, message, connection);
-  expect(client.getQueryData(roomKeys.list)).toEqual([garage, kitchen]);
+  expect(client.getQueryData(roomKeys.list)).toEqual([kitchen]);
+  expect(client.getQueryState(roomKeys.list)?.isInvalidated).toBe(true);
   expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
 });
