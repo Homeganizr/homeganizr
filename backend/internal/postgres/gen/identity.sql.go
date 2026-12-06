@@ -12,6 +12,28 @@ import (
 	"github.com/google/uuid"
 )
 
+const countRateLimits = `-- name: CountRateLimits :one
+SELECT count(*) FROM rate_limits
+`
+
+func (q *Queries) CountRateLimits(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countRateLimits)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countThrottles = `-- name: CountThrottles :one
+SELECT count(*) FROM sign_in_throttles
+`
+
+func (q *Queries) CountThrottles(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, countThrottles)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createCredential = `-- name: CreateCredential :exec
 
 INSERT INTO credentials (member_id, household_id, email, password_hash, created_at, updated_at)
@@ -71,7 +93,7 @@ func (q *Queries) CreateSession(ctx context.Context, arg CreateSessionParams) er
 const createThrottle = `-- name: CreateThrottle :one
 INSERT INTO sign_in_throttles (key) VALUES ($1)
 ON CONFLICT (key) DO UPDATE SET failures = sign_in_throttles.failures
-RETURNING key, failures, level, blocked_until, last_failure_at, counting_since
+RETURNING key, failures, level, blocked_until, last_failure_at, counting_since, (xmax = 0)::boolean AS inserted
 `
 
 type CreateThrottleRow struct {
@@ -81,11 +103,14 @@ type CreateThrottleRow struct {
 	BlockedUntil  *time.Time
 	LastFailureAt *time.Time
 	CountingSince *time.Time
+	Inserted      bool
 }
 
 // For a key FindThrottle did not find: creates its row, or, if a try running
 // alongside created it first, takes that row and its lock (the no-op update
 // locks it). Either way the row is locked until the transaction ends.
+// inserted says whether this statement created the row (xmax is 0 for a
+// row this transaction inserted, set for one it updated).
 func (q *Queries) CreateThrottle(ctx context.Context, key []byte) (CreateThrottleRow, error) {
 	row := q.db.QueryRow(ctx, createThrottle, key)
 	var i CreateThrottleRow
@@ -96,18 +121,20 @@ func (q *Queries) CreateThrottle(ctx context.Context, key []byte) (CreateThrottl
 		&i.BlockedUntil,
 		&i.LastFailureAt,
 		&i.CountingSince,
+		&i.Inserted,
 	)
 	return i, err
 }
 
 const deleteExpiredSessions = `-- name: DeleteExpiredSessions :one
-SELECT sweep_expired_sessions($1::timestamptz)::bigint AS swept
+SELECT sweep_expired_sessions()::bigint AS swept
 `
 
-// Identity transaction: through the owner's function, which sees no row to
-// the caller.
-func (q *Queries) DeleteExpiredSessions(ctx context.Context, cutoff time.Time) (int64, error) {
-	row := q.db.QueryRow(ctx, deleteExpiredSessions, cutoff)
+// Identity transaction: through the owner's function, which shows no row to
+// the caller and deletes only the sessions that have ended by the
+// database's clock.
+func (q *Queries) DeleteExpiredSessions(ctx context.Context) (int64, error) {
+	row := q.db.QueryRow(ctx, deleteExpiredSessions)
 	var swept int64
 	err := row.Scan(&swept)
 	return swept, err
@@ -127,11 +154,25 @@ func (q *Queries) DeleteSession(ctx context.Context, tokenHash []byte) (int64, e
 }
 
 const deleteStaleRateLimits = `-- name: DeleteStaleRateLimits :execrows
-DELETE FROM rate_limits WHERE window_start < $1
+DELETE FROM rate_limits
+WHERE key IN (
+    SELECT r.key FROM rate_limits r
+    WHERE r.window_start < $1
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+)
 `
 
-func (q *Queries) DeleteStaleRateLimits(ctx context.Context, windowStart time.Time) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteStaleRateLimits, windowStart)
+type DeleteStaleRateLimitsParams struct {
+	Before  time.Time
+	MaxRows int32
+}
+
+// A counter whose window started before before counts nothing any more. At
+// most max_rows at a time, passing over any row a household creation holds
+// (SKIP LOCKED), as for the throttles.
+func (q *Queries) DeleteStaleRateLimits(ctx context.Context, arg DeleteStaleRateLimitsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteStaleRateLimits, arg.Before, arg.MaxRows)
 	if err != nil {
 		return 0, err
 	}
@@ -140,18 +181,27 @@ func (q *Queries) DeleteStaleRateLimits(ctx context.Context, windowStart time.Ti
 
 const deleteStaleThrottles = `-- name: DeleteStaleThrottles :execrows
 DELETE FROM sign_in_throttles
-WHERE updated_at < $1 AND (blocked_until IS NULL OR blocked_until <= $2)
+WHERE key IN (
+    SELECT s.key FROM sign_in_throttles s
+    WHERE s.updated_at < $1 AND (s.blocked_until IS NULL OR s.blocked_until <= $2)
+    LIMIT $3
+    FOR UPDATE SKIP LOCKED
+)
 `
 
 type DeleteStaleThrottlesParams struct {
-	Before time.Time
-	Now    *time.Time
+	Before  time.Time
+	Now     *time.Time
+	MaxRows int32
 }
 
 // A throttle untouched since before and not paused at now counts nothing any
-// more: the next wrong try would start from zero anyway.
+// more: the next wrong try would start from zero anyway. At most max_rows at
+// a time, and never a row a sign-in holds: SKIP LOCKED passes over it, so the
+// sweep never waits for a sign-in's lock and the two cannot deadlock (a
+// sign-in may wait for the sweep, which waits for nobody).
 func (q *Queries) DeleteStaleThrottles(ctx context.Context, arg DeleteStaleThrottlesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteStaleThrottles, arg.Before, arg.Now)
+	result, err := q.db.Exec(ctx, deleteStaleThrottles, arg.Before, arg.Now, arg.MaxRows)
 	if err != nil {
 		return 0, err
 	}
@@ -294,12 +344,39 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionR
 	return i, err
 }
 
+const hitExistingRateLimit = `-- name: HitExistingRateLimit :one
+UPDATE rate_limits SET
+    window_start = CASE WHEN window_start <= $1 THEN $2 ELSE window_start END,
+    hits = CASE WHEN window_start <= $1 THEN 1 ELSE LEAST(hits, 1000000) + 1 END
+WHERE key = $3
+RETURNING window_start, hits
+`
+
+type HitExistingRateLimitParams struct {
+	WindowOver time.Time
+	Now        time.Time
+	Key        []byte
+}
+
+type HitExistingRateLimitRow struct {
+	WindowStart time.Time
+	Hits        int32
+}
+
+// HitRateLimit for a key that already has a row; no row, no hit.
+func (q *Queries) HitExistingRateLimit(ctx context.Context, arg HitExistingRateLimitParams) (HitExistingRateLimitRow, error) {
+	row := q.db.QueryRow(ctx, hitExistingRateLimit, arg.WindowOver, arg.Now, arg.Key)
+	var i HitExistingRateLimitRow
+	err := row.Scan(&i.WindowStart, &i.Hits)
+	return i, err
+}
+
 const hitRateLimit = `-- name: HitRateLimit :one
 INSERT INTO rate_limits (key, window_start, hits) VALUES ($1, $2, 1)
 ON CONFLICT (key) DO UPDATE SET
     window_start = CASE WHEN rate_limits.window_start <= $3 THEN $2 ELSE rate_limits.window_start END,
     hits = CASE WHEN rate_limits.window_start <= $3 THEN 1 ELSE LEAST(rate_limits.hits, 1000000) + 1 END
-RETURNING window_start, hits
+RETURNING window_start, hits, (xmax = 0)::boolean AS inserted
 `
 
 type HitRateLimitParams struct {
@@ -311,15 +388,50 @@ type HitRateLimitParams struct {
 type HitRateLimitRow struct {
 	WindowStart time.Time
 	Hits        int32
+	Inserted    bool
 }
 
 // Counts one hit in the key's fixed window, starting a new window when the
-// current one is over, and returns the window and its count.
+// current one is over, and returns the window and its count; inserted says
+// whether this statement created the row.
 func (q *Queries) HitRateLimit(ctx context.Context, arg HitRateLimitParams) (HitRateLimitRow, error) {
 	row := q.db.QueryRow(ctx, hitRateLimit, arg.Key, arg.Now, arg.WindowOver)
 	var i HitRateLimitRow
-	err := row.Scan(&i.WindowStart, &i.Hits)
+	err := row.Scan(&i.WindowStart, &i.Hits, &i.Inserted)
 	return i, err
+}
+
+const peekThrottles = `-- name: PeekThrottles :many
+SELECT key, blocked_until
+FROM sign_in_throttles
+WHERE key = ANY($1::bytea[])
+`
+
+type PeekThrottlesRow struct {
+	Key          []byte
+	BlockedUntil *time.Time
+}
+
+// The rows among keys that exist, without locking them: a first look that
+// refuses a paused try before anything is locked or written.
+func (q *Queries) PeekThrottles(ctx context.Context, keys [][]byte) ([]PeekThrottlesRow, error) {
+	rows, err := q.db.Query(ctx, peekThrottles, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PeekThrottlesRow
+	for rows.Next() {
+		var i PeekThrottlesRow
+		if err := rows.Scan(&i.Key, &i.BlockedUntil); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const saveThrottle = `-- name: SaveThrottle :exec

@@ -11,16 +11,34 @@ import (
 
 var _ repository.ThrottleRepository = (*ThrottleRepository)(nil)
 
+// Count passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *ThrottleRepository) Count(ctx context.Context) (int64, error) {
+	return r.next.Count(ctx)
+}
+
+// Create passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *ThrottleRepository) Create(ctx context.Context, key []byte) (repository.Throttle, bool, error) {
+	return r.next.Create(ctx, key)
+}
+
 // DeleteStale passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *ThrottleRepository) DeleteStale(ctx context.Context, before time.Time, now time.Time) (int64, error) {
-	return r.next.DeleteStale(ctx, before, now)
+func (r *ThrottleRepository) DeleteStale(ctx context.Context, before time.Time, now time.Time, limit int) (int64, error) {
+	return r.next.DeleteStale(ctx, before, now, limit)
 }
 
 // Lock passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *ThrottleRepository) Lock(ctx context.Context, key []byte) (repository.Throttle, error) {
 	return r.next.Lock(ctx, key)
+}
+
+// Peek passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *ThrottleRepository) Peek(ctx context.Context, keys [][]byte) ([]repository.Throttle, error) {
+	return r.next.Peek(ctx, keys)
 }
 
 // Save passes the call to the next layer. Write it by hand in a sibling

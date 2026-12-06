@@ -39,6 +39,18 @@ func TestUnusableInName(t *testing.T) {
 	}
 }
 
+// A name must show something: one made only of spaces, zero-width or other
+// invisible characters is as blank as an empty one.
+func TestVisibleInName(t *testing.T) {
+	for _, n := range []string{"Ada", "\u200bAda", "Zoë", "李雷", "\U0001F469\u200D\U0001F467", "\u0301"} {
+		assert.True(t, strings.ContainsFunc(n, visibleInName), "%q", n)
+	}
+	for _, n := range []string{"", " ", "\u200b", "\u200b\u200c\u200d\u2060", "\ufeff", "\u00ad", "\u3164", "\uffa0",
+		"\u115f\u1160", "\ufe0f", "\u2800", "\u3000\u200b", "\U000E0041"} {
+		assert.False(t, strings.ContainsFunc(n, visibleInName), "%q", n)
+	}
+}
+
 func TestNormalizeEmail(t *testing.T) {
 	assert.Equal(t, "ada@example.com", NormalizeEmail("  Ada@Example.COM\t"))
 }

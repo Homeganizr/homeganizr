@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -22,14 +23,41 @@ type PasswordConfig struct {
 	// MaxConcurrent bounds how many hashes are computed at once, so that a
 	// burst of sign-ins cannot exhaust memory: each one holds MemoryKiB.
 	MaxConcurrent int
+	// MaxWaiting bounds how many requests may be admitted (Admit) beyond
+	// MaxConcurrent, waiting for their turn; MaxPerClient how many one
+	// network address may have admitted at once. Beyond either a request is
+	// refused at once rather than queued, so a flood cannot make the queue
+	// longer than a request may wait. Zero means no bound (tests that only
+	// hash).
+	MaxWaiting   int
+	MaxPerClient int
 }
 
 // DefaultPasswordConfig follows the OWASP Password Storage Cheat Sheet's
 // argon2id configuration: 19 MiB of memory, 2 iterations, 1 degree of
 // parallelism.
-func DefaultPasswordConfig(maxConcurrent int) PasswordConfig {
-	return PasswordConfig{MemoryKiB: 19 * 1024, Iterations: 2, Parallelism: 1, MaxConcurrent: maxConcurrent}
+func DefaultPasswordConfig(maxConcurrent, maxWaiting, maxPerClient int) PasswordConfig {
+	return PasswordConfig{
+		MemoryKiB: 19 * 1024, Iterations: 2, Parallelism: 1,
+		MaxConcurrent: maxConcurrent, MaxWaiting: maxWaiting, MaxPerClient: maxPerClient,
+	}
 }
+
+// The defaults of passwords.max-waiting and passwords.max-per-address. With
+// the default 4 hashes at once, about 30 ms each, 64 waiting requests are
+// served in about half a second, far inside the 15 s request deadline. Three
+// at once from one address leaves room for a household behind one router
+// signing in together, and none for one address to fill the queue.
+const (
+	DefaultMaxWaiting   = 64
+	DefaultMaxPerClient = 3
+)
+
+// Why Admit refuses a request.
+var (
+	ErrHashingQueueFull  = errors.New("too many requests are waiting to hash a password")
+	ErrHashingClientBusy = errors.New("this network address already has as many requests hashing or waiting as it may")
+)
 
 const (
 	saltBytes = 16
@@ -51,6 +79,11 @@ var errMalformedHash = errors.New("password hash is malformed")
 type Passwords struct {
 	cfg   PasswordConfig
 	slots chan struct{}
+	// admitted counts the requests Admit let in and that have not released
+	// their place, in all and per network address.
+	mu       sync.Mutex
+	admitted int
+	byClient map[string]int
 	// dummy is a hash of a random password, verified when the email is
 	// unknown so that the answer takes as long as for a wrong password.
 	dummy string
@@ -61,7 +94,7 @@ func NewPasswords(ctx context.Context, cfg PasswordConfig) (*Passwords, error) {
 	if cfg.MaxConcurrent < 1 {
 		return nil, errors.New("passwords: at least one hash must be allowed at a time")
 	}
-	p := &Passwords{cfg: cfg, slots: make(chan struct{}, cfg.MaxConcurrent)}
+	p := &Passwords{cfg: cfg, slots: make(chan struct{}, cfg.MaxConcurrent), byClient: map[string]int{}}
 	random := make([]byte, 32)
 	if _, err := rand.Read(random); err != nil {
 		return nil, fmt.Errorf("passwords: %w", err)
@@ -72,6 +105,36 @@ func NewPasswords(ctx context.Context, cfg PasswordConfig) (*Passwords, error) {
 	}
 	p.dummy = dummy
 	return p, nil
+}
+
+// Admit gives a request from client (a network address, as limits are kept
+// by) a place in the hashing queue, for everything it will hash. It refuses
+// at once, without waiting, when the queue already holds MaxConcurrent +
+// MaxWaiting requests (ErrHashingQueueFull) or client already has
+// MaxPerClient (ErrHashingClientBusy). release gives the place back; call it
+// once, when the request is done.
+func (p *Passwords) Admit(client string) (release func(), err error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.cfg.MaxPerClient > 0 && p.byClient[client] >= p.cfg.MaxPerClient {
+		return nil, ErrHashingClientBusy
+	}
+	if p.cfg.MaxWaiting > 0 && p.admitted >= p.cfg.MaxConcurrent+p.cfg.MaxWaiting {
+		return nil, ErrHashingQueueFull
+	}
+	p.admitted++
+	p.byClient[client]++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			p.admitted--
+			if p.byClient[client]--; p.byClient[client] <= 0 {
+				delete(p.byClient, client)
+			}
+		})
+	}, nil
 }
 
 // acquire waits for a hashing slot, or for ctx to end.

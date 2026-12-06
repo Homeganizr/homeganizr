@@ -47,17 +47,30 @@ type Config struct {
 	Preview    PreviewConfig    `mapstructure:"preview"`
 	Passwords  PasswordsConfig  `mapstructure:"passwords"`
 	SignIn     SignInConfig     `mapstructure:"sign-in"`
+	Counters   CountersConfig   `mapstructure:"counters"`
 	Sweep      SweepConfig      `mapstructure:"sweep"`
 }
 
-// SignInConfig is the ceiling on wrong sign-in tries per email. The other
-// limits (5 wrong tries for one email from one network address, 20 from one
-// address) are product rules, fixed in the service.
+// CountersConfig bounds the tables that count wrong sign-in tries and
+// household creations.
+type CountersConfig struct {
+	// MaxRows is the ceiling on each table's rows. At the ceiling a request
+	// that would need a new row is refused with the usual wait answer, until
+	// the sweep has deleted old rows.
+	MaxRows int `mapstructure:"max-rows"`
+}
+
+// SignInConfig is the ceiling on wrong sign-in tries per email and per IPv6
+// /48. The other limits (5 wrong tries for one email from one network
+// address, 20 from one address) are product rules, fixed in the service.
 type SignInConfig struct {
 	// EmailLimit wrong tries for one email, from every network address
 	// together, within EmailWindow pause that email.
 	EmailLimit  int           `mapstructure:"email-limit"`
 	EmailWindow time.Duration `mapstructure:"email-window"`
+	// NetworkLimit wrong tries from one IPv6 /48, whatever the emails,
+	// within an hour pause that /48.
+	NetworkLimit int `mapstructure:"network-limit"`
 }
 
 // SweepConfig is the background clean-up of expired sessions and stale
@@ -80,10 +93,12 @@ type HouseholdsConfig struct {
 	// CreationOpen lets anyone who reaches the app create a household. When
 	// off, the sign-in screen does not offer it and the server refuses it.
 	CreationOpen bool `mapstructure:"creation-open"`
-	// CreationLimit households may be created from one network address per
-	// CreationWindow.
-	CreationLimit  int           `mapstructure:"creation-limit"`
-	CreationWindow time.Duration `mapstructure:"creation-window"`
+	// CreationLimit households may be created from one network address (an
+	// IPv6 address counts as its /64) per CreationWindow, and
+	// CreationNetworkLimit from one IPv6 /48.
+	CreationLimit        int           `mapstructure:"creation-limit"`
+	CreationNetworkLimit int           `mapstructure:"creation-network-limit"`
+	CreationWindow       time.Duration `mapstructure:"creation-window"`
 }
 
 // PreviewConfig limits the schedule preview, per member.
@@ -98,6 +113,12 @@ type PasswordsConfig struct {
 	// MaxConcurrent password hashes are computed at once (each holds 19 MiB);
 	// others wait their turn.
 	MaxConcurrent int `mapstructure:"max-concurrent"`
+	// MaxWaiting requests may wait for their turn beyond MaxConcurrent, and
+	// one network address may have MaxPerAddress hashing or waiting at once.
+	// Beyond either, a sign-in or a household creation is refused at once
+	// with the usual wait answer.
+	MaxWaiting    int `mapstructure:"max-waiting"`
+	MaxPerAddress int `mapstructure:"max-per-address"`
 }
 
 // MigrateConfig is the configuration of `homeganizr migrate`.
@@ -179,6 +200,17 @@ type Switch struct {
 	Enabled bool `mapstructure:"enabled"`
 }
 
+// Bounds Validate holds some settings to.
+const (
+	// MinSweepInterval is the shortest sweep.interval: each sweep runs
+	// several transactions, and rows only go stale after an hour.
+	MinSweepInterval = time.Minute
+	// MaxEmailWindow is the longest sign-in.email-window: a counter starts
+	// again from zero after an hour without a wrong try (service.ForgetAfter),
+	// so tries further apart never add up whatever the window.
+	MaxEmailWindow = time.Hour
+)
+
 // Validate checks the configuration at startup.
 func (c Config) Validate() error {
 	var errs []error
@@ -207,6 +239,12 @@ func (c Config) Validate() error {
 			errs = append(errs, fmt.Errorf("%s must be positive", name))
 		}
 	}
+	if c.Sweep.Interval > 0 && c.Sweep.Interval < MinSweepInterval {
+		errs = append(errs, errors.New("sweep.interval must be at least one minute"))
+	}
+	if c.SignIn.EmailWindow > MaxEmailWindow {
+		errs = append(errs, errors.New("sign-in.email-window must be at most one hour: a counter starts again after an hour without a wrong try"))
+	}
 	if c.HTTP.MaxHeaderBytes <= 0 {
 		errs = append(errs, errors.New("http.max-header-bytes must be positive"))
 	}
@@ -217,11 +255,16 @@ func (c Config) Validate() error {
 		errs = append(errs, errors.New("database.max-conns must be positive"))
 	}
 	for name, n := range map[string]int{
-		"households.creation-limit": c.Households.CreationLimit,
-		"preview.rate-per-minute":   c.Preview.RatePerMinute,
-		"preview.burst":             c.Preview.Burst,
-		"passwords.max-concurrent":  c.Passwords.MaxConcurrent,
-		"sign-in.email-limit":       c.SignIn.EmailLimit,
+		"households.creation-limit":         c.Households.CreationLimit,
+		"households.creation-network-limit": c.Households.CreationNetworkLimit,
+		"preview.rate-per-minute":           c.Preview.RatePerMinute,
+		"preview.burst":                     c.Preview.Burst,
+		"passwords.max-concurrent":          c.Passwords.MaxConcurrent,
+		"passwords.max-waiting":             c.Passwords.MaxWaiting,
+		"passwords.max-per-address":         c.Passwords.MaxPerAddress,
+		"sign-in.email-limit":               c.SignIn.EmailLimit,
+		"sign-in.network-limit":             c.SignIn.NetworkLimit,
+		"counters.max-rows":                 c.Counters.MaxRows,
 	} {
 		if n <= 0 {
 			errs = append(errs, fmt.Errorf("%s must be positive", name))
@@ -286,13 +329,18 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.String("http.trusted-proxies", "", "comma-separated addresses or CIDR prefixes of reverse proxies whose X-Forwarded-For is believed (default: none)")
 	fs.Bool("session.cookie-secure", true, "send the session cookie over HTTPS only (turn off for plain-HTTP development)")
 	fs.Bool("households.creation-open", true, "let anyone who reaches the app create a household")
-	fs.Int("households.creation-limit", 5, "households that may be created from one network address per households.creation-window")
+	fs.Int("households.creation-limit", 5, "households that may be created from one network address (an IPv6 /64) per households.creation-window")
+	fs.Int("households.creation-network-limit", 50, "households that may be created from one IPv6 /48, whatever the /64, per households.creation-window")
 	fs.Duration("households.creation-window", time.Hour, "the window of households.creation-limit")
 	fs.Int("preview.rate-per-minute", 120, "schedule previews a member may ask for per minute, after a burst")
 	fs.Int("preview.burst", 20, "schedule previews a member may ask for at once")
 	fs.Int("passwords.max-concurrent", 4, "password hashes computed at once (19 MiB each); others wait")
+	fs.Int("passwords.max-waiting", 64, "sign-ins and household creations that may wait to hash beyond passwords.max-concurrent; more are refused at once")
+	fs.Int("passwords.max-per-address", 3, "sign-ins and household creations one network address may have hashing or waiting at once; more are refused at once")
 	fs.Int("sign-in.email-limit", 50, "wrong sign-in tries for one email, from all network addresses together, within sign-in.email-window that pause that email")
 	fs.Duration("sign-in.email-window", time.Hour, "the window of sign-in.email-limit")
+	fs.Int("sign-in.network-limit", 200, "wrong sign-in tries from one IPv6 /48, whatever the emails, within an hour that pause that /48")
+	fs.Int("counters.max-rows", 1000000, "most rows each sign-in and creation counter table may hold; at the ceiling, a request that needs a new row is refused until the sweep removes old ones")
 	fs.Duration("sweep.interval", time.Hour, "how often expired sessions and stale sign-in and creation counters are deleted (also once at start-up)")
 	fs.Bool("repository.cache.enabled", true, "wrap repositories with the cache layer")
 	fs.Bool("repository.metrics.enabled", true, "record repository call metrics")

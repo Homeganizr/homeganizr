@@ -117,6 +117,40 @@ func TestNonPositiveLimitsAreRejected(t *testing.T) {
 	assert.Contains(t, err.Error(), "http.max-body-bytes")
 }
 
+// Settings that would misbehave or do nothing are refused at start-up, each
+// named in the message: zero or negative limits, a sweep that would loop
+// tightly, an email window longer than a counter lives.
+func TestOutOfBoundsLimitsAreRejected(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("HOMEGANIZR_DATABASE_URL", "postgres://env")
+	cfg, err := config.Load(newFlags(t))
+	require.NoError(t, err)
+	assert.Equal(t, 50, cfg.Households.CreationNetworkLimit, "the default /48 creation limit")
+
+	for name, c := range map[string]struct {
+		args []string
+		want string
+	}{
+		"sweep too often":           {[]string{"--sweep.interval", "1ms"}, "sweep.interval must be at least one minute"},
+		"email window too long":     {[]string{"--sign-in.email-window", "24h"}, "sign-in.email-window must be at most one hour"},
+		"no creation network limit": {[]string{"--households.creation-network-limit", "0"}, "households.creation-network-limit must be positive"},
+		"negative email limit":      {[]string{"--sign-in.email-limit", "-1"}, "sign-in.email-limit must be positive"},
+		"no network limit":          {[]string{"--sign-in.network-limit", "0"}, "sign-in.network-limit must be positive"},
+		"no counter rows":           {[]string{"--counters.max-rows", "0"}, "counters.max-rows must be positive"},
+		"no hashing at all":         {[]string{"--passwords.max-concurrent", "0"}, "passwords.max-concurrent must be positive"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := config.Load(newFlags(t, c.args...))
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), c.want)
+		})
+	}
+	for _, args := range [][]string{{"--sweep.interval", "1m"}, {"--sign-in.email-window", "1h"}} {
+		_, err := config.Load(newFlags(t, args...))
+		require.NoError(t, err, "the bound itself is allowed: %v", args)
+	}
+}
+
 // Each command requires its own connection, and only its own: serve the
 // application role's, migrate the migration role's and a role name.
 func TestEachCommandRequiresItsOwnConnection(t *testing.T) {

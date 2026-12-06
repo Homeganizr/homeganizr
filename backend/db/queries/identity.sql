@@ -47,9 +47,17 @@ DELETE FROM sessions WHERE token_hash = $1;
 DELETE FROM sessions WHERE household_id = $1 AND token_hash = $2;
 
 -- name: DeleteExpiredSessions :one
--- Identity transaction: through the owner's function, which sees no row to
--- the caller.
-SELECT sweep_expired_sessions(sqlc.arg(cutoff)::timestamptz)::bigint AS swept;
+-- Identity transaction: through the owner's function, which shows no row to
+-- the caller and deletes only the sessions that have ended by the
+-- database's clock.
+SELECT sweep_expired_sessions()::bigint AS swept;
+
+-- name: PeekThrottles :many
+-- The rows among keys that exist, without locking them: a first look that
+-- refuses a paused try before anything is locked or written.
+SELECT key, blocked_until
+FROM sign_in_throttles
+WHERE key = ANY(sqlc.arg(keys)::bytea[]);
 
 -- name: FindThrottle :one
 -- Held until the transaction ends, so concurrent tries for one key count
@@ -63,29 +71,63 @@ FOR UPDATE;
 -- For a key FindThrottle did not find: creates its row, or, if a try running
 -- alongside created it first, takes that row and its lock (the no-op update
 -- locks it). Either way the row is locked until the transaction ends.
+-- inserted says whether this statement created the row (xmax is 0 for a
+-- row this transaction inserted, set for one it updated).
 INSERT INTO sign_in_throttles (key) VALUES ($1)
 ON CONFLICT (key) DO UPDATE SET failures = sign_in_throttles.failures
-RETURNING key, failures, level, blocked_until, last_failure_at, counting_since;
+RETURNING key, failures, level, blocked_until, last_failure_at, counting_since, (xmax = 0)::boolean AS inserted;
 
 -- name: SaveThrottle :exec
 UPDATE sign_in_throttles
 SET failures = $2, level = $3, blocked_until = $4, last_failure_at = $5, counting_since = $6, updated_at = $7
 WHERE key = $1;
 
+-- name: CountThrottles :one
+SELECT count(*) FROM sign_in_throttles;
+
 -- name: DeleteStaleThrottles :execrows
 -- A throttle untouched since before and not paused at now counts nothing any
--- more: the next wrong try would start from zero anyway.
+-- more: the next wrong try would start from zero anyway. At most max_rows at
+-- a time, and never a row a sign-in holds: SKIP LOCKED passes over it, so the
+-- sweep never waits for a sign-in's lock and the two cannot deadlock (a
+-- sign-in may wait for the sweep, which waits for nobody).
 DELETE FROM sign_in_throttles
-WHERE updated_at < sqlc.arg(before) AND (blocked_until IS NULL OR blocked_until <= sqlc.arg(now));
+WHERE key IN (
+    SELECT s.key FROM sign_in_throttles s
+    WHERE s.updated_at < sqlc.arg(before) AND (s.blocked_until IS NULL OR s.blocked_until <= sqlc.arg(now))
+    LIMIT sqlc.arg(max_rows)
+    FOR UPDATE SKIP LOCKED
+);
 
 -- name: HitRateLimit :one
 -- Counts one hit in the key's fixed window, starting a new window when the
--- current one is over, and returns the window and its count.
+-- current one is over, and returns the window and its count; inserted says
+-- whether this statement created the row.
 INSERT INTO rate_limits (key, window_start, hits) VALUES (sqlc.arg(key), sqlc.arg(now), 1)
 ON CONFLICT (key) DO UPDATE SET
     window_start = CASE WHEN rate_limits.window_start <= sqlc.arg(window_over) THEN sqlc.arg(now) ELSE rate_limits.window_start END,
     hits = CASE WHEN rate_limits.window_start <= sqlc.arg(window_over) THEN 1 ELSE LEAST(rate_limits.hits, 1000000) + 1 END
+RETURNING window_start, hits, (xmax = 0)::boolean AS inserted;
+
+-- name: HitExistingRateLimit :one
+-- HitRateLimit for a key that already has a row; no row, no hit.
+UPDATE rate_limits SET
+    window_start = CASE WHEN window_start <= sqlc.arg(window_over) THEN sqlc.arg(now) ELSE window_start END,
+    hits = CASE WHEN window_start <= sqlc.arg(window_over) THEN 1 ELSE LEAST(hits, 1000000) + 1 END
+WHERE key = sqlc.arg(key)
 RETURNING window_start, hits;
 
+-- name: CountRateLimits :one
+SELECT count(*) FROM rate_limits;
+
 -- name: DeleteStaleRateLimits :execrows
-DELETE FROM rate_limits WHERE window_start < $1;
+-- A counter whose window started before before counts nothing any more. At
+-- most max_rows at a time, passing over any row a household creation holds
+-- (SKIP LOCKED), as for the throttles.
+DELETE FROM rate_limits
+WHERE key IN (
+    SELECT r.key FROM rate_limits r
+    WHERE r.window_start < sqlc.arg(before)
+    LIMIT sqlc.arg(max_rows)
+    FOR UPDATE SKIP LOCKED
+);

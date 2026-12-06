@@ -69,13 +69,15 @@ type SessionRepository interface {
 	// transaction's household (household transaction), and reports whether
 	// there was one: a device signs out.
 	End(ctx context.Context, tokenHash []byte) (bool, error)
-	// DeleteExpired deletes every session that ended at or before now
-	// (identity transaction), without seeing any, and says how many.
-	DeleteExpired(ctx context.Context, now time.Time) (int64, error)
+	// DeleteExpired deletes every session that has ended by the database's
+	// clock (identity transaction), without seeing any, and says how many.
+	// It takes no time: nothing the caller passes can make it delete a live
+	// session.
+	DeleteExpired(ctx context.Context) (int64, error)
 }
 
 // Throttle counts the wrong sign-in tries of one key (an email with a
-// network address, a network address, or an email; hashed).
+// network address, a network address, a wider network, or an email; hashed).
 type Throttle struct {
 	Key           []byte
 	Failures      int
@@ -88,20 +90,32 @@ type Throttle struct {
 
 // ThrottleRepository stores sign-in throttles (identity transaction).
 type ThrottleRepository interface {
-	// Lock returns the key's throttle, locked until the transaction ends. A
-	// key without one gets a fresh row, created and locked in the same step,
-	// which disappears with the transaction if it rolls back.
+	// Peek returns the throttles that exist among keys, in no order and
+	// without locking them, so a paused try can be refused before anything is
+	// locked or written.
+	Peek(ctx context.Context, keys [][]byte) ([]Throttle, error)
+	// Lock returns the key's throttle, locked until the transaction ends, or
+	// ErrNotFound when the key has none.
 	Lock(ctx context.Context, key []byte) (Throttle, error)
+	// Create gives a key without a throttle a fresh one, created and locked
+	// in one step, which disappears with the transaction if it rolls back. If
+	// a try running alongside created it first, Create takes that one, locked.
+	// created reports whether this call made the row.
+	Create(ctx context.Context, key []byte) (t Throttle, created bool, err error)
 	Save(ctx context.Context, t Throttle, at time.Time) error
-	// DeleteStale removes throttles untouched since before and not paused at
-	// now.
-	DeleteStale(ctx context.Context, before, now time.Time) (int64, error)
+	// Count returns how many throttles are stored.
+	Count(ctx context.Context) (int64, error)
+	// DeleteStale removes at most limit throttles untouched since before and
+	// not paused at now, passing over any a transaction holds locked.
+	DeleteStale(ctx context.Context, before, now time.Time, limit int) (int64, error)
 }
 
 // RateWindow is the state of a fixed-window counter after a hit.
 type RateWindow struct {
 	Start time.Time
 	Hits  int
+	// Created reports that the hit made the key's row.
+	Created bool
 }
 
 // RateLimitRepository stores fixed-window request counters (identity
@@ -110,5 +124,12 @@ type RateLimitRepository interface {
 	// Hit counts one request for key in the window that started within
 	// window of now (a new one when that is over) and returns it.
 	Hit(ctx context.Context, key []byte, now time.Time, window time.Duration) (RateWindow, error)
-	DeleteStale(ctx context.Context, before time.Time) (int64, error)
+	// HitExisting is Hit for a key that already has a row. Without one it
+	// counts nothing and returns ErrNotFound.
+	HitExisting(ctx context.Context, key []byte, now time.Time, window time.Duration) (RateWindow, error)
+	// Count returns how many counters are stored.
+	Count(ctx context.Context) (int64, error)
+	// DeleteStale removes at most limit counters whose window started before
+	// before, passing over any a transaction holds locked.
+	DeleteStale(ctx context.Context, before time.Time, limit int) (int64, error)
 }

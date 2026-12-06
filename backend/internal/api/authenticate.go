@@ -134,6 +134,10 @@ func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *h
 				writeTimeout(ctx, w, err)
 				return ctx, false
 			}
+			if clientGone(ctx) {
+				writeClientGone(ctx, w, err)
+				return ctx, false
+			}
 			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "identifying the request failed", observability.Err(err))
 			writeJSONError(w, http.StatusInternalServerError, "internal", i18n.RenderContext(ctx, i18n.ErrorInternalUnexpected, nil))
 			return ctx, false

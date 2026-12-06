@@ -130,3 +130,16 @@ func Key(a netip.Addr) string {
 		return p.String()
 	}
 }
+
+// NetworkKey is the wider network an address belongs to, for the limit kept
+// per network on top of the one per address: an IPv6 address's /48, the
+// usual allocation to one site, so that the many /64s one subscriber or one
+// attacker can hold count together. An IPv4 address, or an unknown one, has
+// no wider network: "".
+func NetworkKey(a netip.Addr) string {
+	if !a.IsValid() || a.Is4() {
+		return ""
+	}
+	p, _ := a.Prefix(48) // cannot fail for an IPv6 address
+	return p.String()
+}

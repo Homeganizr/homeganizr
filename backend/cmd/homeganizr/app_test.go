@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -46,11 +47,14 @@ func appConfig(httpCfg config.HTTPConfig) config.Config {
 		HTTP:       httpCfg,
 		Database:   config.DatabaseConfig{SlowQueryThreshold: time.Hour},
 		Session:    config.SessionConfig{CookieSecure: true},
-		Households: config.HouseholdsConfig{CreationOpen: true, CreationLimit: 50, CreationWindow: time.Hour},
+		Households: config.HouseholdsConfig{CreationOpen: true, CreationLimit: 50, CreationNetworkLimit: 500, CreationWindow: time.Hour},
 		Preview:    config.PreviewConfig{RatePerMinute: 600, Burst: 100},
-		Passwords:  config.PasswordsConfig{MaxConcurrent: 4},
-		SignIn:     config.SignInConfig{EmailLimit: service.DefaultEmailLimit, EmailWindow: service.DefaultEmailWindow},
-		Sweep:      config.SweepConfig{Interval: time.Hour},
+		Passwords:  config.PasswordsConfig{MaxConcurrent: 4, MaxWaiting: service.DefaultMaxWaiting, MaxPerAddress: service.DefaultMaxPerClient},
+		SignIn: config.SignInConfig{
+			EmailLimit: service.DefaultEmailLimit, EmailWindow: service.DefaultEmailWindow, NetworkLimit: service.DefaultNetworkLimit,
+		},
+		Counters: config.CountersConfig{MaxRows: service.DefaultMaxCounterRows},
+		Sweep:    config.SweepConfig{Interval: time.Hour},
 	}
 }
 
@@ -66,9 +70,27 @@ type appStack struct {
 	sweeper service.Sweeper
 	// cookieName is the session cookie's name for the configuration.
 	cookieName string
+	// passwords is the app's hasher, whose queue a test may fill itself.
+	passwords *service.Passwords
 }
 
+// cheapHashing hashes passwords with tiny argon2id parameters, so that the
+// app stack's tests check their rule and not the machine's speed under a
+// request deadline. TestTheProductionHashingParameters runs the real ones.
+func cheapHashing(maxConcurrent, maxWaiting, maxPerClient int) service.PasswordConfig {
+	cfg := service.DefaultPasswordConfig(maxConcurrent, maxWaiting, maxPerClient)
+	cfg.MemoryKiB, cfg.Iterations = 64, 1
+	return cfg
+}
+
+// newAppStack is the app stack with cheap password hashing.
 func newAppStack(t *testing.T, cfg config.Config) appStack {
+	t.Helper()
+	return newAppStackHashing(t, cfg, cheapHashing)
+}
+
+// newAppStackHashing is the app stack, hashing passwords with hashing.
+func newAppStackHashing(t *testing.T, cfg config.Config, hashing func(int, int, int) service.PasswordConfig) appStack {
 	t.Helper()
 	adminURL, appURL := testdb.Migrated(t)
 	logger, rec := logtest.New(t)
@@ -88,7 +110,7 @@ func newAppStack(t *testing.T, cfg config.Config) appStack {
 	c := &clock{t: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)}
 	m := observability.NewMetrics()
 	p := &pinger{}
-	a, err := wireApp(ctx, wiring{pool: pool, health: p, cfg: cfg, reg: m.Registerer(), version: "t", now: c.Now})
+	a, err := wireApp(ctx, wiring{pool: pool, health: p, cfg: cfg, reg: m.Registerer(), version: "t", now: c.Now, hashing: hashing})
 	require.NoError(t, err)
 	apiHandler, srv, err := newAPI(a.handler, m, cfg.HTTP, logger, "t", a.auth)
 	require.NoError(t, err)
@@ -102,6 +124,7 @@ func newAppStack(t *testing.T, cfg config.Config) appStack {
 		admin:      admin,
 		sweeper:    a.sweeper,
 		cookieName: cookieName,
+		passwords:  a.passwords,
 	}
 }
 
@@ -109,7 +132,13 @@ func newAppStack(t *testing.T, cfg config.Config) appStack {
 // pairs.
 func (s stack) call(t *testing.T, method, target, body string, headers ...string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(body))
+	return s.callContext(t, t.Context(), method, target, body, headers...)
+}
+
+// callContext is call with the request's context.
+func (s stack) callContext(t *testing.T, ctx context.Context, method, target, body string, headers ...string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(ctx, method, target, strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}

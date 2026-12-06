@@ -2,11 +2,9 @@ package postgres
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 
 	"github.com/homeganizr/homeganizr/backend/internal/postgres/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/repository"
@@ -125,12 +123,12 @@ func (r *SessionRepository) End(ctx context.Context, tokenHash []byte) (bool, er
 	return n > 0, err
 }
 
-func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time) (int64, error) {
+func (r *SessionRepository) DeleteExpired(ctx context.Context) (int64, error) {
 	q, err := identityQueries(ctx)
 	if err != nil {
 		return 0, err
 	}
-	return q.DeleteExpiredSessions(ctx, now)
+	return q.DeleteExpiredSessions(ctx)
 }
 
 // ThrottleRepository stores sign-in throttles.
@@ -138,26 +136,54 @@ type ThrottleRepository struct{}
 
 func NewThrottleRepository() *ThrottleRepository { return &ThrottleRepository{} }
 
+func (r *ThrottleRepository) Peek(ctx context.Context, keys [][]byte) ([]repository.Throttle, error) {
+	q, err := identityQueries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.PeekThrottles(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]repository.Throttle, 0, len(rows))
+	for _, t := range rows {
+		out = append(out, repository.Throttle{Key: t.Key, BlockedUntil: t.BlockedUntil})
+	}
+	return out, nil
+}
+
 func (r *ThrottleRepository) Lock(ctx context.Context, key []byte) (repository.Throttle, error) {
 	q, err := identityQueries(ctx)
 	if err != nil {
 		return repository.Throttle{}, err
 	}
-	// The usual case, a key with a row, costs one statement and writes
-	// nothing; a new key is created and locked in one statement, so no sweep
-	// or concurrent try can slip in between.
 	t, err := q.FindThrottle(ctx, key)
-	if err == nil {
-		return throttle(t.Key, t.Failures, t.Level, t.BlockedUntil, t.LastFailureAt, t.CountingSince), nil
+	if err != nil {
+		return repository.Throttle{}, notFound(err)
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return repository.Throttle{}, err
+	return throttle(t.Key, t.Failures, t.Level, t.BlockedUntil, t.LastFailureAt, t.CountingSince), nil
+}
+
+func (r *ThrottleRepository) Create(ctx context.Context, key []byte) (repository.Throttle, bool, error) {
+	q, err := identityQueries(ctx)
+	if err != nil {
+		return repository.Throttle{}, false, err
 	}
+	// Created and locked in one statement, so no sweep or concurrent try
+	// can slip in between.
 	c, err := q.CreateThrottle(ctx, key)
 	if err != nil {
-		return repository.Throttle{}, err
+		return repository.Throttle{}, false, err
 	}
-	return throttle(c.Key, c.Failures, c.Level, c.BlockedUntil, c.LastFailureAt, c.CountingSince), nil
+	return throttle(c.Key, c.Failures, c.Level, c.BlockedUntil, c.LastFailureAt, c.CountingSince), c.Inserted, nil
+}
+
+func (r *ThrottleRepository) Count(ctx context.Context) (int64, error) {
+	q, err := identityQueries(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return q.CountThrottles(ctx)
 }
 
 func throttle(key []byte, failures, level int32, blockedUntil, lastFailureAt, countingSince *time.Time) repository.Throttle {
@@ -178,12 +204,12 @@ func (r *ThrottleRepository) Save(ctx context.Context, t repository.Throttle, at
 	})
 }
 
-func (r *ThrottleRepository) DeleteStale(ctx context.Context, before, now time.Time) (int64, error) {
+func (r *ThrottleRepository) DeleteStale(ctx context.Context, before, now time.Time, limit int) (int64, error) {
 	q, err := identityQueries(ctx)
 	if err != nil {
 		return 0, err
 	}
-	return q.DeleteStaleThrottles(ctx, gen.DeleteStaleThrottlesParams{Before: before, Now: &now})
+	return q.DeleteStaleThrottles(ctx, gen.DeleteStaleThrottlesParams{Before: before, Now: &now, MaxRows: clampInt32(limit)})
 }
 
 // RateLimitRepository stores fixed-window request counters.
@@ -200,15 +226,35 @@ func (r *RateLimitRepository) Hit(ctx context.Context, key []byte, now time.Time
 	if err != nil {
 		return repository.RateWindow{}, err
 	}
+	return repository.RateWindow{Start: w.WindowStart, Hits: int(w.Hits), Created: w.Inserted}, nil
+}
+
+func (r *RateLimitRepository) HitExisting(ctx context.Context, key []byte, now time.Time, window time.Duration) (repository.RateWindow, error) {
+	q, err := identityQueries(ctx)
+	if err != nil {
+		return repository.RateWindow{}, err
+	}
+	w, err := q.HitExistingRateLimit(ctx, gen.HitExistingRateLimitParams{Key: key, Now: now, WindowOver: now.Add(-window)})
+	if err != nil {
+		return repository.RateWindow{}, notFound(err)
+	}
 	return repository.RateWindow{Start: w.WindowStart, Hits: int(w.Hits)}, nil
 }
 
-func (r *RateLimitRepository) DeleteStale(ctx context.Context, before time.Time) (int64, error) {
+func (r *RateLimitRepository) Count(ctx context.Context) (int64, error) {
 	q, err := identityQueries(ctx)
 	if err != nil {
 		return 0, err
 	}
-	return q.DeleteStaleRateLimits(ctx, before)
+	return q.CountRateLimits(ctx)
+}
+
+func (r *RateLimitRepository) DeleteStale(ctx context.Context, before time.Time, limit int) (int64, error) {
+	q, err := identityQueries(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return q.DeleteStaleRateLimits(ctx, gen.DeleteStaleRateLimitsParams{Before: before, MaxRows: clampInt32(limit)})
 }
 
 // clampInt32 keeps a counter within the column's range.

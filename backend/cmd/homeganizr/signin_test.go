@@ -13,6 +13,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
+	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
 // The test requests come from 192.0.2.1 (httptest). Trusting it as a proxy
@@ -147,7 +148,11 @@ func TestRefusedSignInsWriteNothing(t *testing.T) {
 // Tries sent at the same moment cannot slip past the limit: each is counted
 // before its password is checked, one after the other.
 func TestConcurrentWrongTriesHoldTheLimit(t *testing.T) {
-	s := newAppStack(t, proxiedConfig())
+	cfg := proxiedConfig()
+	// Every try reaches the counting; the hashing queue's bound per address
+	// is tested on its own.
+	cfg.Passwords.MaxPerAddress = 100
+	s := newAppStack(t, cfg)
 	s.createHousehold(t, "ada@example.com", "en")
 
 	race := func(email func(i int) string, addr string) map[int]int {
@@ -201,8 +206,13 @@ func TestControlCharactersInASignInAreRefused(t *testing.T) {
 func TestASignInThatTimesOutWaitingToHashIsATimeout(t *testing.T) {
 	cfg := appConfig(testHTTPConfig())
 	cfg.Passwords.MaxConcurrent = 1
+	// Every request comes from one address, and waits: the queue's own
+	// bounds are tested on their own (TestAFullHashingQueueAnswersAtOnce).
+	cfg.Passwords.MaxPerAddress = 100
 	cfg.HTTP.RequestTimeout = 150 * time.Millisecond
-	s := newAppStack(t, cfg)
+	// The production parameters: hashing slow enough that requests queue
+	// past the deadline, which is the point here.
+	s := newAppStackHashing(t, cfg, service.DefaultPasswordConfig)
 
 	var (
 		mu    sync.Mutex
@@ -286,6 +296,9 @@ func TestCrossSiteSignInAndCreationAreRefused(t *testing.T) {
 // any more, and keeps the rest.
 func TestTheSweepDeletesWhatHasExpired(t *testing.T) {
 	s := newAppStack(t, proxiedConfig())
+	// Sessions end by the database's clock: the story is set in the real
+	// past, ending two days before now.
+	s.clock.Advance(time.Now().Add(-31 * 24 * time.Hour).Sub(s.clock.Now()))
 	old := s.createHousehold(t, "ada@example.com", "en")
 	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, "ada@example.com", "guess"))
 

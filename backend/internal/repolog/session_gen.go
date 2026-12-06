@@ -38,9 +38,9 @@ func (r *SessionRepository) Delete(ctx context.Context, tokenHash []byte) (bool,
 	return r0, err
 }
 
-func (r *SessionRepository) DeleteExpired(ctx context.Context, now time.Time) (int64, error) {
+func (r *SessionRepository) DeleteExpired(ctx context.Context) (int64, error) {
 	start := time.Now()
-	r0, err := r.next.DeleteExpired(ctx, now)
+	r0, err := r.next.DeleteExpired(ctx)
 	r.log.Observe(ctx, "session", "DeleteExpired", start, err)
 	return r0, err
 }

@@ -76,6 +76,14 @@ func TestKey(t *testing.T) {
 	assert.Equal(t, "unknown", Key(netip.Addr{}))
 }
 
+func TestNetworkKey(t *testing.T) {
+	assert.Equal(t, "2001:db8:1::/48", NetworkKey(netip.MustParseAddr("2001:db8:1:2:aaaa::1")))
+	assert.Equal(t, NetworkKey(netip.MustParseAddr("2001:db8:1:2::1")), NetworkKey(netip.MustParseAddr("2001:db8:1:ffff::9")), "two /64s of one /48")
+	assert.NotEqual(t, NetworkKey(netip.MustParseAddr("2001:db8:1::1")), NetworkKey(netip.MustParseAddr("2001:db8:2::1")))
+	assert.Empty(t, NetworkKey(netip.MustParseAddr("203.0.113.7")), "IPv4 has no wider tier")
+	assert.Empty(t, NetworkKey(netip.Addr{}))
+}
+
 func TestMiddleware(t *testing.T) {
 	var got netip.Addr
 	h := New(nil).Middleware(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { got = From(r.Context()) }))

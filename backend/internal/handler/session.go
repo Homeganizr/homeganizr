@@ -18,7 +18,7 @@ import (
 type Accounts interface {
 	CreationOpen() bool
 	CreateHousehold(ctx context.Context, in service.NewHousehold) (service.SignedIn, error)
-	SignIn(ctx context.Context, email, password, clientKey string) (service.SignedIn, error)
+	SignIn(ctx context.Context, email, password string, client service.Client) (service.SignedIn, error)
 	SignOut(ctx context.Context) error
 	Me(ctx context.Context) (service.Me, error)
 	UpdateLanguage(ctx context.Context, language string) (service.Me, error)
@@ -80,13 +80,14 @@ func (h *Handler) CreateHousehold(ctx context.Context, req gen.CreateHouseholdRe
 	if req.Body != nil {
 		body = *req.Body
 	}
+	addr := clientaddr.From(ctx)
 	signedIn, err := h.accounts.CreateHousehold(ctx, service.NewHousehold{
-		Name:      body.Name,
-		Email:     body.Email,
-		Password:  body.Password,
-		TimeZone:  body.TimeZone,
-		Language:  i18n.Language(ctx).String(),
-		ClientKey: clientaddr.Key(clientaddr.From(ctx)),
+		Name:     body.Name,
+		Email:    body.Email,
+		Password: body.Password,
+		TimeZone: body.TimeZone,
+		Language: i18n.Language(ctx).String(),
+		Client:   service.Client{Address: clientaddr.Key(addr), Network: clientaddr.NetworkKey(addr)},
 	})
 	var tooMany *service.TooManyError
 	switch {
@@ -129,7 +130,8 @@ func (h *Handler) SignIn(ctx context.Context, req gen.SignInRequestObject) (gen.
 	if req.Body != nil {
 		body = *req.Body
 	}
-	signedIn, err := h.accounts.SignIn(ctx, body.Email, body.Password, clientaddr.Key(clientaddr.From(ctx)))
+	addr := clientaddr.From(ctx)
+	signedIn, err := h.accounts.SignIn(ctx, body.Email, body.Password, service.Client{Address: clientaddr.Key(addr), Network: clientaddr.NetworkKey(addr)})
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:

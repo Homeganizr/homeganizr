@@ -24,9 +24,23 @@ func NewThrottleRepository(next repository.ThrottleRepository, log QueryLog) *Th
 	return &ThrottleRepository{next: next, log: log}
 }
 
-func (r *ThrottleRepository) DeleteStale(ctx context.Context, before time.Time, now time.Time) (int64, error) {
+func (r *ThrottleRepository) Count(ctx context.Context) (int64, error) {
 	start := time.Now()
-	r0, err := r.next.DeleteStale(ctx, before, now)
+	r0, err := r.next.Count(ctx)
+	r.log.Observe(ctx, "throttle", "Count", start, err)
+	return r0, err
+}
+
+func (r *ThrottleRepository) Create(ctx context.Context, key []byte) (repository.Throttle, bool, error) {
+	start := time.Now()
+	r0, r1, err := r.next.Create(ctx, key)
+	r.log.Observe(ctx, "throttle", "Create", start, err)
+	return r0, r1, err
+}
+
+func (r *ThrottleRepository) DeleteStale(ctx context.Context, before time.Time, now time.Time, limit int) (int64, error) {
+	start := time.Now()
+	r0, err := r.next.DeleteStale(ctx, before, now, limit)
 	r.log.Observe(ctx, "throttle", "DeleteStale", start, err)
 	return r0, err
 }
@@ -35,6 +49,13 @@ func (r *ThrottleRepository) Lock(ctx context.Context, key []byte) (repository.T
 	start := time.Now()
 	r0, err := r.next.Lock(ctx, key)
 	r.log.Observe(ctx, "throttle", "Lock", start, err)
+	return r0, err
+}
+
+func (r *ThrottleRepository) Peek(ctx context.Context, keys [][]byte) ([]repository.Throttle, error) {
+	start := time.Now()
+	r0, err := r.next.Peek(ctx, keys)
+	r.log.Observe(ctx, "throttle", "Peek", start, err)
 	return r0, err
 }
 

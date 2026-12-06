@@ -25,9 +25,16 @@ func NewRateLimitRepository(next repository.RateLimitRepository, reg prometheus.
 	return &RateLimitRepository{next: next, c: collectorsFor(reg)}
 }
 
-func (r *RateLimitRepository) DeleteStale(ctx context.Context, before time.Time) (int64, error) {
+func (r *RateLimitRepository) Count(ctx context.Context) (int64, error) {
 	start := time.Now()
-	r0, err := r.next.DeleteStale(ctx, before)
+	r0, err := r.next.Count(ctx)
+	r.c.observe("rate_limit", "Count", start, err)
+	return r0, err
+}
+
+func (r *RateLimitRepository) DeleteStale(ctx context.Context, before time.Time, limit int) (int64, error) {
+	start := time.Now()
+	r0, err := r.next.DeleteStale(ctx, before, limit)
 	r.c.observe("rate_limit", "DeleteStale", start, err)
 	return r0, err
 }
@@ -36,5 +43,12 @@ func (r *RateLimitRepository) Hit(ctx context.Context, key []byte, now time.Time
 	start := time.Now()
 	r0, err := r.next.Hit(ctx, key, now, window)
 	r.c.observe("rate_limit", "Hit", start, err)
+	return r0, err
+}
+
+func (r *RateLimitRepository) HitExisting(ctx context.Context, key []byte, now time.Time, window time.Duration) (repository.RateWindow, error) {
+	start := time.Now()
+	r0, err := r.next.HitExisting(ctx, key, now, window)
+	r.c.observe("rate_limit", "HitExisting", start, err)
 	return r0, err
 }

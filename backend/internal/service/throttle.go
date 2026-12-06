@@ -8,14 +8,20 @@ import (
 )
 
 // The rules for too many wrong sign-in tries (docs/product.md, "Too many
-// wrong tries"). Wrong tries are counted under three keys at once:
+// wrong tries"). Wrong tries are counted under three keys at once, four for
+// an IPv6 address:
 //   - an email from one network address (the pair): PairThreshold wrong tries
 //     pause that email from that address only, so a stranger's wrong tries
 //     do not pause the member on their own connection;
 //   - a network address, whatever the emails: AddressThreshold wrong tries;
 //   - an email, from every address together: a ceiling, EmailLimit wrong
 //     tries within EmailWindow (ThrottleConfig), so that guessing spread over
-//     many addresses is bounded too.
+//     many addresses is bounded too;
+//   - for an IPv6 address, its /48 network (clientaddr.NetworkKey), whatever
+//     the emails: NetworkLimit wrong tries within an hour (ThrottleConfig).
+//     IPv6 /64s are cheap and one site usually holds a whole /48, so without
+//     it the per-address limit would multiply with every /64 an attacker
+//     takes. An IPv4 address has no such tier.
 //
 // A key's first pause lasts FirstPause. Once a pause has ended, each further
 // wrong try starts the next pause, twice as long as the one before, up to
@@ -42,6 +48,18 @@ const (
 	DefaultEmailWindow = time.Hour
 )
 
+// DefaultNetworkLimit is the default of sign-in.network-limit: wrong tries
+// from one IPv6 /48 within NetworkWindow before that /48 is paused. A campus
+// or a company sharing one /48 among thousands of people makes a few wrong
+// tries an hour at most (each person a typo now and then); 200 leaves them
+// far below it, and holds one /48 to 200 counted tries an hour, about 800
+// counter rows, where it could otherwise count 20 tries on each of its 65 536
+// /64s.
+const (
+	DefaultNetworkLimit = 200
+	NetworkWindow       = time.Hour
+)
+
 // maxLevel caps the doubling, which reaches MaxPause long before.
 const maxLevel = 8
 
@@ -50,6 +68,7 @@ const (
 	throttlePair    = "email_and_address"
 	throttleAddress = "address"
 	throttleEmail   = "email"
+	throttleNetwork = "network"
 )
 
 // throttleRule is when a key's count starts a pause: at threshold wrong

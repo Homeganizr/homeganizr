@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -155,6 +156,8 @@ func TestCredentialRepository(t *testing.T) {
 }
 
 func TestSessionRepository(t *testing.T) {
+	// The sweep goes by the database's clock, so this test's times are real.
+	at := time.Now().UTC().Truncate(time.Microsecond)
 	d := newTenancyDB(t)
 	hh, member := d.household(t, "seed@example.com")
 	sessions := NewSessionRepository()
@@ -169,7 +172,7 @@ func TestSessionRepository(t *testing.T) {
 		for _, s := range []struct {
 			hash []byte
 			ttl  time.Duration
-		}{{hash, time.Hour}, {stale, time.Minute}, {ended, time.Hour}} {
+		}{{hash, time.Hour}, {stale, -time.Minute}, {ended, time.Hour}} {
 			require.NoError(t, sessions.Create(ctx, repository.Session{TokenHash: s.hash, MemberID: member, CreatedAt: at, LastUsedAt: at, ExpiresAt: at.Add(s.ttl)}))
 		}
 		return nil
@@ -194,14 +197,18 @@ func TestSessionRepository(t *testing.T) {
 		return nil
 	}))
 
-	// The sweep deletes expired sessions it cannot see.
+	// The sweep deletes expired sessions it cannot see, and only those.
 	require.NoError(t, d.inIdentity(t, func(ctx context.Context) error {
-		n, err := sessions.DeleteExpired(ctx, at.Add(30*time.Minute))
+		n, err := sessions.DeleteExpired(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), n)
+		n, err = sessions.DeleteExpired(ctx)
+		require.NoError(t, err)
+		assert.Zero(t, n, "called again, it finds nothing more")
 		return nil
 	}))
 	assert.Zero(t, count(t, t.Context(), d.admin, `SELECT count(*) FROM sessions WHERE token_hash = $1`, stale))
+	assert.Equal(t, 2, count(t, t.Context(), d.admin, `SELECT count(*) FROM sessions`), "the live sessions are kept")
 
 	// A device signs out through its household.
 	b, _ := d.household(t, "b@example.com")
@@ -241,7 +248,7 @@ func TestSessionRepository(t *testing.T) {
 		require.ErrorIs(t, sessions.Touch(ctx, hash, at, at), ErrNotIdentityTransaction)
 		_, err = sessions.Delete(ctx, hash)
 		require.ErrorIs(t, err, ErrNotIdentityTransaction)
-		_, err = sessions.DeleteExpired(ctx, at)
+		_, err = sessions.DeleteExpired(ctx)
 		require.ErrorIs(t, err, ErrNotIdentityTransaction)
 		return nil
 	}))
@@ -252,26 +259,47 @@ func TestThrottleRepository(t *testing.T) {
 	throttles := NewThrottleRepository()
 	key := make([]byte, 32)
 	key[0] = 7
+	other := make([]byte, 32)
+	other[0] = 8
 	until := at.Add(time.Minute)
 
-	// A fresh key's row disappears with a transaction that rolls back.
+	// A key without a row is not found, and a fresh row disappears with a
+	// transaction that rolls back.
 	boom := errors.New("boom")
 	require.ErrorIs(t, d.inIdentity(t, func(ctx context.Context) error {
-		th, err := throttles.Lock(ctx, key)
+		_, err := throttles.Lock(ctx, key)
+		require.ErrorIs(t, err, repository.ErrNotFound)
+		th, created, err := throttles.Create(ctx, key)
 		require.NoError(t, err)
+		assert.True(t, created)
 		assert.Zero(t, th.Failures, "a fresh throttle")
 		return boom
 	}), boom)
 	assert.Zero(t, count(t, t.Context(), d.admin, `SELECT count(*) FROM sign_in_throttles`))
 
 	require.NoError(t, d.inIdentity(t, func(ctx context.Context) error {
-		th, err := throttles.Lock(ctx, key)
+		th, created, err := throttles.Create(ctx, key)
 		require.NoError(t, err)
+		assert.True(t, created)
 		assert.Nil(t, th.BlockedUntil)
 		th.Failures, th.Level, th.BlockedUntil, th.LastFailureAt, th.CountingSince = 3, 1, &until, &at, &at
 		return throttles.Save(ctx, th, at)
 	}))
 	require.NoError(t, d.inIdentity(t, func(ctx context.Context) error {
+		_, created, err := throttles.Create(ctx, key)
+		require.NoError(t, err)
+		assert.False(t, created, "it existed: taken, not made")
+
+		found, err := throttles.Peek(ctx, [][]byte{other, key})
+		require.NoError(t, err)
+		require.Len(t, found, 1, "only the key with a row")
+		assert.Equal(t, key, found[0].Key)
+		require.NotNil(t, found[0].BlockedUntil)
+		assert.True(t, found[0].BlockedUntil.Equal(until))
+		n, err := throttles.Count(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, int64(1), n)
+
 		th, err := throttles.Lock(ctx, key)
 		require.NoError(t, err)
 		assert.Equal(t, 3, th.Failures)
@@ -280,24 +308,94 @@ func TestThrottleRepository(t *testing.T) {
 		assert.True(t, th.BlockedUntil.Equal(until))
 		require.NotNil(t, th.CountingSince)
 		assert.True(t, th.CountingSince.Equal(at))
-
-		n, err := throttles.DeleteStale(ctx, at.Add(time.Second), at.Add(30*time.Second))
+		return nil
+	}))
+	require.NoError(t, d.inIdentity(t, func(ctx context.Context) error {
+		n, err := throttles.DeleteStale(ctx, at.Add(time.Second), at.Add(30*time.Second), 10)
 		require.NoError(t, err)
 		assert.Zero(t, n, "still paused: kept")
-		n, err = throttles.DeleteStale(ctx, at, at.Add(2*time.Minute))
+		n, err = throttles.DeleteStale(ctx, at, at.Add(2*time.Minute), 10)
 		require.NoError(t, err)
 		assert.Zero(t, n, "touched since: kept")
-		n, err = throttles.DeleteStale(ctx, at.Add(time.Second), at.Add(2*time.Minute))
+		n, err = throttles.DeleteStale(ctx, at.Add(time.Second), at.Add(2*time.Minute), 10)
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), n)
 		return nil
 	}))
+
+	// At most limit rows at a time.
+	require.NoError(t, d.inIdentity(t, func(ctx context.Context) error {
+		for i := range 5 {
+			k := make([]byte, 32)
+			k[0], k[1] = 9, byte(i)
+			th, _, err := throttles.Create(ctx, k)
+			require.NoError(t, err)
+			require.NoError(t, throttles.Save(ctx, th, at))
+		}
+		n, err := throttles.DeleteStale(ctx, at.Add(time.Second), at.Add(time.Second), 2)
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), n)
+		return nil
+	}))
+	assert.Equal(t, 3, count(t, t.Context(), d.admin, `SELECT count(*) FROM sign_in_throttles`))
 
 	require.NoError(t, d.inHousehold(t, uuid.Must(uuid.NewV7()), func(ctx context.Context) error {
 		_, err := throttles.Lock(ctx, key)
 		require.ErrorIs(t, err, ErrNotIdentityTransaction)
 		return nil
 	}))
+}
+
+// The sweep never waits for a row a sign-in holds, so the two cannot
+// deadlock. A sign-in locks its keys one after the other; a sweep that
+// locked a stale key the sign-in is about to take, and then waited for one
+// it holds, would deadlock it (as the sweep's plain DELETE did).
+func TestTheSweepPassesOverWhatASignInHolds(t *testing.T) {
+	d := newTenancyDB(t)
+	throttles := NewThrottleRepository()
+	held, next := make([]byte, 32), make([]byte, 32)
+	held[0], next[0] = 1, 2
+	// Two stale rows: untouched for two hours, not paused.
+	for _, k := range [][]byte{held, next} {
+		_, err := d.admin.Exec(t.Context(), `INSERT INTO sign_in_throttles (key, failures, updated_at) VALUES ($1, 1, $2)`, k, at.Add(-2*time.Hour))
+		require.NoError(t, err)
+	}
+
+	locked := make(chan struct{})
+	swept := make(chan struct{})
+	signIn := make(chan error, 1)
+	go func() {
+		signIn <- NewIdentityTransactor(d.app).Do(t.Context(), func(ctx context.Context) error {
+			if _, err := throttles.Lock(ctx, held); err != nil {
+				return err
+			}
+			close(locked)
+			select {
+			case <-swept:
+			case <-time.After(5 * time.Second):
+				return errors.New("the sweep waited for the sign-in's lock")
+			}
+			// The key the sweep deleted meanwhile: gone, so the sign-in
+			// creates it again, without waiting for anyone.
+			_, err := throttles.Lock(ctx, next)
+			if !errors.Is(err, repository.ErrNotFound) {
+				return fmt.Errorf("lock the next key: %w", err)
+			}
+			_, _, err = throttles.Create(ctx, next)
+			return err
+		})
+	}()
+	<-locked
+	var n int64
+	require.NoError(t, d.inIdentity(t, func(ctx context.Context) error {
+		var err error
+		n, err = throttles.DeleteStale(ctx, at, at, 100)
+		return err
+	}), "the sweep finishes while the sign-in holds its row")
+	close(swept)
+	assert.Equal(t, int64(1), n, "the held row is passed over, the other deleted")
+	require.NoError(t, <-signIn)
+	assert.Equal(t, 2, count(t, t.Context(), d.admin, `SELECT count(*) FROM sign_in_throttles`), "the held row, and the one the sign-in made again")
 }
 
 func TestRateLimitRepository(t *testing.T) {
@@ -318,9 +416,81 @@ func TestRateLimitRepository(t *testing.T) {
 		assert.Equal(t, 1, w.Hits, "a new window")
 		assert.True(t, w.Start.Equal(at.Add(61*time.Minute)))
 
-		n, err := limits.DeleteStale(ctx, at.Add(3*time.Hour))
+		n, err := limits.Count(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), n)
+
+		// HitExisting counts only for a key with a row.
+		w, err = limits.HitExisting(ctx, key, at.Add(62*time.Minute), time.Hour)
+		require.NoError(t, err)
+		assert.Equal(t, 2, w.Hits)
+		assert.False(t, w.Created)
+		missing := make([]byte, 32)
+		_, err = limits.HitExisting(ctx, missing, at, time.Hour)
+		require.ErrorIs(t, err, repository.ErrNotFound)
+		w, err = limits.Hit(ctx, missing, at, time.Hour)
+		require.NoError(t, err)
+		assert.True(t, w.Created, "Hit made the row")
+
+		n, err = limits.DeleteStale(ctx, at.Add(3*time.Hour), 100)
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), n)
 		return nil
 	}))
+
+	// At most limit rows at a time.
+	require.NoError(t, d.inIdentity(t, func(ctx context.Context) error {
+		for i := range 5 {
+			k := make([]byte, 32)
+			k[0], k[1] = 8, byte(i)
+			_, err := limits.Hit(ctx, k, at, time.Hour)
+			require.NoError(t, err)
+		}
+		n, err := limits.DeleteStale(ctx, at.Add(time.Second), 2)
+		require.NoError(t, err)
+		assert.Equal(t, int64(2), n)
+		return nil
+	}))
+	assert.Equal(t, 3, count(t, t.Context(), d.admin, `SELECT count(*) FROM rate_limits`))
+}
+
+// The sweep of the creation counters never waits for a row a household
+// creation holds: it passes over it and deletes the others.
+func TestTheRateLimitSweepPassesOverWhatACreationHolds(t *testing.T) {
+	d := newTenancyDB(t)
+	limits := NewRateLimitRepository()
+	held, other := make([]byte, 32), make([]byte, 32)
+	held[0], other[0] = 1, 2
+	for _, k := range [][]byte{held, other} {
+		_, err := d.admin.Exec(t.Context(), `INSERT INTO rate_limits (key, window_start, hits) VALUES ($1, $2, 1)`, k, at.Add(-2*time.Hour))
+		require.NoError(t, err)
+	}
+
+	locked, swept := make(chan struct{}), make(chan struct{})
+	creation := make(chan error, 1)
+	go func() {
+		creation <- NewIdentityTransactor(d.app).Do(t.Context(), func(ctx context.Context) error {
+			if _, err := limits.HitExisting(ctx, held, at.Add(-2*time.Hour), time.Hour); err != nil {
+				return err
+			}
+			close(locked)
+			select {
+			case <-swept:
+				return nil
+			case <-time.After(5 * time.Second):
+				return errors.New("the sweep waited for the creation's lock")
+			}
+		})
+	}()
+	<-locked
+	var n int64
+	require.NoError(t, d.inIdentity(t, func(ctx context.Context) error {
+		var err error
+		n, err = limits.DeleteStale(ctx, at.Add(-time.Hour), 100)
+		return err
+	}), "the sweep finishes while the creation holds its row")
+	close(swept)
+	assert.Equal(t, int64(1), n, "the held row is passed over, the other deleted")
+	require.NoError(t, <-creation)
+	assert.Equal(t, 1, count(t, t.Context(), d.admin, `SELECT count(*) FROM rate_limits`))
 }

@@ -16,7 +16,7 @@ import (
 var cheap = PasswordConfig{MemoryKiB: 64, Iterations: 1, Parallelism: 1, MaxConcurrent: 2}
 
 func TestTheDefaultFollowsOWASP(t *testing.T) {
-	p, err := NewPasswords(t.Context(), DefaultPasswordConfig(1))
+	p, err := NewPasswords(t.Context(), DefaultPasswordConfig(1, DefaultMaxWaiting, DefaultMaxPerClient))
 	require.NoError(t, err)
 	h, err := p.Hash(t.Context(), "correct horse battery")
 	require.NoError(t, err)
@@ -111,4 +111,45 @@ func TestHashingIsBounded(t *testing.T) {
 
 	_, err = NewPasswords(t.Context(), PasswordConfig{MemoryKiB: 64, Iterations: 1, Parallelism: 1})
 	assert.Error(t, err, "at least one slot")
+}
+
+// Admit lets in at most MaxConcurrent + MaxWaiting requests, and MaxPerClient
+// from one network address, and refuses the rest at once, without waiting.
+func TestTheHashingQueueIsBounded(t *testing.T) {
+	cfg := cheap
+	cfg.MaxConcurrent, cfg.MaxWaiting, cfg.MaxPerClient = 1, 2, 2
+	p, err := NewPasswords(t.Context(), cfg)
+	require.NoError(t, err)
+
+	a1, err := p.Admit("a")
+	require.NoError(t, err)
+	a2, err := p.Admit("a")
+	require.NoError(t, err)
+	_, err = p.Admit("a")
+	require.ErrorIs(t, err, ErrHashingClientBusy, "a third from one address")
+	b1, err := p.Admit("b")
+	require.NoError(t, err)
+	_, err = p.Admit("c")
+	require.ErrorIs(t, err, ErrHashingQueueFull, "one hashing and two waiting: full")
+
+	a1()
+	a1() // a second release gives back nothing more
+	c1, err := p.Admit("c")
+	require.NoError(t, err, "a place came free")
+	_, err = p.Admit("d")
+	require.ErrorIs(t, err, ErrHashingQueueFull, "the double release did not free a place")
+	a2()
+	b1()
+	c1()
+	admitted := 0
+	for range 3 {
+		release, err := p.Admit("e")
+		if err != nil {
+			require.ErrorIs(t, err, ErrHashingClientBusy)
+			continue
+		}
+		admitted++
+		defer release()
+	}
+	assert.Equal(t, 2, admitted, "every place given back: one address has its two again, and no more")
 }

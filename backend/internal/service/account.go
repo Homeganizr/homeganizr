@@ -33,7 +33,7 @@ type Transactor interface {
 // its answer; none of them is a failure of the server.
 var (
 	ErrCreationClosed     = errors.New("household creation is closed on this deployment")
-	ErrInvalidName        = errors.New("the name is empty once trimmed, or longer than 80 characters")
+	ErrInvalidName        = errors.New("the name is empty once trimmed, shows no visible character, or is longer than 80 characters")
 	ErrNameUnusable       = errors.New("the name holds control characters")
 	ErrInvalidEmail       = errors.New("the email is not an email address, or holds control characters")
 	ErrPasswordTooShort   = errors.New("the password is shorter than 10 characters")
@@ -49,6 +49,9 @@ const (
 	LimitHouseholdCreated = "household_created" // too many households created from one address
 	LimitPreview          = "preview"           // too many schedule previews from one member
 )
+
+// creationNetwork names the household-creation counter kept per IPv6 /48.
+const creationNetwork = "household_created_network"
 
 // TooManyError refuses a request for a while: too many tries or requests.
 type TooManyError struct {
@@ -96,14 +99,25 @@ type AccountConfig struct {
 	// CreationOpen lets anyone who reaches the app create a household.
 	CreationOpen bool
 	// CreationLimit households may be created from one network address per
-	// CreationWindow.
-	CreationLimit  int
-	CreationWindow time.Duration
+	// CreationWindow, and CreationNetworkLimit from one IPv6 /48.
+	CreationLimit        int
+	CreationNetworkLimit int
+	CreationWindow       time.Duration
 	// EmailLimit wrong sign-in tries for one email, from every address
 	// together, within EmailWindow pause that email (the ceiling; see
 	// throttle.go).
 	EmailLimit  int
 	EmailWindow time.Duration
+	// NetworkLimit wrong sign-in tries from one IPv6 /48 within
+	// NetworkWindow pause that /48 (see throttle.go).
+	NetworkLimit int
+	// MaxCounterRows is the ceiling on the rows of each counter table
+	// (ceiling.go).
+	MaxCounterRows int64
+	// SweepInterval is how often the sweep runs (Sweeper): how long a
+	// refusal at the ceiling may last at most, and how often, at most,
+	// reaching it is logged.
+	SweepInterval time.Duration
 }
 
 // AccountDeps are the account service's collaborators.
@@ -126,12 +140,31 @@ type AccountDeps struct {
 // who a session belongs to.
 type AccountService struct {
 	AccountDeps
-	cfg AccountConfig
+	cfg     AccountConfig
+	ceiling *counterCeiling
+	// hashingWarn keeps the hashing queue's refusals to a few Warns, however
+	// many there are.
+	hashingWarn *warnLimiter
 }
 
 // NewAccountService returns the service.
 func NewAccountService(deps AccountDeps, cfg AccountConfig) *AccountService {
-	return &AccountService{AccountDeps: deps, cfg: cfg}
+	return &AccountService{
+		AccountDeps: deps, cfg: cfg,
+		ceiling:     newCounterCeiling(cfg.MaxCounterRows, cfg.SweepInterval),
+		hashingWarn: newWarnLimiter(hashingWarnEvery),
+	}
+}
+
+// Client is the network a request comes from, in the forms limits are kept
+// by.
+type Client struct {
+	// Address is the address (clientaddr.Key): an IPv4 address, or an IPv6
+	// address's /64.
+	Address string
+	// Network is its wider network (clientaddr.NetworkKey): an IPv6
+	// address's /48, or "" for none.
+	Network string
 }
 
 // Me is a member, their sign-in email and their household.
@@ -156,9 +189,8 @@ type NewHousehold struct {
 	TimeZone string
 	// Language is the request's language, which becomes the member's.
 	Language string
-	// ClientKey is the network address the request came from, in the form
-	// limits are kept by (clientaddr.Key).
-	ClientKey string
+	// Client is the network the request came from.
+	Client Client
 }
 
 // CreationOpen reports whether anyone may create a household here.
@@ -186,6 +218,10 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 	if strings.ContainsFunc(name, unusableInName) {
 		return SignedIn{}, ErrNameUnusable
 	}
+	if !strings.ContainsFunc(name, visibleInName) {
+		// Only zero-width or other invisible characters: as blank as spaces.
+		return SignedIn{}, ErrInvalidName
+	}
 	email := NormalizeEmail(in.Email)
 	if !plausibleEmail(email) {
 		return SignedIn{}, ErrInvalidEmail
@@ -203,23 +239,56 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 	now := s.now()
 
 	// Counted before anything is looked up, so the limit also bounds how
-	// fast "email in use" can be asked.
-	// The hit is committed whatever the answer (the closure returns nil for
-	// a refusal), so a refused try counts too.
+	// fast "email in use" can be asked: per address and, for an IPv6
+	// address, per /48, so that the many /64s of one network count together.
+	// The hits are committed whatever the answer (the closure returns nil for
+	// a refusal), so a refused try counts too. At the ceiling (ceiling.go), a
+	// network without a counter is refused instead of given one.
+	limits := []struct {
+		key   []byte
+		limit int
+	}{{rateLimitKey(LimitHouseholdCreated, in.Client.Address), s.cfg.CreationLimit}}
+	if in.Client.Network != "" {
+		limits = append(limits, struct {
+			key   []byte
+			limit int
+		}{rateLimitKey(creationNetwork, in.Client.Network), s.cfg.CreationNetworkLimit})
+	}
+	full, err := s.ceiling.reached(ctx, tableRateLimits, now, s.countRows(tableRateLimits))
+	if err != nil {
+		return SignedIn{}, err
+	}
 	var (
 		retry time.Duration
 		inUse bool
 	)
-	err := s.IdentityTx.Do(lookup.WithEmail(ctx, email), func(ctx context.Context) error {
-		w, err := s.RateLimits.Hit(ctx, rateLimitKey(LimitHouseholdCreated, in.ClientKey), now, s.cfg.CreationWindow)
-		if err != nil {
-			return err
+	err = s.IdentityTx.Do(lookup.WithEmail(ctx, email), func(ctx context.Context) error {
+		for _, l := range limits {
+			var w repository.RateWindow
+			var err error
+			if full {
+				w, err = s.RateLimits.HitExisting(ctx, l.key, now, s.cfg.CreationWindow)
+				if errors.Is(err, repository.ErrNotFound) {
+					retry = s.ceiling.retryAfter(now)
+					return nil
+				}
+			} else {
+				w, err = s.RateLimits.Hit(ctx, l.key, now, s.cfg.CreationWindow)
+				if err == nil && w.Created {
+					s.ceiling.added(tableRateLimits, 1)
+				}
+			}
+			if err != nil {
+				return err
+			}
+			if w.Hits > l.limit {
+				retry = max(retry, w.Start.Add(s.cfg.CreationWindow).Sub(now), time.Second)
+			}
 		}
-		if w.Hits > s.cfg.CreationLimit {
-			retry = max(w.Start.Add(s.cfg.CreationWindow).Sub(now), time.Second)
+		if retry > 0 {
 			return nil
 		}
-		_, err = s.Credentials.FindByEmail(ctx, email)
+		_, err := s.Credentials.FindByEmail(ctx, email)
 		switch {
 		case err == nil:
 			inUse = true
@@ -237,7 +306,12 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 		return SignedIn{}, ErrEmailInUse
 	}
 
+	release, err := s.admit(ctx, LimitHouseholdCreated, in.Client.Address)
+	if err != nil {
+		return SignedIn{}, err
+	}
 	hash, err := s.Passwords.Hash(ctx, in.Password)
+	release()
 	if err != nil {
 		return SignedIn{}, err
 	}
@@ -293,22 +367,37 @@ func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (
 // session. A wrong password and an unknown email take the same time, write
 // the same rows and get the same ErrInvalidCredentials. Too many wrong tries
 // (throttle.go) get a *TooManyError until the pause is over, without the
-// password being checked and without anything being written. An email
-// holding control characters, which no account can have, counts as a wrong
-// try from the network address and gets ErrInvalidEmail.
-func (s *AccountService) SignIn(ctx context.Context, email, password, clientKey string) (SignedIn, error) {
+// password being checked and without anything being written; so does a try
+// that would need a new counter row once the counter table is full
+// (ceiling.go), and a counted try that finds the hashing queue full
+// (Passwords.Admit). An email holding control characters, which no account
+// can have, counts as a wrong try from the network address and gets
+// ErrInvalidEmail.
+func (s *AccountService) SignIn(ctx context.Context, email, password string, client Client) (SignedIn, error) {
 	email = NormalizeEmail(email)
 	now := s.now()
 	unusable := strings.ContainsFunc(email, unusableInEmail)
-	keys := []throttleKeyed{
-		{name: throttleAddress, key: throttleKey(throttleAddress, clientKey), rule: throttleRule{threshold: AddressThreshold}},
-		{name: throttlePair, key: throttleKey(throttlePair, email, clientKey), rule: throttleRule{threshold: PairThreshold}},
-		{name: throttleEmail, key: throttleKey(throttleEmail, email), rule: throttleRule{threshold: s.cfg.EmailLimit, window: s.cfg.EmailWindow}},
+	// Always in this order, widest first, here and below, so two tries
+	// cannot wait for each other's locks.
+	var keys []throttleKeyed
+	if client.Network != "" {
+		keys = append(keys, throttleKeyed{name: throttleNetwork, key: throttleKey(throttleNetwork, client.Network),
+			rule: throttleRule{threshold: s.cfg.NetworkLimit, window: NetworkWindow}})
 	}
-	if unusable {
-		// No credential is looked up, and no row is kept for it.
-		keys = keys[:1]
-	} else {
+	keys = append(keys, throttleKeyed{name: throttleAddress, key: throttleKey(throttleAddress, client.Address), rule: throttleRule{threshold: AddressThreshold}})
+	if !unusable {
+		// For an unusable email no credential is looked up, and no row is
+		// kept for it.
+		keys = append(keys,
+			throttleKeyed{name: throttlePair, key: throttleKey(throttlePair, email, client.Address), rule: throttleRule{threshold: PairThreshold}},
+			throttleKeyed{name: throttleEmail, key: throttleKey(throttleEmail, email), rule: throttleRule{threshold: s.cfg.EmailLimit, window: s.cfg.EmailWindow}},
+		)
+	}
+	full, err := s.ceiling.reached(ctx, tableThrottles, now, s.countRows(tableThrottles))
+	if err != nil {
+		return SignedIn{}, err
+	}
+	if !unusable {
 		ctx = lookup.WithEmail(ctx, email)
 	}
 
@@ -318,17 +407,37 @@ func (s *AccountService) SignIn(ctx context.Context, email, password, clientKey 
 		retry         time.Duration
 		before, after []repository.Throttle
 	)
-	err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		// Always in the same order (address, pair, email), here and below,
-		// so two tries cannot wait for each other's locks.
+	err = s.IdentityTx.Do(ctx, func(ctx context.Context) error {
+		// A first look, locking and writing nothing: a paused try, or one
+		// that would need a new row in a full table, is refused here.
+		paused, missing, err := s.peek(ctx, keys, now)
+		switch {
+		case err != nil:
+			return err
+		case paused > 0:
+			retry = paused
+			return errPaused
+		case missing && full:
+			return errCountersFull
+		}
 		for _, k := range keys {
 			t, err := s.Throttles.Lock(ctx, k.key)
+			if errors.Is(err, repository.ErrNotFound) {
+				if full {
+					return errCountersFull
+				}
+				var created bool
+				t, created, err = s.Throttles.Create(ctx, k.key)
+				if created {
+					s.ceiling.added(tableThrottles, 1)
+				}
+			}
 			if err != nil {
 				return err
 			}
 			if d := pausedFor(t, now); d > 0 {
-				// Refused: the transaction is rolled back, so a refused try
-				// writes nothing, not even a row for a new key.
+				// Paused since the first look. The transaction is rolled
+				// back, so nothing this try wrote stays.
 				retry = d
 				return errPaused
 			}
@@ -348,7 +457,6 @@ func (s *AccountService) SignIn(ctx context.Context, email, password, clientKey 
 		if unusable {
 			return nil
 		}
-		var err error
 		cred, err = s.Credentials.FindByEmail(ctx, email)
 		switch {
 		case err == nil:
@@ -361,21 +469,38 @@ func (s *AccountService) SignIn(ctx context.Context, email, password, clientKey 
 	switch {
 	case errors.Is(err, errPaused):
 		return SignedIn{}, &TooManyError{Limit: LimitSignIn, RetryAfter: retry}
+	case errors.Is(err, errCountersFull):
+		return SignedIn{}, &TooManyError{Limit: LimitSignIn, RetryAfter: s.ceiling.retryAfter(now)}
 	case err != nil:
 		return SignedIn{}, err
 	case unusable:
 		return SignedIn{}, ErrInvalidEmail
 	}
 
+	// Admitted to the hashing queue only once counted. A try the queue
+	// refuses never reaches the password check, so it is given back to the
+	// member's own keys (the pair and the email), and a member retrying
+	// during a flood is not paused by it; it stays counted on the address and
+	// the network, so a flood pauses its own networks.
+	release, err := s.admit(ctx, LimitSignIn, client.Address)
+	if err != nil {
+		if gerr := s.settle(ctx, keys, before, after, now, false); gerr != nil {
+			return SignedIn{}, gerr
+		}
+		return SignedIn{}, err
+	}
 	// The password is checked outside any transaction: hashing is slow, and
 	// must not hold a connection or a lock.
 	if !found {
-		if err := s.Passwords.VerifyNobody(ctx, password); err != nil {
+		err := s.Passwords.VerifyNobody(ctx, password)
+		release()
+		if err != nil {
 			return SignedIn{}, err
 		}
 		return SignedIn{}, ErrInvalidCredentials
 	}
 	ok, err := s.Passwords.Verify(ctx, password, cred.PasswordHash)
+	release()
 	if err != nil {
 		return SignedIn{}, err
 	}
@@ -385,24 +510,7 @@ func (s *AccountService) SignIn(ctx context.Context, email, password, clientKey 
 
 	// A right password: the pair starts again from zero, and the try is
 	// given back to the address and to the email.
-	err = s.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		for i, k := range keys {
-			t, err := s.Throttles.Lock(ctx, k.key)
-			if err != nil {
-				return err
-			}
-			if k.name == throttlePair {
-				t = forgetTries(t)
-			} else {
-				t = giveBack(t, before[i], after[i])
-			}
-			if err := s.Throttles.Save(ctx, t, now); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
+	if err := s.settle(ctx, keys, before, after, now, true); err != nil {
 		return SignedIn{}, err
 	}
 
@@ -430,6 +538,39 @@ func (s *AccountService) SignIn(ctx context.Context, email, password, clientKey 
 	return SignedIn{Me: me, Token: token}, nil
 }
 
+// settle gives back a counted try whose password turned out right (right)
+// or was never checked because the hashing queue refused it. For a right
+// password the pair starts again from zero and the try is given back to
+// every other key; for a refused one it is given back to the pair and the
+// email only, and stays counted on the address and the network. before and
+// after are each key's throttle before and after the try was counted.
+func (s *AccountService) settle(ctx context.Context, keys []throttleKeyed, before, after []repository.Throttle, now time.Time, right bool) error {
+	return s.IdentityTx.Do(ctx, func(ctx context.Context) error {
+		for i, k := range keys {
+			if !right && k.name != throttlePair && k.name != throttleEmail {
+				continue
+			}
+			t, err := s.Throttles.Lock(ctx, k.key)
+			if errors.Is(err, repository.ErrNotFound) {
+				// Swept since: nothing to give back.
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			if right && k.name == throttlePair {
+				t = forgetTries(t)
+			} else {
+				t = giveBack(t, before[i], after[i])
+			}
+			if err := s.Throttles.Save(ctx, t, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // throttleKeyed is one of the keys a sign-in is counted under.
 type throttleKeyed struct {
 	name string
@@ -438,8 +579,102 @@ type throttleKeyed struct {
 }
 
 // errPaused ends a sign-in's counting transaction, rolled back, when a pause
-// refuses the try.
-var errPaused = errors.New("sign-in tries paused")
+// refuses the try; errCountersFull when the try would need a new row in a
+// full counter table.
+var (
+	errPaused       = errors.New("sign-in tries paused")
+	errCountersFull = errors.New("the sign-in counters are full")
+)
+
+// peek looks at the keys' throttles without locking them: how long the first
+// paused one, in the keys' order, still refuses tries (zero for none), and
+// whether any key has no throttle yet.
+func (s *AccountService) peek(ctx context.Context, keys []throttleKeyed, now time.Time) (time.Duration, bool, error) {
+	raw := make([][]byte, len(keys))
+	for i, k := range keys {
+		raw[i] = k.key
+	}
+	found, err := s.Throttles.Peek(ctx, raw)
+	if err != nil {
+		return 0, false, err
+	}
+	byKey := make(map[string]repository.Throttle, len(found))
+	for _, t := range found {
+		byKey[string(t.Key)] = t
+	}
+	missing := false
+	for _, k := range keys {
+		t, ok := byKey[string(k.key)]
+		if !ok {
+			missing = true
+			continue
+		}
+		if d := pausedFor(t, now); d > 0 {
+			return d, missing, nil
+		}
+	}
+	return 0, missing, nil
+}
+
+// countRows counts a counter table's rows, for the ceiling.
+func (s *AccountService) countRows(table string) func(ctx context.Context) (int64, error) {
+	return func(ctx context.Context) (int64, error) {
+		var n int64
+		err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
+			var err error
+			if table == tableThrottles {
+				n, err = s.Throttles.Count(ctx)
+			} else {
+				n, err = s.RateLimits.Count(ctx)
+			}
+			return err
+		})
+		return n, err
+	}
+}
+
+// Which bound of the hashing queue refused a request (log only).
+const (
+	hashingQueue   = "hashing_queue"
+	hashingAddress = "hashing_per_address"
+)
+
+// hashingRetryAfter is the wait a refusal by the hashing queue announces:
+// the queue drains in well under a second.
+const hashingRetryAfter = time.Second
+
+// hashingWarnEvery is how often, at most, each bound of the hashing queue
+// logs its refusals: a flood is refused thousands of times a minute.
+const hashingWarnEvery = time.Minute
+
+// keyRefused is the log key of how many refusals a Warn stands for.
+const keyRefused = "refused"
+
+// admit takes a place in the hashing queue for a request from client, or
+// refuses it with a *TooManyError of limit. Refusals are logged at Warn, at
+// most once per hashingWarnEvery for each bound, with how many there were
+// since the last line.
+func (s *AccountService) admit(ctx context.Context, limit, client string) (func(), error) {
+	release, err := s.Passwords.Admit(client)
+	if err == nil {
+		return release, nil
+	}
+	busy := errors.Is(err, ErrHashingClientBusy)
+	which := hashingQueue
+	if busy {
+		which = hashingAddress
+	}
+	if n := s.hashingWarn.note(which, s.now()); n > 0 {
+		log := observability.FromContext(ctx)
+		attrs := []slog.Attr{slog.String(keyLimit, which), slog.Int(keyRefused, n)}
+		if busy {
+			log.LogAttrs(ctx, slog.LevelWarn, "password hashing refused: too many from one address", attrs...)
+		} else {
+			log.LogAttrs(ctx, slog.LevelWarn, "password hashing refused: queue full", attrs...)
+		}
+	}
+	return nil, &TooManyError{Limit: limit, RetryAfter: hashingRetryAfter}
+}
 
 // SignOut ends the session the request was signed in with, on this device
 // only. Without one it does nothing.
@@ -594,26 +829,59 @@ type SweepResult struct {
 	Sessions, Throttles, RateLimits int64
 }
 
+// sweepBatch is how many stale counters one sweep transaction deletes.
+const sweepBatch = 1000
+
 // Sweep deletes expired sessions and the counters that no longer count
 // anything: a throttle untouched for ForgetAfter and not paused (its next
 // wrong try would start from zero anyway), a household-creation window that
-// is over. serve runs it on a ticker (Sweeper); it logs nothing itself.
+// is over. Each kind is deleted in its own transactions, the counters in
+// batches that pass over any a sign-in or a creation holds, so the sweep
+// never waits for one. serve runs it on a ticker (Sweeper); it logs nothing itself.
 func (s *AccountService) Sweep(ctx context.Context) (SweepResult, error) {
 	now := s.now()
 	var r SweepResult
+	// Rows are about to go: the ceiling counts again at its next check, and
+	// knows when the next sweep is due.
+	s.ceiling.swept(now)
+	defer s.ceiling.forget()
 	err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
 		var err error
-		if r.Sessions, err = s.Sessions.DeleteExpired(ctx, now); err != nil {
-			return err
-		}
-		if r.Throttles, err = s.Throttles.DeleteStale(ctx, now.Add(-ForgetAfter), now); err != nil {
-			return err
-		}
-		r.RateLimits, err = s.RateLimits.DeleteStale(ctx, now.Add(-s.cfg.CreationWindow))
+		r.Sessions, err = s.Sessions.DeleteExpired(ctx)
 		return err
 	})
 	if err != nil {
 		return SweepResult{}, err
+	}
+	for {
+		var n int64
+		err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
+			var err error
+			n, err = s.Throttles.DeleteStale(ctx, now.Add(-ForgetAfter), now, sweepBatch)
+			return err
+		})
+		if err != nil {
+			return SweepResult{}, err
+		}
+		r.Throttles += n
+		if n < sweepBatch {
+			break
+		}
+	}
+	for {
+		var n int64
+		err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
+			var err error
+			n, err = s.RateLimits.DeleteStale(ctx, now.Add(-s.cfg.CreationWindow), sweepBatch)
+			return err
+		})
+		if err != nil {
+			return SweepResult{}, err
+		}
+		r.RateLimits += n
+		if n < sweepBatch {
+			break
+		}
 	}
 	return r, nil
 }
@@ -687,7 +955,9 @@ func plausibleEmail(email string) bool {
 	return at > 0 && at < len(email)-1
 }
 
-func isSpace(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\v' || r == '\f' }
+func isSpace(r rune) bool {
+	return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\v' || r == '\f'
+}
 
 // unusableInEmail: a control character (NUL included, which the database
 // cannot even store) or an invisible formatting character. No account's
@@ -705,6 +975,16 @@ func unusableInName(r rune) bool {
 		return true
 	}
 	return unicode.Is(unicode.Cc, r)
+}
+
+// visibleInName reports whether r shows something on its own: not a space,
+// not a formatting character (the zero-width ones included), not one of the
+// characters Unicode says to ignore when they cannot be shown (such as the
+// Hangul fillers and the variation selectors), and not the blank Braille
+// pattern, which also shows nothing.
+func visibleInName(r rune) bool {
+	return !unicode.IsSpace(r) && !unicode.Is(unicode.Cf, r) && !unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) &&
+		!unicode.Is(unicode.Variation_Selector, r) && r != '\u2800'
 }
 
 // supportedLanguage is lang if the app is translated into it, else English.

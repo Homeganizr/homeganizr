@@ -13,6 +13,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
 func decodeMe(t *testing.T, rec *httptest.ResponseRecorder) gen.Me {
@@ -51,6 +52,23 @@ func assertCookieCleared(t *testing.T, rec *httptest.ResponseRecorder) {
 	require.NotNil(t, c, "the session cookie is cleared")
 	assert.Empty(t, c.Value)
 	assert.Negative(t, c.MaxAge)
+}
+
+// The app as serve wires it hashes with the production argon2id parameters
+// (service.DefaultPasswordConfig): a household is created and its member
+// signs in with them, under a deadline loose enough for a slow machine. The
+// other app-stack tests hash cheaply (cheapHashing).
+func TestTheProductionHashingParameters(t *testing.T) {
+	httpCfg := testHTTPConfig()
+	httpCfg.RequestTimeout = time.Minute
+	s := newAppStackHashing(t, appConfig(httpCfg), service.DefaultPasswordConfig)
+	s.createHousehold(t, "ada@example.com", "en")
+	var hash string
+	require.NoError(t, s.admin.QueryRow(t.Context(), "SELECT password_hash FROM credentials").Scan(&hash))
+	assert.True(t, strings.HasPrefix(hash, "$argon2id$v=19$m=19456,t=2,p=1$"), "stored with the production parameters")
+	assert.Equal(t, http.StatusOK, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "ada@example.com", testPassword)).Code)
+	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "ada@example.com", "wrong password")).Code)
+	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "nobody@example.com", "wrong password")).Code)
 }
 
 // The whole journey, through the public router over a real database as the
@@ -219,6 +237,8 @@ func TestCreateHouseholdRefusals(t *testing.T) {
 		{"password too long", householdBody(t, "Bea", "bea@example.com", strings.Repeat("p", 257), "Europe/Paris"), http.StatusBadRequest, "invalid_request"},
 		{"unknown time zone", householdBody(t, "Bea", "bea@example.com", testPassword, "Mars/Olympus"), http.StatusUnprocessableEntity, "invalid_time_zone"},
 		{"blank name", householdBody(t, "   ", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
+		{"a name of zero-width spaces", householdBody(t, "\u200b\u200b", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
+		{"a name of invisible characters", householdBody(t, " \u2060\ufeff\u3164\u2800 ", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
 		{"not an email", householdBody(t, "Bea", "bea", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_email"},
 		{"a NUL in the name", householdBody(t, "A\x00da", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
 		{"a bell in the name", householdBody(t, "Bea\a", "bea@example.com", testPassword, "Europe/Paris"), http.StatusUnprocessableEntity, "invalid_name"},
@@ -236,6 +256,11 @@ func TestCreateHouseholdRefusals(t *testing.T) {
 	}
 
 	assert.Empty(t, s.logs.AtLevel("ERROR"), "a refusal is never a server failure")
+
+	// An invisible name gets the blank name's answer, word for word.
+	blank := decodeError(t, s.call(t, http.MethodPost, "/api/v1/households", householdBody(t, "  ", "bea@example.com", testPassword, "Europe/Paris")))
+	invisible := decodeError(t, s.call(t, http.MethodPost, "/api/v1/households", householdBody(t, "\u200b", "bea@example.com", testPassword, "Europe/Paris")))
+	assert.Equal(t, blank, invisible)
 
 	// Ten characters are enough, counted as characters and not bytes.
 	rec := s.call(t, http.MethodPost, "/api/v1/households", householdBody(t, "Bea", "bea@example.com", "éééééééééé", "America/New_York"))
