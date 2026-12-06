@@ -16,6 +16,8 @@ type Props = {
   room: Room;
   onMove: (move: Move) => void;
   onRemove: (room: Room) => void;
+  /** Told when a new name was saved. */
+  onRenamed?: () => void;
   say: (text: string) => void;
   /** The element that explains the handle to a screen reader. */
   helpId: string;
@@ -29,7 +31,7 @@ const reduceMotion = () => typeof window.matchMedia === "function" && window.mat
  * cannot be typed in, saved again or closed (its field and keys show they are busy), so what the answer does always
  * belongs to the text on screen.
  */
-export function RoomRow({ room, onMove, onRemove, say, helpId }: Props) {
+export function RoomRow({ room, onMove, onRemove, onRenamed, say, helpId }: Props) {
   const { t } = useTranslation();
   const { setNodeRef, setActivatorNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: room.id });
   const [editing, setEditing] = useState(false);
@@ -89,6 +91,7 @@ export function RoomRow({ room, onMove, onRemove, say, helpId }: Props) {
       let after: "close" | NameProblem;
       try {
         await rename(name);
+        onRenamed?.();
         say(t("rooms.renamed", { name }));
         after = "close";
       } catch (error) {
