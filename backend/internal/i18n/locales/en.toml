@@ -562,9 +562,53 @@ other = "this method is not allowed on this path"
 description = "A request whose body is not JSON. \"Content-Type: application/json\" is a technical header and stays as it is."
 other = "the request body must be JSON (Content-Type: application/json)"
 
-[error.unauthorized.required]
-description = "A request that needs a signed-in member or an access token, and has neither."
-other = "authentication is required"
+[error.not_signed_in.required]
+description = "A request that needs a signed-in member, sent without a valid session: the person never signed in, signed out, or their session ended after 30 days without use. The app usually shows the sign-in screen instead."
+other = "You're not signed in. Sign in and try again."
+
+[error.invalid_credentials.wrong]
+description = "Sign-in screen: the email and password do not belong together. The same text whether the email has an account or not, so it never tells which one was wrong. Never blaming."
+other = "That email and password don't go together. Check them and try again."
+
+[error.too_many_attempts.sign_in]
+description = "Sign-in screen: after too many wrong tries for one email from one network, from one network, or for one email overall, tries are refused for a while: 1 minute at first, longer with each further wrong try, at most 15 minutes. The account is never locked for good."
+other = "Too many tries. Wait a little and try again."
+
+[error.email_in_use.taken]
+description = "Create-household screen: the email already belongs to a member (of any household). Points the person to the sign-in screen."
+other = "That email already has an account."
+
+[error.password_too_short.creation]
+description = "Create-household screen: the password has fewer than 10 characters. Spaces count; nothing else is required."
+other = "That password is a bit short. Use at least 10 characters."
+
+[error.invalid_time_zone.unknown]
+description = "Create-household screen: the time zone (taken from the browser, changeable by the person) is not one the server knows."
+other = "That time zone isn't one we know. Pick another one from the list."
+
+[error.household_creation_closed.closed]
+description = "Create-household screen: the person running this server has switched off creating new households. Shown only if the screen was opened anyway."
+other = "New households can't be created on this server. Ask the person who runs it."
+
+[error.too_many_requests.wait]
+description = "A request refused for a short while because too many came at once: creating households from one network, or the task editor's schedule preview while typing fast."
+other = "That's a lot at once. Wait a moment and try again."
+
+[error.invalid_name.blank]
+description = "Create-household screen: the name is only spaces."
+other = "Your name can't be only spaces."
+
+[error.invalid_name.characters]
+description = "Create-household screen: the name holds invisible control characters (such as a line break, or a character that reverses the direction of the text), usually pasted by accident."
+other = "Your name has invisible characters that can't be used. Type it again."
+
+[error.invalid_email.shape]
+description = "Create-household and sign-in screens: the email does not look like an email address (no @, spaces in it, or invisible control characters)."
+other = "That doesn't look like an email address."
+
+[error.cross_origin.refused]
+description = "Signing in, creating a household or signing out, refused because the browser says the request was sent by another website, not by the app itself. A person sees it only if another site tried to act for them."
+other = "This request came from another website, so it was refused. Open the app itself and try again."
 
 [error.payload_too_large.body]
 description = "A request whose body is larger than the server accepts."

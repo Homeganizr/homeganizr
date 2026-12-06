@@ -2,11 +2,14 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/repository"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 )
 
@@ -28,16 +31,22 @@ type SchedulePreview struct {
 	NextDates []schedule.Date // up to PreviewDates dates, soonest first
 }
 
-// ScheduleService previews schedules. It holds no state and reads nothing
-// from storage: the scheduling engine does the work.
+// ScheduleService previews schedules. The scheduling engine does the work;
+// the service reads the household's time zone, which decides what "today"
+// is, and limits how often a member may ask.
 type ScheduleService struct {
-	now func() time.Time
+	now        func() time.Time
+	households repository.HouseholdRepository
+	tx         Transactor
+	limiter    *MemberLimiter
 }
 
 // NewScheduleService returns the service, reading the current time from now
-// (time.Now in production, a fixed clock in tests).
-func NewScheduleService(now func() time.Time) *ScheduleService {
-	return &ScheduleService{now: now}
+// (time.Now in production, a fixed clock in tests), the household from
+// households through the household transactor tx, and limiting each member
+// with limiter.
+func NewScheduleService(now func() time.Time, households repository.HouseholdRepository, tx Transactor, limiter *MemberLimiter) *ScheduleService {
+	return &ScheduleService{now: now, households: households, tx: tx, limiter: limiter}
 }
 
 // Preview restates s in the context's language and lists its next dates as
@@ -46,9 +55,20 @@ func NewScheduleService(now func() time.Time) *ScheduleService {
 //
 // A schedule the engine refuses, now or on today's date (a date in the past,
 // an end date before any date of the rule), returns its
-// *schedule.ValidationError.
+// *schedule.ValidationError. A member who asks too often gets a
+// *TooManyError.
 func (s *ScheduleService) Preview(ctx context.Context, sch schedule.Schedule) (SchedulePreview, error) {
-	today := s.today()
+	id, ok := auth.From(ctx)
+	if !ok {
+		return SchedulePreview{}, errNotSignedIn
+	}
+	if allowed, retry := s.limiter.Allow(id.MemberID); !allowed {
+		return SchedulePreview{}, &TooManyError{Limit: LimitPreview, RetryAfter: retry}
+	}
+	today, err := s.today(ctx)
+	if err != nil {
+		return SchedulePreview{}, err
+	}
 	task := schedule.Task{Schedule: sch, Policy: schedule.DefaultMissPolicy(sch.Kind)}
 	dates, err := schedule.Preview(task, today, PreviewDates)
 	if err != nil {
@@ -69,10 +89,22 @@ func (s *ScheduleService) Preview(ctx context.Context, sch schedule.Schedule) (S
 	return SchedulePreview{Sentence: sentence, Note: note, NextDates: dates}, nil
 }
 
-// today is the date the preview counts from. For now it is the server's
-// current date in the server's time zone; once households exist it becomes
-// the household's current date, in the household's time zone.
-func (s *ScheduleService) today() schedule.Date {
-	t := s.now()
-	return schedule.Date{Year: t.Year(), Month: t.Month(), Day: t.Day()}
+// today is the date the preview counts from: the current date in the
+// household's time zone.
+func (s *ScheduleService) today(ctx context.Context) (schedule.Date, error) {
+	var h repository.Household
+	err := s.tx.Do(ctx, func(ctx context.Context) error {
+		var err error
+		h, err = s.households.Get(ctx)
+		return err
+	})
+	if err != nil {
+		return schedule.Date{}, err
+	}
+	loc, err := time.LoadLocation(h.TimeZone)
+	if err != nil {
+		return schedule.Date{}, fmt.Errorf("load the household's time zone: %w", err)
+	}
+	t := s.now().In(loc)
+	return schedule.Date{Year: t.Year(), Month: t.Month(), Day: t.Day()}, nil
 }

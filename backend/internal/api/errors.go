@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -56,11 +57,60 @@ func RequestError(w http.ResponseWriter, r *http.Request, err error) {
 	writeJSONError(w, http.StatusBadRequest, "invalid_request", i18n.RenderContext(ctx, id, data))
 }
 
-// ResponseError answers a handler that failed.
+// ResponseError answers a handler that failed. A handler that failed
+// because the request ran out of time (waiting for a password hashing slot,
+// a database call cut off) gets the standard timeout answer, 504 timeout, and
+// the Warn of the request deadline (observability.Timeout), not a 500. One
+// that failed because the client went away is not a failure either
+// (writeClientGone).
 func ResponseError(w http.ResponseWriter, r *http.Request, err error) {
 	ctx := r.Context()
+	if deadlinePassed(ctx) {
+		writeTimeout(ctx, w, err)
+		return
+	}
+	if clientGone(ctx) {
+		writeClientGone(ctx, w, err)
+		return
+	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "handler failed", observability.Err(err))
 	writeJSONError(w, http.StatusInternalServerError, "internal", i18n.RenderContext(ctx, i18n.ErrorInternalUnexpected, nil))
+}
+
+// deadlinePassed reports whether the request's deadline has passed.
+func deadlinePassed(ctx context.Context) bool {
+	return errors.Is(ctx.Err(), context.DeadlineExceeded)
+}
+
+// StatusClientClosedRequest is the status recorded for a request the client
+// gave up on before it was answered (the convention nginx started; nobody
+// receives it). It keeps such a request apart from a server failure in the
+// request line and the metrics.
+const StatusClientClosedRequest = 499
+
+// clientGone reports whether the client cancelled the request: closed the
+// connection, or a request over HTTP/2 that it reset. The server cancels a
+// request's context for nothing else (a shutdown lets requests finish).
+func clientGone(ctx context.Context) bool {
+	return errors.Is(ctx.Err(), context.Canceled)
+}
+
+// writeClientGone records a request whose work failed because the client
+// went away. Nothing went wrong in the server and nobody is waiting for the
+// answer: the request line (Info) records status 499, and the failure itself
+// is detail, at Debug, like a timeout's.
+func writeClientGone(ctx context.Context, w http.ResponseWriter, err error) {
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelDebug, "request cancelled by the client", observability.Err(err))
+	w.WriteHeader(StatusClientClosedRequest)
+}
+
+// writeTimeout answers a request whose work failed at its deadline with the
+// standard timeout answer. The Warn is observability.Timeout's, which sees
+// the deadline when the request returns; the failure itself is detail, at
+// Debug.
+func writeTimeout(ctx context.Context, w http.ResponseWriter, err error) {
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelDebug, "request stopped at its deadline", observability.Err(err))
+	writeJSONError(w, http.StatusGatewayTimeout, "timeout", i18n.RenderContext(ctx, i18n.ErrorTimeoutDeadline, nil))
 }
 
 // BindError answers a path or query parameter that the generated router

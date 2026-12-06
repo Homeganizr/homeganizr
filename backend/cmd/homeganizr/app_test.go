@@ -1,0 +1,190 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/api"
+	"github.com/homeganizr/homeganizr/backend/internal/config"
+	"github.com/homeganizr/homeganizr/backend/internal/logtest"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/postgres"
+	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/testdb"
+)
+
+// clock is a settable clock, shared by every service of an app stack.
+type clock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *clock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *clock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = c.t.Add(d)
+}
+
+// appConfig is the configuration of an app stack: the defaults, with a
+// creation limit high enough for a test to create several households.
+func appConfig(httpCfg config.HTTPConfig) config.Config {
+	return config.Config{
+		HTTP:       httpCfg,
+		Database:   config.DatabaseConfig{SlowQueryThreshold: time.Hour},
+		Session:    config.SessionConfig{CookieSecure: true},
+		Households: config.HouseholdsConfig{CreationOpen: true, CreationLimit: 50, CreationNetworkLimit: 500, CreationWindow: time.Hour},
+		Preview:    config.PreviewConfig{RatePerMinute: 600, Burst: 100},
+		Passwords:  config.PasswordsConfig{MaxConcurrent: 4, MaxWaiting: service.DefaultMaxWaiting, MaxPerAddress: service.DefaultMaxPerClient},
+		SignIn: config.SignInConfig{
+			EmailLimit: service.DefaultEmailLimit, EmailWindow: service.DefaultEmailWindow, NetworkLimit: service.DefaultNetworkLimit,
+		},
+		Counters: config.CountersConfig{MaxRows: service.DefaultMaxCounterRows},
+		Sweep:    config.SweepConfig{Interval: time.Hour},
+	}
+}
+
+// appStack is the public handler as serve wires it, over a fresh migrated
+// database reached as the application role, with a settable clock.
+type appStack struct {
+	stack
+	clock *clock
+	// admin is a pool of the migration role, which sees every row, for
+	// checking what the app wrote.
+	admin *pgxpool.Pool
+	// sweeper is the sweep serve runs on a ticker; tests call it directly.
+	sweeper service.Sweeper
+	// cookieName is the session cookie's name for the configuration.
+	cookieName string
+	// passwords is the app's hasher, whose queue a test may fill itself.
+	passwords *service.Passwords
+}
+
+// cheapHashing hashes passwords with tiny argon2id parameters, so that the
+// app stack's tests check their rule and not the machine's speed under a
+// request deadline. TestTheProductionHashingParameters runs the real ones.
+func cheapHashing(maxConcurrent, maxWaiting, maxPerClient int) service.PasswordConfig {
+	cfg := service.DefaultPasswordConfig(maxConcurrent, maxWaiting, maxPerClient)
+	cfg.MemoryKiB, cfg.Iterations = 64, 1
+	return cfg
+}
+
+// newAppStack is the app stack with cheap password hashing.
+func newAppStack(t *testing.T, cfg config.Config) appStack {
+	t.Helper()
+	return newAppStackHashing(t, cfg, cheapHashing)
+}
+
+// newAppStackHashing is the app stack, hashing passwords with hashing.
+func newAppStackHashing(t *testing.T, cfg config.Config, hashing func(int, int, int) service.PasswordConfig) appStack {
+	t.Helper()
+	adminURL, appURL := testdb.Migrated(t)
+	logger, rec := logtest.New(t)
+	ctx := observability.WithLogger(t.Context(), logger)
+	pool, err := postgres.NewPool(ctx, appURL, postgres.PoolConfig{
+		MaxConns: 8, MaxConnLifetime: time.Hour, StatementTimeout: 10 * time.Second, IdleInTransactionTimeout: 10 * time.Second,
+	})
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	require.NoError(t, postgres.CheckApplicationRole(ctx, pool), "the stack runs as the application role")
+	admin, err := postgres.NewPool(ctx, adminURL, postgres.PoolConfig{
+		MaxConns: 2, MaxConnLifetime: time.Hour, StatementTimeout: 10 * time.Second, IdleInTransactionTimeout: 10 * time.Second,
+	})
+	require.NoError(t, err)
+	t.Cleanup(admin.Close)
+
+	c := &clock{t: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)}
+	m := observability.NewMetrics()
+	p := &pinger{}
+	a, err := wireApp(ctx, wiring{pool: pool, health: p, cfg: cfg, reg: m.Registerer(), version: "t", now: c.Now, hashing: hashing})
+	require.NoError(t, err)
+	apiHandler, srv, err := newAPI(a.handler, m, cfg.HTTP, logger, "t", a.auth)
+	require.NoError(t, err)
+	cookieName := api.SessionCookieName
+	if !cfg.Session.CookieSecure {
+		cookieName = api.InsecureSessionCookieName
+	}
+	return appStack{
+		stack:      stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients), metrics: m, pinger: p, logs: rec},
+		clock:      c,
+		admin:      admin,
+		sweeper:    a.sweeper,
+		cookieName: cookieName,
+		passwords:  a.passwords,
+	}
+}
+
+// call sends a request through the public handler. headers are name, value
+// pairs.
+func (s stack) call(t *testing.T, method, target, body string, headers ...string) *httptest.ResponseRecorder {
+	t.Helper()
+	return s.callContext(t, t.Context(), method, target, body, headers...)
+}
+
+// callContext is call with the request's context.
+func (s stack) callContext(t *testing.T, ctx context.Context, method, target, body string, headers ...string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(ctx, method, target, strings.NewReader(body))
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Add(headers[i], headers[i+1])
+	}
+	rec := httptest.NewRecorder()
+	s.public.ServeHTTP(rec, req)
+	return rec
+}
+
+// sessionCookie returns the session cookie a response sets, under either
+// name, or nil.
+func sessionCookie(rec *httptest.ResponseRecorder) *http.Cookie {
+	for _, c := range rec.Result().Cookies() { //nolint:bodyclose // a recorder's body needs no closing
+		if c.Name == api.SessionCookieName || c.Name == api.InsecureSessionCookieName {
+			return c
+		}
+	}
+	return nil
+}
+
+// rows counts the rows of a table, as the migration role, which sees them
+// all.
+func (s appStack) rows(t *testing.T, table string) int {
+	t.Helper()
+	var n int
+	require.NoError(t, s.admin.QueryRow(t.Context(), "SELECT count(*) FROM "+table).Scan(&n))
+	return n
+}
+
+// cookieHeader is the Cookie header that sends c back.
+func cookieHeader(c *http.Cookie) string { return c.Name + "=" + c.Value }
+
+// testPassword is the password of every household these tests create.
+const testPassword = "correct horse battery"
+
+// createHousehold creates a household for email, in the language of
+// acceptLanguage, and returns its first member's session cookie.
+func (s appStack) createHousehold(t *testing.T, email, acceptLanguage string) *http.Cookie {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"name": "Ada", "email": email, "password": testPassword, "time_zone": "Europe/Paris"})
+	require.NoError(t, err)
+	rec := s.call(t, http.MethodPost, "/api/v1/households", string(body), "Accept-Language", acceptLanguage)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	c := sessionCookie(rec)
+	require.NotNil(t, c)
+	return c
+}

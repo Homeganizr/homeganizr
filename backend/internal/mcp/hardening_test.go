@@ -138,7 +138,7 @@ func post(t *testing.T, url, body string) (*http.Response, string) {
 
 func healthServer(t *testing.T, policy ToolPolicy, metrics *observability.Metrics) string {
 	t.Helper()
-	h, err := api.NewHandler(handler.New(stubHealth{}, nil), api.PipelineConfig{MaxBodyBytes: 1 << 20})
+	h, err := api.NewHandler(handler.New(stubHealth{}, nil, nil, nil), api.PipelineConfig{MaxBodyBytes: 1 << 20})
 	require.NoError(t, err)
 	cfg := Config{API: h, Policy: policy, Logger: logtest.Discard()}
 	if metrics != nil {

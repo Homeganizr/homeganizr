@@ -419,9 +419,6 @@ other = "cette méthode n'est pas autorisée sur ce chemin"
 [error.unsupported_media_type.not_json]
 other = "le corps de la requête doit être au format JSON (Content-Type: application/json)"
 
-[error.unauthorized.required]
-other = "une authentification est nécessaire"
-
 [error.payload_too_large.body]
 other = "le corps de la requête est trop volumineux"
 
@@ -646,3 +643,40 @@ other = "Aucun contenu."
 [mcp.result.failed]
 other = "L'opération a échoué."
 
+# Sign-in and household creation. Shown on screens, so they speak to the person.
+
+[error.not_signed_in.required]
+other = "Tu n'as pas de session ouverte. Connecte-toi, puis réessaie."
+
+[error.invalid_credentials.wrong]
+other = "Cet e-mail et ce mot de passe ne vont pas ensemble. Vérifie-les et réessaie."
+
+[error.too_many_attempts.sign_in]
+other = "Trop d'essais. Attends un peu, puis réessaie."
+
+[error.email_in_use.taken]
+other = "Cet e-mail a déjà un compte."
+
+[error.password_too_short.creation]
+other = "Ce mot de passe est un peu court. Mets au moins 10 caractères."
+
+[error.invalid_time_zone.unknown]
+other = "Ce fuseau horaire nous est inconnu. Choisis-en un autre dans la liste."
+
+[error.household_creation_closed.closed]
+other = "Impossible de créer de nouveaux foyers sur ce serveur. Demande à la personne qui l'administre."
+
+[error.too_many_requests.wait]
+other = "Ça fait beaucoup d'un coup. Attends un instant, puis réessaie."
+
+[error.invalid_name.blank]
+other = "Ton nom ne peut pas être composé uniquement d'espaces."
+
+[error.invalid_email.shape]
+other = "Ça ne ressemble pas à une adresse e-mail."
+
+[error.invalid_name.characters]
+other = "Ton nom contient des caractères invisibles, impossibles à utiliser. Retape-le."
+
+[error.cross_origin.refused]
+other = "Cette requête vient d'un autre site, elle a donc été refusée. Ouvre l'application elle-même et réessaie."

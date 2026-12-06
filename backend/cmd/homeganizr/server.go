@@ -14,6 +14,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/clientaddr"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/mcp"
@@ -27,9 +28,10 @@ import (
 // logging and metrics (one line per request, at Debug for the health check so
 // that probes do not flood the log); a panic recoverer (inside the metrics so
 // that a panic is still logged and counted as a 500); and the per-request
-// deadline. These
-// are the transport's concerns, done once per request; authentication and
-// household resolution will join them and put their result in the context.
+// deadline; then the client's network address (clientaddr), for the limits
+// kept per address. These are the transport's concerns, done once per
+// request. Who the request comes from is decided later, per operation, in
+// the pipeline (api.Authenticator), so that MCP tool calls go through it too.
 // The language (i18n.Middleware) is chosen here too, so MCP tool calls, which
 // carry the context and no headers into the pipeline, answer in it as well.
 //
@@ -44,7 +46,7 @@ import (
 // same response, and there is no long-lived stream to protect.
 // If a tool ever needs more time, raise http.request-timeout for everything
 // rather than exempting the endpoint silently.
-func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *observability.Metrics, cfg config.HTTPConfig, logger *slog.Logger) http.Handler {
+func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *observability.Metrics, cfg config.HTTPConfig, logger *slog.Logger, clients *clientaddr.Resolver) http.Handler {
 	r := chi.NewRouter()
 	r.NotFound(api.NotFound)
 	r.MethodNotAllowed(api.MethodNotAllowed)
@@ -54,6 +56,7 @@ func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *o
 		metrics.Middleware(logger, healthRoute),
 		metrics.Recoverer(),
 		observability.Timeout(cfg.RequestTimeout),
+		clients.Middleware,
 	)
 	// Inline middleware runs after routing, so a refused body is still
 	// recorded under the route.
@@ -74,8 +77,12 @@ const (
 
 // newAPI builds the API pipeline and the MCP server that sends its tool calls
 // through it.
-func newAPI(h gen.StrictServerInterface, metrics *observability.Metrics, cfg config.HTTPConfig, logger *slog.Logger, version string) (http.Handler, *mcp.Server, error) {
-	apiHandler, err := api.NewHandler(h, api.PipelineConfig{MaxBodyBytes: cfg.MaxBodyBytes})
+func newAPI(h gen.StrictServerInterface, metrics *observability.Metrics, cfg config.HTTPConfig, logger *slog.Logger, version string, a apiAuth) (http.Handler, *mcp.Server, error) {
+	apiHandler, err := api.NewHandler(h, api.PipelineConfig{
+		MaxBodyBytes:  cfg.MaxBodyBytes,
+		Authenticator: a.authenticator,
+		Carriers:      a.carriers,
+	})
 	if err != nil {
 		return nil, nil, err
 	}

@@ -99,7 +99,7 @@ func TestPreviewScheduleMapsEveryPattern(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := &recordingPreviewer{}
-			_, err := handler.New(nil, p).PreviewSchedule(t.Context(), gen.PreviewScheduleRequestObject{Body: body(t, tt.raw)})
+			_, err := handler.New(nil, p, nil, nil).PreviewSchedule(t.Context(), gen.PreviewScheduleRequestObject{Body: body(t, tt.raw)})
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, p.got)
 		})
@@ -107,7 +107,7 @@ func TestPreviewScheduleMapsEveryPattern(t *testing.T) {
 
 	// An unknown weekday or ordinal is one the engine refuses.
 	p := &recordingPreviewer{}
-	_, err := handler.New(nil, p).PreviewSchedule(t.Context(), gen.PreviewScheduleRequestObject{
+	_, err := handler.New(nil, p, nil, nil).PreviewSchedule(t.Context(), gen.PreviewScheduleRequestObject{
 		Body: body(t, `{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"nthWeekday","every":1,"ordinal":"fifth","weekday":"someday"}}`)})
 	require.NoError(t, err)
 	assert.Error(t, p.got.Validate())
@@ -119,7 +119,7 @@ func TestPreviewScheduleAnswer(t *testing.T) {
 		Note:      "Fixed to the calendar.",
 		NextDates: []schedule.Date{day(t, "2026-12-07"), day(t, "2026-12-10")},
 	}}
-	resp, err := handler.New(nil, p).PreviewSchedule(t.Context(), gen.PreviewScheduleRequestObject{Body: body(t, `{"kind":"oneOff","when":{"mode":"noDate"}}`)})
+	resp, err := handler.New(nil, p, nil, nil).PreviewSchedule(t.Context(), gen.PreviewScheduleRequestObject{Body: body(t, `{"kind":"oneOff","when":{"mode":"noDate"}}`)})
 	require.NoError(t, err)
 	ok, isOK := resp.(gen.PreviewSchedule200JSONResponse)
 	require.True(t, isOK, "unexpected response %#v", resp)
@@ -129,7 +129,7 @@ func TestPreviewScheduleAnswer(t *testing.T) {
 
 	// No note: the property is absent. No dates: an empty list, not null.
 	p.res = service.SchedulePreview{Sentence: "Once."}
-	resp, err = handler.New(nil, p).PreviewSchedule(t.Context(), gen.PreviewScheduleRequestObject{Body: body(t, `{"kind":"oneOff","when":{"mode":"noDate"}}`)})
+	resp, err = handler.New(nil, p, nil, nil).PreviewSchedule(t.Context(), gen.PreviewScheduleRequestObject{Body: body(t, `{"kind":"oneOff","when":{"mode":"noDate"}}`)})
 	require.NoError(t, err)
 	out, err = json.Marshal(resp)
 	require.NoError(t, err)
@@ -141,7 +141,7 @@ func TestPreviewScheduleInvalid(t *testing.T) {
 	p := &recordingPreviewer{err: refused}
 	for _, lang := range i18n.Supported() {
 		ctx := i18n.WithLanguage(t.Context(), lang)
-		resp, err := handler.New(nil, p).PreviewSchedule(ctx, gen.PreviewScheduleRequestObject{Body: body(t, `{"kind":"oneOff","when":{"mode":"noDate"}}`)})
+		resp, err := handler.New(nil, p, nil, nil).PreviewSchedule(ctx, gen.PreviewScheduleRequestObject{Body: body(t, `{"kind":"oneOff","when":{"mode":"noDate"}}`)})
 		require.NoError(t, err)
 		assert.Equal(t, gen.PreviewSchedule422JSONResponse{Code: "invalid_schedule", Message: refused.Message(lang)}, resp, lang.String())
 	}
@@ -149,7 +149,7 @@ func TestPreviewScheduleInvalid(t *testing.T) {
 
 func TestPreviewScheduleFailure(t *testing.T) {
 	boom := errors.New("boom")
-	_, err := handler.New(nil, &recordingPreviewer{err: boom}).PreviewSchedule(t.Context(), gen.PreviewScheduleRequestObject{Body: body(t, `{"kind":"oneOff","when":{"mode":"noDate"}}`)})
+	_, err := handler.New(nil, &recordingPreviewer{err: boom}, nil, nil).PreviewSchedule(t.Context(), gen.PreviewScheduleRequestObject{Body: body(t, `{"kind":"oneOff","when":{"mode":"noDate"}}`)})
 	assert.ErrorIs(t, err, boom, "anything else is the pipeline's internal error")
 }
 
@@ -167,7 +167,7 @@ func TestPreviewScheduleUndecodable(t *testing.T) {
 			p := &recordingPreviewer{}
 			for _, lang := range i18n.Supported() {
 				ctx, rec := logtest.Context(t, i18n.WithLanguage(t.Context(), lang))
-				resp, err := handler.New(nil, p).PreviewSchedule(ctx, gen.PreviewScheduleRequestObject{Body: body(t, raw)})
+				resp, err := handler.New(nil, p, nil, nil).PreviewSchedule(ctx, gen.PreviewScheduleRequestObject{Body: body(t, raw)})
 				require.NoError(t, err)
 				assert.Equal(t, gen.PreviewSchedule400JSONResponse{
 					Code:    "invalid_request",

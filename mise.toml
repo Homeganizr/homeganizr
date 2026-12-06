@@ -113,9 +113,11 @@ depends = ["worktree:guard"]
 run = "cd backend && go run ./cmd/homeganizr migrate up"
 
 [tasks.dev]
+# Development serves plain HTTP on localhost, where some browsers drop a Secure
+# cookie: the session cookie's Secure attribute is off here, and on by default.
 description = "Run backend and web dev server"
 depends = ["worktree:guard"]
-run = "sh -c 'trap \"kill 0\" EXIT INT TERM; npm --prefix web run dev & (cd backend && HOMEGANIZR_LOG_LEVEL=${HOMEGANIZR_LOG_LEVEL:-debug} go run ./cmd/homeganizr serve) & wait'"
+run = "sh -c 'trap \"kill 0\" EXIT INT TERM; npm --prefix web run dev & (cd backend && HOMEGANIZR_LOG_LEVEL=${HOMEGANIZR_LOG_LEVEL:-debug} HOMEGANIZR_SESSION_COOKIE_SECURE=${HOMEGANIZR_SESSION_COOKIE_SECURE:-false} go run ./cmd/homeganizr serve) & wait'"
 
 [tasks.build]
 description = "Build backend binary and web bundle"

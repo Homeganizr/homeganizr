@@ -49,6 +49,13 @@ func (h *Handler) PreviewSchedule(ctx context.Context, req gen.PreviewScheduleRe
 		}, nil
 	}
 	p, err := h.schedules.Preview(ctx, parsed)
+	var tooMany *service.TooManyError
+	if errors.As(err, &tooMany) {
+		return gen.PreviewSchedule429JSONResponse{TooManyRequestsJSONResponse: gen.TooManyRequestsJSONResponse{
+			Body:    refuse(ctx, refusal{status: http.StatusTooManyRequests, code: codeTooManyRequests, id: i18n.ErrorTooManyRequests}),
+			Headers: gen.TooManyRequestsResponseHeaders{RetryAfter: retryAfter(tooMany.RetryAfter)},
+		}}, nil
+	}
 	var invalid *schedule.ValidationError
 	if errors.As(err, &invalid) {
 		// A refusal: logged once, here, with the engine's field path and its

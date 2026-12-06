@@ -25,9 +25,15 @@ type PipelineConfig struct {
 	// Strict runs around every operation, after decoding and before the
 	// handler, with the operation name. It is the place for per-operation
 	// checks that are not business rules. Authorisation (owner checks) lives
-	// in the services, and authentication and household resolution happen
-	// once per transport, before the pipeline, and travel in the context.
+	// in the services.
 	Strict []StrictMiddleware
+	// Authenticator identifies the member a request acts as, from the proof
+	// one of the Carriers read (see authenticate.go). Without it nobody is
+	// signed in, and every operation the contract secures answers 401.
+	Authenticator Authenticator
+	// Carriers read the proof a request carries, in order: the first that
+	// finds one decides.
+	Carriers []Carrier
 }
 
 // Mount is what a generated package needs to register its operations in the
@@ -51,17 +57,20 @@ type Mount struct {
 
 // NewPipeline builds the one handler every API operation goes through, over
 // HTTP and over MCP alike: routing, body limit, contract validation of the
-// operation the router chose (a JSON body read once, strictly, with exact
-// property names; see strictjson.go), parameter binding, strict middlewares,
-// then the handler, which receives the validated body. Errors are answered in
+// operation the router chose, identifying the member for the operations the
+// contract secures (authenticate.go), contract validation (a JSON body read
+// once, strictly, with exact property names; see strictjson.go), parameter
+// binding, strict middlewares, then the handler, which receives the
+// validated body. Errors are answered in
 // the standard Error shape. A check added here applies to both transports;
 // neither can reach an operation any other way.
 //
 // Transport concerns (request id, logging, metrics, panic recovery, the
-// request deadline, and later authentication and household resolution) are
-// not here: each transport does them once and puts the result in the context.
+// request deadline, the client address) are not here: each transport does
+// them once and puts the result in the context. Identifying the member is
+// here, after routing, so that HTTP and MCP go through the same step.
 func NewPipeline(spec *openapi3.T, cfg PipelineConfig, mount func(Mount)) (http.Handler, error) {
-	c := newContract(spec)
+	c := newContract(spec, cfg)
 	r := chi.NewRouter()
 	r.NotFound(NotFound)
 	r.MethodNotAllowed(MethodNotAllowed)

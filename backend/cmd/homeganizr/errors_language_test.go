@@ -28,8 +28,9 @@ func TestErrorsAnswerInTheRequestLanguage(t *testing.T) {
 		id           i18n.MessageID
 		data         i18n.Data
 	}{
-		{"malformed JSON", http.MethodPost, "/api/v1/schedule/preview", `{"kind":`, 400, "invalid_request", i18n.ErrorInvalidRequestBodyNotJSON, nil},
-		{"body too large", http.MethodPost, "/api/v1/schedule/preview", `{"kind":"` + strings.Repeat("x", 2000) + `"}`, 413, "payload_too_large", i18n.ErrorPayloadTooLargeBody, nil},
+		{"malformed JSON", http.MethodPost, "/api/v1/session", `{"email":`, 400, "invalid_request", i18n.ErrorInvalidRequestBodyNotJSON, nil},
+		{"body too large", http.MethodPost, "/api/v1/session", `{"email":"` + strings.Repeat("x", 2000) + `"}`, 413, "payload_too_large", i18n.ErrorPayloadTooLargeBody, nil},
+		{"not signed in", http.MethodPost, "/api/v1/schedule/preview", `{"kind":"oneOff","when":{"mode":"noDate"}}`, 401, "not_signed_in", i18n.ErrorNotSignedIn, nil},
 		{"unknown path", http.MethodGet, "/api/v1/nothing", "", 404, "not_found", i18n.ErrorNotFoundPath, nil},
 		{"method not allowed", http.MethodGet, "/api/v1/schedule/preview", "", 405, "method_not_allowed", i18n.ErrorMethodNotAllowedPath, nil},
 	}

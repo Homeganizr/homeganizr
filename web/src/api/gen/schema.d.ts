@@ -37,7 +37,7 @@ export interface paths {
         put?: never;
         /**
          * Create a household
-         * @description Creates a household and its first member, who becomes its owner, and signs that person in: the answer sets the session cookie. The household has no name of its own. The member's language is the request's language (Accept-Language; English when none is supported), not a field of the body. The member gets a colour marker automatically. Refused when the operator has closed household creation (see getHouseholdCreation), and limited per network address.
+         * @description Creates a household and its first member, who becomes its owner, and signs that person in: the answer sets the session cookie. The household has no name of its own. The member's language is the request's language (Accept-Language; English when none is supported), not a field of the body. The member gets a colour marker automatically. Refused when the operator has closed household creation (see getHouseholdCreation), and limited per network address. Like every operation that sets or clears the session cookie, it is refused when the browser says the request comes from another site or origin.
          */
         post: operations["createHousehold"];
         delete?: never;
@@ -77,12 +77,12 @@ export interface paths {
         put?: never;
         /**
          * Sign in
-         * @description Signs a member in with their email and password and sets the session cookie. The member stays signed in on that device for 30 days after its last use. A wrong email and a wrong password get the same answer. After too many wrong tries for one email, or from one network address, further tries are refused for a while.
+         * @description Signs a member in with their email and password and sets the session cookie. The member stays signed in on that device for 30 days after its last use. A wrong email and a wrong password get the same answer. After too many wrong tries for one email from one network address, from one network address whatever the emails, or for one email from all addresses together, further tries are refused for a while. Like every operation that sets or clears the session cookie, it is refused when the browser says the request comes from another site or origin.
          */
         post: operations["signIn"];
         /**
          * Sign out
-         * @description Ends the session of this device at once and clears the session cookie. Other devices stay signed in. It succeeds even when nobody is signed in.
+         * @description Ends the session of this device at once and clears the session cookie. Other devices stay signed in. It succeeds even when nobody is signed in. Like every operation that sets or clears the session cookie, it is refused when the browser says the request comes from another site or origin, and then ends nothing.
          */
         delete: operations["signOut"];
         options?: never;
@@ -125,7 +125,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a schedule
-         * @description Restates a schedule as a plain sentence, with a secondary note, in the request's language (Accept-Language; English when none is supported), and lists up to three upcoming dates, as the schedule would run if a task with it were created today. Nothing is saved. Requires a signed-in member.
+         * @description Restates a schedule as a plain sentence, with a secondary note, in the request's language (Accept-Language; English when none is supported), and lists up to three upcoming dates, as the schedule would run if a task with it were created today. Nothing is saved. Requires a signed-in member. Limited per member.
          */
         post: operations["previewSchedule"];
         delete?: never;
@@ -297,18 +297,18 @@ export interface components {
         MemberColour: "magenta" | "yellow" | "lime" | "violet" | "sky";
         CreateHouseholdRequest: {
             /**
-             * @description The person's name, without surrounding spaces.
+             * @description The person's name; surrounding spaces are removed. A name that is only spaces, or that holds control characters, is refused with 422 and code invalid_name.
              * @example Sam
              */
             name: string;
             /**
-             * @description The email the person signs in with. It belongs to one member across the deployment.
+             * @description The email the person signs in with. It belongs to one member across the deployment. One that is not an email address (no @ with text on both sides, or spaces or control characters in it) is refused with 422 and code invalid_email.
              * @example sam@example.com
              */
             email: string;
             /**
              * Format: password
-             * @description At least 10 characters, with no other rule.
+             * @description At least 10 characters, counted as characters and not bytes, with no other rule. A shorter one is refused with 422 and code password_too_short.
              */
             password: string;
             /**
@@ -374,7 +374,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Too many requests from this network address (code too_many_requests). The Retry-After header says how many seconds to wait. */
+        /** @description Too many requests in a short time (code too_many_requests). Each operation says what its limit counts. The Retry-After header says how many seconds to wait. */
         TooManyRequests: {
             headers: {
                 "Retry-After": components["headers"]["RetryAfter"];
@@ -388,7 +388,7 @@ export interface components {
     parameters: never;
     requestBodies: never;
     headers: {
-        /** @description Sets or clears the homeganizr_session cookie (HttpOnly, SameSite=Lax, path /). */
+        /** @description Sets or clears the session cookie (__Host-homeganizr_session; homeganizr_session when the Secure attribute is turned off for plain-HTTP development): HttpOnly, SameSite=Lax, path /, Secure, no Domain. */
         SessionCookie: string;
         /** @description Seconds to wait before trying again. */
         RetryAfter: number;
@@ -458,7 +458,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The operator has closed household creation on this deployment (code household_creation_closed). */
+            /** @description The operator has closed household creation on this deployment (code household_creation_closed), or the browser says the request comes from another site or origin (code cross_origin). */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -476,7 +476,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The time zone is not an IANA time zone name (code invalid_time_zone). */
+            /** @description The request fits the contract but a rule refuses it: the name is only spaces or holds control characters (code invalid_name), the email is not an email address or holds control characters (code invalid_email), the password is shorter than 10 characters (code password_too_short), or the time zone is not an IANA time zone name (code invalid_time_zone). The field is named in the log, never its value. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -549,6 +549,24 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            /** @description The browser says the request comes from another site or origin (code cross_origin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The email holds control characters, which no account's email can (code invalid_email). The try counts against the network address like a wrong one. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             /** @description Too many wrong tries (code too_many_attempts). The Retry-After header says how many seconds to wait. An account is never locked for good. */
             429: {
                 headers: {
@@ -577,6 +595,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description The browser says the request comes from another site or origin (code cross_origin). Nothing is ended and the cookie is kept. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
             };
         };
     };
