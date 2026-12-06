@@ -225,6 +225,8 @@ signedIn.describe("while signed in", () => {
   });
 
   signedIn("a session ended on the server is noticed at the next request, and the person is taken to sign-in", async ({ page, context }) => {
+    // Keep the handshake pending so this checks the HTTP fallback without a live session-ended notification.
+    await page.routeWebSocket("**/api/v1/live", async () => {});
     await open(page, "/house", "House");
     // the session ends somewhere else (here: the same cookie, used to sign out through the API)
     const ended = await context.request.delete("/api/v1/session");
