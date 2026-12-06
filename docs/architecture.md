@@ -165,11 +165,34 @@ Rejected alternative: one container and database per household. It isolates well
 
 ## Real-time events
 
-- Each WebSocket connection is authenticated and registered under its household and its member.
-- Services publish an event with an audience: one member, or the whole household.
+- Each WebSocket connection is authenticated and registered under its household, its member and its session.
+- Services publish an event with an audience: one session, one member, or the whole household.
 - The hub delivers to matching connections. Events carry the changed resource, so clients update without refetching.
 - The publisher is an interface. In one process it delivers directly; with several instances it goes through a shared channel, without changing the services.
 - Clients treat events as hints on top of the HTTP API: after a reconnect they refetch.
+
+Decided on 2026-12-06 (the owner's choices are marked; the rest are the orchestrator's):
+
+- **One contract** (owner). There is no second contract file. The message shapes are schemas in `components/schemas` of `api/openapi.yaml`: one union, `WSMessage`, told apart by a `type` property, with an explicit discriminator mapping and a single-value `type` enum on each message. Every schema that describes a WebSocket message is named with the prefix `WS` (owner): `WSMessage`, `WSHello`, `WSMeUpdated`, `WSSessionEnded`. No HTTP operation references them, so `api/oapi-codegen.yaml` sets `output-options: skip-prune: true`; without it the Go generator drops them. `mcpgen` walks operations only, so no tool appears for them. Who sends what, and when, is the table below.
+- **The endpoint** is `GET /api/v1/live`, declared in the contract (`x-mcp: false`) so it is routed and authenticated like any operation needing a member: the same authenticator, the same session cookie reader. Without a session it answers 401 `not_signed_in` before any upgrade. It is exempt from the per-request deadline and the write timeout, which would cut a long-lived connection.
+- **Origin.** The upgrade is refused with 403 `cross_origin` unless the request's `Origin` is the app's own, by the same rule the cookie reader applies to state-changing requests. A browser sends cookies on a cross-site WebSocket handshake, so this check is what stops another site from opening a member's socket.
+- **Server to browser only.** The browser sends no application messages. Anything it sends beyond protocol frames closes the connection. Incoming frames are limited to a small size.
+- **Messages.**
+
+  | `type` | Audience | Sent when | Carries |
+  |---|---|---|---|
+  | `hello` | The connection | First message after the connection opens | The server's version |
+  | `me.updated` | One member | The member's own record changed (today: their language) | The member's `Me` resource, as `GET /api/v1/me` returns it |
+  | `session.ended` | One session | The session was signed out, or ran out | Nothing; the server then closes the connection |
+
+- **The sender gets the message too.** An event goes to every matching connection, the one that caused it included: the same member may have other windows, and applying a message twice changes nothing.
+- **Session end on a long-lived connection.** Signing out publishes `session.ended` to that session's connections and closes them. Each connection also checks its session again on a timer (`live.session-check-interval`, default 1m), through the identity transactor like any request, and ends the same way when the session is gone or has run out; this covers expiry and, with several instances, a sign-out handled elsewhere. Opening a connection counts as a use of the session, like any request; staying connected does not.
+- **Tenancy.** A connection holds the tenant context it was opened with. The hub's registry is keyed by household first, and delivery never crosses that key. Anything the socket's code reads from the database goes through the transactors, so the forced row-level security applies as for a request.
+- **Limits.** A member may hold `live.max-connections-per-member` (default 10) connections; one more is refused with 429 `too_many_connections`. Each connection has a bounded send queue; a client too slow to drain it is dropped with a Warn and reconnects. The server pings on a timer (`live.ping-interval`, default 30s) and drops a connection that does not answer. On shutdown every connection is closed with the "going away" code.
+- **Logging and metrics**, to the standard below: a connection opened and closed at Info with its duration and close reason (ids only), an event and its audience size at Debug, a slow client dropped at Warn, a failed delivery at Error. `homeganizr_live_connections` (gauge) and `homeganizr_live_events_delivered_total` (by message type), never labelled by household.
+- **In the browser.** One connection, opened only while a member is signed in. Reconnects use a growing, jittered delay, and nothing on screen mentions the connection (owner). After a reconnect every query is refetched. When a reconnect fails, the `me` query is refetched, since a browser cannot see why a handshake was refused; `not_signed_in` there shows sign-in as usual and stops the reconnects. On `session.ended` the cached data is dropped and sign-in is shown. `me.updated` replaces the `me` entry of the query cache; the language follows from it, and a pending language choice on this device still wins until the server confirms it.
+- **Validation in the browser** (owner). Each incoming message is checked against a Zod schema generated from the contract by `@hey-api/openapi-ts`, using only its Zod plugin, as part of `mise run generate` and covered by `check-generated`; its version is pinned exactly, because it is before 1.0. Schemas are never written by hand beside the contract. A message that fails the check, or whose `type` this build does not know, is ignored and passed to `reportError`; it never reaches screen code. Ordinary API responses are not validated. Forms will use the same generated schemas; that is its own issue.
+- **New version.** The app's build carries its version; `hello` carries the server's. When both are release versions and they differ, the shell shows the "new version" note of `product.md`. A development build, or a server without a release version, never shows it.
 
 ## Secrets
 
@@ -350,6 +373,7 @@ None at the moment.
 | Fonts | Self-hosted through `@fontsource` (Bungee, Silkscreen, Atkinson Hyperlegible); nothing is loaded from a third party at runtime |
 | Frontend build | Vite, React, TypeScript |
 | Client code generation | openapi-typescript for types, openapi-fetch as the typed client |
+| Runtime validation in the browser | Zod, with schemas generated from `api/openapi.yaml` by `@hey-api/openapi-ts` (Zod plugin only, version pinned exactly). Used for WebSocket messages; forms later. |
 | Server data in the browser | TanStack Query |
 | Tools and tasks | mise (`mise.toml`) |
 | Services | Docker compose (`compose.yaml`): PostgreSQL, Valkey, Grafana, Loki, Alloy, Prometheus |

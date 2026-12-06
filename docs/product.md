@@ -173,6 +173,18 @@ stateDiagram-v2
 - A member adds another by name and email, which produces an invite link to copy and pass on; the new member sets their password through it. The app sends no email in v1.
 - A forgotten password is handled the same way: another member produces a fresh link from the House screen.
 
+## Live updates
+
+What a member sees stays current without reloading: a change made by someone else in the household, or by the same member on another device, appears on its own (owner's decisions, 2026-12-06).
+
+- **Every later feature arrives live**, the way it arrives logged and translated: rooms, members and tasks each bring their own updates. What exists today is the connection itself and the three behaviours below.
+- **Language follows.** A member signed in on several devices who changes their language on one sees the others switch without a reload.
+- **A session that ends, ends everywhere it is open.** When a member signs out, or their session runs out, every open window on that session shows the sign-in screen at once, not at the next click. Signing out still ends that device's session only.
+- **New version.** When the server has been updated while a window stayed open, a small note says "A new version is ready." with a "Refresh" key. The app never refreshes on its own, so nothing being typed is lost. The note stays until the member refreshes.
+- **The connection is never mentioned.** If it drops (a phone asleep, a network blip, a restart), the app reconnects on its own and brings everything up to date; nothing on screen says it was gone.
+- **Only one's own household.** Nothing about another household is ever sent. No-blame applies to what is sent as to what is shown: nothing about missed, discarded, expired or superseded occurrences.
+- A window left open does not keep a member signed in by itself: only using the app counts as use.
+
 ## Screens in v1
 
 | Screen | Purpose |

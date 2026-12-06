@@ -90,6 +90,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open the live connection
+         * @description Upgrades the request to a WebSocket over which the server pushes messages (see WSMessage) so open screens stay current. The browser sends no application messages. Needs a signed-in member (the session cookie); without one the answer is 401 before any upgrade. Refused with 403 when the request's Origin is not the app's own, because a browser sends cookies on a cross-site WebSocket handshake. Clients treat messages as hints on top of this API and refetch after a reconnect.
+         */
+        get: operations["openLive"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -143,6 +163,38 @@ export interface components {
             status: "ok";
             /** @example 0.1.0 */
             version: string;
+        };
+        /** @description A message the server pushes over the live connection (openLive), told apart by its type. The browser never sends one. */
+        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"];
+        /** @description Sent to the connection that just opened, as its first message. Carries the server's version, so the app can tell whether a new version is out. */
+        WSHello: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "hello";
+            /**
+             * @description The server's version.
+             * @example 0.1.0
+             */
+            version: string;
+        };
+        /** @description Sent to every connection of one member when that member's own record changed (today: their language), the one that caused it included. Carries the member's resource as getMe returns it. */
+        WSMeUpdated: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "me.updated";
+            me: components["schemas"]["Me"];
+        };
+        /** @description Sent to the connections of one session when it was signed out or ran out. Carries nothing; the server then closes the connection. */
+        WSSessionEnded: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "session.ended";
         };
         /** @description When a task happens. Exactly one kind: once, repeating a set time after it was last done, or fixed to the calendar. */
         Schedule: components["schemas"]["OneOffSchedule"] | components["schemas"]["AfterCompletionSchedule"] | components["schemas"]["CalendarSchedule"];
@@ -598,6 +650,61 @@ export interface operations {
             };
             /** @description The browser says the request comes from another site or origin (code cross_origin). Nothing is ended and the cookie is kept. */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    openLive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Switching protocols: the connection is now a WebSocket. This is not a JSON body; the messages that follow are described by WSMessage. */
+            101: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request is not a WebSocket handshake (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            /** @description The request's Origin is not the app's own (code cross_origin). No connection is opened. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The member already holds the maximum number of live connections (code too_many_connections). Close one and retry. No Retry-After header is sent: the wait depends on when a connection closes. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The server takes no new connection (code unavailable): it is shutting down, or it holds the most live connections it allows. Retry shortly. */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
