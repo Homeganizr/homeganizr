@@ -147,7 +147,7 @@ func TestRoomNameRules(t *testing.T) {
 	}{
 		"plain":                 {in: "Kitchen", want: "Kitchen"},
 		"trimmed":               {in: "  Kitchen \t", want: "Kitchen"},
-		"inner spaces kept":     {in: "Guest  room", want: "Guest  room"},
+		"inner spaces collapse": {in: "Guest  room", want: "Guest room"},
 		"forty characters":      {in: long, want: long},
 		"forty-one characters":  {in: long + "x", err: service.ErrRoomNameTooLong},
 		"forty around spaces":   {in: "  " + long + "  ", want: long},
@@ -459,6 +459,11 @@ func TestInvisibleJoinersAndSelectorsDoNotMakeAnotherRoom(t *testing.T) {
 		"joiner at the end":     {"Kitchen", "Kitchen\u200d"},
 		"both":                  {"Kit\u200dchen\ufe0f", "Kit\u200cchen"},
 		"accent over a joiner":  {"Écurie", "E\u200d\u0301curie"},
+		"no-break space":        {"Living room", "Living\u00a0room"},
+		"thin space":            {"Living room", "Living\u2009room"},
+		"ideographic space":     {"Living room", "Living\u3000room"},
+		"double space":          {"Living room", "Living  room"},
+		"mixed run of spaces":   {"Living room", "Living \u00a0\u2009room"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, ctx := newRoomsFixture(t)
@@ -468,6 +473,24 @@ func TestInvisibleJoinersAndSelectorsDoNotMakeAnotherRoom(t *testing.T) {
 			assert.ErrorIs(t, err, service.ErrRoomNameTaken)
 		})
 	}
+}
+
+func TestSpacesInTheStoredNameAreOrdinaryAndSingle(t *testing.T) {
+	for in, want := range map[string]string{
+		"Living\u00a0room":         "Living room",
+		"Living\u2009\u2009room":   "Living room",
+		"\u3000Living  room\u00a0": "Living room",
+		"Living \u202f room":       "Living room",
+	} {
+		f, ctx := newRoomsFixture(t)
+		room, err := f.svc.Create(ctx, in)
+		require.NoError(t, err)
+		assert.Equal(t, want, room.Name)
+		assert.Equal(t, "living room", f.repo.keys[room.ID])
+	}
+	f, ctx := newRoomsFixture(t)
+	_, err := f.svc.Create(ctx, "Living\troom")
+	assert.ErrorIs(t, err, service.ErrRoomNameUnusable, "a tab stays refused")
 }
 
 func TestTheStoredNameIsNormalisedAndTheKeyIsFolded(t *testing.T) {
