@@ -53,9 +53,9 @@ func (r *RoomRepository) Lock(ctx context.Context) error {
 	return err
 }
 
-func (r *RoomRepository) Rename(ctx context.Context, id uuid.UUID, name string, at time.Time) (store.Room, error) {
+func (r *RoomRepository) Rename(ctx context.Context, id uuid.UUID, name string, nameKey string, at time.Time) (store.Room, error) {
 	start := time.Now()
-	r0, err := r.next.Rename(ctx, id, name, at)
+	r0, err := r.next.Rename(ctx, id, name, nameKey, at)
 	r.log.Observe(ctx, "room", "Rename", start, err)
 	return r0, err
 }

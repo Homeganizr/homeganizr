@@ -21,18 +21,21 @@ import (
 // memRooms is a household's rooms held in memory, in order.
 type memRooms struct {
 	rooms  []store.Room
+	keys   map[uuid.UUID]string // each room's name key
 	locked int
+	// lockErr is what Lock returns, when set.
+	lockErr error
 }
 
-func (m *memRooms) Lock(context.Context) error { m.locked++; return nil }
+func (m *memRooms) Lock(context.Context) error { m.locked++; return m.lockErr }
 
 func (m *memRooms) List(context.Context) ([]store.Room, error) {
 	return append([]store.Room(nil), m.rooms...), nil
 }
 
-func (m *memRooms) taken(name string, except uuid.UUID) bool {
+func (m *memRooms) taken(key string, except uuid.UUID) bool {
 	for _, r := range m.rooms {
-		if r.ID != except && strings.EqualFold(r.Name, name) {
+		if r.ID != except && m.keys[r.ID] == key {
 			return true
 		}
 	}
@@ -40,22 +43,27 @@ func (m *memRooms) taken(name string, except uuid.UUID) bool {
 }
 
 func (m *memRooms) Create(_ context.Context, n store.NewRoom) (store.Room, error) {
-	if m.taken(n.Name, uuid.Nil) {
+	if m.taken(n.NameKey, uuid.Nil) {
 		return store.Room{}, store.ErrRoomNameTaken
 	}
 	r := store.Room{ID: n.ID, Name: n.Name, CreatedAt: n.CreatedAt, UpdatedAt: n.CreatedAt}
 	m.rooms = append(m.rooms, r)
+	if m.keys == nil {
+		m.keys = map[uuid.UUID]string{}
+	}
+	m.keys[r.ID] = n.NameKey
 	return r, nil
 }
 
-func (m *memRooms) Rename(_ context.Context, id uuid.UUID, name string, at time.Time) (store.Room, error) {
+func (m *memRooms) Rename(_ context.Context, id uuid.UUID, name, key string, at time.Time) (store.Room, error) {
 	for i, r := range m.rooms {
 		if r.ID != id {
 			continue
 		}
-		if m.taken(name, id) {
+		if m.taken(key, id) {
 			return store.Room{}, store.ErrRoomNameTaken
 		}
+		m.keys[id] = key
 		m.rooms[i].Name, m.rooms[i].UpdatedAt = name, at
 		return m.rooms[i], nil
 	}
@@ -130,6 +138,7 @@ func names(rooms []store.Room) []string {
 
 func TestRoomNameRules(t *testing.T) {
 	long := strings.Repeat("é", 40)
+	decomposed := strings.Repeat("e\u0301", 40) // 80 code points, 40 after normalising
 	for name, tc := range map[string]struct {
 		in   string
 		want string // the stored name, or ""
@@ -139,13 +148,28 @@ func TestRoomNameRules(t *testing.T) {
 		"trimmed":               {in: "  Kitchen \t", want: "Kitchen"},
 		"inner spaces kept":     {in: "Guest  room", want: "Guest  room"},
 		"forty characters":      {in: long, want: long},
-		"forty-one characters":  {in: long + "x", err: service.ErrRoomNameBlank},
+		"forty-one characters":  {in: long + "x", err: service.ErrRoomNameTooLong},
+		"forty around spaces":   {in: "  " + long + "  ", want: long},
+		"forty-one trimmed":     {in: " " + long + "x ", err: service.ErrRoomNameTooLong},
+		"counted once normal":   {in: decomposed, want: long},
 		"empty":                 {in: "", err: service.ErrRoomNameBlank},
 		"spaces only":           {in: "   ", err: service.ErrRoomNameBlank},
-		"zero width only":       {in: "\u200b\u200b", err: service.ErrRoomNameBlank},
+		"zero width only":       {in: "\u200b\u200b", err: service.ErrRoomNameUnusable},
+		"joiners only":          {in: "\u200d\u200c", err: service.ErrRoomNameBlank},
+		"blank braille":         {in: "\u2800", err: service.ErrRoomNameBlank},
 		"control character":     {in: "Kit\nchen", err: service.ErrRoomNameUnusable},
 		"bidirectional control": {in: "Kit\u202echen", err: service.ErrRoomNameUnusable},
-		"emoji with a joiner":   {in: "🛁‍🛁", want: "🛁‍🛁"},
+		"emoji with a joiner":   {in: "🛁\u200d🛁", want: "🛁\u200d🛁"},
+		"emoji with selector":   {in: "☃\ufe0f", want: "☃\ufe0f"},
+		"non-joiner allowed":    {in: "می\u200cخواهم", want: "می\u200cخواهم"},
+		"normalised":            {in: "Cafe\u0301", want: "Café"},
+		"zero width inside":     {in: "Kit\u200bchen", err: service.ErrRoomNameUnusable},
+		"soft hyphen":           {in: "Kit\u00adchen", err: service.ErrRoomNameUnusable},
+		"word joiner":           {in: "Kit\u2060chen", err: service.ErrRoomNameUnusable},
+		"byte order mark":       {in: "Kit\ufeffchen", err: service.ErrRoomNameUnusable},
+		"tag characters":        {in: "K\U000e0061\U000e0062\U000e007f", err: service.ErrRoomNameUnusable},
+		"line separator":        {in: "Kit\u2028chen", err: service.ErrRoomNameUnusable},
+		"paragraph separator":   {in: "Kit\u2029chen", err: service.ErrRoomNameUnusable},
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, ctx := newRoomsFixture(t)
@@ -180,7 +204,7 @@ func TestCreateRoomsGoLastAndAreAnnounced(t *testing.T) {
 	require.Len(t, f.pub.msgs, 3)
 	assert.Equal(t, events.ToHousehold(f.household), f.pub.to[2], "the whole household hears of it")
 	assert.Equal(t, events.TypeRoomsChanged, f.pub.msgs[2].Type)
-	assert.Equal(t, list, f.pub.msgs[2].Payload, "with the complete ordered list")
+	assert.Nil(t, f.pub.msgs[2].Payload, "a signal only: the screens read the list again")
 	assert.Equal(t, 3, f.repo.locked, "each add holds the household's lock")
 }
 
@@ -226,18 +250,16 @@ func TestRenameAllowsTheRoomsOwnNameInAnotherCase(t *testing.T) {
 	_, err = f.svc.Rename(ctx, uuid.New(), "Elsewhere")
 	assert.ErrorIs(t, err, service.ErrRoomNotFound)
 
-	last := f.pub.msgs[len(f.pub.msgs)-1]
-	assert.Equal(t, []string{"Kitchen", "Hall"}, names(last.Payload.([]store.Room)))
+	assert.Equal(t, events.TypeRoomsChanged, f.pub.msgs[len(f.pub.msgs)-1].Type)
 }
 
-func TestDeleteRemovesTheRoomAndAnnouncesTheRest(t *testing.T) {
+func TestDeleteRemovesTheRoomAndAnnouncesIt(t *testing.T) {
 	f, ctx := newRoomsFixture(t)
 	k, _ := f.svc.Create(ctx, "Kitchen")
 	_, _ = f.svc.Create(ctx, "Hall")
 	require.NoError(t, f.svc.Delete(ctx, k.ID))
 	assert.ErrorIs(t, f.svc.Delete(ctx, k.ID), service.ErrRoomNotFound, "a second time it is gone")
-	last := f.pub.msgs[len(f.pub.msgs)-1]
-	assert.Equal(t, []string{"Hall"}, names(last.Payload.([]store.Room)))
+	assert.Equal(t, events.TypeRoomsChanged, f.pub.msgs[len(f.pub.msgs)-1].Type)
 	assert.Len(t, f.pub.msgs, 3, "the refused delete announced nothing")
 }
 
@@ -270,7 +292,8 @@ func TestReorderNeedsExactlyTheCurrentRooms(t *testing.T) {
 	got, err := f.svc.Reorder(ctx, []uuid.UUID{g, k, h})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Garage", "Kitchen", "Hall"}, names(got))
-	assert.Equal(t, got, f.pub.msgs[len(f.pub.msgs)-1].Payload)
+	assert.Equal(t, events.TypeRoomsChanged, f.pub.msgs[len(f.pub.msgs)-1].Type)
+	assert.Nil(t, f.pub.msgs[len(f.pub.msgs)-1].Payload)
 }
 
 func TestReorderOfNoRoomsIsAllowed(t *testing.T) {
@@ -319,4 +342,96 @@ func TestAnAbsentPublisherIsFine(t *testing.T) {
 	f.svc.Events = nil
 	_, err := f.svc.Create(ctx, "Kitchen")
 	require.NoError(t, err)
+}
+
+// "The same name" is decided by the service, by Unicode case folding after
+// normalising, not by the database's locale.
+func TestRoomNamesAreTheSameByFoldingAndNormalising(t *testing.T) {
+	for name, tc := range map[string]struct{ first, second string }{
+		"accented capital":        {"Écurie", "écurie"},
+		"all capitals":            {"Écurie", "ÉCURIE"},
+		"composed and decomposed": {"Écurie", "E\u0301curie"},
+		"decomposed in lower":     {"écurie", "E\u0301CURIE"},
+		"sharp s":                 {"STRASSE", "straße"},
+		"sharp s the other way":   {"Straße", "STRASSE"},
+		"greek final sigma":       {"ΟΔΥΣΣΕΥΣ", "οδυσσευς"},
+		"spaces around":           {"Kitchen", "  kitchen  "},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, ctx := newRoomsFixture(t)
+			first, err := f.svc.Create(ctx, tc.first)
+			require.NoError(t, err)
+			_, err = f.svc.Create(ctx, tc.second)
+			assert.ErrorIs(t, err, service.ErrRoomNameTaken)
+
+			other, err := f.svc.Create(ctx, "Other")
+			require.NoError(t, err)
+			_, err = f.svc.Rename(ctx, other.ID, tc.second)
+			assert.ErrorIs(t, err, service.ErrRoomNameTaken, "renaming follows the same rule")
+
+			// The room that has the name may write it in another case or form.
+			got, err := f.svc.Rename(ctx, first.ID, tc.second)
+			require.NoError(t, err)
+			assert.Equal(t, first.ID, got.ID)
+		})
+	}
+	// Different names stay different.
+	f, ctx := newRoomsFixture(t)
+	for _, n := range []string{"Écurie", "Ecurie", "Hall"} {
+		_, err := f.svc.Create(ctx, n)
+		require.NoError(t, err, n)
+	}
+}
+
+func TestTheStoredNameIsNormalisedAndTheKeyIsFolded(t *testing.T) {
+	f, ctx := newRoomsFixture(t)
+	room, err := f.svc.Create(ctx, "  E\u0301CURIE ")
+	require.NoError(t, err)
+	assert.Equal(t, "\u00c9CURIE", room.Name, "the name as typed, normalised and trimmed")
+	assert.Equal(t, "\u00e9curie", f.repo.keys[room.ID], "the key is folded")
+}
+
+func TestARoomsBusyLockIsNotAFailure(t *testing.T) {
+	f, ctx := newRoomsFixture(t)
+	k, err := f.svc.Create(ctx, "Kitchen")
+	require.NoError(t, err)
+	before := len(f.pub.msgs)
+	f.repo.lockErr = store.ErrRoomsBusy
+	_, err = f.svc.Create(ctx, "Hall")
+	assert.ErrorIs(t, err, service.ErrRoomsBusy)
+	assert.ErrorIs(t, f.svc.Delete(ctx, k.ID), service.ErrRoomsBusy)
+	_, err = f.svc.Reorder(ctx, []uuid.UUID{k.ID})
+	assert.ErrorIs(t, err, service.ErrRoomsBusy)
+	assert.Len(t, f.pub.msgs, before, "nothing is announced")
+	assert.Len(t, f.repo.rooms, 1)
+}
+
+func TestRoomWritesAreLimitedPerMember(t *testing.T) {
+	f, ctx := newRoomsFixture(t)
+	f.svc.Limiter = service.NewMemberLimiter(60, 3, fixedClock)
+	k, err := f.svc.Create(ctx, "Kitchen")
+	require.NoError(t, err)
+	_, err = f.svc.Rename(ctx, k.ID, "Kitchen 2")
+	require.NoError(t, err)
+	_, err = f.svc.Reorder(ctx, []uuid.UUID{k.ID})
+	require.NoError(t, err)
+
+	var tooMany *service.TooManyError
+	_, err = f.svc.Create(ctx, "Hall")
+	require.ErrorAs(t, err, &tooMany)
+	assert.Equal(t, service.LimitRoomWrites, tooMany.Limit)
+	assert.Positive(t, tooMany.RetryAfter)
+	_, err = f.svc.Rename(ctx, k.ID, "Kitchen 3")
+	assert.ErrorAs(t, err, &tooMany)
+	assert.ErrorAs(t, f.svc.Delete(ctx, k.ID), &tooMany)
+	_, err = f.svc.Reorder(ctx, []uuid.UUID{k.ID})
+	assert.ErrorAs(t, err, &tooMany)
+	assert.Len(t, f.repo.rooms, 1, "a limited request changes nothing")
+
+	// Reading is not limited, and another member has a bucket of their own.
+	_, err = f.svc.List(ctx)
+	assert.NoError(t, err)
+	other := auth.With(ctx, auth.Identity{MemberID: uuid.New(), HouseholdID: f.household})
+	_, err = f.svc.Create(other, "Hall")
+	assert.NoError(t, err)
 }

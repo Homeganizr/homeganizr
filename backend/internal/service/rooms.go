@@ -7,9 +7,12 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/events"
@@ -20,8 +23,10 @@ import (
 // Why a request about rooms is refused. The handler turns each into its
 // answer; none of them is a failure of the server.
 var (
-	ErrRoomNameBlank    = errors.New("the room name is empty once trimmed, shows no visible character, or is longer than 40 characters")
-	ErrRoomNameUnusable = errors.New("the room name holds control characters")
+	ErrRoomNameBlank    = errors.New("the room name is empty once trimmed, or shows no visible character")
+	ErrRoomNameTooLong  = errors.New("the room name is longer than 40 characters")
+	ErrRoomNameUnusable = errors.New("the room name holds control, separator or invisible formatting characters")
+	ErrRoomsBusy        = errors.New("the household's rooms are being changed by other requests: try again")
 	ErrRoomNameTaken    = errors.New("another room of the household has this name")
 	ErrTooManyRooms     = errors.New("the household already has the most rooms it can have")
 	ErrRoomsChanged     = errors.New("the list is not exactly the household's current rooms")
@@ -42,9 +47,32 @@ type RoomService struct {
 	// Tx scopes the work to the context's tenant (the household transactor).
 	Tx  Transactor
 	Now func() time.Time
-	// Events delivers the new list to the household's open screens. Nil
+	// Events tells the household's open screens that the rooms changed. Nil
 	// publishes nothing.
 	Events events.Publisher
+	// Limiter limits the writes of one member (every operation but List).
+	// Nil limits nothing.
+	Limiter *MemberLimiter
+}
+
+// allow takes one write from the member's bucket.
+func (s *RoomService) allow(member uuid.UUID) error {
+	if s.Limiter == nil {
+		return nil
+	}
+	if ok, retry := s.Limiter.Allow(member); !ok {
+		return &TooManyError{Limit: LimitRoomWrites, RetryAfter: retry}
+	}
+	return nil
+}
+
+// lock takes the household's lock on its rooms, mapping a wait that ran out.
+func (s *RoomService) lock(ctx context.Context) error {
+	err := s.Rooms.Lock(ctx)
+	if errors.Is(err, store.ErrRoomsBusy) {
+		return ErrRoomsBusy
+	}
+	return err
 }
 
 // now is the service's clock, to the microsecond: the precision the
@@ -74,7 +102,10 @@ func (s *RoomService) Create(ctx context.Context, name string) (store.Room, erro
 	if !ok {
 		return store.Room{}, errNotSignedIn
 	}
-	name, err := cleanRoomName(name)
+	if err := s.allow(id.MemberID); err != nil {
+		return store.Room{}, err
+	}
+	name, key, err := cleanRoomName(name)
 	if err != nil {
 		return store.Room{}, err
 	}
@@ -84,11 +115,11 @@ func (s *RoomService) Create(ctx context.Context, name string) (store.Room, erro
 	}
 	now := s.now()
 	var room store.Room
-	var rooms []store.Room
+	var count int
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		// The count and the insert must not be separated by another
 		// member's insert: the household's lock holds them together.
-		if err := s.Rooms.Lock(ctx); err != nil {
+		if err := s.lock(ctx); err != nil {
 			return err
 		}
 		current, err := s.Rooms.List(ctx)
@@ -98,22 +129,22 @@ func (s *RoomService) Create(ctx context.Context, name string) (store.Room, erro
 		if len(current) >= MaxRooms {
 			return ErrTooManyRooms
 		}
-		room, err = s.Rooms.Create(ctx, store.NewRoom{ID: roomID, Name: name, CreatedAt: now})
+		room, err = s.Rooms.Create(ctx, store.NewRoom{ID: roomID, Name: name, NameKey: key, CreatedAt: now})
 		if errors.Is(err, store.ErrRoomNameTaken) {
 			return ErrRoomNameTaken
 		}
 		if err != nil {
 			return err
 		}
-		rooms = append(current, room)
+		count = len(current) + 1
 		return nil
 	})
 	if err != nil {
 		return store.Room{}, err
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "room added",
-		slog.String(observability.KeyRoomID, room.ID.String()), slog.Int(observability.KeyCount, len(rooms)))
-	s.publish(ctx, id, rooms)
+		slog.String(observability.KeyRoomID, room.ID.String()), slog.Int(observability.KeyCount, count))
+	s.publish(ctx, id)
 	return room, nil
 }
 
@@ -125,33 +156,32 @@ func (s *RoomService) Rename(ctx context.Context, roomID uuid.UUID, name string)
 	if !ok {
 		return store.Room{}, errNotSignedIn
 	}
-	name, err := cleanRoomName(name)
+	if err := s.allow(id.MemberID); err != nil {
+		return store.Room{}, err
+	}
+	name, key, err := cleanRoomName(name)
 	if err != nil {
 		return store.Room{}, err
 	}
 	now := s.now()
 	var room store.Room
-	var rooms []store.Room
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		var err error
-		room, err = s.Rooms.Rename(ctx, roomID, name, now)
+		room, err = s.Rooms.Rename(ctx, roomID, name, key, now)
 		switch {
 		case errors.Is(err, store.ErrNotFound):
 			return ErrRoomNotFound
 		case errors.Is(err, store.ErrRoomNameTaken):
 			return ErrRoomNameTaken
-		case err != nil:
-			return err
 		}
-		rooms, err = s.Rooms.List(ctx)
 		return err
 	})
 	if err != nil {
 		return store.Room{}, err
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "room renamed",
-		slog.String(observability.KeyRoomID, room.ID.String()), slog.Int(observability.KeyCount, len(rooms)))
-	s.publish(ctx, id, rooms)
+		slog.String(observability.KeyRoomID, room.ID.String()))
+	s.publish(ctx, id)
 	return room, nil
 }
 
@@ -162,9 +192,11 @@ func (s *RoomService) Delete(ctx context.Context, roomID uuid.UUID) error {
 	if !ok {
 		return errNotSignedIn
 	}
-	var rooms []store.Room
+	if err := s.allow(id.MemberID); err != nil {
+		return err
+	}
 	err := s.Tx.Do(ctx, func(ctx context.Context) error {
-		if err := s.Rooms.Lock(ctx); err != nil {
+		if err := s.lock(ctx); err != nil {
 			return err
 		}
 		if err := s.Rooms.Delete(ctx, roomID); errors.Is(err, store.ErrNotFound) {
@@ -172,16 +204,14 @@ func (s *RoomService) Delete(ctx context.Context, roomID uuid.UUID) error {
 		} else if err != nil {
 			return err
 		}
-		var err error
-		rooms, err = s.Rooms.List(ctx)
-		return err
+		return nil
 	})
 	if err != nil {
 		return err
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "room removed",
-		slog.String(observability.KeyRoomID, roomID.String()), slog.Int(observability.KeyCount, len(rooms)))
-	s.publish(ctx, id, rooms)
+		slog.String(observability.KeyRoomID, roomID.String()))
+	s.publish(ctx, id)
 	return nil
 }
 
@@ -194,10 +224,13 @@ func (s *RoomService) Reorder(ctx context.Context, order []uuid.UUID) ([]store.R
 	if !ok {
 		return nil, errNotSignedIn
 	}
+	if err := s.allow(id.MemberID); err != nil {
+		return nil, err
+	}
 	now := s.now()
 	var rooms []store.Room
 	err := s.Tx.Do(ctx, func(ctx context.Context) error {
-		if err := s.Rooms.Lock(ctx); err != nil {
+		if err := s.lock(ctx); err != nil {
 			return err
 		}
 		current, err := s.Rooms.List(ctx)
@@ -218,15 +251,17 @@ func (s *RoomService) Reorder(ctx context.Context, order []uuid.UUID) ([]store.R
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "rooms reordered",
 		slog.Int(observability.KeyCount, len(rooms)))
-	s.publish(ctx, id, rooms)
+	s.publish(ctx, id)
 	return rooms, nil
 }
 
-// publish hands the complete list to every open screen of the household,
-// the one that made the change included.
-func (s *RoomService) publish(ctx context.Context, id auth.Identity, rooms []store.Room) {
+// publish tells every open screen of the household, the one that made the
+// change included, that the rooms changed, after the change is committed. It
+// carries no list: a screen reads the list again, so what it shows always
+// follows the last commit, whatever order the messages arrive in.
+func (s *RoomService) publish(ctx context.Context, id auth.Identity) {
 	if s.Events != nil {
-		s.Events.Publish(ctx, events.ToHousehold(id.HouseholdID), events.Message{Type: events.TypeRoomsChanged, Payload: rooms})
+		s.Events.Publish(ctx, events.ToHousehold(id.HouseholdID), events.Message{Type: events.TypeRoomsChanged})
 	}
 }
 
@@ -248,18 +283,41 @@ func sameRooms(current []store.Room, order []uuid.UUID) bool {
 	return len(have) == 0
 }
 
-// cleanRoomName trims a room name and checks it: 1 to 40 characters, one at
-// least visible, none a control character.
-func cleanRoomName(name string) (string, error) {
-	name = strings.TrimSpace(name)
-	if n := utf8.RuneCountInString(name); n < 1 || n > maxRoomNameChars {
-		return "", ErrRoomNameBlank
+// cleanRoomName returns a room name ready to store, and its key. The name
+// is normalised (Unicode NFC) and trimmed, then must be 1 to 40 characters
+// with at least one visible one, and hold no control character, line or
+// paragraph separator, or invisible formatting character (the joiners emoji
+// and some scripts need are allowed). The key is the name with its case
+// folded, what the household's uniqueness rule compares: it does not depend
+// on the database's locale, and "Écurie", "ÉCURIE" and a name typed with a
+// combining accent are one name.
+func cleanRoomName(name string) (clean, key string, err error) {
+	name = strings.TrimSpace(norm.NFC.String(name))
+	n := utf8.RuneCountInString(name)
+	switch {
+	case n == 0:
+		return "", "", ErrRoomNameBlank
+	case n > maxRoomNameChars:
+		return "", "", ErrRoomNameTooLong
+	case strings.ContainsFunc(name, unusableInRoomName):
+		return "", "", ErrRoomNameUnusable
+	case !strings.ContainsFunc(name, visibleInName):
+		return "", "", ErrRoomNameBlank
 	}
-	if strings.ContainsFunc(name, unusableInName) {
-		return "", ErrRoomNameUnusable
+	// A new caser each time: a cases.Caser keeps state and is not safe to share.
+	return name, norm.NFC.String(cases.Fold().String(name)), nil
+}
+
+// unusableInRoomName is stricter than a member's name: names of rooms are
+// also read by agents, so text people cannot see must not hide in them. Not
+// allowed: what a member's name refuses, every other formatting character
+// (soft hyphen, zero-width space, word joiner, tag characters...) except the
+// zero-width joiner and non-joiner, and the line and paragraph separators.
+// Variation selectors are not formatting characters and pass.
+func unusableInRoomName(r rune) bool {
+	switch r {
+	case '\u200C', '\u200D':
+		return false
 	}
-	if !strings.ContainsFunc(name, visibleInName) {
-		return "", ErrRoomNameBlank
-	}
-	return name, nil
+	return unusableInName(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r)
 }

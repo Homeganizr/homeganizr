@@ -14,7 +14,6 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
-	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
 // Live is what the handler needs from the live hub.
@@ -154,11 +153,7 @@ func EncodeLive(m events.Message) ([]byte, error) {
 		}
 		err = msg.FromWSMeUpdated(gen.WSMeUpdated{Type: gen.MeUpdated, Me: meToAPI(me)})
 	case events.TypeRoomsChanged:
-		rooms, ok := m.Payload.([]store.Room)
-		if !ok {
-			return nil, errUnknownLiveMessage
-		}
-		err = msg.FromWSRoomsChanged(gen.WSRoomsChanged{Type: gen.RoomsChanged, Rooms: roomsToAPI(rooms)})
+		err = msg.FromWSRoomsChanged(gen.WSRoomsChanged{Type: gen.RoomsChanged})
 	case events.TypeSessionEnded:
 		err = msg.FromWSSessionEnded(gen.WSSessionEnded{Type: gen.SessionEnded})
 	default:

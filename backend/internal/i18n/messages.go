@@ -181,6 +181,8 @@ const (
 	ErrorInvalidEmailShape         MessageID = "error.invalid_email.shape"
 	ErrorInvalidRoomNameBlank      MessageID = "error.invalid_name.room_blank"
 	ErrorInvalidRoomNameCharacters MessageID = "error.invalid_name.room_characters"
+	ErrorInvalidRoomNameTooLong    MessageID = "error.invalid_name.room_too_long"
+	ErrorRoomsBusy                 MessageID = "error.unavailable.rooms_busy"
 	ErrorRoomNameTaken             MessageID = "error.room_name_taken.taken"
 	ErrorTooManyRooms              MessageID = "error.too_many_rooms.limit"
 	ErrorRoomsChanged              MessageID = "error.rooms_changed.stale"

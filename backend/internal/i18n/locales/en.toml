@@ -591,7 +591,7 @@ description = "Create-household screen: the person running this server has switc
 other = "New households can't be created on this server. Ask the person who runs it."
 
 [error.too_many_requests.wait]
-description = "A request refused for a short while because too many came at once: creating households from one network, the task editor's schedule preview while typing fast, or opening one more live connection (the one that keeps screens up to date) when the member already has many open, for example in many tabs. The app does not show it for the live connection."
+description = "A request refused for a short while because too many came at once: creating households from one network, the task editor's schedule preview while typing fast, adding, renaming, moving or removing rooms very fast, or opening one more live connection (the one that keeps screens up to date) when the member already has many open, for example in many tabs. The app does not show it for the live connection."
 other = "That's a lot at once. Wait a moment and try again."
 
 [error.invalid_name.blank]
@@ -609,6 +609,14 @@ other = "A room's name can't be only spaces."
 [error.invalid_name.room_characters]
 description = "House screen: the name given to a new or renamed room holds invisible control characters (such as a line break), usually pasted by accident."
 other = "That room name has invisible characters that can't be used. Type it again."
+
+[error.invalid_name.room_too_long]
+description = "House screen: the name given to a new or renamed room is longer than 40 characters."
+other = "A room's name can't be longer than 40 characters."
+
+[error.unavailable.rooms_busy]
+description = "House screen: adding, removing or moving a room did not go through because other changes to the household's rooms were still being made. Nothing changed; trying again works."
+other = "The rooms are busy right now. Nothing changed. Try again in a moment."
 
 [error.room_name_taken.taken]
 description = "House screen: a room of the household already has this name (capital letters do not make a difference)."

@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -28,7 +29,7 @@ func (d tenancyDB) addRoom(t *testing.T, hh uuid.UUID, name string) store.Room {
 			return err
 		}
 		var err error
-		room, err = rooms.Create(ctx, store.NewRoom{ID: uuid.Must(uuid.NewV7()), Name: name, CreatedAt: at})
+		room, err = rooms.Create(ctx, store.NewRoom{ID: uuid.Must(uuid.NewV7()), Name: name, NameKey: strings.ToLower(name), CreatedAt: at})
 		return err
 	}))
 	return room
@@ -97,19 +98,19 @@ func TestRoomNamesAreUniqueIgnoringCase(t *testing.T) {
 	hall := d.addRoom(t, a, "Hall")
 
 	err := d.inHousehold(t, a, func(ctx context.Context) error {
-		_, err := rooms.Create(ctx, store.NewRoom{ID: uuid.Must(uuid.NewV7()), Name: "KITCHEN", CreatedAt: at})
+		_, err := rooms.Create(ctx, store.NewRoom{ID: uuid.Must(uuid.NewV7()), Name: "KITCHEN", NameKey: "kitchen", CreatedAt: at})
 		return err
 	})
 	assert.ErrorIs(t, err, store.ErrRoomNameTaken)
 	err = d.inHousehold(t, a, func(ctx context.Context) error {
-		_, err := rooms.Rename(ctx, hall.ID, "kitchen", at)
+		_, err := rooms.Rename(ctx, hall.ID, "kitchen", "kitchen", at)
 		return err
 	})
 	assert.ErrorIs(t, err, store.ErrRoomNameTaken)
 
 	// A room may take its own name in another case.
 	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
-		r, err := rooms.Rename(ctx, kitchen.ID, "kitchen", at.Add(time.Hour))
+		r, err := rooms.Rename(ctx, kitchen.ID, "kitchen", "kitchen", at.Add(time.Hour))
 		require.NoError(t, err)
 		assert.Equal(t, "kitchen", r.Name)
 		assert.True(t, at.Add(time.Hour).Equal(r.UpdatedAt))
@@ -134,7 +135,7 @@ func TestOneHouseholdCannotReachAnothersRooms(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []store.Room{mine}, list, "b sees only its own room")
 
-		_, err = rooms.Rename(ctx, kitchen.ID, "Stolen", at)
+		_, err = rooms.Rename(ctx, kitchen.ID, "Stolen", "stolen", at)
 		assert.ErrorIs(t, err, store.ErrNotFound)
 		assert.ErrorIs(t, rooms.Delete(ctx, kitchen.ID), store.ErrNotFound)
 		// A reorder naming a's rooms moves nothing.
@@ -155,7 +156,7 @@ func TestRoomsAreHiddenWithoutATenant(t *testing.T) {
 	var n int
 	require.NoError(t, d.app.QueryRow(t.Context(), `SELECT count(*) FROM rooms`).Scan(&n))
 	assert.Zero(t, n)
-	_, err := d.app.Exec(t.Context(), `INSERT INTO rooms (id, household_id, name, position) VALUES ($1, $2, 'Sneaky', 9)`, uuid.Must(uuid.NewV7()), a)
+	_, err := d.app.Exec(t.Context(), `INSERT INTO rooms (id, household_id, name, name_key, position) VALUES ($1, $2, 'Sneaky', 'sneaky', 9)`, uuid.Must(uuid.NewV7()), a)
 	assert.Equal(t, "42501", pgCode(err), "row-level security refuses the row")
 	_, err = d.app.Exec(t.Context(), `DELETE FROM rooms`)
 	require.NoError(t, err)
@@ -169,7 +170,7 @@ func TestRoomsAreHiddenWithoutATenant(t *testing.T) {
 		require.NoError(t, err)
 		_, err = tx.Exec(ctx, `SAVEPOINT s`)
 		require.NoError(t, err)
-		_, err = tx.Exec(ctx, `INSERT INTO rooms (id, household_id, name, position) VALUES ($1, $2, 'Sneaky', 9)`, uuid.Must(uuid.NewV7()), a)
+		_, err = tx.Exec(ctx, `INSERT INTO rooms (id, household_id, name, name_key, position) VALUES ($1, $2, 'Sneaky', 'sneaky', 9)`, uuid.Must(uuid.NewV7()), a)
 		assert.Equal(t, "42501", pgCode(err))
 		_, err = tx.Exec(ctx, `ROLLBACK TO SAVEPOINT s`)
 		return err
@@ -195,19 +196,20 @@ func TestRoomTableRules(t *testing.T) {
 	a, _ := d.household(t, "a@example.com")
 	d.addRoom(t, a, "Kitchen")
 	insert := func(name string, position int) error {
-		_, err := d.admin.Exec(t.Context(), `INSERT INTO rooms (id, household_id, name, position) VALUES ($1, $2, $3, $4)`, uuid.Must(uuid.NewV7()), a, name, position)
+		_, err := d.admin.Exec(t.Context(), `INSERT INTO rooms (id, household_id, name, name_key, position) VALUES ($1, $2, $3, $4, $5)`, uuid.Must(uuid.NewV7()), a, name, strings.ToLower(name), position)
 		return err
 	}
 	assert.Equal(t, "23514", pgCode(insert("", 5)), "a name has at least one character")
 	assert.Equal(t, "23514", pgCode(insert(strings.Repeat("x", 41), 5)), "a name is at most 40 characters")
 	assert.Equal(t, "23514", pgCode(insert("Other", -1)), "a position is not negative")
 	assert.Equal(t, "23505", pgCode(insert("Other", 0)), "two rooms cannot share a place")
-	assert.Equal(t, "23505", pgCode(insert("kitchen", 5)), "the name is unique ignoring case, even for a writer that skips the repository")
+	assert.Equal(t, "23505", pgCode(insert("kitchen", 5)), "the name key is unique, even for a writer that skips the repository")
 	require.NoError(t, insert("Other", 5))
 }
 
-// Rooms are added while others are added and removed: every room keeps its
-// own place, none is lost, and no two share one.
+// Rooms are added at the same moment: every room keeps its own place, none
+// is lost, and no two share one. (Adds and removals together are in
+// TestRoomOrderHoldsUnderConcurrentChanges, in cmd/homeganizr.)
 func TestRoomsAddedAtOnceKeepDistinctPlaces(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, _ := d.household(t, "a@example.com")
@@ -221,7 +223,7 @@ func TestRoomsAddedAtOnceKeepDistinctPlaces(t *testing.T) {
 				if err := rooms.Lock(ctx); err != nil {
 					return err
 				}
-				_, err := rooms.Create(ctx, store.NewRoom{ID: uuid.Must(uuid.NewV7()), Name: fmt.Sprintf("Room %d", i), CreatedAt: at})
+				_, err := rooms.Create(ctx, store.NewRoom{ID: uuid.Must(uuid.NewV7()), Name: fmt.Sprintf("Room %d", i), NameKey: fmt.Sprintf("room %d", i), CreatedAt: at})
 				return err
 			})
 		})
@@ -260,9 +262,93 @@ func TestTheRoomLockIsPerHousehold(t *testing.T) {
 			return nil
 		})
 	}()
-	<-held
-	// Another household is not made to wait.
-	d.addRoom(t, b, "Kitchen")
+	select {
+	case <-held:
+	case err := <-done:
+		t.Fatalf("household a never got its lock: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("household a did not get its lock in time")
+	}
+	// Another household is not made to wait: its add must finish while a
+	// still holds the lock.
+	added := make(chan struct{})
+	go func() {
+		defer close(added)
+		d.addRoom(t, b, "Kitchen")
+	}()
+	select {
+	case <-added:
+	case <-time.After(10 * time.Second):
+		close(release)
+		t.Fatal("household b waited for household a's lock")
+	}
 	close(release)
 	require.NoError(t, <-done)
+}
+
+// A request that cannot have the household's lock within the wait gives up
+// with ErrRoomsBusy, instead of holding its connection until the statement
+// timeout; and the wait applies only inside that transaction.
+func TestTheRoomLockWaitIsBounded(t *testing.T) {
+	d := newTenancyDB(t)
+	a, _ := d.household(t, "a@example.com")
+	holder := NewRoomRepository()
+	waiter := &RoomRepository{lockWait: 150 * time.Millisecond}
+	held := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- NewTransactor(d.app).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
+			if err := holder.Lock(ctx); err != nil {
+				return err
+			}
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	select {
+	case <-held:
+	case err := <-done:
+		t.Fatalf("the holder never got its lock: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the holder did not get its lock in time")
+	}
+	start := time.Now()
+	err := NewTransactor(d.app).Do(tenant.With(t.Context(), a), waiter.Lock)
+	assert.ErrorIs(t, err, store.ErrRoomsBusy)
+	assert.Less(t, time.Since(start), 5*time.Second, "it did not wait for the holder")
+	close(release)
+	require.NoError(t, <-done)
+
+	// Once the holder is gone the lock is had at once, and the wait does not
+	// outlive the transaction on the pooled connection.
+	require.NoError(t, NewTransactor(d.app).Do(tenant.With(t.Context(), a), waiter.Lock))
+	var wait string
+	require.NoError(t, d.app.QueryRow(t.Context(), `SHOW lock_timeout`).Scan(&wait))
+	assert.Equal(t, "0", wait)
+}
+
+// The lock-then-read pattern needs READ COMMITTED: a household transaction
+// begins at that level whatever the server's default is.
+func TestHouseholdTransactionsRunAtReadCommitted(t *testing.T) {
+	d := newTenancyDB(t)
+	cfg, err := pgxpool.ParseConfig(d.appURL)
+	require.NoError(t, err)
+	cfg.ConnConfig.RuntimeParams["default_transaction_isolation"] = "repeatable read"
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	var level string
+	require.NoError(t, pool.QueryRow(t.Context(), `SHOW default_transaction_isolation`).Scan(&level))
+	require.Equal(t, "repeatable read", level, "the server default is changed for this pool")
+
+	hh, _ := d.household(t, "a@example.com")
+	require.NoError(t, NewTransactor(pool).Do(tenant.With(t.Context(), hh), func(ctx context.Context) error {
+		tx, err := householdTx(ctx)
+		require.NoError(t, err)
+		require.NoError(t, tx.QueryRow(ctx, `SHOW transaction_isolation`).Scan(&level))
+		return nil
+	}))
+	assert.Equal(t, "read committed", level)
 }
