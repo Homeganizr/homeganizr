@@ -20,8 +20,10 @@ function freePort(): Promise<number> {
 // touch the one `mise run dev` is using. The workers inherit these variables from the runner that loads this file first.
 process.env.E2E_BACKEND_PORT ??= String(await freePort());
 process.env.E2E_CLOSED_BACKEND_PORT ??= String(await freePort());
+process.env.E2E_RELEASE_WEB_PORT ??= String(await freePort());
 const backendPort = process.env.E2E_BACKEND_PORT;
 const closedPort = process.env.E2E_CLOSED_BACKEND_PORT;
+const releasePort = process.env.E2E_RELEASE_WEB_PORT;
 
 // The backend as the specs need it, on top of the database and ports mise already provides (see the e2e task in mise.toml):
 // - plain-HTTP cookie, as in development;
@@ -51,7 +53,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "go run ./cmd/homeganizr serve",
+      command: 'go run -ldflags "-X main.version=v1.1.0" ./cmd/homeganizr serve',
       cwd: "../backend",
       url: `http://localhost:${backendPort}/api/v1/health`,
       env: {
@@ -82,6 +84,17 @@ export default defineConfig({
       command: `npm run dev -- --port ${port} --strictPort --bypass-lock`,
       url: `http://localhost:${port}/signin`,
       env: { HOMEGANIZR_BACKEND_URL: `http://127.0.0.1:${backendPort}` },
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+    {
+      command: "exec node e2e/serve-release.mjs",
+      url: `http://localhost:${releasePort}/signin`,
+      env: {
+        HOMEGANIZR_BACKEND_URL: `http://127.0.0.1:${backendPort}`,
+        HOMEGANIZR_VERSION: "v1.0.0",
+      },
+      gracefulShutdown: { signal: "SIGTERM", timeout: 5_000 },
       reuseExistingServer: false,
       timeout: 60_000,
     },
