@@ -72,6 +72,14 @@ export const formatShortDate = (language: Language, date: Date) =>
   dateLayouts[language].short(dateParts(language, "short", namesShort, date));
 /** "Wednesday" */
 export const formatWeekday = (language: Language, date: Date) => dateFormat(language, "weekday", weekday).format(date);
+/**
+ * A calendar day as the server writes it ("2026-12-12") as that day in the local calendar, so that no time zone shifts
+ * it. The formatters above take it.
+ */
+export function parseDay(day: string): Date {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(year!, month! - 1, date!);
+}
 /** "1,234.5" */
 export function formatNumber(language: Language, value: number) {
   let format = numberFormats.get(language);
@@ -89,6 +97,10 @@ export function useFormat() {
     () => ({
       longDate: (date: Date) => formatLongDate(language, date),
       shortDate: (date: Date) => formatShortDate(language, date),
+      /** The same, for a day as the server writes it ("2026-12-12"). */
+      longDay: (day: string) => formatLongDate(language, parseDay(day)),
+      shortDay: (day: string) => formatShortDate(language, parseDay(day)),
+      weekdayOfDay: (day: string) => formatWeekday(language, parseDay(day)),
       weekday: (date: Date) => formatWeekday(language, date),
       number: (value: number) => formatNumber(language, value),
     }),

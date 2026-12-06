@@ -1,5 +1,5 @@
 import { createInstance } from "i18next";
-import { formatLongDate, formatNumber, formatShortDate, formatWeekday } from "./format";
+import { formatLongDate, formatNumber, formatShortDate, formatWeekday, parseDay } from "./format";
 
 const wednesday = new Date(2026, 11, 2);
 const first = new Date(2026, 2, 1); // a Sunday, the 1st
@@ -64,5 +64,13 @@ describe("plural keys", () => {
     expect(t("seconds", { count: 1.5 })).toBe("1.5 seconde");
     expect(t("seconds", { count: 6 })).toBe("6 secondes");
     expect(t("seconds", { count: 1_000_000 })).toBe("1000000 de secondes");
+  });
+});
+
+describe("a day as the server writes it", () => {
+  test("is that day in the local calendar, whatever the time zone", () => {
+    expect(parseDay("2026-12-12").getTime()).toBe(saturday.getTime());
+    expect(formatShortDate("en", parseDay("2026-12-02"))).toBe("Wed 2 Dec");
+    expect(formatShortDate("fr", parseDay("2026-03-01"))).toMatch(/^dim\.? 1er mars?\.?$/);
   });
 });

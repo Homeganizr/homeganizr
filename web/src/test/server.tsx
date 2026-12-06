@@ -5,6 +5,7 @@ import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router";
 import { vi } from "vitest";
 import { App } from "../App";
 import type { components } from "../api/gen/schema";
+import { zSchedule, zTaskInput } from "../api/gen/zod.gen";
 import { createQueryClient } from "../lib/query-client";
 
 export type Me = components["schemas"]["Me"];
@@ -60,8 +61,21 @@ const bodyShapes = {
   } satisfies Record<keyof Schemas["UpdateMeRequest"], "string" | string[]>,
 } as const;
 
+const taskInputProperties = ["title", "notes", "schedule", "assignee_id", "room_id"];
+
 /** What is wrong with a request body against the contract, or null. */
 function bodyProblem(key: string, body: unknown): string | null {
+  if (key === "POST /api/v1/schedule/preview") {
+    const parsed = zSchedule.safeParse(body);
+    return parsed.success ? null : `${key}: ${parsed.error.issues.map((issue) => `${issue.path.join(".")} ${issue.message}`).join("; ")}`;
+  }
+  // A task's definition is nested, so it is held to the contract's own schema (generated with the types).
+  if (key === "POST /api/v1/tasks" || /^PUT \/api\/v1\/tasks\/[^/]+$/.test(key)) {
+    const parsed = zTaskInput.safeParse(body);
+    if (!parsed.success) return `${key}: ${parsed.error.issues.map((issue) => `${issue.path.join(".")} ${issue.message}`).join("; ")}`;
+    const extra = Object.keys(body as object).filter((name) => !taskInputProperties.includes(name));
+    return extra.length ? `${key}: the contract has no property ${extra.map((name) => `"${name}"`).join(", ")}` : null;
+  }
   // A path with an id in it is looked up by its template: "PATCH /api/v1/rooms/<id>" is "PATCH /api/v1/rooms/{roomId}".
   const shape = (bodyShapes as Record<string, Record<string, "string" | "strings" | readonly string[]>>)[key.replace(/\/rooms\/[^/]+$/, "/rooms/{roomId}")];
   if (!shape) return body === undefined ? null : `${key} is not an operation of the contract that takes a body`;
@@ -139,6 +153,8 @@ export function mockSession(me: Me | null, extra: Record<string, Handler> = {}, 
     "GET /api/v1/household-creation": () => json(200, { open: creationOpen }),
     // Every House screen asks for the rooms; a test about them says what they are.
     "GET /api/v1/rooms": () => json(200, []),
+    // Signing in lands on Now: nothing is planned unless a test says what is.
+    "GET /api/v1/now": () => json(200, { today: "2026-12-02", due_today: [], still_open: [], any_time: [] } satisfies Schemas["Now"]),
     ...extra,
   });
 }
