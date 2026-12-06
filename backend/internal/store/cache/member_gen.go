@@ -24,6 +24,12 @@ func (r *MemberRepository) Get(ctx context.Context, id uuid.UUID) (store.Member,
 	return r.next.Get(ctx, id)
 }
 
+// List passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *MemberRepository) List(ctx context.Context) ([]store.Member, error) {
+	return r.next.List(ctx)
+}
+
 // UpdateLanguage passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *MemberRepository) UpdateLanguage(ctx context.Context, id uuid.UUID, language string, at time.Time) (store.Member, error) {

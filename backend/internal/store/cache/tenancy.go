@@ -36,6 +36,24 @@ func NewRoomRepository(next store.RoomRepository) *RoomRepository {
 	return &RoomRepository{next: next}
 }
 
+// TaskRepository wraps a store.TaskRepository.
+type TaskRepository struct {
+	next store.TaskRepository
+}
+
+func NewTaskRepository(next store.TaskRepository) *TaskRepository {
+	return &TaskRepository{next: next}
+}
+
+// OccurrenceRepository wraps a store.OccurrenceRepository.
+type OccurrenceRepository struct {
+	next store.OccurrenceRepository
+}
+
+func NewOccurrenceRepository(next store.OccurrenceRepository) *OccurrenceRepository {
+	return &OccurrenceRepository{next: next}
+}
+
 // CredentialRepository wraps a store.CredentialRepository.
 type CredentialRepository struct {
 	next store.CredentialRepository

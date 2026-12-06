@@ -53,5 +53,7 @@ type MemberRepository interface {
 	Create(ctx context.Context, m NewMember) (Member, error)
 	// Get returns ErrNotFound for a member of another household.
 	Get(ctx context.Context, id uuid.UUID) (Member, error)
+	// List returns the household's members, the oldest first.
+	List(ctx context.Context) ([]Member, error)
 	UpdateLanguage(ctx context.Context, id uuid.UUID, language string, at time.Time) (Member, error)
 }

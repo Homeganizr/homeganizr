@@ -1,0 +1,145 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/homeganizr/homeganizr/backend/internal/schedule"
+)
+
+// ErrTasksBusy is returned by TaskRepository.Lock when the household's lock
+// on its open tasks could not be had within the bounded wait: other requests
+// of the household are adding open tasks. Nothing was changed; trying again
+// later is right.
+var ErrTasksBusy = errors.New("the household's tasks are busy")
+
+// ErrMemberNotFound is returned when a task names, as its assignee, a member
+// the household does not have (another household's member looks the same).
+var ErrMemberNotFound = errors.New("no such member in the household")
+
+// ErrRoomNotFound is returned when a task names a room the household does
+// not have (another household's room looks the same).
+var ErrRoomNotFound = errors.New("no such room in the household")
+
+// ErrOpenOccurrenceExists is returned when an occurrence would be opened, or
+// brought back, for a task that already has an open one.
+var ErrOpenOccurrenceExists = errors.New("the task already has an open occurrence")
+
+// ErrOccurrenceNotOpen is returned by OccurrenceRepository.Close for an
+// occurrence that is not open, and by Reopen for one that is neither done
+// nor discarded.
+var ErrOccurrenceNotOpen = errors.New("the occurrence is not in the state the change needs")
+
+// Task is a task's definition.
+type Task struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	Title       string
+	// Notes is "" when the task has none.
+	Notes    string
+	Schedule schedule.Schedule
+	// AssigneeID is the member it is given to; nil for nobody.
+	AssigneeID *uuid.UUID
+	// RoomID is its room; nil for none.
+	RoomID    *uuid.UUID
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// TaskFields is a task's definition as it is written, to create a task or to
+// replace one: every field is written. Only one-off schedules are stored.
+type TaskFields struct {
+	Title      string
+	Notes      string // "" for none
+	Schedule   schedule.Schedule
+	AssigneeID *uuid.UUID
+	RoomID     *uuid.UUID
+}
+
+// TaskRepository stores the tasks of the transaction's household.
+type TaskRepository interface {
+	// Lock holds the household's lock on its set of open tasks until the
+	// transaction ends. A service takes it before counting the open tasks in
+	// order to add one, so that the count is still true when it writes. It
+	// waits a few seconds at most, then returns ErrTasksBusy.
+	Lock(ctx context.Context) error
+	// CountOpen returns how many tasks of the household have an open
+	// occurrence.
+	CountOpen(ctx context.Context) (int, error)
+	// Create stores a new task. It returns ErrMemberNotFound or
+	// ErrRoomNotFound when the assignee or the room is not the household's.
+	Create(ctx context.Context, id uuid.UUID, f TaskFields, at time.Time) (Task, error)
+	// Get returns the task, or ErrNotFound for a task of another household.
+	Get(ctx context.Context, id uuid.UUID) (Task, error)
+	// GetForUpdate returns the task, as Get, and holds its row until the
+	// transaction ends. Every change to a task or to its occurrences takes it
+	// first.
+	GetForUpdate(ctx context.Context, id uuid.UUID) (Task, error)
+	// Update replaces the task's definition. It returns ErrNotFound,
+	// ErrMemberNotFound or ErrRoomNotFound as Get and Create do.
+	Update(ctx context.Context, id uuid.UUID, f TaskFields, at time.Time) (Task, error)
+}
+
+// Occurrence is one instance of a task.
+type Occurrence struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	TaskID      uuid.UUID
+	State       schedule.State
+	// Due is its date (the scheduled day or the deadline); zero for none.
+	Due schedule.Date
+	// For a state change: the day it took effect in the household's time
+	// zone, the member who acted (nil when nobody did) and when. Zero while
+	// open.
+	ActedOn   schedule.Date
+	ActedBy   *uuid.UUID
+	ActedAt   time.Time
+	CreatedAt time.Time
+}
+
+// Action is a state change of an open occurrence.
+type Action struct {
+	State schedule.State // Done, Discarded, Expired or Superseded
+	On    schedule.Date  // the day it took effect, in the household's time zone
+	By    *uuid.UUID     // the member who acted; nil when nobody did
+	At    time.Time
+}
+
+// NowOccurrence is an open occurrence with what Now shows of it: its task,
+// and the task's member and room when it has them.
+type NowOccurrence struct {
+	ID       uuid.UUID
+	Due      schedule.Date
+	Task     Task
+	Assignee *Member // ID, Name and Colour only
+	Room     *Room   // ID and Name only
+}
+
+// OccurrenceRepository stores the occurrences of the transaction's
+// household.
+type OccurrenceRepository interface {
+	// Open stores a new open occurrence of the task, dated due (zero for
+	// none). It returns ErrOpenOccurrenceExists when the task has one.
+	Open(ctx context.Context, id, taskID uuid.UUID, due schedule.Date, at time.Time) (Occurrence, error)
+	// Get returns the occurrence, or ErrNotFound for one of another
+	// household.
+	Get(ctx context.Context, id uuid.UUID) (Occurrence, error)
+	// GetOpen returns the task's open occurrence, or ErrNotFound when it has
+	// none.
+	GetOpen(ctx context.Context, taskID uuid.UUID) (Occurrence, error)
+	// Close records the action on the occurrence. It returns
+	// ErrOccurrenceNotOpen when the occurrence is not open (or not the
+	// household's).
+	Close(ctx context.Context, id uuid.UUID, a Action) error
+	// Reopen brings a done or discarded occurrence back to open and clears
+	// its recorded action. It returns ErrOccurrenceNotOpen when the
+	// occurrence is in neither state (or not the household's), and
+	// ErrOpenOccurrenceExists when its task has another open occurrence.
+	Reopen(ctx context.Context, id uuid.UUID) error
+	// ListOpen returns every open occurrence of the household, in no
+	// particular order.
+	ListOpen(ctx context.Context) ([]NowOccurrence, error)
+}

@@ -39,6 +39,13 @@ func (r *MemberRepository) Get(ctx context.Context, id uuid.UUID) (store.Member,
 	return r0, err
 }
 
+func (r *MemberRepository) List(ctx context.Context) ([]store.Member, error) {
+	start := time.Now()
+	r0, err := r.next.List(ctx)
+	r.log.Observe(ctx, "member", "List", start, err)
+	return r0, err
+}
+
 func (r *MemberRepository) UpdateLanguage(ctx context.Context, id uuid.UUID, language string, at time.Time) (store.Member, error) {
 	start := time.Now()
 	r0, err := r.next.UpdateLanguage(ctx, id, language, at)
