@@ -190,6 +190,22 @@ func TestPreviewContractRefusals(t *testing.T) {
 	}
 }
 
+// An integer written with a zero fraction fits the contract, so it is
+// answered like the plain integer, not refused as a schedule of unknown kind.
+func TestPreviewAcceptsWholeNumbersWithAFraction(t *testing.T) {
+	s := newStack(t, testHTTPConfig())
+	for _, tt := range []struct{ plain, fractional string }{
+		{`{"kind":"afterCompletion","every":1,"unit":"days","firstDue":"2026-12-05"}`, `{"kind":"afterCompletion","every":1.0,"unit":"days","firstDue":"2026-12-05"}`},
+		{`{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"dayOfMonth","every":1,"day":31}}`, `{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"dayOfMonth","every":1.0,"day":31.0}}`},
+	} {
+		want := s.preview(t, "en", tt.plain)
+		require.Equal(t, http.StatusOK, want.Code, want.Body.String())
+		got := s.preview(t, "en", tt.fractional)
+		assert.Equal(t, http.StatusOK, got.Code, got.Body.String())
+		assert.JSONEq(t, want.Body.String(), got.Body.String())
+	}
+}
+
 // languageTransport sends every request with an Accept-Language header.
 type languageTransport struct{ lang string }
 

@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"text/template"
 	"text/template/parse"
 
@@ -34,13 +35,20 @@ var extraPlaceholders = map[MessageID][]string{
 	ScheduleWeekdays:   {"WeekdaysRecurring", "WeekdaysPlural"},
 }
 
-// parsed returns every catalogue's messages by id.
+// parsed returns every embedded catalogue's messages by id.
 func parsed(t *testing.T) map[language.Tag]map[string]*goi18n.Message {
+	t.Helper()
+	return parseCatalogues(t, locales)
+}
+
+// parseCatalogues reads the catalogue of every supported language from
+// fsys, which has them under locales/.
+func parseCatalogues(t *testing.T, fsys fs.FS) map[language.Tag]map[string]*goi18n.Message {
 	t.Helper()
 	out := make(map[language.Tag]map[string]*goi18n.Message, len(supported))
 	for _, tag := range supported {
 		p := cataloguePath(tag)
-		buf, err := fs.ReadFile(locales, p)
+		buf, err := fs.ReadFile(fsys, p)
 		require.NoError(t, err)
 		mf, err := goi18n.ParseMessageFileBytes(buf, p, map[string]goi18n.UnmarshalFunc{"toml": toml.Unmarshal})
 		require.NoError(t, err, p)
@@ -91,59 +99,92 @@ func isPlural(m *goi18n.Message) bool {
 	return m.Zero != "" || m.One != "" || m.Two != "" || m.Few != "" || m.Many != ""
 }
 
+// missingTranslations lists, for the translator, what the language lacks of
+// what English has: a message, or one of the plural forms the language needs
+// for it.
+func missingTranslations(t *testing.T, cats map[language.Tag]map[string]*goi18n.Message, tag language.Tag) []string {
+	t.Helper()
+	en := cats[English]
+	plural := pluralForms(t, tag)
+	var lines []string
+	for _, id := range sortedKeys(en) {
+		need := []string{"other"}
+		if isPlural(en[id]) {
+			need = plural
+		}
+		m := cats[tag][id]
+		var missing []string
+		for _, f := range need {
+			if m == nil || forms(m)[f] == "" {
+				missing = append(missing, f)
+			}
+		}
+		if len(missing) == 0 {
+			continue
+		}
+		what := "missing"
+		if m != nil {
+			what = "missing plural forms " + strings.Join(missing, ", ")
+		}
+		lines = append(lines, fmt.Sprintf("  [%s]  %s; needs %s; English: %q",
+			id, what, strings.Join(need, ", "), en[id].Other))
+	}
+	return lines
+}
+
 // TestCatalogueMissingTranslations fails while a language lacks a message
 // English has, or one of the plural forms the language needs for it. Its
 // output is the translator's to-do list.
 func TestCatalogueMissingTranslations(t *testing.T) {
 	cats := parsed(t)
-	en := cats[English]
-	ids := sortedKeys(en)
 	for _, tag := range supported {
 		t.Run(tag.String(), func(t *testing.T) {
-			plural := pluralForms(t, tag)
-			var lines []string
-			for _, id := range ids {
-				need := []string{"other"}
-				if isPlural(en[id]) {
-					need = plural
-				}
-				m := cats[tag][id]
-				var missing []string
-				for _, f := range need {
-					if m == nil || forms(m)[f] == "" {
-						missing = append(missing, f)
-					}
-				}
-				if len(missing) == 0 {
-					continue
-				}
-				what := "missing"
-				if m != nil {
-					what = "missing plural forms " + strings.Join(missing, ", ")
-				}
-				lines = append(lines, fmt.Sprintf("  [%s]  %s; needs %s; English: %q",
-					id, what, strings.Join(need, ", "), en[id].Other))
-			}
-			if len(lines) > 0 {
+			if lines := missingTranslations(t, cats, tag); len(lines) > 0 {
 				t.Errorf("%s (%s): %d of %d messages to translate:\n%s",
-					cataloguePath(tag), tag, len(lines), len(ids), strings.Join(lines, "\n"))
+					cataloguePath(tag), tag, len(lines), len(cats[English]), strings.Join(lines, "\n"))
 			}
 		})
 	}
+}
+
+// extraIDs lists the ids the language has that English does not.
+func extraIDs(cats map[language.Tag]map[string]*goi18n.Message, tag language.Tag) []string {
+	var extra []string
+	for _, id := range sortedKeys(cats[tag]) {
+		if cats[English][id] == nil {
+			extra = append(extra, id)
+		}
+	}
+	return extra
 }
 
 // TestCatalogueNoExtraIDs: a translation may hold only ids English has.
 func TestCatalogueNoExtraIDs(t *testing.T) {
 	cats := parsed(t)
 	for _, tag := range supported[1:] {
-		var extra []string
-		for _, id := range sortedKeys(cats[tag]) {
-			if cats[English][id] == nil {
-				extra = append(extra, id)
+		assert.Empty(t, extraIDs(cats, tag), "%s has ids that are not in English: remove them", cataloguePath(tag))
+	}
+}
+
+// unknownForms lists the plural forms a language uses that it cannot: not
+// its own, or on a message that does not depend on a count.
+func unknownForms(t *testing.T, cats map[language.Tag]map[string]*goi18n.Message, tag language.Tag) []string {
+	t.Helper()
+	plural := pluralForms(t, tag)
+	var out []string
+	for _, id := range sortedKeys(cats[tag]) {
+		en := cats[English][id]
+		allowed := []string{"other"}
+		if en != nil && isPlural(en) {
+			allowed = plural
+		}
+		for _, f := range sortedKeys(forms(cats[tag][id])) {
+			if !slices.Contains(allowed, f) {
+				out = append(out, fmt.Sprintf("%s: message %q has a plural form %q it cannot use", cataloguePath(tag), id, f))
 			}
 		}
-		assert.Empty(t, extra, "%s has ids that are not in English: remove them", cataloguePath(tag))
 	}
+	return out
 }
 
 // TestCatalogueNoUnknownForms: a translation uses only the plural forms of
@@ -151,24 +192,17 @@ func TestCatalogueNoExtraIDs(t *testing.T) {
 func TestCatalogueNoUnknownForms(t *testing.T) {
 	cats := parsed(t)
 	for _, tag := range supported {
-		plural := pluralForms(t, tag)
-		for _, id := range sortedKeys(cats[tag]) {
-			en := cats[English][id]
-			allowed := []string{"other"}
-			if en != nil && isPlural(en) {
-				allowed = plural
-			}
-			for f := range forms(cats[tag][id]) {
-				assert.Contains(t, allowed, f, "%s: message %q has a plural form %q it cannot use", cataloguePath(tag), id, f)
-			}
-		}
+		assert.Empty(t, unknownForms(t, cats, tag))
 	}
 }
 
-// TestCataloguePlaceholders: a translation uses only the placeholders the
-// code offers to its message, so none renders as "<no value>".
-func TestCataloguePlaceholders(t *testing.T) {
-	cats := parsed(t)
+// misusedPlaceholders lists the placeholders a translation uses that the
+// code does not offer to its message (so it would render "<no value>").
+// extra names, per message, the placeholders the code offers that the English
+// text does not use.
+func misusedPlaceholders(t *testing.T, cats map[language.Tag]map[string]*goi18n.Message, extra map[MessageID][]string) []string {
+	t.Helper()
+	var out []string
 	for _, id := range sortedKeys(cats[English]) {
 		en := cats[English][id]
 		allowed := map[string]bool{}
@@ -177,7 +211,7 @@ func TestCataloguePlaceholders(t *testing.T) {
 				allowed[f] = true
 			}
 		}
-		for _, f := range extraPlaceholders[MessageID(id)] {
+		for _, f := range extra[MessageID(id)] {
 			allowed[f] = true
 		}
 		if isPlural(en) {
@@ -188,19 +222,98 @@ func TestCataloguePlaceholders(t *testing.T) {
 			if m == nil {
 				continue
 			}
-			for form, text := range forms(m) {
-				for _, f := range fields(t, text) {
-					assert.True(t, allowed[f], "%s: message %q (%s) uses {{.%s}}, which it is not given; it may use %v",
-						cataloguePath(tag), id, form, f, sortedKeys(allowed))
+			for _, form := range sortedKeys(forms(m)) {
+				for _, f := range fields(t, forms(m)[form]) {
+					if !allowed[f] {
+						out = append(out, fmt.Sprintf("%s: message %q (%s) uses {{.%s}}, which it is not given; it may use %v",
+							cataloguePath(tag), id, form, f, sortedKeys(allowed)))
+					}
 				}
 			}
 		}
 	}
-	for id := range extraPlaceholders {
+	for id := range extra {
 		if cats[English][string(id)] == nil {
-			t.Errorf("extraPlaceholders names %q, which English does not have", id)
+			out = append(out, fmt.Sprintf("extraPlaceholders names %q, which English does not have", id))
 		}
 	}
+	slices.Sort(out)
+	return out
+}
+
+// TestCataloguePlaceholders: a translation uses only the placeholders the
+// code offers to its message, so none renders as "<no value>".
+func TestCataloguePlaceholders(t *testing.T) {
+	assert.Empty(t, misusedPlaceholders(t, parsed(t), extraPlaceholders))
+}
+
+// brokenCatalogues is a tiny set of catalogues that break every rule above.
+func brokenCatalogues(t *testing.T) map[language.Tag]map[string]*goi18n.Message {
+	t.Helper()
+	return parseCatalogues(t, fstest.MapFS{
+		"locales/en.toml": {Data: []byte(`
+[greeting]
+other = "Hello {{.Name}}."
+
+[things]
+one = "One thing."
+other = "{{.Count}} things."
+
+[only_english]
+other = "Only here."
+`)},
+		"locales/fr.toml": {Data: []byte(`
+[greeting]
+other = "Bonjour {{.Name}} {{.Surname}}."
+
+[things]
+one = "Une chose."
+many = "Beaucoup de choses."
+few = "Quelques choses."
+other = "{{.Count}} choses."
+
+[unknown_to_english]
+other = "Inconnu."
+`)},
+		"locales/es.toml": {Data: []byte(`
+[greeting]
+one = "Hola."
+other = "Hola {{.Name}}."
+`)},
+	})
+}
+
+// The checks fail on catalogues that are wrong: a check that found nothing
+// in any catalogue would pass whatever the files held.
+func TestCatalogueChecksCatchBrokenCatalogues(t *testing.T) {
+	cats := brokenCatalogues(t)
+
+	assert.Equal(t, []string{"unknown_to_english"}, extraIDs(cats, French))
+	assert.Empty(t, extraIDs(cats, Spanish))
+
+	missingFr := strings.Join(missingTranslations(t, cats, French), "\n")
+	assert.Contains(t, missingFr, "[only_english]  missing;")
+	assert.NotContains(t, missingFr, "[greeting]")
+	missingEs := strings.Join(missingTranslations(t, cats, Spanish), "\n")
+	assert.Contains(t, missingEs, "[only_english]  missing;")
+	assert.Contains(t, missingEs, "[things]  missing;", "no Spanish message at all")
+
+	assert.Equal(t, []string{`locales/es.toml: message "greeting" has a plural form "one" it cannot use`}, unknownForms(t, cats, Spanish))
+	assert.Equal(t, []string{`locales/fr.toml: message "things" has a plural form "few" it cannot use`}, unknownForms(t, cats, French))
+	assert.Empty(t, unknownForms(t, cats, English))
+
+	problems := misusedPlaceholders(t, cats, map[MessageID][]string{"nowhere": {"X"}})
+	require.Len(t, problems, 2)
+	assert.Contains(t, problems[0], `extraPlaceholders names "nowhere"`)
+	assert.Contains(t, problems[1], `locales/fr.toml: message "greeting" (other) uses {{.Surname}}`)
+	assert.Empty(t, misusedPlaceholders(t, cats, map[MessageID][]string{"greeting": {"Surname"}}), "an offered placeholder is allowed")
+}
+
+// fields finds placeholders, including inside conditionals and ranges.
+func TestFieldsFindsPlaceholders(t *testing.T) {
+	assert.Equal(t, []string{"Name"}, fields(t, "Hi {{.Name}}."))
+	assert.ElementsMatch(t, []string{"A", "B", "C"}, fields(t, "{{if .A}}{{.B}}{{else}}{{.C}}{{end}}"))
+	assert.Empty(t, fields(t, "No placeholder."))
 }
 
 // fields returns the placeholders ({{.Name}}) a template uses.

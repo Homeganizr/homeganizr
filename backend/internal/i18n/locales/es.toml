@@ -128,10 +128,10 @@ other = "Elige la fecha de esta tarea."
 other = "La fecha de la tarea no existe: elige otra."
 
 [schedule.invalid.one_off_date_unexpected]
-other = "Una tarea que se hace cuando sea no tiene fecha: quítala."
+other = "Una tarea que se hace cuando sea no tiene fecha: quita la fecha."
 
 [schedule.invalid.one_off_date_past]
-other = "Elige para la tarea una fecha desde hoy en adelante."
+other = "Elige una fecha a partir de hoy para esta tarea."
 
 [schedule.invalid.unit_unknown]
 other = "Elige días, semanas, meses o años."
@@ -146,7 +146,7 @@ other = "Elige la primera fecha prevista."
 other = "La primera fecha prevista no existe: elige otra."
 
 [schedule.invalid.first_due_past]
-other = "Elige una primera fecha prevista desde hoy en adelante."
+other = "Elige una primera fecha prevista a partir de hoy."
 
 [schedule.invalid.end_invalid]
 other = "La fecha de fin no existe: elige otra."
@@ -155,13 +155,13 @@ other = "La fecha de fin no existe: elige otra."
 other = "Elige una fecha de fin que no sea anterior al {{.Date}}."
 
 [schedule.invalid.end_past]
-other = "Elige una fecha de fin desde hoy en adelante."
+other = "Elige una fecha de fin a partir de hoy."
 
 [schedule.invalid.no_date_before_end]
 other = "Ningún día de esta programación cae entre hoy y la fecha de fin: elige una fecha de fin más lejana."
 
 [schedule.invalid.pattern_unknown]
-other = "Elige cómo sigue el calendario la tarea: cada cierto número de días, semanas, meses o años, en días de la semana concretos, un día del mes o un día de la semana del mes."
+other = "Elige cómo sigue la tarea el calendario: cada cierto número de días, semanas, meses o años, en días de la semana concretos, un día del mes o, por ejemplo, el primer lunes del mes."
 
 [schedule.invalid.from_required]
 other = "Elige la fecha de inicio de la programación."
@@ -188,7 +188,7 @@ other = "Elige un día de la semana."
 other = "Elige un día del mes entre 1 y 31."
 
 [schedule.invalid.ordinal_unknown]
-other = "Elige si es el primero, el segundo, el tercero, el cuarto o el último del mes."
+other = "Elige si es el primero, el segundo, el tercero, el cuarto o el último del mes (por ejemplo, el último lunes)."
 
 [schedule.invalid.policy_unknown]
 other = "Elige qué ocurre cuando pasa el día de la tarea."
@@ -471,7 +471,7 @@ other = "no se pudo leer el parámetro «{{.Name}}»"
 other = "los argumentos de ruta llevan a otra operación"
 
 [error.invalid_request.batch]
-other = "no se admiten lotes JSON-RPC: envía un solo mensaje por solicitud"
+other = "no se admiten lotes JSON-RPC: se admite un solo mensaje por solicitud"
 
 [error.invalid_request.contract.request.unsatisfied]
 other = "la solicitud no cumple «{{.Keyword}}»"

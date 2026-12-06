@@ -3,6 +3,7 @@ package i18n_test
 import (
 	"os"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -63,9 +64,9 @@ func TestCataloguesCanExpressFrenchAndSpanish(t *testing.T) {
 		{fifteenth, "Le 15 de chaque mois.", "El día 15 de cada mes.", "day of month, every month"},
 		{fifteenthBimonthly, "Le 15 du mois, tous les 2 mois.", "El día 15 del mes, cada 2 meses.", "day of month, every 2 months"},
 		{monthlyAfterDone, "Chaque mois, à compter de la dernière fois.", "Cada mes, contando desde la última vez.", "after completion"},
-		// The fixture has no French for "In shorter months": that sentence
-		// falls back to English, the rest stays French.
-		{last, "Le 31 du mois, tous les 2 mois. In shorter months, the last day.", "", "partial fallback"},
+		// The fixture has no French for "In shorter months": the whole text
+		// falls back to English, not that sentence alone.
+		{last, "The 31st of the month, every 2 months. In shorter months, the last day.", "", "a missing second sentence makes the whole text English"},
 		{once, "Une fois, le dimanche 1er mars 2026.", "", "long date with 1er"},
 	}
 	for _, tt := range tests {
@@ -132,6 +133,21 @@ func TestFallbackIsWholeSentence(t *testing.T) {
 		})
 	}
 
+	// The editor's note is one text too: with "Counted from" in French and
+	// "Fixed to the calendar" missing, both sentences are English.
+	files := fstest.MapFS{"fr.toml": {Data: append(frFixture(t), []byte("\n[schedule.note.counted_from]\nother = \"À partir du {{.Date}}.\"\n")...)}}
+	i18n.UseCatalogues(t, files, "fr.toml")
+	dayOfMonth := schedule.Schedule{Kind: schedule.CalendarKind, Calendar: schedule.Calendar{
+		Pattern: schedule.DayOfMonth, Every: 1, DayOfMonth: 15, From: date("2026-03-01"),
+	}}
+	partial, err := schedule.Note(dayOfMonth, i18n.French)
+	require.NoError(t, err)
+	englishPartial, err := schedule.Note(dayOfMonth, i18n.English)
+	require.NoError(t, err)
+	assert.Equal(t, englishPartial, partial)
+	assert.NotContains(t, partial, "À partir")
+	i18n.UseCatalogues(t, os.DirFS("testdata/fixture"), "fr.toml", "es.toml")
+
 	// A date alone: no Spanish for March in the fixture.
 	assert.Equal(t, "Sunday 1 March 2026", schedule.LongDate(date("2026-03-01"), i18n.Spanish))
 
@@ -151,4 +167,11 @@ func TestFallbackIsWholeSentence(t *testing.T) {
 	ve := &schedule.ValidationError{Field: "calendar.end", Reason: schedule.EndBeforeStart, Start: date("2026-03-01")}
 	assert.Equal(t, ve.Message(i18n.English), ve.Message(i18n.French))
 	assert.Contains(t, ve.Message(i18n.French), "Sunday 1 March 2026")
+}
+
+func frFixture(t *testing.T) []byte {
+	t.Helper()
+	buf, err := os.ReadFile("testdata/fixture/fr.toml")
+	require.NoError(t, err)
+	return buf
 }

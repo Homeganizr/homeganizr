@@ -71,5 +71,8 @@ var ownFormats = []string{
 	"unexpected catalogue file %s: catalogues are named after a supported language (%v)",
 	"unexpected response type: %T",
 	"unknown migrate action %q",
+	"unmapped calendar pattern",
+	"unmapped one-off mode",
+	"unmapped schedule kind",
 	"write status: %w",
 }

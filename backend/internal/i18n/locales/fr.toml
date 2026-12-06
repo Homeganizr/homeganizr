@@ -128,10 +128,10 @@ other = "Choisis la date de cette tâche."
 other = "La date de la tâche n'existe pas : choisis-en une autre."
 
 [schedule.invalid.one_off_date_unexpected]
-other = "Une tâche à faire quand on veut n'a pas de date : retire-la."
+other = "Une tâche à faire quand on veut n'a pas de date : retire la date."
 
 [schedule.invalid.one_off_date_past]
-other = "Choisis pour la tâche une date à partir d'aujourd'hui."
+other = "Choisis une date à partir d'aujourd'hui pour cette tâche."
 
 [schedule.invalid.unit_unknown]
 other = "Choisis des jours, des semaines, des mois ou des années."
@@ -161,7 +161,7 @@ other = "Choisis une date de fin à partir d'aujourd'hui."
 other = "Aucun jour de cette planification ne tombe entre aujourd'hui et la date de fin : choisis une date de fin plus tardive."
 
 [schedule.invalid.pattern_unknown]
-other = "Choisis comment la tâche suit le calendrier : tous les quelques jours, semaines, mois ou ans, certains jours de la semaine, un jour du mois ou un jour de la semaine du mois."
+other = "Choisis comment la tâche suit le calendrier : à intervalle régulier (en jours, semaines, mois ou années), certains jours de la semaine, un jour précis du mois ou, par exemple, le premier lundi du mois."
 
 [schedule.invalid.from_required]
 other = "Choisis la date de départ de la planification."
@@ -188,10 +188,10 @@ other = "Choisis un jour de la semaine."
 other = "Choisis un jour du mois entre 1 et 31."
 
 [schedule.invalid.ordinal_unknown]
-other = "Choisis si c'est le premier, le deuxième, le troisième, le quatrième ou le dernier du mois."
+other = "Choisis si c'est le premier, le deuxième, le troisième, le quatrième ou le dernier du mois (par exemple, le dernier lundi)."
 
 [schedule.invalid.policy_unknown]
-other = "Choisis ce qui se passe quand le jour de la tâche est passé."
+other = "Choisis ce qui arrive une fois le jour de la tâche passé."
 
 [schedule.invalid.paused_not_repeating]
 other = "Seules les tâches qui se répètent peuvent être mises en pause."
@@ -471,7 +471,7 @@ other = "le paramètre « {{.Name}} » n'a pas pu être lu"
 other = "les arguments de chemin mènent à une autre opération"
 
 [error.invalid_request.batch]
-other = "les lots JSON-RPC ne sont pas pris en charge : envoie un seul message par requête"
+other = "les lots JSON-RPC ne sont pas pris en charge : un seul message par requête"
 
 [error.invalid_request.contract.request.unsatisfied]
 other = "la requête ne respecte pas « {{.Keyword}} »"

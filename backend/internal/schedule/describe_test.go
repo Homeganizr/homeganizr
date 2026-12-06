@@ -114,9 +114,16 @@ func TestLongDate(t *testing.T) {
 	assert.Equal(t, "Monday 1 January 2024", LongDate(day("2024-01-01"), language.English))
 }
 
-// TestDescribeFallsBackToEnglish: a language with no catalogue gets English,
-// and so, today, do French and Spanish, whose catalogues the translator has
-// not filled yet. Whatever they hold, no sentence may show a template.
+// A date that does not exist has no long form, and asking for one is safe.
+func TestLongDateOfAnInvalidDate(t *testing.T) {
+	for _, d := range []Date{{}, {Year: 2026, Month: 2, Day: 30}, {Year: 2026, Month: 13, Day: 1}, {Year: 0, Month: 1, Day: 1}, {Year: 10000, Month: 1, Day: 1}} {
+		for _, lang := range []language.Tag{language.English, language.French, language.Spanish} {
+			assert.NotPanics(t, func() { assert.Empty(t, LongDate(d, lang), "%+v in %s", d, lang) })
+		}
+	}
+}
+
+// TestDescribeFallsBackToEnglish: a language with no catalogue gets English.
 func TestDescribeFallsBackToEnglish(t *testing.T) {
 	s := calNth(1, time.Wednesday, 3, "2026-03-01")
 	got, err := Describe(s, language.German)

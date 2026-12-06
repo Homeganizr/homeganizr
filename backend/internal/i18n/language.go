@@ -3,6 +3,7 @@ package i18n
 import (
 	"context"
 	"net/http"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -20,13 +21,44 @@ func Normalize(tag language.Tag) language.Tag {
 	return best(tag)
 }
 
+// Bounds on an Accept-Language header, so reading one stays cheap whatever a
+// client sends: the part of the header beyond maxAcceptLanguageBytes, and the
+// entries beyond maxAcceptLanguageEntries, are ignored.
+const (
+	maxAcceptLanguageBytes   = 1024
+	maxAcceptLanguageEntries = 20
+)
+
 // Match picks the language for an Accept-Language header value: the
 // supported language that best fits the listed preferences, in their order
-// of weight. An empty, unreadable or unsupported value gives English.
+// of weight. Each entry is read on its own, so one that cannot be read is
+// skipped and the others still count: "fr,xx-YY-abcdefgh" gives French. An
+// empty, unreadable or unsupported value gives English.
 func Match(acceptLanguage string) language.Tag {
-	tags, _, err := language.ParseAcceptLanguage(acceptLanguage)
-	if err != nil {
-		return English
+	if len(acceptLanguage) > maxAcceptLanguageBytes {
+		acceptLanguage = acceptLanguage[:maxAcceptLanguageBytes]
+	}
+	entries := strings.Split(acceptLanguage, ",")
+	if len(entries) > maxAcceptLanguageEntries {
+		entries = entries[:maxAcceptLanguageEntries]
+	}
+	type weighted struct {
+		tag language.Tag
+		q   float32
+	}
+	var prefs []weighted
+	for _, entry := range entries {
+		tags, qs, err := language.ParseAcceptLanguage(entry)
+		if err != nil || len(tags) == 0 {
+			continue
+		}
+		prefs = append(prefs, weighted{tags[0], qs[0]})
+	}
+	// Highest weight first; entries of equal weight keep their order.
+	sort.SliceStable(prefs, func(a, b int) bool { return prefs[a].q > prefs[b].q })
+	tags := make([]language.Tag, len(prefs))
+	for i, p := range prefs {
+		tags[i] = p.tag
 	}
 	return best(tags...)
 }

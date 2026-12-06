@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"testing/fstest"
 
@@ -31,10 +32,26 @@ func TestMatch(t *testing.T) {
 		"ja-JP":                    English,
 		"not a language at all!!!": English,
 		";;;,,,":                   English,
+		// One unreadable entry does not discard the others.
+		"fr,xx-YY-abcdefgh":                  French,
+		"fr, zz-ZZZZZ":                       French,
+		"fr, 123":                            French,
+		"fr;q=abc, es":                       Spanish,
+		"xx-YY-abcdefgh, es":                 Spanish,
+		"fr;q=0.3, xx-YY-abcdefgh, es;q=0.8": Spanish,
 	}
 	for header, want := range tests {
 		assert.Equal(t, want, Match(header), "Accept-Language %q", header)
 	}
+}
+
+// A header is read within bounds: entries and bytes past them are ignored.
+func TestMatchBounds(t *testing.T) {
+	filler := strings.Repeat("de,", maxAcceptLanguageEntries)
+	assert.Equal(t, English, Match(filler+"fr"), "entries past the limit are ignored")
+	assert.Equal(t, French, Match(strings.Repeat("de,", maxAcceptLanguageEntries-1)+"fr"))
+	assert.Equal(t, English, Match(strings.Repeat(" ", maxAcceptLanguageBytes)+"fr"), "bytes past the limit are ignored")
+	assert.Equal(t, English, Match(strings.Repeat("x", 100000)))
 }
 
 func TestNormalize(t *testing.T) {

@@ -13,6 +13,8 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
+	"github.com/homeganizr/homeganizr/backend/internal/logtest"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
@@ -84,7 +86,13 @@ func TestPreviewScheduleMapsEveryPattern(t *testing.T) {
 			schedule.Schedule{Kind: schedule.CalendarKind, Calendar: schedule.Calendar{
 				Pattern: schedule.NthWeekday, Every: 1, Ordinal: last, Weekday: &monday, From: day(t, "2026-12-01")}}},
 		// Values the contract refuses map to what the engine refuses.
-		{"unknown kind", `{"kind":"sometimes"}`, schedule.Schedule{}},
+		// An integer written with a zero fraction is an integer.
+		{"after completion, every 1.0", `{"kind":"afterCompletion","every":1.0,"unit":"days","firstDue":"2026-12-05"}`,
+			schedule.Schedule{Kind: schedule.AfterCompletionKind, AfterCompletion: schedule.AfterCompletion{
+				Interval: schedule.Interval{Every: 1, Unit: schedule.Days}, FirstDue: day(t, "2026-12-05")}}},
+		{"day 31.0 and every 2e0", `{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"dayOfMonth","every":2e0,"day":31.0}}`,
+			schedule.Schedule{Kind: schedule.CalendarKind, Calendar: schedule.Calendar{
+				Pattern: schedule.DayOfMonth, Every: 2, DayOfMonth: 31, From: day(t, "2026-12-01")}}},
 		{"unknown unit", `{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"interval","every":1,"unit":"hours"}}`,
 			schedule.Schedule{Kind: schedule.CalendarKind, Calendar: schedule.Calendar{Pattern: schedule.EveryInterval, Every: 1, From: day(t, "2026-12-01")}}},
 	}
@@ -143,4 +151,36 @@ func TestPreviewScheduleFailure(t *testing.T) {
 	boom := errors.New("boom")
 	_, err := handler.New(nil, &recordingPreviewer{err: boom}).PreviewSchedule(t.Context(), gen.PreviewScheduleRequestObject{Body: body(t, `{"kind":"oneOff","when":{"mode":"noDate"}}`)})
 	assert.ErrorIs(t, err, boom, "anything else is the pipeline's internal error")
+}
+
+// A body the handler cannot map is a contract break (400), never a domain
+// refusal (422) about an unrelated reason, and never reaches the engine.
+func TestPreviewScheduleUndecodable(t *testing.T) {
+	for name, raw := range map[string]string{
+		"unknown kind":          `{"kind":"sometimes"}`,
+		"fractional every":      `{"kind":"afterCompletion","every":1.5,"unit":"days","firstDue":"2026-12-05"}`,
+		"unknown calendar rule": `{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"hourly"}}`,
+		"unknown one-off mode":  `{"kind":"oneOff","when":{"mode":"someday"}}`,
+		"every out of range":    `{"kind":"afterCompletion","every":1e30,"unit":"days","firstDue":"2026-12-05"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := &recordingPreviewer{}
+			for _, lang := range i18n.Supported() {
+				ctx, rec := logtest.Context(t, i18n.WithLanguage(t.Context(), lang))
+				resp, err := handler.New(nil, p).PreviewSchedule(ctx, gen.PreviewScheduleRequestObject{Body: body(t, raw)})
+				require.NoError(t, err)
+				assert.Equal(t, gen.PreviewSchedule400JSONResponse{
+					Code:    "invalid_request",
+					Message: i18n.Render(lang, i18n.ErrorInvalidRequestBodyUndecodable, nil),
+				}, resp, lang.String())
+				// Refused once, at Warn, in English, without the body.
+				line := rec.One("request refused")
+				assert.Equal(t, "WARN", line.Level)
+				assert.Equal(t, "body_decode", line.Str(observability.KeyRule))
+				assert.Equal(t, i18n.Render(i18n.English, i18n.ErrorInvalidRequestBodyUndecodable, nil), line.Str(observability.KeyReason))
+				assert.NotContains(t, rec.Text(), raw)
+			}
+			assert.Equal(t, schedule.Schedule{}, p.got, "the engine is not asked")
+		})
+	}
 }
