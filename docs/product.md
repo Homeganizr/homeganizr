@@ -126,7 +126,7 @@ Defaults: calendar tasks default to auto-discard; all other tasks default to sta
 |---|---|---|
 | Open | Creation | Yes |
 | Done | A member | Yes, briefly, as confirmation and in the task's own history of completions |
-| Discarded | A member | No |
+| Discarded | A member | No, beyond the 6 seconds of Undo in the window where it was done |
 | Expired | Auto-discard | No |
 | Superseded | A newer occurrence replacing an open one, or an edit of the task's schedule | No |
 
@@ -177,7 +177,7 @@ flowchart LR
 - **A scheduled day in the future** (orchestrator's decision). The task is saved and is not on Now until its day. Until the Upcoming screen exists nothing shows it, so after saving the editor goes to Now, whatever screen it was opened from, and one plain line there says so: "Saved. It will show on Now on" and the date.
 - **Order inside a section** (orchestrator's decision). Today: in the order the tasks were created, oldest first. Still open: the earliest date first. Any time: tasks with a deadline first, the nearest deadline first, then tasks with no date, oldest first.
 - **Empty sections** (from the mockup). Today always shows, with a plain line when nothing is planned. Still open and Any time are hidden while they hold nothing.
-- **The line under a title** (orchestrator's decision, from the mockup's wording). Today: "One-off". Still open: "Since" and the date, then "one-off". Any time: "By" and the date, or "Whenever", then "one-off". No count of days, no word such as "late" or "overdue" ([[#Principles]], principle 1).
+- **The line under a title** (orchestrator's decision, from the mockup's wording). Today: "One-off". Still open: "Since" and the date, then "one-off". Any time: "By" and the date, or "Whenever", then "one-off". A date outside the current year shows its year. No count of days, no word such as "late" or "overdue" ([[#Principles]], principle 1).
 - **The filters** on the mockup (who, room) belong to their own slice and are not on the screen yet.
 - **A new day** (orchestrator's decision). An open Now screen is read again when the window comes back to the front and after any reconnection. It does not yet turn over by itself at midnight while it stays in front; that is its own issue, "Now turns over to the new day by itself at midnight".
 
