@@ -177,6 +177,9 @@ type wiring struct {
 	// hashing is how passwords are hashed, given the queue's bounds:
 	// service.DefaultPasswordConfig in serve, a cheaper one in most tests.
 	hashing func(maxConcurrent, maxWaiting, maxPerClient int) service.PasswordConfig
+	// liveChecks starts the tickers of the live connections' session
+	// checks: nil (real time) in serve; tests tick them themselves.
+	liveChecks events.TickerFunc
 }
 
 // wireApp builds the repositories, the services and the handler.
@@ -269,6 +272,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		MaxConnections:          cfg.Live.MaxConnections,
 		PingInterval:            cfg.Live.PingInterval,
 		SessionCheckInterval:    cfg.Live.SessionCheckInterval,
+		CheckTicker:             w.liveChecks,
 	}, handler.EncodeLive, func(ctx context.Context) error { return accounts.CheckSession(ctx) }, w.reg)
 	if err != nil {
 		return app{}, err

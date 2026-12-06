@@ -1,13 +1,17 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/sha1" //nolint:gosec // RFC 6455 defines the accept key with SHA-1
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -185,8 +189,12 @@ func (l *liveClient) next(t *testing.T) liveMessage {
 	return liveMessage{}
 }
 
+// noCloseFrame is what closedWith returns when the server cut the
+// connection without a close frame.
+const noCloseFrame websocket.StatusCode = -1
+
 // closedWith waits for the connection to end and returns the close code the
-// server sent.
+// server sent, noCloseFrame when it sent none.
 func (l *liveClient) closedWith(t *testing.T) websocket.StatusCode {
 	t.Helper()
 	select {
@@ -328,25 +336,24 @@ func TestLiveSignOutEndsOnlyThatSession(t *testing.T) {
 // A session that runs out, or is deleted, while its connection is open ends
 // the connection at the next check.
 func TestLiveNoticesASessionThatEndedElsewhere(t *testing.T) {
-	cfg := liveConfig()
-	// Long enough for a check's transaction under -race: a check times
-	// out after one interval, and three failures close the connection.
-	cfg.Live.SessionCheckInterval = 100 * time.Millisecond
-	s := newLiveStack(t, cfg)
+	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	bea := s.createHousehold(t, "bea@example.com", "en")
 	expiring := s.open(t, ada)
 	deleted := s.open(t, bea)
+	s.liveChecks.Wait(t, 2)
 	beaID := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(bea))).Member.Id
 
 	// Another instance signed bea out: her session row is gone.
 	_, err := s.admin.Exec(t.Context(), "DELETE FROM sessions WHERE member_id = $1", beaID)
 	require.NoError(t, err)
+	s.liveChecks.Tick(t)
 	assert.Equal(t, "session.ended", deleted.next(t).typ)
 	assert.Equal(t, websocket.StatusNormalClosure, deleted.closedWith(t))
 
 	// Ada's runs out.
 	s.clock.Advance(31 * 24 * time.Hour)
+	s.liveChecks.Tick(t)
 	assert.Equal(t, "session.ended", expiring.next(t).typ)
 	assert.Equal(t, websocket.StatusNormalClosure, expiring.closedWith(t))
 	assert.Equal(t, 0, s.rows(t, "sessions"), "the expired session was deleted, as a request would")
@@ -355,15 +362,12 @@ func TestLiveNoticesASessionThatEndedElsewhere(t *testing.T) {
 // Staying connected is not a use of the session: the checks never push its
 // end back. Opening the connection, like any request, is.
 func TestLiveSessionChecksDoNotRenewTheSession(t *testing.T) {
-	cfg := liveConfig()
-	// Long enough for a check's transaction under -race: a check times
-	// out after one interval, and three failures close the connection.
-	cfg.Live.SessionCheckInterval = 100 * time.Millisecond
-	s := newLiveStack(t, cfg)
+	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaID := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(ada))).Member.Id.String()
 	start := s.lastUsed(t, adaID)
 	l := s.open(t, ada)
+	s.liveChecks.Wait(t, 1)
 
 	checks := func() int {
 		n := 0
@@ -376,6 +380,9 @@ func TestLiveSessionChecksDoNotRenewTheSession(t *testing.T) {
 	}
 	s.clock.Advance(2 * time.Hour)
 	before := checks()
+	for range 6 {
+		s.liveChecks.Tick(t) // returns once the previous check is done
+	}
 	require.Eventually(t, func() bool { return checks() >= before+5 }, 5*time.Second, time.Millisecond, "the connection checks its session")
 	assert.Equal(t, start, s.lastUsed(t, adaID), "checked five times, two hours on, and not renewed")
 
@@ -529,19 +536,20 @@ func TestLiveLimitsConnectionsPerMember(t *testing.T) {
 	}, 5*time.Second, 10*time.Millisecond, "a closed connection frees its place")
 }
 
-// The browser sends no messages: a data frame closes the connection.
-func TestLiveClosesOnAMessageFromTheBrowser(t *testing.T) {
+// The browser sends no messages: a data frame cuts the connection, without
+// a close frame.
+func TestLiveCutsOnAMessageFromTheBrowser(t *testing.T) {
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	l := s.open(t, ada)
 	require.NoError(t, l.ws.Write(t.Context(), websocket.MessageText, []byte(`{"type":"hello"}`)))
-	assert.Equal(t, websocket.StatusPolicyViolation, l.closedWith(t))
+	assert.Equal(t, noCloseFrame, l.closedWith(t))
 	require.Eventually(t, func() bool { return len(s.logs.Find("live connection closed")) == 1 }, 5*time.Second, 5*time.Millisecond)
 	assert.Equal(t, "client_message", s.logs.One("live connection closed").Str("close_reason"))
 }
 
-// A frame larger than the read limit closes the connection too, with the
-// same code: the server reads its header and never its payload.
+// A frame larger than the read limit is cut the same way: the server reads
+// its header and never its payload.
 func TestLiveLimitsWhatTheBrowserSends(t *testing.T) {
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
@@ -549,7 +557,7 @@ func TestLiveLimitsWhatTheBrowserSends(t *testing.T) {
 	// Small enough to be written whole whatever the server does, larger
 	// than the 512-byte limit.
 	require.NoError(t, l.ws.Write(t.Context(), websocket.MessageBinary, make([]byte, 2<<10)))
-	assert.Equal(t, websocket.StatusPolicyViolation, l.closedWith(t))
+	assert.Equal(t, noCloseFrame, l.closedWith(t))
 	require.Eventually(t, func() bool { return len(s.logs.Find("live connection closed")) == 1 }, 5*time.Second, 5*time.Millisecond)
 	assert.Equal(t, "client_message", s.logs.One("live connection closed").Str("close_reason"))
 }
@@ -605,6 +613,144 @@ func TestLiveLimitsConnectionsPerInstance(t *testing.T) {
 		}
 		return err == nil
 	}, 5*time.Second, 10*time.Millisecond, "a closed connection frees its place")
+}
+
+// liveGrace is the hub's bound on closing a connection (shutdownGrace in
+// the events package): a close handshake the browser does not answer is cut
+// after it.
+const liveGrace = 2 * time.Second
+
+// rawClient is a TCP connection that did the WebSocket handshake by hand
+// and then does only what the test says: unlike a browser, it never answers
+// the server's pings or its close.
+type rawClient struct {
+	conn net.Conn
+	r    *bufio.Reader
+}
+
+// openRaw opens the live connection with the session cookie c over a bare
+// TCP connection, which stays open until the test ends, and waits until the
+// hub serves it.
+func (s liveStack) openRaw(t *testing.T, c *http.Cookie) *rawClient {
+	t.Helper()
+	opened := len(s.logs.Find("live connection opened"))
+	d := net.Dialer{Timeout: 5 * time.Second}
+	conn, err := d.DialContext(t.Context(), "tcp", s.host)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	key := base64.StdEncoding.EncodeToString([]byte("sixteen byte key"))
+	_, err = io.WriteString(conn, "GET /api/v1/live HTTP/1.1\r\nHost: "+s.host+"\r\nOrigin: "+s.sameOrigin()+
+		"\r\nCookie: "+cookieHeader(c)+"\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13"+
+		"\r\nSec-WebSocket-Key: "+key+"\r\n\r\n")
+	require.NoError(t, err)
+	require.NoError(t, conn.SetReadDeadline(time.Now().Add(5*time.Second)))
+	r := bufio.NewReader(conn)
+	resp, err := http.ReadResponse(r, nil)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusSwitchingProtocols, resp.StatusCode)
+	require.Eventually(t, func() bool { return len(s.logs.Find("live connection opened")) > opened }, 5*time.Second, time.Millisecond)
+	return &rawClient{conn: conn, r: r}
+}
+
+// send writes bytes as they are.
+func (c *rawClient) send(t *testing.T, b ...byte) {
+	t.Helper()
+	_, err := c.conn.Write(b)
+	require.NoError(t, err)
+}
+
+// closedByServer reports whether the server closed the TCP connection
+// within d, reading and dropping whatever it sent before.
+func (c *rawClient) closedByServer(t *testing.T, d time.Duration) bool {
+	t.Helper()
+	require.NoError(t, c.conn.SetReadDeadline(time.Now().Add(d)))
+	_, err := io.Copy(io.Discard, c.r)
+	return !errors.Is(err, os.ErrDeadlineExceeded)
+}
+
+// canOpen reports whether a connection with c can be opened now, and
+// closes it at once.
+func (s liveStack) canOpen(t *testing.T, c *http.Cookie) bool {
+	t.Helper()
+	ws, _, err := s.dial(t, c)
+	if err != nil {
+		return false
+	}
+	_ = ws.CloseNow()
+	return true
+}
+
+// stopHubWithin stops the hub and fails unless that returns within d.
+func (s liveStack) stopHubWithin(t *testing.T, d time.Duration) {
+	t.Helper()
+	stopped := make(chan struct{})
+	go func() {
+		defer close(stopped)
+		s.stopHub()
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(d):
+		t.Fatal("stopping the hub waited on a client")
+	}
+}
+
+// A client that announces a huge data frame and sends nothing more is cut
+// at once, without a close handshake: the server never waits for that
+// payload. The member's place and the instance's are free again at once,
+// and stopping the hub does not wait on that client, whose end of the TCP
+// connection is still open.
+func TestLiveCutsAClientThatAnnouncesAFrame(t *testing.T) {
+	cfg := liveConfig()
+	cfg.Live.MaxConnectionsPerMember = 1
+	cfg.Live.MaxConnections = 1
+	s := newLiveStack(t, cfg)
+	ada := s.createHousehold(t, "ada@example.com", "en")
+	raw := s.openRaw(t, ada)
+	// A masked binary frame of 2^40 bytes, of which only the header and the
+	// mask are sent.
+	raw.send(t, 0x82, 0xFF, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04)
+
+	require.Eventually(t, func() bool { return s.canOpen(t, ada) }, liveGrace, 10*time.Millisecond,
+		"the member's place and the instance's are free again")
+	assert.True(t, raw.closedByServer(t, liveGrace), "the server cut the connection")
+	require.Eventually(t, func() bool { return len(s.logs.Find("live connection closed")) >= 1 }, 5*time.Second, time.Millisecond)
+	assert.Equal(t, "client_message", s.logs.Find("live connection closed")[0].Str("close_reason"))
+	s.stopHubWithin(t, liveGrace+time.Second)
+}
+
+// A client that never answers the close after session.ended gives its place
+// back at once, and is cut within the grace.
+func TestLiveDoesNotWaitForAnAnswerToItsClose(t *testing.T) {
+	cfg := liveConfig()
+	cfg.Live.MaxConnectionsPerMember = 1
+	s := newLiveStack(t, cfg)
+	ada := s.createHousehold(t, "ada@example.com", "en")
+	adaPhone := s.signIn(t, "ada@example.com")
+	raw := s.openRaw(t, ada)
+
+	require.Equal(t, http.StatusNoContent, s.call(t, http.MethodDelete, "/api/v1/session", "", "Cookie", cookieHeader(ada)).Code)
+	require.Eventually(t, func() bool { return s.canOpen(t, adaPhone) }, liveGrace/2, 10*time.Millisecond,
+		"the place is free while the close is still unanswered")
+	assert.True(t, raw.closedByServer(t, liveGrace+time.Second), "cut once the grace is over")
+	require.Eventually(t, func() bool {
+		for _, l := range s.logs.Find("live connection closed") {
+			if l.Str("close_reason") == "session_ended" {
+				return true
+			}
+		}
+		return false
+	}, 5*time.Second, time.Millisecond)
+}
+
+// On shutdown, a client that never answers the close does not hold the
+// hub back beyond the grace.
+func TestLiveShutdownDoesNotWaitForAnAnswerToItsClose(t *testing.T) {
+	s := newLiveStack(t, liveConfig())
+	ada := s.createHousehold(t, "ada@example.com", "en")
+	raw := s.openRaw(t, ada)
+	s.stopHubWithin(t, liveGrace+time.Second)
+	assert.True(t, raw.closedByServer(t, time.Second), "the server cut the connection")
 }
 
 // The connection outlives the request deadline and the server's read and

@@ -1,11 +1,13 @@
 package events
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -39,11 +41,16 @@ const (
 	// readLimit is the largest frame read from the browser, which sends no
 	// application message at all.
 	readLimit = 512
-	// shutdownGrace is how long a connection is given to close cleanly
-	// once the hub stops: the write in progress and the close handshake.
-	// Past it the connection is cut, so a client that reads nothing holds
-	// the shutdown back by this much at most.
+	// shutdownGrace bounds every wait on the browser once a connection is
+	// ending: a close handshake is cut when the browser has not answered
+	// within it, and once the hub stops, the write in progress and the
+	// close handshake together get this much. A client that reads nothing
+	// and answers nothing holds a connection, and the shutdown, back by
+	// this much at most.
 	shutdownGrace = 2 * time.Second
+	// maxCheckTimeout bounds one session check; a check also gets at most
+	// half the check interval.
+	maxCheckTimeout = 10 * time.Second
 	// fullWarnEvery is how often, at most, refusals at the instance's
 	// limit are logged; each line counts the refusals since the last.
 	fullWarnEvery = time.Minute
@@ -83,6 +90,27 @@ type Config struct {
 	// SendQueue is how many messages may wait for one connection; zero is
 	// the default (16).
 	SendQueue int
+	// CheckTicker starts the ticker of a connection's session checks; nil
+	// is a real ticker of SessionCheckInterval. Tests set it to run the
+	// checks when they choose, instead of on real time.
+	CheckTicker TickerFunc
+}
+
+// TickerFunc starts a ticker of period d and returns its channel and the
+// function that stops it.
+type TickerFunc func(d time.Duration) (<-chan time.Time, func())
+
+// realTicker is a time.Ticker.
+func realTicker(d time.Duration) (<-chan time.Time, func()) {
+	t := time.NewTicker(d)
+	return t.C, t.Stop
+}
+
+// checkTimeout is how long one session check may take: half the interval,
+// at most maxCheckTimeout. It does not depend on the ping, which runs on its
+// own.
+func checkTimeout(interval time.Duration) time.Duration {
+	return min(interval/2, maxCheckTimeout)
 }
 
 // Hub holds the live connections, keyed by household first, and delivers
@@ -136,6 +164,9 @@ func NewHub(cfg Config, encode Encoder, sessions SessionChecker, reg prometheus.
 	}
 	if cfg.SendQueue <= 0 {
 		cfg.SendQueue = defaultSendQueue
+	}
+	if cfg.CheckTicker == nil {
+		cfg.CheckTicker = realTicker
 	}
 	m := hubMetrics{
 		connections: prometheus.NewGauge(prometheus.GaugeOpts{
@@ -261,7 +292,8 @@ func (r *Reservation) Release() {
 // answer has been written, the place is given back and the failure logged.
 func (r *Reservation) Serve(w http.ResponseWriter, req *http.Request) {
 	ctx := context.WithoutCancel(req.Context())
-	ws, err := websocket.Accept(w, req, &websocket.AcceptOptions{
+	hj := &hijackRecorder{ResponseWriter: w}
+	ws, err := websocket.Accept(hj, req, &websocket.AcceptOptions{
 		InsecureSkipVerify: true, // the pipeline applied the Origin rule (api.UpgradeGuard)
 		CompressionMode:    websocket.CompressionDisabled,
 	})
@@ -270,17 +302,60 @@ func (r *Reservation) Serve(w http.ResponseWriter, req *http.Request) {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "live connection could not be opened", observability.Err(err))
 		return
 	}
-	r.hub.serve(ctx, r, ws)
+	r.hub.serve(ctx, r, librarySocket{Conn: ws, raw: hj.raw})
 }
 
-// socket is what a connection needs from the WebSocket (*websocket.Conn).
+// hijackRecorder keeps the TCP connection the WebSocket library hijacks, so
+// that the connection can be cut whatever the library is waiting for.
+type hijackRecorder struct {
+	http.ResponseWriter
+	raw net.Conn
+}
+
+func (h *hijackRecorder) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	raw, rw, err := http.NewResponseController(h.ResponseWriter).Hijack()
+	h.raw = raw
+	return raw, rw, err
+}
+
+// Unwrap lets http.NewResponseController reach the writer underneath.
+func (h *hijackRecorder) Unwrap() http.ResponseWriter { return h.ResponseWriter }
+
+// socket is what a connection needs from the WebSocket: *websocket.Conn,
+// and Cut.
 type socket interface {
 	Reader(ctx context.Context) (websocket.MessageType, io.Reader, error)
 	Write(ctx context.Context, typ websocket.MessageType, p []byte) error
 	Ping(ctx context.Context) error
+	// Close sends the close frame and waits for the browser's, which the
+	// library bounds poorly: after a data frame's header it reads the whole
+	// announced payload first, with no deadline. Only closeWithin calls it.
 	Close(code websocket.StatusCode, reason string) error
+	// CloseNow closes without a close handshake: it waits for nothing from
+	// the browser.
 	CloseNow() error
+	// Cut closes the TCP connection at once, ending whatever the library is
+	// waiting for, a Close in progress included (a CloseNow then is a no-op
+	// in the library).
+	Cut() error
 	SetReadLimit(n int64)
+}
+
+// librarySocket is the library's WebSocket with the TCP connection under
+// it.
+type librarySocket struct {
+	*websocket.Conn
+	raw net.Conn
+}
+
+func (s librarySocket) Cut() error { return s.raw.Close() }
+
+// closeWithin closes ws with a close handshake, and cuts it if the browser
+// has not answered within d.
+func closeWithin(ws socket, d time.Duration, code websocket.StatusCode, reason string) {
+	t := time.AfterFunc(d, func() { _ = ws.Cut() })
+	defer t.Stop()
+	_ = ws.Close(code, reason)
 }
 
 // serve registers a connection that has just opened and starts it.
@@ -292,7 +367,7 @@ func (h *Hub) serve(ctx context.Context, res *Reservation, ws socket) {
 		res.Release()
 		log.LogAttrs(ctx, slog.LevelError, "live event could not be delivered",
 			slog.String(keyMessageType, string(TypeHello)), observability.Err(err))
-		_ = ws.Close(websocket.StatusInternalError, "")
+		closeWithin(ws, h.grace, websocket.StatusInternalError, "")
 		return
 	}
 	ctx, cancel := context.WithCancel(ctx)
@@ -307,7 +382,7 @@ func (h *Hub) serve(ctx context.Context, res *Reservation, ws socket) {
 		h.mu.Unlock()
 		cancel()
 		res.Release()
-		_ = ws.Close(websocket.StatusGoingAway, closeText(reasonShutdown))
+		closeWithin(ws, h.grace, websocket.StatusGoingAway, closeText(reasonShutdown))
 		return
 	}
 	h.households[c.id.HouseholdID].conns[c] = struct{}{}

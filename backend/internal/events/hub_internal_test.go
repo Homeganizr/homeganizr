@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
+	"github.com/homeganizr/homeganizr/backend/internal/events/eventstest"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
@@ -27,18 +29,21 @@ import (
 type fakeSocket struct {
 	written chan []byte
 	// block makes every write wait until its context ends: a client that
-	// reads nothing.
+	// reads nothing. Each write first says so on writing.
 	block bool
 	// frames: nil is a data frame from the browser, an error is the browser
 	// going away.
 	frames  chan error
 	pingErr error
+	pings   atomic.Int32
 	// hold, when set, makes every write wait until it is closed (or the
 	// write's context ends); each write first says so on writing.
 	hold    chan struct{}
 	writing chan struct{}
 	// hangClose makes the close handshake wait for the peer, which never
-	// answers: it ends only when the connection is cut.
+	// answers: it ends only when the TCP connection is cut (Cut), as when
+	// the library reads an announced payload inside Close. No context of
+	// the connection's ends it.
 	hangClose bool
 
 	mu        sync.Mutex
@@ -48,18 +53,21 @@ type fakeSocket struct {
 	readLimit int64
 	closed    chan struct{}
 	once      sync.Once
+	// severed is closed by Cut.
+	severed   chan struct{}
+	severOnce sync.Once
 }
 
 func newFakeSocket() *fakeSocket {
 	return &fakeSocket{
 		written: make(chan []byte, 64), frames: make(chan error, 1), closed: make(chan struct{}),
-		writing: make(chan struct{}, 64),
+		writing: make(chan struct{}, 64), severed: make(chan struct{}),
 	}
 }
 
-// cut closes the connection without a handshake, as the library does when
+// drop closes the connection without a handshake, as the library does when
 // the context of a read or a write in progress ends.
-func (f *fakeSocket) cut() {
+func (f *fakeSocket) drop() {
 	f.mu.Lock()
 	f.cutOff = true
 	f.mu.Unlock()
@@ -71,7 +79,7 @@ func (f *fakeSocket) Reader(ctx context.Context) (websocket.MessageType, io.Read
 	case err := <-f.frames:
 		return websocket.MessageText, nil, err
 	case <-ctx.Done():
-		f.cut()
+		f.drop()
 		return 0, nil, ctx.Err()
 	case <-f.closed:
 		return 0, nil, net.ErrClosed
@@ -80,9 +88,10 @@ func (f *fakeSocket) Reader(ctx context.Context) (websocket.MessageType, io.Read
 
 func (f *fakeSocket) Write(ctx context.Context, _ websocket.MessageType, p []byte) error {
 	if f.block {
+		f.writing <- struct{}{}
 		select {
 		case <-ctx.Done():
-			f.cut()
+			f.drop()
 			return ctx.Err()
 		case <-f.closed:
 			return net.ErrClosed
@@ -93,7 +102,7 @@ func (f *fakeSocket) Write(ctx context.Context, _ websocket.MessageType, p []byt
 		select {
 		case <-f.hold:
 		case <-ctx.Done():
-			f.cut()
+			f.drop()
 			return ctx.Err()
 		}
 	}
@@ -112,20 +121,21 @@ func (f *fakeSocket) Write(ctx context.Context, _ websocket.MessageType, p []byt
 	return nil
 }
 
-func (f *fakeSocket) Ping(context.Context) error { return f.pingErr }
+func (f *fakeSocket) Ping(context.Context) error {
+	f.pings.Add(1)
+	return f.pingErr
+}
 
 func (f *fakeSocket) Close(code websocket.StatusCode, _ string) error {
 	f.mu.Lock()
 	f.closeCode = code
 	f.mu.Unlock()
 	if f.hangClose {
-		// The library gives up on the peer after 5s for the close frame
-		// and 5s for the answer.
 		select {
-		case <-f.closed:
+		case <-f.severed:
 		case <-time.After(10 * time.Second):
-			f.cut()
 		}
+		f.drop()
 		return net.ErrClosed
 	}
 	f.once.Do(func() { close(f.closed) })
@@ -138,6 +148,22 @@ func (f *fakeSocket) CloseNow() error {
 	f.mu.Unlock()
 	f.once.Do(func() { close(f.closed) })
 	return nil
+}
+
+func (f *fakeSocket) Cut() error {
+	f.severOnce.Do(func() { close(f.severed) })
+	f.drop()
+	return nil
+}
+
+// wasSevered reports whether Cut was called.
+func (f *fakeSocket) wasSevered() bool {
+	select {
+	case <-f.severed:
+		return true
+	default:
+		return false
+	}
 }
 
 func (f *fakeSocket) SetReadLimit(n int64) {
@@ -380,14 +406,14 @@ func TestASlowClientIsDropped(t *testing.T) {
 	fast := h.open(t, identity(hh, m, "fast"))
 
 	// The writer is stuck on hello; the queue holds two; the third drops it.
+	// The fast one drains each before the next, so that its own queue of
+	// two never fills, however slowly the test runs.
 	for i := range 3 {
 		h.Publish(h.ctx, ToMember(hh, m), Message{Type: TypeMeUpdated, Payload: i})
+		assert.Equal(t, TypeMeUpdated, fast.next(t).Type, "message %d", i)
 	}
 	_, cut := slow.waitClosed(t)
 	assert.True(t, cut, "cut off without a close handshake")
-	for i := range 3 {
-		assert.Equal(t, TypeMeUpdated, fast.next(t).Type, "message %d", i)
-	}
 	assert.False(t, fast.isClosed())
 
 	require.Eventually(t, func() bool { return len(h.logs.Find("live connection closed")) == 1 }, 5*time.Second, 5*time.Millisecond)
@@ -398,15 +424,52 @@ func TestASlowClientIsDropped(t *testing.T) {
 	assert.InDelta(t, 1, testutil.ToFloat64(h.metrics.connections), 0, "the dropped one is no longer counted")
 }
 
-// Any data frame from the browser closes the connection: it sends nothing.
-func TestADataFrameFromTheBrowserClosesTheConnection(t *testing.T) {
+// Any data frame from the browser cuts the connection, without a close
+// handshake: the browser sends nothing, and a close handshake would wait for
+// the frame's payload, which may never come.
+func TestADataFrameFromTheBrowserCutsTheConnection(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)
-	f := h.open(t, identity(uuid.New(), uuid.New(), "s"))
+	f := newFakeSocket()
+	f.hangClose = true
+	h.openSocket(t, identity(uuid.New(), uuid.New(), "s"), f)
+	f.next(t)
 	f.frames <- nil
-	code, _ := f.waitClosed(t)
-	assert.Equal(t, websocket.StatusPolicyViolation, code)
+	code, cut := f.waitClosed(t)
+	assert.True(t, cut)
+	assert.Zero(t, code, "no close frame")
 	require.Eventually(t, func() bool { return len(h.logs.Find("live connection closed")) == 1 }, 5*time.Second, 5*time.Millisecond)
 	assert.Equal(t, "client_message", h.logs.One("live connection closed").Str(keyCloseReason))
+}
+
+// A connection gives its places back as soon as it is decided to end, not
+// once the browser has answered the close, and a close the browser never
+// answers is cut once the hub's grace is over.
+func TestAClosingConnectionGivesItsPlaceBackAtOnce(t *testing.T) {
+	h := newTestHub(t, Config{MaxConnectionsPerMember: 1, MaxConnections: 1}, nil)
+	h.grace = time.Second
+	hh, m := uuid.New(), uuid.New()
+	f := newFakeSocket()
+	f.hangClose = true
+	h.openSocket(t, identity(hh, m, "s"), f)
+	f.next(t)
+	start := time.Now()
+	h.Publish(h.ctx, ToSession(hh, m, []byte("s")), Message{Type: TypeSessionEnded})
+	require.Eventually(t, func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return f.closeCode != 0
+	}, 5*time.Second, time.Millisecond, "the close handshake has begun")
+
+	r, err := h.Reserve(h.ctx, identity(hh, m, "s"))
+	require.NoError(t, err, "the member's place and the instance's are free")
+	r.Release()
+	assert.False(t, f.isClosed(), "while the close is still unanswered")
+	assert.InDelta(t, 0, testutil.ToFloat64(h.metrics.connections), 0)
+
+	code, _ := f.waitClosed(t)
+	assert.Equal(t, websocket.StatusNormalClosure, code)
+	assert.True(t, f.wasSevered(), "cut")
+	assert.GreaterOrEqual(t, time.Since(start), h.grace, "once the grace is over")
 }
 
 // A browser that goes away is logged as such.
@@ -447,10 +510,14 @@ func TestTheSessionIsCheckedOnATimer(t *testing.T) {
 		seen = append(seen, id)
 		return answer
 	}
-	h := newTestHub(t, Config{SessionCheckInterval: 5 * time.Millisecond}, check)
+	ticks := eventstest.NewTicks()
+	h := newTestHub(t, Config{CheckTicker: ticks.Ticker}, check)
 	id := identity(uuid.New(), uuid.New(), "s")
 	f := h.open(t, id)
 
+	ticks.Wait(t, 1)
+	ticks.Tick(t)
+	ticks.Tick(t)
 	require.Eventually(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(seen) >= 2 }, 5*time.Second, time.Millisecond)
 	mu.Lock()
 	assert.Equal(t, id, seen[0], "checked as the connection's member and session")
@@ -460,6 +527,7 @@ func TestTheSessionIsCheckedOnATimer(t *testing.T) {
 	mu.Lock()
 	answer = auth.ErrNotSignedIn
 	mu.Unlock()
+	ticks.Tick(t)
 	assert.Equal(t, TypeSessionEnded, f.next(t).Type)
 	code, _ := f.waitClosed(t)
 	assert.Equal(t, websocket.StatusNormalClosure, code)
@@ -485,9 +553,14 @@ func TestASessionCheckThatKeepsFailingClosesTheConnection(t *testing.T) {
 		answers = answers[1:]
 		return a
 	}
-	h := newTestHub(t, Config{SessionCheckInterval: 5 * time.Millisecond}, check)
+	ticks := eventstest.NewTicks()
+	h := newTestHub(t, Config{CheckTicker: ticks.Ticker}, check)
 	f := h.open(t, identity(uuid.New(), uuid.New(), "s"))
 
+	ticks.Wait(t, 1)
+	for i := 0; i < 20 && !f.isClosed(); i++ {
+		ticks.Tick(t)
+	}
 	code, cut := f.waitClosed(t)
 	assert.Equal(t, websocket.StatusInternalError, code)
 	assert.False(t, cut, "closed with a close frame")
@@ -505,6 +578,65 @@ func TestASessionCheckThatKeepsFailingClosesTheConnection(t *testing.T) {
 	for _, l := range failed {
 		assert.Equal(t, "ERROR", l.Level)
 	}
+}
+
+// A session.ended stuck behind a write that hangs still frees the places
+// once the hub's grace is over, not when the write gives up.
+func TestASessionEndedBehindAHungWriteFreesThePlaceWithinTheGrace(t *testing.T) {
+	h := newTestHub(t, Config{MaxConnectionsPerMember: 1}, nil)
+	h.grace = 100 * time.Millisecond
+	hh, m := uuid.New(), uuid.New()
+	f := newFakeSocket()
+	f.hold = make(chan struct{})
+	t.Cleanup(func() { close(f.hold) })
+	h.openSocket(t, identity(hh, m, "s"), f)
+	<-f.writing // hello is being written, and hangs
+	h.Publish(h.ctx, ToSession(hh, m, []byte("s")), Message{Type: TypeSessionEnded})
+	require.Eventually(t, func() bool {
+		r, err := h.Reserve(h.ctx, identity(hh, m, "s"))
+		if err == nil {
+			r.Release()
+		}
+		return err == nil
+	}, 2*time.Second, time.Millisecond, "the place is free once the grace is over")
+}
+
+// A session check has its own timeout, shorter than the interval, and does
+// not hold the pings back: a check that hangs until it times out leaves the
+// connection pinged meanwhile.
+func TestASlowSessionCheckDoesNotDelayThePings(t *testing.T) {
+	deadlines := make(chan time.Duration, 1)
+	release := make(chan struct{})
+	check := func(ctx context.Context) error {
+		dl, ok := ctx.Deadline()
+		if ok {
+			deadlines <- time.Until(dl)
+		}
+		select {
+		case <-release:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	ticks := eventstest.NewTicks()
+	h := newTestHub(t, Config{CheckTicker: ticks.Ticker, PingInterval: 5 * time.Millisecond, SessionCheckInterval: time.Minute}, check)
+	f := h.open(t, identity(uuid.New(), uuid.New(), "s"))
+
+	ticks.Wait(t, 1)
+	ticks.Tick(t)
+	select {
+	case d := <-deadlines:
+		assert.LessOrEqual(t, d, 10*time.Second, "half the interval, at most 10s")
+		assert.Greater(t, d, 5*time.Second)
+	case <-time.After(5 * time.Second):
+		t.Fatal("no check with a deadline")
+	}
+	pinged := f.pings.Load()
+	require.Eventually(t, func() bool { return f.pings.Load() >= pinged+3 }, 5*time.Second, time.Millisecond,
+		"pinged while the check is under way")
+	close(release)
+	assert.False(t, f.isClosed())
 }
 
 // A write that fails, because the browser went away, is normal: the
@@ -579,6 +711,7 @@ func TestShutdownDoesNotWaitOnAStuckClient(t *testing.T) {
 			f.block = true
 			f.hangClose = true
 			h.openSocket(t, identity(uuid.New(), uuid.New(), "s"), f)
+			<-f.writing // hello is being written
 			return f
 		},
 		"a close handshake that hangs": func(h testHub) *fakeSocket {
@@ -597,9 +730,10 @@ func TestShutdownDoesNotWaitOnAStuckClient(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newTestHub(t, Config{}, nil)
-			h.grace = 50 * time.Millisecond
+			h.grace = 300 * time.Millisecond
 			f := stuck(h)
 
+			start := time.Now()
 			stopped := make(chan struct{})
 			go func() {
 				defer close(stopped)
@@ -607,9 +741,12 @@ func TestShutdownDoesNotWaitOnAStuckClient(t *testing.T) {
 			}()
 			select {
 			case <-stopped:
-			case <-time.After(time.Second):
+			case <-time.After(5 * time.Second):
 				t.Fatal("the shutdown waited on the stuck client")
 			}
+			// The grace covers the write and the close together: not a
+			// grace for each, one after the other.
+			assert.Less(t, time.Since(start), h.grace*3/2)
 			assert.True(t, f.isClosed())
 			assert.InDelta(t, 0, testutil.ToFloat64(h.metrics.connections), 0)
 		})

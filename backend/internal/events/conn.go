@@ -21,6 +21,8 @@ const (
 	// dropped it.
 	reasonClientClosed closeReason = "client_closed"
 	// reasonClientMessage: the browser sent a data frame; it sends none.
+	// It is cut without a close handshake: the library would first read
+	// the frame's whole payload, however large it says it is.
 	reasonClientMessage closeReason = "client_message"
 	// reasonSlowClient: the send queue was full.
 	reasonSlowClient closeReason = "slow_client"
@@ -44,12 +46,10 @@ const (
 const maxCheckFailures = 3
 
 // closeCode is the WebSocket close code sent for a reason, and false when
-// the connection is cut without a close handshake: the browser is gone, or
-// cannot keep up and would not read the close frame either.
+// the connection is cut without a close handshake: the browser is gone,
+// cannot keep up and would not read the close frame either, or misbehaves.
 func closeCode(r closeReason) (websocket.StatusCode, bool) {
 	switch r {
-	case reasonClientMessage:
-		return websocket.StatusPolicyViolation, true
 	case reasonSessionEnded:
 		return websocket.StatusNormalClosure, true
 	case reasonShutdown:
@@ -63,8 +63,6 @@ func closeCode(r closeReason) (websocket.StatusCode, bool) {
 // closeText is the close frame's reason text: fixed, never content.
 func closeText(r closeReason) string {
 	switch r {
-	case reasonClientMessage:
-		return "no messages expected"
 	case reasonSessionEnded:
 		return "session ended"
 	case reasonShutdown:
@@ -100,14 +98,17 @@ type conn struct {
 	reason closeReason
 }
 
-// stop ends the connection for reason; the first reason wins. A slow client
-// and a missed ping are cut at once, a write in progress included; the
+// stop ends the connection for reason; the first reason wins. The
+// connection leaves the registry and gives its places back here, at once,
+// whatever its close will wait for. A slow client, a missed ping, a failed
+// write and a data frame are cut at once, a write in progress included; the
 // others are closed with a close handshake once the write in progress, if
-// any, is done.
+// any, is done. It is never called with the hub's lock held.
 func (c *conn) stop(r closeReason) {
 	c.once.Do(func() {
 		c.reason = r
 		close(c.quit)
+		c.hub.remove(c)
 		if _, handshake := closeCode(r); !handshake {
 			c.abort()
 		}
@@ -120,15 +121,27 @@ func (c *conn) stop(r closeReason) {
 // applies whatever reason stopped the connection first.
 func (c *conn) shutdown() {
 	c.stop(reasonShutdown)
-	time.AfterFunc(c.hub.grace, c.abort)
+	time.AfterFunc(c.hub.grace, c.cut)
+}
+
+// cut ends the connection at once, whatever it is waiting for: its context
+// (a write, a read, a ping, a session check) and its TCP connection (a close
+// handshake). Safe to call more than once, and after the connection ended.
+func (c *conn) cut() {
+	c.abort()
+	_ = c.ws.Cut()
 }
 
 // enqueue queues a message without waiting. A full queue drops the client:
 // it reconnects and refetches. A session.ended that cannot be queued still
-// ends the connection.
+// ends the connection, and one that is queued ends it within the hub's
+// grace even if a write in progress keeps it from being written by then.
 func (c *conn) enqueue(out outgoing) {
 	select {
 	case c.send <- out:
+		if out.final {
+			time.AfterFunc(c.hub.grace, func() { c.stop(reasonSessionEnded) })
+		}
 	default:
 		if out.final {
 			c.stop(reasonSessionEnded)
@@ -139,8 +152,18 @@ func (c *conn) enqueue(out outgoing) {
 }
 
 // run serves the connection until it ends: a reader, which ends it on any
-// data frame or when the browser goes; a keeper, which pings and checks the
-// session; and the writer, here.
+// data frame or when the browser goes; a pinger; a session checker; and the
+// writer, here.
+//
+// No wait on the browser is unbounded, and none holds a place. The
+// connection's places (the member's and the instance's) are given back the
+// moment it is decided to end (stop), before anything waits on the
+// browser. A write waits writeTimeout at most, session.ended the hub's
+// grace; a ping waits one ping interval, a session check checkTimeout. A
+// close handshake is cut if the browser has not answered within the grace;
+// a misbehaving, slow or vanished browser gets no close handshake at all.
+// On shutdown the whole connection, write in progress and close handshake
+// included, is cut once the grace is over.
 func (c *conn) run(ctx context.Context) {
 	defer c.hub.wg.Done()
 	defer c.abort()
@@ -151,17 +174,17 @@ func (c *conn) run(ctx context.Context) {
 
 	var wg sync.WaitGroup
 	wg.Go(func() { c.read(ctx) })
-	wg.Go(func() { c.keep(ctx) })
+	wg.Go(func() { c.pings(ctx) })
+	wg.Go(func() { c.checks(ctx) })
 	reason := c.write(ctx)
 
-	// Taken out of the registry only once closed, so that a shutdown
-	// meanwhile still finds it, and cuts a close handshake that hangs.
+	// Stopped, so out of the registry and its places free: a shutdown no
+	// longer finds it, and the close bounds itself.
 	if code, handshake := closeCode(reason); handshake {
-		_ = c.ws.Close(code, closeText(reason))
+		closeWithin(c.ws, c.hub.grace, code, closeText(reason))
 	} else {
 		_ = c.ws.CloseNow()
 	}
-	c.hub.remove(c)
 	c.abort()
 	wg.Wait()
 
@@ -192,7 +215,13 @@ func (c *conn) write(ctx context.Context) closeReason {
 				return c.reason
 			default:
 			}
-			wctx, cancel := context.WithTimeout(ctx, writeTimeout)
+			// session.ended ends the connection: a browser that does not
+			// take it within the grace is not waited for any longer.
+			timeout := writeTimeout
+			if out.final {
+				timeout = c.hub.grace
+			}
+			wctx, cancel := context.WithTimeout(ctx, timeout)
 			err := c.ws.Write(wctx, websocket.MessageText, out.data)
 			cancel()
 			if err != nil {
@@ -223,19 +252,11 @@ func (c *conn) read(ctx context.Context) {
 	c.stop(reasonClientClosed)
 }
 
-// keep pings the browser and checks the session, each on its timer, until
-// the connection stops. A session that is gone ends the connection with
-// session.ended. A check that fails otherwise is tried again at the next
-// tick; maxCheckFailures in a row close the connection without
-// session.ended, so the browser reconnects and the handshake decides. A run
-// of failures is logged once, at Error; a success starts the count again.
-func (c *conn) keep(ctx context.Context) {
-	log := observability.FromContext(ctx)
+// pings pings the browser on its timer until the connection stops; one
+// that does not answer within the ping interval is cut.
+func (c *conn) pings(ctx context.Context) {
 	ping := time.NewTicker(c.hub.cfg.PingInterval)
 	defer ping.Stop()
-	check := time.NewTicker(c.hub.cfg.SessionCheckInterval)
-	defer check.Stop()
-	failures := 0
 	for {
 		select {
 		case <-ctx.Done():
@@ -250,8 +271,30 @@ func (c *conn) keep(ctx context.Context) {
 				c.stop(reasonPingTimeout)
 				return
 			}
-		case <-check.C:
-			cctx, cancel := context.WithTimeout(ctx, c.hub.cfg.SessionCheckInterval)
+		}
+	}
+}
+
+// checks checks the session on its timer until the connection stops. A
+// session that is gone ends the connection with session.ended. A check that
+// fails otherwise, or takes longer than checkTimeout, is tried again at the
+// next tick; maxCheckFailures in a row close the connection without
+// session.ended, so the browser reconnects and the handshake decides. A run
+// of failures is logged once, at Error; a success starts the count again.
+func (c *conn) checks(ctx context.Context) {
+	log := observability.FromContext(ctx)
+	ticks, stopTicks := c.hub.cfg.CheckTicker(c.hub.cfg.SessionCheckInterval)
+	defer stopTicks()
+	timeout := checkTimeout(c.hub.cfg.SessionCheckInterval)
+	failures := 0
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-c.quit:
+			return
+		case <-ticks:
+			cctx, cancel := context.WithTimeout(ctx, timeout)
 			err := c.hub.sessions(cctx)
 			cancel()
 			switch {

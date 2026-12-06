@@ -15,6 +15,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
+	"github.com/homeganizr/homeganizr/backend/internal/events/eventstest"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
@@ -75,6 +76,9 @@ type appStack struct {
 	passwords *service.Passwords
 	// stopHub stops the live hub, as a shutdown does, and waits for it.
 	stopHub func()
+	// liveChecks runs the live connections' session checks: they run
+	// when a test ticks them, not on real time.
+	liveChecks *eventstest.Ticks
 }
 
 // cheapHashing hashes passwords with tiny argon2id parameters, so that the
@@ -113,7 +117,11 @@ func newAppStackHashing(t *testing.T, cfg config.Config, hashing func(int, int, 
 	c := &clock{t: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)}
 	m := observability.NewMetrics()
 	p := &pinger{}
-	a, err := wireApp(ctx, wiring{pool: pool, health: p, cfg: cfg, reg: m.Registerer(), version: "t", now: c.Now, hashing: hashing})
+	checks := eventstest.NewTicks()
+	a, err := wireApp(ctx, wiring{
+		pool: pool, health: p, cfg: cfg, reg: m.Registerer(), version: "t", now: c.Now, hashing: hashing,
+		liveChecks: checks.Ticker,
+	})
 	require.NoError(t, err)
 	apiHandler, srv, err := newAPI(a.handler, m, cfg.HTTP, logger, "t", a.auth)
 	require.NoError(t, err)
@@ -141,6 +149,7 @@ func newAppStackHashing(t *testing.T, cfg config.Config, hashing func(int, int, 
 		cookieName: cookieName,
 		passwords:  a.passwords,
 		stopHub:    stopHub,
+		liveChecks: checks,
 	}
 }
 
