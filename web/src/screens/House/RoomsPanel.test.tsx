@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { components } from "../../api/gen/schema";
+import { roomKeys } from "../../rooms/queries";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { json, mockSession, renderApp, sam } from "../../test/server";
 
@@ -162,6 +163,62 @@ test("renaming: a name over 40 characters shows the note and sends nothing; the 
   expect(field).toHaveValue("y".repeat(41));
   expect(field).toHaveFocus();
   expect(count(`PATCH /api/v1/rooms/${garage.id}`)).toBe(0);
+});
+
+const composed = "\u00e9"; // é as one character
+const decomposed = "e\u0301"; // e followed by a combining accent: one character once composed, as the server counts
+
+test("adding: 40 accented letters typed as letter plus accent are 40 characters, as the server counts them", async () => {
+  const { user } = await open(four, (state) => ({
+    "POST /api/v1/rooms": async (request) => {
+      const room = { id: "0198b000-0000-7000-8000-000000000005", name: ((await request.json()) as { name: string }).name };
+      state.rooms.push(room);
+      return json(201, room);
+    },
+  }));
+  await listed();
+  await user.click(addField());
+  await user.paste(decomposed.repeat(40));
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  await waitFor(() => expect(names()).toContain(composed.repeat(40)));
+  expect(server.bodies["POST /api/v1/rooms"]).toEqual([{ name: composed.repeat(40) }]);
+  expect(within(panel()).queryByText(/up to 40/)).toBeNull();
+
+  await user.paste(decomposed.repeat(41)); // one too many, however it is typed
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  expect(await within(panel()).findByText(/up to 40/)).toBeInTheDocument();
+  expect(count("POST /api/v1/rooms")).toBe(1);
+});
+
+test("renaming: 40 accented letters, composed or not, are sent; 41 are not", async () => {
+  const { user } = await open(four, (state) => ({
+    [`PATCH /api/v1/rooms/${garage.id}`]: async (request) => {
+      const room = { id: garage.id, name: ((await request.json()) as { name: string }).name };
+      state.rooms = state.rooms.map((r) => (r.id === room.id ? room : r));
+      return json(200, room);
+    },
+  }));
+  await listed();
+  await user.click(screen.getByRole("button", { name: "Rename Garage" }));
+  let field = within(panel()).getByLabelText("Room name");
+  await user.clear(field);
+  await user.paste(decomposed.repeat(41));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(await within(panel()).findByText(/up to 40/)).toBeInTheDocument();
+  expect(count(`PATCH /api/v1/rooms/${garage.id}`)).toBe(0);
+  await user.clear(field);
+  await user.paste(decomposed.repeat(40));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(names()).toContain(composed.repeat(40)));
+  expect(server.bodies[`PATCH /api/v1/rooms/${garage.id}`]).toEqual([{ name: composed.repeat(40) }]);
+
+  await user.click(screen.getByRole("button", { name: `Rename ${composed.repeat(40)}` }));
+  field = within(panel()).getByLabelText("Room name");
+  await user.clear(field);
+  await user.paste(composed.repeat(41));
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(await within(panel()).findByText(/up to 40/)).toBeInTheDocument();
+  expect(count(`PATCH /api/v1/rooms/${garage.id}`)).toBe(1);
 });
 
 test("adding: two presses send one request", async () => {
@@ -368,7 +425,7 @@ test("removing: two presses on Remove room send one request", async () => {
 
 /** What the server does with a reorder: the household's order becomes the one asked for. */
 function reorderState(state: State, ids: string[]): Room[] {
-  state.rooms = ids.map((id) => four.find((r) => r.id === id)!);
+  state.rooms = ids.map((id) => state.rooms.find((r) => r.id === id)!);
   return state.rooms;
 }
 const handle = (name: string) => screen.getByRole("button", { name: `Move ${name}` });
@@ -501,30 +558,43 @@ test("a read that was on its way when a newer signal came is not the one that la
   expect(names()).toEqual(["Kitchen", "Garage", "Attic", "Garden", "Pool"]);
 });
 
-test("a live signal that arrives while this device's reorder is on its way does not undo it, and the list is read when it settles", async () => {
-  const answer = held(() => json(200, [garage, kitchen, attic, garden]));
+/** A promise the test resolves when it wants. */
+function gate() {
+  let open: () => void = () => undefined;
+  const passed = new Promise<void>((resolve) => (open = resolve));
+  return { open, passed };
+}
+/** How many times the rooms entry has taken a list from a read. */
+const listReads = (client: ReturnType<typeof renderApp>["client"]) => client.getQueryState(roomKeys.list)?.dataUpdateCount ?? 0;
+
+test("a live signal that arrives while this device's reorder is on its way is read, under this device's order, and the list is read when it settles", async () => {
+  const commit = gate();
   const { user, socket, state } = await open(four, (state) => ({
     "PUT /api/v1/room-order": async (request) => {
-      reorderState(state, ((await request.json()) as { roomIds: string[] }).roomIds);
-      return answer.handler();
+      const ids = ((await request.json()) as { roomIds: string[] }).roomIds;
+      await commit.passed; // not saved yet
+      return json(200, reorderState(state, ids));
     },
   }));
   await listed();
   handle("Kitchen").focus();
   await user.keyboard("{ArrowDown}");
   await waitFor(() => expect(count("PUT /api/v1/room-order")).toBe(1));
-  // Somebody else renames Garage after our reorder committed, and the read that follows says the old order's names.
-  state.rooms = [garage, kitchen, attic, garden].map((r) => (r.id === garage.id ? { ...r, name: "Shed" } : r));
+  // Somebody else renames Garage before our reorder is saved: the read that follows has their name and the old order.
+  state.rooms = state.rooms.map((r) => (r.id === garage.id ? { ...r, name: "Shed" } : r));
   signal(socket);
-  await act(async () => {});
-  expect(names()).toEqual(["Garage", "Kitchen", "Attic", "Garden"]); // our order is what shows while it is pending
-  answer.release();
-  await waitFor(() => expect(names()).toEqual(["Shed", "Kitchen", "Attic", "Garden"])); // the newer name is not lost
+  await waitFor(() => expect(names()).toContain("Shed")); // the signal was read
+  expect(names()).toEqual(["Shed", "Kitchen", "Attic", "Garden"]); // and our order is laid over it while it is pending
+  commit.open();
+  await waitFor(() => expect(count("GET /api/v1/rooms")).toBe(3));
+  await waitFor(() => expect(names()).toEqual(["Shed", "Kitchen", "Attic", "Garden"]));
 });
 
 test("a rename's answer that comes after a newer name arrived by signal does not bring the older name back", async () => {
   const answer = held(() => json(200, { id: garage.id, name: "Workshop" }));
-  const { user, socket, state } = await open(four, (state) => ({
+  let down = false;
+  const { user, socket, state, client } = await open(four, (state) => ({
+    "GET /api/v1/rooms": () => (down ? error(500, "unavailable") : json(200, state.rooms)),
     [`PATCH /api/v1/rooms/${garage.id}`]: async () => {
       state.rooms = state.rooms.map((r) => (r.id === garage.id ? { ...r, name: "Workshop" } : r));
       return answer.handler();
@@ -538,10 +608,102 @@ test("a rename's answer that comes after a newer name arrived by signal does not
   await waitFor(() => expect(count(`PATCH /api/v1/rooms/${garage.id}`)).toBe(1));
   state.rooms = state.rooms.map((r) => (r.id === garage.id ? { ...r, name: "Shed" } : r)); // another member, after ours
   signal(socket);
-  await waitFor(() => expect(count("GET /api/v1/rooms")).toBe(2));
+  await waitFor(() => expect(listReads(client)).toBe(2)); // the signal's read has landed
+  down = true; // and the read after our answer fails, so only what the entry holds can show
   answer.release();
   await waitFor(() => expect(within(panel()).queryByLabelText("Room name")).toBeNull());
+  await waitFor(() => expect(count("GET /api/v1/rooms")).toBe(3));
   expect(names()).toEqual(["Kitchen", "Shed", "Attic", "Garden"]);
+});
+
+test("a signal during the very first read is followed by a read that started after it", async () => {
+  const first = gate();
+  let reads = 0;
+  const pool = { id: "0198b000-0000-7000-8000-000000000005", name: "Pool" };
+  const { socket, state } = await open(four, (state) => ({
+    "GET /api/v1/rooms": async () => {
+      reads += 1;
+      const snapshot = [...state.rooms];
+      if (reads === 1) await first.passed; // the first read, with the list before Pool, held
+      return json(200, snapshot);
+    },
+  }));
+  await waitFor(() => expect(reads).toBe(1));
+  expect(within(panel()).getByText("Loading the rooms…")).toBeInTheDocument();
+  state.rooms = [...four, pool];
+  signal(socket);
+  first.open(); // the old read answers
+  await waitFor(() => expect(names()).toEqual(["Kitchen", "Garage", "Attic", "Garden", "Pool"]));
+  expect(reads).toBe(2);
+});
+
+test("an add that settles during the very first read is followed by a read that started after it", async () => {
+  const first = gate();
+  let reads = 0;
+  const pool = { id: "0198b000-0000-7000-8000-000000000005", name: "Pool" };
+  const { user } = await open(four, (state) => ({
+    "GET /api/v1/rooms": async () => {
+      reads += 1;
+      const snapshot = [...state.rooms];
+      if (reads === 1) await first.passed;
+      return json(200, snapshot);
+    },
+    "POST /api/v1/rooms": () => {
+      state.rooms.push(pool);
+      return json(201, pool);
+    },
+  }));
+  await waitFor(() => expect(reads).toBe(1));
+  await user.type(addField(), "Pool{Enter}");
+  expect(await within(panel()).findByText("Pool added.")).toBeInTheDocument();
+  first.open();
+  await waitFor(() => expect(names()).toEqual(["Kitchen", "Garage", "Attic", "Garden", "Pool"]));
+  expect(reads).toBe(2);
+});
+
+test("a saved reorder whose following read fails keeps the saved order; the rooms entry holds only what the server's list said", async () => {
+  let down = false;
+  const { user, client } = await open(four, (state) => ({
+    "GET /api/v1/rooms": () => (down ? error(500, "unavailable") : json(200, state.rooms)),
+    "PUT /api/v1/room-order": async (request) => {
+      const rooms = reorderState(state, ((await request.json()) as { roomIds: string[] }).roomIds);
+      down = true;
+      return json(200, rooms);
+    },
+  }));
+  await listed();
+  handle("Kitchen").focus();
+  await user.keyboard("{ArrowDown}");
+  await waitFor(() => expect(count("GET /api/v1/rooms")).toBe(2));
+  await waitFor(() => expect(client.getQueryState(roomKeys.list)?.status).toBe("error"));
+  expect(names()).toEqual(["Garage", "Kitchen", "Attic", "Garden"]); // the order the server gave, not the one before it
+  expect(client.getQueryData(roomKeys.list)).toEqual(four); // the entry is the last list read, never written by hand
+  expect(within(panel()).queryByText(/could not be saved/)).toBeNull();
+});
+
+test("a newer order read while this device's reorder was on its way is not overwritten by that reorder's late answer, even when the next read fails", async () => {
+  const answer = held(() => json(200, [garage, kitchen, attic, garden]));
+  let down = false;
+  const { user, socket, state, client } = await open(four, (state) => ({
+    "GET /api/v1/rooms": () => (down ? error(500, "unavailable") : json(200, [...state.rooms])),
+    "PUT /api/v1/room-order": async (request) => {
+      reorderState(state, ((await request.json()) as { roomIds: string[] }).roomIds); // saved at once, answer held
+      return answer.handler();
+    },
+  }));
+  await listed();
+  handle("Kitchen").focus();
+  await user.keyboard("{ArrowDown}");
+  await waitFor(() => expect(count("PUT /api/v1/room-order")).toBe(1));
+  state.rooms = [...four]; // another device puts Kitchen back on top, after ours was saved
+  signal(socket);
+  await waitFor(() => expect(listReads(client)).toBe(2)); // that newer order has been read
+  expect(names()).toEqual(["Garage", "Kitchen", "Attic", "Garden"]); // ours shows while its request is out
+  down = true;
+  answer.release(); // our late answer, then a failed read
+  await waitFor(() => expect(count("GET /api/v1/rooms")).toBe(3));
+  await waitFor(() => expect(client.getQueryState(roomKeys.list)?.status).toBe("error"));
+  expect(names()).toEqual(["Kitchen", "Garage", "Attic", "Garden"]);
 });
 
 test("a reorder answered after the session changed does not reach the next session's list, and its queued order is not sent", async () => {
@@ -627,7 +789,9 @@ test("a reorder that fails when the read that follows fails too puts the last kn
   expect(names()).toEqual(["Kitchen", "Garage", "Attic", "Garden"]);
 });
 
-test("a add whose answer comes after the field was typed in again keeps what was typed", async () => {
+const busy = (element: HTMLElement) => expect(element).toHaveAttribute("aria-disabled", "true");
+
+test("while an add is on its way its field and key are busy: typing and pressing again do nothing, and its answer clears what was sent", async () => {
   const pool = { id: "0198b000-0000-7000-8000-000000000005", name: "Pool" };
   const answer = held(() => json(201, pool));
   const { user } = await open(four, (state) => ({
@@ -639,14 +803,22 @@ test("a add whose answer comes after the field was typed in again keeps what was
   await listed();
   await user.type(addField(), "Pool{Enter}");
   await waitFor(() => expect(count("POST /api/v1/rooms")).toBe(1));
-  await user.clear(addField());
-  await user.type(addField(), "Cellar");
+  busy(addField());
+  expect(addField()).toHaveAttribute("readonly");
+  busy(screen.getByRole("button", { name: "Add" }));
+  expect(addField()).toHaveFocus();
+  await user.type(addField(), "Cellar{Enter}");
+  await user.click(screen.getByRole("button", { name: "Add" }));
+  expect(addField()).toHaveValue("Pool");
   answer.release();
-  await waitFor(() => expect(names()).toContain("Pool"));
-  expect(addField()).toHaveValue("Cellar");
+  expect(await within(panel()).findByText("Pool added.")).toBeInTheDocument(); // the answer has done its work
+  expect(addField()).toHaveValue("");
+  expect(addField()).not.toHaveAttribute("aria-disabled");
+  expect(addField()).toHaveFocus();
+  expect(count("POST /api/v1/rooms")).toBe(1);
 });
 
-test("a rename's answer does not close a form opened again after the first was cancelled", async () => {
+test("while a new name is being saved the form is busy: typing, saving again and closing do nothing, and its answer closes it", async () => {
   const answer = held(() => json(200, { id: garage.id, name: "Shed" }));
   const { user } = await open(four, (state) => ({
     [`PATCH /api/v1/rooms/${garage.id}`]: async () => {
@@ -660,32 +832,76 @@ test("a rename's answer does not close a form opened again after the first was c
   await user.clear(field);
   await user.type(field, "Shed{Enter}");
   await waitFor(() => expect(count(`PATCH /api/v1/rooms/${garage.id}`)).toBe(1));
+  busy(field);
+  expect(field).toHaveAttribute("readonly");
+  busy(screen.getByRole("button", { name: "Save" }));
+  busy(screen.getByRole("button", { name: "Cancel" }));
+  expect(field).toHaveFocus();
+  await user.type(field, "Workshop{Enter}{Escape}");
   await user.click(screen.getByRole("button", { name: "Cancel" }));
-  await user.click(screen.getByRole("button", { name: "Rename Garage" }));
-  await user.type(within(panel()).getByLabelText("Room name"), "{Backspace}x");
+  expect(within(panel()).getByLabelText("Room name")).toHaveValue("Shed");
   answer.release();
-  await waitFor(() => expect(count("GET /api/v1/rooms")).toBe(2)); // the answer has settled
-  expect(within(panel()).getByLabelText("Room name")).toBeInTheDocument(); // the newer form is still open
+  expect(await within(panel()).findByText("Renamed to Shed.")).toBeInTheDocument(); // the answer has done its work
+  await waitFor(() => expect(within(panel()).queryByLabelText("Room name")).toBeNull());
+  expect(screen.getByRole("button", { name: "Rename Shed" })).toHaveFocus();
+  expect(count(`PATCH /api/v1/rooms/${garage.id}`)).toBe(1);
 });
 
-test("a removal's answer does not close the confirmation of another room opened after the first was dismissed", async () => {
+test("a refused new name puts its note under the text that was sent, which is still in the field", async () => {
+  const answer = held(() => error(409, "room_name_taken"));
+  const { user } = await open(four, { [`PATCH /api/v1/rooms/${garage.id}`]: () => answer.handler() });
+  await listed();
+  await user.click(screen.getByRole("button", { name: "Rename Garage" }));
+  const field = within(panel()).getByLabelText("Room name");
+  await user.clear(field);
+  await user.type(field, "Kitchen{Enter}");
+  await waitFor(() => expect(count(`PATCH /api/v1/rooms/${garage.id}`)).toBe(1));
+  await user.type(field, "ette");
+  answer.release();
+  const note = "There is already a room with that name. Pick another one.";
+  expect(await within(panel()).findByText(note)).toBeInTheDocument();
+  expect(field).toHaveValue("Kitchen");
+  expect(field).toHaveAccessibleDescription(note);
+  expect(field).toHaveFocus();
+  expect(field).not.toHaveAttribute("readonly");
+  await user.type(field, "ette"); // usable again
+  expect(field).toHaveValue("Kitchenette");
+});
+
+test("while a removal is on its way its dialog stays, busy, until the answer; then another room's removal is sent at the first press", async () => {
   const answer = held(() => new Response(null, { status: 204 }));
   const { user } = await open(four, (state) => ({
     [`DELETE /api/v1/rooms/${garage.id}`]: async () => {
       state.rooms = state.rooms.filter((r) => r.id !== garage.id);
       return answer.handler();
     },
+    [`DELETE /api/v1/rooms/${attic.id}`]: () => {
+      state.rooms = state.rooms.filter((r) => r.id !== attic.id);
+      return new Response(null, { status: 204 });
+    },
   }));
   await listed();
   await user.click(screen.getByRole("button", { name: "Remove Garage" }));
   await user.click(await screen.findByRole("button", { name: "Remove room" }));
   await waitFor(() => expect(count(`DELETE /api/v1/rooms/${garage.id}`)).toBe(1));
-  await user.click(screen.getByRole("button", { name: "Keep it" }));
-  await user.click(screen.getByRole("button", { name: "Remove Attic" }));
-  expect(await screen.findByRole("dialog", { name: "Remove Attic?" })).toBeInTheDocument();
+  const dialog = screen.getByRole("dialog", { name: "Remove Garage?" });
+  busy(within(dialog).getByRole("button", { name: "Keep it" }));
+  busy(within(dialog).getByRole("button", { name: "Remove room" }));
+  await user.click(within(dialog).getByRole("button", { name: "Keep it" }));
+  await user.keyboard("{Escape}");
+  await user.click(within(dialog).getByRole("button", { name: "Remove room" }));
+  expect(screen.getByRole("dialog", { name: "Remove Garage?" })).toBeInTheDocument();
   answer.release();
-  await waitFor(() => expect(names()).not.toContain("Garage"));
-  expect(screen.getByRole("dialog", { name: "Remove Attic?" })).toBeInTheDocument();
+  expect(await within(panel()).findByText("Garage removed.")).toBeInTheDocument(); // the answer has done its work
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(count(`DELETE /api/v1/rooms/${garage.id}`)).toBe(1);
+
+  await user.click(screen.getByRole("button", { name: "Remove Attic" }));
+  const next = await screen.findByRole("dialog", { name: "Remove Attic?" });
+  expect(within(next).getByRole("button", { name: "Remove room" })).not.toHaveAttribute("aria-disabled");
+  await user.click(within(next).getByRole("button", { name: "Remove room" }));
+  await waitFor(() => expect(names()).toEqual(["Kitchen", "Garden"]));
+  expect(count(`DELETE /api/v1/rooms/${attic.id}`)).toBe(1);
 });
 
 test("a room removed by someone else while its handle has focus moves focus to the next room's handle", async () => {
