@@ -46,7 +46,7 @@ An agent knows only what the brief says. A good brief has:
 3. **Decisions already made**, stated as decisions, so the agent does not re-decide them.
 4. **Boundaries**: files it may touch; who else is working in the tree right now and where; "do not edit `docs/`, `AGENTS.md`, `README.md`"; "do not commit or push" unless it is the integrator.
 5. **Practical traps**: agents sharing one checkout share its services, so give each a distinct port range and a scratch database, and forbid `mise run db:down`. An agent that must run things independently gets its own git worktree: `mise run setup` there gives it its own database, ports and Compose project (tasks refuse to run in a worktree until it has), and `mise run worktree:clean` must be run before the worktree is removed.
-6. **The numbers rule**, repeated every time: never write an issue or pull request number in any lasting text.
+6. **The numbers rule**, repeated every time: never write an issue or pull request number in any lasting text. The single exception goes in integrator briefs: the pull request description must end with a `Fixes #<number>` line for its issue.
 7. **How to finish**: the checks that must pass, and the exact shape of the final message. Ask for a short message: what changed, what was not done, what could not be verified, and which doc sentences are now wrong. That last item is how the docs stay current.
 
 Launch independent agents in one message so they run together. Agents sharing the working tree must have disjoint files; otherwise give each a worktree.
@@ -59,7 +59,7 @@ A feature is a vertical slice: it is done when the owner can see it and try it. 
 2. `backend-dev`: contract (`api/openapi.yaml`), generated code, migration, repository, service, handler. MCP tools come from the contract.
 3. `frontend-dev`: the screen, from `design/mockups/arcade/` and `docs/design-brief.md`.
 4. Every slice arrives logged (level table in `docs/architecture.md`) and translated (English source, French and Spanish). `translator` runs after any change to text a person reads, before QA.
-5. `integrator`: commits, the stack of small pull requests, descriptions with "how to try it" and a screenshot, links to the issue through GitHub's linked-issues field.
+5. `integrator`: commits, the stack of small pull requests, descriptions with "how to try it" and a screenshot, and a closing `Fixes #<number>` line for the issue.
 6. Review (below), fixes, then `qa` once on the top of the stack.
 7. Update the docs in the same stack. Tell the owner it is ready to try and to merge.
 
@@ -80,6 +80,7 @@ A feature is a vertical slice: it is done when the owner can see it and try it. 
 - Browser tests run in CI on `main` only. On a pull request, have the integrator add the `run-e2e` label once the work is ready for the owner (the workflow removes the label and runs them); a passing local run on macOS has already differed from the Linux runner once.
 - Commit author is the owner's configured identity; do not change git configuration.
 - Mockup screenshots are Git LFS files.
+- After a merge, have the integrator check the issue closed and moved to Done; if a pull request went in without its `Fixes` line, the issue stays open.
 - Follow-ups found in review become issues, labelled and on the board, in milestone order.
 
 ## Reporting to the owner
