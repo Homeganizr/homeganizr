@@ -173,11 +173,18 @@ description = "Download the Playwright browser into web/node_modules (project-lo
 run = "npm --prefix web run e2e:install"
 
 [tasks.e2e]
-description = "Run the Playwright end-to-end specs against the web dev server"
+description = "Run the Playwright end-to-end specs against the web dev server and a real backend on a scratch database (starts Docker services; the run creates, migrates and drops its own database and never touches the development one)"
 depends = ["worktree:guard"]
-run = "npm --prefix web run e2e"
+run = [
+  "mise run db:up",
+  "node web/scripts/e2e.mjs",
+]
 
 [tasks.screenshots]
-description = "Screenshot /components and every shell route at 375px and 1280px into web/screenshots (git-ignored)"
+description = "Screenshot /components and every shell route at 375px and 1280px into web/screenshots (git-ignored), on a scratch database"
 depends = ["worktree:guard"]
-run = "npm --prefix web run screenshots"
+# Signed-in screens need a backend: the script starts it, on a scratch database it creates, migrates and drops itself.
+run = [
+  "mise run db:up",
+  "npm --prefix web run screenshots",
+]

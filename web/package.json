@@ -14,7 +14,7 @@
     "test": "vitest run",
     "i18n:check": "node scripts/i18n-check.ts",
     "e2e:install": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium",
-    "e2e": "PLAYWRIGHT_BROWSERS_PATH=0 playwright test",
+    "e2e": "node scripts/e2e.mjs",
     "screenshots": "PLAYWRIGHT_BROWSERS_PATH=0 node scripts/screenshots.mjs"
   },
   "dependencies": {

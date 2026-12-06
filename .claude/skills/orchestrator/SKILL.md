@@ -76,7 +76,7 @@ A feature is a vertical slice: it is done when the owner can see it and try it. 
 ## Git and GitHub, through the integrator
 
 - Nothing reaches `main` except through a pull request. Agents never merge.
-- Before any push the integrator runs lint, tests, build, `check-generated` and the secret scan.
+- Before any push the integrator runs only the fast checks, once, at the top of the stack: lint, `check-generated` and the secret scan (owner's rule, 2026-12-05). Tests and build are the developer's to run before handing work over, and CI's on every pull request head. Do not ask the integrator to wait for CI in a commit run, and keep issue filing and description rewrites out of it; check CI separately.
 - Browser tests run in CI on `main` only. On a pull request, have the integrator add the `run-e2e` label once the work is ready for the owner (the workflow removes the label and runs them); a passing local run on macOS has already differed from the Linux runner once.
 - Commit author is the owner's configured identity; do not change git configuration.
 - Mockup screenshots are Git LFS files.

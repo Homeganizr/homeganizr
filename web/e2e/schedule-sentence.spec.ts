@@ -1,6 +1,8 @@
-import { expect, test, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
+import { chooseLanguageAndSave, expect, signedIn as test } from "./support";
 
-// The preview endpoint is answered at the network level: the browser job runs only the web dev server, not the API.
+// The preview endpoint is answered at the network level, so these specs test the app's use of the answer; the rest of the
+// specs run against a real backend.
 // The answer depends on the Accept-Language the app sends, as the real server's does.
 const words = {
   en: { sentence: "Monday and Thursday, every week.", note: "Fixed to the calendar.", problem: "The end date is before the start date." },
@@ -33,7 +35,7 @@ test("schedule sentences, notes, errors and dates follow the chosen language", a
 
   // The language is chosen on the House screen and kept on the device.
   await page.goto("/house");
-  await page.getByRole("radio", { name: "Français" }).check({ force: true });
+  await chooseLanguageAndSave(page, "Français");
   await page.goto("/components#schedule");
   await expect(section.getByText(words.fr.sentence).first()).toBeVisible();
   await expect(section.getByText(words.fr.problem)).toBeVisible();
@@ -47,7 +49,7 @@ test("changing the language inside the app, then coming back, shows the new lang
 
   // Client-side navigation only: the page is never reloaded, so what changes is the app's own cache.
   await page.getByRole("navigation", { name: "Screens" }).getByRole("link", { name: "House" }).click();
-  await page.getByRole("radio", { name: "Español" }).check({ force: true });
+  await chooseLanguageAndSave(page, "Español");
   await page.goBack();
   const section = page.locator("#schedule");
   await expect(section.getByText(words.es.sentence).first()).toBeVisible();
