@@ -212,7 +212,7 @@ Agent access carries the same weight as the app's own API: every operation the a
 - Reminders and notifications of any kind.
 - Shopping list and other household helpers (planned later).
 - Hosting. The app runs locally during development and is built so that cloud or home hosting both remain possible.
-- Belonging to more than one household. The system itself holds many households (see `architecture.md`), but a member belongs to exactly one.
+- Belonging to more than one household. The system itself holds many households (see [[architecture#Households and tenancy]]), but a member belongs to exactly one.
 - Colour variants. The design is built on CSS variables so they can be added later.
 - Dormant households. Planned for later: when a household has not been used for a set length of time, scheduling stops for it and its undone tasks are cleared. The length of time and what "cleared" records are not decided.
 - Times of day.

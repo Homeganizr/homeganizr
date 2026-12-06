@@ -23,7 +23,7 @@ If you catch yourself running a build, editing a source file or typing a git com
 
 The owner's own choices are final. Do not reopen them: Go, PostgreSQL, React; contract first; MCP as important as the API; arcade design; no blame; assignment optional; `mise` and Docker only; operator metrics only.
 
-`docs/` is an Obsidian vault that people read and explore (owner's request); `docs/index.md` holds its rules. When you write there: link to the document that defines what you mention, with relative Markdown links and never wikilinks or heading anchors; add a small Mermaid diagram wherever a flow, a sequence or a set of states is easier to see than to read, keeping the rule in text beside it; give a topic that stands on its own its own file and a row in the index. When a developer reports a doc change, ask yourself whether it changes a diagram too.
+`docs/` is an Obsidian vault that people read and explore (owner's request); `docs/index.md` holds its rules. When you write there: link to the document that defines what you mention, with Obsidian wikilinks, to the section when you mean a section (`[[product#Miss policy]]`; the owner prefers Obsidian over GitHub rendering); add a small Mermaid diagram wherever a flow, a sequence or a set of states is easier to see than to read, keeping the rule in text beside it; give a topic that stands on its own its own file and a row in the index. When a developer reports a doc change, ask yourself whether it changes a diagram too.
 
 ## Decisions: decide, or ask
 

@@ -1,6 +1,6 @@
 # Homeganizr — design brief
 
-Status: the owner chose the **arcade** direction on 2026-12-05. Its mockups cover every v1 screen and match `product.md`. The `terminal` and `signage` folders are kept for reference only and were not updated.
+Status: the owner chose the **arcade** direction on 2026-12-05. Its mockups cover every v1 screen and match the [[product|product specification]]. The `terminal` and `signage` folders are kept for reference only and were not updated.
 
 ## Direction
 
@@ -40,18 +40,18 @@ Three looks were mocked up from the same brief (retro neon, squared, clicky) so 
 Rules for both:
 
 - Nothing in `web/` is built from them and nothing may be. The source for every screen is `design/mockups/arcade/`.
-- They were drawn before several product decisions and are not kept in step with `product.md`. Do not read behaviour from them.
+- They were drawn before several product decisions and are not kept in step with the [[product|product specification]]. Do not read behaviour from them.
 - They are not the colour variants described below. A variant keeps arcade's shapes, depth and type and changes only colours; these two differ in all of those.
 - They are not updated, reviewed or screenshotted again. Removing them is the owner's call.
 
 ## Colour variants (later)
 
-The owner wants to offer a few colour variants eventually: same shapes, depth and type, different colours. The implementation must therefore use semantic CSS variables in every component, so a variant is only a new set of palette values. See "Theming" in `architecture.md`. The mockups do not need to change for this.
+The owner wants to offer a few colour variants eventually: same shapes, depth and type, different colours. The implementation must therefore use semantic CSS variables in every component, so a variant is only a new set of palette values. See [[architecture#Theming]]. The mockups do not need to change for this.
 
 ## Constraints
 
 - Phone and computer layouts carry equal weight; every screen is designed at both sizes.
-- No blame styling: a task past its date gets no red alarm, warning icon or counter. See `product.md`, principle 1.
+- No blame styling: a task past its date gets no red alarm, warning icon or counter. See [[product#Principles]], principle 1.
 - Text must stay readable: neon is for accents, borders and glow, body text keeps strong contrast on the dark surface.
 - Motion respects the "reduce motion" system setting: animations are removed, but a pressed control still shows its pressed position instantly, because the press is feedback. The undo bar's countdown is hidden.
 - Every control is usable by keyboard and has a visible focus state.
@@ -74,7 +74,7 @@ The arcade folder holds: `signin.html` (on a phone its stage is a "sunset band":
 Known gaps in the arcade mockups:
 
 - Checked only in headless Chrome, by script. Not checked in Safari or Firefox, on a real phone, with a screen reader, or by hand.
-- Upcoming offers no Discard on the nearest occurrence, which `product.md` allows.
+- Upcoming offers no Discard on the nearest occurrence, which the [[product|product specification]] allows.
 - The editor's pause panel does not explain what pausing does to an open occurrence.
 - Members cannot be removed on the House screen.
 - The House screen predates the owner role: it shows no owner marker, no household settings (agent access), and offers "add member" to everyone.

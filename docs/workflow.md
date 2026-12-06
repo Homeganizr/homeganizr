@@ -17,14 +17,14 @@ A feature is not done until a person can see it and try it in the app. Work is n
 | Tool | Use |
 |---|---|
 | Issues | One per slice or foundation item. Bugs and follow-ups found in review become issues, not comments that get lost. |
-| Milestones | One per version. `v0.1.0` is the first usable version: every screen in `product.md` working. |
+| Milestones | One per version. `v0.1.0` is the first usable version: every screen in [[product#Screens in v1]] working. |
 | Project board | One board for the repository: Backlog, Ready, In progress, In review, Done. |
 | Releases | A version is a git tag `vX.Y.Z` with a GitHub release and generated notes. Versions follow semantic versioning. |
 
 ## Order of work
 
 1. The foundation pull request: docs, mockups, skeleton, scheduling engine, MCP generator, app shell and the fixes from the first reviews.
-2. **Logging** to the standard in `architecture.md`, across everything already built. Done.
+2. **Logging** to the standard in [[architecture#Logging]], across everything already built. Done.
 3. **Translations**, front and back, across everything already built.
 4. The slices, in issue order. From here on, every slice arrives logged and translated; a pull request with literal text or silent code paths is sent back. Literal text, a missing translation and an unused key fail lint or the tests.
 
@@ -67,7 +67,7 @@ The orchestrator hands each piece of work to a role. Role definitions are in `.c
 Rules:
 
 - The author of a change never reviews it. Reviewers report findings; the author role fixes them.
-- A review runs in three steps. The orchestrator picks the reviewers from the rule below and launches them in parallel. Each reviewer writes its report, in the template in [`review-report.md`](review-report.md), to a file. The `review-summarizer` reads those files and posts **one** consolidated report per pull request.
+- A review runs in three steps. The orchestrator picks the reviewers from the rule below and launches them in parallel. Each reviewer writes its report, in the template in [[review-report]], to a file. The `review-summarizer` reads those files and posts **one** consolidated report per pull request.
 
   ```mermaid
   flowchart TD
