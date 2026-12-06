@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { useSignOutFailed } from "../session/session";
+import { useSignOutFailed } from "../session/queries";
 import styles from "./AppShell.module.css";
 
 /**

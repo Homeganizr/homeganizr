@@ -2,9 +2,7 @@ import { useMemo, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, Navigate } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
 import { ServerMessage } from "../../api/serverMessage";
-import { useSingleShot } from "../../lib/useSingleShot";
 import { Button } from "../../components/Button/Button";
 import { Select } from "../../components/Select/Select";
 import { TextInput } from "../../components/TextInput/TextInput";
@@ -12,7 +10,7 @@ import { Heading, Label } from "../../components/Type/Type";
 import { languageNames, useLanguage } from "../../i18n";
 import { LanguageControl } from "../../shell/LanguageControl";
 import { SessionStatus } from "../../session/RequireMember";
-import { householdCreationKey, useCreateHousehold, useHouseholdCreation } from "../../session/session";
+import { useCookieRequest, useCreateHousehold, useHouseholdCreation, useRefreshHouseholdCreation } from "../../session/queries";
 import { AuthLayout, authStyles } from "../Auth/AuthLayout";
 import { NoteRegion, useNote } from "../Auth/Note";
 import styles from "./CreateHouseholdScreen.module.css";
@@ -107,7 +105,7 @@ function NoteText({ note }: { note: Note }) {
 
 function CreateForm() {
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
+  const refreshHouseholdCreation = useRefreshHouseholdCreation();
   const form = useRef<HTMLFormElement>(null);
   const zoneKey = useRef<HTMLButtonElement>(null);
   const languageKey = useRef<HTMLButtonElement>(null);
@@ -119,7 +117,7 @@ function CreateForm() {
   const language = useLanguage();
   const zones = useMemo(() => timeZoneChoices(zone), [zone]);
   const create = useCreateHousehold();
-  const once = useSingleShot();
+  const once = useCookieRequest(); // one press, one request; and no creation while a sign-in is on its way
 
   // What each field carries when a note is about it (its reason is read with it). Made here: attributes are text to the linter.
   const marks = { name: about("name"), email: about("email"), password: about("password"), timezone: about("timezone") };
@@ -168,7 +166,7 @@ function CreateForm() {
     if (field === "timezone") openZone();
     else if (field) focusField(field);
     // Closed since the screen was drawn: the form can no longer work, so ask again and let the screen leave for sign-in.
-    if (error.code === "household_creation_closed") void queryClient.invalidateQueries({ queryKey: householdCreationKey });
+    if (error.code === "household_creation_closed") refreshHouseholdCreation();
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {

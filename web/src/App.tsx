@@ -9,7 +9,8 @@ import { useLiveConnection } from "./live/useLiveConnection";
 import { AppShell } from "./shell/AppShell";
 import { Placeholder } from "./shell/Placeholder";
 import { RedirectIfMember, RequireMember } from "./session/RequireMember";
-import { useMe, useSessionLanguage, useSessionWatcher } from "./session/session";
+import { useMe } from "./session/queries";
+import { useSessionLanguage, useSessionWatcher } from "./session/session";
 
 /**
  * The component sheet is a development tool: it exists only under the dev server, loaded on demand,

@@ -3,6 +3,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { i18n } from "../../i18n";
 import { json, mockSession, renderApp, sam } from "../../test/server";
+import { sessionKeys } from "../../session/queries";
 
 
 let server: ReturnType<typeof mockSession>;
@@ -171,7 +172,7 @@ test("a good form is sent with the browser's zone, signs the person in and goes 
   await submit(user);
   expect(await screen.findByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
   expect(server.bodies[create]).toEqual([{ name: "Sam", email: "sam@example.com", password: "correct horse", time_zone: "Europe/Paris" }]);
-  expect(view.client.getQueryData(["me"])).toEqual(sam);
+  expect(view.client.getQueryData(sessionKeys.me)).toEqual(sam);
 });
 
 test("an email that already has an account: the server's note with a link to sign in, announced, focus on the email", async () => {

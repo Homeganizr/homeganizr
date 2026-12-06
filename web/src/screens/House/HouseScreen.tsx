@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "../../components/Button/Button";
-import { useMe, useSignOut } from "../../session/session";
+import { useMe, useSignOut } from "../../session/queries";
 import { SectionHeader } from "../../components/SectionHeader/SectionHeader";
 import { LanguageControl } from "../../shell/LanguageControl";
 import { Placeholder } from "../../shell/Placeholder";

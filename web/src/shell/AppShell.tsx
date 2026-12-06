@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { NavLink, Link, Outlet, useMatch } from "react-router";
 import { ButtonLink } from "../components/Button/Button";
 import { Logo } from "../components/Type/Type";
-import { useMe, useSignOut } from "../session/session";
+import { useMe, useSignOut } from "../session/queries";
 import { Icon } from "./icons";
 import { NewVersion } from "./NewVersion";
 import { SignOutNote } from "./SignOutNote";
