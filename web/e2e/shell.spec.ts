@@ -5,6 +5,13 @@ const computer = { width: 1280, height: 800 };
 
 const heading = (page: Page, name: string) => expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 
+// The page's load event can fire before React has rendered, so keyboard input right after goto can land on an empty
+// document. Go to a page and wait for its heading before pressing anything.
+const open = async (page: Page, path: string, name: string) => {
+  await page.goto(path);
+  await heading(page, name);
+};
+
 test.describe("navigation at 375px", () => {
   test.use({ viewport: phone });
 
@@ -38,8 +45,7 @@ test.describe("keyboard and screen readers at 375px", () => {
   test.use({ viewport: phone });
 
   test("tab order follows the visual order: skip link, logo, House, page, then the bottom bar", async ({ page }) => {
-    await page.goto("/now");
-    await heading(page, "Now"); // the page's load event can fire before React has rendered; Tab needs the app on screen
+    await open(page, "/now", "Now");
     const seen: { name: string; y: number }[] = [];
     for (let i = 0; i < 6; i++) {
       await page.keyboard.press("Tab");
@@ -142,7 +148,7 @@ test.describe("keys", () => {
   });
 
   test("Tab shows the yellow focus ring", async ({ page }) => {
-    await page.goto("/now");
+    await open(page, "/now", "Now");
     await page.keyboard.press("Tab");
     const ring = await page.evaluate(() => {
       const s = getComputedStyle(document.activeElement!);
