@@ -39,7 +39,8 @@
     },
     "house": {
       "title": "Maison",
-      "sub": "Membres et pièces.",
+      "eyebrow": "Pièces",
+      "sub": "Les pièces auxquelles une tâche peut appartenir.",
       "signedIn": "Session de <b>{{name}}</b>"
     },
     "editor": {
@@ -372,5 +373,41 @@
     "checking": "Vérification de ta session…",
     "unavailable": "Impossible de joindre le serveur pour vérifier ta session.",
     "retry": "Réessayer"
+  },
+  "rooms": {
+    "title": "Pièces",
+    "hint": "Choisir une pièce pour une tâche est toujours facultatif. Ces pièces sont aussi celles que propose le filtre par pièce.",
+    "loading": "Chargement des pièces…",
+    "loadFailed": "Les pièces n'ont pas pu être chargées.",
+    "retry": "Réessayer",
+    "emptyTitle": "Aucune pièce pour l'instant",
+    "emptyText": "Les pièces sont facultatives. Ajoutes-en une si cela aide à ranger les tâches.",
+    "addLabel": "Ajouter une pièce",
+    "addPlaceholder": "Salle de bains, Couloir…",
+    "addKey": "Ajouter",
+    "renameKey": "Renommer",
+    "renameName": "Renommer {{name}}",
+    "removeKey": "Retirer",
+    "removeName": "Retirer {{name}}",
+    "nameLabel": "Nom de la pièce",
+    "saveKey": "Enregistrer",
+    "cancelKey": "Annuler",
+    "handleName": "Déplacer {{name}}",
+    "handleHelp": "Appuie sur la flèche haut ou bas pour déplacer cette pièce dans la liste. Début et Fin la placent en première ou en dernière position. Tu peux aussi la faire glisser.",
+    "noteInvalid": "Une pièce a besoin d'un nom avec au moins un caractère visible, 40 au maximum.",
+    "noteTaken": "Une pièce porte déjà ce nom. Choisis-en un autre.",
+    "noteTooMany": "La maison ne peut pas contenir plus de 100 pièces. Retire-en une pour faire de la place.",
+    "noteFailed": "Ça n'a pas marché. Réessaie dans un instant.",
+    "reorderChanged": "Quelqu'un d'autre a modifié les pièces : la liste est affichée comme elle est maintenant.",
+    "reorderFailed": "Le nouvel ordre n'a pas pu être enregistré : la liste est affichée comme elle est maintenant.",
+    "removeBar": "Retirer la pièce",
+    "removeTitle": "Retirer {{name}} ?",
+    "removeText": "Les tâches de cette pièce restent, simplement sans pièce.",
+    "keepKey": "La garder",
+    "removeConfirmKey": "Retirer la pièce",
+    "added": "{{name}} ajoutée.",
+    "renamed": "Renommée en {{name}}.",
+    "removed": "{{name}} retirée.",
+    "moved": "{{name}}, position {{position}} sur {{total}}"
   }
 }

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -23,7 +24,7 @@ func callDirect(t *testing.T, impl handler.HealthChecker, policy ToolPolicy, arg
 	logger, rec := logtest.New(t)
 	srv, err := New(Config{API: h, Policy: policy, Logger: logger})
 	require.NoError(t, err)
-	tool := generatedTools()[0]
+	tool := healthTool(t)
 	params := &sdk.CallToolParamsRaw{Name: tool.Name}
 	if args != "" {
 		params.Arguments = json.RawMessage(args)
@@ -31,6 +32,15 @@ func callDirect(t *testing.T, impl handler.HealthChecker, policy ToolPolicy, arg
 	res, err := srv.handler(tool)(t.Context(), &sdk.CallToolRequest{Params: params})
 	require.NoError(t, err)
 	return res, rec
+}
+
+// healthTool is the generated get_health tool, whatever its place in the list.
+func healthTool(t *testing.T) Tool {
+	t.Helper()
+	tools := generatedTools()
+	i := slices.IndexFunc(tools, func(tool Tool) bool { return tool.Name == "get_health" })
+	require.GreaterOrEqual(t, i, 0)
+	return tools[i]
 }
 
 func TestADisabledToolIsAWarn(t *testing.T) {

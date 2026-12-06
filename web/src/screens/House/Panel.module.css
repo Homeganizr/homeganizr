@@ -1,0 +1,25 @@
+.panel {
+  padding: 18px var(--space-4) 20px;
+  border: 2px solid var(--border-line);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+}
+.head { display: flex; align-items: center; gap: 10px; margin-bottom: var(--space-4); }
+/* The number comes from the counter the page starts, one step per panel. */
+.no {
+  display: grid;
+  place-items: center;
+  min-width: 30px;
+  height: 24px;
+  padding: 0 5px;
+  background: var(--state-lit);
+  color: var(--text-on-lit);
+  font-family: var(--font-pixel);
+  font-weight: 700;
+  font-size: 0.75rem;
+  counter-increment: panel;
+}
+.no::before { content: counter(panel, decimal-leading-zero); }
+@media (min-width: 640px) {
+  .panel { padding: 22px 22px var(--space-5); }
+}
