@@ -73,6 +73,20 @@ func (h *Handler) GetHouseholdCreation(_ context.Context, _ gen.GetHouseholdCrea
 	return gen.GetHouseholdCreation200JSONResponse{Open: h.accounts.CreationOpen()}, nil
 }
 
+// RequestHouseholdConfirmation is unavailable until the confirmation service is wired.
+func (h *Handler) RequestHouseholdConfirmation(ctx context.Context, _ gen.RequestHouseholdConfirmationRequestObject) (gen.RequestHouseholdConfirmationResponseObject, error) {
+	return gen.RequestHouseholdConfirmation503JSONResponse{ConfirmationUnavailableJSONResponse: gen.ConfirmationUnavailableJSONResponse{
+		Code: codeUnavailable, Message: i18n.RenderContext(ctx, i18n.ErrorUnavailableDependency, nil),
+	}}, nil
+}
+
+// ConfirmHousehold is unavailable until the confirmation service is wired.
+func (h *Handler) ConfirmHousehold(ctx context.Context, _ gen.ConfirmHouseholdRequestObject) (gen.ConfirmHouseholdResponseObject, error) {
+	return gen.ConfirmHousehold503JSONResponse{ConfirmationUnavailableJSONResponse: gen.ConfirmationUnavailableJSONResponse{
+		Code: codeUnavailable, Message: i18n.RenderContext(ctx, i18n.ErrorUnavailableDependency, nil),
+	}}, nil
+}
+
 // CreateHousehold creates a household and its first member, and signs them
 // in.
 func (h *Handler) CreateHousehold(ctx context.Context, req gen.CreateHouseholdRequestObject) (gen.CreateHouseholdResponseObject, error) {
