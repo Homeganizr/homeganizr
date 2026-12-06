@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { components } from "../api/gen/schema";
+import { applyRoomsChanged } from "../rooms/queries";
 import { applyMeUpdated, endSession } from "../session/queries";
 import { setServerVersion } from "./version";
 
@@ -23,8 +24,7 @@ export function applyMessage(queryClient: QueryClient, message: WSMessage, conne
     case "me.updated":
       return applyMeUpdated(queryClient, message.me);
     case "rooms.changed":
-      // The rooms screen follows with its own cache entry.
-      return;
+      return applyRoomsChanged(queryClient, message.rooms);
     case "session.ended":
       connection.stop();
       return endSession(queryClient);
