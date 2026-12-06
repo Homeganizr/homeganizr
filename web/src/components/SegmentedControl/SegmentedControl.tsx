@@ -26,6 +26,8 @@ type Base = {
   days?: boolean;
   /** Sideways scrolling row on the phone (filter keys). */
   scroll?: boolean;
+  /** Busy while a request about it is awaited: the choice cannot change (aria-disabled, still focusable). */
+  busy?: boolean;
 };
 
 export type SegmentedControlProps = Base &
@@ -39,10 +41,11 @@ export type SegmentedControlProps = Base &
  * Single choice is a radio group (arrow keys move the choice), multiple is a group of checkboxes.
  */
 export function SegmentedControl(props: SegmentedControlProps) {
-  const { legend, hideLegend, name, options, size = "md", fill, days, scroll } = props;
+  const { legend, hideLegend, name, options, size = "md", fill, days, scroll, busy } = props;
   const isOn = (v: string) => (props.multiple ? props.value.includes(v) : props.value === v);
 
   function toggle(v: string) {
+    if (busy) return;
     if (props.multiple) {
       props.onChange(props.value.includes(v) ? props.value.filter((x) => x !== v) : [...props.value, v]);
     } else {
@@ -60,6 +63,7 @@ export function SegmentedControl(props: SegmentedControlProps) {
             value={o.value}
             checked={isOn(o.value)}
             disabled={o.disabled}
+            aria-disabled={busy || undefined}
             tabIndex={o.previewState ? -1 : undefined}
             onChange={() => toggle(o.value)}
           />

@@ -32,14 +32,24 @@ function RouteChange() {
   const shown = useRef<string | null>(null);
   useEffect(() => {
     const heading = document.querySelector<HTMLElement>("main h1, h1");
-    document.title = heading?.textContent ? t("app.titleWithPage", { page: heading.textContent }) : t("app.title");
+    const title = () => {
+      const page = document.querySelector<HTMLElement>("main h1, h1")?.textContent;
+      const next = page ? t("app.titleWithPage", { page }) : t("app.title");
+      if (document.title !== next) document.title = next;
+    };
+    title();
+    // The heading can change without a new route (the editor's heading becomes the task's title once it is read): the
+    // title follows it. Focus moves only with the route, below.
+    const watch = new MutationObserver(title);
+    watch.observe(document.body, { subtree: true, childList: true, characterData: true });
     const changed = shown.current !== null && shown.current !== pathname;
     shown.current = pathname;
-    if (!changed) return; // the first load (and React's development re-run of this effect) keeps focus where it is
-    if (heading) {
+    if (changed && heading) {
       heading.tabIndex = -1;
       heading.focus({ preventScroll: false });
     }
+    // the first load (and React's development re-run of this effect) keeps focus where it is
+    return () => watch.disconnect();
     // `t` changes with the language, so the title is rewritten when the language changes
   }, [pathname, t, waiting]);
   return null;

@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { ServerMessage } from "../../api/serverMessage";
@@ -30,7 +30,7 @@ export type EditorFormProps = {
   rooms: Room[];
   /** The household's day. */
   today: string;
-  /** Where Cancel goes, and where a save returns to. */
+  /** Where Cancel goes, and where a save returns to (Now instead, for a task saved for a later day). */
   from: string;
 };
 
@@ -44,11 +44,28 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
   const save = useSaveTask(taskId);
   const once = useSingleShot();
   const form = useRef<HTMLFormElement>(null);
-  const [draft, setDraft] = useState(initial);
+  const [typed, setDraft] = useState(initial);
   const [problems, setProblems] = useState<Problems>({});
   const [saving, setSaving] = useState(false);
   const ids = { title: useId(), notes: useId(), date: useId(), person: useId(), room: useId(), save: useId(), roomField: useId() };
-  const change = (patch: Partial<Draft>) => setDraft((was) => ({ ...was, ...patch }));
+  // While a save is on its way the form is busy: the request carries what is on screen, and nothing typed is lost.
+  const savingNow = useRef(false);
+  const change = (patch: Partial<Draft>) => {
+    if (!savingNow.current) setDraft((was) => ({ ...was, ...patch }));
+  };
+  // The answer belongs to this editor: once the member has left it, the answer moves nobody and fills nothing.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
+  // A person or a room removed elsewhere while the form is open falls back, visibly, to Nobody or No room, and that is
+  // what is saved.
+  const draft: Draft = {
+    ...typed,
+    assigneeId: members.some((member) => member.id === typed.assigneeId) ? typed.assigneeId : "",
+    roomId: rooms.some((room) => room.id === typed.roomId) ? typed.roomId : "",
+  };
 
   const focus = (field: Exclude<Field, "save">) => {
     const target = {
@@ -74,14 +91,17 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
         setProblems({ date: t("screens.editor.noteDate") });
         return focus("date");
       }
+      savingNow.current = true;
       setSaving(true);
       try {
         const saved = await save(body);
+        if (!mounted.current) return;
         const when = saved.schedule.when;
-        // A task on a later day is not on Now yet: Now says so, once.
+        // A task on a later day is not on Now yet, and nothing else shows it: the editor goes to Now, which says so, once.
         const later = when.mode === "scheduledDay" && when.date > today ? when.date : null;
-        void navigate(from, { state: later ? { saved: { date: later } } : null });
+        void navigate(later ? "/now" : from, { state: later ? { saved: { date: later } } : null });
       } catch (error) {
+        if (!mounted.current) return;
         const refusal = refusalOf(error);
         const field: Field =
           refusal === "invalid_title" ? "title"
@@ -95,7 +115,8 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
         setProblems({ [field]: text });
         if (field !== "save") focus(field);
       } finally {
-        setSaving(false);
+        savingNow.current = false;
+        if (mounted.current) setSaving(false);
       }
     });
   }
@@ -108,6 +129,8 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
   /** What a field says about its note: marked invalid, and described by it, while there is one. */
   const aboutNote = (field: Field) => ({ "aria-invalid": problems[field] ? true : undefined, "aria-describedby": problems[field] ? noteIds[field] : undefined });
   const about = { title: aboutNote("title"), notes: aboutNote("notes"), date: aboutNote("date"), room: aboutNote("room") };
+  /** What a field says while a save is on its way: read-only, and busy for a reader. */
+  const busy = { readOnly: saving, "aria-disabled": saving || undefined };
 
   const modeOptions: { value: DateMode; label: string }[] = [
     { value: "scheduledDay", label: t("screens.editor.onDay") },
@@ -145,6 +168,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
               value={draft.title}
               placeholder={t("screens.editor.titlePlaceholder")}
               autoComplete="off"
+              {...busy}
               {...about.title}
               onChange={(event) => change({ title: event.target.value })}
             />
@@ -156,6 +180,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
               id={ids.notes}
               label={t("screens.editor.notesLabel")}
               value={draft.notes}
+              {...busy}
               {...about.notes}
               onChange={(event) => change({ notes: event.target.value })}
             />
@@ -174,6 +199,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
             hideLegend
             legend={t("screens.editor.dateChoice")}
             name="date-mode"
+            busy={saving}
             value={draft.mode}
             options={modeOptions}
             onChange={(mode) => change({ mode: mode as DateMode })}
@@ -187,6 +213,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
                 look="date"
                 label={dateLabel}
                 value={draft.date}
+                {...busy}
                 {...about.date}
                 onChange={(event) => change({ date: event.target.value })}
               />
@@ -206,6 +233,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
               hideLegend
               legend={t("screens.editor.person")}
               name="person"
+              busy={saving}
               value={draft.assigneeId}
               options={personOptions}
               onChange={(assigneeId) => change({ assigneeId })}
@@ -220,6 +248,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
               block
               id={ids.roomField}
               value={draft.roomId}
+              aria-disabled={saving || undefined}
               {...about.room}
               onChange={(event) => change({ roomId: event.target.value })}
             >

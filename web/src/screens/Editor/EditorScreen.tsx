@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ServerMessage } from "../../api/serverMessage";
 import { Button, ButtonLink } from "../../components/Button/Button";
 import { EmptyState } from "../../components/EmptyState/EmptyState";
+import { useSingleShot } from "../../lib/useSingleShot";
 import { useMembers } from "../../members/queries";
 import { useRooms } from "../../rooms/queries";
 import { PageHead } from "../../shell/PageHead";
@@ -29,12 +30,17 @@ export function EditorScreen() {
   const gone = task.error instanceof ServerMessage && task.error.status === 404;
   const failed = !gone && (now.isError || members.isError || rooms.isError || task.isError);
   const ready = now.data && members.data && rooms.data && (taskId === undefined || task.data);
-  const retry = () => {
-    if (now.isError) void now.refetch();
-    if (members.isError) void members.refetch();
-    if (rooms.isError) void rooms.refetch();
-    if (task.isError) void task.refetch();
-  };
+  // One press, one round of reads: a second press while they are on their way asks nothing more.
+  const once = useSingleShot();
+  const retry = () =>
+    void once(async () => {
+      await Promise.all([
+        now.isError ? now.refetch() : null,
+        members.isError ? members.refetch() : null,
+        rooms.isError ? rooms.refetch() : null,
+        task.isError ? task.refetch() : null,
+      ]);
+    });
 
   return (
     <>

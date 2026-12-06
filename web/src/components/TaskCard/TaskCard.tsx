@@ -26,7 +26,7 @@ export type TaskCardProps = {
   compact?: boolean;
   /** What the router should remember when the title is followed (where the editor comes back to). */
   linkState?: unknown;
-  /** Names the row in the page (`data-row-id`), so that a screen can find it to move focus. */
+  /** Names the row in the page (`data-row-id`, with `data-pending` saying "done" or "discarded" while it waits), so that a screen can find it to move focus. */
   rowId?: string;
   /** The row folds away: its height, padding and opacity run down. Not used with reduced motion (the row just goes). */
   leaving?: boolean;
@@ -77,7 +77,7 @@ export function TaskCard({
   }, [leaving]);
 
   return (
-    <li className={cls} ref={row} data-row-id={rowId} data-pending={status.endsWith("pending") ? "" : undefined}>
+    <li className={cls} ref={row} data-row-id={rowId} data-pending={status === "done-pending" ? "done" : status === "discarded-pending" ? "discarded" : undefined}>
       <span className={styles.check}>
         <Checkbox
           label={t("taskCard.doneLabel", { title })}

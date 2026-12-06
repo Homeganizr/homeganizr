@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
 import { Button } from "../../components/Button/Button";
@@ -10,8 +10,10 @@ import { UndoRow } from "../../components/UndoRow/UndoRow";
 import { useFormat } from "../../i18n/format";
 import { PageHead } from "../../shell/PageHead";
 import { savedFor } from "../../tasks/backTarget";
+import { useSingleShot } from "../../lib/useSingleShot";
 import { useNow, type NowEntry, type NowSection } from "../../tasks/queries";
 import { useAnnouncer } from "../House/useAnnouncer";
+import { useFocusRescue } from "./useFocusRescue";
 import { useUndoWindow, type Item, type Note } from "./useUndoWindow";
 import styles from "./NowScreen.module.css";
 
@@ -33,10 +35,25 @@ export function NowScreen() {
   const openId = useId();
   const anyId = useId();
 
+  const area = useRef<HTMLDivElement>(null);
+  useFocusRescue(area);
+  const retry = useSingleShot();
+
+  // What the reader was last told, and about which row: it goes with that row, and only with it.
+  const announced = useRef<string | null>(null);
+  const announce = (id: string, text: string) => {
+    announced.current = id;
+    say(text);
+  };
   const rows = useUndoWindow(now.data, {
-    onActed: (kind, title) => say(kind === "done" ? t("screens.now.doneAnnounce", { title }) : t("screens.now.discardedAnnounce", { title })),
-    onBack: (title) => say(t("screens.now.backAnnounce", { title })),
-    onLeft: clear,
+    onActed: (id, kind, title) =>
+      announce(id, kind === "done" ? t("screens.now.doneAnnounce", { title }) : t("screens.now.discardedAnnounce", { title })),
+    onBack: (id, title) => announce(id, t("screens.now.backAnnounce", { title })),
+    onLeft: (id) => {
+      if (announced.current !== id) return; // a more recent announcement about another row stays
+      announced.current = null;
+      clear();
+    },
     onNote: setNote,
   });
 
@@ -61,7 +78,7 @@ export function NowScreen() {
     return t("screens.now.metaToday");
   }
 
-  function row(section: NowSection, { entry, pending }: Item, index: number) {
+  function row(section: NowSection, { entry, pending }: Item) {
     const id = entry.occurrence_id;
     return (
       <TaskCard
@@ -83,9 +100,9 @@ export function NowScreen() {
         leaving={pending?.leaving}
         // A pressed check only completes: taking a completion back is the Undo key's job.
         onCheckedChange={(checked) => {
-          if (checked && !pending) rows.complete(entry, section, index);
+          if (checked && !pending) rows.complete(entry, section);
         }}
-        onDiscard={pending ? undefined : () => rows.discard(entry, section, index)}
+        onDiscard={pending ? undefined : () => rows.discard(entry, section)}
         undo={
           pending ? (
             <UndoRow
@@ -107,7 +124,7 @@ export function NowScreen() {
         <SectionHeader id={id} title={title} note={noteText} />
         <ul className={styles.list}>
           {items.length ? (
-            items.map((item, index) => row(name, item, index))
+            items.map((item) => row(name, item))
           ) : (
             <EmptyState as="li" title={t("screens.now.emptyTitle")} iconPath={housePath}>
               {t("screens.now.emptyText")}
@@ -140,30 +157,32 @@ export function NowScreen() {
         title={t("screens.now.title")}
         sub={t("screens.now.sub")}
       />
-      {region}
-      <div className={styles.notes} role="status" aria-live="polite">{noteText ? <p className={styles.note}>{noteText}</p> : null}</div>
+      <div ref={area}>
+        {region}
+        <div className={styles.notes} role="status" aria-live="polite">{noteText ? <p className={styles.note}>{noteText}</p> : null}</div>
 
-      {now.isPending ? <p className={styles.hint}>{t("screens.now.loading")}</p> : null}
-      {now.isError && !now.data ? (
-        <EmptyState
-          title={t("screens.now.loadFailed")}
-          action={
-            <Button size="sm" onClick={() => void now.refetch()}>
-              {t("screens.now.retry")}
-            </Button>
-          }
-        />
-      ) : null}
+        {now.isPending ? <p className={styles.hint}>{t("screens.now.loading")}</p> : null}
+        {now.isError && !now.data ? (
+          <EmptyState
+            title={t("screens.now.loadFailed")}
+            action={
+              <Button size="sm" onClick={() => void retry(async () => void (await now.refetch()))}>
+                {t("screens.now.retry")}
+              </Button>
+            }
+          />
+        ) : null}
 
-      {now.data && today ? (
-        <div className={styles.board}>
-          {todaySection}
-          <div className={styles.rest}>
-            {openSection}
-            {anySection}
+        {now.data && today ? (
+          <div className={styles.board}>
+            {todaySection}
+            <div className={styles.rest}>
+              {openSection}
+              {anySection}
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
+      </div>
     </>
   );
 }

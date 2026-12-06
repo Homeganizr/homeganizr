@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { json, mockSession, renderApp, sam } from "../../test/server";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
+import { memberKeys } from "../../members/queries";
 import { alex, emptyNow, garage, id, kitchen, samMember, task, type Now, type Task } from "../../test/tasks";
 
 let server: ReturnType<typeof mockSession>;
@@ -276,6 +277,50 @@ test("a task saved on a later day says so on Now, once", async () => {
   expect(await screen.findByText("Saved. It will show on Now on Saturday 12 December 2026.")).toBeVisible();
 });
 
+test("a task saved for a later day goes to Now, which says so, even when the editor was opened from House", async () => {
+  const later: Task = task(1, "Saved", { schedule: { kind: "oneOff", when: { mode: "scheduledDay", date: "2026-12-12" } } });
+  const { user } = await openNew({ "POST /api/v1/tasks": () => json(201, later) }, "/house");
+  fireEvent.change(screen.getByLabelText("Scheduled day"), { target: { value: "2026-12-12" } });
+  await user.type(screen.getByLabelText("Title"), "Sweep");
+  await user.click(screen.getByRole("button", { name: "Add task" }));
+  await screen.findByRole("heading", { level: 1, name: "Now" });
+  expect(await screen.findByText("Saved. It will show on Now on Saturday 12 December 2026.")).toBeVisible();
+});
+
+test("while a save is on its way the form is busy: what is typed then changes nothing, and the request carries what was on screen", async () => {
+  const answer = held(() => json(201, saved()));
+  const { user } = await openNew({ "POST /api/v1/tasks": answer.handler });
+  await user.type(screen.getByLabelText("Title"), "Sweep");
+  await user.click(screen.getByRole("button", { name: "Add task" }));
+  await waitFor(() => expect(count("POST /api/v1/tasks")).toBe(1));
+  for (const field of [screen.getByLabelText("Title"), screen.getByLabelText("Notes (optional)"), screen.getByLabelText("Scheduled day"), screen.getByRole("combobox", { name: "Room" })]) {
+    expect(field).toHaveAttribute("aria-disabled", "true");
+  }
+  expect(screen.getByRole("radio", { name: "Alex" })).toHaveAttribute("aria-disabled", "true");
+  await user.type(screen.getByLabelText("Title"), " the porch");
+  await user.click(screen.getByRole("radio", { name: "Alex" }));
+  await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "Kitchen");
+  expect(screen.getByLabelText("Title")).toHaveValue("Sweep");
+  expect(screen.getByRole("radio", { name: "Nobody" })).toBeChecked();
+  expect(screen.getByRole("combobox", { name: "Room" })).toHaveValue("");
+  answer.release();
+  await screen.findByRole("heading", { level: 1, name: "Now" });
+  expect(server.bodies["POST /api/v1/tasks"]).toEqual([{ title: "Sweep", schedule: { kind: "oneOff", when: { mode: "scheduledDay", date: today } } }]);
+});
+
+test("a save answered after the member has left the editor takes nobody anywhere", async () => {
+  const answer = held(() => json(201, saved()));
+  const { user } = await openNew({ "POST /api/v1/tasks": answer.handler }, "/now");
+  await user.type(screen.getByLabelText("Title"), "Sweep");
+  await user.click(screen.getByRole("button", { name: "Add task" }));
+  await waitFor(() => expect(count("POST /api/v1/tasks")).toBe(1));
+  await user.click(screen.getAllByRole("link", { name: /House/ })[0]!);
+  await screen.findByRole("heading", { level: 1, name: "House" });
+  answer.release();
+  await new Promise((resolve) => setTimeout(resolve, 100)); // the answer has landed
+  expect(screen.getByRole("heading", { level: 1, name: "House" })).toBeVisible();
+});
+
 test("a task saved for today or with a deadline says nothing of the kind", async () => {
   const deadline: Task = task(1, "Saved", { schedule: { kind: "oneOff", when: { mode: "deadline", date: "2026-12-12" } } });
   const { user } = await openNew({ "POST /api/v1/tasks": () => json(201, deadline) });
@@ -360,15 +405,60 @@ describe("editing", () => {
   });
 
   test("what is typed is not replaced by a read of the task, nor by a live message", async () => {
-    const { user } = await openExisting();
+    let remote = existing;
+    const { user } = await openExisting({ [`GET ${path}`]: () => json(200, remote) });
     await user.type(screen.getByLabelText("Title"), " (mine)");
     const socket = FakeWebSocket.all[0]!;
     act(() => socket.open());
-    const reads = count(`GET ${path}`);
+    // Somebody else renames it and gives it another room: the read brings something new.
+    remote = { ...existing, title: "Bulk trash, renamed elsewhere", room_id: kitchen.id };
     act(() => socket.receive({ type: "tasks.changed" }));
-    await waitFor(() => expect(count(`GET ${path}`)).toBeGreaterThan(reads));
+    await screen.findByRole("heading", { level: 1, name: "Bulk trash, renamed elsewhere" });
     act(() => socket.receive({ type: "rooms.changed" }));
+    await waitFor(() => expect(count("GET /api/v1/rooms")).toBeGreaterThan(1));
     expect(screen.getByLabelText("Title")).toHaveValue("Bulk trash to the curb (mine)");
+    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+  });
+
+  test("the page title follows the task's title once it is read", async () => {
+    const answer = held(() => json(200, existing));
+    await open(`/tasks/${existing.id}`, { [`GET ${path}`]: answer.handler });
+    await screen.findByRole("heading", { level: 1, name: "Edit task" });
+    answer.release();
+    await screen.findByRole("heading", { level: 1, name: "Bulk trash to the curb" });
+    await waitFor(() => expect(document.title).toBe("Bulk trash to the curb · Homeganizr"));
+  });
+
+  test("a room removed elsewhere while the editor is open falls back, visibly, to No room, and that is what is saved", async () => {
+    let rooms = [garage];
+    const { user } = await openExisting({ "GET /api/v1/rooms": () => json(200, rooms), [`PUT ${path}`]: () => json(200, existing) });
+    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+    rooms = [];
+    const socket = FakeWebSocket.all[0]!;
+    act(() => socket.open());
+    act(() => socket.receive({ type: "rooms.changed" }));
+    await waitFor(() => expect(within(screen.getByRole("combobox", { name: "Room" })).getAllByRole("option")).toHaveLength(1));
+    expect(screen.getByRole("combobox", { name: "Room" })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("No room");
+    const side = screen.getByText("In plain words").closest("aside") as HTMLElement;
+    expect(within(side).getByText("No room")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Save task" }));
+    await screen.findByRole("heading", { level: 1, name: "Now" });
+    expect(server.bodies[`PUT ${path}`]![0]).not.toHaveProperty("room_id");
+    expect(server.bodies[`PUT ${path}`]![0]).toHaveProperty("assignee_id", alex.id);
+  });
+
+  test("a person who has left falls back, visibly, to Nobody, and that is what is saved", async () => {
+    let members = [samMember, alex];
+    const { user, client } = await openExisting({ "GET /api/v1/members": () => json(200, members), [`PUT ${path}`]: () => json(200, existing) });
+    expect(screen.getByRole("radio", { name: "Alex" })).toBeChecked();
+    members = [samMember];
+    await act(() => client.refetchQueries({ queryKey: memberKeys.list })); // read again when the window comes back to the front
+    await waitFor(() => expect(screen.queryByRole("radio", { name: "Alex" })).toBeNull());
+    expect(screen.getByRole("radio", { name: "Nobody" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Save task" }));
+    await screen.findByRole("heading", { level: 1, name: "Now" });
+    expect(server.bodies[`PUT ${path}`]![0]).not.toHaveProperty("assignee_id");
   });
 
   test("a task that is not there says so plainly, with a way back to Now", async () => {
@@ -378,6 +468,44 @@ describe("editing", () => {
     expect(await screen.findByText("This task isn't here any more.")).toBeVisible();
     expect(screen.getByRole("link", { name: "Back to Now" })).toHaveAttribute("href", "/now");
     expect(screen.queryByLabelText("Title")).toBeNull();
+  });
+
+  test("Try again: two presses send one read", async () => {
+    let fail = true;
+    const answer = held(() => json(200, existing));
+    await open(`/tasks/${existing.id}`, { [`GET ${path}`]: () => (fail ? json(429, { code: "too_many_requests", message: "Wait." }) : answer.handler()) });
+    expect(await screen.findByText("The task could not be loaded.")).toBeVisible();
+    fail = false;
+    const reads = count(`GET ${path}`);
+    pressTwice(screen.getByRole("button", { name: "Try again" }));
+    answer.release();
+    expect(await screen.findByLabelText("Title")).toHaveValue("Bulk trash to the curb");
+    expect(count(`GET ${path}`)).toBe(reads + 1);
+  });
+
+  test("Try again, with a list that is kept but whose last read failed: two presses send one read of it", async () => {
+    // The rooms were read, then a live signal's read of them failed; the task itself could not be read.
+    let roomReads = 0;
+    const rooms = held(() => json(200, [kitchen, garage]));
+    let failTask = true;
+    await open(`/tasks/${existing.id}`, {
+      [`GET ${path}`]: () => (failTask ? json(429, { code: "too_many_requests", message: "Wait." }) : json(200, existing)),
+      "GET /api/v1/rooms": () => {
+        roomReads += 1;
+        return roomReads === 1 ? json(200, [kitchen, garage]) : roomReads === 2 ? json(503, { code: "unavailable", message: "Busy." }) : rooms.handler();
+      },
+    });
+    expect(await screen.findByText("The task could not be loaded.")).toBeVisible();
+    const socket = FakeWebSocket.all[0]!;
+    act(() => socket.open());
+    act(() => socket.receive({ type: "rooms.changed" }));
+    await waitFor(() => expect(roomReads).toBe(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    failTask = false;
+    pressTwice(screen.getByRole("button", { name: "Try again" }));
+    rooms.release();
+    expect(await screen.findByLabelText("Title")).toHaveValue("Bulk trash to the curb");
+    expect(count("GET /api/v1/rooms")).toBe(3);
   });
 
   test("a task that could not be read offers to try again", async () => {

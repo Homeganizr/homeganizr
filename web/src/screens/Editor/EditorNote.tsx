@@ -6,7 +6,7 @@ import styles from "./EditorScreen.module.css";
  */
 export function EditorNote({ id, text }: { id: string; text: string | null | undefined }) {
   return (
-    <div role="status" aria-live="polite">
+    <div className={styles.noteSlot} role="status" aria-live="polite">
       {text ? (
         <p id={id} className={styles.note}>
           {text}
