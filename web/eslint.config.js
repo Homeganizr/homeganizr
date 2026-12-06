@@ -58,6 +58,8 @@ export default tseslint.config(
               "tokens",
               "src",
               "iconPath",
+              "autoComplete",
+              "autoCapitalize",
               "previewState",
               "data-.*",
               ".*(Id|Ids|Ref|ClassName)",

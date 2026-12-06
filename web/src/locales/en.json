@@ -14,7 +14,9 @@
       "tasks": "All tasks",
       "house": "House",
       "add": "Add"
-    }
+    },
+    "signOut": "Sign out",
+    "signedInAs": "Signed in as {{name}}"
   },
   "placeholder": {
     "eyebrow": "Placeholder",
@@ -36,7 +38,8 @@
     },
     "house": {
       "title": "House",
-      "sub": "Members and rooms."
+      "sub": "Members and rooms.",
+      "signedIn": "Signed in as <b>{{name}}</b>"
     },
     "editor": {
       "back": "Back",
@@ -45,13 +48,50 @@
     },
     "signIn": {
       "title": "Sign in",
-      "text": "The sign-in form is not built yet."
+      "eyebrow": "Household edition",
+      "tagline": "Every job around the house, one key at a time.",
+      "player": "Player sign-in",
+      "welcome": "Welcome home",
+      "intro": "Sign in with the email your household added you with.",
+      "email": "Email",
+      "emailPlaceholder": "you@example.com",
+      "password": "Password",
+      "show": "Show",
+      "hide": "Hide",
+      "press": "► Press start ◄",
+      "incomplete": "Enter your email and your password.",
+      "unavailable": "Sign-in is not available right now. Try again in a moment.",
+      "help": "New here? Ask someone in your household to add you on the House screen. They will send you a link to set your password.",
+      "startPrompt": "Starting a household of your own?",
+      "startLink": "Start a new household"
+    },
+    "create": {
+      "kicker": "New game",
+      "title": "Set up your household",
+      "intro": "This starts a brand-new household, with you as its first player.",
+      "joinTitle": "Joining an existing household?",
+      "joinText": "Wrong screen: ask someone there to add you.",
+      "name": "Your name",
+      "namePlaceholder": "Sam",
+      "passwordHint": "At least 10 characters. Anything goes: spaces, words, whatever you'll remember.",
+      "zoneLine": "Your days follow <b>{{zone}}</b>",
+      "zoneChange": "Change",
+      "zoneDone": "Done",
+      "zoneLabel": "Time zone",
+      "languageLine": "Language: <b>{{language}}</b>",
+      "submit": "Create household",
+      "haveAccount": "Already have an account? <signin>Sign in</signin>",
+      "signInInstead": "Sign in instead",
+      "nameMissing": "What should we call you? Add your name to start.",
+      "emailInvalid": "That email doesn't look quite right. Check it and try again.",
+      "passwordShort": "That password is a bit short. Use at least 10 characters.",
+      "unavailable": "Creating a household is not available right now. Try again in a moment."
     }
   },
   "language": {
     "title": "Language",
     "legend": "Language",
-    "note": "Chosen for this device. It changes at once and is remembered."
+    "noteMember": "Saved to your profile, so it follows you to every device. It changes at once."
   },
   "health": {
     "checking": "Checking the server…",
@@ -310,5 +350,10 @@
     "loading": "Working out the schedule…",
     "unavailable": "The schedule could not be read out just now. Try again in a moment.",
     "nextDates": "Next dates"
+  },
+  "session": {
+    "checking": "Checking who is signed in…",
+    "unavailable": "Could not reach the server to check who is signed in.",
+    "retry": "Try again"
   }
 }

@@ -69,7 +69,7 @@ Static HTML mockups live in `design/mockups/<direction>/`; `design/mockups/READM
 | `terminal` | CRT and keycaps: warm black, phosphor green and amber, monospace | IBM Plex Mono, Doto |
 | `signage` | Neon tube sign: blue-black, pink and mint glowing outlines | Yellowtail, Tilt Neon, Atkinson Hyperlegible |
 
-The arcade folder holds: `signin.html`, `now.html`, `upcoming.html`, `tasks.html`, `editor.html` (`?new=1` for a new task), `house.html`, `components.html`, and the shared `styles.css` and `app.js`. In the mockups, "today" is Wednesday 2 December 2026.
+The arcade folder holds: `signin.html`, `create.html` (create a household; on a phone its stage is reduced to the logo so the form fits one screen), `now.html`, `upcoming.html`, `tasks.html`, `editor.html` (`?new=1` for a new task), `house.html`, `components.html`, and the shared `styles.css` and `app.js`. In the mockups, "today" is Wednesday 2 December 2026.
 
 Known gaps in the arcade mockups:
 
@@ -78,7 +78,7 @@ Known gaps in the arcade mockups:
 - The editor's pause panel does not explain what pausing does to an open occurrence.
 - Members cannot be removed on the House screen.
 - The House screen predates the owner role: it shows no owner marker, no household settings (agent access), and offers "add member" to everyone.
-- There is no mockup of the language choice. It is built as a three-key segmented control (English, Français, Español) in a "Language" section of the House screen, and a small one on the sign-in screen.
+- The language choice is mocked on the sign-in screen (three keys: English, Français, Español) and on the create-household screen (a "Language: English" line with a "Change" key that reveals the keys). The House screen's "Language" section has no mockup; it is built with the same three-key control.
 - Dates in the mockups are English, day first ("Sun 29 Nov"); the app arranges dates per language. Translated labels are longer than English ones: a layout must hold French and Spanish text at 320px without clipping.
 - The pixel font has no "º" or "ª"; screen text does not use them.
 - The schedule box on the component sheet lists the next dates plainly; the mockup's weekday tag and lit "today" come with the task editor.

@@ -1,2 +1,13 @@
 .language { margin-top: var(--space-6); max-width: 520px; }
 .note { margin-bottom: var(--space-4); color: var(--text-dim); }
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+  padding: var(--space-4);
+  border: 2px dashed var(--border-line);
+  border-radius: var(--radius-md);
+}

@@ -2,11 +2,13 @@ import { lazy, Suspense, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
 import { ButtonLink } from "./components/Button/Button";
-import { Heading, Label, Logo } from "./components/Type/Type";
+import { CreateHouseholdScreen } from "./screens/CreateHousehold/CreateHouseholdScreen";
+import { SignInScreen } from "./screens/SignIn/SignInScreen";
 import { HouseScreen } from "./screens/House/HouseScreen";
 import { AppShell } from "./shell/AppShell";
-import { LanguageControl } from "./shell/LanguageControl";
 import { Placeholder } from "./shell/Placeholder";
+import { RedirectIfMember, RequireMember } from "./session/RequireMember";
+import { useMe, useSessionLanguage, useSessionWatcher } from "./session/session";
 
 /**
  * The component sheet is a development tool: it exists only under the dev server, loaded on demand,
@@ -30,23 +32,6 @@ function Editor() {
   );
 }
 
-function SignIn() {
-  const { t } = useTranslation();
-  return (
-    <main className={styles.signin}>
-      <Logo />
-      <Label as="p" tint="yellow">
-        {t("placeholder.eyebrow")}
-      </Label>
-      <Heading look="mega">{t("screens.signIn.title")}</Heading>
-      <p className={styles.signinText}>{t("screens.signIn.text")}</p>
-      <div className={styles.signinLanguage}>
-        <LanguageControl size="sm" />
-      </div>
-    </main>
-  );
-}
-
 /**
  * On every route change: the document title follows the page heading and keyboard focus moves to it,
  * so screen reader and keyboard users learn that the screen changed. Not on the first load.
@@ -54,6 +39,8 @@ function SignIn() {
 function RouteChange() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  // The heading of a screen behind sign-in appears once the app knows who is signed in; the title follows it.
+  const waiting = useMe().isPending;
   const shown = useRef<string | null>(null);
   useEffect(() => {
     const heading = document.querySelector<HTMLElement>("main h1, h1");
@@ -66,18 +53,36 @@ function RouteChange() {
       heading.focus({ preventScroll: false });
     }
     // `t` changes with the language, so the title is rewritten when the language changes
-  }, [pathname, t]);
+  }, [pathname, t, waiting]);
   return null;
 }
 
 export function App() {
   const { t } = useTranslation();
+  useSessionWatcher();
+  useSessionLanguage();
   return (
     <>
       <RouteChange />
       <Routes>
       <Route path="/" element={<Navigate to="/now" replace />} />
-      <Route path="/signin" element={<SignIn />} />
+      <Route
+        path="/signin"
+        element={
+          <RedirectIfMember>
+            <SignInScreen />
+          </RedirectIfMember>
+        }
+      />
+      <Route
+        path="/create"
+        element={
+          <RedirectIfMember>
+            <CreateHouseholdScreen />
+          </RedirectIfMember>
+        }
+      />
+      <Route element={<RequireMember />}>
       {ComponentsPage ? (
         <Route
           path="/components"
@@ -96,6 +101,7 @@ export function App() {
         <Route path="/tasks/:taskId" element={<Editor />} />
         <Route path="/house" element={<HouseScreen />} />
         <Route path="*" element={<Navigate to="/now" replace />} />
+      </Route>
       </Route>
       </Routes>
     </>

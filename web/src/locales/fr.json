@@ -14,7 +14,9 @@
       "tasks": "Tâches",
       "house": "Maison",
       "add": "Ajouter"
-    }
+    },
+    "signOut": "Déconnexion",
+    "signedInAs": "Session de {{name}}"
   },
   "placeholder": {
     "eyebrow": "Provisoire",
@@ -36,7 +38,8 @@
     },
     "house": {
       "title": "Maison",
-      "sub": "Membres et pièces."
+      "sub": "Membres et pièces.",
+      "signedIn": "Session de <b>{{name}}</b>"
     },
     "editor": {
       "back": "Retour",
@@ -45,13 +48,50 @@
     },
     "signIn": {
       "title": "Connexion",
-      "text": "Le formulaire de connexion n'est pas encore prêt."
+      "eyebrow": "Édition foyer",
+      "tagline": "Chaque tâche de la maison, une touche à la fois.",
+      "player": "Connexion joueur",
+      "welcome": "Bienvenue à la maison",
+      "intro": "Connecte-toi avec l'e-mail que ton foyer a utilisé pour t'ajouter.",
+      "email": "E-mail",
+      "emailPlaceholder": "toi@exemple.fr",
+      "password": "Mot de passe",
+      "show": "Afficher",
+      "hide": "Masquer",
+      "press": "► Appuie sur Start ◄",
+      "incomplete": "Saisis ton e-mail et ton mot de passe.",
+      "unavailable": "La connexion n'est pas disponible pour le moment. Réessaie dans un instant.",
+      "help": "Première visite ? Demande à quelqu'un de ton foyer de t'ajouter depuis l'écran Maison. Tu recevras un lien pour choisir ton mot de passe.",
+      "startPrompt": "Tu veux créer ton propre foyer ?",
+      "startLink": "Créer un nouveau foyer"
+    },
+    "create": {
+      "kicker": "Nouvelle partie",
+      "title": "Configure ton foyer",
+      "intro": "Cela crée un tout nouveau foyer, et tu en es le premier joueur.",
+      "joinTitle": "Tu rejoins un foyer existant ?",
+      "joinText": "Mauvais écran : demande qu'on t'ajoute.",
+      "name": "Ton nom",
+      "namePlaceholder": "Léa",
+      "passwordHint": "Au moins 10 caractères. Tout est permis : espaces, mots, ce dont tu te souviendras.",
+      "zoneLine": "Tes journées suivent <b>{{zone}}</b>",
+      "zoneChange": "Modifier",
+      "zoneDone": "Valider",
+      "zoneLabel": "Fuseau horaire",
+      "languageLine": "Langue : <b>{{language}}</b>",
+      "submit": "Créer le foyer",
+      "haveAccount": "Tu as déjà un compte ? <signin>Connecte-toi</signin>",
+      "signInInstead": "Connecte-toi plutôt",
+      "nameMissing": "Comment doit-on t'appeler ? Ajoute ton nom pour commencer.",
+      "emailInvalid": "Cet e-mail n'a pas l'air correct. Vérifie-le et réessaie.",
+      "passwordShort": "Ce mot de passe est un peu court. Mets au moins 10 caractères.",
+      "unavailable": "Créer un foyer n'est pas possible pour le moment. Réessaie dans un instant."
     }
   },
   "language": {
     "title": "Langue",
     "legend": "Langue",
-    "note": "Choisie pour cet appareil. Elle change tout de suite et reste mémorisée."
+    "noteMember": "Enregistré dans ton profil : il te suit sur tous tes appareils. Le changement est immédiat."
   },
   "health": {
     "checking": "Vérification du serveur…",
@@ -311,5 +351,10 @@
     "loading": "Calcul de la planification…",
     "unavailable": "Impossible d'afficher la planification pour le moment. Réessaie dans un instant.",
     "nextDates": "Prochaines dates"
+  },
+  "session": {
+    "checking": "Vérification de ta session…",
+    "unavailable": "Impossible de joindre le serveur pour vérifier ta session.",
+    "retry": "Réessayer"
   }
 }

@@ -1,0 +1,15 @@
+/* The create-household screen's own parts; the stage, panel and form are in ../Auth/Auth.module.css. */
+.tz { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.tzLine { margin: 0; color: var(--text-dim); font-size: var(--fs-small); }
+.tzLine b { color: var(--text-strong); }
+/* The Change/Done key leaves room for its slab, like every key */
+.tz > button { margin: 0 var(--depth-sm) var(--depth-sm) 0; }
+.picker { display: grid; gap: 6px; }
+.pickerLabel { font-weight: 700; font-size: 0.9375rem; }
+.languageKeys { display: flex; justify-content: flex-start; }
+/* The keys are touch targets here: 44px */
+.languageKeys {
+  --seg-sm-gap: 8px;
+  --seg-sm-height: 44px;
+  --seg-sm-pad: 11px;
+}

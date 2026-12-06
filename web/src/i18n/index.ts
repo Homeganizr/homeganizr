@@ -52,6 +52,12 @@ function followOtherTabs(event: StorageEvent) {
 }
 
 /**
+ * Queries that hold no server-made text, so a new language needs no refetch of them. Who is signed in is one:
+ * its answer carries the member's saved language, and asking again while that is being saved would undo the change.
+ */
+const languageFreeQueries = ["me", "household-creation", "signed-out"];
+
+/**
  * Server-made text (error messages, later the schedule sentence) arrives in the language the request asked for.
  * Such a query puts the language in its key (useLanguage()), so a new language is a new question and needs no help.
  * This invalidation is the safety net for every other query: those without a language in their key are refetched.
@@ -59,7 +65,9 @@ function followOtherTabs(event: StorageEvent) {
 export function refetchOnLanguageChange(queryClient: QueryClient) {
   const refetch = () =>
     void queryClient.invalidateQueries({
-      predicate: (query) => !query.queryKey.some((part) => typeof part === "string" && isLanguage(part)),
+      predicate: (query) =>
+        !languageFreeQueries.includes(String(query.queryKey[0])) &&
+        !query.queryKey.some((part) => typeof part === "string" && isLanguage(part)),
     });
   i18next.on("languageChanged", refetch);
   return () => i18next.off("languageChanged", refetch);

@@ -11,6 +11,36 @@
   background: var(--surface-card);
 }
 .floor { display: none; }
+
+/* The signed-in member: the colour marker on the phone, marker, name and Sign out in the rail */
+.who { display: flex; align-items: center; gap: 10px; }
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--text-on-lit);
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+}
+.avatar[data-colour="magenta"] { background: var(--member-magenta); }
+.avatar[data-colour="yellow"] { background: var(--member-yellow); }
+.avatar[data-colour="lime"] { background: var(--member-lime); }
+.avatar[data-colour="violet"] { background: var(--member-violet); }
+.avatar[data-colour="sky"] { background: var(--member-sky); }
+.whoText { display: none; }
+.signout {
+  display: inline-block;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.signout:hover { color: var(--state-lit); }
 .railLogo { display: block; margin-right: auto; line-height: 1; text-decoration: none; }
 
 /* ---------- Navigation keys ---------- */
@@ -149,6 +179,9 @@
   }
   .railLogo { margin-right: 0; padding: 0 24px; --logo-size: 1.375rem; }
   .railEnd { display: none; }
+  .who { margin-top: auto; padding: 0 24px; }
+  .whoText { display: block; line-height: 1.25; min-width: 0; overflow-wrap: anywhere; }
+  .whoText b { display: block; }
   .houseItem { display: flex; }
   .addItem { display: none; }
   /* The keys come after the page in the document (tab order) and are drawn in the rail */
@@ -184,7 +217,6 @@
   .floor {
     display: block;
     position: relative;
-    margin-top: auto;
     flex: none;
     height: 130px;
     overflow: hidden;

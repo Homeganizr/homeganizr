@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Of what is described here, only the scheduling rules and the languages exist in code: the engine is used by no screen yet except a schedule preview on the development component sheet, and the app shell is translated.
+Status: v1 scope agreed on 2026-12-05. Of what is described here, creating a household, signing in and out, the scheduling rules and the languages exist in code: the engine is used by no screen yet except a schedule preview on the development component sheet, and the app shell is translated.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -146,13 +146,14 @@ All states are kept in the database with their timestamp and the member who acte
 
 - Members sign in with an email and a password.
 - The first person creates the household and becomes its first member.
-- **Creating a household** (owner's decisions, 2026-12-05). The screen asks for a name, an email and a password, nothing else. The household's time zone is taken from the browser and shown as one line the person can change. The language already chosen on the device becomes the member's language. A household has no name of its own. The first member gets a colour marker automatically.
+- **Creating a household** (owner's decisions, 2026-12-05). The screen asks for the person's name (1 to 80 characters), an email and a password, nothing else. The household's time zone is taken from the browser and shown as one line the person can change. The language already chosen on the device becomes the member's language; on this screen it is shown as a line under the time zone, "Language: English", with the same "Change" key. On a phone the arcade stage is reduced to the logo so the whole form fits on one screen. A household has no name of its own. The first member gets a colour marker automatically.
+- **Creating is not joining** (owner's decision, 2026-12-05). Nobody creates an account in order to join a household: joining is by invite link only. The create-household screen says so clearly, before the form, so that someone who came to join sees they are on the wrong screen and what to do: ask someone in the household to add them. Open, for the House slice: what happens when an invite is sent to an email that already has an account of its own.
 - **Who may create one.** Anyone who reaches the app can create a household, unless the operator has closed it with a setting. When it is closed, the sign-in screen does not offer it and the server refuses it. Creation is limited per network address so it cannot be flooded.
 - **An email belongs to one member** across the whole deployment. Creating a household with an email already in use is refused with a plain note that points to sign-in.
-- **Passwords** are at least 10 characters, with no other rule: spaces are allowed, and no capitals, digits or symbols are required. The screen states the rule before the person types.
+- **Passwords** are at least 10 characters (counted as characters, at most 256), with no other rule: spaces are allowed, and no capitals, digits or symbols are required. The screen states the rule before the person types.
 - **Staying signed in.** There is no "stay signed in" choice. A member stays signed in on a device for 30 days after its last use; each use pushes the end back. "Sign out" ends it at once, on that device only.
 - **Wrong email or password** shows one plain note, the same whether the email exists or not: "That email and password don't go together. Check them and try again."
-- **Too many wrong tries.** After 5 wrong tries in a row for one email, or 20 from one network address, further tries are refused for a while: 1 minute at first, growing to 15. The note is plain: "Too many tries. Wait a few minutes and try again." An account is never locked for good, and a right password after the wait works as usual.
+- **Too many wrong tries.** After 5 wrong tries in a row for one email, or 20 from one network address, further tries are refused for a while: 1 minute at first, doubling with each further wrong try up to 15. The count starts again after an hour without a wrong try. The note is plain: "Too many tries. Wait a few minutes and try again." An account is never locked for good, and a right password after the wait works as usual.
 - A member adds another by name and email, which produces an invite link to copy and pass on; the new member sets their password through it. The app sends no email in v1.
 - A forgotten password is handled the same way: another member produces a fresh link from the House screen.
 
