@@ -6,9 +6,15 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/homeganizr/homeganizr/backend/internal/config"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
-func newRootCmd(version string, logger *slog.Logger) *cobra.Command {
+const (
+	keyCommand = "command"
+	keyConfig  = "config"
+)
+
+func newRootCmd(version string, level *slog.LevelVar) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "homeganizr",
 		Short:         "Homeganizr backend",
@@ -17,9 +23,23 @@ func newRootCmd(version string, logger *slog.Logger) *cobra.Command {
 	}
 	config.AddFlags(root.PersistentFlags())
 	root.AddCommand(
-		newServeCmd(version, logger),
-		newMigrateCmd(),
+		newServeCmd(version, level),
+		newMigrateCmd(level),
 		newVersionCmd(version),
 	)
 	return root
+}
+
+// loadConfig reads the configuration, applies its log level, and logs the
+// effective configuration with its secrets masked (config.Config.LogValue).
+func loadConfig(cmd *cobra.Command, level *slog.LevelVar) (config.Config, error) {
+	cfg, err := config.Load(cmd.Flags())
+	if err != nil {
+		return config.Config{}, err
+	}
+	level.Set(cfg.Log.SlogLevel())
+	ctx := cmd.Context()
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "configuration loaded",
+		slog.String(keyCommand, cmd.CommandPath()), slog.Any(keyConfig, cfg))
+	return cfg, nil
 }

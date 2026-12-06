@@ -24,7 +24,7 @@ A feature is not done until a person can see it and try it in the app. Work is n
 ## Order of work
 
 1. The foundation pull request: docs, mockups, skeleton, scheduling engine, MCP generator, app shell and the fixes from the first reviews.
-2. **Logging** to the standard in `architecture.md`, across everything already built.
+2. **Logging** to the standard in `architecture.md`, across everything already built. Done.
 3. **Translations**, front and back, across everything already built.
 4. The slices, in issue order. From here on, every slice arrives logged and translated; a pull request with literal text or silent code paths is sent back.
 

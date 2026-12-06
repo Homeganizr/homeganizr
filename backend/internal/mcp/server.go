@@ -14,7 +14,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"runtime/debug"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
@@ -43,8 +42,10 @@ type Config struct {
 	Tools []Tool
 	// Policy decides which tools a caller may use. Nil means AllowAll.
 	Policy ToolPolicy
-	// Logger is the fallback when the call's context carries none, and the
-	// SDK's own logger (at Warn and above). It never receives arguments or results.
+	// Logger is used when a call's context carries none (the HTTP middleware
+	// normally puts one there), and is the SDK's own logger (at Warn and
+	// above). Nil means observability.Fallback. Nothing logs arguments or
+	// results.
 	Logger *slog.Logger
 	// Registerer receives the tool-call counter.
 	Registerer prometheus.Registerer
@@ -85,12 +86,10 @@ func New(cfg Config) (*Server, error) {
 		s.policy = AllowAll{}
 	}
 	if s.logger == nil {
-		s.logger = slog.Default()
+		s.logger = observability.Fallback()
 	}
 	if s.recordPanic == nil {
-		s.recordPanic = func(ctx context.Context, rec any) {
-			s.log(ctx).ErrorContext(ctx, "panic in handler", slog.Any("panic", rec), slog.String("stack", string(debug.Stack())))
-		}
+		s.recordPanic = observability.LogPanic
 	}
 	if cfg.Registerer != nil {
 		if err := cfg.Registerer.Register(s.calls); err != nil {
@@ -130,8 +129,10 @@ func New(cfg Config) (*Server, error) {
 		s.sdk.AddTool(tool, s.handler(t))
 	}
 	s.sdk.AddReceivingMiddleware(s.filterToolList)
-	// Added last, so it is the outermost: it covers the policy and every
-	// method, not only tool calls.
+	s.sdk.AddReceivingMiddleware(s.logMethod)
+	// Added last, so it is the outermost: it covers the policy, the logging
+	// and every method, not only tool calls. It also gives the method a
+	// logger when its context has none.
 	s.sdk.AddReceivingMiddleware(s.recoverMethod)
 	return s, nil
 }
@@ -150,7 +151,18 @@ func (s *Server) Handler() http.Handler {
 		PropagateRequestCancellation: true,
 		Logger:                       warnAndAbove(s.logger),
 	})
-	return refuseBatches(standardErrors(fixedRPCErrors(h)))
+	return s.withRequestLogger(refuseBatches(standardErrors(fixedRPCErrors(h))))
+}
+
+// withRequestLogger gives a request the configured logger when its context
+// has none (the endpoint served without the HTTP middleware, as in tests).
+func (s *Server) withRequestLogger(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !observability.HasLogger(r.Context()) {
+			r = r.WithContext(observability.WithLogger(r.Context(), s.logger))
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // recoverMethod recovers a panic in any MCP method (tools/list, which asks
@@ -160,9 +172,11 @@ func (s *Server) Handler() http.Handler {
 // outcome; a panic there never reaches this one.
 func (s *Server) recoverMethod(next sdk.MethodHandler) sdk.MethodHandler {
 	return func(ctx context.Context, method string, req sdk.Request) (res sdk.Result, err error) {
+		ctx = s.withLogger(ctx)
 		defer func() {
 			if rec := recover(); rec != nil {
 				s.recordPanic(ctx, rec)
+				// Marshalling a struct of two strings cannot fail.
 				data, _ := json.Marshal(gen.Error{Code: "internal", Message: "internal error"})
 				res, err = nil, &jsonrpc.Error{Code: jsonrpc.CodeInternalError, Message: "internal error", Data: data}
 			}
@@ -171,19 +185,84 @@ func (s *Server) recoverMethod(next sdk.MethodHandler) sdk.MethodHandler {
 	}
 }
 
-// log is the call's logger (request id attached), or the configured one.
-func (s *Server) log(ctx context.Context) *slog.Logger {
-	if l := observability.Logger(ctx); l != slog.Default() {
-		return l
+// withLogger makes sure ctx carries a logger: the HTTP middleware's when
+// there is one, the configured one otherwise.
+func (s *Server) withLogger(ctx context.Context) context.Context {
+	if observability.HasLogger(ctx) {
+		return ctx
 	}
-	return s.logger
+	return observability.WithLogger(ctx, s.logger)
 }
 
-// enabled asks the policy; an error counts as refused.
+// knownMethods bounds the MCP method names that reach the log: the name is
+// chosen by the client, so anything else is logged as "other".
+var knownMethods = map[string]bool{
+	"initialize": true, "server/discover": true, "ping": true, "tools/list": true, "tools/call": true,
+	"notifications/initialized": true, "notifications/cancelled": true,
+	"resources/list": true, "prompts/list": true, "logging/setLevel": true,
+	"completion/complete": true,
+}
+
+func methodLabel(method string) string {
+	if knownMethods[method] {
+		return method
+	}
+	return "other"
+}
+
+// logMethod logs the session lifecycle and every refused MCP method.
+// The server is stateless: a client opens a session with initialize (older
+// protocol versions) or server/discover (newer ones), and there is no close
+// to observe (a client sends none when the server gives no session id).
+// Tool calls log their own lines (see handler).
+func (s *Server) logMethod(next sdk.MethodHandler) sdk.MethodHandler {
+	return func(ctx context.Context, method string, req sdk.Request) (sdk.Result, error) {
+		res, err := next(ctx, method, req)
+		log := observability.FromContext(ctx)
+		switch {
+		case err != nil:
+			code := int64(jsonrpc.CodeInternalError)
+			var rpcErr *jsonrpc.Error
+			isRPC := errors.As(err, &rpcErr)
+			if isRPC {
+				code = rpcErr.Code
+			}
+			attrs := []slog.Attr{slog.String(keyMCPMethod, methodLabel(method)), slog.Int64(keyRPCCode, code)}
+			if code != jsonrpc.CodeInternalError {
+				// A refusal. The SDK's message can quote the request (the
+				// unknown tool's name): only the method and the code are
+				// logged.
+				log.LogAttrs(ctx, slog.LevelWarn, "mcp request refused", attrs...)
+				break
+			}
+			// A failure, not a refusal. A Go error (not a JSON-RPC answer)
+			// is the server's own and is logged with its chain; a JSON-RPC
+			// error's message is the SDK's and is not.
+			if !isRPC {
+				attrs = append(attrs, observability.Err(err))
+			}
+			log.LogAttrs(ctx, slog.LevelError, "mcp method failed", attrs...)
+		case method == "initialize" || method == "server/discover":
+			log.LogAttrs(ctx, slog.LevelInfo, "mcp session opened", slog.String(keyMCPMethod, method))
+		}
+		return res, err
+	}
+}
+
+// Keys of the MCP lines.
+const (
+	keyMCPMethod = "mcp_method"
+	keyRPCCode   = "rpc_code"
+	keyHidden    = "hidden"
+)
+
+// enabled asks the policy; an error counts as refused, and is logged here,
+// where it is handled.
 func (s *Server) enabled(ctx context.Context, tool string) bool {
 	ok, err := s.policy.ToolEnabled(ctx, tool)
 	if err != nil {
-		s.log(ctx).ErrorContext(ctx, "mcp tool policy failed", "tool", tool, "error", err)
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "mcp tool policy failed",
+			slog.String(observability.KeyTool, tool), observability.Err(err))
 		return false
 	}
 	return ok
@@ -207,6 +286,8 @@ func (s *Server) filterToolList(next sdk.MethodHandler) sdk.MethodHandler {
 				filtered.Tools = append(filtered.Tools, t)
 			}
 		}
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelDebug, "mcp tools listed",
+			slog.Int(observability.KeyCount, len(filtered.Tools)), slog.Int(keyHidden, len(list.Tools)-len(filtered.Tools)))
 		return &filtered, nil
 	}
 }
@@ -214,20 +295,28 @@ func (s *Server) filterToolList(next sdk.MethodHandler) sdk.MethodHandler {
 // handler serves one tool. The SDK runs it on its own goroutine, out of reach
 // of the HTTP recoverer, so it recovers here: a panic must fail the call, not
 // the process.
+//
+// Each call gets a request id of its own (the HTTP request's id is kept as
+// its parent), a Debug line when it is dispatched and one Info line when it
+// completes. Arguments and results are never logged.
 func (s *Server) handler(t Tool) sdk.ToolHandler {
 	return func(ctx context.Context, req *sdk.CallToolRequest) (result *sdk.CallToolResult, _ error) {
+		ctx, _ = observability.WithChildRequestID(s.withLogger(ctx))
+		log := observability.FromContext(ctx)
 		start := time.Now()
 		outcome := outcomeError
+		log.LogAttrs(ctx, slog.LevelDebug, "mcp tool dispatched",
+			slog.String(observability.KeyTool, t.Name), slog.String(observability.KeyOperation, t.OperationID))
 		defer func() {
 			if rec := recover(); rec != nil {
 				s.recordPanic(ctx, rec)
 				result, outcome = toolError("internal", "internal error"), outcomeError
 			}
 			s.calls.WithLabelValues(t.Name, outcome).Inc()
-			s.log(ctx).LogAttrs(ctx, slog.LevelInfo, "mcp tool call",
-				slog.String("tool", t.Name),
-				slog.String("outcome", outcome),
-				slog.Float64("duration_ms", float64(time.Since(start).Microseconds())/1000),
+			log.LogAttrs(ctx, slog.LevelInfo, "mcp tool call",
+				slog.String(observability.KeyTool, t.Name),
+				slog.String(observability.KeyOutcome, outcome),
+				observability.DurationMS(time.Since(start)),
 			)
 		}()
 		var args json.RawMessage
@@ -240,17 +329,23 @@ func (s *Server) handler(t Tool) sdk.ToolHandler {
 }
 
 func (s *Server) run(ctx context.Context, t Tool, args json.RawMessage) (*sdk.CallToolResult, string) {
+	log := observability.FromContext(ctx)
 	if !s.enabled(ctx, t.Name) {
+		log.LogAttrs(ctx, slog.LevelWarn, "mcp tool refused",
+			slog.String(observability.KeyTool, t.Name), slog.String(observability.KeyRule, "tool_disabled"))
 		return toolError("tool_disabled", "this tool is not enabled"), outcomeDisabled
 	}
 	httpReq, err := t.request(ctx, args)
 	if err != nil {
 		var argErr *argumentError
 		if errors.As(err, &argErr) {
-			s.log(ctx).WarnContext(ctx, "mcp tool arguments refused", "tool", t.Name, "reason", argErr.message)
+			// The message names the argument, from the contract, never its value.
+			log.LogAttrs(ctx, slog.LevelWarn, "mcp tool refused",
+				slog.String(observability.KeyTool, t.Name), slog.String(observability.KeyRule, "invalid_arguments"),
+				slog.String(observability.KeyReason, argErr.message))
 			return toolError("invalid_arguments", argErr.message), outcomeInvalid
 		}
-		s.log(ctx).ErrorContext(ctx, "mcp tool failed", "tool", t.Name, "error", err)
+		log.LogAttrs(ctx, slog.LevelError, "mcp tool failed", slog.String(observability.KeyTool, t.Name), observability.Err(err))
 		return toolError("internal", "internal error"), outcomeError
 	}
 	w := newBufferedWriter()
@@ -296,29 +391,11 @@ func jsonResult(body []byte, isError bool) *sdk.CallToolResult {
 
 // toolError reports a failure in the API's standard Error shape.
 func toolError(code, message string) *sdk.CallToolResult {
+	// Marshalling a struct of two strings cannot fail.
 	body, _ := json.Marshal(gen.Error{Code: code, Message: message})
 	return jsonResult(body, true)
 }
 
 // warnAndAbove keeps the SDK's routine Info lines (one connect and one
 // disconnect per stateless call) out of the log.
-func warnAndAbove(l *slog.Logger) *slog.Logger {
-	return slog.New(minLevel{Handler: l.Handler(), level: slog.LevelWarn})
-}
-
-type minLevel struct {
-	slog.Handler
-	level slog.Level
-}
-
-func (h minLevel) Enabled(ctx context.Context, l slog.Level) bool {
-	return l >= h.level && h.Handler.Enabled(ctx, l)
-}
-
-func (h minLevel) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return minLevel{Handler: h.Handler.WithAttrs(attrs), level: h.level}
-}
-
-func (h minLevel) WithGroup(name string) slog.Handler {
-	return minLevel{Handler: h.Handler.WithGroup(name), level: h.level}
-}
+func warnAndAbove(l *slog.Logger) *slog.Logger { return observability.AtLeast(l, slog.LevelWarn) }

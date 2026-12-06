@@ -3,6 +3,7 @@ package handler
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
@@ -27,7 +28,9 @@ func New(health HealthChecker) *Handler {
 func (h *Handler) GetHealth(ctx context.Context, _ gen.GetHealthRequestObject) (gen.GetHealthResponseObject, error) {
 	st, err := h.health.Check(ctx)
 	if err != nil {
-		observability.Logger(ctx).ErrorContext(ctx, "health check failed", "error", err)
+		// Handled here: the service and the repositories return the error
+		// without logging it.
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "health check failed", observability.Err(err))
 		return gen.GetHealth503JSONResponse{Code: "unavailable", Message: "a dependency is unavailable"}, nil
 	}
 	return gen.GetHealth200JSONResponse{Status: gen.Ok, Version: st.Version}, nil

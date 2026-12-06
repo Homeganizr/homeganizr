@@ -3,6 +3,8 @@ package migrate_test
 import (
 	"bytes"
 	"io"
+	"log"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -13,31 +15,77 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/migrate"
 	"github.com/homeganizr/homeganizr/backend/internal/testdb"
 )
 
-func run(t *testing.T, url string, a migrate.Action) string {
+// run runs a, which must succeed, and returns what it logged.
+func run(t *testing.T, url string, a migrate.Action) *logtest.Recorder {
 	t.Helper()
-	var out bytes.Buffer
-	require.NoError(t, migrate.Run(t.Context(), url, a, &out))
-	return out.String()
+	ctx, rec := logtest.Context(t, t.Context())
+	require.NoError(t, migrate.Run(ctx, url, a, io.Discard))
+	return rec
 }
 
 func TestUpDownUp(t *testing.T) {
 	url := testdb.New(t)
-	assert.Contains(t, run(t, url, migrate.Up), "applied")
-	assert.Contains(t, run(t, url, migrate.Up), "no migrations to apply")
-	assert.Contains(t, run(t, url, migrate.Down), "reverted")
-	assert.Contains(t, run(t, url, migrate.Up), "applied")
+
+	rec := run(t, url, migrate.Up)
+	applied := rec.One("migration applied")
+	assert.Equal(t, "INFO", applied.Level)
+	assert.InDelta(t, 1, applied.Attrs["migration_version"], 0)
+	assert.Equal(t, "00001_placeholder.sql", applied.Str("migration_name"))
+	assert.Contains(t, applied.Attrs, "duration_ms")
+	summary := rec.One("migrations up to date")
+	assert.InDelta(t, 1, summary.Attrs["count"], 0)
+	assert.InDelta(t, 1, summary.Attrs["db_version"], 0)
+
+	rec = run(t, url, migrate.Up)
+	assert.Empty(t, rec.Find("migration applied"))
+	assert.InDelta(t, 0, rec.One("migrations up to date").Attrs["count"], 0, "up to date is reported too")
+
+	rec = run(t, url, migrate.Down)
+	assert.Equal(t, "00001_placeholder.sql", rec.One("migration rolled back").Str("migration_name"))
+
+	run(t, url, migrate.Up).One("migration applied")
 }
 
 func TestDownWithNothingAppliedIsNotAFault(t *testing.T) {
 	url := testdb.New(t)
-	assert.Equal(t, "no migration to revert\n", run(t, url, migrate.Down))
+	run(t, url, migrate.Down).One("no migration to roll back")
 	run(t, url, migrate.Up)
 	run(t, url, migrate.Down)
-	assert.Equal(t, "no migration to revert\n", run(t, url, migrate.Down))
+	run(t, url, migrate.Down).One("no migration to roll back")
+}
+
+func TestStatusWritesTheTableAndLogsASummary(t *testing.T) {
+	url := testdb.New(t)
+	ctx, rec := logtest.Context(t, t.Context())
+	var out bytes.Buffer
+	require.NoError(t, migrate.Run(ctx, url, migrate.Status, &out))
+	assert.Contains(t, out.String(), "00001_placeholder.sql")
+	assert.InDelta(t, 1, rec.One("migration status").Attrs["pending"], 0)
+}
+
+// goose's own output goes nowhere but slog: made to write its lines, goose
+// writes them as JSON through the run's logger, and nothing reaches the
+// standard library's log (where goose writes when it has no slog logger).
+func TestGooseWritesOnlyThroughSlog(t *testing.T) {
+	url := testdb.New(t)
+	var std bytes.Buffer
+	log.SetOutput(&std) //nolint:forbidigo // capturing what goose would write to the standard log
+	t.Cleanup(func() { log.SetOutput(os.Stderr) }) //nolint:forbidigo // restoring it
+	migrate.VerboseGoose(t)
+	rec := run(t, url, migrate.Up)
+	var fromGoose int
+	for _, l := range rec.Lines() {
+		if l.Str("logger") == "goose" {
+			fromGoose++
+		}
+	}
+	assert.Positive(t, fromGoose, "goose's lines arrive in the run's logger")
+	assert.Empty(t, std.String())
 }
 
 func TestConcurrentRunsApplyEachMigrationOnce(t *testing.T) {
@@ -51,11 +99,11 @@ func TestConcurrentRunsApplyEachMigrationOnce(t *testing.T) {
 	)
 	for range runners {
 		wg.Go(func() {
-			var out bytes.Buffer
-			err := migrate.Run(t.Context(), url, migrate.Up, &out)
+			ctx, rec := logtest.Context(t, t.Context())
+			err := migrate.Run(ctx, url, migrate.Up, io.Discard)
 			mu.Lock()
 			defer mu.Unlock()
-			outs = append(outs, out.String())
+			outs = append(outs, rec.Text())
 			errs = append(errs, err)
 		})
 	}
@@ -65,7 +113,7 @@ func TestConcurrentRunsApplyEachMigrationOnce(t *testing.T) {
 	}
 	applied := 0
 	for _, o := range outs {
-		applied += strings.Count(o, "applied ")
+		applied += strings.Count(o, `"msg":"migration applied"`)
 	}
 	assert.Equal(t, 1, applied, "exactly one runner applies the placeholder migration: %v", outs)
 
@@ -93,14 +141,16 @@ func TestRunWaitsForTheAdvisoryLock(t *testing.T) {
 	_, err = conn.ExecContext(t.Context(), "SELECT pg_advisory_lock($1)", lock.DefaultLockID)
 	require.NoError(t, err)
 
+	ctx, rec := logtest.Context(t, t.Context())
 	done := make(chan error, 1)
-	go func() { done <- migrate.Run(t.Context(), url, migrate.Up, io.Discard) }()
+	go func() { done <- migrate.Run(ctx, url, migrate.Up, io.Discard) }()
 
 	select {
 	case err := <-done:
 		t.Fatalf("Run finished while the lock was held: %v", err)
 	case <-time.After(1500 * time.Millisecond):
 	}
+	assert.Equal(t, "WARN", rec.One("waiting for the migration lock held by another run").Level)
 	_, err = conn.ExecContext(t.Context(), "SELECT pg_advisory_unlock($1)", lock.DefaultLockID)
 	require.NoError(t, err)
 	select {
@@ -109,6 +159,9 @@ func TestRunWaitsForTheAdvisoryLock(t *testing.T) {
 	case <-time.After(15 * time.Second):
 		t.Fatal("Run did not finish after the lock was released")
 	}
+	acquired := rec.Find("migration lock acquired")
+	require.NotEmpty(t, acquired)
+	assert.Equal(t, "INFO", acquired[0].Level, "a wait is worth an Info line when it ends")
 }
 
 func TestLockTimeoutStopsAMigrationWaitingForALock(t *testing.T) {

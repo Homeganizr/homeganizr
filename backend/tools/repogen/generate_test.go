@@ -4,6 +4,7 @@ import (
 	"flag"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -108,7 +109,7 @@ func TestOutputCompiles(t *testing.T) {
 		Dir: dir,
 	}, "./...")
 	require.NoError(t, err)
-	require.Len(t, pkgs, 5)
+	require.Len(t, pkgs, 6)
 	for _, p := range pkgs {
 		assert.Empty(t, p.Errors, p.PkgPath)
 	}
@@ -263,4 +264,116 @@ func TestPromotedMethodIsNotStubbed(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"postgres.XRepository.Get"}, res.Stubs)
 	assert.NotContains(t, string(res.Files[filepath.Join(dir, "postgres", "x_gen.go")]), ") Ping(")
+}
+
+// queryLogRunTest is dropped into the generated fixture's repolog package by
+// TestQueryLogOutputRuns. It drives every generated method, with arguments
+// that must never reach the log.
+const queryLogRunTest = `package repolog_test
+
+import (
+	"context"
+	"errors"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/homeganizr/homeganizr/backend/internal/logtest"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	real "github.com/homeganizr/homeganizr/backend/internal/repolog"
+
+	"{{ROOT}}/repolog"
+	"{{ROOT}}/repository"
+	fixtime "{{ROOT}}/tm"
+)
+
+const argumentValue = "argument-that-must-not-be-logged"
+
+type fake struct{ delay time.Duration }
+
+func (f fake) Get(ctx context.Context, id string) (repository.Item, error) {
+	time.Sleep(f.delay)
+	return repository.Item{ID: argumentValue}, nil
+}
+func (fake) List(context.Context, time.Time, ...repository.Option) ([]repository.Item, int, error) {
+	return nil, 0, errors.New(argumentValue)
+}
+func (fake) Save(context.Context, repository.Item) error { return nil }
+func (fake) Link(context.Context, *url.URL, fixtime.Stamp) (*url.URL, error) { return nil, nil }
+func (fake) Ping(context.Context) error { return nil }
+func (fake) Shadow(context.Context, string, int, error, bool) error { return nil }
+
+func TestGeneratedQueryLog(t *testing.T) {
+	logger, rec := logtest.New(t)
+	ctx := observability.WithLogger(context.Background(), logger)
+	w := repolog.NewWidgetRepository(fake{delay: 20 * time.Millisecond}, real.NewQueryLog(10*time.Millisecond))
+
+	item, err := w.Get(ctx, argumentValue)
+	if err != nil || item.ID != argumentValue {
+		t.Fatalf("result not passed through: %v %v", item, err)
+	}
+	if _, _, err := w.List(ctx, time.Now(), func(*repository.Item) {}); err == nil || err.Error() != argumentValue {
+		t.Fatalf("error not passed through: %v", err)
+	}
+	_ = w.Save(ctx, repository.Item{ID: argumentValue})
+	_, _ = w.Link(ctx, &url.URL{Host: argumentValue}, 7)
+	_ = w.Ping(ctx)
+	_ = w.Shadow(ctx, argumentValue, 1, errors.New(argumentValue), true)
+
+	if strings.Contains(rec.Text(), argumentValue) {
+		t.Fatalf("an argument, a result or an error reached the log:\n%s", rec.Text())
+	}
+	calls := rec.Find("repository call")
+	if len(calls) != 6 {
+		t.Fatalf("want one debug line per call, got %d:\n%s", len(calls), rec.Text())
+	}
+	got := map[string]string{}
+	for _, l := range calls {
+		if l.Level != "DEBUG" || l.Str("repository") != "widget" {
+			t.Fatalf("unexpected line %+v", l)
+		}
+		got[l.Str("operation")] = l.Str("outcome")
+	}
+	want := map[string]string{"Get": "ok", "List": "error", "Save": "ok", "Link": "ok", "Ping": "ok", "Shadow": "ok"}
+	for k, v := range want {
+		if got[k] != v {
+			t.Fatalf("operation %s: outcome %q, want %q", k, got[k], v)
+		}
+	}
+	slow := rec.Find("slow query")
+	if len(slow) != 1 || slow[0].Level != "WARN" || slow[0].Str("operation") != "Get" {
+		t.Fatalf("want one slow query warn for Get, got %+v", slow)
+	}
+	if n := len(rec.AtLevel("INFO")) + len(rec.AtLevel("ERROR")); n != 0 {
+		t.Fatalf("the query log writes at debug and warn only:\n%s", rec.Text())
+	}
+}
+`
+
+// TestQueryLogOutputRuns generates the fixture and runs its query-log
+// wrappers, every signature shape of the fixture, with the real QueryLog:
+// a Debug line per call, a slow-query Warn, nothing at Info, no argument,
+// result or error text in the log.
+func TestQueryLogOutputRuns(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds and runs a test of the generated code")
+	}
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("the go command is not on PATH")
+	}
+	dir := copyFixture(t, "ok")
+	res, err := Generate(dir)
+	require.NoError(t, err)
+	_, err = res.Apply()
+	require.NoError(t, err)
+	root := importRoot + rel(t, mustAbs(t, "testdata"), dir)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, packageQueryLog, "run_test.go"),
+		[]byte(strings.ReplaceAll(queryLogRunTest, "{{ROOT}}", root)), 0o644))
+
+	cmd := exec.CommandContext(t.Context(), goBin, "test", "-count=1", "./"+packageQueryLog)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "%s", out)
 }

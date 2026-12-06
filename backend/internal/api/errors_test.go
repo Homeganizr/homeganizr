@@ -1,12 +1,10 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -18,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
@@ -28,8 +27,7 @@ func (failingAPI) GetHealth(context.Context, gen.GetHealthRequestObject) (gen.Ge
 }
 
 func TestStrictHandlerErrorsAreLoggedAndGeneric(t *testing.T) {
-	var logs bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&logs, nil))
+	logger, logs := logtest.New(t)
 	h := gen.NewStrictHandlerWithOptions(failingAPI{}, nil, StrictOptions())
 
 	req := httptest.NewRequestWithContext(observability.WithLogger(t.Context(), logger), http.MethodGet, "/api/v1/health", nil)
@@ -39,7 +37,8 @@ func TestStrictHandlerErrorsAreLoggedAndGeneric(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, rec.Code)
 	assert.JSONEq(t, `{"code":"internal","message":"internal error"}`, rec.Body.String())
 	assert.NotContains(t, rec.Body.String(), "password")
-	assert.Contains(t, logs.String(), "password authentication failed", "the detail goes to the log")
+	assert.NotContains(t, logs.Text(), "password", "a foreign error's text never reaches the log")
+	assert.Contains(t, logs.Text(), `"error":"detail hidden"`)
 }
 
 func TestStrictRequestErrorIsGeneric(t *testing.T) {

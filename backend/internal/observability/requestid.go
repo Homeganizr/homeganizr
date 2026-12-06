@@ -7,7 +7,10 @@ import (
 	"github.com/google/uuid"
 )
 
-type requestIDKey struct{}
+type (
+	requestIDKey       struct{}
+	parentRequestIDKey struct{}
+)
 
 // HeaderRequestID is the response header that carries the request id.
 const HeaderRequestID = "X-Request-Id"
@@ -19,12 +22,34 @@ func RequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := uuid.NewString()
 		w.Header().Set(HeaderRequestID, id)
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestIDKey{}, id)))
+		next.ServeHTTP(w, r.WithContext(WithRequestID(r.Context(), id)))
 	})
 }
 
-// RequestIDFrom returns the id RequestID put in ctx, or "".
+// WithRequestID returns a context carrying id as its request id. Every line
+// logged with that context carries it (see NewContextHandler).
+func WithRequestID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, requestIDKey{}, id)
+}
+
+// WithChildRequestID gives a unit of work inside a request (an MCP tool
+// call) a request id of its own, keeping the enclosing request's id as the
+// parent. It returns the new context and the new id.
+func WithChildRequestID(ctx context.Context) (context.Context, string) {
+	id := uuid.NewString()
+	if parent := RequestIDFrom(ctx); parent != "" {
+		ctx = context.WithValue(ctx, parentRequestIDKey{}, parent)
+	}
+	return WithRequestID(ctx, id), id
+}
+
+// RequestIDFrom returns the request id ctx carries, or "".
 func RequestIDFrom(ctx context.Context) string {
 	id, _ := ctx.Value(requestIDKey{}).(string)
+	return id
+}
+
+func parentRequestIDFrom(ctx context.Context) string {
+	id, _ := ctx.Value(parentRequestIDKey{}).(string)
 	return id
 }
