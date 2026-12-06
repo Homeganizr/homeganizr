@@ -1,4 +1,5 @@
 import { screen, waitFor } from "@testing-library/react";
+import { i18n } from "../../i18n";
 import userEvent from "@testing-library/user-event";
 import { json, mockSession, renderApp, sam } from "../../test/server";
 
@@ -18,15 +19,20 @@ test("the form has the right autocomplete so a password manager can fill it", as
   expect(screen.getByLabelText("Password")).toHaveAttribute("autocomplete", "current-password");
 });
 
-test("Show and Hide reveal the password", async () => {
+test("Show and Hide reveal the password; the key names the field and is not also a toggle", async () => {
   const user = userEvent.setup();
   server = mockSession(null);
   renderApp("/signin");
   const password = await screen.findByLabelText("Password");
   expect(password).toHaveAttribute("type", "password");
-  await user.click(screen.getByRole("button", { name: "Show" }));
+  const key = screen.getByRole("button", { name: "Show password" });
+  expect(key).toHaveTextContent("Show");
+  expect(key).not.toHaveAttribute("aria-pressed");
+  await user.click(key);
   expect(password).toHaveAttribute("type", "text");
-  expect(screen.getByRole("button", { name: "Hide" })).toHaveAttribute("aria-pressed", "true");
+  const hide = screen.getByRole("button", { name: "Hide password" });
+  expect(hide).toHaveTextContent("Hide");
+  expect(hide).not.toHaveAttribute("aria-pressed");
 });
 
 test("wrong credentials: the server's neutral note appears in the live region and focus returns to the email", async () => {
@@ -50,6 +56,17 @@ test("too many tries: the server's note is shown", async () => {
   await screen.findByLabelText("Email");
   await fillIn(user);
   expect(await screen.findByText(message)).toBeInTheDocument();
+});
+
+test("an email the server cannot take (control characters): its note, and focus on the email", async () => {
+  const user = userEvent.setup();
+  const message = "That email doesn't look like an email address.";
+  server = mockSession(null, { "POST /api/v1/session": () => json(422, { code: "invalid_email", message }) });
+  renderApp("/signin");
+  await screen.findByLabelText("Email");
+  await fillIn(user);
+  expect(await screen.findByText(message)).toBeInTheDocument();
+  expect(screen.getByLabelText("Email")).toHaveFocus();
 });
 
 test("a missing email or password is asked for without calling the server", async () => {
@@ -101,4 +118,51 @@ test("signed in already, the sign-in screen sends the person to Now", async () =
   server = mockSession(sam);
   renderApp("/signin");
   expect(await screen.findByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
+});
+
+test("a missing email or password is said again when it is repeated, and the field says why it is wrong", async () => {
+  const user = userEvent.setup();
+  server = mockSession(null);
+  renderApp("/signin");
+  await screen.findByLabelText("Email");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  const first = screen.getByText("Enter your email and your password.");
+  const email = screen.getByLabelText("Email");
+  expect(email).toHaveAttribute("aria-invalid", "true");
+  expect(email).toHaveAccessibleDescription("Enter your email and your password.");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(screen.getByText("Enter your email and your password.")).not.toBe(first);
+  expect(first).not.toBeInTheDocument();
+});
+
+describe("a note follows the language", () => {
+  afterEach(async () => {
+    await i18n.changeLanguage("en");
+    window.localStorage.removeItem("homeganizr.language");
+  });
+
+  test("the missing-field note is shown again in the new language", async () => {
+    const user = userEvent.setup();
+    server = mockSession(null);
+    renderApp("/signin");
+    await screen.findByLabelText("Email");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(screen.getByText("Enter your email and your password.")).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Français" }));
+    const french = i18n.t("screens.signIn.incomplete", { lng: "fr" });
+    expect(await screen.findByText(french)).toBeInTheDocument();
+    expect(screen.queryByText("Enter your email and your password.")).not.toBeInTheDocument();
+  });
+
+  test("a sentence the server wrote is dropped when the language changes", async () => {
+    const user = userEvent.setup();
+    const message = "That email and password don't go together. Check them and try again.";
+    server = mockSession(null, { "POST /api/v1/session": () => json(401, { code: "invalid_credentials", message }) });
+    renderApp("/signin");
+    await screen.findByLabelText("Email");
+    await fillIn(user);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Español" }));
+    await waitFor(() => expect(screen.queryByText(message)).not.toBeInTheDocument());
+  });
 });

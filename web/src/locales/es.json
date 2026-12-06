@@ -16,7 +16,8 @@
       "add": "Añadir"
     },
     "signOut": "Cerrar sesión",
-    "signedInAs": "Sesión de {{name}}"
+    "signedInAs": "Sesión de {{name}}",
+    "signOutFailed": "No pudimos cerrar tu sesión, así que sigue abierta. Inténtalo de nuevo en un momento."
   },
   "placeholder": {
     "eyebrow": "Provisional",
@@ -48,17 +49,19 @@
     },
     "signIn": {
       "title": "Iniciar sesión",
-      "eyebrow": "Edición hogar",
+      "eyebrow": "Edición del hogar",
       "tagline": "Cada tarea de la casa, una tecla a la vez.",
       "player": "Acceso de jugador",
-      "welcome": "Bienvenido a casa",
+      "welcome": "Te damos la bienvenida",
       "intro": "Inicia sesión con el correo con el que tu hogar te añadió.",
       "email": "Correo electrónico",
       "emailPlaceholder": "tu@ejemplo.com",
       "password": "Contraseña",
       "show": "Mostrar",
       "hide": "Ocultar",
-      "press": "► Pulsa Start ◄",
+      "showPassword": "Mostrar contraseña",
+      "hidePassword": "Ocultar contraseña",
+      "press": "► Presiona Start ◄",
       "incomplete": "Escribe tu correo y tu contraseña.",
       "unavailable": "Iniciar sesión no está disponible ahora mismo. Inténtalo de nuevo en un momento.",
       "help": "¿Es tu primera vez? Pide a alguien de tu hogar que te añada desde la pantalla Casa. Te enviará un enlace para crear tu contraseña.",
@@ -81,7 +84,7 @@
       "languageLine": "Idioma: <b>{{language}}</b>",
       "submit": "Crear hogar",
       "haveAccount": "¿Ya tienes cuenta? <signin>Inicia sesión</signin>",
-      "signInInstead": "Inicia sesión",
+      "signInInstead": "Mejor inicia sesión.",
       "nameMissing": "¿Cómo te llamamos? Escribe tu nombre para empezar.",
       "emailInvalid": "Ese correo no parece correcto. Revísalo e inténtalo de nuevo.",
       "passwordShort": "Esa contraseña es un poco corta. Usa al menos 10 caracteres.",

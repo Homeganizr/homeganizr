@@ -69,7 +69,7 @@ Static HTML mockups live in `design/mockups/<direction>/`; `design/mockups/READM
 | `terminal` | CRT and keycaps: warm black, phosphor green and amber, monospace | IBM Plex Mono, Doto |
 | `signage` | Neon tube sign: blue-black, pink and mint glowing outlines | Yellowtail, Tilt Neon, Atkinson Hyperlegible |
 
-The arcade folder holds: `signin.html`, `create.html` (create a household; on a phone its stage is reduced to the logo so the form fits one screen), `now.html`, `upcoming.html`, `tasks.html`, `editor.html` (`?new=1` for a new task), `house.html`, `components.html`, and the shared `styles.css` and `app.js`. In the mockups, "today" is Wednesday 2 December 2026.
+The arcade folder holds: `signin.html`, `create.html` (create a household; on a phone its stage is reduced to the logo so the whole form, down to its button, fits one 375x812 screen in every language), `now.html`, `upcoming.html`, `tasks.html`, `editor.html` (`?new=1` for a new task), `house.html`, `components.html`, and the shared `styles.css` and `app.js`. In the mockups, "today" is Wednesday 2 December 2026.
 
 Known gaps in the arcade mockups:
 

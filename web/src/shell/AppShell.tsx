@@ -5,6 +5,7 @@ import { ButtonLink } from "../components/Button/Button";
 import { Logo } from "../components/Type/Type";
 import { useMe, useSignOut } from "../session/session";
 import { Icon } from "./icons";
+import { SignOutNote } from "./SignOutNote";
 import styles from "./AppShell.module.css";
 
 /**
@@ -71,6 +72,7 @@ export function AppShell() {
       </header>
 
       <main id="main" ref={main} tabIndex={-1} className={styles.main}>
+        <SignOutNote />
         <Outlet />
       </main>
 

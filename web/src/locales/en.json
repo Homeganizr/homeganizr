@@ -16,7 +16,8 @@
       "add": "Add"
     },
     "signOut": "Sign out",
-    "signedInAs": "Signed in as {{name}}"
+    "signedInAs": "Signed in as {{name}}",
+    "signOutFailed": "We couldn't sign you out, so you're still signed in. Try again in a moment."
   },
   "placeholder": {
     "eyebrow": "Placeholder",
@@ -58,6 +59,8 @@
       "password": "Password",
       "show": "Show",
       "hide": "Hide",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
       "press": "► Press start ◄",
       "incomplete": "Enter your email and your password.",
       "unavailable": "Sign-in is not available right now. Try again in a moment.",
@@ -81,7 +84,7 @@
       "languageLine": "Language: <b>{{language}}</b>",
       "submit": "Create household",
       "haveAccount": "Already have an account? <signin>Sign in</signin>",
-      "signInInstead": "Sign in instead",
+      "signInInstead": "Sign in instead.",
       "nameMissing": "What should we call you? Add your name to start.",
       "emailInvalid": "That email doesn't look quite right. Check it and try again.",
       "passwordShort": "That password is a bit short. Use at least 10 characters.",

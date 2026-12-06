@@ -136,6 +136,17 @@
 
 .main:focus { outline: none; }
 
+/* A plain line when signing out failed: information, never an alarm (same look as the sign-in notes) */
+.note {
+  margin: 0 0 var(--space-4);
+  padding: 12px 14px;
+  border: 2px solid var(--border-key);
+  border-left: 6px solid var(--state-lit);
+  border-radius: var(--radius-sm);
+  background: var(--surface-well);
+  color: var(--text-strong);
+}
+
 /* Skip link: first in the tab order, visible only while it has focus */
 .skip {
   position: fixed;

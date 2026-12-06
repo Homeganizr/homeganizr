@@ -7,15 +7,28 @@ import { TextInput } from "../../components/TextInput/TextInput";
 import { Heading, Label } from "../../components/Type/Type";
 import { useHouseholdCreation, useSignIn } from "../../session/session";
 import { AuthLayout, authStyles as styles } from "../Auth/AuthLayout";
+import { NoteRegion, useNote } from "../Auth/Note";
+
+/** What the note says, described and not yet worded: it is worded when drawn, in the language then in use. */
+type Note = { field: "email" | "password" } & ({ kind: "incomplete" | "unavailable" } | { kind: "server"; text: string });
+
+function NoteText({ note }: { note: Note }) {
+  const { t } = useTranslation();
+  if (note.kind === "server") return note.text;
+  return note.kind === "incomplete" ? t("screens.signIn.incomplete") : t("screens.signIn.unavailable");
+}
 
 /** The sign-in screen: the stage, then the panel with the form. */
 export function SignInScreen() {
   const { t } = useTranslation();
   const form = useRef<HTMLFormElement>(null);
   const [showPassword, setShowPassword] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
+  const { note, noteKey, noteId, show, clear, about } = useNote<Note>();
   const signIn = useSignIn();
   const creationOpen = useHouseholdCreation().data?.open === true;
+
+  // What each field carries when a note is about it (its reason is read with it). Made here: attributes are text to the linter.
+  const marks = { email: about("email"), password: about("password") };
 
   function focusField(name: "email" | "password") {
     (form.current?.elements.namedItem(name) as HTMLInputElement | null)?.focus();
@@ -27,17 +40,23 @@ export function SignInScreen() {
     const email = String(data.get("email") ?? "").trim();
     const password = String(data.get("password") ?? "");
     if (!email || !password) {
-      setNote(t("screens.signIn.incomplete"));
-      focusField(email ? "password" : "email");
+      const field = email ? "password" : "email";
+      show({ kind: "incomplete", field });
+      focusField(field);
       return;
     }
-    setNote(null);
+    clear();
     signIn.mutate(
       { email, password },
       {
         onError: (error) => {
           // The server's own words for a refusal (wrong credentials, too many tries); a plain line for anything else.
-          setNote(error instanceof ServerMessage && error.status < 500 ? error.message : t("screens.signIn.unavailable"));
+          show(
+            error instanceof ServerMessage && error.status < 500
+              ? { kind: "server", text: error.message, field: "email" }
+              : { kind: "unavailable", field: "email" },
+            { inLanguage: error instanceof ServerMessage },
+          );
           focusField("email");
         },
       },
@@ -55,7 +74,9 @@ export function SignInScreen() {
     <p className={styles.intro}>{t("screens.signIn.intro")}</p>
 
     <form ref={form} className={styles.form} onSubmit={submit} noValidate>
-      <div role="status" className={styles.live}>{note ? <p className={styles.notice}>{note}</p> : null}</div>
+      <NoteRegion noteKey={noteKey} noteId={noteId}>
+        {note ? <NoteText note={note} /> : null}
+      </NoteRegion>
       <TextInput
         label={t("screens.signIn.email")}
         type="email"
@@ -64,14 +85,20 @@ export function SignInScreen() {
         placeholder={t("screens.signIn.emailPlaceholder")}
         autoCapitalize="none"
         spellCheck={false}
+        {...marks.email}
       />
       <TextInput
         label={t("screens.signIn.password")}
         type={showPassword ? "text" : "password"}
         name="password"
         autoComplete="current-password"
+        {...marks.password}
         action={
-          <Button size="sm" aria-pressed={showPassword} onClick={() => setShowPassword((shown) => !shown)}>
+          <Button
+            size="sm"
+            aria-label={showPassword ? t("screens.signIn.hidePassword") : t("screens.signIn.showPassword")}
+            onClick={() => setShowPassword((shown) => !shown)}
+          >
             {showPassword ? t("screens.signIn.hide") : t("screens.signIn.show")}
           </Button>
         }

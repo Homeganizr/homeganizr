@@ -126,3 +126,18 @@ test("signing in switches the app to the member's saved language", async () => {
   await vi.waitFor(() => expect(document.documentElement).toHaveAttribute("lang", "fr"));
   expect(await screen.findByRole("heading", { level: 1 })).toHaveTextContent("Now"); // the Now screen, in a catalogue that has little French yet
 });
+
+test("a choice the server refuses is put back: the language, the device preference and the choice shown", async () => {
+  const user = userEvent.setup();
+  const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  server = mockSession(sam, { "PATCH /api/v1/me": () => json(500, { code: "unavailable", message: "Boom." }) });
+  renderApp("/house");
+  await screen.findByRole("radio", { name: "English" });
+  await user.click(screen.getByRole("radio", { name: "Français" }));
+  await vi.waitFor(() => expect(server.bodies["PATCH /api/v1/me"]).toEqual([{ language: "fr" }]));
+  await vi.waitFor(() => expect(document.documentElement).toHaveAttribute("lang", "en"));
+  expect(screen.getByRole("radio", { name: "English" })).toBeChecked();
+  expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("House");
+  expect(readStoredLanguage()).toBe("en");
+  error.mockRestore();
+});

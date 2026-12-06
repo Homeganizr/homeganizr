@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, Navigate } from "react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { ServerMessage } from "../../api/serverMessage";
 import { Button } from "../../components/Button/Button";
 import { Select } from "../../components/Select/Select";
@@ -9,20 +11,39 @@ import { Heading, Label } from "../../components/Type/Type";
 import { languageNames, useLanguage } from "../../i18n";
 import { LanguageControl } from "../../shell/LanguageControl";
 import { SessionStatus } from "../../session/RequireMember";
-import { useCreateHousehold, useHouseholdCreation } from "../../session/session";
+import { householdCreationKey, useCreateHousehold, useHouseholdCreation } from "../../session/session";
 import { AuthLayout, authStyles } from "../Auth/AuthLayout";
+import { NoteRegion, useNote } from "../Auth/Note";
 import styles from "./CreateHouseholdScreen.module.css";
-import { browserTimeZone, timeZoneChoices } from "./timeZones";
+import { browserTimeZone, timeZoneChoices, zoneCity } from "./timeZones";
 
 const zoneId = "create-zone";
+const zonePickerId = "create-zone-picker";
 const languageId = "create-language";
 
 /** A password is at least this many characters (code points, so an emoji counts once). */
 const minPasswordLength = 10;
 
 type Field = "name" | "email" | "password";
-/** What the note says; `signIn` adds the link to the sign-in screen (the email already has an account). */
-type Note = { text: string; signIn?: boolean };
+/** The fields a refusal can be about: the three inputs, and the time zone, whose picker opens. */
+type About = Field | "timezone";
+/**
+ * What the note says, described and not yet worded: the screen words it when it draws it, in the language then in use.
+ * `server` is a sentence the server wrote; `signIn` adds the link to the sign-in screen (the email already has an account).
+ */
+type Note = { field?: About } & (
+  | { kind: "nameMissing" | "emailInvalid" | "passwordShort" | "unavailable" }
+  | { kind: "server"; text: string; signIn?: boolean }
+);
+
+/** The field a refusal of the server is about, by its code. */
+const fieldOfCode: Record<string, About> = {
+  invalid_name: "name",
+  invalid_email: "email",
+  email_in_use: "email",
+  password_too_short: "password",
+  invalid_time_zone: "timezone",
+};
 
 /**
  * Create a household and its first member, who is signed in by the answer. Joining an existing household is by invite
@@ -35,12 +56,42 @@ export function CreateHouseholdScreen() {
   return <CreateForm />;
 }
 
+function NoteText({ note }: { note: Note }) {
+  const { t } = useTranslation();
+  switch (note.kind) {
+    case "nameMissing":
+      return t("screens.create.nameMissing");
+    case "emailInvalid":
+      return t("screens.create.emailInvalid");
+    case "passwordShort":
+      return t("screens.create.passwordShort");
+    case "unavailable":
+      return t("screens.create.unavailable");
+    case "server":
+      return (
+        <>
+          {note.text}
+          {note.signIn ? (
+            <>
+              {" "}
+              <Link className={authStyles.link} to="/signin">
+                {t("screens.create.signInInstead")}
+              </Link>
+            </>
+          ) : null}
+        </>
+      );
+  }
+}
+
 function CreateForm() {
   const { t } = useTranslation();
+  const queryClient = useQueryClient();
   const form = useRef<HTMLFormElement>(null);
-  const focusZoneWhenOpen = useRef(false);
+  const zoneKey = useRef<HTMLButtonElement>(null);
+  const languageKey = useRef<HTMLButtonElement>(null);
   const [showPassword, setShowPassword] = useState(false);
-  const [note, setNote] = useState<Note | null>(null);
+  const { note, noteKey, noteId, show, clear, about } = useNote<Note>();
   const [zone, setZone] = useState(browserTimeZone);
   const [zoneOpen, setZoneOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
@@ -48,33 +99,54 @@ function CreateForm() {
   const zones = useMemo(() => timeZoneChoices(zone), [zone]);
   const create = useCreateHousehold();
 
-  useEffect(() => {
-    if (zoneOpen && focusZoneWhenOpen.current) {
-      focusZoneWhenOpen.current = false;
-      focusZoneSelect();
-    }
-  }, [zoneOpen]);
-
-  function focusZoneSelect() {
-    document.getElementById(zoneId)?.focus();
-  }
+  // What each field carries when a note is about it (its reason is read with it). Made here: attributes are text to the linter.
+  const marks = { name: about("name"), email: about("email"), password: about("password"), timezone: about("timezone") };
 
   function focusField(name: Field) {
     (form.current?.elements.namedItem(name) as HTMLInputElement | null)?.focus();
   }
 
-  function focusZone() {
+  // Opening a picker moves focus into it, as the mockup does; closing it puts focus back on its key.
+  function openZone() {
+    flushSync(() => setZoneOpen(true));
+    document.getElementById(zoneId)?.focus();
+  }
+  function toggleZone() {
     if (zoneOpen) {
-      focusZoneSelect();
+      setZoneOpen(false);
+      zoneKey.current?.focus();
     } else {
-      focusZoneWhenOpen.current = true;
-      setZoneOpen(true);
+      openZone();
+    }
+  }
+  function toggleLanguage() {
+    if (languageOpen) {
+      setLanguageOpen(false);
+      languageKey.current?.focus();
+    } else {
+      flushSync(() => setLanguageOpen(true));
+      document.getElementById(languageId)?.querySelector<HTMLInputElement>("input:checked")?.focus();
     }
   }
 
-  function ask(text: string, field: Field) {
-    setNote({ text });
+  function ask(kind: "nameMissing" | "emailInvalid" | "passwordShort", field: Field) {
+    show({ kind, field });
     focusField(field);
+  }
+
+  function refused(error: unknown) {
+    // A refusal made on purpose comes in the person's language and is shown as it is; anything else is reported
+    // (by the query client) and shown as a plain line.
+    if (!(error instanceof ServerMessage) || error.status >= 500) {
+      show({ kind: "unavailable" });
+      return;
+    }
+    const field = error.code ? fieldOfCode[error.code] : undefined;
+    show({ kind: "server", text: error.message, signIn: error.code === "email_in_use", field }, { inLanguage: true });
+    if (field === "timezone") openZone();
+    else if (field) focusField(field);
+    // Closed since the screen was drawn: the form can no longer work, so ask again and let the screen leave for sign-in.
+    if (error.code === "household_creation_closed") void queryClient.invalidateQueries({ queryKey: householdCreationKey });
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -83,32 +155,11 @@ function CreateForm() {
     const name = String(data.get("name") ?? "").trim();
     const email = String(data.get("email") ?? "").trim();
     const password = String(data.get("password") ?? "");
-    if (!name) return ask(t("screens.create.nameMissing"), "name");
-    if (!/^[^\s@]+@[^\s@]+$/.test(email)) return ask(t("screens.create.emailInvalid"), "email");
-    if ([...password].length < minPasswordLength) return ask(t("screens.create.passwordShort"), "password");
-    setNote(null);
-    create.mutate(
-      { name, email, password, time_zone: zone },
-      {
-        onError: (error) => {
-          // A refusal made on purpose comes in the person's language and is shown as it is; anything else is reported
-          // (by the query client) and shown as a plain line.
-          if (!(error instanceof ServerMessage) || error.status >= 500) {
-            setNote({ text: t("screens.create.unavailable") });
-            return;
-          }
-          if (error.code === "email_in_use") {
-            setNote({ text: error.message, signIn: true });
-            focusField("email");
-          } else if (error.code === "invalid_time_zone") {
-            setNote({ text: error.message });
-            focusZone();
-          } else {
-            setNote({ text: error.message });
-          }
-        },
-      },
-    );
+    if (!name) return ask("nameMissing", "name");
+    if (!/^[^\s@]+@[^\s@]+$/.test(email)) return ask("emailInvalid", "email");
+    if ([...password].length < minPasswordLength) return ask("passwordShort", "password");
+    clear();
+    create.mutate({ name, email, password, time_zone: zone }, { onError: refused });
   }
 
   return (
@@ -129,27 +180,16 @@ function CreateForm() {
       </aside>
 
       <form ref={form} className={authStyles.form} onSubmit={submit} noValidate>
-        <div role="status" className={authStyles.live}>
-          {note ? (
-            <p className={authStyles.notice}>
-              {note.text}
-              {note.signIn ? (
-                <>
-                  {" "}
-                  <Link className={authStyles.link} to="/signin">
-                    {t("screens.create.signInInstead")}
-                  </Link>
-                </>
-              ) : null}
-            </p>
-          ) : null}
-        </div>
+        <NoteRegion noteKey={noteKey} noteId={noteId}>
+          {note ? <NoteText note={note} /> : null}
+        </NoteRegion>
         <TextInput
           label={t("screens.create.name")}
           name="name"
           autoComplete="name"
           placeholder={t("screens.create.namePlaceholder")}
           maxLength={80}
+          {...marks.name}
         />
         <TextInput
           label={t("screens.signIn.email")}
@@ -160,6 +200,7 @@ function CreateForm() {
           autoCapitalize="none"
           spellCheck={false}
           maxLength={254}
+          {...marks.email}
         />
         <TextInput
           label={t("screens.signIn.password")}
@@ -168,8 +209,13 @@ function CreateForm() {
           autoComplete="new-password"
           hint={t("screens.create.passwordHint")}
           maxLength={256}
+          {...marks.password}
           action={
-            <Button size="sm" aria-pressed={showPassword} onClick={() => setShowPassword((shown) => !shown)}>
+            <Button
+              size="sm"
+              aria-label={showPassword ? t("screens.signIn.hidePassword") : t("screens.signIn.showPassword")}
+              onClick={() => setShowPassword((shown) => !shown)}
+            >
               {showPassword ? t("screens.signIn.hide") : t("screens.signIn.show")}
             </Button>
           }
@@ -177,18 +223,18 @@ function CreateForm() {
 
         <div className={styles.tz}>
           <p className={styles.tzLine}>
-            <Trans i18nKey="screens.create.zoneLine" values={{ zone }} components={{ b: <b /> }} />
+            <Trans i18nKey="screens.create.zoneLine" values={{ zone: zoneCity(zone) }} components={{ b: <b /> }} />
           </p>
-          <Button size="sm" aria-expanded={zoneOpen} onClick={() => setZoneOpen((open) => !open)}>
+          <Button ref={zoneKey} size="sm" aria-expanded={zoneOpen} aria-controls={zonePickerId} onClick={toggleZone}>
             {zoneOpen ? t("screens.create.zoneDone") : t("screens.create.zoneChange")}
           </Button>
         </div>
         {zoneOpen ? (
-          <div className={styles.picker}>
+          <div id={zonePickerId} className={styles.picker}>
             <label className={styles.pickerLabel} htmlFor={zoneId}>
               {t("screens.create.zoneLabel")}
             </label>
-            <Select id={zoneId} block value={zone} onChange={(event) => setZone(event.target.value)}>
+            <Select id={zoneId} block value={zone} onChange={(event) => setZone(event.target.value)} {...marks.timezone}>
               {zones.map((name) => (
                 <option key={name} value={name}>
                   {name}
@@ -202,7 +248,7 @@ function CreateForm() {
           <p className={styles.tzLine}>
             <Trans i18nKey="screens.create.languageLine" values={{ language: languageNames[language] }} components={{ b: <b lang={language} /> }} />
           </p>
-          <Button size="sm" aria-expanded={languageOpen} aria-controls={languageId} onClick={() => setLanguageOpen((open) => !open)}>
+          <Button ref={languageKey} size="sm" aria-expanded={languageOpen} aria-controls={languageId} onClick={toggleLanguage}>
             {languageOpen ? t("screens.create.zoneDone") : t("screens.create.zoneChange")}
           </Button>
         </div>

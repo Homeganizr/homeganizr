@@ -54,7 +54,7 @@
         <label class="field__label" for="pw">Password</label>
         <div class="pw">
           <input class="input" type="password" id="pw" name="password" autocomplete="new-password" aria-describedby="pw-hint">
-          <button class="btn btn--quiet btn--sm" type="button" id="pw-toggle" aria-pressed="false" aria-controls="pw">Show</button>
+          <button class="btn btn--quiet btn--sm" type="button" id="pw-toggle" aria-label="Show password" aria-controls="pw">Show</button>
         </div>
         <span class="field__hint" id="pw-hint">At least 10 characters. Anything goes: spaces, words, whatever you'll remember.</span>
       </div>
@@ -127,19 +127,24 @@
   var tzPicker = document.getElementById('tz-picker');
   var tzSelect = document.getElementById('tz-select');
 
+  // The line shows the city only (the last part of the zone's name, underscores as spaces), so it never wraps;
+  // the picker lists the full names.
+  function city(zone) { return zone.split('/').pop().replace(/_/g, ' '); }
   // The real screen reads the zone from the browser; the mockup fakes it as Europe/Paris
   // unless the browser's own zone is in the list.
+  var zone = 'Europe/Paris';
   try {
     var own = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (own && Array.prototype.some.call(tzSelect.options, function (o) { return o.value === own; })) tzName.textContent = own;
+    if (own && Array.prototype.some.call(tzSelect.options, function (o) { return o.value === own; })) zone = own;
   } catch (e) {}
-  tzSelect.value = tzName.textContent;
+  tzSelect.value = zone;
+  tzName.textContent = city(zone);
 
   toggle.addEventListener('click', function () {
     var show = pw.type === 'password';
     pw.type = show ? 'text' : 'password';
     toggle.textContent = show ? 'Hide' : 'Show';
-    toggle.setAttribute('aria-pressed', String(show));
+    toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   });
 
   tzChange.addEventListener('click', function () {
@@ -147,9 +152,9 @@
     tzPicker.hidden = !open;
     tzChange.setAttribute('aria-expanded', String(open));
     tzChange.textContent = open ? 'Done' : 'Change';
-    if (open) tzSelect.focus();
+    (open ? tzSelect : tzChange).focus();
   });
-  tzSelect.addEventListener('change', function () { tzName.textContent = tzSelect.value; });
+  tzSelect.addEventListener('change', function () { tzName.textContent = city(tzSelect.value); });
 
   // The language line works like the time zone line. The mockup does not translate; the keys just move the mark.
   var langChange = document.getElementById('lang-change');
@@ -160,6 +165,8 @@
     langPicker.hidden = !open;
     langChange.setAttribute('aria-expanded', String(open));
     langChange.textContent = open ? 'Done' : 'Change';
+    // focus goes to the chosen key when the keys appear, and back to Change when they are put away
+    (open ? langPicker.querySelector('input:checked') : langChange).focus();
   });
   langPicker.addEventListener('change', function (e) {
     langName.textContent = e.target.nextElementSibling.textContent;
@@ -177,6 +184,8 @@
     note.hidden = true;
     if (!f.name.value.trim()) { say('What should we call you? Add your name to start.', f.name); return; }
     if (!/\S+@\S+/.test(f.email.value)) { say('That email doesn\'t look quite right. Check it and try again.', f.email); return; }
+    // Mockup: busy@example.com pretends to be refused for too many tries.
+    if (f.email.value.trim().toLowerCase() === 'busy@example.com') { say('Too many tries. Wait a few minutes and try again.', f.email); return; }
     // Mockup: taken@example.com pretends to be an email that already has an account.
     if (f.email.value.trim().toLowerCase() === 'taken@example.com') {
       say('That email already has an account. <a class="signin__link" href="signin.html">Sign in instead.</a>', f.email); return;

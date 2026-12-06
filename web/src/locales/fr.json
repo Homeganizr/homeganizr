@@ -16,7 +16,8 @@
       "add": "Ajouter"
     },
     "signOut": "Déconnexion",
-    "signedInAs": "Session de {{name}}"
+    "signedInAs": "Session de {{name}}",
+    "signOutFailed": "On n'a pas pu te déconnecter : ta session est toujours ouverte. Réessaie dans un instant."
   },
   "placeholder": {
     "eyebrow": "Provisoire",
@@ -58,10 +59,12 @@
       "password": "Mot de passe",
       "show": "Afficher",
       "hide": "Masquer",
+      "showPassword": "Afficher le mot de passe",
+      "hidePassword": "Masquer le mot de passe",
       "press": "► Appuie sur Start ◄",
       "incomplete": "Saisis ton e-mail et ton mot de passe.",
       "unavailable": "La connexion n'est pas disponible pour le moment. Réessaie dans un instant.",
-      "help": "Première visite ? Demande à quelqu'un de ton foyer de t'ajouter depuis l'écran Maison. Tu recevras un lien pour choisir ton mot de passe.",
+      "help": "Première visite ? Demande à quelqu'un de ton foyer de t'ajouter depuis l'écran Maison. Tu recevras un lien pour choisir ton mot de passe.",
       "startPrompt": "Tu veux créer ton propre foyer ?",
       "startLink": "Créer un nouveau foyer"
     },
@@ -81,8 +84,8 @@
       "languageLine": "Langue : <b>{{language}}</b>",
       "submit": "Créer le foyer",
       "haveAccount": "Tu as déjà un compte ? <signin>Connecte-toi</signin>",
-      "signInInstead": "Connecte-toi plutôt",
-      "nameMissing": "Comment doit-on t'appeler ? Ajoute ton nom pour commencer.",
+      "signInInstead": "Connecte-toi plutôt.",
+      "nameMissing": "Comment veux-tu qu'on t'appelle ? Ajoute ton nom pour commencer.",
       "emailInvalid": "Cet e-mail n'a pas l'air correct. Vérifie-le et réessaie.",
       "passwordShort": "Ce mot de passe est un peu court. Mets au moins 10 caractères.",
       "unavailable": "Créer un foyer n'est pas possible pour le moment. Réessaie dans un instant."

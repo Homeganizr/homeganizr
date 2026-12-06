@@ -43,7 +43,7 @@
 
     <form class="signin__form" id="signin" novalidate>
       <div class="notice" id="signin-note" role="status" hidden>
-        <span>That email and password don't go together. Check them and try again.</span>
+        <span id="signin-note-text"></span>
       </div>
       <label class="field">
         <span class="field__label">Email</span>
@@ -53,7 +53,7 @@
         <label class="field__label" for="pw">Password</label>
         <div class="pw">
           <input class="input" type="password" id="pw" name="password" autocomplete="current-password">
-          <button class="btn btn--quiet btn--sm" type="button" id="pw-toggle" aria-pressed="false" aria-controls="pw">Show</button>
+          <button class="btn btn--quiet btn--sm" type="button" id="pw-toggle" aria-label="Show password" aria-controls="pw">Show</button>
         </div>
       </div>
       <div class="signin__start">
@@ -78,16 +78,29 @@
     var show = pw.type === 'password';
     pw.type = show ? 'text' : 'password';
     toggle.textContent = show ? 'Hide' : 'Show';
-    toggle.setAttribute('aria-pressed', String(show));
+    toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
   });
+  var noteText = document.getElementById('signin-note-text');
+  function say(text, field) {
+    // drawn again each time, so a screen reader announces a repeated note
+    note.hidden = true;
+    noteText.textContent = text;
+    note.hidden = false;
+    field.focus();
+  }
   form.addEventListener('submit', function (e) {
     e.preventDefault();
-    // Mockup: any email with a password of 4+ characters gets in; anything else shows the neutral note.
-    if (/\S+@\S+/.test(form.elements.email.value) && form.elements.password.value.length >= 4) {
+    var email = form.elements.email, password = form.elements.password;
+    // Mockup: an empty field is asked for; busy@example.com is refused for too many tries; any other email with a
+    // password of 4+ characters gets in; anything else shows the neutral note.
+    if (!email.value.trim() || !password.value) {
+      say('Enter your email and your password.', email.value.trim() ? password : email);
+    } else if (email.value.trim().toLowerCase() === 'busy@example.com') {
+      say('Too many tries. Wait a few minutes and try again.', email);
+    } else if (/\S+@\S+/.test(email.value) && password.value.length >= 4) {
       location.href = 'now.html';
     } else {
-      note.hidden = false;
-      form.elements.email.focus();
+      say('That email and password don\'t go together. Check them and try again.', email);
     }
   });
 })();

@@ -25,3 +25,12 @@ export function timeZoneChoices(current: string): string[] {
   }
   return [...new Set([...zones, "UTC", current])].sort((a, b) => a.localeCompare(b));
 }
+
+/**
+ * The name of a zone as the time zone line shows it, short enough never to wrap: the city, which is the last part of
+ * the IANA name, written with spaces ("America/Argentina/Buenos_Aires" is "Buenos Aires"). A name without a slash, like
+ * "UTC", is shown as it is. The picker still lists the full names.
+ */
+export function zoneCity(zone: string): string {
+  return (zone.split("/").at(-1) ?? zone).replaceAll("_", " ");
+}
