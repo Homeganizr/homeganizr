@@ -95,8 +95,6 @@ func (h *Handler) RenameRoom(ctx context.Context, req gen.RenameRoomRequestObjec
 		return gen.RenameRoom409JSONResponse(refuse(ctx, roomNameTaken())), nil
 	case errors.Is(err, service.ErrRoomNotFound):
 		return gen.RenameRoom404JSONResponse{RoomNotFoundJSONResponse: gen.RoomNotFoundJSONResponse(refuse(ctx, roomNotFound()))}, nil
-	case errors.Is(err, service.ErrRoomsBusy):
-		return gen.RenameRoom503JSONResponse{RoomsBusyJSONResponse: gen.RoomsBusyJSONResponse(refuse(ctx, roomsBusy()))}, nil
 	case errors.As(err, &tooMany):
 		return gen.RenameRoom429JSONResponse{TooManyRequestsJSONResponse: tooManyRooms(ctx, tooMany)}, nil
 	}

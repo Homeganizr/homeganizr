@@ -271,13 +271,20 @@ func TestTheRoomLockIsPerHousehold(t *testing.T) {
 	}
 	// Another household is not made to wait: its add must finish while a
 	// still holds the lock.
-	added := make(chan struct{})
-	go func() {
-		defer close(added)
-		d.addRoom(t, b, "Kitchen")
+	added := make(chan error, 1)
+	go func() { // no require in here: it must not call FailNow from this goroutine
+		added <- NewTransactor(d.app).Do(tenant.With(t.Context(), b), func(ctx context.Context) error {
+			rooms := NewRoomRepository()
+			if err := rooms.Lock(ctx); err != nil {
+				return err
+			}
+			_, err := rooms.Create(ctx, store.NewRoom{ID: uuid.Must(uuid.NewV7()), Name: "Kitchen", NameKey: "kitchen", CreatedAt: at})
+			return err
+		})
 	}()
 	select {
-	case <-added:
+	case err := <-added:
+		require.NoError(t, err)
 	case <-time.After(10 * time.Second):
 		close(release)
 		t.Fatal("household b waited for household a's lock")
@@ -321,12 +328,38 @@ func TestTheRoomLockWaitIsBounded(t *testing.T) {
 	close(release)
 	require.NoError(t, <-done)
 
-	// Once the holder is gone the lock is had at once, and the wait does not
-	// outlive the transaction on the pooled connection.
+	// Once the holder is gone the lock is had at once.
 	require.NoError(t, NewTransactor(d.app).Do(tenant.With(t.Context(), a), waiter.Lock))
+}
+
+// The wait is bounded for the lock call only: afterwards the transaction is
+// back at the timeout it had, and so is the connection once it ends. The pool
+// has one connection, so each check below runs on the connection the
+// transaction used.
+func TestTheRoomLockWaitDoesNotOutliveTheLock(t *testing.T) {
+	d := newTenancyDB(t)
+	a, _ := d.household(t, "a@example.com")
+	cfg, err := pgxpool.ParseConfig(d.appURL)
+	require.NoError(t, err)
+	cfg.MaxConns = 1
+	cfg.ConnConfig.RuntimeParams["lock_timeout"] = "7s" // the connection's own value, to be put back
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	require.NoError(t, err)
+	t.Cleanup(pool.Close)
+	repo := &RoomRepository{lockWait: 150 * time.Millisecond}
+
+	require.NoError(t, NewTransactor(pool).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
+		tx, err := householdTx(ctx)
+		require.NoError(t, err)
+		require.NoError(t, repo.Lock(ctx))
+		var wait string
+		require.NoError(t, tx.QueryRow(ctx, `SHOW lock_timeout`).Scan(&wait))
+		assert.Equal(t, "7s", wait, "later waits in the transaction are not cut short")
+		return nil
+	}))
 	var wait string
-	require.NoError(t, d.app.QueryRow(t.Context(), `SHOW lock_timeout`).Scan(&wait))
-	assert.Equal(t, "0", wait)
+	require.NoError(t, pool.QueryRow(t.Context(), `SHOW lock_timeout`).Scan(&wait))
+	assert.Equal(t, "7s", wait, "nothing leaks to the connection's next use")
 }
 
 // The lock-then-read pattern needs READ COMMITTED: a household transaction
