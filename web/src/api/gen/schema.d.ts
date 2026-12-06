@@ -694,7 +694,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The member already holds the maximum number of live connections (code too_many_connections). Close one and retry. */
+            /** @description The member already holds the maximum number of live connections (code too_many_connections). Close one and retry. No Retry-After header is sent: the wait depends on when a connection closes. */
             429: {
                 headers: {
                     [name: string]: unknown;
@@ -703,7 +703,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description The server is shutting down and takes no new connection (code unavailable). Retry shortly. */
+            /** @description The server takes no new connection (code unavailable): it is shutting down, or it holds the most live connections it allows. Retry shortly. */
             503: {
                 headers: {
                     [name: string]: unknown;

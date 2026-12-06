@@ -255,15 +255,17 @@ paths:
         "429":
           description: >-
             The member already holds the maximum number of live connections
-            (code too_many_connections). Close one and retry.
+            (code too_many_connections). Close one and retry. No Retry-After
+            header is sent: the wait depends on when a connection closes.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
         "503":
           description: >-
-            The server is shutting down and takes no new connection (code
-            unavailable). Retry shortly.
+            The server takes no new connection (code unavailable): it is
+            shutting down, or it holds the most live connections it allows.
+            Retry shortly.
           content:
             application/json:
               schema:
