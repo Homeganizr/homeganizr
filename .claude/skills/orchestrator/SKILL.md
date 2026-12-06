@@ -69,8 +69,8 @@ A feature is a vertical slice: it is done when the owner can see it and try it. 
 2. Launch them together. Each gets a file path under a per-review folder in the scratchpad, writes its full report there in the `docs/review-report.md` template, and returns only path, verdict and counts.
 3. **Do not read the report files.** Launch `review-summarizer` on the folder. It posts one consolidated comment and returns a short summary: verdict, must-fix and should-fix one line each with the role to fix it, decisions for you, doc/code disagreements.
 4. From the summary: decide the decisions, ask the owner the few that are theirs, and brief the dev roles with the path of `consolidated.md` and the finding numbers. Split fixes by area so agents do not collide.
-5. Every fix comes with a test that fails before it. Must-fix always; should-fix now unless it belongs to a later slice, in which case have the integrator open an issue so it is not lost.
-6. Substantial fixes get a second, narrower review. Small ones do not.
+5. Every fix comes with a test that fails before it. Must-fix always; should-fix now unless it is sizable and cannot be fixed now (large, needs its own design, or belongs to a later slice). Those become GitHub issues: have the integrator open one per finding, labelled and on the board, and tell the owner which by title. Never defer by leaving a finding in a comment.
+6. Substantial fixes get another, narrower review. Small ones do not. **Three rounds at most per slice**, counted across its whole stack (owner's rule). Tell each round's reviewers which round it is, so the last one concentrates on what must not ship. After the third round, launch no more reviews: fix small leftovers, turn sizable ones into issues, and hand the slice to the owner. A must-fix still open after the third round goes to the owner as a decision; do not defer it yourself.
 7. Fix the docs the summary and the devs flagged, then have the `integrator` commit and push.
 
 ## Git and GitHub, through the integrator
