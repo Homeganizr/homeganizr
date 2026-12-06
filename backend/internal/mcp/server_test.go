@@ -233,7 +233,7 @@ func TestStrictMiddlewaresRunForTools(t *testing.T) {
 
 func TestAllowAllByDefault(t *testing.T) {
 	f := start(t, stubHealth{}, nil)
-	assert.Equal(t, []string{"get_health", "preview_schedule"}, toolNames(t, f.session))
+	assert.Equal(t, []string{"get_health", "get_me", "preview_schedule", "update_me"}, toolNames(t, f.session))
 }
 
 func TestUnknownToolIsAProtocolError(t *testing.T) {
