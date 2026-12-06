@@ -14,25 +14,31 @@ import { useLanguage, type Language } from "./index";
  */
 type DateParts = { weekday: string; day: string; month: string; year: string };
 
-const dateLayouts: Record<Language, { locale: string; day: (day: number) => string; long: (p: DateParts) => string; short: (p: DateParts) => string }> = {
+const dateLayouts: Record<
+  Language,
+  { locale: string; day: (day: number) => string; long: (p: DateParts) => string; short: (p: DateParts) => string; shortWithYear: (p: DateParts) => string }
+> = {
   // en-US supplies the names: it abbreviates every month to three letters ("Sep"), as the mockups do.
   en: {
     locale: "en-US",
     day: String,
     long: (p) => `${p.weekday} ${p.day} ${p.month} ${p.year}`,
     short: (p) => `${p.weekday} ${p.day} ${p.month}`,
+    shortWithYear: (p) => `${p.weekday} ${p.day} ${p.month} ${p.year}`,
   },
   fr: {
     locale: "fr",
     day: (day) => (day === 1 ? "1er" : String(day)),
     long: (p) => `${p.weekday} ${p.day} ${p.month} ${p.year}`,
     short: (p) => `${p.weekday} ${p.day} ${p.month}`,
+    shortWithYear: (p) => `${p.weekday} ${p.day} ${p.month} ${p.year}`,
   },
   es: {
     locale: "es",
     day: String,
     long: (p) => `${p.weekday} ${p.day} de ${p.month} de ${p.year}`,
     short: (p) => `${p.weekday} ${p.day} ${p.month}`,
+    shortWithYear: (p) => `${p.weekday} ${p.day} ${p.month} ${p.year}`,
   },
 };
 
@@ -67,9 +73,14 @@ const numberFormats = new Map<Language, Intl.NumberFormat>();
 /** "Wednesday 2 December 2026" */
 export const formatLongDate = (language: Language, date: Date) =>
   dateLayouts[language].long(dateParts(language, "long", namesLong, date));
-/** "Wed 2 Dec" */
-export const formatShortDate = (language: Language, date: Date) =>
-  dateLayouts[language].short(dateParts(language, "short", namesShort, date));
+/**
+ * "Wed 2 Dec"; with its year ("Fri 1 Jan 2027") when `thisYear` is given and the date is in another year, so that a
+ * date is never mistaken for the same day of the current year.
+ */
+export function formatShortDate(language: Language, date: Date, thisYear?: number) {
+  const parts = dateParts(language, "short", namesShort, date);
+  return thisYear !== undefined && date.getFullYear() !== thisYear ? dateLayouts[language].shortWithYear(parts) : dateLayouts[language].short(parts);
+}
 /** "Wednesday" */
 export const formatWeekday = (language: Language, date: Date) => dateFormat(language, "weekday", weekday).format(date);
 /**
@@ -99,7 +110,8 @@ export function useFormat() {
       shortDate: (date: Date) => formatShortDate(language, date),
       /** The same, for a day as the server writes it ("2026-12-12"). */
       longDay: (day: string) => formatLongDate(language, parseDay(day)),
-      shortDay: (day: string) => formatShortDate(language, parseDay(day)),
+      /** With its year when it is not in the year of `today` (the household's day, as the server writes it). */
+      shortDay: (day: string, today?: string) => formatShortDate(language, parseDay(day), today ? parseDay(today).getFullYear() : undefined),
       weekdayOfDay: (day: string) => formatWeekday(language, parseDay(day)),
       weekday: (date: Date) => formatWeekday(language, date),
       number: (value: number) => formatNumber(language, value),

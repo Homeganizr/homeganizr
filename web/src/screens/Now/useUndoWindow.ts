@@ -88,7 +88,6 @@ export function useUndoWindow(
   const callbacks = useRef(say);
   const rowsNow = useRef(rows);
   const epochNow = useRef(epoch);
-  const mounted = useRef(true);
   const setRows = useCallback(
     (next: (rows: Record<string, PendingRow>) => Record<string, PendingRow>) =>
       setState((was) => {
@@ -133,11 +132,7 @@ export function useUndoWindow(
     tracks.current.clear();
   }, []);
   useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      forgetAll();
-    };
+    return () => forgetAll();
   }, [forgetAll]);
   useEffect(() => {
     if (epochNow.current === epoch) return;
@@ -145,8 +140,6 @@ export function useUndoWindow(
     forgetAll();
   }, [epoch, forgetAll]);
 
-  /** Whether an answer that comes now still belongs here: the screen is still drawn, in the session that asked. */
-  const current = (startedIn: number) => mounted.current && epochNow.current === startedIn;
 
   const drop = useCallback(
     (id: string) => {
@@ -190,6 +183,18 @@ export function useUndoWindow(
     [drop, setRows],
   );
 
+  // A refusal of any write of this session, whichever screen sent it: its row leaves the window (the intent now says what
+  // the refusal means, and Now is read again) and the member is told, here, on the Now screen they are looking at.
+  useEffect(
+    () =>
+      writes.onRefused((id, error) => {
+        drop(id);
+        callbacks.current.onLeft(id);
+        callbacks.current.onNote(noteFor(error));
+      }),
+    [writes, epoch, drop, noteFor],
+  );
+
   const start = useCallback(
     (action: OccurrenceAction, entry: NowEntry, section: NowSection) => {
       const id = entry.occurrence_id;
@@ -197,7 +202,6 @@ export function useUndoWindow(
       // sent it), or while its row waits out its window.
       if (writes.isBusy(id) || id in rowsNow.current) return;
       callbacks.current.onNote(null);
-      const startedIn = epochNow.current;
       const order = itemsNow.current[section].map((item) => item.entry.occurrence_id);
       const kind: Kind = action === "complete" ? "done" : "discarded";
       const track: Track = { undoing: false };
@@ -207,15 +211,9 @@ export function useUndoWindow(
       callbacks.current.onActed(id, kind, entry.title);
       // The Discard key has just gone: put focus on its replacement.
       if (action === "discard") focusAfter.current = () => rowOf(id)?.querySelector<HTMLElement>("[data-undo]") ?? null;
-      void writes.act(action, entry, section, order).then((outcome) => {
-        if (!current(startedIn) || outcome.kind !== "refused") return;
-        // The intent now says what the refusal means (see useOccurrenceWrites): the row shows that, and Now is read again.
-        if (tracks.current.get(id) === track) drop(id);
-        callbacks.current.onLeft(id);
-        callbacks.current.onNote(noteFor(outcome.error));
-      });
+      void writes.act(action, entry, section, order); // a refusal is told through onRefused, below
     },
-    [writes, drop, leave, noteFor, setRows],
+    [writes, leave, setRows],
   );
 
   const undo = useCallback(
@@ -233,15 +231,10 @@ export function useUndoWindow(
         return rest;
       });
       callbacks.current.onBack(id, row.entry.title);
-      const startedIn = epochNow.current;
       // The row is back at once; the undo follows the request that made the row, so the server never sees them out of order.
-      void writes.undo(row.entry, row.section, row.order).then((outcome) => {
-        if (!current(startedIn) || outcome.kind !== "refused") return;
-        callbacks.current.onLeft(id);
-        callbacks.current.onNote(noteFor(outcome.error));
-      });
+      void writes.undo(row.entry, row.section, row.order); // a refusal is told through onRefused, below
     },
-    [writes, noteFor, setRows],
+    [writes, setRows],
   );
 
   return {

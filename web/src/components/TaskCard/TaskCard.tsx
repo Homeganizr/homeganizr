@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { Button } from "../Button/Button";
 import { Checkbox } from "../Checkbox/Checkbox";
+import { secondClick } from "../../lib/secondClick";
 import styles from "./TaskCard.module.css";
 
 export type TaskCardStatus = "open" | "done" | "done-pending" | "discarded-pending";
@@ -89,7 +90,7 @@ export function TaskCard({
           label={t("taskCard.doneLabel", { title })}
           checked={checked ?? isDone}
           onChange={(e) => {
-            if (!busy) onCheckedChange?.(e.target.checked);
+            if (!busy && !secondClick(e.nativeEvent)) onCheckedChange?.(e.target.checked);
           }}
           readOnly={!onCheckedChange}
           aria-disabled={busy || undefined}
@@ -116,7 +117,9 @@ export function TaskCard({
                 aria-label={t("taskCard.discardLabel", { title })}
                 data-discard=""
                 aria-disabled={busy || undefined}
-                onClick={busy ? undefined : onDiscard}
+                onClick={(e) => {
+                  if (!busy && !secondClick(e.nativeEvent)) onDiscard();
+                }}
               >
                 {t("taskCard.discard")}
               </Button>

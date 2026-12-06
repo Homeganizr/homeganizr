@@ -20,7 +20,7 @@ export function PageHead({ eyebrow, title, sub, showAdd = true, look = "mega" }:
   const { pathname, search } = useLocation();
   return (
     <div className={styles.head}>
-      <div>
+      <div className={styles.titles}>
         {eyebrow ? (
           <Label as="p" tint="yellow" className={styles.eyebrow}>
             {eyebrow}

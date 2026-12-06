@@ -28,6 +28,13 @@ describe("formatters follow the language", () => {
     expect(formatShortDate("es", wednesday)).toBe("mié 2 dic");
     expect(formatShortDate("es", first)).toBe("dom 1 mar");
   });
+  test("short date says its year when it is not in the current year, in every language", () => {
+    expect(formatShortDate("en", wednesday, 2026)).toBe("Wed 2 Dec");
+    expect(formatShortDate("en", new Date(2027, 0, 1), 2026)).toBe("Fri 1 Jan 2027");
+    expect(formatShortDate("en", new Date(2025, 11, 30), 2026)).toBe("Tue 30 Dec 2025");
+    expect(formatShortDate("fr", new Date(2027, 0, 1), 2026)).toBe("ven. 1er janv. 2027");
+    expect(formatShortDate("es", new Date(2027, 0, 1), 2026)).toBe("vie 1 ene 2027");
+  });
   test("weekday", () => {
     expect(formatWeekday("en", wednesday)).toBe("Wednesday");
     expect(formatWeekday("fr", wednesday)).toBe("mercredi");

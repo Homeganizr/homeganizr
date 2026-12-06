@@ -19,7 +19,7 @@ export function HouseScreen() {
   const signOut = useSignOut();
   return (
     <>
-      <PageHead eyebrow={t("screens.house.eyebrow")} title={t("screens.house.title")} sub={t("screens.house.sub")} showAdd={false} />
+      <PageHead eyebrow={t("screens.house.eyebrow")} title={t("screens.house.title")} sub={t("screens.house.sub")} />
       <div className={styles.house}>
         <RoomsPanel />
         <Panel id={languageId} title={t("language.title")}>

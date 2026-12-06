@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, mockSession, renderApp, sam } from "../../test/server";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
@@ -108,6 +108,13 @@ test("Today always shows, with a plain line when it holds nothing; the other two
   expect(await screen.findByText("Nothing planned for today")).toBeVisible();
   expect(screen.getByText("The house can look after itself for a bit.")).toBeVisible();
   expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Today"]);
+});
+
+test("a date in another year than the household's says its year", async () => {
+  await open({ ...emptyNow("2026-12-02"), still_open: [entry(8, "Old one", { date: "2025-12-30" })], any_time: [entry(9, "Next one", { date: "2027-01-01" })] });
+  await screen.findByRole("link", { name: "Next one" });
+  expect(within(row("Next one")).getByText("By Fri 1 Jan 2027 · one-off")).toBeVisible();
+  expect(within(row("Old one")).getByText("Since Tue 30 Dec 2025 · one-off")).toBeVisible();
 });
 
 test("there are no filters on the screen", async () => {
@@ -585,6 +592,74 @@ describe("completing, discarding and undoing", () => {
     await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/discard`)).toBe(1));
   });
 
+  test("an undo refused after leaving Now and coming back is told on the Now screen drawn then", async () => {
+    const answer = held(() => refusal(503, "unavailable", "The server is busy. Try again in a moment."));
+    const { user } = await open(sample, (s) => ({
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: handled(s, wiring),
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`]: answer.handler,
+    }));
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    act(() => check("Take the recycling out").click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`)).toBe(1));
+    act(() => screen.getByRole("button", { name: "Undo done: Take the recycling out" }).click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`)).toBe(1));
+    await user.click(screen.getAllByRole("link", { name: /House/ })[0]!);
+    await screen.findByRole("heading", { level: 1, name: "House" });
+    await user.click(screen.getAllByRole("link", { name: /^Now/ })[0]!);
+    expect(await screen.findByRole("link", { name: "Take the recycling out" })).toBeVisible(); // back, and busy
+    answer.release();
+    expect(await screen.findByText("The server is busy. Try again in a moment.")).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Take the recycling out" })).toBeNull()); // not undone
+  });
+
+  describe("the second click of a double click", () => {
+    const secondClick = (element: HTMLElement) => fireEvent.click(element, { detail: 2 });
+
+    test("never presses the Undo key that has appeared under the pointer; a single click or a key press on it does", async () => {
+      await open(sample, (s) => ({
+        [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: handled(s, filter),
+        [`POST /api/v1/occurrences/${filter.occurrence_id}/undo`]: () => {
+          s.now = sample;
+          return noContent();
+        },
+      }));
+      await screen.findByRole("link", { name: "Change the AC filter" });
+      fireEvent.click(discard("Change the AC filter"), { detail: 1 });
+      const undo = await screen.findByRole("button", { name: "Undo discard: Change the AC filter" });
+      secondClick(undo);
+      await advance(200);
+      expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/undo`)).toBe(0);
+      expect(screen.getByRole("button", { name: "Undo discard: Change the AC filter" })).toBeVisible();
+      fireEvent.click(undo, { detail: 1 }); // a deliberate click right after
+      await waitFor(() => expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/undo`)).toBe(1));
+    });
+
+    test("never presses the Discard key or the check that come back under the pointer after Undo", async () => {
+      await open(sample, (s) => ({
+        [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: handled(s, filter),
+        [`POST /api/v1/occurrences/${filter.occurrence_id}/undo`]: () => {
+          s.now = sample;
+          return noContent();
+        },
+      }));
+      await screen.findByRole("link", { name: "Change the AC filter" });
+      act(() => discard("Change the AC filter").click());
+      const undo = await screen.findByRole("button", { name: "Undo discard: Change the AC filter" });
+      await waitFor(() => expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/discard`)).toBe(1));
+      fireEvent.click(undo, { detail: 1 });
+      await waitFor(() => expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/undo`)).toBe(1));
+      await waitFor(() => expect(discard("Change the AC filter")).not.toHaveAttribute("aria-disabled"));
+      secondClick(discard("Change the AC filter"));
+      secondClick(check("Change the AC filter"));
+      await advance(200);
+      expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/discard`)).toBe(1);
+      expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/complete`)).toBe(0);
+      // the keyboard still works: a key press is a click with no count
+      act(() => discard("Change the AC filter").click());
+      await waitFor(() => expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/discard`)).toBe(2));
+    });
+  });
+
   describe("when the session changes while a write is on its way", () => {
     const other = { ...sam, member: { ...sam.member, id: "0198a000-0000-7000-8000-000000000009", name: "Alex" } };
     const theirs: Now = { ...emptyNow(), due_today: [entry(7, "Feed the cat")] };
@@ -638,6 +713,20 @@ describe("completing, discarding and undoing", () => {
       await advance(500);
       expect(announcer().textContent).not.toMatch(/AC filter|recycling/);
       expect(document.body.textContent).not.toMatch(/AC filter|recycling/);
+    });
+
+    test("a note shown in the last session is gone in the next", async () => {
+      const who = { me: sam };
+      const { client } = await open(sample, (s) => ({
+        "GET /api/v1/me": () => json(200, who.me),
+        "GET /api/v1/now": () => json(200, who.me === sam ? s.now : theirs),
+        [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: () => refusal(429, "too_many_requests", "Slow down for a moment."),
+      }));
+      await screen.findByRole("link", { name: "Take the recycling out" });
+      act(() => check("Take the recycling out").click());
+      expect(await screen.findByText("Slow down for a moment.")).toBeVisible();
+      await changeHands(client, who); // the note is still on screen when the session changes
+      expect(screen.queryByText("Slow down for a moment.")).toBeNull();
     });
 
     test("an undo pressed in the last session is never sent in the next", async () => {

@@ -167,6 +167,11 @@ type Writes = {
   intents: ReadonlyMap<string, Intent>;
   /** The writes about each occurrence, one after the other: whether the last one was carried out. */
   tails: Map<string, Promise<boolean>>;
+  /**
+   * The Now screens of this session that want to hear of a refusal, to say so: whichever is drawn when the answer comes,
+   * not only the one that sent the request (the member may have left Now and come back meanwhile).
+   */
+  refused: Set<(occurrenceId: string, error: unknown) => void>;
 };
 const writes = new WeakMap<QueryClient, Writes>();
 const listeners = new WeakMap<QueryClient, Set<() => void>>();
@@ -215,7 +220,7 @@ function writesOf(queryClient: QueryClient): Writes {
   let state = writes.get(queryClient);
   if (!state || state.epoch !== epoch) {
     // The writes of the session before see their epoch has gone and do nothing more.
-    state = { epoch, intents: noIntents, tails: new Map() };
+    state = { epoch, intents: noIntents, tails: new Map(), refused: new Set() };
     writes.set(queryClient, state);
     notify(queryClient);
   }
@@ -295,6 +300,7 @@ function enqueue(
       const want = outcome.kind === "refused" ? onRefused(outcome.error) : null;
       change(queryClient, state, id, (intent) => ({ inFlight: intent.inFlight - 1, after: readsStarted, ...(want ? { want } : {}) }));
       void invalidateNow(queryClient);
+      if (outcome.kind === "refused") state.refused.forEach((tell) => tell(id, outcome.error));
       return outcome;
     });
   state.tails.set(
@@ -316,6 +322,12 @@ function enqueue(
 export function occurrenceWrites(queryClient: QueryClient) {
   return {
     isBusy: (occurrenceId: string) => (intentsOf(queryClient).get(occurrenceId)?.inFlight ?? 0) > 0,
+    /** Hears of every refusal of a write of the current session, until the returned function is called. */
+    onRefused(tell: (occurrenceId: string, error: unknown) => void): () => void {
+      const { refused } = writesOf(queryClient);
+      refused.add(tell);
+      return () => void refused.delete(tell);
+    },
     /** Completes or discards: the entry leaves Now at once. `order` is the ids of its section as shown, to lay it back in place. */
     act(action: OccurrenceAction, entry: NowEntry, section: NowSection, order: readonly string[]): Promise<Outcome> {
       const state = writesOf(queryClient);

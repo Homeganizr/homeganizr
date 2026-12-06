@@ -2,7 +2,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
+  max-width: 100%;
+  min-height: 26px;
   padding: 0 8px 0 3px;
   border: 2px solid var(--border-key);
   border-radius: var(--radius-sm);
@@ -13,7 +14,10 @@
   line-height: 1;
   white-space: nowrap;
 }
+/* A name too long for its box (one long word included) wraps inside the chip, never past it. */
+.name { min-width: 0; padding: 3px 0; white-space: normal; overflow-wrap: anywhere; }
 .mark {
+  flex: none;
   display: grid;
   place-items: center;
   width: 18px;
@@ -29,5 +33,5 @@
 .violet .mark { background: var(--member-violet); }
 .sky .mark { background: var(--member-sky); }
 .room { padding-left: 8px; border-color: var(--state-slab); color: var(--state-soft); }
-.room::before { content: ""; width: 8px; height: 8px; border: 2px solid var(--state-lit); }
+.room::before { content: ""; flex: none; width: 8px; height: 8px; border: 2px solid var(--state-lit); }
 .none { padding-left: 8px; border-style: dashed; color: var(--text-dim); font-weight: 400; }

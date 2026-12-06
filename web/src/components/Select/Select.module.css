@@ -6,6 +6,9 @@
   margin: 0 var(--depth) var(--depth) 0;
 }
 .select {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   appearance: none;
   -webkit-appearance: none;
   display: block;

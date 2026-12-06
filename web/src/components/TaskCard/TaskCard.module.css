@@ -17,6 +17,9 @@
   font-weight: 700;
   line-height: 1.3;
   text-decoration: none;
+  /* A title of one long word breaks inside the card, never past it. */
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .title:hover { text-decoration: underline; text-decoration-color: var(--state-lit); text-underline-offset: 4px; text-decoration-thickness: 2px; }
 .meta { margin-top: 2px; font-size: var(--fs-small); color: var(--text-dim); }

@@ -27,7 +27,8 @@
 
 .side { display: grid; gap: 26px; min-width: 0; }
 .facts { display: grid; gap: 10px; }
-.fact { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; }
+.fact { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; min-width: 0; }
+.fact > * { min-width: 0; }
 
 /* On the phone the keys are fixed to the foot of the screen, as in the mockup. */
 .actions {

@@ -512,6 +512,13 @@ describe("editing", () => {
     expect(count("GET /api/v1/rooms")).toBe(3);
   });
 
+  test("an address that is not a task's id is a task that is not here, and nothing is asked", async () => {
+    await open("/tasks/not-a-uuid");
+    expect(await screen.findByText("This task isn't here any more.")).toBeVisible();
+    expect(screen.queryByText("The task could not be loaded.")).toBeNull();
+    expect(server.requests.some((request) => request.startsWith("GET /api/v1/tasks/"))).toBe(false);
+  });
+
   test("a task that could not be read offers to try again", async () => {
     let fail = true;
     const { user } = await open(`/tasks/${existing.id}`, { [`GET ${path}`]: () => (fail ? json(429, { code: "too_many_requests", message: "Wait." }) : json(200, existing)) });
@@ -529,6 +536,13 @@ test("changing screen sets the page title and puts focus on the heading", async 
   const heading = await screen.findByRole("heading", { level: 1, name: "New task" });
   await waitFor(() => expect(heading).toHaveFocus());
   expect(document.title).toBe("New task · Homeganizr");
+});
+
+test("the House page header offers Add task at computer size, like the other screens", async () => {
+  await open("/house", {});
+  await screen.findByRole("heading", { level: 1, name: "House" });
+  const head = screen.getByRole("heading", { level: 1, name: "House" }).closest("main") as HTMLElement;
+  expect(within(head).getByRole("link", { name: /Add task/ })).toHaveAttribute("href", "/tasks/new");
 });
 
 test("Add task from a screen comes back to that screen", async () => {

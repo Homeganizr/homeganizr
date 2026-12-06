@@ -84,9 +84,9 @@ export function NowScreen() {
   const today = now.data?.today;
 
   function metaOf(section: NowSection, entry: NowEntry) {
-    if (section === "still_open" && entry.date) return t("screens.now.metaSince", { date: format.shortDay(entry.date) });
+    if (section === "still_open" && entry.date) return t("screens.now.metaSince", { date: format.shortDay(entry.date, today) });
     if (section === "any_time") {
-      return entry.date ? t("screens.now.metaBy", { date: format.shortDay(entry.date) }) : t("screens.now.metaWhenever");
+      return entry.date ? t("screens.now.metaBy", { date: format.shortDay(entry.date, today) }) : t("screens.now.metaWhenever");
     }
     return t("screens.now.metaToday");
   }

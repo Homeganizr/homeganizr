@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "../Button/Button";
+import { secondClick } from "../../lib/secondClick";
 import { Label } from "../Type/Type";
 import styles from "./UndoRow.module.css";
 
@@ -24,7 +25,9 @@ export function UndoRow({ kind, onUndo, name, frozenAt }: UndoRowProps) {
         {kind === "done" ? t("undo.done") : t("undo.discarded")}
         <Label>{t("undo.leaves")}</Label>
       </p>
-      <Button variant="secondary" size="sm" className={styles.button} onClick={onUndo} aria-label={name} data-undo="">
+      <Button variant="secondary" size="sm" className={styles.button} onClick={(e) => {
+          if (!secondClick(e.nativeEvent)) onUndo?.();
+        }} aria-label={name} data-undo="">
         {t("undo.undo")}
       </Button>
       <span

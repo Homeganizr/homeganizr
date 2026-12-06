@@ -22,12 +22,16 @@ export function Chip(props: ChipProps) {
         <span className={styles.mark} aria-hidden="true">
           {props.name.slice(0, 1).toUpperCase()}
         </span>
-        {props.name}
+        <span className={styles.name}>{props.name}</span>
       </span>
     );
   }
   if (props.variant === "room") {
-    return <span className={[styles.chip, styles.room].join(" ")}>{props.name}</span>;
+    return (
+      <span className={[styles.chip, styles.room].join(" ")}>
+        <span className={styles.name}>{props.name}</span>
+      </span>
+    );
   }
   return <span className={[styles.chip, styles.none].join(" ")}>{props.variant === "nobody" ? t("chip.nobody") : t("chip.noRoom")}</span>;
 }

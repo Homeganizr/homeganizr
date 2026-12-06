@@ -13,6 +13,9 @@ import { draftOf, newDraft } from "../../tasks/taskDraft";
 import { EditorForm } from "./EditorForm";
 import styles from "./EditorScreen.module.css";
 
+/** The shape of a task's id (a UUID, as the server makes them). */
+const taskIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * The task editor, for a one-off task: `/tasks/new` and `/tasks/:taskId`. The form is drawn once everything it offers is
  * known (the household's day, its members and rooms, and the task when editing), and starts from that. What is typed
@@ -21,13 +24,15 @@ import styles from "./EditorScreen.module.css";
 export function EditorScreen() {
   const { t } = useTranslation();
   const { taskId } = useParams();
+  // An address that cannot name a task (not an id at all) is a task that is not here: nothing is asked.
+  const malformed = taskId !== undefined && !taskIdPattern.test(taskId);
   const from = backTarget(useLocation().state);
   const now = useNow();
   const members = useMembers();
   const rooms = useRooms();
-  const task = useTask(taskId);
+  const task = useTask(malformed ? undefined : taskId);
 
-  const gone = task.error instanceof ServerMessage && task.error.status === 404;
+  const gone = malformed || (task.error instanceof ServerMessage && task.error.status === 404);
   const failed = !gone && (now.isError || members.isError || rooms.isError || task.isError);
   const ready = now.data && members.data && rooms.data && (taskId === undefined || task.data);
   // One press, one round of reads: a second press while they are on their way asks nothing more.
