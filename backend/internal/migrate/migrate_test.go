@@ -22,7 +22,7 @@ import (
 )
 
 // migrations are the embedded migrations, in order.
-var migrations = []string{"00001_placeholder.sql", "00002_households_and_members.sql", "00003_identity.sql"}
+var migrations = []string{"00001_placeholder.sql", "00002_households_and_members.sql", "00003_identity.sql", "00004_pending_household_confirmations.sql"}
 
 // cfg is the run configuration for the database at url, granting the
 // application role of the test environment.
@@ -75,6 +75,11 @@ func TestUpDownUp(t *testing.T) {
 		JOIN pg_roles r ON r.oid = a.grantee
 		WHERE n.nspname = 'public' AND r.rolname = $1`, testdb.AppRole()).Scan(&grants))
 	assert.Zero(t, grants)
+	var pendingObjectsRemoved bool
+	require.NoError(t, db.QueryRowContext(t.Context(), `
+		SELECT to_regclass('public.pending_household_confirmations') IS NULL
+		   AND to_regprocedure('public.sweep_expired_household_confirmations()') IS NULL`).Scan(&pendingObjectsRemoved))
+	assert.True(t, pendingObjectsRemoved)
 	assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), len(migrations))
 }
 
@@ -210,6 +215,21 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"members SELECT",
 		"members UPDATE(language)",
 		"members UPDATE(updated_at)",
+		"pending_household_confirmations DELETE",
+		"pending_household_confirmations INSERT(email)",
+		"pending_household_confirmations INSERT(language)",
+		"pending_household_confirmations INSERT(name)",
+		"pending_household_confirmations INSERT(password_hash)",
+		"pending_household_confirmations INSERT(time_zone)",
+		"pending_household_confirmations INSERT(token_hash)",
+		"pending_household_confirmations SELECT(created_at)",
+		"pending_household_confirmations SELECT(email)",
+		"pending_household_confirmations SELECT(expires_at)",
+		"pending_household_confirmations SELECT(language)",
+		"pending_household_confirmations SELECT(name)",
+		"pending_household_confirmations SELECT(password_hash)",
+		"pending_household_confirmations SELECT(time_zone)",
+		"pending_household_confirmations SELECT(token_hash)",
 		"rate_limits DELETE",
 		"rate_limits INSERT",
 		"rate_limits SELECT",
@@ -240,25 +260,29 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"sign_in_throttles UPDATE(updated_at)",
 	}, got)
 
-	// The one function the role may call, and nobody else (functions are
-	// callable by PUBLIC unless revoked).
-	var callers []string
-	frows, err := db.QueryContext(t.Context(), `
-		SELECT COALESCE(r.rolname, 'PUBLIC')
-		FROM pg_proc p
-		CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
-		LEFT JOIN pg_roles r ON r.oid = a.grantee
-		WHERE p.proname = 'sweep_expired_sessions' AND a.privilege_type = 'EXECUTE' AND a.grantee <> p.proowner
-		ORDER BY 1`)
-	require.NoError(t, err)
-	defer func() { _ = frows.Close() }()
-	for frows.Next() {
-		var name string
-		require.NoError(t, frows.Scan(&name))
-		callers = append(callers, name)
+	// Only the application role and the owner can execute the sweep functions
+	// (functions are callable by PUBLIC unless revoked).
+	for _, function := range []string{"sweep_expired_sessions()", "sweep_expired_household_confirmations()"} {
+		t.Run(function, func(t *testing.T) {
+			frows, err := db.QueryContext(t.Context(), `
+				SELECT COALESCE(r.rolname, 'PUBLIC')
+				FROM pg_proc p
+				CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
+				LEFT JOIN pg_roles r ON r.oid = a.grantee
+				WHERE p.oid = $1::text::regprocedure AND a.privilege_type = 'EXECUTE' AND a.grantee <> p.proowner
+				ORDER BY 1`, "public."+function)
+			require.NoError(t, err)
+			defer func() { _ = frows.Close() }()
+			var callers []string
+			for frows.Next() {
+				var name string
+				require.NoError(t, frows.Scan(&name))
+				callers = append(callers, name)
+			}
+			require.NoError(t, frows.Err())
+			assert.Equal(t, []string{testdb.AppRole()}, callers)
+		})
 	}
-	require.NoError(t, frows.Err())
-	assert.Equal(t, []string{testdb.AppRole()}, callers)
 }
 
 // goose's own output goes nowhere but slog: made to write its lines, goose

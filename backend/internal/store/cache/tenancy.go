@@ -62,3 +62,12 @@ type RateLimitRepository struct {
 func NewRateLimitRepository(next store.RateLimitRepository) *RateLimitRepository {
 	return &RateLimitRepository{next: next}
 }
+
+// PendingConfirmationRepository wraps a store.PendingConfirmationRepository.
+type PendingConfirmationRepository struct {
+	next store.PendingConfirmationRepository
+}
+
+func NewPendingConfirmationRepository(next store.PendingConfirmationRepository) *PendingConfirmationRepository {
+	return &PendingConfirmationRepository{next: next}
+}

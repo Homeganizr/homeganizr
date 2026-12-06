@@ -1,10 +1,6 @@
-// Package lookup carries what a request presents before any household is
-// known: the email a sign-in or a creation was given, and the hash of the
-// session token a request carries. The identity transactor turns them into
-// transaction-local settings, and the row-level security of the identity
-// tables shows a transaction exactly the credential of that email and the
-// session of that hash, and nothing else. Like the tenant context, it is set
-// by the service that knows the value and read by the transactor alone.
+// Package lookup carries the email, session token hash or household
+// confirmation token hash a request presents before a household is known.
+// The identity transactor scopes each lookup to those values.
 package lookup
 
 import "context"
@@ -15,23 +11,30 @@ type Presented struct {
 	Email string
 	// SessionHash is the SHA-256 of a session token.
 	SessionHash []byte
+	// ConfirmationHash is the SHA-256 of a household confirmation token.
+	ConfirmationHash []byte
 }
 
 type presentedKey struct{}
 
-// WithEmail returns ctx presenting email, keeping a session hash already
-// presented.
+// WithEmail returns ctx presenting email alongside any existing proof.
 func WithEmail(ctx context.Context, email string) context.Context {
 	p := From(ctx)
 	p.Email = email
 	return context.WithValue(ctx, presentedKey{}, p)
 }
 
-// WithSession returns ctx presenting the session token hash, keeping an
-// email already presented.
+// WithSession returns ctx presenting the session hash alongside any existing proof.
 func WithSession(ctx context.Context, tokenHash []byte) context.Context {
 	p := From(ctx)
 	p.SessionHash = tokenHash
+	return context.WithValue(ctx, presentedKey{}, p)
+}
+
+// WithConfirmation returns ctx presenting the confirmation hash alongside any existing proof.
+func WithConfirmation(ctx context.Context, tokenHash []byte) context.Context {
+	p := From(ctx)
+	p.ConfirmationHash = tokenHash
 	return context.WithValue(ctx, presentedKey{}, p)
 }
 
