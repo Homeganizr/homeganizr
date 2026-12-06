@@ -5,6 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/migrate"
 )
 
@@ -26,13 +27,13 @@ func newMigrateCmd(level *slog.LevelVar) *cobra.Command {
 			Short: a.short,
 			Args:  cobra.NoArgs,
 			RunE: func(c *cobra.Command, _ []string) error {
-				cfg, err := loadConfig(c, level)
+				cfg, err := loadConfig(c, level, config.Config.ValidateMigrate)
 				if err != nil {
 					return err
 				}
 				// The migrate status table is command output for a person, the
 				// marked exception to "everything goes through the logger".
-				return migrate.Run(c.Context(), string(cfg.DatabaseURL), a.action, c.OutOrStdout()) //nolint:forbidigo // the migrate status table is the command's output
+				return migrate.Run(c.Context(), migrate.Config{DatabaseURL: string(cfg.Migrate.DatabaseURL), AppRole: cfg.Migrate.AppRole}, a.action, c.OutOrStdout()) //nolint:forbidigo // the migrate status table is the command's output
 			},
 		})
 	}

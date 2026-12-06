@@ -37,12 +37,13 @@ func envOf(t *testing.T, text string) map[string]string {
 	_, v, found := parseBlock(text)
 	require.True(t, found)
 	e := map[string]string{
-		nameKey:                   v[nameKey],
-		"HOMEGANIZR_ADDR":         ":" + v["BACKEND_PORT"],
-		"HOMEGANIZR_METRICS_ADDR": "127.0.0.1:" + v["METRICS_PORT"],
-		"HOMEGANIZR_VALKEY_URL":   "redis://localhost:" + v["VALKEY_PORT"] + "/0",
-		"HOMEGANIZR_BACKEND_URL":  "http://localhost:" + v["BACKEND_PORT"],
-		"HOMEGANIZR_DATABASE_URL": "postgres://u:p@localhost:" + v["POSTGRES_PORT"] + "/db",
+		nameKey:                           v[nameKey],
+		"HOMEGANIZR_ADDR":                 ":" + v["BACKEND_PORT"],
+		"HOMEGANIZR_METRICS_ADDR":         "127.0.0.1:" + v["METRICS_PORT"],
+		"HOMEGANIZR_VALKEY_URL":           "redis://localhost:" + v["VALKEY_PORT"] + "/0",
+		"HOMEGANIZR_BACKEND_URL":          "http://localhost:" + v["BACKEND_PORT"],
+		"HOMEGANIZR_DATABASE_URL":         "postgres://u:p@localhost:" + v["POSTGRES_PORT"] + "/db",
+		"HOMEGANIZR_MIGRATE_DATABASE_URL": "postgres://admin:p@localhost:" + v["POSTGRES_PORT"] + "/db",
 	}
 	for _, k := range portNames {
 		e[k] = v[k]
@@ -218,7 +219,7 @@ func TestGuard(t *testing.T) {
 		assert.Error(t, guard(top, strings.Replace(good, "VALKEY_PORT=", "X=", 1), envFor(top, env)))
 	})
 	t.Run("environment overrides", func(t *testing.T) {
-		for _, k := range []string{nameKey, "POSTGRES_PORT", "HOMEGANIZR_ADDR", "HOMEGANIZR_DATABASE_URL"} {
+		for _, k := range []string{nameKey, "POSTGRES_PORT", "HOMEGANIZR_ADDR", "HOMEGANIZR_DATABASE_URL", "HOMEGANIZR_MIGRATE_DATABASE_URL"} {
 			e := map[string]string{}
 			for a, b := range env {
 				e[a] = b

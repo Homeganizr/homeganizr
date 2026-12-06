@@ -4,7 +4,64 @@
 
 package gen
 
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
 type AppMeta struct {
 	Key   string
 	Value string
+}
+
+type Credential struct {
+	MemberID     uuid.UUID
+	HouseholdID  uuid.UUID
+	Email        string
+	PasswordHash string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+type Household struct {
+	ID        uuid.UUID
+	TimeZone  string
+	CreatedAt time.Time
+}
+
+type Member struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	Name        string
+	Colour      string
+	Language    string
+	Owner       bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type RateLimit struct {
+	Key         []byte
+	WindowStart time.Time
+	Hits        int32
+}
+
+type Session struct {
+	TokenHash   []byte
+	MemberID    uuid.UUID
+	HouseholdID uuid.UUID
+	CreatedAt   time.Time
+	LastUsedAt  time.Time
+	ExpiresAt   time.Time
+}
+
+type SignInThrottle struct {
+	Key           []byte
+	Failures      int32
+	Level         int32
+	BlockedUntil  *time.Time
+	LastFailureAt *time.Time
+	CountingSince *time.Time
+	UpdatedAt     time.Time
 }

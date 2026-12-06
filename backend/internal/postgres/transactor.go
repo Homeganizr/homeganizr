@@ -1,0 +1,175 @@
+package postgres
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/homeganizr/homeganizr/backend/internal/lookup"
+	"github.com/homeganizr/homeganizr/backend/internal/tenant"
+)
+
+// Errors of the transaction helpers. A repository method that returns one
+// of them was called where it must not be: they are programming errors,
+// never a request's fault.
+var (
+	// ErrNoTenant: a household transaction was asked for without a tenant
+	// context.
+	ErrNoTenant = errors.New("household transaction without a tenant context")
+	// ErrNoTransaction: a repository method ran outside any transaction.
+	ErrNoTransaction = errors.New("repository call outside a transaction")
+	// ErrNotHouseholdTransaction: a household repository method ran in an
+	// identity transaction, which names no household (and would see no row).
+	ErrNotHouseholdTransaction = errors.New("household repository call outside a household transaction")
+	// ErrNotIdentityTransaction: a lookup made before any household is known
+	// (by email, by session token, on a counter) ran in a household
+	// transaction.
+	ErrNotIdentityTransaction = errors.New("identity repository call outside an identity transaction")
+	// ErrTenantChanged: the context's tenant is not the household the
+	// transaction was opened for.
+	ErrTenantChanged = errors.New("tenant context differs from the transaction's household")
+	// ErrNestedTransaction: a transaction was asked for inside another.
+	ErrNestedTransaction = errors.New("transaction asked for inside another transaction")
+)
+
+// Beginner opens transactions: the connection pool.
+type Beginner interface {
+	BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error)
+}
+
+// Transactor runs household work: the only way a household repository
+// reaches the database. Do opens a transaction, sets app.household_id for
+// that transaction alone (set_config(..., true): never for the session,
+// since connections are pooled) from the context's tenant, and puts the
+// transaction in the context. The row-level security policies of the
+// household tables read that setting, so a query in it sees and writes only
+// that household's rows, whatever its WHERE clause says.
+type Transactor struct {
+	db Beginner
+}
+
+// NewTransactor returns the household transactor over db (the pool).
+func NewTransactor(db Beginner) *Transactor { return &Transactor{db: db} }
+
+// Do runs fn in a transaction scoped to the household of ctx's tenant, and
+// commits when fn returns nil; otherwise, or if fn panics, it rolls back.
+// Without a tenant it returns ErrNoTenant and runs nothing.
+func (t *Transactor) Do(ctx context.Context, fn func(ctx context.Context) error) error {
+	id, ok := tenant.From(ctx)
+	if !ok {
+		return ErrNoTenant
+	}
+	return run(ctx, t.db, id, fn)
+}
+
+// IdentityTransactor runs the lookups made before a household is known: a
+// credential by email, a session by token hash, the sign-in counters. Its
+// transaction sets no household: a household repository called inside it
+// fails with ErrNotHouseholdTransaction, and the forced row-level security
+// of the household tables would show it no row anyway. It sets, for that
+// transaction alone, what the context presents (lookup.WithEmail,
+// lookup.WithSession): the row-level security of credentials and sessions
+// shows it the credential of that email and the session of that hash, and
+// no other. It is the only code that sets those settings.
+type IdentityTransactor struct {
+	db Beginner
+}
+
+// NewIdentityTransactor returns the identity transactor over db (the pool).
+func NewIdentityTransactor(db Beginner) *IdentityTransactor { return &IdentityTransactor{db: db} }
+
+// Do runs fn in a transaction that names no household, and commits when fn
+// returns nil; otherwise, or if fn panics, it rolls back.
+func (t *IdentityTransactor) Do(ctx context.Context, fn func(ctx context.Context) error) error {
+	return run(ctx, t.db, uuid.Nil, fn)
+}
+
+// setPresented sets, for the current transaction only, the email and the
+// session token hash (in hex) the identity tables' policies compare with.
+const setPresented = "SELECT set_config('app.sign_in_email', $1, true), set_config('app.session_token_hash', $2, true)"
+
+type txKey struct{}
+
+// txScope is the transaction a context carries, and the household it was
+// opened for (uuid.Nil for an identity transaction).
+type txScope struct {
+	tx        pgx.Tx
+	household uuid.UUID
+}
+
+// setHousehold sets the household for the current transaction only.
+const setHousehold = "SELECT set_config('app.household_id', $1, true)"
+
+func run(ctx context.Context, db Beginner, household uuid.UUID, fn func(ctx context.Context) error) (err error) {
+	if _, open := ctx.Value(txKey{}).(*txScope); open {
+		return ErrNestedTransaction
+	}
+	tx, err := db.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	committed := false
+	defer func() {
+		if committed {
+			return
+		}
+		// Rolled back even when ctx is cancelled, so the connection goes
+		// back to the pool clean; a failed rollback closes it.
+		if rerr := tx.Rollback(context.WithoutCancel(ctx)); rerr != nil && !errors.Is(rerr, pgx.ErrTxClosed) && err == nil {
+			err = fmt.Errorf("roll back transaction: %w", rerr)
+		}
+	}()
+	if household != uuid.Nil {
+		if _, err := tx.Exec(ctx, setHousehold, household.String()); err != nil {
+			return fmt.Errorf("set the transaction's household: %w", err)
+		}
+	} else if p := lookup.From(ctx); p.Email != "" || p.SessionHash != nil {
+		if _, err := tx.Exec(ctx, setPresented, p.Email, hex.EncodeToString(p.SessionHash)); err != nil {
+			return fmt.Errorf("set what the transaction presents: %w", err)
+		}
+	}
+	if err := fn(context.WithValue(ctx, txKey{}, &txScope{tx: tx, household: household})); err != nil {
+		return err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit transaction: %w", err)
+	}
+	committed = true
+	return nil
+}
+
+// householdTx returns the household transaction ctx carries. Household
+// repositories take their queries from it, and from nothing else: outside
+// Transactor.Do they fail, so no household query can run unscoped.
+func householdTx(ctx context.Context) (pgx.Tx, error) {
+	s, ok := ctx.Value(txKey{}).(*txScope)
+	if !ok {
+		return nil, ErrNoTransaction
+	}
+	if s.household == uuid.Nil {
+		return nil, ErrNotHouseholdTransaction
+	}
+	if id, ok := tenant.From(ctx); !ok || id != s.household {
+		return nil, ErrTenantChanged
+	}
+	return s.tx, nil
+}
+
+// identityTx returns the identity transaction ctx carries, for the lookups
+// made before a household is known. A household transaction is refused:
+// what a household does with its own credentials and sessions goes through
+// householdTx, scoped to it.
+func identityTx(ctx context.Context) (pgx.Tx, error) {
+	s, ok := ctx.Value(txKey{}).(*txScope)
+	if !ok {
+		return nil, ErrNoTransaction
+	}
+	if s.household != uuid.Nil {
+		return nil, ErrNotIdentityTransaction
+	}
+	return s.tx, nil
+}

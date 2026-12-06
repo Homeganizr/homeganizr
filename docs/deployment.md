@@ -1,15 +1,15 @@
 # Homeganizr — deployment
 
-Status: draft, written on 2026-12-05 ahead of the code. The two-user setup described here is **not built yet**: today the app connects with a single database user, and no hosting target is chosen. This document states what a deployment will require, so that the requirement is not lost.
+Status: the two-user setup described here is built. No hosting target is chosen yet.
 
 ## Database users
 
-Homeganizr needs **two** PostgreSQL users. This is required, not optional: it is what stops one household from ever reading another's data.
+Homeganizr needs PostgreSQL 15 or later, and **two** PostgreSQL users. This is required, not optional: it is what stops one household from ever reading another's data.
 
 | User | Used by | Must be |
 |---|---|---|
 | Migration user | `homeganizr migrate` only | The owner of the database's tables. May be the database's admin user. |
-| Application user | `homeganizr serve` | An ordinary user: **not** a superuser, **not** the owner of any table, and without the right to bypass row-level security. |
+| Application user | `homeganizr serve` | An ordinary user: **not** a superuser, **not** the owner of the database, of a schema or of any table, without the right to bypass row-level security, to create roles or databases, to replicate, or to create objects in the database or its schemas, and not a member of PostgreSQL's built-in all-data, maintenance, monitoring or server-file roles. |
 
 Why: the database filters every query to the current household by itself. PostgreSQL does not apply that filter to superusers or to a table's owner. If `serve` connects as either, the filter silently does nothing.
 
@@ -29,6 +29,7 @@ CREATE ROLE homeganizr_app
   NOCREATEDB
   NOCREATEROLE
   NOBYPASSRLS
+  NOREPLICATION
   PASSWORD 'choose-a-strong-password';
 
 GRANT CONNECT ON DATABASE homeganizr TO homeganizr_app;
@@ -40,18 +41,17 @@ Then give each command its own connection:
 |---|---|
 | `HOMEGANIZR_MIGRATE_DATABASE_URL` | Connection string of the migration user |
 | `HOMEGANIZR_DATABASE_URL` | Connection string of the application user |
-
-The setting names above are the planned ones and may change when the code lands; this document will be updated in the same pull request.
+| `HOMEGANIZR_MIGRATE_APP_ROLE` | The application user's name, if it is not `homeganizr_app`. Migrations grant this user its rights. |
 
 ### Checking it
 
 After `homeganizr migrate up`, this query, run as the application user, must return `f` in every column:
 
 ```sql
-SELECT rolsuper, rolbypassrls, rolcreaterole FROM pg_roles WHERE rolname = current_user;
+SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication FROM pg_roles WHERE rolname = current_user;
 ```
 
-`homeganizr serve` will also refuse to start if it finds itself connected as a superuser or as a table owner.
+`homeganizr serve` checks more than this query and refuses to start if its user breaks any rule in the table above, or if the server is older than PostgreSQL 15.
 
 ## Other requirements
 
@@ -60,4 +60,14 @@ SELECT rolsuper, rolbypassrls, rolcreaterole FROM pg_roles WHERE rolname = curre
 | Metrics | The metrics address (`HOMEGANIZR_METRICS_ADDR`) must not be reachable from the internet. |
 | Logs | The development log collector must not be used in production: it needs access to Docker itself. How logs are collected in production is decided when hosting is chosen. |
 | Secrets | All configuration comes from `HOMEGANIZR_*` environment variables. Do not reuse the development passwords from `.env.example` or `compose.yaml`. |
+| Sign-in cookie | `HOMEGANIZR_SESSION_COOKIE_SECURE` is on by default and must stay on: serve the app over HTTPS. |
+| Behind a proxy | Set `HOMEGANIZR_HTTP_TRUSTED_PROXIES` to your proxy's addresses. Without it every visitor appears to come from the proxy, and the limits on wrong sign-in tries and on household creation count them as one. |
+| Who may create a household | Anyone who reaches the app, by default. Set `HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN=false` once your household exists if the app is reachable from the internet. `HOMEGANIZR_HOUSEHOLDS_CREATION_LIMIT` (5) and `HOMEGANIZR_HOUSEHOLDS_CREATION_WINDOW` (1h) limit creation per network address, `HOMEGANIZR_HOUSEHOLDS_CREATION_NETWORK_LIMIT` (50) per IPv6 /48. |
+| On the public internet | Put rate limiting in front of the app. Its own limits slow guessing, but a flood from many addresses can still crowd out real sign-ins, and can fill the counters so that sign-in from new devices waits for the clean-up. Not yet suited to a deployment serving many households for that reason. |
+| Sign-in limits | `HOMEGANIZR_SIGN_IN_EMAIL_LIMIT` (50) wrong tries for one email from all addresses within `HOMEGANIZR_SIGN_IN_EMAIL_WINDOW` (1h) pause that email. |
+| Counter size | Each counter table holds at most `HOMEGANIZR_COUNTERS_MAX_ROWS` (1,000,000) rows. At that ceiling, sign-in from a network or for an email not seen in the last hour is refused with the wait note until the clean-up runs; a warning is logged. `HOMEGANIZR_SIGN_IN_NETWORK_LIMIT` (200) wrong tries an hour pause a whole IPv6 /48. |
+| Password checking | `HOMEGANIZR_PASSWORDS_MAX_WAITING` (64) sign-ins may wait their turn, `HOMEGANIZR_PASSWORDS_MAX_PER_ADDRESS` (3) per network address; beyond that the answer is the wait note at once. |
+| Migrations and their owner | Always run migrations as the same user: the clean-up function and the policies belong to it. |
+| Proxy and `Host` | A proxy in front of the app must pass the `Host` header through unchanged; the check against requests from other sites compares it with the browser's `Origin`. |
+| Clean-up | Expired sessions and old counters are removed every `HOMEGANIZR_SWEEP_INTERVAL` (1h, at least 1m). `HOMEGANIZR_SIGN_IN_EMAIL_WINDOW` is at most 1h. |
 | Migrations | Safe to run from several places at once; they take a lock. Run them before starting a new version of `serve`. |

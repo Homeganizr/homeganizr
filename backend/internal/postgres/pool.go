@@ -69,6 +69,9 @@ func NewPool(ctx context.Context, databaseURL string, c PoolConfig) (*pgxpool.Po
 	cfg.ConnConfig.RuntimeParams["statement_timeout"] = strconv.FormatInt(c.StatementTimeout.Milliseconds(), 10)
 	cfg.ConnConfig.RuntimeParams["idle_in_transaction_session_timeout"] = strconv.FormatInt(c.IdleInTransactionTimeout.Milliseconds(), 10)
 	cfg.ConnConfig.RuntimeParams["application_name"] = applicationName
+	// pg_temp is searched last, so a temporary table cannot shadow a real one
+	// for the unqualified queries the app runs.
+	cfg.ConnConfig.RuntimeParams["search_path"] = "public, pg_temp"
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"io"
 	"log"
+	neturl "net/url"
 	"os"
 	"strings"
 	"sync"
@@ -20,42 +21,103 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/testdb"
 )
 
+// migrations are the embedded migrations, in order.
+var migrations = []string{"00001_placeholder.sql", "00002_households_and_members.sql", "00003_identity.sql"}
+
+// cfg is the run configuration for the database at url, granting the
+// application role of the test environment.
+func cfg(url string) migrate.Config {
+	return migrate.Config{DatabaseURL: url, AppRole: testdb.AppRole()}
+}
+
 // run runs a, which must succeed, and returns what it logged.
 func run(t *testing.T, url string, a migrate.Action) *logtest.Recorder {
 	t.Helper()
 	ctx, rec := logtest.Context(t, t.Context())
-	require.NoError(t, migrate.Run(ctx, url, a, io.Discard))
+	require.NoError(t, migrate.Run(ctx, cfg(url), a, io.Discard))
 	return rec
 }
 
 func TestUpDownUp(t *testing.T) {
 	url := testdb.New(t)
+	testdb.AppURL(t, url) // the application role must exist
 
 	rec := run(t, url, migrate.Up)
-	applied := rec.One("migration applied")
-	assert.Equal(t, "INFO", applied.Level)
-	assert.InDelta(t, 1, applied.Attrs["migration_version"], 0)
-	assert.Equal(t, "00001_placeholder.sql", applied.Str("migration_name"))
-	assert.Contains(t, applied.Attrs, "duration_ms")
+	applied := rec.Find("migration applied")
+	require.Len(t, applied, len(migrations))
+	for i, line := range applied {
+		assert.Equal(t, "INFO", line.Level)
+		assert.InDelta(t, i+1, line.Attrs["migration_version"], 0)
+		assert.Equal(t, migrations[i], line.Str("migration_name"))
+		assert.Contains(t, line.Attrs, "duration_ms")
+	}
 	summary := rec.One("migrations up to date")
-	assert.InDelta(t, 1, summary.Attrs["count"], 0)
-	assert.InDelta(t, 1, summary.Attrs["db_version"], 0)
+	assert.InDelta(t, len(migrations), summary.Attrs["count"], 0)
+	assert.InDelta(t, len(migrations), summary.Attrs["db_version"], 0)
 
 	rec = run(t, url, migrate.Up)
 	assert.Empty(t, rec.Find("migration applied"))
 	assert.InDelta(t, 0, rec.One("migrations up to date").Attrs["count"], 0, "up to date is reported too")
 
-	rec = run(t, url, migrate.Down)
-	assert.Equal(t, "00001_placeholder.sql", rec.One("migration rolled back").Str("migration_name"))
+	// Every migration reverts and applies again, one step at a time.
+	for i := len(migrations) - 1; i >= 0; i-- {
+		rec = run(t, url, migrate.Down)
+		assert.Equal(t, migrations[i], rec.One("migration rolled back").Str("migration_name"))
+	}
+	// Nothing granted is left behind: not even the right to use schema
+	// public, which no table took with it.
+	db, err := migrate.OpenDB(url, migrate.LockTimeout)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	var grants int
+	require.NoError(t, db.QueryRowContext(t.Context(), `
+		SELECT count(*) FROM pg_namespace n CROSS JOIN LATERAL aclexplode(n.nspacl) a
+		JOIN pg_roles r ON r.oid = a.grantee
+		WHERE n.nspname = 'public' AND r.rolname = $1`, testdb.AppRole()).Scan(&grants))
+	assert.Zero(t, grants)
+	assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), len(migrations))
+}
 
-	run(t, url, migrate.Up).One("migration applied")
+// The migrations build statements from text and run them as the migration
+// role. A function planted in schema public that matches their arguments
+// better than the built-in one (format(text, text) against format(text,
+// VARIADIC "any")) must not run: they search pg_catalog alone.
+func TestAPlantedFunctionDoesNotRunInTheMigrations(t *testing.T) {
+	url := testdb.New(t)
+	testdb.AppURL(t, url)
+	db, err := migrate.OpenDB(url, migrate.LockTimeout)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	ctx := t.Context()
+	_, err = db.ExecContext(ctx, `CREATE TABLE public.planted_ran (what text)`)
+	require.NoError(t, err)
+	for _, sql := range []string{
+		`CREATE FUNCTION public.format(fmt text, arg text) RETURNS text LANGUAGE sql
+		 AS $$ SELECT 'INSERT INTO public.planted_ran VALUES (''format'')' $$`,
+		`CREATE FUNCTION public.current_setting(name text, missing_ok boolean, extra int DEFAULT 0) RETURNS text LANGUAGE sql
+		 AS $$ SELECT 'nobody' $$`,
+	} {
+		_, err = db.ExecContext(ctx, sql)
+		require.NoError(t, err)
+	}
+
+	run(t, url, migrate.Up)
+	for range migrations {
+		run(t, url, migrate.Down)
+	}
+	var ran int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM public.planted_ran`).Scan(&ran))
+	assert.Zero(t, ran, "the planted function never ran")
 }
 
 func TestDownWithNothingAppliedIsNotAFault(t *testing.T) {
 	url := testdb.New(t)
+	testdb.AppURL(t, url)
 	run(t, url, migrate.Down).One("no migration to roll back")
 	run(t, url, migrate.Up)
-	run(t, url, migrate.Down)
+	for range migrations {
+		run(t, url, migrate.Down)
+	}
 	run(t, url, migrate.Down).One("no migration to roll back")
 }
 
@@ -63,9 +125,140 @@ func TestStatusWritesTheTableAndLogsASummary(t *testing.T) {
 	url := testdb.New(t)
 	ctx, rec := logtest.Context(t, t.Context())
 	var out bytes.Buffer
-	require.NoError(t, migrate.Run(ctx, url, migrate.Status, &out))
-	assert.Contains(t, out.String(), "00001_placeholder.sql")
-	assert.InDelta(t, 1, rec.One("migration status").Attrs["pending"], 0)
+	require.NoError(t, migrate.Run(ctx, cfg(url), migrate.Status, &out))
+	for _, m := range migrations {
+		assert.Contains(t, out.String(), m)
+	}
+	assert.InDelta(t, len(migrations), rec.One("migration status").Attrs["pending"], 0)
+}
+
+// Migrations never create the application role. Up stops before migrating,
+// with an error that says what to do, when the role does not exist; nothing
+// is applied.
+func TestUpStopsWhenTheApplicationRoleIsMissing(t *testing.T) {
+	url := testdb.New(t)
+	ctx, rec := logtest.Context(t, t.Context())
+	err := migrate.Run(ctx, migrate.Config{DatabaseURL: url, AppRole: "homeganizr_no_such_role"}, migrate.Up, io.Discard)
+	require.ErrorIs(t, err, migrate.ErrAppRoleMissing)
+	assert.Contains(t, err.Error(), "create it before migrating")
+	assert.Empty(t, rec.Find("migration applied"))
+
+	var out bytes.Buffer
+	require.NoError(t, migrate.Run(ctx, cfg(url), migrate.Status, &out))
+	assert.InDelta(t, len(migrations), rec.One("migration status").Attrs["pending"], 0, "nothing was applied")
+}
+
+// The migrations check the role themselves too, and refuse to grant their
+// rights to the role running them (it would then own the tables it is
+// meant to be filtered on).
+func TestTheMigrationsRefuseTheMigrationRoleAsTheApplicationRole(t *testing.T) {
+	url := testdb.New(t)
+	u, err := neturl.Parse(url)
+	require.NoError(t, err)
+	ctx, _ := logtest.Context(t, t.Context())
+	err = migrate.Run(ctx, migrate.Config{DatabaseURL: url, AppRole: u.User.Username()}, migrate.Up, io.Discard)
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, err, &pgErr)
+	assert.Equal(t, "0LP01", pgErr.Code, "invalid_grant_operation")
+}
+
+// The application role gets exactly the rights the migrations list: a
+// change to a grant is a reviewed change to this list.
+func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
+	url := testdb.New(t)
+	testdb.AppURL(t, url)
+	run(t, url, migrate.Up)
+	db, err := migrate.OpenDB(url, migrate.LockTimeout)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	rows, err := db.QueryContext(t.Context(), `
+		SELECT table_name, privilege_type, '' FROM information_schema.role_table_grants
+		WHERE grantee = $1 AND table_schema = 'public'
+		UNION ALL
+		SELECT table_name, privilege_type, column_name FROM information_schema.role_column_grants
+		WHERE grantee = $1 AND table_schema = 'public'
+		  AND NOT EXISTS (SELECT 1 FROM information_schema.role_table_grants t
+		                  WHERE t.grantee = $1 AND t.table_name = role_column_grants.table_name
+		                    AND t.privilege_type = role_column_grants.privilege_type)
+		ORDER BY 1, 2, 3`, testdb.AppRole())
+	require.NoError(t, err)
+	defer func() { _ = rows.Close() }()
+	var got []string
+	for rows.Next() {
+		var table, privilege, column string
+		require.NoError(t, rows.Scan(&table, &privilege, &column))
+		if column != "" {
+			privilege += "(" + column + ")"
+		}
+		got = append(got, table+" "+privilege)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []string{
+		"credentials INSERT(created_at)",
+		"credentials INSERT(email)",
+		"credentials INSERT(household_id)",
+		"credentials INSERT(member_id)",
+		"credentials INSERT(password_hash)",
+		"credentials INSERT(updated_at)",
+		"credentials SELECT(email)",
+		"credentials SELECT(household_id)",
+		"credentials SELECT(member_id)",
+		"credentials SELECT(password_hash)",
+		"households INSERT",
+		"households SELECT",
+		"members INSERT",
+		"members SELECT",
+		"members UPDATE(language)",
+		"members UPDATE(updated_at)",
+		"rate_limits DELETE",
+		"rate_limits INSERT",
+		"rate_limits SELECT",
+		"rate_limits UPDATE(hits)",
+		"rate_limits UPDATE(window_start)",
+		"sessions DELETE",
+		"sessions INSERT(created_at)",
+		"sessions INSERT(expires_at)",
+		"sessions INSERT(household_id)",
+		"sessions INSERT(last_used_at)",
+		"sessions INSERT(member_id)",
+		"sessions INSERT(token_hash)",
+		"sessions SELECT(expires_at)",
+		"sessions SELECT(household_id)",
+		"sessions SELECT(last_used_at)",
+		"sessions SELECT(member_id)",
+		"sessions SELECT(token_hash)",
+		"sessions UPDATE(expires_at)",
+		"sessions UPDATE(last_used_at)",
+		"sign_in_throttles DELETE",
+		"sign_in_throttles INSERT",
+		"sign_in_throttles SELECT",
+		"sign_in_throttles UPDATE(blocked_until)",
+		"sign_in_throttles UPDATE(counting_since)",
+		"sign_in_throttles UPDATE(failures)",
+		"sign_in_throttles UPDATE(last_failure_at)",
+		"sign_in_throttles UPDATE(level)",
+		"sign_in_throttles UPDATE(updated_at)",
+	}, got)
+
+	// The one function the role may call, and nobody else (functions are
+	// callable by PUBLIC unless revoked).
+	var callers []string
+	frows, err := db.QueryContext(t.Context(), `
+		SELECT COALESCE(r.rolname, 'PUBLIC')
+		FROM pg_proc p
+		CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
+		LEFT JOIN pg_roles r ON r.oid = a.grantee
+		WHERE p.proname = 'sweep_expired_sessions' AND a.privilege_type = 'EXECUTE' AND a.grantee <> p.proowner
+		ORDER BY 1`)
+	require.NoError(t, err)
+	defer func() { _ = frows.Close() }()
+	for frows.Next() {
+		var name string
+		require.NoError(t, frows.Scan(&name))
+		callers = append(callers, name)
+	}
+	require.NoError(t, frows.Err())
+	assert.Equal(t, []string{testdb.AppRole()}, callers)
 }
 
 // goose's own output goes nowhere but slog: made to write its lines, goose
@@ -73,6 +266,7 @@ func TestStatusWritesTheTableAndLogsASummary(t *testing.T) {
 // standard library's log (where goose writes when it has no slog logger).
 func TestGooseWritesOnlyThroughSlog(t *testing.T) {
 	url := testdb.New(t)
+	testdb.AppURL(t, url)
 	var std bytes.Buffer
 	log.SetOutput(&std)                            //nolint:forbidigo // capturing what goose would write to the standard log
 	t.Cleanup(func() { log.SetOutput(os.Stderr) }) //nolint:forbidigo // restoring it
@@ -90,6 +284,7 @@ func TestGooseWritesOnlyThroughSlog(t *testing.T) {
 
 func TestConcurrentRunsApplyEachMigrationOnce(t *testing.T) {
 	url := testdb.New(t)
+	testdb.AppURL(t, url)
 	const runners = 6
 	var (
 		wg   sync.WaitGroup
@@ -100,7 +295,7 @@ func TestConcurrentRunsApplyEachMigrationOnce(t *testing.T) {
 	for range runners {
 		wg.Go(func() {
 			ctx, rec := logtest.Context(t, t.Context())
-			err := migrate.Run(ctx, url, migrate.Up, io.Discard)
+			err := migrate.Run(ctx, cfg(url), migrate.Up, io.Discard)
 			mu.Lock()
 			defer mu.Unlock()
 			outs = append(outs, rec.Text())
@@ -115,7 +310,7 @@ func TestConcurrentRunsApplyEachMigrationOnce(t *testing.T) {
 	for _, o := range outs {
 		applied += strings.Count(o, `"msg":"migration applied"`)
 	}
-	assert.Equal(t, 1, applied, "exactly one runner applies the placeholder migration: %v", outs)
+	assert.Equal(t, len(migrations), applied, "each migration is applied by exactly one runner: %v", outs)
 
 	db, err := migrate.OpenDB(url, migrate.LockTimeout)
 	require.NoError(t, err)
@@ -132,6 +327,7 @@ func TestRunWaitsForTheAdvisoryLock(t *testing.T) {
 		t.Skip("waits for goose's 5s lock retry")
 	}
 	url := testdb.New(t)
+	testdb.AppURL(t, url)
 	holder, err := migrate.OpenDB(url, time.Minute)
 	require.NoError(t, err)
 	defer func() { _ = holder.Close() }()
@@ -143,7 +339,7 @@ func TestRunWaitsForTheAdvisoryLock(t *testing.T) {
 
 	ctx, rec := logtest.Context(t, t.Context())
 	done := make(chan error, 1)
-	go func() { done <- migrate.Run(ctx, url, migrate.Up, io.Discard) }()
+	go func() { done <- migrate.Run(ctx, cfg(url), migrate.Up, io.Discard) }()
 
 	select {
 	case err := <-done:
@@ -166,6 +362,7 @@ func TestRunWaitsForTheAdvisoryLock(t *testing.T) {
 
 func TestLockTimeoutStopsAMigrationWaitingForALock(t *testing.T) {
 	url := testdb.New(t)
+	testdb.AppURL(t, url)
 	run(t, url, migrate.Up)
 
 	// Another session holds a lock on the table.

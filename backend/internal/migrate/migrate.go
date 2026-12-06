@@ -21,6 +21,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/db"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/pgversion"
 )
 
 // Action is a migration command.
@@ -38,9 +39,35 @@ const (
 // that needs longer can raise it with SET LOCAL lock_timeout.
 const LockTimeout = 5 * time.Second
 
+// Config is what a migration run needs.
+type Config struct {
+	// DatabaseURL is the migration role's connection: the role that owns the
+	// tables.
+	DatabaseURL string
+	// AppRole is the application role the migrations grant their rights to.
+	// It must already exist: migrations never create it.
+	AppRole string
+}
+
+// AppRoleSetting is the session setting through which the migrations read
+// the application role's name: a goose SQL migration takes no parameters,
+// so each one that grants rights reads it with
+// current_setting('homeganizr.app_role') and builds its GRANT with format().
+const AppRoleSetting = "homeganizr.app_role"
+
+// ErrAppRoleMissing is returned before any migration runs when the
+// application role does not exist.
+var ErrAppRoleMissing = errors.New("the application role named by migrate.app-role does not exist: create it before migrating (see docs/deployment.md)")
+
 // OpenDB opens the database for migrations with lock_timeout set on every
 // connection.
 func OpenDB(databaseURL string, lockTimeout time.Duration) (*sql.DB, error) {
+	return openDB(databaseURL, lockTimeout, "")
+}
+
+// openDB is OpenDB, with the application role's name set on every
+// connection when appRole is not empty.
+func openDB(databaseURL string, lockTimeout time.Duration, appRole string) (*sql.DB, error) {
 	cfg, err := pgx.ParseConfig(databaseURL)
 	if err != nil {
 		return nil, fmt.Errorf("parse database url: %w", err)
@@ -50,6 +77,9 @@ func OpenDB(databaseURL string, lockTimeout time.Duration) (*sql.DB, error) {
 	}
 	cfg.RuntimeParams["lock_timeout"] = strconv.FormatInt(lockTimeout.Milliseconds(), 10)
 	cfg.RuntimeParams["application_name"] = "homeganizr-migrate"
+	if appRole != "" {
+		cfg.RuntimeParams[AppRoleSetting] = appRole
+	}
 	return stdlib.OpenDB(*cfg), nil
 }
 
@@ -68,17 +98,21 @@ const (
 	keyPending          = "pending"
 )
 
-// Run executes action against the database at databaseURL. Migrations
+// Run executes action against the database at cfg.DatabaseURL. Migrations
 // applied and rolled back are logged, one Info line each, then a summary.
 // The status table, the output of the status action, is written to out.
 // A failure is returned, not logged: the command logs it once.
-func Run(ctx context.Context, databaseURL string, action Action, out io.Writer) error {
+//
+// Every action first refuses a PostgreSQL older than 15
+// (pgversion.ErrTooOld). Up then checks that the application role exists, and stops with
+// ErrAppRoleMissing when it does not, before taking the lock.
+func Run(ctx context.Context, cfg Config, action Action, out io.Writer) error {
 	log := observability.FromContext(ctx)
 	migrations, err := fs.Sub(db.Migrations, "migrations")
 	if err != nil {
 		return err
 	}
-	sqlDB, err := OpenDB(databaseURL, LockTimeout)
+	sqlDB, err := openDB(cfg.DatabaseURL, LockTimeout, cfg.AppRole)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
@@ -89,6 +123,18 @@ func Run(ctx context.Context, databaseURL string, action Action, out io.Writer) 
 	}()
 	if err := sqlDB.PingContext(ctx); err != nil {
 		return fmt.Errorf("ping database: %w", err)
+	}
+	var version string
+	if err := sqlDB.QueryRowContext(ctx, pgversion.Query).Scan(&version); err != nil {
+		return fmt.Errorf("read the server version: %w", err)
+	}
+	if err := pgversion.Check(version); err != nil {
+		return err
+	}
+	if action == Up {
+		if err := checkAppRole(ctx, sqlDB, cfg.AppRole); err != nil {
+			return err
+		}
 	}
 
 	// A PostgreSQL advisory lock serialises concurrent runs (several replicas,
@@ -229,5 +275,22 @@ func (l loggingLocker) SessionLock(ctx context.Context, conn *sql.Conn) error {
 		level = slog.LevelInfo
 	}
 	log.LogAttrs(ctx, level, "migration lock acquired", observability.DurationMS(time.Since(start)))
+	return nil
+}
+
+// checkAppRole stops a run whose application role does not exist. The
+// migrations check it again themselves, but their error would reach the log
+// as a bare PostgreSQL code; this one says what to do.
+func checkAppRole(ctx context.Context, db *sql.DB, role string) error {
+	if role == "" {
+		return ErrAppRoleMissing
+	}
+	var exists bool
+	if err := db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $1)", role).Scan(&exists); err != nil {
+		return fmt.Errorf("look up the application role: %w", err)
+	}
+	if !exists {
+		return ErrAppRoleMissing
+	}
 	return nil
 }
