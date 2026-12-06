@@ -31,7 +31,7 @@ func newServeCmd(version string, level *slog.LevelVar) *cobra.Command {
 		Short: "Run the HTTP server",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := loadConfig(cmd, level)
+			cfg, err := loadConfig(cmd, level, config.Config.ValidateServe)
 			if err != nil {
 				return err
 			}
@@ -60,6 +60,12 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 			postgres.ClosePool(ctx, pool)
 		}
 	}()
+	// Row-level security is what keeps households apart in the database: it
+	// does nothing for a superuser, a role that bypasses it, or a table's
+	// owner. serve refuses to run as any of them.
+	if err := postgres.CheckApplicationRole(ctx, pool); err != nil {
+		return err
+	}
 
 	metrics := observability.NewMetrics()
 	repo, layers := healthRepository(pool, cfg, metrics.Registerer())

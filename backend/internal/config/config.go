@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"regexp"
 	"strings"
 	"time"
 
@@ -25,8 +26,13 @@ const envPrefix = "HOMEGANIZR"
 // must have a type that masks itself, such as DSN. A test fails on any new
 // string field that is not classified.
 type Config struct {
-	Addr        string `mapstructure:"addr"`
-	DatabaseURL DSN    `mapstructure:"database-url"`
+	Addr string `mapstructure:"addr"`
+	// DatabaseURL is the connection `serve` uses: the application role, which
+	// is not a superuser, owns no table and cannot bypass row-level security
+	// (serve checks it at start-up).
+	DatabaseURL DSN `mapstructure:"database-url"`
+	// Migrate is what `migrate` uses.
+	Migrate MigrateConfig `mapstructure:"migrate"`
 	// ValkeyURL is read but not used yet; the cache is a pass-through.
 	ValkeyURL  DSN              `mapstructure:"valkey-url"`
 	Log        LogConfig        `mapstructure:"log"`
@@ -35,6 +41,20 @@ type Config struct {
 	Database   DatabaseConfig   `mapstructure:"database"`
 	Repository RepositoryConfig `mapstructure:"repository"`
 }
+
+// MigrateConfig is the configuration of `homeganizr migrate`.
+type MigrateConfig struct {
+	// DatabaseURL is the migration role's connection: the role that owns the
+	// tables. It may be the database's admin.
+	DatabaseURL DSN `mapstructure:"database-url"`
+	// AppRole names the application role migrations grant their rights to.
+	// Migrations never create it; they stop when it does not exist.
+	AppRole string `mapstructure:"app-role"`
+}
+
+// roleNameRe is what an application role name may be: a plain PostgreSQL
+// identifier, so that it needs no quoting in a log line or a message.
+var roleNameRe = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 
 // LogConfig is the application log.
 type LogConfig struct {
@@ -134,12 +154,29 @@ func (c Config) Validate() error {
 	if err := level.UnmarshalText([]byte(c.Log.Level)); err != nil {
 		errs = append(errs, errors.New("log.level must be debug, info, warn or error"))
 	}
-	if c.DatabaseURL == "" {
-		errs = append(errs, errors.New("database-url is required (flag --database-url or HOMEGANIZR_DATABASE_URL)"))
-	}
 	// Every DSN field, found by reflection. The message never quotes the
 	// URL: it may hold a password.
 	errs = append(errs, ambiguousDSNs(reflect.ValueOf(c), "")...)
+	return errors.Join(errs...)
+}
+
+// ValidateServe checks what `serve` needs beyond Validate.
+func (c Config) ValidateServe() error {
+	if c.DatabaseURL == "" {
+		return errors.New("database-url is required (flag --database-url or HOMEGANIZR_DATABASE_URL): the application role's connection")
+	}
+	return nil
+}
+
+// ValidateMigrate checks what `migrate` needs beyond Validate.
+func (c Config) ValidateMigrate() error {
+	var errs []error
+	if c.Migrate.DatabaseURL == "" {
+		errs = append(errs, errors.New("migrate.database-url is required (flag --migrate.database-url or HOMEGANIZR_MIGRATE_DATABASE_URL): the migration role's connection"))
+	}
+	if !roleNameRe.MatchString(c.Migrate.AppRole) {
+		errs = append(errs, errors.New("migrate.app-role must be a plain PostgreSQL role name: lower-case letters, digits and underscores, at most 63, not starting with a digit"))
+	}
 	return errors.Join(errs...)
 }
 
@@ -162,7 +199,9 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Duration("database.statement-timeout", 10*time.Second, "PostgreSQL statement_timeout for every connection")
 	fs.Duration("database.idle-in-transaction-timeout", 30*time.Second, "PostgreSQL idle_in_transaction_session_timeout for every connection")
 	fs.Duration("database.slow-query-threshold", 200*time.Millisecond, "repository calls slower than this are logged as slow queries (Warn)")
-	fs.String("database-url", "", "PostgreSQL connection URL")
+	fs.String("database-url", "", "PostgreSQL connection URL of the application role, used by serve")
+	fs.String("migrate.database-url", "", "PostgreSQL connection URL of the migration role (the tables' owner), used by migrate")
+	fs.String("migrate.app-role", "homeganizr_app", "name of the application role that migrations grant their rights to")
 	fs.String("valkey-url", "", "Valkey connection URL (unused for now)")
 	fs.Bool("repository.cache.enabled", true, "wrap repositories with the cache layer")
 	fs.Bool("repository.metrics.enabled", true, "record repository call metrics")

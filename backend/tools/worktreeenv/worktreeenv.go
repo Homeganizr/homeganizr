@@ -54,7 +54,10 @@ const (
 var portNames = []string{"POSTGRES_PORT", "VALKEY_PORT", "BACKEND_PORT", "METRICS_PORT", "WEB_PORT", "E2E_PORT", "SCREENSHOT_PORT"}
 
 // derivedKeys follow the ports (mise.toml); an assignment in .env would override that.
-var derivedKeys = []string{"HOMEGANIZR_ADDR", "HOMEGANIZR_METRICS_ADDR", "HOMEGANIZR_VALKEY_URL", "HOMEGANIZR_DATABASE_URL", "HOMEGANIZR_BACKEND_URL"}
+var derivedKeys = []string{"HOMEGANIZR_ADDR", "HOMEGANIZR_METRICS_ADDR", "HOMEGANIZR_VALKEY_URL", "HOMEGANIZR_DATABASE_URL", "HOMEGANIZR_MIGRATE_DATABASE_URL", "HOMEGANIZR_BACKEND_URL"}
+
+// databaseURLKeys are the connection URLs (serve's and migrate's), which must use the block's database port.
+var databaseURLKeys = []string{"HOMEGANIZR_DATABASE_URL", "HOMEGANIZR_MIGRATE_DATABASE_URL"}
 
 // ownedKeys are the variables a block is authoritative for.
 func ownedKeys() []string {
@@ -280,8 +283,10 @@ func guard(top, text string, getenv func(string) string) error {
 			return fmt.Errorf("%s is %q in the environment but the block in .env says %q (a shell variable or another .env line overrides it): %s", k, got, want, setupHint)
 		}
 	}
-	if u := getenv("HOMEGANIZR_DATABASE_URL"); !strings.Contains(u, "@localhost:"+vars["POSTGRES_PORT"]+"/") {
-		return fmt.Errorf("HOMEGANIZR_DATABASE_URL does not use port %s of the block in .env: %s", vars["POSTGRES_PORT"], setupHint)
+	for _, k := range databaseURLKeys {
+		if u := getenv(k); !strings.Contains(u, "@localhost:"+vars["POSTGRES_PORT"]+"/") {
+			return fmt.Errorf("%s does not use port %s of the block in .env: %s", k, vars["POSTGRES_PORT"], setupHint)
+		}
 	}
 	return nil
 }

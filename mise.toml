@@ -17,6 +17,10 @@ POSTGRES_USER = "{{ env.POSTGRES_USER | default(value='homeganizr') }}"
 POSTGRES_PASSWORD = "{{ env.POSTGRES_PASSWORD | default(value='homeganizr') }}"
 POSTGRES_DB = "{{ env.POSTGRES_DB | default(value='homeganizr') }}"
 POSTGRES_PORT = "{{ env.POSTGRES_PORT | default(value='5432') }}"
+# The application role `serve` connects as (not a superuser, owns nothing, cannot
+# bypass row-level security). POSTGRES_USER above is the migration role: it owns the tables.
+POSTGRES_APP_USER = "{{ env.POSTGRES_APP_USER | default(value='homeganizr_app') }}"
+POSTGRES_APP_PASSWORD = "{{ env.POSTGRES_APP_PASSWORD | default(value='homeganizr_app') }}"
 # Host ports. A linked git worktree gets its own block in .env from `mise run worktree:env`;
 # the main checkout keeps these defaults.
 VALKEY_PORT = "{{ env.VALKEY_PORT | default(value='6379') }}"
@@ -30,8 +34,12 @@ HOMEGANIZR_METRICS_ADDR = "{{ env.HOMEGANIZR_METRICS_ADDR | default(value='127.0
 HOMEGANIZR_VALKEY_URL = "{{ env.HOMEGANIZR_VALKEY_URL | default(value='redis://localhost:' ~ env.VALKEY_PORT ~ '/0') }}"
 # The Vite dev server proxies /api to the backend.
 HOMEGANIZR_BACKEND_URL = "{{ env.HOMEGANIZR_BACKEND_URL | default(value='http://localhost:' ~ env.BACKEND_PORT) }}"
-# Built from the POSTGRES_* values above, so changing the password or the port in .env is enough.
-HOMEGANIZR_DATABASE_URL = "{{ env.HOMEGANIZR_DATABASE_URL | default(value='postgres://' ~ env.POSTGRES_USER ~ ':' ~ env.POSTGRES_PASSWORD ~ '@localhost:' ~ env.POSTGRES_PORT ~ '/' ~ env.POSTGRES_DB ~ '?sslmode=disable') }}"
+# Built from the POSTGRES_* values above, so changing a password or the port in .env is enough.
+# serve connects as the application role; migrate (and the tests, to create their databases) as the admin.
+HOMEGANIZR_DATABASE_URL = "{{ env.HOMEGANIZR_DATABASE_URL | default(value='postgres://' ~ env.POSTGRES_APP_USER ~ ':' ~ env.POSTGRES_APP_PASSWORD ~ '@localhost:' ~ env.POSTGRES_PORT ~ '/' ~ env.POSTGRES_DB ~ '?sslmode=disable') }}"
+HOMEGANIZR_MIGRATE_DATABASE_URL = "{{ env.HOMEGANIZR_MIGRATE_DATABASE_URL | default(value='postgres://' ~ env.POSTGRES_USER ~ ':' ~ env.POSTGRES_PASSWORD ~ '@localhost:' ~ env.POSTGRES_PORT ~ '/' ~ env.POSTGRES_DB ~ '?sslmode=disable') }}"
+# The role migrations grant their rights to.
+HOMEGANIZR_MIGRATE_APP_ROLE = "{{ env.HOMEGANIZR_MIGRATE_APP_ROLE | default(value=env.POSTGRES_APP_USER) }}"
 
 [tasks.setup]
 description = "Enable git hooks and Git LFS, fetch LFS files, install web dependencies"
@@ -72,9 +80,17 @@ run = [
 ]
 
 [tasks."db:up"]
-description = "Start PostgreSQL and Valkey and wait until healthy"
+description = "Start PostgreSQL and Valkey, wait until healthy, and make sure the application role exists"
 depends = ["worktree:guard"]
-run = "docker compose up -d --wait postgres valkey"
+run = [
+  "docker compose up -d --wait postgres valkey",
+  "mise run db:role",
+]
+
+[tasks."db:role"]
+description = "Create the application role in this checkout's database if it is missing (the init script does it on a new volume; this covers an older one)"
+depends = ["worktree:guard"]
+run = "docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -q --username \"$POSTGRES_USER\" --dbname \"$POSTGRES_DB\" -v app_user=\"$POSTGRES_APP_USER\" -v app_password=\"$POSTGRES_APP_PASSWORD\" -f /homeganizr/app-role.sql'"
 
 [tasks."db:down"]
 description = "Stop this checkout's compose services (keeps the data volumes; in a worktree only that worktree's, and it refuses without a valid worktree block)"

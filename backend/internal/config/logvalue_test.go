@@ -22,6 +22,8 @@ var plainStrings = map[string]bool{
 	"Addr":         true,
 	"Log.Level":    true,
 	"Metrics.Addr": true,
+	// A role name, not a secret: the password is in the URL.
+	"Migrate.AppRole": true,
 }
 
 const (

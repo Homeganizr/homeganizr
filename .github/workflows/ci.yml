@@ -18,7 +18,12 @@ jobs:
       # Throwaway credentials for the job's own database container, which is
       # discarded with the job. Read by the tests (internal/testdb) and by
       # `mise run migrate`; mise.toml leaves a variable already set alone.
-      HOMEGANIZR_DATABASE_URL: postgres://homeganizr_ci:ci-only-not-a-secret@localhost:5432/homeganizr_ci?sslmode=disable
+      # Two roles, as in every deployment: the admin runs the migrations and
+      # owns the tables; the application role (created below) is what serve
+      # and the tenancy tests connect as.
+      HOMEGANIZR_MIGRATE_DATABASE_URL: postgres://homeganizr_ci:ci-only-not-a-secret@localhost:5432/homeganizr_ci?sslmode=disable
+      HOMEGANIZR_DATABASE_URL: postgres://homeganizr_app:ci-app-only-not-a-secret@localhost:5432/homeganizr_ci?sslmode=disable
+      HOMEGANIZR_MIGRATE_APP_ROLE: homeganizr_app
     services:
       postgres:
         image: postgres:18.7 # same version as compose.yaml
@@ -40,6 +45,14 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
         with:
           version: 2026.12.3 # keep in step with the mise that wrote mise.lock; with mise.lock present the action installs tools with --locked
+      - name: Create the application role
+        # The service container starts before the checkout, so it cannot run
+        # the compose init script: the same SQL runs here, in the container.
+        run: >-
+          docker exec -i "${{ job.services.postgres.id }}"
+          psql -v ON_ERROR_STOP=1 -q -U homeganizr_ci -d homeganizr_ci
+          -v app_user=homeganizr_app -v app_password=ci-app-only-not-a-secret
+          -f - < ops/postgres/app-role.sql
       - run: mise run setup
       - run: mise run lint
       - name: Migrations apply, revert and apply again

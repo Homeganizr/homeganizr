@@ -117,9 +117,39 @@ func TestNonPositiveLimitsAreRejected(t *testing.T) {
 	assert.Contains(t, err.Error(), "http.max-body-bytes")
 }
 
-func TestLoadRequiresDatabaseURL(t *testing.T) {
+// Each command requires its own connection, and only its own: serve the
+// application role's, migrate the migration role's and a role name.
+func TestEachCommandRequiresItsOwnConnection(t *testing.T) {
 	clearEnv(t)
-	t.Setenv("HOMEGANIZR_DATABASE_URL", "")
-	_, err := config.Load(newFlags(t))
-	assert.Error(t, err)
+	cfg, err := config.Load(newFlags(t))
+	require.NoError(t, err)
+	assert.ErrorContains(t, cfg.ValidateServe(), "database-url")
+	assert.ErrorContains(t, cfg.ValidateMigrate(), "migrate.database-url")
+	assert.Equal(t, "homeganizr_app", cfg.Migrate.AppRole, "the default role name")
+
+	t.Setenv("HOMEGANIZR_DATABASE_URL", "postgres://app@db/app")
+	cfg, err = config.Load(newFlags(t))
+	require.NoError(t, err)
+	require.NoError(t, cfg.ValidateServe())
+	require.Error(t, cfg.ValidateMigrate(), "the application role's URL is not the migration role's")
+
+	t.Setenv("HOMEGANIZR_MIGRATE_DATABASE_URL", "postgres://admin@db/app")
+	t.Setenv("HOMEGANIZR_MIGRATE_APP_ROLE", "my_app")
+	cfg, err = config.Load(newFlags(t))
+	require.NoError(t, err)
+	require.NoError(t, cfg.ValidateMigrate())
+	assert.Equal(t, config.DSN("postgres://admin@db/app"), cfg.Migrate.DatabaseURL)
+	assert.Equal(t, "my_app", cfg.Migrate.AppRole)
+}
+
+// The application role's name must be a plain identifier.
+func TestTheAppRoleNameIsAPlainIdentifier(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("HOMEGANIZR_MIGRATE_DATABASE_URL", "postgres://admin@db/app")
+	for _, bad := range []string{"App", "1app", "app-role", `app"; DROP TABLE x; --`, strings.Repeat("a", 64)} {
+		t.Setenv("HOMEGANIZR_MIGRATE_APP_ROLE", bad)
+		cfg, err := config.Load(newFlags(t))
+		require.NoError(t, err)
+		assert.ErrorContains(t, cfg.ValidateMigrate(), "migrate.app-role", bad)
+	}
 }
