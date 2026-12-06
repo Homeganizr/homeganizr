@@ -132,6 +132,21 @@ Defaults: calendar tasks default to auto-discard; all other tasks default to sta
 
 All states are kept in the database with their timestamp and the member who acted. Only open and done are ever displayed.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Open: created
+    Open --> Done: a member completes it
+    Open --> Discarded: a member discards it, or pauses the task
+    Open --> Expired: auto-discard, at the end of its day
+    Open --> Superseded: a newer occurrence replaces it, or the schedule is edited
+    Done --> Open: undo, within 6 seconds
+    Discarded --> Open: undo, within 6 seconds
+    Done --> [*]
+    Discarded --> [*]
+    Expired --> [*]
+    Superseded --> [*]
+```
+
 ## People and rooms
 
 - Each member signs in with their own account. All members see all tasks in the household.
@@ -197,7 +212,7 @@ Agent access carries the same weight as the app's own API: every operation the a
 - Reminders and notifications of any kind.
 - Shopping list and other household helpers (planned later).
 - Hosting. The app runs locally during development and is built so that cloud or home hosting both remain possible.
-- Belonging to more than one household. The system itself holds many households (see `architecture.md`), but a member belongs to exactly one.
+- Belonging to more than one household. The system itself holds many households (see [[architecture#Households and tenancy]]), but a member belongs to exactly one.
 - Colour variants. The design is built on CSS variables so they can be added later.
 - Dormant households. Planned for later: when a household has not been used for a set length of time, scheduling stops for it and its undone tasks are cleared. The length of time and what "cleared" records are not decided.
 - Times of day.
