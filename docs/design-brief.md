@@ -28,6 +28,22 @@ Retro neon.
 | Radii | 2 and 4px. |
 | Type | Bungee for headings and button labels, Silkscreen for small labels, Atkinson Hyperlegible for body text. |
 
+## The two directions not chosen: terminal and signage
+
+Three looks were mocked up from the same brief (retro neon, squared, clicky) so the owner could compare them side by side. Arcade was chosen. The other two stay in the repository as a record of what was considered:
+
+| Direction | What it is | State |
+|---|---|---|
+| `terminal` | An old computer screen and keyboard: warm black, phosphor green and amber text, monospace type, buttons shaped like keycaps. | Now screen, task editor and component sheet only. Frozen as first drawn. |
+| `signage` | A neon tube sign: blue-black surfaces, pink and mint glowing outlines, a script display font. | Now screen, task editor and component sheet only. Frozen as first drawn. |
+
+Rules for both:
+
+- Nothing in `web/` is built from them and nothing may be. The source for every screen is `design/mockups/arcade/`.
+- They were drawn before several product decisions and are not kept in step with `product.md`. Do not read behaviour from them.
+- They are not the colour variants described below. A variant keeps arcade's shapes, depth and type and changes only colours; these two differ in all of those.
+- They are not updated, reviewed or screenshotted again. Removing them is the owner's call.
+
 ## Colour variants (later)
 
 The owner wants to offer a few colour variants eventually: same shapes, depth and type, different colours. The implementation must therefore use semantic CSS variables in every component, so a variant is only a new set of palette values. See "Theming" in `architecture.md`. The mockups do not need to change for this.
@@ -45,7 +61,7 @@ The owner wants to offer a few colour variants eventually: same shapes, depth an
 
 ## Mockups
 
-Static HTML mockups live in `design/mockups/<direction>/`. Each direction is self-contained (no build step, no external dependency besides web fonts) and covers the Now screen, the task editor and a component sheet. Open `index.html` in each folder; screenshots at 375px and 1280px are in `screenshots/`.
+Static HTML mockups live in `design/mockups/<direction>/`; `design/mockups/README.md` says which folder is which. Each direction is self-contained (no build step, no external dependency besides web fonts) and covers at least the Now screen, the task editor and a component sheet; arcade covers every screen. Open `index.html` in each folder; screenshots at 375px and 1280px are in `screenshots/`.
 
 | Direction | Idea | Fonts |
 |---|---|---|
