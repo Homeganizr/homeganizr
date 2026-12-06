@@ -73,6 +73,19 @@ func (q *Queries) DeleteRoom(ctx context.Context, arg DeleteRoomParams) (int64, 
 	return result.RowsAffected(), nil
 }
 
+const getLockTimeout = `-- name: GetLockTimeout :one
+SELECT current_setting('lock_timeout')::text
+`
+
+// The wait the transaction has now (0 is none), to put it back once the
+// household's lock is held.
+func (q *Queries) GetLockTimeout(ctx context.Context) (string, error) {
+	row := q.db.QueryRow(ctx, getLockTimeout)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const listRooms = `-- name: ListRooms :many
 SELECT id, household_id, name, created_at, updated_at
 FROM rooms
@@ -194,13 +207,14 @@ func (q *Queries) ReorderRooms(ctx context.Context, arg ReorderRoomsParams) erro
 	return err
 }
 
-const setRoomsLockWait = `-- name: SetRoomsLockWait :exec
+const setLockTimeout = `-- name: SetLockTimeout :exec
 SELECT set_config('lock_timeout', $1::text, true)
 `
 
-// Bounds how long this transaction waits for any lock, so that a request
-// queued behind others gives up instead of holding a connection.
-func (q *Queries) SetRoomsLockWait(ctx context.Context, wait string) error {
-	_, err := q.db.Exec(ctx, setRoomsLockWait, wait)
+// Local to the transaction. Bounds how long it waits for any lock, so that
+// a request queued behind others gives up instead of holding a connection;
+// the repository sets it only around the household's advisory lock.
+func (q *Queries) SetLockTimeout(ctx context.Context, wait string) error {
+	_, err := q.db.Exec(ctx, setLockTimeout, wait)
 	return err
 }
