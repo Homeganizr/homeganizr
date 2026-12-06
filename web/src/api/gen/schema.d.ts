@@ -501,7 +501,7 @@ export interface components {
             name: components["schemas"]["RoomName"];
         };
         /**
-         * @description The room's name. Surrounding spaces are removed and the text is normalised (Unicode NFC); the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible formatting character (the joiners emoji and some scripts need are allowed). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case and letter-form differences (Unicode case folding): a name already taken is refused with 409 and code room_name_taken.
+         * @description The room's name. Surrounding spaces are removed and the text is normalised (Unicode NFC); the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the joiners emoji and some scripts need are allowed, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken is refused with 409 and code room_name_taken.
          * @example Kitchen
          */
         RoomName: string;
@@ -547,7 +547,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The request fits the contract but the name cannot be used (code invalid_name): after the surrounding spaces are removed it is empty, shows no visible character, is longer than 40 characters, or holds a control character, a line or paragraph separator, or an invisible formatting character other than the joiners emoji and some scripts need. The message says which, in the request's language. The field is named in the log, never its value. */
+        /** @description The request fits the contract but the name cannot be used (code invalid_name): after the surrounding spaces are removed it is empty, shows no visible character, is longer than 40 characters, or holds a control character, a line or paragraph separator, or an invisible character (a formatting character, a Hangul filler, the combining grapheme joiner, the blank Braille pattern, a variation selector other than one U+FE0E or U+FE0F right after a character) other than the joiners emoji and some scripts need. The message says which, in the request's language. The field is named in the log, never its value. */
         InvalidRoomName: {
             headers: {
                 [name: string]: unknown;
@@ -1095,7 +1095,6 @@ export interface operations {
             };
             422: components["responses"]["InvalidRoomName"];
             429: components["responses"]["TooManyRequests"];
-            503: components["responses"]["RoomsBusy"];
         };
     };
     reorderRooms: {
