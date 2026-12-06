@@ -24,77 +24,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-  /api/v1/households:
-    post:
-      operationId: createHousehold
-      summary: Create a household
-      description: >-
-        Creates a household and its first member, who becomes its owner, and
-        signs that person in: the answer sets the session cookie. The household
-        has no name of its own. The member's language is the request's language
-        (Accept-Language; English when none is supported), not a field of the
-        body. The member gets a colour marker automatically. Refused when the
-        operator has closed household creation (see getHouseholdCreation), and
-        limited per network address. Like every operation that sets or clears
-        the session cookie, it is refused when the browser says the request
-        comes from another site or origin.
-      tags: [session]
-      x-mcp: false
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateHouseholdRequest"
-      responses:
-        "201":
-          description: The household exists and the person is signed in.
-          headers:
-            Set-Cookie:
-              $ref: "#/components/headers/SessionCookie"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Me"
-        "400":
-          description: The request does not match the contract.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "403":
-          description: >-
-            The operator has closed household creation on this deployment (code
-            household_creation_closed), or the browser says the request comes
-            from another site or origin (code cross_origin).
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "409":
-          description: >-
-            The email already belongs to a member of this deployment (code
-            email_in_use). The message points the person to sign-in.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "422":
-          description: >-
-            The request fits the contract but a rule refuses it: the name is
-            only spaces or holds control characters (code invalid_name), the
-            email is not an email address or holds control characters (code
-            invalid_email), the password is shorter than 10 characters (code
-            password_too_short), or the time zone is not an IANA time zone
-            name (code invalid_time_zone). The field is named in the log, never
-            its value.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
   /api/v1/household-confirmations:
     post:
       operationId: requestHouseholdConfirmation
@@ -121,7 +50,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateHouseholdRequest"
+              $ref: "#/components/schemas/HouseholdSignup"
       responses:
         "202":
           description: >-
@@ -518,7 +447,7 @@ components:
       in: cookie
       name: __Host-homeganizr_session
       description: >-
-        The session cookie set by createHousehold and signIn. It is HttpOnly
+        The session cookie set by confirmHousehold and signIn. It is HttpOnly
         and is renewed on use. A request without a valid one is answered 401
         with code not_signed_in. Its name is __Host-homeganizr_session, a name
         browsers accept only with Secure, path / and no Domain, so a sibling
@@ -872,7 +801,7 @@ components:
         A member's colour marker, unique within the household. Cyan is not one:
         it is reserved for state and rooms.
       enum: [magenta, yellow, lime, violet, sky]
-    CreateHouseholdRequest:
+    HouseholdSignup:
       type: object
       additionalProperties: false
       required: [name, email, password, time_zone]

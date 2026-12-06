@@ -113,9 +113,9 @@ type HouseholdsConfig struct {
 	// CreationOpen lets anyone who reaches the app create a household. When
 	// off, the sign-in screen does not offer it and the server refuses it.
 	CreationOpen bool `mapstructure:"creation-open"`
-	// CreationLimit households may be created from one network address (an
-	// IPv6 address counts as its /64) per CreationWindow, and
-	// CreationNetworkLimit from one IPv6 /48.
+	// CreationLimit bounds confirmation requests from one network address
+	// (an IPv6 /64) per CreationWindow. CreationNetworkLimit applies to an
+	// IPv6 /48.
 	CreationLimit        int           `mapstructure:"creation-limit"`
 	CreationNetworkLimit int           `mapstructure:"creation-network-limit"`
 	CreationWindow       time.Duration `mapstructure:"creation-window"`
@@ -375,8 +375,8 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.String("http.trusted-proxies", "", "comma-separated addresses or CIDR prefixes of reverse proxies whose X-Forwarded-For is believed (default: none)")
 	fs.Bool("session.cookie-secure", true, "send the session cookie over HTTPS only (turn off for plain-HTTP development)")
 	fs.Bool("households.creation-open", true, "let anyone who reaches the app create a household")
-	fs.Int("households.creation-limit", 5, "households that may be created from one network address (an IPv6 /64) per households.creation-window")
-	fs.Int("households.creation-network-limit", 50, "households that may be created from one IPv6 /48, whatever the /64, per households.creation-window")
+	fs.Int("households.creation-limit", 5, "confirmation requests allowed from one network address (an IPv6 /64) per households.creation-window")
+	fs.Int("households.creation-network-limit", 50, "confirmation requests allowed from one IPv6 /48, whatever the /64, per households.creation-window")
 	fs.Duration("households.creation-window", time.Hour, "the window of households.creation-limit")
 	fs.Int("preview.rate-per-minute", 120, "schedule previews a member may ask for per minute, after a burst")
 	fs.Int("preview.burst", 20, "schedule previews a member may ask for at once")

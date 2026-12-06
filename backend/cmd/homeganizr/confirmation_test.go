@@ -75,7 +75,15 @@ func TestHouseholdConfirmationJourney(t *testing.T) {
 	const email = "new-member@example.test"
 	body := householdBody(t, "  New Member  ", email, testPassword, "Europe/Paris")
 
-	rec := s.call(t, http.MethodPost, requestConfirmationPath, body, "Origin", "https://different.example.test")
+	rec := s.call(t, http.MethodPost, "/api/v1/households", body)
+	require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+	assert.Empty(t, rec.Header().Values("Set-Cookie"))
+	assert.Zero(t, s.rows(t, "households"))
+	assert.Zero(t, s.rows(t, "credentials"))
+	assert.Zero(t, s.rows(t, "sessions"))
+	assert.Zero(t, s.rows(t, "pending_household_confirmations"))
+
+	rec = s.call(t, http.MethodPost, requestConfirmationPath, body, "Origin", "https://different.example.test")
 	require.Equal(t, http.StatusForbidden, rec.Code)
 	assert.Equal(t, "cross_origin", decodeError(t, rec).Code)
 	assert.Zero(t, s.rows(t, "pending_household_confirmations"))
@@ -184,9 +192,7 @@ func TestHouseholdConfirmationPreservesAnExistingSession(t *testing.T) {
 
 	// One tab opened the confirmation link while signed out. Another tab
 	// signs in to an existing household, sharing its cookie with the first.
-	existing := s.call(t, http.MethodPost, "/api/v1/households",
-		householdBody(t, "Existing household", "existing@example.test", testPassword, "UTC"))
-	require.Equal(t, http.StatusCreated, existing.Code, existing.Body.String())
+	existing := s.completeSignup(t, "Existing household", "existing@example.test", testPassword, "UTC", "en")
 	member := decodeMe(t, existing)
 	original := sessionCookie(existing)
 	require.NotNil(t, original)

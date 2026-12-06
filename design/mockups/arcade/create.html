@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>New household (compact) — Homeganizr (arcade)</title>
+<title>Set up your household — Homeganizr (arcade)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bungee&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<a class="signin__skip" href="#signup-title">Skip to content</a>
 <div class="signin signin--compact">
 
   <header class="signin__stage">
@@ -17,7 +18,7 @@
       <i style="left:4%;top:6%"></i><i style="left:9%;top:30%"></i><i style="left:15%;top:12%"></i><i style="left:3%;top:52%"></i><i style="left:11%;top:64%"></i><i style="left:24%;top:3%"></i><i style="left:40%;top:2%"></i><i style="left:62%;top:3%"></i><i style="left:78%;top:4%"></i><i style="left:88%;top:14%"></i><i style="left:95%;top:34%"></i><i style="left:91%;top:58%"></i><i style="left:97%;top:8%"></i><i style="left:85%;top:68%"></i>
     </div>
     <p class="px signin__eyebrow">Household edition</p>
-    <h1 class="signin__logo">HOME<b>GANIZR</b></h1>
+    <p class="signin__logo">HOME<b>GANIZR</b></p>
     <p class="signin__tag">Every job around the house, one key at a time.</p>
     <div class="signin__horizon" aria-hidden="true">
       <svg class="signin__sun" viewBox="0 0 32 14" width="190" height="83">
@@ -29,8 +30,9 @@
   </header>
 
   <main class="signin__panel">
+    <section aria-labelledby="signup-title" id="signup">
     <p class="px signin__kicker" style="color:var(--yellow)">New game</p>
-    <h2 class="h1 signin__heading" style="margin-top:10px">Set up your household</h2>
+    <h1 class="h1 signin__heading" id="signup-title" tabindex="-1" style="margin-top:10px">Set up your household</h1>
     <p class="dim signin__intro" style="margin-top:12px">This starts a brand-new household, with you as its first player.</p>
 
     <aside class="signin__join" aria-labelledby="join-title">
@@ -38,7 +40,7 @@
       <p>Wrong screen: ask someone there to add you.</p>
     </aside>
 
-    <form class="signin__form" id="create" novalidate>
+    <form class="signin__form" id="create" method="post" novalidate>
       <div class="notice" id="create-note" role="status" hidden>
         <span id="create-note-text"></span>
       </div>
@@ -54,7 +56,7 @@
         <label class="field__label" for="pw">Password</label>
         <div class="pw">
           <input class="input" type="password" id="pw" name="password" autocomplete="new-password" aria-describedby="pw-hint">
-          <button class="btn btn--quiet btn--sm" type="button" id="pw-toggle" aria-label="Show password" aria-controls="pw">Show</button>
+          <button class="btn btn--quiet btn--sm" type="button" data-password-toggle aria-label="Show password" aria-controls="pw">Show</button>
         </div>
         <span class="field__hint" id="pw-hint">At least 10 characters. Anything goes: spaces, words, whatever you'll remember.</span>
       </div>
@@ -111,17 +113,77 @@
     </form>
 
     <p class="signin__help">Already have an account? <a class="signin__link" href="signin.html">Sign in</a></p>
+    </section>
+
+    <section aria-labelledby="inbox-title" id="inbox" hidden>
+      <h1 class="h2 signin__heading" id="inbox-title" tabindex="-1">Check your inbox</h1>
+      <p class="signin__intro">Open the email for the next step.</p>
+      <div class="signin__start">
+        <a class="btn btn--primary btn--lg btn--block" href="create.html">Send a new link</a>
+      </div>
+    </section>
+
+    <section aria-labelledby="confirm-title" id="confirm" hidden>
+      <h1 class="h2 signin__heading" id="confirm-title" tabindex="-1">Confirm your email</h1>
+      <form class="signin__form" id="confirm-form" method="post">
+        <div class="field">
+          <label class="field__label" for="confirm-password">Password</label>
+          <p class="field__hint" id="confirm-hint">Enter the password you chose when you filled out the household form.</p>
+          <div class="pw">
+            <input class="input" id="confirm-password" name="password" type="password" autocomplete="current-password" aria-describedby="confirm-hint" required>
+            <button class="btn btn--quiet btn--sm" type="button" data-password-toggle aria-label="Show password" aria-controls="confirm-password">Show</button>
+          </div>
+        </div>
+        <div class="signin__start">
+          <button class="btn btn--primary btn--lg btn--block" type="submit">Confirm email</button>
+        </div>
+      </form>
+    </section>
+
+    <section aria-labelledby="unusable-title" id="unusable" hidden>
+      <h1 class="h2 signin__heading" id="unusable-title" tabindex="-1">This link can’t be used</h1>
+      <p class="signin__intro">Fill out the household form again to get a new link.</p>
+      <div class="signin__start">
+        <a class="btn btn--primary btn--lg btn--block" href="create.html">Send a new link</a>
+      </div>
+    </section>
   </main>
 </div>
 
 <script src="app.js"></script>
 <script>
 (function () {
+  var requestedState = new URLSearchParams(location.search).get('state');
+  var state = ['inbox', 'confirm', 'unusable'].includes(requestedState) ? requestedState : 'signup';
+  var panel = document.querySelector('.signin__panel');
+  panel.querySelectorAll(':scope > section').forEach(function (section) {
+    section.hidden = section.id !== state;
+  });
+  var heading = document.getElementById(state + '-title');
+  var skip = document.querySelector('.signin__skip');
+  skip.href = '#' + heading.id;
+  document.title = heading.textContent + ' — Homeganizr (arcade)';
+  heading.focus({ preventScroll: true });
+
+  document.querySelectorAll('[data-password-toggle]').forEach(function (toggle) {
+    var password = document.getElementById(toggle.getAttribute('aria-controls'));
+    toggle.addEventListener('click', function () {
+      var show = password.type === 'password';
+      password.type = show ? 'text' : 'password';
+      toggle.textContent = show ? 'Hide' : 'Show';
+      toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+    });
+  });
+
+  document.getElementById('confirm-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    // Show the mock success destination without keeping a signup password.
+    location.href = 'now.html';
+  });
+
   var form = document.getElementById('create');
   var note = document.getElementById('create-note');
   var noteText = document.getElementById('create-note-text');
-  var toggle = document.getElementById('pw-toggle');
-  var pw = document.getElementById('pw');
   var tzName = document.getElementById('tz-name');
   var tzChange = document.getElementById('tz-change');
   var tzPicker = document.getElementById('tz-picker');
@@ -139,13 +201,6 @@
   } catch (e) {}
   tzSelect.value = zone;
   tzName.textContent = city(zone);
-
-  toggle.addEventListener('click', function () {
-    var show = pw.type === 'password';
-    pw.type = show ? 'text' : 'password';
-    toggle.textContent = show ? 'Hide' : 'Show';
-    toggle.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
-  });
 
   tzChange.addEventListener('click', function () {
     var open = tzPicker.hidden;
@@ -186,12 +241,8 @@
     if (!/\S+@\S+/.test(f.email.value)) { say('That email doesn\'t look quite right. Check it and try again.', f.email); return; }
     // Mockup: busy@example.com pretends to be refused for too many tries.
     if (f.email.value.trim().toLowerCase() === 'busy@example.com') { say('Too many tries. Wait a few minutes and try again.', f.email); return; }
-    // Mockup: taken@example.com pretends to be an email that already has an account.
-    if (f.email.value.trim().toLowerCase() === 'taken@example.com') {
-      say('That email already has an account. <a class="signin__link" href="signin.html">Sign in instead.</a>', f.email); return;
-    }
     if (f.password.value.length < 10) { say('That password is a bit short. Use at least 10 characters.', f.password); return; }
-    location.href = 'now.html';
+    location.href = 'create.html?state=inbox';
   });
 })();
 </script>

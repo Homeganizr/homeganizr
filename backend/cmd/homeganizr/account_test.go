@@ -79,9 +79,7 @@ func TestCreateAHouseholdThenSignOutAndBackIn(t *testing.T) {
 
 	assert.JSONEq(t, `{"open":true}`, s.call(t, http.MethodGet, "/api/v1/household-creation", "").Body.String())
 
-	rec := s.call(t, http.MethodPost, "/api/v1/households",
-		householdBody(t, "  Ada Lovelace ", " Ada@Example.COM ", testPassword, "Europe/Paris"), "Accept-Language", "fr-FR,fr;q=0.9")
-	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	rec := s.completeSignup(t, "  Ada Lovelace ", " Ada@Example.COM ", testPassword, "Europe/Paris", "fr-FR,fr;q=0.9")
 	created := decodeMe(t, rec)
 	assert.Equal(t, "Ada Lovelace", created.Member.Name, "the name is trimmed")
 	assert.Equal(t, "ada@example.com", created.Member.Email, "the email is stored normalised")
@@ -222,9 +220,8 @@ func TestSignInSlowsDownPerAddress(t *testing.T) {
 	assert.Equal(t, "too_many_attempts", decodeError(t, rec).Code)
 }
 
-func TestCreateHouseholdRefusals(t *testing.T) {
+func TestHouseholdSignupValidation(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
-	s.createHousehold(t, "ada@example.com", "en")
 
 	tests := []struct {
 		name   string
@@ -232,7 +229,6 @@ func TestCreateHouseholdRefusals(t *testing.T) {
 		status int
 		code   string
 	}{
-		{"email in use, written differently", householdBody(t, "Bea", " ADA@example.com", testPassword, "Europe/Paris"), http.StatusConflict, "email_in_use"},
 		{"password of nine characters", householdBody(t, "Bea", "bea@example.com", "ééééééééé", "Europe/Paris"), http.StatusUnprocessableEntity, "password_too_short"},
 		{"password too long", householdBody(t, "Bea", "bea@example.com", strings.Repeat("p", 257), "Europe/Paris"), http.StatusBadRequest, "invalid_request"},
 		{"unknown time zone", householdBody(t, "Bea", "bea@example.com", testPassword, "Mars/Olympus"), http.StatusUnprocessableEntity, "invalid_time_zone"},
@@ -248,7 +244,7 @@ func TestCreateHouseholdRefusals(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rec := s.call(t, http.MethodPost, "/api/v1/households", tt.body)
+			rec := s.call(t, http.MethodPost, requestConfirmationPath, tt.body)
 			assert.Equal(t, tt.status, rec.Code, rec.Body.String())
 			assert.Equal(t, tt.code, decodeError(t, rec).Code)
 			assert.Nil(t, sessionCookie(rec))
@@ -258,17 +254,12 @@ func TestCreateHouseholdRefusals(t *testing.T) {
 	assert.Empty(t, s.logs.AtLevel("ERROR"), "a refusal is never a server failure")
 
 	// An invisible name gets the blank name's answer, word for word.
-	blank := decodeError(t, s.call(t, http.MethodPost, "/api/v1/households", householdBody(t, "  ", "bea@example.com", testPassword, "Europe/Paris")))
-	invisible := decodeError(t, s.call(t, http.MethodPost, "/api/v1/households", householdBody(t, "\u200b", "bea@example.com", testPassword, "Europe/Paris")))
+	blank := decodeError(t, s.call(t, http.MethodPost, requestConfirmationPath, householdBody(t, "  ", "bea@example.com", testPassword, "Europe/Paris")))
+	invisible := decodeError(t, s.call(t, http.MethodPost, requestConfirmationPath, householdBody(t, "\u200b", "bea@example.com", testPassword, "Europe/Paris")))
 	assert.Equal(t, blank, invisible)
 
 	// Ten characters are enough, counted as characters and not bytes.
-	rec := s.call(t, http.MethodPost, "/api/v1/households", householdBody(t, "Bea", "bea@example.com", "éééééééééé", "America/New_York"))
-	assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-
-	// The owner chose the wording of these messages.
-	rec = s.call(t, http.MethodPost, "/api/v1/households", householdBody(t, "Bea", "ada@example.com", testPassword, "Europe/Paris"))
-	assert.NotEmpty(t, decodeError(t, rec).Message)
+	s.completeSignup(t, "Bea", "bea@example.com", "éééééééééé", "America/New_York", "en")
 }
 
 func TestHouseholdCreationCanBeClosed(t *testing.T) {
@@ -276,25 +267,28 @@ func TestHouseholdCreationCanBeClosed(t *testing.T) {
 	cfg.Households.CreationOpen = false
 	s := newAppStack(t, cfg)
 	assert.JSONEq(t, `{"open":false}`, s.call(t, http.MethodGet, "/api/v1/household-creation", "").Body.String())
-	rec := s.call(t, http.MethodPost, "/api/v1/households", householdBody(t, "Ada", "ada@example.com", testPassword, "Europe/Paris"))
+	rec := s.call(t, http.MethodPost, requestConfirmationPath, householdBody(t, "Ada", "ada@example.com", testPassword, "Europe/Paris"))
 	assert.Equal(t, http.StatusForbidden, rec.Code)
 	assert.Equal(t, "household_creation_closed", decodeError(t, rec).Code)
 }
 
-// Households created from one address are limited per window; refused tries
-// count too.
+// Signup requests from one address are limited per window, including for an
+// email with an existing account.
 func TestHouseholdCreationIsLimitedPerAddress(t *testing.T) {
 	cfg := appConfig(testHTTPConfig())
 	cfg.Households.CreationLimit = 2
 	s := newAppStack(t, cfg)
 	s.createHousehold(t, "a@example.com", "en")
-	rec := s.call(t, http.MethodPost, "/api/v1/households", householdBody(t, "Ada", "a@example.com", testPassword, "Europe/Paris"))
-	require.Equal(t, http.StatusConflict, rec.Code, "the second try is refused for its email, and counted")
+	s.clock.Advance(time.Minute)
+	// An address already in use gets the same acceptance and counts toward the limit.
+	acceptedSignup(t, s.call(t, http.MethodPost, requestConfirmationPath,
+		householdBody(t, "Ada", " A@example.com ", testPassword, "Europe/Paris")))
+	assert.Equal(t, "https://web.example.test/signin", s.mailbox.receive(t).Link)
 
-	rec = s.call(t, http.MethodPost, "/api/v1/households", householdBody(t, "Bea", "b@example.com", testPassword, "Europe/Paris"))
+	rec := s.call(t, http.MethodPost, requestConfirmationPath, householdBody(t, "Bea", "b@example.com", testPassword, "Europe/Paris"))
 	assert.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
 	assert.Equal(t, "too_many_requests", decodeError(t, rec).Code)
-	assert.Equal(t, "3600", rec.Header().Get("Retry-After"))
+	assert.Equal(t, "3540", rec.Header().Get("Retry-After"))
 
 	s.clock.Advance(time.Hour)
 	s.createHousehold(t, "b@example.com", "en")

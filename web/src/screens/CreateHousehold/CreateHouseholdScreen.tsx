@@ -6,17 +6,20 @@ import { ServerMessage } from "../../api/serverMessage";
 import { Button } from "../../components/Button/Button";
 import { Select } from "../../components/Select/Select";
 import { TextInput } from "../../components/TextInput/TextInput";
-import { Heading, Label } from "../../components/Type/Type";
+import { Label } from "../../components/Type/Type";
 import { languageNames, useLanguage } from "../../i18n";
+import { useSingleShot } from "../../lib/useSingleShot";
 import { LanguageControl } from "../../shell/LanguageControl";
 import { SessionStatus } from "../../session/RequireMember";
-import { useCookieRequest, useCreateHousehold, useHouseholdCreation, useRefreshHouseholdCreation } from "../../session/queries";
-import { AuthLayout, authStyles } from "../Auth/AuthLayout";
+import { useRequestHouseholdConfirmation, useHouseholdCreation, useRefreshHouseholdCreation } from "../../session/queries";
+import { AuthHeading, AuthLayout, authStyles } from "../Auth/AuthLayout";
 import { NoteRegion, useNote } from "../Auth/Note";
+import { maxPasswordLength } from "../Auth/password";
+import { ConfirmationNotice } from "../ConfirmHousehold/ConfirmationNotice";
 import styles from "./CreateHouseholdScreen.module.css";
-import { browserTimeZone, reportedTimeZone, timeZoneChoices, zoneCity } from "./timeZones";
+import { browserTimeZone, canonicalTimeZone, reportedTimeZone, timeZoneChoices, zoneCity } from "./timeZones";
 
-type CreateBody = Parameters<ReturnType<typeof useCreateHousehold>["mutateAsync"]>[0];
+type CreateBody = Parameters<ReturnType<typeof useRequestHouseholdConfirmation>["submit"]>[0];
 
 const zoneId = "create-zone";
 const zonePickerId = "create-zone-picker";
@@ -48,31 +51,42 @@ type Field = "name" | "email" | "password";
 type About = Field | "timezone";
 /**
  * What the note says, described and not yet worded: the screen words it when it draws it, in the language then in use.
- * `server` is a sentence the server wrote; `signIn` adds the link to the sign-in screen (the email already has an account).
+ * `server` is a sentence the server wrote.
  */
+type FieldIssue = "nameMissing" | "emailInvalid" | "passwordShort" | "passwordLong";
 type Note = { field?: About } & (
-  | { kind: "nameMissing" | "emailInvalid" | "passwordShort" | "unavailable" }
-  | { kind: "server"; text: string; signIn?: boolean }
+  | { kind: FieldIssue | "unavailable" }
+  | { kind: "server"; text: string }
 );
 
 /** The field a refusal of the server is about, by its code. */
 const fieldOfCode: Record<string, About> = {
   invalid_name: "name",
   invalid_email: "email",
-  email_in_use: "email",
   password_too_short: "password",
   invalid_time_zone: "timezone",
 };
 
 /**
- * Create a household and its first member, who is signed in by the answer. Joining an existing household is by invite
+ * Request a confirmation email to create a household. Joining an existing household is by invite
  * only, so the screen says so before the form. Closed by the operator: the person is sent to sign-in.
  */
 export function CreateHouseholdScreen() {
+  const { t } = useTranslation();
   const creation = useHouseholdCreation();
+  const [accepted, setAccepted] = useState(false);
+  if (accepted) {
+    return (
+      <ConfirmationNotice
+        title={t("screens.confirmation.inboxTitle")}
+        intro={t("screens.confirmation.inboxIntro")}
+        onRestart={() => setAccepted(false)}
+      />
+    );
+  }
   if (creation.isPending) return <SessionStatus />;
   if (creation.data?.open === false) return <Navigate to="/signin" replace />;
-  return <CreateForm />;
+  return <CreateForm onAccepted={() => setAccepted(true)} />;
 }
 
 function NoteText({ note }: { note: Note }) {
@@ -84,26 +98,16 @@ function NoteText({ note }: { note: Note }) {
       return t("screens.create.emailInvalid");
     case "passwordShort":
       return t("screens.create.passwordShort");
+    case "passwordLong":
+      return t("screens.create.passwordLong", { max: maxPasswordLength });
     case "unavailable":
       return t("screens.create.unavailable");
     case "server":
-      return (
-        <>
-          {note.text}
-          {note.signIn ? (
-            <>
-              {" "}
-              <Link className={authStyles.link} to="/signin">
-                {t("screens.create.signInInstead")}
-              </Link>
-            </>
-          ) : null}
-        </>
-      );
+      return note.text;
   }
 }
 
-function CreateForm() {
+function CreateForm({ onAccepted }: { onAccepted: () => void }) {
   const { t } = useTranslation();
   const refreshHouseholdCreation = useRefreshHouseholdCreation();
   const form = useRef<HTMLFormElement>(null);
@@ -112,12 +116,13 @@ function CreateForm() {
   const [showPassword, setShowPassword] = useState(false);
   const { note, noteKey, noteId, show, clear, about } = useNote<Note>();
   const [zone, setZone] = useState(browserTimeZone);
+  const [alternateZone, setAlternateZone] = useState<string>();
   const [zoneOpen, setZoneOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
   const language = useLanguage();
   const zones = useMemo(() => timeZoneChoices(zone), [zone]);
-  const create = useCreateHousehold();
-  const once = useCookieRequest(); // one press, one request; and no creation while a sign-in is on its way
+  const create = useRequestHouseholdConfirmation();
+  const once = useSingleShot();
 
   // What each field carries when a note is about it (its reason is read with it). Made here: attributes are text to the linter.
   const marks = { name: about("name"), email: about("email"), password: about("password"), timezone: about("timezone") };
@@ -149,12 +154,12 @@ function CreateForm() {
     }
   }
 
-  function ask(kind: "nameMissing" | "emailInvalid" | "passwordShort", field: Field) {
+  function ask(kind: FieldIssue, field: Field) {
     show({ kind, field });
     focusField(field);
   }
 
-  function refused(error: unknown) {
+  function refused(error: unknown, submittedZone: string) {
     // A refusal made on purpose comes in the person's language and is shown as it is; anything else is reported
     // (by the query client) and shown as a plain line.
     if (!(error instanceof ServerMessage) || error.status >= 500) {
@@ -162,9 +167,12 @@ function CreateForm() {
       return;
     }
     const field = error.code ? fieldOfCode[error.code] : undefined;
-    show({ kind: "server", text: error.message, signIn: error.code === "email_in_use", field }, { inLanguage: true });
-    if (field === "timezone") openZone();
-    else if (field) focusField(field);
+    show({ kind: "server", text: error.message, field }, { inLanguage: true });
+    if (field === "timezone") {
+      const reported = reportedTimeZone();
+      if (reported !== submittedZone && canonicalTimeZone(reported) === submittedZone) setAlternateZone(reported);
+      openZone();
+    } else if (field) focusField(field);
     // Closed since the screen was drawn: the form can no longer work, so ask again and let the screen leave for sign-in.
     if (error.code === "household_creation_closed") refreshHouseholdCreation();
   }
@@ -177,38 +185,29 @@ function CreateForm() {
     const password = String(data.get("password") ?? "");
     if (!hasVisibleCharacter(name)) return ask("nameMissing", "name");
     if (!/^[^\s@]+@[^\s@]+$/.test(email)) return ask("emailInvalid", "email");
-    if ([...password].length < minPasswordLength) return ask("passwordShort", "password");
+    const passwordLength = [...password].length;
+    if (passwordLength < minPasswordLength) return ask("passwordShort", "password");
+    if (passwordLength > maxPasswordLength) return ask("passwordLong", "password");
     clear();
-    const reported = reportedTimeZone();
-    const fallBack = zone === browserTimeZone() && reported !== zone;
-    void once(() => send({ name, email, password, time_zone: zone }, fallBack ? { name, email, password, time_zone: reported } : undefined));
+    void once(() => send({ name, email, password, time_zone: zone }));
   }
 
-  /** Sends the request, and the second try with the browser's own zone name if the server did not know the first. */
-  async function send(body: CreateBody, again?: CreateBody) {
+  async function send(body: CreateBody) {
     try {
-      await create.mutateAsync(body);
+      await create.submit(body);
     } catch (error) {
-      if (again && error instanceof ServerMessage && error.code === "invalid_time_zone") {
-        try {
-          await create.mutateAsync(again);
-        } catch (second) {
-          refused(second);
-        }
-      } else {
-        refused(error);
-      }
+      refused(error, body.time_zone);
+      return;
     }
+    onAccepted();
   }
 
   return (
-    <AuthLayout variant="compact">
+    <AuthLayout variant="compact" headingId="create-title">
       <Label as="p" tint="yellow" className={authStyles.kicker}>
         {t("screens.create.kicker")}
       </Label>
-      <Heading look="h1" className={authStyles.welcome}>
-        {t("screens.create.title")}
-      </Heading>
+      <AuthHeading id="create-title" title={t("screens.create.title")} look="h1" className={authStyles.welcome} />
       <p className={authStyles.intro}>{t("screens.create.intro")}</p>
 
       <aside className={authStyles.aside} aria-labelledby="create-join-title">
@@ -218,7 +217,7 @@ function CreateForm() {
         <p>{t("screens.create.joinText")}</p>
       </aside>
 
-      <form ref={form} className={authStyles.form} onSubmit={submit} noValidate>
+      <form ref={form} className={authStyles.form} method="post" onSubmit={submit} noValidate>
         <NoteRegion noteKey={noteKey} noteId={noteId}>
           {note ? <NoteText note={note} /> : null}
         </NoteRegion>
@@ -250,7 +249,6 @@ function CreateForm() {
           name="password"
           autoComplete="new-password"
           hint={t("screens.create.passwordHint")}
-          maxLength={256}
           {...marks.password}
           action={
             <Button
@@ -265,7 +263,7 @@ function CreateForm() {
 
         <div className={styles.tz}>
           <p className={styles.tzLine}>
-            <Trans i18nKey="screens.create.zoneLine" values={{ zone: zoneCity(zone) }} components={{ b: <b /> }} />
+            <Trans i18nKey="screens.create.zoneLine" values={{ zone: zoneCity(canonicalTimeZone(zone)) }} components={{ b: <b /> }} />
           </p>
           <Button
             ref={zoneKey}
@@ -281,6 +279,9 @@ function CreateForm() {
               {t("screens.create.zoneLabel")}
             </label>
             <Select id={zoneId} block value={zone} onChange={(event) => setZone(event.target.value)} {...marks.timezone}>
+              {alternateZone ? (
+                <option value={alternateZone}>{t("screens.create.browserZone", { zone: alternateZone })}</option>
+              ) : null}
               {zones.map((name) => (
                 <option key={name} value={name}>
                   {name}

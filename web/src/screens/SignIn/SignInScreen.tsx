@@ -25,7 +25,7 @@ export function SignInScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const { note, noteKey, noteId, show, clear, about } = useNote<Note>();
   const signIn = useSignIn();
-  const once = useCookieRequest(); // one press, one request; and no sign-in while a household creation is on its way
+  const once = useCookieRequest(); // one press, one request; confirmation also uses this slot
   const creationOpen = useHouseholdCreation().data?.open === true;
 
   // What each field carries when a note is about it (its reason is read with it). Made here: attributes are text to the linter.

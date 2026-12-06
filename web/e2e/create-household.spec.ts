@@ -1,5 +1,6 @@
 import { type Page } from "@playwright/test";
-import { createMember, expect, field, fillCreate, newBrowserContext, note, open, password, pressLanguage, submitCreate, submitSignIn, test, uniqueEmail, whoAmI, words } from "./support";
+import { waitForSignupMail } from "./mailpit";
+import { createMember, expect, field, fillCreate, finishSignup, inboxHeading, newBrowserContext, note, open, openConfirmation, password, pressLanguage, signupEndpoint, submitCreate, submitSignIn, test, uniqueEmail, whoAmI, words } from "./support";
 
 const phone = { width: 375, height: 812 };
 const computer = { width: 1280, height: 800 };
@@ -21,10 +22,11 @@ test.describe("creating a household", () => {
     // Creating is not joining: the screen says so before the form.
     await expect(page.getByText(words("en", "screens.create.joinText"))).toBeVisible();
 
-    await fillCreate(page, { name: "Sam" });
+    const email = uniqueEmail();
+    await fillCreate(page, { name: "Sam", email });
     await submitCreate(page).click();
+    await finishSignup(page, email);
     await expect(page.getByRole("heading", { level: 1, name: "Now" })).toBeVisible();
-    await expect(page).toHaveURL(/\/now$/);
 
     const { status, body } = await whoAmI(page);
     expect(status).toBe(200);
@@ -72,7 +74,7 @@ test.describe("creating a household", () => {
     await expect(page).toHaveURL(/\/create$/);
   });
 
-  test("an email that already has an account says so and points to sign-in", async ({ page, browser }) => {
+  test("the existing account can still sign in after requesting signup with an uppercase address", async ({ page, browser }) => {
     const email = uniqueEmail("taken");
     const first = await newBrowserContext(browser);
     await createMember(first.request, { name: "First", email, timeZone: "UTC" });
@@ -82,11 +84,13 @@ test.describe("creating a household", () => {
     // whatever the capitals
     await fillCreate(page, { email: email.toUpperCase() });
     await submitCreate(page).click();
-    await expect(note(page)).toContainText("already has an account");
-    await expect(field.email(page)).toBeFocused();
-    await note(page).getByRole("link", { name: words("en", "screens.create.signInInstead") }).click();
-    await expect(page.getByRole("heading", { level: 1, name: signInTitle })).toBeVisible();
-    await expect(page).toHaveURL(/\/signin$/);
+    await expect(inboxHeading(page)).toBeVisible();
+    await open(page, "/signin", signInTitle);
+    await field.email(page).fill(email);
+    await field.password(page).fill(password);
+    await submitSignIn(page).click();
+    await expect(page).toHaveURL(/\/now$/);
+    expect((await whoAmI(page)).body?.member.name).toBe("First");
   });
 
   test("a name made only of invisible characters is refused with the blank-name note", async ({ page }) => {
@@ -109,7 +113,7 @@ test.describe("creating a household", () => {
       await expect(page).toHaveURL(/\/create$/);
     }
     // the server refuses it too, with its own refusal, if the screen is bypassed
-    const response = await page.request.post("/api/v1/households", { data: { name: "\u200B\u200B", email: uniqueEmail(), password, time_zone: "UTC" } });
+    const response = await page.request.post(signupEndpoint, { data: { name: "\u200B\u200B", email: uniqueEmail(), password, time_zone: "UTC" } });
     expect(response.status()).toBe(422);
   });
 
@@ -120,7 +124,7 @@ test.describe("creating a household", () => {
     await open(page, "/create", createTitle);
     await fillCreate(page, { name: "Zoë 🦄 Ñandú", email, password: odd });
     await submitCreate(page).click();
-    await expect(page).toHaveURL(/\/now$/);
+    await finishSignup(page, email, odd);
     expect((await whoAmI(page)).body!.member.name).toBe("Zoë 🦄 Ñandú");
 
     await page.context().clearCookies();
@@ -133,29 +137,31 @@ test.describe("creating a household", () => {
 
   /** Presses the key twice in quick succession; returns every request the screen sent to create, and what came back. */
   async function pressCreateTwice(page: Page) {
-    const sent: string[] = [];
+    const email = uniqueEmail();
+    let sent = 0;
     const answered: number[] = [];
     page.on("request", (request) => {
-      if (request.url().endsWith("/api/v1/households") && request.method() === "POST") sent.push(request.url());
+      if (request.url().endsWith(signupEndpoint) && request.method() === "POST") sent++;
     });
     page.on("response", (response) => {
-      if (response.url().endsWith("/api/v1/households") && response.request().method() === "POST") answered.push(response.status());
+      if (response.url().endsWith(signupEndpoint) && response.request().method() === "POST") answered.push(response.status());
     });
     await open(page, "/create", createTitle);
-    await fillCreate(page, {});
+    await fillCreate(page, { email });
     await submitCreate(page).dblclick();
-    await expect(page).toHaveURL(/\/now$/);
-    return { sent, answered };
+    await expect(inboxHeading(page)).toBeVisible();
+    return { email, sent, answered };
   }
 
   test("two quick presses on the key create one household and land on Now", async ({ page }) => {
-    const { answered } = await pressCreateTwice(page);
-    expect(answered.filter((status) => status === 201)).toHaveLength(1);
+    const { email, answered } = await pressCreateTwice(page);
+    expect(answered).toEqual([202]);
+    await finishSignup(page, email);
   });
 
   test("two quick presses on the key send one request", async ({ page }) => {
     const { sent } = await pressCreateTwice(page);
-    expect(sent).toHaveLength(1);
+    expect(sent).toBe(1);
   });
 
   test("the fields are labelled for a password manager", async ({ page }) => {
@@ -200,9 +206,10 @@ test.describe("the time zone and the language of a new household", () => {
     await expect(zoneButton(page)).toBeFocused();
     await expect(page.getByLabel("Time zone", { exact: true })).toHaveCount(0);
 
-    await fillCreate(page, {});
+    const email = uniqueEmail();
+    await fillCreate(page, { email });
     await submitCreate(page).click();
-    await expect(page).toHaveURL(/\/now$/);
+    await finishSignup(page, email);
     expect((await whoAmI(page)).body!.household.time_zone).toBe("Pacific/Auckland");
   });
 
@@ -211,9 +218,10 @@ test.describe("the time zone and the language of a new household", () => {
     test("starts from the browser's own zone", async ({ page }) => {
       await open(page, "/create", createTitle);
       await expect(page.locator("p", { hasText: "Your days follow" })).toContainText("Buenos Aires");
-      await fillCreate(page, {});
+      const email = uniqueEmail();
+      await fillCreate(page, { email });
       await submitCreate(page).click();
-      await expect(page).toHaveURL(/\/now$/);
+      await finishSignup(page, email);
       expect((await whoAmI(page)).body!.household.time_zone).toMatch(/Buenos_Aires$/);
     });
   });
@@ -227,11 +235,12 @@ test.describe("the time zone and the language of a new household", () => {
     await expect(page.getByRole("heading", { level: 1, name: words("fr", "screens.create.title") })).toBeVisible();
     await expect(page.locator("p", { hasText: "Langue" })).toContainText("Français");
 
+    const email = uniqueEmail();
     await page.getByLabel("Ton nom").fill("Léa");
-    await page.getByLabel("E-mail", { exact: true }).fill(uniqueEmail());
+    await page.getByLabel("E-mail", { exact: true }).fill(email);
     await page.getByLabel("Mot de passe", { exact: true }).fill(password);
     await page.getByRole("button", { name: words("fr", "screens.create.submit") }).click();
-    await expect(page).toHaveURL(/\/now$/);
+    await finishSignup(page, email, password, "fr");
     expect((await whoAmI(page)).body!.member.language).toBe("fr");
     await expect(page.getByRole("heading", { level: 1, name: words("fr", "screens.now.title") })).toBeVisible();
   });
@@ -268,6 +277,13 @@ test.describe("by keyboard alone", () => {
     await expect(languageButton(page)).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(submitCreate(page)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(inboxHeading(page)).toBeVisible();
+    const { link } = await waitForSignupMail(email);
+    await openConfirmation(page, link);
+    await page.keyboard.press("Tab");
+    await expect(field.password(page)).toBeFocused();
+    await page.keyboard.type(password);
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/now$/);
 

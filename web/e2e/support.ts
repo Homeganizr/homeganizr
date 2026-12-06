@@ -1,11 +1,14 @@
 import { randomBytes, randomInt } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, test as base, type APIRequestContext, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { confirmationToken, waitForSignupMail } from "./mailpit";
 
 export { expect };
 
 /** The password every spec member has: long enough, and with spaces, as the product allows. */
 export const password = "correct horse battery";
+export const signupEndpoint = "/api/v1/household-confirmations";
+export const confirmationEndpoint = `${signupEndpoint}/confirm`;
 
 /** An address no other test uses, so the per-address limits (creation, wrong tries) never couple one test to another. */
 const randomAddress = () => `10.${randomInt(0, 256)}.${randomInt(0, 256)}.${randomInt(1, 255)}`;
@@ -27,18 +30,22 @@ export type Member = { name: string; email: string; password: string; id: string
 type Creation = { name?: string; email?: string; timeZone?: string; language?: "en" | "fr" | "es" };
 
 /**
- * Creates a household and its owner through the API, as the screen does. The request carries the context's cookies, so
- * the context is signed in afterwards.
+ * Creates a household and its owner through the API and Mailpit. Confirmation puts the session cookie in the context.
  */
 export async function createMember(request: APIRequestContext, options: Creation = {}): Promise<Member> {
   const name = options.name ?? "Sam";
   const email = options.email ?? uniqueEmail();
-  const response = await request.post("/api/v1/households", {
+  const signup = await request.post(signupEndpoint, {
     data: { name, email, password, time_zone: options.timeZone ?? "Europe/Paris" },
     // The member's language is the request's language, as it is for the screen.
     headers: { "Accept-Language": options.language ?? "en" },
   });
-  expect(response.status(), await response.text()).toBe(201);
+  expect(signup.status()).toBe(202);
+  const { link } = await waitForSignupMail(email);
+  // The release preview proxies the same backend, whose public email origin is the main test server.
+  const token = confirmationToken(link, `http://localhost:${process.env.E2E_PORT ?? 5199}`);
+  const response = await request.post(confirmationEndpoint, { data: { token, password } });
+  expect(response.status()).toBe(201);
   const me = (await response.json()) as { member: { id: string } };
   return { name, email, password, id: me.member.id };
 }
@@ -87,6 +94,32 @@ export const note = (page: Page) => page.getByRole("alert").filter({ hasText: /\
 
 export const submitCreate = (page: Page) => page.getByRole("button", { name: "Create household" });
 export const submitSignIn = (page: Page) => page.getByRole("button", { name: "Sign in", exact: true });
+
+export const inboxHeading = (page: Page, language: "en" | "fr" = "en") =>
+  page.getByRole("heading", { level: 1, name: words(language, "screens.confirmation.inboxTitle") });
+
+export const submitConfirmation = (page: Page, language: "en" | "fr" = "en") =>
+  page.getByRole("button", { name: words(language, "screens.confirmation.submit") });
+
+export async function openConfirmation(page: Page, link: URL, language: "en" | "fr" = "en") {
+  confirmationToken(link, new URL(page.url()).origin);
+  try {
+    await page.goto(link.href);
+  } catch {
+    throw new Error("The browser could not open the email confirmation link");
+  }
+  await expect(page.getByRole("heading", { level: 1, name: words(language, "screens.confirmation.title") })).toBeVisible();
+}
+
+/** Completes a signup made through the browser when a spec needs to check the resulting household. */
+export async function finishSignup(page: Page, email: string, pass = password, language: "en" | "fr" = "en") {
+  await expect(inboxHeading(page, language)).toBeVisible();
+  const { link } = await waitForSignupMail(email);
+  await openConfirmation(page, link, language);
+  await page.getByLabel(words(language, "screens.signIn.password"), { exact: true }).fill(pass);
+  await submitConfirmation(page, language).click();
+  await expect(page).toHaveURL(/\/now$/);
+}
 
 /** Goes to a screen and waits for its heading, so that nothing is typed before the app has drawn. */
 export async function open(page: Page, path: string, heading: string | RegExp) {

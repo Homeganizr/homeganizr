@@ -177,19 +177,17 @@ test("signing in clears what a previous member left in the cache, and keeps what
   expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
 });
 
-test("creating a household clears what a previous member left in the cache too", async () => {
+test("confirming a household clears what a previous member left in the cache too", async () => {
   const user = userEvent.setup();
-  server = mockSession(null, { "POST /api/v1/households": () => json(201, sam) });
-  const { client } = renderApp("/create");
-  await screen.findByLabelText("Your name");
+  server = mockSession(null, { "POST /api/v1/household-confirmations/confirm": () => json(201, sam) });
+  const { client } = renderApp("/confirm#token=email-token");
+  const password = await screen.findByLabelText("Password");
   client.setQueryData(tasksKey, ["the previous member's"]);
-  await user.type(screen.getByLabelText("Your name"), "Sam");
-  await user.type(screen.getByLabelText("Email"), "sam@example.com");
-  await user.click(screen.getByLabelText("Password"));
-  await user.paste("correct horse");
-  await user.click(screen.getByRole("button", { name: "Create household" }));
+  await user.type(password, "correct horse");
+  await user.click(screen.getByRole("button", { name: "Confirm email" }));
   await screen.findByRole("heading", { level: 1, name: "Now" });
   expect(client.getQueryData(tasksKey)).toBeUndefined();
+  expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
 });
 
 test("the memory that the person signed out on purpose is not collected while they stay on the sign-in screen", async () => {
@@ -258,7 +256,7 @@ describe("a new session waits for this window's sign-out to settle", () => {
       ...extra,
     });
     const user = userEvent.setup();
-    const view = renderApp("/house");
+    const view = renderApp("/house", { navigation: true });
     await screen.findByRole("heading", { level: 1, name: "House" });
     await waitFor(() => expect(FakeWebSocket.all).toHaveLength(1));
     act(() => FakeWebSocket.all[0]!.open());
@@ -285,28 +283,25 @@ describe("a new session waits for this window's sign-out to settle", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
   });
 
-  test("creating a household: the same", async () => {
+  test("confirming a household waits for sign-out too", async () => {
     const order: string[] = [];
-    const { user, answer, client } = await signOutHeld({ "POST /api/v1/households": () => (order.push("creation sent"), json(201, sam)) }, order);
-    await user.click(await screen.findByRole("link", { name: i18n.t("screens.signIn.startLink") }));
-    await user.type(await screen.findByLabelText("Your name"), "Sam");
-    await user.type(screen.getByLabelText("Email"), "sam@example.com");
-    await user.click(screen.getByLabelText("Password"));
-    await user.paste("correct horse");
-    await user.click(screen.getByRole("button", { name: "Create household" }));
+    const { user, answer, client, navigate } = await signOutHeld({ "POST /api/v1/household-confirmations/confirm": () => (order.push("confirmation sent"), json(201, sam)) }, order);
+    await act(() => navigate("/confirm#token=email-token"));
+    await user.type(await screen.findByLabelText("Password"), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Confirm email" }));
     await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
     expect(order).toEqual([]);
     act(() => answer());
     expect(await screen.findByRole("heading", { level: 1, name: "Now" })).toBeInTheDocument();
     await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
-    expect(order).toEqual(["sign-out answered", "creation sent"]);
+    expect(order).toEqual(["sign-out answered", "confirmation sent"]);
     expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
   });
 
-  test("both forms: while a sign-in waits, a household creation is not sent, nor a second sign-in from a new visit to the form", async () => {
+  test("both forms: while a sign-in waits, a household confirmation is not sent, nor a second sign-in from a new visit to the form", async () => {
     const order: string[] = [];
-    const { user, answer } = await signOutHeld(
-      { "POST /api/v1/session": () => (order.push("sign-in sent"), json(200, sam)), "POST /api/v1/households": () => (order.push("creation sent"), json(201, sam)) },
+    const { user, answer, navigate } = await signOutHeld(
+      { "POST /api/v1/session": () => (order.push("sign-in sent"), json(200, sam)), "POST /api/v1/household-confirmations/confirm": () => (order.push("confirmation sent"), json(201, sam)) },
       order,
     );
     const signIn = async () => {
@@ -315,13 +310,10 @@ describe("a new session waits for this window's sign-out to settle", () => {
       await user.click(screen.getByRole("button", { name: "Sign in" }));
     };
     await signIn();
-    await user.click(screen.getByRole("link", { name: i18n.t("screens.signIn.startLink") }));
-    await user.type(await screen.findByLabelText("Your name"), "Sam");
-    await user.type(screen.getByLabelText("Email"), "sam@example.com");
-    await user.click(screen.getByLabelText("Password"));
-    await user.paste("correct horse");
-    await user.click(screen.getByRole("button", { name: "Create household" }));
-    await user.click(screen.getByRole("link", { name: "Sign in" }));
+    await act(() => navigate("/confirm#token=email-token"));
+    await user.type(await screen.findByLabelText("Password"), "correct horse");
+    await user.click(screen.getByRole("button", { name: "Confirm email" }));
+    await act(() => navigate("/signin"));
     await signIn();
     await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
     expect(order).toEqual([]);

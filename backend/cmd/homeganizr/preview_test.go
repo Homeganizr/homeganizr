@@ -69,16 +69,17 @@ func TestPreviewFollowsTheMembersLanguage(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	sentences := map[string]string{}
 	for _, tt := range []struct {
+		name    string
 		created string
 		lang    language.Tag
 	}{
-		{"en", i18n.English},
-		{"fr-FR,fr;q=0.9", i18n.French},
-		{"es", i18n.Spanish},
-		{"de", i18n.English},
+		{"en", "en", i18n.English},
+		{"fr", "fr-FR,fr;q=0.9", i18n.French},
+		{"es", "es", i18n.Spanish},
+		{"de", "de", i18n.English},
 	} {
-		t.Run(tt.created, func(t *testing.T) {
-			ps := previewStack{appStack: s, cookie: s.createHousehold(t, "member-"+tt.lang.String()+"-"+tt.created+"@example.com", tt.created)}
+		t.Run(tt.name, func(t *testing.T) {
+			ps := previewStack{appStack: s, cookie: s.createHousehold(t, "member-"+tt.name+"@example.com", tt.created)}
 			rec := ps.preview(t, "ja", onceOnSaturday)
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 			var got previewAnswer

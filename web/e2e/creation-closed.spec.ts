@@ -1,4 +1,4 @@
-import { expect, note, open, test, uniqueEmail, words } from "./support";
+import { expect, note, open, signupEndpoint, test, uniqueEmail, words } from "./support";
 
 // The operator can close household creation. A second backend is started with it closed (see playwright.config.ts) and
 // these specs send the screens' requests to it, so what the person sees is what that server says.
@@ -29,7 +29,7 @@ test.describe("household creation closed by the operator", () => {
   });
 
   test("the server refuses it with a plain sentence", async ({ request }) => {
-    const response = await request.post(`${closed}/api/v1/households`, {
+    const response = await request.post(`${closed}${signupEndpoint}`, {
       data: { name: "Sam", email: uniqueEmail("closed"), password: "correct horse battery", time_zone: "UTC" },
     });
     expect(response.status()).toBe(403);

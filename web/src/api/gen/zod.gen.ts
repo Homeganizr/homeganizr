@@ -193,7 +193,7 @@ export const zMemberColour = z.enum([
     'sky'
 ]);
 
-export const zCreateHouseholdRequest = z.object({
+export const zHouseholdSignup = z.object({
     name: z.string().check(z.minLength(1), z.maxLength(80)),
     email: z.string().check(z.maxLength(254)),
     password: z.string().check(z.maxLength(256)),
@@ -267,14 +267,7 @@ export const zError = z.object({
  */
 export const zGetHealthResponse = zHealth;
 
-export const zCreateHouseholdBody = zCreateHouseholdRequest;
-
-/**
- * The household exists and the person is signed in.
- */
-export const zCreateHouseholdResponse = zMe;
-
-export const zRequestHouseholdConfirmationBody = zCreateHouseholdRequest;
+export const zRequestHouseholdConfirmationBody = zHouseholdSignup;
 
 export const zConfirmHouseholdBody = zConfirmHouseholdRequest;
 

@@ -1,0 +1,173 @@
+import { useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { useTranslation } from "react-i18next";
+import { useLocation, useNavigate } from "react-router";
+import { ServerMessage } from "../../api/serverMessage";
+import { Button } from "../../components/Button/Button";
+import { TextInput } from "../../components/TextInput/TextInput";
+import { AuthHeading, AuthLayout, authStyles } from "../Auth/AuthLayout";
+import { NoteRegion, useNote } from "../Auth/Note";
+import { maxPasswordLength } from "../Auth/password";
+import { RedirectIfMember } from "../../session/RequireMember";
+import { useConfirmHousehold, useCookieRequest, useMe } from "../../session/queries";
+import { ConfirmationNotice } from "./ConfirmationNotice";
+
+function readToken(hash: string) {
+  const [token, duplicate] = new URLSearchParams(hash.slice(1)).getAll("token");
+  return token && duplicate === undefined && [...token].length <= 256 ? token : null;
+}
+
+type ConfirmationLinks = Map<string, string>;
+type ConfirmationHistoryState = { confirmationEntry?: string };
+
+export function ConfirmHouseholdScreen({ links, setLinks }: {
+  links: ConfirmationLinks;
+  setLinks: Dispatch<SetStateAction<ConfirmationLinks>>;
+}) {
+  const { t } = useTranslation();
+  const location = useLocation();
+  const { hash, pathname, search, state } = location;
+  const navigate = useNavigate();
+  const scrubbed = useRef<typeof location | null>(null);
+
+  useEffect(() => {
+    if (!hash || scrubbed.current === location) return;
+    scrubbed.current = location;
+    // Native fragment navigation can reuse a router key. Give each replacement its own ID and keep the token in memory.
+    const confirmationEntry = crypto.getRandomValues(new Uint32Array(4)).join("-");
+    const token = readToken(hash);
+    if (token) setLinks((current) => new Map(current).set(confirmationEntry, token));
+    void navigate({ pathname, search }, { replace: true, state: { ...state, confirmationEntry } });
+  }, [hash, location, navigate, pathname, search, setLinks, state]);
+
+  // Clean the address before mounting the auth gate, which may itself redirect an already signed-in member.
+  if (hash) return null;
+  const entry = (state as ConfirmationHistoryState | null)?.confirmationEntry;
+  const token = entry === undefined ? undefined : links.get(entry);
+  return (
+    <RedirectIfMember>
+      {entry !== undefined && token ? (
+        <ConfirmForm
+          key={entry}
+          token={token}
+          forgetLink={() => setLinks((current) => {
+            const remaining = new Map(current);
+            remaining.delete(entry);
+            return remaining;
+          })}
+        />
+      ) : (
+        <ConfirmationNotice title={t("screens.confirmation.unusableTitle")} intro={t("screens.confirmation.unusableIntro")} />
+      )}
+    </RedirectIfMember>
+  );
+}
+
+type Note = { field?: "password" } & (
+  | { kind: "passwordLong" | "unavailable" | "conflict" }
+  | { kind: "server"; message: string }
+);
+
+function ConfirmForm({ token, forgetLink }: { token: string; forgetLink: () => void }) {
+  const { t } = useTranslation();
+  const passwordField = useRef<HTMLInputElement>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const { note, noteKey, noteId, show, clear, about } = useNote<Note>();
+  const confirmation = useConfirmHousehold();
+  const me = useMe();
+  const once = useCookieRequest();
+  const passwordId = "confirm-password";
+  const passwordMark = about("password");
+  const conflict = note?.kind === "conflict";
+
+  function openAccount() {
+    // RedirectIfMember opens the account once the session query knows who is signed in.
+    void once(async () => {
+      const refreshed = await me.refetch();
+      if (refreshed.isSuccess && refreshed.data === null) clear();
+    });
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const field = passwordField.current;
+    if (!field?.value) return;
+    const password = field.value;
+    if ([...password].length > maxPasswordLength) {
+      show({ kind: "passwordLong", field: "password" });
+      field.focus();
+      return;
+    }
+    void once(async () => {
+      clear();
+      setShowPassword(false);
+      try {
+        if (await confirmation.submit({ token, password }) !== undefined) forgetLink();
+      } catch (error) {
+        field.value = "";
+        if (error instanceof ServerMessage && error.status === 409) {
+          show({ kind: "conflict" });
+        } else if (error instanceof ServerMessage) {
+          const mismatch = error.code === "confirmation_password_mismatch";
+          show({ kind: "server", message: error.message, field: mismatch ? "password" : undefined }, { inLanguage: true });
+          if (mismatch) field.focus();
+        } else {
+          show({ kind: "unavailable" });
+        }
+      }
+    });
+  }
+
+  return (
+    <AuthLayout variant="compact" headingId="confirm-title">
+      <AuthHeading id="confirm-title" title={t("screens.confirmation.title")} />
+      <form className={authStyles.form} method="post" onSubmit={submit}>
+        <NoteRegion noteKey={noteKey} noteId={noteId}>
+          {note ? (
+            <>
+              {note.kind === "passwordLong" ? t("screens.create.passwordLong", { max: maxPasswordLength }) : null}
+              {note.kind === "unavailable" ? t("screens.confirmation.unavailable") : null}
+              {note.kind === "server" ? note.message : null}
+              {conflict ? t("screens.confirmation.alreadySignedIn") : null}
+              {conflict && me.isError ? <> {t("session.unavailable")}</> : null}
+            </>
+          ) : null}
+        </NoteRegion>
+        <TextInput
+          ref={passwordField}
+          id={passwordId}
+          label={t("screens.signIn.password")}
+          name="password"
+          type={showPassword ? "text" : "password"}
+          autoComplete="current-password"
+          autoCapitalize="none"
+          spellCheck={false}
+          readOnly={confirmation.isPending}
+          required
+          hint={t("screens.confirmation.passwordHint")}
+          hintBefore
+          {...passwordMark}
+          action={
+            <Button
+              size="sm"
+              aria-label={showPassword ? t("screens.signIn.hidePassword") : t("screens.signIn.showPassword")}
+              aria-controls={passwordId}
+              onClick={() => setShowPassword((shown) => !shown)}
+            >
+              {showPassword ? t("screens.signIn.hide") : t("screens.signIn.show")}
+            </Button>
+          }
+        />
+        <div className={authStyles.start}>
+          <Button type="submit" variant="primary" size="lg" block aria-disabled={confirmation.isPending || undefined}>
+            {t("screens.confirmation.submit")}
+          </Button>
+        </div>
+        {conflict ? (
+          <Button variant="quiet" onClick={openAccount} aria-disabled={me.isFetching || undefined}>
+            {t("screens.confirmation.openAccount")}
+          </Button>
+        ) : null}
+      </form>
+    </AuthLayout>
+  );
+}

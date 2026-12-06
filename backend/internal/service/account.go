@@ -40,19 +40,14 @@ var (
 	ErrPasswordTooShort   = errors.New("the password is shorter than 10 characters")
 	ErrPasswordTooLong    = errors.New("the password is longer than 256 characters")
 	ErrInvalidTimeZone    = errors.New("the time zone is not one the server can load")
-	ErrEmailInUse         = errors.New("the email already belongs to a member")
 	ErrInvalidCredentials = errors.New("the email and password do not go together")
 )
 
 // Which limit refused a request (TooManyError.Limit).
 const (
-	LimitSignIn           = "sign_in"           // too many wrong sign-in tries
-	LimitHouseholdCreated = "household_created" // too many households created from one address
-	LimitPreview          = "preview"           // too many schedule previews from one member
+	LimitSignIn  = "sign_in" // too many wrong sign-in tries
+	LimitPreview = "preview" // too many schedule previews from one member
 )
-
-// creationNetwork names the household-creation counter kept per IPv6 /48.
-const creationNetwork = "household_created_network"
 
 // TooManyError refuses a request for a while: too many tries or requests.
 type TooManyError struct {
@@ -100,7 +95,7 @@ const (
 type AccountConfig struct {
 	// CreationOpen lets anyone who reaches the app create a household.
 	CreationOpen bool
-	// CreationLimit households may be created from one network address per
+	// CreationLimit confirmation emails may be requested from one network address per
 	// CreationWindow, and CreationNetworkLimit from one IPv6 /48.
 	CreationLimit        int
 	CreationNetworkLimit int
@@ -211,98 +206,6 @@ func NormalizeEmail(email string) string { return strings.ToLower(strings.TrimSp
 // database keeps, so that what is saved reads back equal.
 func (s *AccountService) now() time.Time { return s.Now().Truncate(time.Microsecond) }
 
-// CreateHousehold creates a household, its first member (the owner, with the
-// first colour marker and the request's language) and that member's
-// credentials, and signs them in, all in one transaction.
-func (s *AccountService) CreateHousehold(ctx context.Context, in NewHousehold) (SignedIn, error) {
-	details, err := s.validateHousehold(in)
-	if err != nil {
-		return SignedIn{}, err
-	}
-	email := details.Email
-	now := s.now()
-
-	// Counted before anything is looked up, so the limit also bounds how
-	// fast "email in use" can be asked: per address and, for an IPv6
-	// address, per /48, so that the many /64s of one network count together.
-	// The hits are committed whatever the answer (the closure returns nil for
-	// a refusal), so a refused try counts too. At the ceiling (ceiling.go), a
-	// network without a counter is refused instead of given one.
-	limits := []struct {
-		key   []byte
-		limit int
-	}{{rateLimitKey(LimitHouseholdCreated, in.Client.Address), s.cfg.CreationLimit}}
-	if in.Client.Network != "" {
-		limits = append(limits, struct {
-			key   []byte
-			limit int
-		}{rateLimitKey(creationNetwork, in.Client.Network), s.cfg.CreationNetworkLimit})
-	}
-	full, err := s.ceiling.reached(ctx, tableRateLimits, now, s.countRows(tableRateLimits))
-	if err != nil {
-		return SignedIn{}, err
-	}
-	var (
-		retry time.Duration
-		inUse bool
-	)
-	err = s.IdentityTx.Do(lookup.WithEmail(ctx, email), func(ctx context.Context) error {
-		for _, l := range limits {
-			var w store.RateWindow
-			var err error
-			if full {
-				w, err = s.RateLimits.HitExisting(ctx, l.key, now, s.cfg.CreationWindow)
-				if errors.Is(err, store.ErrNotFound) {
-					retry = s.ceiling.retryAfter(now)
-					return nil
-				}
-			} else {
-				w, err = s.RateLimits.Hit(ctx, l.key, now, s.cfg.CreationWindow)
-				if err == nil && w.Created {
-					s.ceiling.added(tableRateLimits, 1)
-				}
-			}
-			if err != nil {
-				return err
-			}
-			if w.Hits > l.limit {
-				retry = max(retry, w.Start.Add(s.cfg.CreationWindow).Sub(now), time.Second)
-			}
-		}
-		if retry > 0 {
-			return nil
-		}
-		_, err := s.Credentials.FindByEmail(ctx, email)
-		switch {
-		case err == nil:
-			inUse = true
-		case !errors.Is(err, store.ErrNotFound):
-			return err
-		}
-		return nil
-	})
-	switch {
-	case err != nil:
-		return SignedIn{}, err
-	case retry > 0:
-		return SignedIn{}, &TooManyError{Limit: LimitHouseholdCreated, RetryAfter: retry}
-	case inUse:
-		return SignedIn{}, ErrEmailInUse
-	}
-
-	release, err := s.admit(ctx, LimitHouseholdCreated, in.Client.Address)
-	if err != nil {
-		return SignedIn{}, err
-	}
-	hash, err := s.Passwords.Hash(ctx, in.Password)
-	release()
-	if err != nil {
-		return SignedIn{}, err
-	}
-	details.PasswordHash = hash
-	return s.createHousehold(ctx, details, s.HouseholdTx.Do)
-}
-
 func (s *AccountService) validateHousehold(in NewHousehold) (store.PendingConfirmationDetails, error) {
 	if !s.cfg.CreationOpen {
 		return store.PendingConfirmationDetails{}, ErrCreationClosed
@@ -336,7 +239,7 @@ func (s *AccountService) validateHousehold(in NewHousehold) (store.PendingConfir
 	}, nil
 }
 
-func (s *AccountService) createHousehold(ctx context.Context, details store.PendingConfirmationDetails, transact func(context.Context, func(context.Context) error) error) (SignedIn, error) {
+func (s *AccountService) completeHousehold(ctx context.Context, hash []byte, details store.PendingConfirmationDetails) (SignedIn, error) {
 	now := s.now()
 	token, tokenHash, err := newSessionToken()
 	if err != nil {
@@ -351,7 +254,10 @@ func (s *AccountService) createHousehold(ctx context.Context, details store.Pend
 		return SignedIn{}, fmt.Errorf("member id: %w", err)
 	}
 	var me Me
-	err = transact(tenant.With(ctx, householdID), func(ctx context.Context) error {
+	err = s.ConfirmationTx.DoConfirmation(tenant.With(ctx, householdID), hash, func(ctx context.Context) error {
+		if err := s.PendingConfirmations.Claim(ctx, hash); err != nil {
+			return err
+		}
 		h, err := s.Households.Create(ctx, details.TimeZone, now)
 		if err != nil {
 			return err
@@ -362,12 +268,7 @@ func (s *AccountService) createHousehold(ctx context.Context, details store.Pend
 		if err != nil {
 			return err
 		}
-		err = s.Credentials.Create(ctx, store.Credential{MemberID: memberID, Email: details.Email, PasswordHash: details.PasswordHash}, now)
-		if errors.Is(err, store.ErrEmailInUse) {
-			// Taken since the check above, by a request running alongside.
-			return ErrEmailInUse
-		}
-		if err != nil {
+		if err := s.Credentials.Create(ctx, store.Credential{MemberID: memberID, Email: details.Email, PasswordHash: details.PasswordHash}, now); err != nil {
 			return err
 		}
 		if err := s.Sessions.Create(ctx, store.Session{

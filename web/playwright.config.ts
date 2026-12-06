@@ -36,6 +36,12 @@ const backendEnv = {
   HOMEGANIZR_SESSION_COOKIE_SECURE: "false",
   HOMEGANIZR_HTTP_TRUSTED_PROXIES: "127.0.0.1/32,::1/128",
   HOMEGANIZR_LOG_LEVEL: "warn",
+  HOMEGANIZR_PUBLIC_WEB_ORIGIN: `http://localhost:${port}`,
+  HOMEGANIZR_SMTP_ADDR: `localhost:${process.env.MAILPIT_SMTP_PORT ?? 1025}`,
+  HOMEGANIZR_SMTP_MODE: "mailpit",
+  HOMEGANIZR_SMTP_FROM: "homeganizr@example.test",
+  HOMEGANIZR_SMTP_USERNAME: "",
+  HOMEGANIZR_SMTP_PASSWORD: "",
 };
 
 // Browsers live in node_modules (PLAYWRIGHT_BROWSERS_PATH=0, set by the npm scripts), never in a global location.

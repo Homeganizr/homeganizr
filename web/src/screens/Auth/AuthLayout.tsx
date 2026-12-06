@@ -1,6 +1,6 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Label } from "../../components/Type/Type";
+import { Heading, Label } from "../../components/Type/Type";
 import styles from "./Auth.module.css";
 
 /** Where the stars sit, as percentages of the stage. Decoration only. */
@@ -19,11 +19,16 @@ const sun = [
  * sun half-set behind the logo, `compact` (create a household) is a strip. From 640px both are the same plain layout.
  * No language keys here: the screens follow the browser's language (the create screen has its own language line).
  */
-export function AuthLayout({ variant, children }: { variant: "sunset" | "compact"; children: ReactNode }) {
+export function AuthLayout({ variant, headingId, children }: { variant: "sunset" | "compact"; headingId?: string; children: ReactNode }) {
   const { t } = useTranslation();
   const sunGradient = useId();
+  function skip(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    if (headingId) document.getElementById(headingId)?.focus();
+  }
   return (
     <div className={[styles.signin, styles[variant]].join(" ")}>
+      {headingId ? <a href={`#${headingId}`} className={styles.skip} onClick={skip}>{t("shell.skipLink")}</a> : null}
       <header className={styles.stage}>
         <div className={styles.stars} aria-hidden="true">
           {stars.map(([left, top]) => (
@@ -60,6 +65,20 @@ export function AuthLayout({ variant, children }: { variant: "sunset" | "compact
       </main>
     </div>
   );
+}
+
+export function AuthHeading({ id, title, look = "h2", className }: { id: string; title: string; look?: "h1" | "h2"; className?: string }) {
+  const { t } = useTranslation();
+  useEffect(() => {
+    const heading = document.getElementById(id);
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus();
+  }, [id]);
+  useEffect(() => {
+    document.title = t("app.titleWithPage", { page: title });
+  }, [t, title]);
+  return <Heading id={id} look={look} as="h1" className={className}>{title}</Heading>;
 }
 
 export { styles as authStyles };
