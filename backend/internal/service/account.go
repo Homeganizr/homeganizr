@@ -49,6 +49,7 @@ const (
 	LimitSignIn           = "sign_in"           // too many wrong sign-in tries
 	LimitHouseholdCreated = "household_created" // too many households created from one address
 	LimitPreview          = "preview"           // too many schedule previews from one member
+	LimitRoomWrites       = "room_writes"       // too many changes to rooms from one member
 )
 
 // creationNetwork names the household-creation counter kept per IPv6 /48.

@@ -47,6 +47,16 @@ type RateLimit struct {
 	Hits        int32
 }
 
+type Room struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	Name        string
+	NameKey     string
+	Position    int32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type Session struct {
 	TokenHash   []byte
 	MemberID    uuid.UUID
