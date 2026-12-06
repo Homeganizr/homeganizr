@@ -449,6 +449,9 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 		if s.now().Sub(occ.ActedAt) > s.UndoWindow {
 			return ErrCannotUndo
 		}
+		// "Latest" is ordered by created_at, stamped from this service's
+		// clock: it relies on the clocks of the instances agreeing (and not
+		// stepping back) within the time three actions on one task take.
 		latest, err := s.Occurrences.Latest(ctx, task.ID)
 		if err != nil {
 			return err

@@ -9,8 +9,13 @@ import (
 )
 
 // The text members type: room names, task titles, task notes. One rule
-// decides what may be in them, so that nothing people cannot see hides in
-// what other members, and their agents, read.
+// decides what may be in them, so that what other members, and their
+// agents, read is what people see: no control characters, no invisible
+// characters, no runs of joiners or selectors. It does not make hiding
+// impossible: one zero-width joiner or non-joiner is accepted between any
+// two visible characters, in any script, so a text can still carry about
+// one hidden bit per gap between visible characters (a decided residue; see
+// misplacedJoiner).
 
 // lineProblem is why cleanLine refused a text.
 type lineProblem int
@@ -125,11 +130,14 @@ func misplacedSelector(name string) bool {
 
 // misplacedJoiner reports whether s has a zero-width joiner or non-joiner
 // that is not between two visible characters: one at the start or the end,
-// or next to a space or another joiner. Directly before it may also stand an
-// emoji variation selector that is itself in its place (as in a red heart
-// joined to fire). Emoji sequences (ZWJ) and Persian words (ZWNJ) only ever
-// put one between two characters; with no runs, joiners cannot carry hidden
-// text of any length.
+// or next to a space, a line break or another joiner. Directly before it may
+// also stand an emoji variation selector that is itself in its place (as in
+// a red heart joined to fire). Emoji sequences (ZWJ) and Persian words (ZWNJ)
+// fit that rule. What it guarantees: no runs of joiners and none at an edge
+// of a text, a line or a word. What it does not: a single joiner between two
+// visible characters is accepted whatever the script, even where it shows
+// nothing (between two Latin letters), so each such gap can still hold one
+// of three choices (none, ZWJ, ZWNJ) unseen. That residue is accepted.
 func misplacedJoiner(s string) bool {
 	runes := []rune(s)
 	for i, r := range runes {
