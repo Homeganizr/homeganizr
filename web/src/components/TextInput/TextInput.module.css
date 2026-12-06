@@ -20,7 +20,9 @@
 .input[data-preview="focus"] { border-color: var(--state-lit); }
 .input:focus-visible,
 .input[data-preview="focus"] { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
-.input:disabled {
+/* disabled, or busy while its request is on its way (read-only, aria-disabled, still focusable) */
+.input:disabled,
+.input[aria-disabled="true"] {
   border-color: var(--border-line);
   color: var(--text-off);
   box-shadow: none;

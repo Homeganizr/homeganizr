@@ -152,6 +152,8 @@ func EncodeLive(m events.Message) ([]byte, error) {
 			return nil, errUnknownLiveMessage
 		}
 		err = msg.FromWSMeUpdated(gen.WSMeUpdated{Type: gen.MeUpdated, Me: meToAPI(me)})
+	case events.TypeRoomsChanged:
+		err = msg.FromWSRoomsChanged(gen.WSRoomsChanged{Type: gen.RoomsChanged})
 	case events.TypeSessionEnded:
 		err = msg.FromWSSessionEnded(gen.WSSessionEnded{Type: gen.SessionEnded})
 	default:

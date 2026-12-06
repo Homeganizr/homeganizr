@@ -38,6 +38,7 @@ const (
 	KeyTimeoutMS       = "timeout_ms"        // a configured limit, in milliseconds
 	KeyHouseholdID     = "household_id"      // the household a request acts for, once known
 	KeyMemberID        = "member_id"         // a member, by id: never a name or an email
+	KeyRoomID          = "room_id"           // a room, by id: never its name
 	KeyRetryInMS       = "retry_in_ms"       // how long a refused client is asked to wait, in milliseconds
 	KeyIntervalMS      = "interval_ms"       // how often a recurring job runs, in milliseconds
 )
