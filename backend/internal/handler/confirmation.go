@@ -15,6 +15,7 @@ import (
 const (
 	codeConfirmationLink     = "confirmation_link_unusable"
 	codeConfirmationPassword = "confirmation_password_mismatch"
+	codeConfirmationSignedIn = "confirmation_already_signed_in"
 )
 
 func (h *Handler) WithConfirmations(confirmations *service.Confirmations) *Handler {
@@ -72,6 +73,8 @@ func (h *Handler) ConfirmHousehold(ctx context.Context, req gen.ConfirmHousehold
 	case errors.Is(err, service.ErrCreationClosed):
 		r, _ := signupRefusal(err)
 		return gen.ConfirmHousehold403JSONResponse(refuse(ctx, r)), nil
+	case errors.Is(err, service.ErrConfirmationSignedIn):
+		return gen.ConfirmHousehold409JSONResponse(refuse(ctx, refusal{status: http.StatusConflict, code: codeConfirmationSignedIn, id: i18n.ErrorConfirmationSignedIn})), nil
 	case errors.Is(err, service.ErrConfirmationLink):
 		return gen.ConfirmHousehold410JSONResponse(refuse(ctx, refusal{status: http.StatusGone, code: codeConfirmationLink, id: i18n.ErrorConfirmationLink})), nil
 	case errors.Is(err, service.ErrConfirmationPassword):

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/mail"
@@ -26,13 +27,14 @@ const (
 	confirmationNetworkTries  = 200
 
 	mailQueueCapacity = 16
-	mailJobTimeout    = 30 * time.Second
+	mailLookupTimeout = 30 * time.Second
 )
 
 var (
 	ErrConfirmationUnavailable = errors.New("household confirmation delivery is temporarily unavailable")
 	ErrConfirmationLink        = errors.New("household confirmation link is unusable")
 	ErrConfirmationPassword    = errors.New("household confirmation password does not match")
+	ErrConfirmationSignedIn    = errors.New("household confirmation requires signing out")
 )
 
 type ConfirmationTransactor interface {
@@ -88,6 +90,28 @@ func (s *Confirmations) Request(ctx context.Context, in NewHousehold) error {
 	if err != nil {
 		return err
 	}
+	// Reserve delivery capacity before reading or writing the recipient counter.
+	// Every request sees the same overload response while the queue is full.
+	if s.sender == nil {
+		return ErrConfirmationUnavailable
+	}
+	select {
+	case <-s.stopping:
+		return ErrConfirmationUnavailable
+	default:
+	}
+	select {
+	case s.slots <- struct{}{}:
+	default:
+		return ErrConfirmationUnavailable
+	}
+	queued := false
+	defer func() {
+		if !queued {
+			<-s.slots
+		}
+	}()
+
 	token, hash, err := newSessionToken()
 	if err != nil {
 		return err
@@ -99,42 +123,25 @@ func (s *Confirmations) Request(ctx context.Context, in NewHousehold) error {
 	}
 
 	recipient := confirmationLimit{rateLimitKey(limitRecipient, details.Email), 1, recipientCooldown}
-	reserved := false
+	delivery := false
 	var created int64
 	err = a.IdentityTx.Do(lookup.WithEmail(lookup.WithConfirmation(ctx, hash), details.Email), func(ctx context.Context) error {
-		retry, err := a.hitConfirmationLimit(ctx, recipient, now, full, &created)
+		retry, err := a.hitConfirmationLimit(ctx, limitRequestConfirmation, recipient, now, full, &created)
 		if err != nil || retry > 0 {
 			return err
 		}
-		// A failed reservation rolls back the cooldown hit as well as any
-		// signup state, so a request can be retried.
-		if s.sender == nil {
-			return ErrConfirmationUnavailable
-		}
-		select {
-		case <-s.stopping:
-			return ErrConfirmationUnavailable
-		default:
-		}
-		select {
-		case s.slots <- struct{}{}:
-			reserved = true
-		default:
-			return ErrConfirmationUnavailable
-		}
+		delivery = true
 		return a.PendingConfirmations.Create(ctx, hash, details)
 	})
-	if !reserved {
-		return err
-	}
-	if err != nil {
-		<-s.slots
+	if err != nil || !delivery {
 		return err
 	}
 	a.ceiling.added(tableRateLimits, created)
 	// The reservation guarantees this send fits. Only the password hash has
-	// reached storage, and delivery jobs carry no password at all.
+	// reached storage, and delivery jobs carry no password at all. Hand off a
+	// committed job even if the request has since been canceled.
 	s.jobs <- confirmationDelivery{details.Email, token, details.Language, observability.RequestIDFrom(ctx)}
+	queued = true
 	return nil
 }
 
@@ -151,11 +158,11 @@ func (s *Confirmations) Run(ctx context.Context) {
 }
 
 func (s *Confirmations) deliver(ctx context.Context, job confirmationDelivery) {
-	ctx, cancel := context.WithTimeout(observability.WithRequestID(ctx, job.requestID), mailJobTimeout)
-	defer cancel()
+	ctx = observability.WithRequestID(ctx, job.requestID)
+	lookupCtx, cancel := context.WithTimeout(ctx, mailLookupTimeout)
 	a := s.accounts
 	var used bool
-	err := a.IdentityTx.Do(lookup.WithEmail(ctx, job.email), func(ctx context.Context) error {
+	err := a.IdentityTx.Do(lookup.WithEmail(lookupCtx, job.email), func(ctx context.Context) error {
 		_, err := a.Credentials.FindByEmail(ctx, job.email)
 		used = err == nil
 		if errors.Is(err, store.ErrNotFound) {
@@ -163,7 +170,9 @@ func (s *Confirmations) deliver(ctx context.Context, job confirmationDelivery) {
 		}
 		return err
 	})
+	cancel()
 	if err == nil {
+		// The SMTP sender applies its configured timeout from this point.
 		err = s.sender.Send(ctx, s.message(job, used))
 	}
 	log := observability.FromContext(ctx)
@@ -192,6 +201,9 @@ func (s *Confirmations) message(job confirmationDelivery, used bool) mail.Messag
 }
 
 func (s *Confirmations) Confirm(ctx context.Context, token, password string, client Client) (SignedIn, error) {
+	if _, signedIn := auth.From(ctx); signedIn {
+		return SignedIn{}, ErrConfirmationSignedIn
+	}
 	a := s.accounts
 	if !a.CreationOpen() {
 		return SignedIn{}, ErrCreationClosed
@@ -280,11 +292,14 @@ func (s *AccountService) checkLimits(ctx context.Context, limit string, limits [
 	var created int64
 	err = s.IdentityTx.Do(ctx, func(ctx context.Context) error {
 		for _, l := range limits {
-			d, err := s.hitConfirmationLimit(ctx, l, now, full, &created)
+			wait, err := s.hitConfirmationLimit(ctx, limit, l, now, full, &created)
 			if err != nil {
 				return err
 			}
-			retry = max(retry, d)
+			if wait > 0 {
+				retry = wait
+				break
+			}
 		}
 		return nil
 	})
@@ -298,13 +313,13 @@ func (s *AccountService) checkLimits(ctx context.Context, limit string, limits [
 	return nil
 }
 
-func (s *AccountService) hitConfirmationLimit(ctx context.Context, limit confirmationLimit, now time.Time, full bool, created *int64) (time.Duration, error) {
+func (s *AccountService) hitConfirmationLimit(ctx context.Context, scope string, limit confirmationLimit, now time.Time, full bool, created *int64) (time.Duration, error) {
 	var w store.RateWindow
 	var err error
 	if full {
 		w, err = s.RateLimits.HitExisting(ctx, limit.key, now, limit.window)
 		if errors.Is(err, store.ErrNotFound) {
-			return s.ceiling.retryAfter(now), nil
+			return 0, &TooManyError{Limit: scope, RetryAfter: s.ceiling.retryAfter(now)}
 		}
 	} else {
 		w, err = s.RateLimits.Hit(ctx, limit.key, now, limit.window)

@@ -16,8 +16,8 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
-	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
 // everyRequest is a carrier that finds a proof in every request, even a
@@ -34,7 +34,7 @@ func (everyRequest) Rejected(http.ResponseWriter, auth.Proof) {}
 // oneMember identifies every proof as the same member.
 type oneMember struct{ id auth.Identity }
 
-func (o oneMember) Authenticate(context.Context, auth.Proof) (auth.Identity, bool, error) {
+func (o oneMember) Authenticate(context.Context, auth.Proof, bool) (auth.Identity, bool, error) {
 	return o.id, false, nil
 }
 

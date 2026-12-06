@@ -27,6 +27,9 @@ const (
 
 const defaultTimeout = 10 * time.Second
 
+// The Compose backend connects to Mailpit through this service address.
+const composeMailpitAddr = "mailpit:1025"
+
 // Config contains the connection settings and the bare sender address.
 // Username and Password are optional together and require TLS.
 type Config struct {
@@ -73,7 +76,7 @@ func NewSMTP(config Config) (*SMTP, error) {
 		if config.Username != "" {
 			return nil, errors.New("SMTP credentials require TLS")
 		}
-		if host != "localhost" && host != "mailpit" && !net.ParseIP(host).IsLoopback() {
+		if host != "localhost" && config.Addr != composeMailpitAddr && !net.ParseIP(host).IsLoopback() {
 			return nil, errors.New("plaintext SMTP requires a local Mailpit address")
 		}
 	default:
@@ -120,7 +123,7 @@ func (s *SMTP) Send(ctx context.Context, message Message) error {
 	conn := raw
 	if s.config.Mode == Mailpit {
 		peer, ok := raw.RemoteAddr().(*net.TCPAddr)
-		localPeer := ok && (peer.IP.IsLoopback() || (s.host == "mailpit" && peer.IP.IsPrivate()))
+		localPeer := ok && (peer.IP.IsLoopback() || (s.config.Addr == composeMailpitAddr && peer.IP.IsPrivate()))
 		if !localPeer {
 			return errors.New("plaintext SMTP requires a local Mailpit peer")
 		}

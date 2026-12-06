@@ -736,8 +736,9 @@ func (s *AccountService) publish(ctx context.Context, to events.Audience, msg ev
 // identifies. Only sessions exist for now. A session that is unknown,
 // malformed or expired is auth.ErrNotSignedIn (an expired one is deleted).
 // renewed reports that the session's end was pushed back, so the carrier
-// can refresh what the device keeps.
-func (s *AccountService) Authenticate(ctx context.Context, proof auth.Proof) (auth.Identity, bool, error) {
+// can refresh what the device keeps. With renew false, the session is only
+// checked for validity.
+func (s *AccountService) Authenticate(ctx context.Context, proof auth.Proof, renew bool) (auth.Identity, bool, error) {
 	if proof.Kind != auth.KindSession {
 		return auth.Identity{}, false, auth.ErrNotSignedIn
 	}
@@ -745,7 +746,7 @@ func (s *AccountService) Authenticate(ctx context.Context, proof auth.Proof) (au
 	if !ok {
 		return auth.Identity{}, false, auth.ErrNotSignedIn
 	}
-	return s.identify(ctx, tokenHash, true)
+	return s.identify(ctx, tokenHash, renew)
 }
 
 // CheckSession tells whether the session the context's member was

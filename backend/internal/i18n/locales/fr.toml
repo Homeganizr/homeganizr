@@ -690,6 +690,9 @@ other = "Saisis le mot de passe que tu as choisi en demandant ce lien."
 ["error.confirmation.delivery_unavailable"]
 other = "Nous n'avons pas pu accepter ta demande pour le moment. Attends un peu et réessaie."
 
+["error.confirmation.already_signed_in"]
+other = "Ta session est déjà ouverte. Déconnecte-toi et rouvre le même lien pour confirmer ton adresse e-mail."
+
 ["mail.confirmation.subject"]
 other = "Confirme ton adresse e-mail pour Homeganizr"
 

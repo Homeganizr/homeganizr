@@ -60,7 +60,8 @@ func (c SMTPConfig) Sender() (*mail.SMTP, error) {
 }
 
 // ConfirmationOrigin validates the public web address independently of the
-// request's Host header. Plain HTTP is allowed only for loopback development.
+// request's Host header. Insecure cookies and plaintext SMTP require a
+// loopback HTTP origin, as used by the local development stack.
 func (c Config) ConfirmationOrigin() (string, error) {
 	if c.PublicWebOrigin == "" {
 		return "", errors.New("public-web-origin (HOMEGANIZR_PUBLIC_WEB_ORIGIN) is required")
@@ -83,6 +84,18 @@ func (c Config) ConfirmationOrigin() (string, error) {
 	localHTTP := origin.Scheme == "http" && (host == "localhost" || net.ParseIP(host).IsLoopback())
 	if origin.Scheme != "https" && !localHTTP {
 		return "", errors.New("public-web-origin (HOMEGANIZR_PUBLIC_WEB_ORIGIN) must use HTTPS or loopback HTTP")
+	}
+	if !localHTTP {
+		var errs []error
+		if !c.Session.CookieSecure {
+			errs = append(errs, errors.New("session.cookie-secure (HOMEGANIZR_SESSION_COOKIE_SECURE) may be disabled only with a loopback HTTP public-web-origin"))
+		}
+		if c.SMTP.Mode == MaskedString(mail.Mailpit) {
+			errs = append(errs, errors.New("smtp.mode (HOMEGANIZR_SMTP_MODE) may use mailpit only with a loopback HTTP public-web-origin"))
+		}
+		if len(errs) > 0 {
+			return "", errors.Join(errs...)
+		}
 	}
 	return origin.Scheme + "://" + origin.Host, nil
 }

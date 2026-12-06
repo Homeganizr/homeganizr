@@ -126,11 +126,12 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 		if c.upgrade[key] && !c.checkUpgrade(ctx, w, r) {
 			return
 		}
-		// These public operations use only the proof in their body. In
-		// particular signup must never renew or clear an existing cookie.
+		// Signup ignores cookies. Confirmation checks for an active session
+		// without changing the cookie.
 		if c.secured[key] || route.Operation.Extensions["x-ignore-session"] != true {
 			var ok bool
-			ctx, ok = c.authenticate(ctx, w, r, c.secured[key])
+			checkOnly := route.Operation.Extensions["x-check-session-only"] == true
+			ctx, ok = c.authenticate(ctx, w, r, c.secured[key], checkOnly)
 			if !ok {
 				return
 			}

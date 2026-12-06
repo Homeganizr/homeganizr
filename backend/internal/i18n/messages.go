@@ -265,6 +265,7 @@ const (
 	ErrorConfirmationLink     MessageID = "error.confirmation.link_unusable"
 	ErrorConfirmationPassword MessageID = "error.confirmation.password_mismatch"
 	ErrorConfirmationDelivery MessageID = "error.confirmation.delivery_unavailable"
+	ErrorConfirmationSignedIn MessageID = "error.confirmation.already_signed_in"
 
 	MailConfirmationSubject    MessageID = "mail.confirmation.subject"
 	MailConfirmationBody       MessageID = "mail.confirmation.body"

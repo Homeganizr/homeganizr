@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -15,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/api"
 	"github.com/homeganizr/homeganizr/backend/internal/mail"
 )
 
@@ -94,9 +96,18 @@ func TestHouseholdConfirmationJourney(t *testing.T) {
 	assert.Zero(t, s.rows(t, "households"))
 	assert.Zero(t, s.rows(t, "credentials"))
 	assert.Zero(t, s.rows(t, "sessions"))
-	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, email, testPassword)).Code)
+	rec = s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, email, testPassword))
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Equal(t, "invalid_credentials", decodeError(t, rec).Code)
+	assert.Empty(t, rec.Header().Values("Set-Cookie"))
 	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", s.cookieName+"="+token).Code)
-	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodGet, "/api/v1/live", "", "Cookie", s.cookieName+"="+token).Code)
+	var wsNonce [16]byte
+	_, err = rand.Read(wsNonce[:])
+	require.NoError(t, err)
+	rec = s.call(t, http.MethodGet, "/api/v1/live", "", "Cookie", s.cookieName+"="+token,
+		"Connection", "Upgrade", "Upgrade", "websocket", "Sec-WebSocket-Version", "13", "Sec-WebSocket-Key", base64.StdEncoding.EncodeToString(wsNonce[:]))
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Equal(t, "not_signed_in", decodeError(t, rec).Code)
 
 	acceptedSignup(t, s.call(t, http.MethodPost, requestConfirmationPath, body))
 	assert.Equal(t, 1, s.rows(t, "pending_household_confirmations"), "the cooldown suppresses another attempt")
@@ -165,6 +176,58 @@ func TestHouseholdConfirmationAttemptsAreIndependent(t *testing.T) {
 	assert.Zero(t, s.rows(t, "pending_household_confirmations"))
 }
 
+func TestHouseholdConfirmationPreservesAnExistingSession(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	acceptedSignup(t, s.call(t, http.MethodPost, requestConfirmationPath,
+		householdBody(t, "New household", "new@example.test", testPassword, "UTC")))
+	body := confirmBody(t, confirmationToken(t, s.mailbox.receive(t)), testPassword)
+
+	// One tab opened the confirmation link while signed out. Another tab
+	// signs in to an existing household, sharing its cookie with the first.
+	existing := s.call(t, http.MethodPost, "/api/v1/households",
+		householdBody(t, "Existing household", "existing@example.test", testPassword, "UTC"))
+	require.Equal(t, http.StatusCreated, existing.Code, existing.Body.String())
+	member := decodeMe(t, existing)
+	original := sessionCookie(existing)
+	require.NotNil(t, original)
+	require.Equal(t, http.StatusNoContent, s.call(t, http.MethodDelete, "/api/v1/session", "", "Cookie", cookieHeader(original)).Code)
+	signedIn := s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "existing@example.test", testPassword))
+	require.Equal(t, http.StatusOK, signedIn.Code)
+	cookie := sessionCookie(signedIn)
+	require.NotNil(t, cookie)
+	const sessionLastUsed = "SELECT last_used_at FROM sessions WHERE member_id = $1"
+	var lastUsed, usedAfterConflict time.Time
+	require.NoError(t, s.admin.QueryRow(t.Context(), sessionLastUsed, member.Member.Id).Scan(&lastUsed))
+	s.clock.Advance(2 * time.Hour) // Even a session due for renewal stays untouched.
+	rows := s.rows(t, "rate_limits")
+
+	rec := s.call(t, http.MethodPost, confirmHouseholdPath, body, "Cookie", cookieHeader(cookie))
+	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	conflict := decodeError(t, rec)
+	assert.Equal(t, "confirmation_already_signed_in", conflict.Code)
+	assert.Equal(t, "You're already signed in. Sign out and reopen the same link to confirm your email.", conflict.Message)
+	assert.Empty(t, rec.Header().Values("Set-Cookie"))
+	require.NoError(t, s.admin.QueryRow(t.Context(), sessionLastUsed, member.Member.Id).Scan(&usedAfterConflict))
+	assert.Equal(t, lastUsed, usedAfterConflict)
+	assert.Equal(t, rows, s.rows(t, "rate_limits"))
+	assert.Equal(t, 1, s.rows(t, "households"))
+	assert.Equal(t, 1, s.rows(t, "credentials"))
+	assert.Equal(t, 1, s.rows(t, "sessions"))
+	assert.Equal(t, 1, s.rows(t, "pending_household_confirmations"))
+	me := s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(cookie))
+	require.Equal(t, http.StatusOK, me.Code)
+	assert.Equal(t, member.Member.Id, decodeMe(t, me).Member.Id)
+
+	require.Equal(t, http.StatusNoContent, s.call(t, http.MethodDelete, "/api/v1/session", "", "Cookie", cookieHeader(cookie)).Code)
+	// Even a stale copy of the signed-out cookie must not block the same link.
+	rec = s.call(t, http.MethodPost, confirmHouseholdPath, body, "Cookie", cookieHeader(cookie))
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Equal(t, "New household", decodeMe(t, rec).Member.Name)
+	require.Len(t, rec.Header().Values("Set-Cookie"), 1)
+	require.NotNil(t, sessionCookie(rec))
+	assert.Zero(t, s.rows(t, "pending_household_confirmations"))
+}
+
 func TestHouseholdConfirmationQueueSaturationAllowsRetry(t *testing.T) {
 	messages := make(capturedMail)
 	s := newAppStackWithSender(t, appConfig(testHTTPConfig()), cheapHashing, messages)
@@ -177,18 +240,66 @@ func TestHouseholdConfirmationQueueSaturationAllowsRetry(t *testing.T) {
 	for i := range 15 {
 		acceptedSignup(t, signup(fmt.Sprintf("queued-%d@example.test", i)))
 	}
-	acceptedSignup(t, signup(cooling))
+	counters := s.rows(t, "rate_limits")
+	var hitsBefore, hitsAfter int
+	const totalHits = "SELECT sum(hits) FROM rate_limits"
+	require.NoError(t, s.admin.QueryRow(t.Context(), totalHits).Scan(&hitsBefore))
+	coolingReply := signup(cooling)
+	require.Equal(t, http.StatusServiceUnavailable, coolingReply.Code)
 	rec := signup(recipient)
 	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
+	assert.Equal(t, coolingReply.Body.String(), rec.Body.String())
+	assert.Equal(t, coolingReply.Header().Values("Set-Cookie"), rec.Header().Values("Set-Cookie"))
 	assert.Equal(t, "unavailable", decodeError(t, rec).Code)
 	assert.Empty(t, rec.Header().Values("Set-Cookie"))
 	assert.Equal(t, 16, s.rows(t, "pending_household_confirmations"))
+	assert.Equal(t, counters, s.rows(t, "rate_limits"), "overload must not insert a new cooldown counter")
+	require.NoError(t, s.admin.QueryRow(t.Context(), totalHits).Scan(&hitsAfter))
+	assert.Equal(t, hitsBefore+2, hitsAfter, "only the two network hits are counted")
 
 	// Seeing the second send guarantees the first job returned its slot.
 	messages.receive(t)
 	messages.receive(t)
 	acceptedSignup(t, signup(recipient))
 	assert.Equal(t, 17, s.rows(t, "pending_household_confirmations"))
+}
+
+func TestCancelledHouseholdSignupReleasesDeliveryCapacity(t *testing.T) {
+	messages := make(capturedMail)
+	s := newAppStackWithSender(t, appConfig(testHTTPConfig()), cheapHashing, messages)
+	// Block the insert after the request holds its slot and has hit the
+	// recipient counter. Cancellation must release the slot and roll back.
+	tx, err := s.admin.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(t.Context()) }()
+	var blocker int32
+	require.NoError(t, tx.QueryRow(t.Context(), "SELECT pg_backend_pid()").Scan(&blocker))
+	_, err = tx.Exec(t.Context(), "LOCK TABLE pending_household_confirmations IN ACCESS EXCLUSIVE MODE")
+	require.NoError(t, err)
+	body := householdBody(t, "New member", "retry@example.test", testPassword, "UTC")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	reply := make(chan *httptest.ResponseRecorder, 1)
+	go func() {
+		reply <- s.callContext(t, ctx, http.MethodPost, requestConfirmationPath, body)
+	}()
+	require.Eventually(t, func() bool {
+		var waiting bool
+		err := s.admin.QueryRow(t.Context(), "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))", blocker).Scan(&waiting)
+		return err == nil && waiting
+	}, 5*time.Second, 10*time.Millisecond)
+	cancel()
+	require.Equal(t, api.StatusClientClosedRequest, (<-reply).Code)
+	require.NoError(t, tx.Rollback(t.Context()))
+	assert.Equal(t, 1, s.rows(t, "rate_limits"), "only the address counter survives cancellation")
+	assert.Zero(t, s.rows(t, "pending_household_confirmations"))
+
+	acceptedSignup(t, s.call(t, http.MethodPost, requestConfirmationPath, body))
+	for i := range 15 {
+		acceptedSignup(t, s.call(t, http.MethodPost, requestConfirmationPath,
+			householdBody(t, "New member", fmt.Sprintf("queued-%d@example.test", i), testPassword, "UTC")))
+	}
+	assert.Equal(t, 16, s.rows(t, "pending_household_confirmations"), "all delivery slots remain usable")
 }
 
 func TestHouseholdConfirmationLimitsAttemptsForOneToken(t *testing.T) {

@@ -188,6 +188,42 @@ func TestEachCommandRequiresItsOwnConnection(t *testing.T) {
 	assert.Equal(t, "my_app", cfg.Migrate.AppRole)
 }
 
+func TestServeRestrictsDevelopmentSettingsToLoopbackHTTP(t *testing.T) {
+	for _, tc := range []struct {
+		name, origin, addr, mode string
+		secure                   bool
+		want                     string
+	}{
+		{"mise", "http://localhost:5173", "localhost:31025", "mailpit", false, ""},
+		{"compose", "http://localhost:5173", "mailpit:1025", "mailpit", false, ""},
+		{"IPv6 loopback", "http://[::1]:5173", "[::1]:1025", "mailpit", false, ""},
+		{"deployment", "https://household.example.test", "smtp.example.test:587", "starttls", true, ""},
+		{"public origin with insecure cookie", "https://household.example.test", "smtp.example.test:587", "starttls", false, "HOMEGANIZR_SESSION_COOKIE_SECURE"},
+		{"public origin with loopback relay", "https://household.example.test", "localhost:1025", "mailpit", true, "HOMEGANIZR_SMTP_MODE"},
+		{"public origin with Compose relay", "https://household.example.test", "mailpit:1025", "mailpit", true, "HOMEGANIZR_SMTP_MODE"},
+		{"nonloopback HTTP origin", "http://192.168.1.1:5173", "localhost:1025", "mailpit", false, "HOMEGANIZR_PUBLIC_WEB_ORIGIN"},
+		{"Compose relay on another port", "http://localhost:5173", "mailpit:2525", "mailpit", false, "plaintext SMTP requires a local Mailpit address"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.Config{
+				DatabaseURL:     "postgres://app@db/app",
+				PublicWebOrigin: config.MaskedString(tc.origin),
+				Session:         config.SessionConfig{CookieSecure: tc.secure},
+				SMTP: config.SMTPConfig{
+					Addr: config.MaskedString(tc.addr), Mode: config.MaskedString(tc.mode),
+					From: "sender@example.test", Timeout: time.Second,
+				},
+			}
+			err := cfg.ValidateServe()
+			if tc.want == "" {
+				require.NoError(t, err)
+			} else {
+				require.ErrorContains(t, err, tc.want)
+			}
+		})
+	}
+}
+
 // The application role's name must be a plain identifier.
 func TestTheAppRoleNameIsAPlainIdentifier(t *testing.T) {
 	clearEnv(t)

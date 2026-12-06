@@ -64,7 +64,8 @@ func appConfig(httpCfg config.HTTPConfig) config.Config {
 // database reached as the application role, with a settable clock.
 type appStack struct {
 	stack
-	clock *clock
+	clock   *clock
+	mailbox capturedMail
 	// admin is a pool of the migration role, which sees every row, for
 	// checking what the app wrote.
 	admin *pgxpool.Pool
@@ -102,10 +103,10 @@ func newAppStack(t *testing.T, cfg config.Config) appStack {
 // newAppStackHashing is the app stack, hashing passwords with hashing.
 func newAppStackHashing(t *testing.T, cfg config.Config, hashing func(int, int, int) service.PasswordConfig) appStack {
 	t.Helper()
-	return newAppStackWithSender(t, cfg, hashing, nil)
+	return newAppStackWithSender(t, cfg, hashing, make(capturedMail, 16))
 }
 
-func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, int, int) service.PasswordConfig, sender service.ConfirmationSender) appStack {
+func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, int, int) service.PasswordConfig, mailbox capturedMail) appStack {
 	t.Helper()
 	adminURL, appURL := testdb.Migrated(t)
 	logger, rec := logtest.New(t)
@@ -129,21 +130,19 @@ func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, in
 	a, err := wireApp(ctx, wiring{
 		pool: pool, health: p, cfg: cfg, reg: m.Registerer(), version: "t", now: c.Now, hashing: hashing,
 		liveChecks: checks.Ticker, livePings: pings.Ticker,
-		confirmationSender: sender, publicOrigin: "https://web.example.test",
+		confirmationSender: mailbox, publicOrigin: "https://web.example.test",
 	})
 	require.NoError(t, err)
-	if sender != nil {
-		mailCtx, stopMail := context.WithCancel(ctx)
-		mailDone := make(chan struct{})
-		go func() {
-			defer close(mailDone)
-			a.confirmations.Run(mailCtx)
-		}()
-		t.Cleanup(func() {
-			stopMail()
-			<-mailDone
-		})
-	}
+	mailCtx, stopMail := context.WithCancel(ctx)
+	mailDone := make(chan struct{})
+	go func() {
+		defer close(mailDone)
+		a.confirmations.Run(mailCtx)
+	}()
+	t.Cleanup(func() {
+		stopMail()
+		<-mailDone
+	})
 	apiHandler, srv, err := newAPI(a.handler, m, cfg.HTTP, logger, "t", a.auth)
 	require.NoError(t, err)
 	// The live hub runs as in serve; stopped before the pool closes.
@@ -172,6 +171,7 @@ func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, in
 		stopHub:    stopHub,
 		liveChecks: checks,
 		livePings:  pings,
+		mailbox:    mailbox,
 	}
 }
 

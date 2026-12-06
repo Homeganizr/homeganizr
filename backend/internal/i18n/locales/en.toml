@@ -926,6 +926,9 @@ other = "Enter the password you chose when you requested this link."
 ["error.confirmation.delivery_unavailable"]
 other = "We couldn't accept your request right now. Wait a little and try again."
 
+["error.confirmation.already_signed_in"]
+other = "You're already signed in. Sign out and reopen the same link to confirm your email."
+
 ["mail.confirmation.subject"]
 other = "Confirm your email for Homeganizr"
 
