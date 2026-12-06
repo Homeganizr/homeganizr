@@ -274,7 +274,7 @@ export interface paths {
         };
         /**
          * Read what is on Now
-         * @description Returns what the household has to do now: the household's day (today, in the household's time zone) and three lists of open occurrences. today holds what is planned for today, a scheduled day or a deadline that is today, in the order the tasks were created. still_open holds what was planned for an earlier day and is still to do, the earliest date first. any_time holds tasks with no date and tasks whose deadline has not arrived yet, those with a deadline first (nearest first), then those with no date (oldest first). A task planned for a later day is in none of the lists until that day. Each entry names the occurrence (use its occurrence_id to complete or discard it) and its task (use task_id to read or edit the task). Only what is still to do is ever returned. Needs a signed-in member; any member may use it.
+         * @description Returns what the household has to do now: the household's day (today, a date in the household's time zone) and three lists of open occurrences. due_today holds what is planned for today, a scheduled day or a deadline that is today, in the order the tasks were created. still_open holds what was planned for an earlier day and is still to do, the earliest date first. any_time holds tasks with no date and tasks whose deadline has not arrived yet, those with a deadline first (nearest first), then those with no date (oldest first). A task planned for a later day is in none of the lists until that day. Each entry names the occurrence (use its occurrence_id to complete or discard it) and its task (use task_id to read or edit the task). Only what is still to do is ever returned, and a household never has more than 1000 tasks with something still to do, so the three lists hold at most 1000 entries together. Needs a signed-in member; any member may use it.
          */
         get: operations["getNow"];
         put?: never;
@@ -296,7 +296,7 @@ export interface paths {
         put?: never;
         /**
          * Create a task
-         * @description Creates a one-off task: a title, optional notes, when it happens (on a day, by a deadline, or with no date) and, optionally, the member it is given to (assignee_id, from listMembers) and its room (room_id, from listRooms). A date must be today or later, in the household's time zone. The task is on Now at once when it has no date, a deadline or today's date; a task on a later day shows on Now on that day. Any signed-in member may do it. A household holds at most 1000 tasks with something still to do. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together: creating, editing, completing, discarding, undoing).
+         * @description Creates a one-off task: a title, optional notes, when it happens (on a day, by a deadline, or with no date) and, optionally, the member it is given to (assignee_id, from the list of members) and its room (room_id, from the list of rooms). A date must be today or later, in the household's time zone. The task is on Now at once when it has no date, a deadline or today's date; a task on a later day shows on Now on that day. Any signed-in member may do it. A household has at most 1000 tasks with something still to do (an open occurrence): creating one more is refused with 409 and code too_many_tasks until one is done or discarded. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together: creating, editing, completing, discarding, undoing).
          */
         post: operations["createTask"];
         delete?: never;
@@ -322,7 +322,7 @@ export interface paths {
         get: operations["getTask"];
         /**
          * Edit a task
-         * @description Replaces a task's definition with the one sent: every field is given again, and a field left out is emptied (no notes, nobody, no room). The last save wins. Changing only the title, notes, member or room leaves the task where it is on Now. Changing when it happens replaces what is on Now with the new date, which must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. Giving a new date to a task that was already done brings it back. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         * @description Replaces a task's definition with the one sent. The fields listed in TaskInput are the ones this version knows: each is given again, and one of them left out is emptied (no notes, nobody, no room). A field a later version adds is left unchanged when a request leaves it out, so an older client never resets it. The last save wins. Changing only the title, notes, member or room leaves the task where it is on Now. Changing when it happens replaces what is on Now with the new date, which must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. Giving a new date to a task that was already done brings it back, within the ceiling of 1000 tasks with something still to do. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
          */
         put: operations["updateTask"];
         post?: never;
@@ -337,7 +337,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The id of an occurrence of the household, as getNow gives it (occurrence_id). */
+                /** @description The id of an occurrence of the household, as Now gives it (occurrence_id). */
                 occurrenceId: components["parameters"]["OccurrenceId"];
             };
             cookie?: never;
@@ -346,7 +346,7 @@ export interface paths {
         put?: never;
         /**
          * Mark an occurrence done
-         * @description Marks an open occurrence (an entry of getNow) as done, today. It leaves Now at once. It can be undone with undoOccurrence for 10 seconds. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         * @description Marks an open occurrence (an entry of Now) as done, today. It leaves Now at once. It can be undone for a short time (10 seconds by default). Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
          */
         post: operations["completeOccurrence"];
         delete?: never;
@@ -360,7 +360,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The id of an occurrence of the household, as getNow gives it (occurrence_id). */
+                /** @description The id of an occurrence of the household, as Now gives it (occurrence_id). */
                 occurrenceId: components["parameters"]["OccurrenceId"];
             };
             cookie?: never;
@@ -369,7 +369,7 @@ export interface paths {
         put?: never;
         /**
          * Discard an occurrence
-         * @description Takes an open occurrence (an entry of getNow) off Now without doing it. Nothing about it is shown afterwards. It can be undone with undoOccurrence for 10 seconds. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         * @description Takes an open occurrence (an entry of Now) off Now without doing it. Nothing about it is shown afterwards. It can be undone for a short time (10 seconds by default). Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
          */
         post: operations["discardOccurrence"];
         delete?: never;
@@ -383,7 +383,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description The id of an occurrence of the household, as getNow gives it (occurrence_id). */
+                /** @description The id of an occurrence of the household, as Now gives it (occurrence_id). */
                 occurrenceId: components["parameters"]["OccurrenceId"];
             };
             cookie?: never;
@@ -392,7 +392,7 @@ export interface paths {
         put?: never;
         /**
          * Undo marking an occurrence done or discarding it
-         * @description Brings an occurrence that was just marked done or discarded back to Now, as it was. Accepted for 10 seconds after that action, from any member of the household. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         * @description Brings an occurrence that was just marked done or discarded back to Now, as it was. Accepted for a short time after that action (10 seconds by default), from any signed-in member of the household, when it is still the task's latest occurrence and the household has fewer than 1000 tasks with something still to do. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
          */
         post: operations["undoOccurrence"];
         delete?: never;
@@ -451,7 +451,7 @@ export interface components {
              */
             type: "rooms.changed";
         };
-        /** @description Sent to every connection of the household when its tasks or what is on Now changed (a task was created or edited, an occurrence was marked done, discarded or brought back), the one that caused it included. A signal only, carrying nothing: the browser reads Now again with getNow, and an open task again with getTask. */
+        /** @description Sent to every connection of the household when its tasks or what is on Now changed (a task was created or edited, an occurrence was marked done, discarded or brought back), the one that caused it included. A signal only, carrying nothing: the browser reads Now again, and an open task again. */
         WSTasksChanged: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -697,7 +697,7 @@ export interface components {
             name: components["schemas"]["RoomName"];
         };
         /**
-         * @description The room's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the joiners emoji and some scripts need are allowed, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken is refused with 409 and code room_name_taken.
+         * @description The room's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the zero-width joiner and non-joiner emoji and some scripts need are allowed between two visible characters, never two in a row, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken is refused with 409 and code room_name_taken.
          * @example Kitchen
          */
         RoomName: string;
@@ -772,28 +772,28 @@ export interface components {
              */
             room_id?: string;
         };
-        /** @description A task's definition, to create a task or to replace one. A field left out is empty: no notes, nobody, no room. */
+        /** @description A task's definition, to create a task or to replace one. Of the fields below, one left out is empty: no notes, nobody, no room. A field a later version adds keeps its stored value when an edit leaves it out. */
         TaskInput: {
             title: components["schemas"]["TaskTitle"];
             notes?: components["schemas"]["TaskNotes"];
             schedule: components["schemas"]["OneOffSchedule"];
             /**
              * Format: uuid
-             * @description The member it is given to, from listMembers. Leave it out for nobody. One that is not a member of the household is refused with 422 and code member_not_found.
+             * @description The member it is given to, from the list of members. Leave it out for nobody. One that is not a member of the household is refused with 422 and code member_not_found.
              */
             assignee_id?: string;
             /**
              * Format: uuid
-             * @description Its room, from listRooms. Leave it out for no room. One that is not a room of the household is refused with 422 and code room_not_found.
+             * @description Its room, from the list of rooms. Leave it out for no room. One that is not a room of the household is refused with 422 and code room_not_found.
              */
             room_id?: string;
         };
         /**
-         * @description The task's title. Surrounding spaces are removed; it is then 1 to 120 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character, by the same rule as a room's name (see RoomName). Otherwise it is refused with 422 and code invalid_title, the message telling which rule. At most 600 characters as sent, so that spaces around a valid title never make a request invalid. Two tasks may have the same title.
+         * @description The task's title. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the title is then 1 to 120 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character. Two exceptions, which emoji and some scripts need: a zero-width joiner or non-joiner between two visible characters (never two in a row), and one U+FE0E or U+FE0F right after a visible character. Otherwise it is refused with 422 and code invalid_title, the message telling which rule. The title is stored and returned as cleaned. At most 600 characters as sent, so that spaces around a valid title never make a request invalid. Two tasks may have the same title.
          * @example Take the recycling out
          */
         TaskTitle: string;
-        /** @description Optional notes. Line breaks are kept. Up to 2000 characters once the surrounding spaces and blank lines are removed, with no control character other than a line break; otherwise refused with 422 and code invalid_notes. Empty, or only spaces, means no notes. At most 4000 characters as sent. */
+        /** @description Optional notes. The text is normalised (Unicode NFC), every line ending becomes one line break and every kind of space an ordinary space (runs of spaces are kept). Up to 2000 characters once the surrounding spaces and blank lines are removed, with no control character other than a line break and no invisible character, by the title's rule (see TaskTitle); otherwise refused with 422 and code invalid_notes. Empty, or only spaces and line breaks, means no notes; only invisible characters is refused. At most 4000 characters as sent. */
         TaskNotes: string;
         Error: {
             /**
@@ -860,7 +860,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Other requests of the household are adding tasks or bringing tasks back to Now, and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again. */
+        /** @description Other requests of the household are changing its tasks, and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again. */
         TasksBusy: {
             headers: {
                 [name: string]: unknown;
@@ -896,7 +896,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The household already has 1000 tasks with something still to do (code too_many_tasks). Nothing was saved. The message is translated. */
+        /** @description The household already has 1000 tasks with something still to do (an open occurrence), the most it can have (code too_many_tasks). Nothing was saved. The message is translated. */
         TooManyTasks: {
             headers: {
                 [name: string]: unknown;
@@ -905,7 +905,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The request fits the contract but a task rule refuses it. The code says which: invalid_title (after the surrounding spaces are removed the title is empty, shows no visible character, is longer than 120 characters, or holds a control, separator or invisible character, by the same rule as a room's name), invalid_notes (longer than 2000 characters, or holding a control character other than a line break), invalid_schedule (a date before today, in the household's time zone), member_not_found (assignee_id is not a member of the household) or room_not_found (room_id is not a room of the household). A member or room of another household gets the same answer as an unknown one. The message says why, in the request's language. The field is named in the log, never its value. */
+        /** @description The request fits the contract but a task rule refuses it. The code says which: invalid_title (after the surrounding spaces are removed the title is empty, shows no visible character, is longer than 120 characters, or holds a control, separator or invisible character, see TaskTitle), invalid_notes (longer than 2000 characters, holding a control character other than a line break or an invisible character, or only invisible characters, see TaskNotes), invalid_schedule (a date before today, in the household's time zone), member_not_found (assignee_id is not a member of the household) or room_not_found (room_id is not a room of the household). A member or room of another household gets the same answer as an unknown one. The message says why, in the request's language. The field is named in the log, never its value. */
         InvalidTask: {
             headers: {
                 [name: string]: unknown;
@@ -930,7 +930,7 @@ export interface components {
         RoomId: string;
         /** @description The id of a task of the household. */
         TaskId: string;
-        /** @description The id of an occurrence of the household, as getNow gives it (occurrence_id). */
+        /** @description The id of an occurrence of the household, as Now gives it (occurrence_id). */
         OccurrenceId: string;
     };
     requestBodies: never;
@@ -1717,7 +1717,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The id of an occurrence of the household, as getNow gives it (occurrence_id). */
+                /** @description The id of an occurrence of the household, as Now gives it (occurrence_id). */
                 occurrenceId: components["parameters"]["OccurrenceId"];
             };
             cookie?: never;
@@ -1751,7 +1751,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The id of an occurrence of the household, as getNow gives it (occurrence_id). */
+                /** @description The id of an occurrence of the household, as Now gives it (occurrence_id). */
                 occurrenceId: components["parameters"]["OccurrenceId"];
             };
             cookie?: never;
@@ -1785,7 +1785,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description The id of an occurrence of the household, as getNow gives it (occurrence_id). */
+                /** @description The id of an occurrence of the household, as Now gives it (occurrence_id). */
                 occurrenceId: components["parameters"]["OccurrenceId"];
             };
             cookie?: never;
@@ -1810,7 +1810,7 @@ export interface operations {
             };
             401: components["responses"]["NotSignedIn"];
             404: components["responses"]["OccurrenceNotFound"];
-            /** @description The occurrence cannot be brought back (code cannot_undo): the 10 seconds have passed, it is still open, or its task has changed since. Nothing was changed: read Now again. */
+            /** @description The occurrence cannot be brought back (code cannot_undo): the time to undo has passed, it is still open, its task has changed since, or the household already has 1000 tasks with something still to do. One code for every reason. Nothing was changed: read Now again. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -1820,6 +1820,7 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["TasksBusy"];
         };
     };
 }

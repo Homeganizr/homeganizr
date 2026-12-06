@@ -30,7 +30,7 @@ export const zWsRoomsChanged = z.object({
 });
 
 /**
- * Sent to every connection of the household when its tasks or what is on Now changed (a task was created or edited, an occurrence was marked done, discarded or brought back), the one that caused it included. A signal only, carrying nothing: the browser reads Now again with getNow, and an open task again with getTask.
+ * Sent to every connection of the household when its tasks or what is on Now changed (a task was created or edited, an occurrence was marked done, discarded or brought back), the one that caused it included. A signal only, carrying nothing: the browser reads Now again, and an open task again.
  */
 export const zWsTasksChanged = z.object({
     type: z.enum(['tasks.changed'])
@@ -287,7 +287,7 @@ export const zRoom = z.object({
 export const zRooms = z.array(zRoom).check(z.maxLength(100));
 
 /**
- * The room's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the joiners emoji and some scripts need are allowed, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken is refused with 409 and code room_name_taken.
+ * The room's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the zero-width joiner and non-joiner emoji and some scripts need are allowed between two visible characters, never two in a row, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken is refused with 409 and code room_name_taken.
  */
 export const zRoomName = z.string().check(z.minLength(1), z.maxLength(200));
 
@@ -353,17 +353,17 @@ export const zTask = z.object({
 });
 
 /**
- * The task's title. Surrounding spaces are removed; it is then 1 to 120 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character, by the same rule as a room's name (see RoomName). Otherwise it is refused with 422 and code invalid_title, the message telling which rule. At most 600 characters as sent, so that spaces around a valid title never make a request invalid. Two tasks may have the same title.
+ * The task's title. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the title is then 1 to 120 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character. Two exceptions, which emoji and some scripts need: a zero-width joiner or non-joiner between two visible characters (never two in a row), and one U+FE0E or U+FE0F right after a visible character. Otherwise it is refused with 422 and code invalid_title, the message telling which rule. The title is stored and returned as cleaned. At most 600 characters as sent, so that spaces around a valid title never make a request invalid. Two tasks may have the same title.
  */
 export const zTaskTitle = z.string().check(z.minLength(1), z.maxLength(600));
 
 /**
- * Optional notes. Line breaks are kept. Up to 2000 characters once the surrounding spaces and blank lines are removed, with no control character other than a line break; otherwise refused with 422 and code invalid_notes. Empty, or only spaces, means no notes. At most 4000 characters as sent.
+ * Optional notes. The text is normalised (Unicode NFC), every line ending becomes one line break and every kind of space an ordinary space (runs of spaces are kept). Up to 2000 characters once the surrounding spaces and blank lines are removed, with no control character other than a line break and no invisible character, by the title's rule (see TaskTitle); otherwise refused with 422 and code invalid_notes. Empty, or only spaces and line breaks, means no notes; only invisible characters is refused. At most 4000 characters as sent.
  */
 export const zTaskNotes = z.string().check(z.maxLength(4000));
 
 /**
- * A task's definition, to create a task or to replace one. A field left out is empty: no notes, nobody, no room.
+ * A task's definition, to create a task or to replace one. Of the fields below, one left out is empty: no notes, nobody, no room. A field a later version adds keeps its stored value when an edit leaves it out.
  */
 export const zTaskInput = z.object({
     title: zTaskTitle,
@@ -389,7 +389,7 @@ export const zRoomId = z.uuid();
 export const zTaskId = z.uuid();
 
 /**
- * The id of an occurrence of the household, as getNow gives it (occurrence_id).
+ * The id of an occurrence of the household, as Now gives it (occurrence_id).
  */
 export const zOccurrenceId = z.uuid();
 
