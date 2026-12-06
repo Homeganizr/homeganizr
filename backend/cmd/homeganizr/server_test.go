@@ -72,7 +72,7 @@ func newStackWith(t *testing.T, cfg config.HTTPConfig, p *pinger) stack {
 	logger, rec := logtest.New(t)
 	m := observability.NewMetrics()
 	repo := repolog.NewHealthRepository(p, repolog.NewQueryLog(time.Hour))
-	h := handler.New(service.NewHealthService(repo, "t"))
+	h := handler.New(service.NewHealthService(repo, "t"), service.NewScheduleService(testClock))
 	apiHandler, srv, err := newAPI(h, m, cfg, logger, "t")
 	require.NoError(t, err)
 	return stack{public: newPublicHandler(apiHandler, srv, m, cfg, logger), metrics: m, pinger: p, logs: rec}

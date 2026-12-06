@@ -3,7 +3,7 @@
 .links { display: flex; flex-wrap: wrap; gap: 12px; padding-right: var(--depth-sm); }
 .toc { display: none; }
 .logoLink { text-decoration: none; }
-.sheetLabel { display: block; margin-top: 10px; }
+.sheetLabel { display: block; margin: 10px 0 0; font-weight: 400; }
 
 .spec { margin-top: var(--space-7); scroll-margin-top: 20px; }
 .spec:first-of-type { margin-top: 0; }
@@ -24,9 +24,10 @@
 .specimen { padding: 18px 16px; border: 2px solid var(--border-line); border-radius: var(--radius-md); background: var(--surface-card); }
 .specimen + .specimen { margin-top: 14px; }
 .onPage { background: var(--surface-page); }
-.states { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 22px 14px; align-items: end; }
-.statesWide { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
-.state { display: grid; gap: 12px; justify-items: start; }
+/* Cells share the row, but never get narrower than their own content: a longer translated label wraps the cell to the next row instead of spilling out of it. */
+.states { --cell: 138px; display: flex; flex-wrap: wrap; gap: 22px 14px; align-items: flex-end; }
+.statesWide { --cell: 230px; }
+.state { flex: 1 1 var(--cell); min-width: max-content; display: grid; gap: 12px; justify-items: start; }
 .demo { min-height: 50px; display: flex; align-items: center; padding: 2px 8px 6px 2px; }
 .cols { display: grid; gap: 14px; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
@@ -70,3 +71,5 @@
   .toc a:hover { color: var(--state-lit); border-color: var(--state-lit); }
   .typeRow { grid-template-columns: 200px minmax(0, 1fr); align-items: baseline; gap: 24px; }
 }
+.samples { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 22px 18px; }
+.sample { min-width: 0; }

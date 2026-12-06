@@ -36,7 +36,7 @@ func Create(t Task, today Date) (Result, error) {
 		return Result{}, err
 	}
 	if t.Paused {
-		return Result{}, invalid("paused", "a new task cannot be paused")
+		return Result{}, invalid("paused", PausedNew)
 	}
 	open, err := firstForNew(t.Schedule, today)
 	if err != nil {
@@ -61,16 +61,16 @@ func firstForNew(s Schedule, today Date) (*Occurrence, error) {
 	switch s.Kind {
 	case OneOffKind:
 		if s.OneOff.Mode != NoDate && s.OneOff.Date.Before(today) {
-			return nil, invalid("oneOff.date", "must be today or later")
+			return nil, invalid("oneOff.date", OneOffDatePast)
 		}
 	case AfterCompletionKind:
 		if s.AfterCompletion.FirstDue.Before(today) {
-			return nil, invalid("afterCompletion.firstDue", "must be today or later")
+			return nil, invalid("afterCompletion.firstDue", FirstDuePast)
 		}
 	}
 	open := first(s, today)
 	if open == nil {
-		return nil, invalid("calendar.end", "no date of the rule falls between today and the end date")
+		return nil, invalid("calendar.end", NoDateBeforeEnd)
 	}
 	return open, nil
 }
@@ -212,7 +212,7 @@ func checkNewEnd(old, updated Schedule, today Date) error {
 	}
 	end := updated.AfterCompletion.End
 	if end != old.AfterCompletion.End && !end.IsZero() && end.Before(today) {
-		return invalid("afterCompletion.end", "must be today or later")
+		return invalid("afterCompletion.end", EndPast)
 	}
 	return nil
 }

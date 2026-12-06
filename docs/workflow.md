@@ -26,7 +26,7 @@ A feature is not done until a person can see it and try it in the app. Work is n
 1. The foundation pull request: docs, mockups, skeleton, scheduling engine, MCP generator, app shell and the fixes from the first reviews.
 2. **Logging** to the standard in `architecture.md`, across everything already built. Done.
 3. **Translations**, front and back, across everything already built.
-4. The slices, in issue order. From here on, every slice arrives logged and translated; a pull request with literal text or silent code paths is sent back.
+4. The slices, in issue order. From here on, every slice arrives logged and translated; a pull request with literal text or silent code paths is sent back. Literal text, a missing translation and an unused key fail lint or the tests.
 
 Logging and translations come first because both touch every file: the later they are added, the more there is to rework.
 
@@ -91,4 +91,4 @@ The repository is public, under the MIT licence.
 
 - Requiring the CI check before a merge. CI runs on every push and pull request, but the rule protecting `main` does not require it to pass yet.
 - The board's columns are GitHub's defaults (Todo, In progress, Done), not yet the five listed above.
-- The `qa`, `translator`, `database-reviewer` and `docs-checker` roles have not been exercised yet.
+- The `qa`, `database-reviewer` and `docs-checker` roles have not been exercised yet. The `translator` ran for the first time on the translations work; its first output was read by a separate reviewer fluent in French and Spanish, which found real faults, so a first translation of a new kind of text gets such a read.

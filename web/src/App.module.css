@@ -9,3 +9,4 @@
   padding: var(--space-7) 20px;
 }
 .signinText { color: var(--text-dim); }
+.signinLanguage { margin-top: var(--space-4); }

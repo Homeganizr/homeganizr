@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
@@ -64,7 +65,7 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	repo, layers := healthRepository(pool, cfg, metrics.Registerer())
 	log.LogAttrs(ctx, slog.LevelInfo, "repository chain wired", slog.Any(keyLayers, layers))
 
-	h := handler.New(service.NewHealthService(repo, version))
+	h := handler.New(service.NewHealthService(repo, version), service.NewScheduleService(time.Now))
 	apiHandler, mcpServer, err := newAPI(h, metrics, cfg.HTTP, log, version)
 	if err != nil {
 		return err

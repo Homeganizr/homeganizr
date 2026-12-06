@@ -15,6 +15,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 )
 
 // Tool is one API operation as an MCP tool. The generated tools file
@@ -48,12 +49,16 @@ type Tool struct {
 
 // argumentError means the arguments cannot be turned into a request at all
 // (not an object, an unknown name, an object where a parameter needs a
-// value). Everything else is the pipeline's to judge.
-type argumentError struct{ message string }
+// value). Everything else is the pipeline's to judge. It is rendered in the
+// call's language when answered; Error is the English text, for logs.
+type argumentError struct {
+	id   i18n.MessageID
+	data i18n.Data
+}
 
-func (e *argumentError) Error() string { return e.message }
+func (e *argumentError) Error() string { return i18n.Render(i18n.English, e.id, e.data) }
 
-func argError(format string, a ...any) error { return &argumentError{fmt.Sprintf(format, a...)} }
+func argError(id i18n.MessageID, data i18n.Data) error { return &argumentError{id, data} }
 
 // request builds the HTTP request for a call. It carries ctx, and with it
 // everything the transport put there (request id, logger, and later the
@@ -63,7 +68,7 @@ func (t Tool) request(ctx context.Context, raw json.RawMessage) (*http.Request, 
 	args := map[string]json.RawMessage{}
 	if len(bytes.TrimSpace(raw)) > 0 {
 		if err := json.Unmarshal(raw, &args); err != nil || args == nil {
-			return nil, argError("the arguments must be a JSON object")
+			return nil, argError(i18n.ErrorInvalidArgumentsNotObject, nil)
 		}
 	}
 	known := map[string]bool{}
@@ -79,7 +84,7 @@ func (t Tool) request(ctx context.Context, raw json.RawMessage) (*http.Request, 
 	for k := range args {
 		// Exact names only: a differently cased key is not an argument.
 		if !known[k] {
-			return nil, argError("the arguments contain a name this tool does not accept")
+			return nil, argError(i18n.ErrorInvalidArgumentsUnknownName, nil)
 		}
 	}
 
@@ -87,15 +92,15 @@ func (t Tool) request(ctx context.Context, raw json.RawMessage) (*http.Request, 
 	for _, p := range t.PathParams {
 		v, ok, err := scalar(args[p])
 		if err != nil {
-			return nil, argError("argument %q must be a string, a number or a boolean", p)
+			return nil, argError(i18n.ErrorInvalidArgumentsNotScalar, i18n.Data{"Name": p})
 		}
 		if !ok {
-			return nil, argError("argument %q is required", p)
+			return nil, argError(i18n.ErrorInvalidArgumentsRequired, i18n.Data{"Name": p})
 		}
 		if v == "" {
 			// An empty segment would make another path ("/things/" for
 			// "/things/{thingId}").
-			return nil, argError("argument %q must not be empty", p)
+			return nil, argError(i18n.ErrorInvalidArgumentsEmpty, i18n.Data{"Name": p})
 		}
 		// Escaped, "/" included, so a value stays one path segment. "." and
 		// ".." stay as they are: neither router cleans dot segments, and the
@@ -114,7 +119,7 @@ func (t Tool) request(ctx context.Context, raw json.RawMessage) (*http.Request, 
 			for _, item := range list {
 				v, ok, err := scalar(item)
 				if err != nil || !ok {
-					return nil, argError("argument %q must hold strings, numbers or booleans", p)
+					return nil, argError(i18n.ErrorInvalidArgumentsListItems, i18n.Data{"Name": p})
 				}
 				query.Add(p, v)
 			}
@@ -122,7 +127,7 @@ func (t Tool) request(ctx context.Context, raw json.RawMessage) (*http.Request, 
 		}
 		v, ok, err := scalar(raw)
 		if err != nil {
-			return nil, argError("argument %q must be a string, a number, a boolean or a list of them", p)
+			return nil, argError(i18n.ErrorInvalidArgumentsNotScalarOrList, i18n.Data{"Name": p})
 		}
 		if ok {
 			query.Add(p, v)

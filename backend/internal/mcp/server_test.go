@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -47,7 +48,7 @@ type fixture struct {
 
 func start(t *testing.T, health stubHealth, policy ToolPolicy) fixture {
 	t.Helper()
-	return startAPI(t, handler.New(health), policy, nil)
+	return startAPI(t, handler.New(health, nil), policy, nil)
 }
 
 // startAPI serves the real contract's tools over the real pipeline for impl.
@@ -94,9 +95,9 @@ func TestListAndCallHealth(t *testing.T) {
 
 	res, err := f.session.ListTools(t.Context(), nil)
 	require.NoError(t, err)
-	require.Len(t, res.Tools, 1)
-	tool := res.Tools[0]
-	assert.Equal(t, "get_health", tool.Name)
+	i := slices.IndexFunc(res.Tools, func(tool *sdk.Tool) bool { return tool.Name == "get_health" })
+	require.GreaterOrEqual(t, i, 0)
+	tool := res.Tools[i]
 	assert.Contains(t, tool.Description, "Health check")
 	assert.Contains(t, tool.Description, "pings the database")
 	require.NotNil(t, tool.Annotations)
@@ -142,7 +143,7 @@ func TestInvalidArgumentsAreAToolError(t *testing.T) {
 func TestPolicyHidesAndRefusesTools(t *testing.T) {
 	f := start(t, stubHealth{}, denyTool("get_health"))
 
-	assert.Empty(t, toolNames(t, f.session))
+	assert.NotContains(t, toolNames(t, f.session), "get_health")
 
 	call, err := f.session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_health"})
 	require.NoError(t, err)
@@ -162,7 +163,7 @@ func TestAPolicyErrorRefuses(t *testing.T) {
 	assert.Equal(t, 1.0, count(t, f, "get_health", "disabled"))
 }
 
-type panicking struct{}
+type panicking struct{ gen.StrictServerInterface } // only GetHealth is served
 
 func (panicking) GetHealth(context.Context, gen.GetHealthRequestObject) (gen.GetHealthResponseObject, error) {
 	panic("boom")
@@ -224,7 +225,7 @@ func TestStrictMiddlewaresRunForTools(t *testing.T) {
 			return next(ctx, w, r, req)
 		}
 	}
-	f := startAPI(t, handler.New(stubHealth{}), nil, nil, seen)
+	f := startAPI(t, handler.New(stubHealth{}, nil), nil, nil, seen)
 	_, err := f.session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_health"})
 	require.NoError(t, err)
 	assert.Equal(t, []string{"GetHealth"}, ops)
@@ -232,7 +233,7 @@ func TestStrictMiddlewaresRunForTools(t *testing.T) {
 
 func TestAllowAllByDefault(t *testing.T) {
 	f := start(t, stubHealth{}, nil)
-	assert.Equal(t, []string{"get_health"}, toolNames(t, f.session))
+	assert.Equal(t, []string{"get_health", "preview_schedule"}, toolNames(t, f.session))
 }
 
 func TestUnknownToolIsAProtocolError(t *testing.T) {

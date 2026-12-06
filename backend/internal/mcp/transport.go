@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
@@ -49,9 +50,9 @@ func refuseBatches(next http.Handler) http.Handler {
 			// Unreading the byte just read cannot fail.
 			_ = br.UnreadByte()
 			if c == '[' {
-				message := "JSON-RPC batches are not supported: send one message per request"
-				observability.Refused(r.Context(), http.StatusBadRequest, "batch", "", message)
-				writeErrorResponse(w, http.StatusBadRequest, "invalid_request", message)
+				ctx := r.Context()
+				observability.Refused(ctx, http.StatusBadRequest, "batch", "", i18n.Render(i18n.English, i18n.ErrorInvalidRequestBatch, nil))
+				writeErrorResponse(w, http.StatusBadRequest, "invalid_request", i18n.RenderContext(ctx, i18n.ErrorInvalidRequestBatch, nil))
 				return
 			}
 			break
@@ -163,15 +164,16 @@ func (w *rpcWriter) finish() {
 }
 
 // sdkMessages are the SDK's transport refusals that quote nothing from the
-// request: they are passed on as the message. Any other refusal gets a fixed
-// message for its status, since some SDK messages quote the request (the
-// malformed payload, the Host header).
-var sdkMessages = map[string]bool{
-	"Method Not Allowed":                      true,
-	"Content-Type must be 'application/json'": true,
-	"POST requires a non-empty body":          true,
-	"session not found":                       true,
-	"Accept must contain both 'application/json' and 'text/event-stream'": true,
+// request, with the catalogue message each is answered with, in the
+// request's language. Any other refusal gets a fixed message for its status,
+// since some SDK messages quote the request (the malformed payload, the Host
+// header).
+var sdkMessages = map[string]i18n.MessageID{
+	"Method Not Allowed":                      i18n.ErrorMethodNotAllowedPath,
+	"Content-Type must be 'application/json'": i18n.ErrorUnsupportedMediaTypeNoJSON,
+	"POST requires a non-empty body":          i18n.ErrorContractBodyRequired,
+	"session not found":                       i18n.ErrorNotFoundSession,
+	"Accept must contain both 'application/json' and 'text/event-stream'": i18n.ErrorInvalidRequestMCPAccept,
 }
 
 // standardErrors turns the SDK's plain-text transport refusals (405, 415,
@@ -186,23 +188,29 @@ func standardErrors(next http.Handler) http.Handler {
 		}
 		text := strings.TrimSpace(ew.body.String())
 		ctx := r.Context()
-		code, message, rule := "invalid_request", "the request is not a valid MCP request", "mcp_transport"
+		code, message, rule := "invalid_request", i18n.ErrorInvalidRequestNotMCP, "mcp_transport"
 		switch {
 		case ew.status >= http.StatusInternalServerError:
-			code, message = "internal", "internal error"
+			code, message = "internal", i18n.ErrorInternalUnexpected
 		case ew.status == http.StatusNotFound:
-			code, message, rule = "not_found", "session not found", "session_not_found"
+			code, message, rule = "not_found", i18n.ErrorNotFoundSession, "session_not_found"
 		case ew.status == http.StatusMethodNotAllowed:
-			code, message, rule = "method_not_allowed", "this method is not allowed on this path", observability.RuleMethodNotAllowed
+			code, message, rule = "method_not_allowed", i18n.ErrorMethodNotAllowedPath, observability.RuleMethodNotAllowed
 		case ew.status == http.StatusRequestEntityTooLarge:
-			code, message, rule = "payload_too_large", "the request body is too large", observability.RuleBodyTooLarge
+			code, message, rule = "payload_too_large", i18n.ErrorPayloadTooLargeBody, observability.RuleBodyTooLarge
 		case ew.status == http.StatusUnsupportedMediaType:
 			code, rule = "unsupported_media_type", observability.RuleContentType
 		case ew.status == http.StatusForbidden:
-			code, message, rule = "forbidden", "the request was refused", "forbidden"
+			code, message, rule = "forbidden", i18n.ErrorForbiddenRefused, "forbidden"
 		}
-		if sdkMessages[text] && ew.status < http.StatusInternalServerError {
-			message = text
+		// The reason logged is English: the SDK's own fixed text when it is
+		// one of them, otherwise the English text of the answer.
+		reason := ""
+		if id, ok := sdkMessages[text]; ok && ew.status < http.StatusInternalServerError {
+			message, reason = id, text
+		}
+		if reason == "" {
+			reason = i18n.Render(i18n.English, message, nil)
 		}
 		if ew.status >= http.StatusInternalServerError {
 			// The SDK logs the failure itself, at Error, through this
@@ -214,9 +222,9 @@ func standardErrors(next http.Handler) http.Handler {
 		} else {
 			// Only the SDK's fixed messages are logged: the others can quote
 			// the request.
-			observability.Refused(ctx, ew.status, rule, "", message)
+			observability.Refused(ctx, ew.status, rule, "", reason)
 		}
-		writeErrorResponse(w, ew.status, code, message)
+		writeErrorResponse(w, ew.status, code, i18n.RenderContext(ctx, message, nil))
 	})
 }
 

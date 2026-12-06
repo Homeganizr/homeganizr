@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"slices"
@@ -17,6 +16,8 @@ import (
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
+
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 )
 
 // A JSON request body is read once, by the contract validator, with
@@ -64,12 +65,17 @@ var registerStrictJSON = sync.OnceFunc(func() {
 
 // bodyError is a refused JSON body. Its message names no value and no key
 // the client chose, only the contract's property names; rule and field are
-// what the refusal is logged with.
-type bodyError struct{ rule, field, message string }
+// what the refusal is logged with. The message is rendered in the request's
+// language when answered; Error is the English text.
+type bodyError struct {
+	rule, field string
+	id          i18n.MessageID
+	data        i18n.Data
+}
 
-func (e *bodyError) Error() string { return e.message }
+func (e *bodyError) Error() string { return i18n.Render(i18n.English, e.id, e.data) }
 
-func refuse(rule, message string) error { return &bodyError{rule: rule, message: message} }
+func refuse(rule string, id i18n.MessageID) error { return &bodyError{rule: rule, id: id} }
 
 // decodeStrictJSON is the openapi3filter body decoder for JSON media types.
 func decodeStrictJSON(body io.Reader, _ http.Header, schema *openapi3.SchemaRef, _ openapi3filter.EncodingFn) (any, error) {
@@ -81,9 +87,10 @@ func decodeStrictJSON(body io.Reader, _ http.Header, schema *openapi3.SchemaRef,
 	if err == nil && schema != nil && schema.Value != nil {
 		if field := inexactKey(value, []*openapi3.Schema{schema.Value}, ""); field != "" {
 			err = &bodyError{
-				rule:    "exact_key",
-				field:   field,
-				message: fmt.Sprintf("the request body field %q must be spelled exactly as in the contract", field),
+				rule:  "exact_key",
+				field: field,
+				id:    i18n.ErrorInvalidRequestBodyFieldSpelling,
+				data:  i18n.Data{"Field": field},
 			}
 		}
 	}
@@ -94,12 +101,12 @@ func decodeStrictJSON(body io.Reader, _ http.Header, schema *openapi3.SchemaRef,
 }
 
 var (
-	errNotJSON       = refuse("not_json", "the request body is not valid JSON")
-	errNotUTF8       = refuse("not_utf8", "the request body is not valid UTF-8")
-	errTrailing      = refuse("trailing_data", "the request body must hold exactly one JSON value")
-	errDuplicateKey  = refuse("duplicate_key", "the request body has the same key twice in one object")
-	errNumberRange   = refuse("number_range", "the request body has a number out of range")
-	errNestedTooDeep = refuse("too_deep", "the request body is nested too deeply")
+	errNotJSON       = refuse("not_json", i18n.ErrorInvalidRequestBodyNotJSON)
+	errNotUTF8       = refuse("not_utf8", i18n.ErrorInvalidRequestBodyNotUTF8)
+	errTrailing      = refuse("trailing_data", i18n.ErrorInvalidRequestBodyTrailingData)
+	errDuplicateKey  = refuse("duplicate_key", i18n.ErrorInvalidRequestBodyDuplicateKey)
+	errNumberRange   = refuse("number_range", i18n.ErrorInvalidRequestBodyNumberOutOfRange)
+	errNestedTooDeep = refuse("too_deep", i18n.ErrorInvalidRequestBodyTooDeep)
 )
 
 // parseStrictJSON returns the one JSON value data holds, with numbers as

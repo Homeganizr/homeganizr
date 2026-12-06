@@ -53,7 +53,7 @@ func TestStrictRequestErrorIsGeneric(t *testing.T) {
 	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
 }
 
-type stubAPI struct{}
+type stubAPI struct{ gen.StrictServerInterface } // only GetHealth is served
 
 func (stubAPI) GetHealth(context.Context, gen.GetHealthRequestObject) (gen.GetHealthResponseObject, error) {
 	return gen.GetHealth200JSONResponse{Status: gen.Ok, Version: "t"}, nil

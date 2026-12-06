@@ -1,6 +1,7 @@
 import { render } from "@testing-library/react";
 import { QueryCache, QueryClient, MutationCache } from "@tanstack/react-query";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { ServerMessage } from "../api/serverMessage";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { installGlobalErrorReporting, reportError } from "./report-error";
 import { startErrorReporting } from "./start";
@@ -87,6 +88,33 @@ test("the query client reports failed queries and mutations", async () => {
     .execute(undefined)
     .catch(() => {});
   expect(spy).toHaveBeenCalledWith("[mutation error]", mErr);
+});
+
+test("an answer the server made for the person (4xx) is not reported; 5xx and network failures are", async () => {
+  vi.stubEnv("DEV", true);
+  const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const { createQueryClient } = await import("./query-client");
+  const client = createQueryClient();
+  const run = (key: string, error: Error) =>
+    client.fetchQuery({ queryKey: [key], queryFn: () => Promise.reject(error), retry: false }).catch(() => {});
+
+  await run("refusal", new ServerMessage("Invalid schedule", 422));
+  expect(spy).not.toHaveBeenCalled();
+
+  const serverError = new ServerMessage("Broken", 500);
+  await run("server", serverError);
+  expect(spy).toHaveBeenCalledWith("[query error]", serverError);
+
+  const network = new TypeError("Failed to fetch");
+  await run("network", network);
+  expect(spy).toHaveBeenCalledWith("[query error]", network);
+
+  const refusal = new ServerMessage("Not allowed", 403);
+  await client.getMutationCache().build(client, { mutationFn: () => Promise.reject(refusal) }).execute(undefined).catch(() => {});
+  expect(spy).not.toHaveBeenCalledWith("[mutation error]", refusal);
+  const failed = new ServerMessage("Broken", 503);
+  await client.getMutationCache().build(client, { mutationFn: () => Promise.reject(failed) }).execute(undefined).catch(() => {});
+  expect(spy).toHaveBeenCalledWith("[mutation error]", failed);
 });
 
 test("start-up installs the listeners, removes them on hot reload, and returns a reporting query client", async () => {

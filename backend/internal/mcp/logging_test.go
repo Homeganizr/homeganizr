@@ -18,7 +18,7 @@ import (
 // with the given raw arguments, and returns what was logged.
 func callDirect(t *testing.T, impl handler.HealthChecker, policy ToolPolicy, args string) (*sdk.CallToolResult, *logtest.Recorder) {
 	t.Helper()
-	h, err := api.NewHandler(handler.New(impl), api.PipelineConfig{MaxBodyBytes: 1 << 20})
+	h, err := api.NewHandler(handler.New(impl, nil), api.PipelineConfig{MaxBodyBytes: 1 << 20})
 	require.NoError(t, err)
 	logger, rec := logtest.New(t)
 	srv, err := New(Config{API: h, Policy: policy, Logger: logger})

@@ -24,6 +24,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/v1/schedule/preview:
+    post:
+      operationId: previewSchedule
+      summary: Preview a schedule
+      description: >-
+        Restates a schedule as a plain sentence, with a secondary note, in the
+        request's language (Accept-Language; English when none is supported),
+        and lists up to three upcoming dates, as the schedule would run if a
+        task with it were created today. Nothing is saved.
+      tags: [schedule]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Schedule"
+      responses:
+        "200":
+          description: The sentence, the note and the next dates.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchedulePreview"
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The schedule is well formed but cannot be used (code
+            invalid_schedule), such as a date in the past or an end date before
+            the start. The message says why, in the request's language.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 components:
   schemas:
     Health:
@@ -36,6 +74,236 @@ components:
         version:
           type: string
           example: 0.1.0
+    Schedule:
+      description: >-
+        When a task happens. Exactly one kind: once, repeating a set time after
+        it was last done, or fixed to the calendar.
+      oneOf:
+        - $ref: "#/components/schemas/OneOffSchedule"
+        - $ref: "#/components/schemas/AfterCompletionSchedule"
+        - $ref: "#/components/schemas/CalendarSchedule"
+      discriminator:
+        propertyName: kind
+        mapping:
+          oneOff: "#/components/schemas/OneOffSchedule"
+          afterCompletion: "#/components/schemas/AfterCompletionSchedule"
+          calendar: "#/components/schemas/CalendarSchedule"
+    OneOffSchedule:
+      type: object
+      description: Done once.
+      additionalProperties: false
+      required: [kind, when]
+      properties:
+        kind:
+          type: string
+          enum: [oneOff]
+        when:
+          $ref: "#/components/schemas/OneOffWhen"
+    OneOffWhen:
+      description: >-
+        On a chosen day, at the latest by a deadline, or whenever (no date).
+      oneOf:
+        - $ref: "#/components/schemas/OneOffOnDay"
+        - $ref: "#/components/schemas/OneOffByDeadline"
+        - $ref: "#/components/schemas/OneOffNoDate"
+      discriminator:
+        propertyName: mode
+        mapping:
+          scheduledDay: "#/components/schemas/OneOffOnDay"
+          deadline: "#/components/schemas/OneOffByDeadline"
+          noDate: "#/components/schemas/OneOffNoDate"
+    OneOffOnDay:
+      type: object
+      description: Done on this day.
+      additionalProperties: false
+      required: [mode, date]
+      properties:
+        mode:
+          type: string
+          enum: [scheduledDay]
+        date:
+          type: string
+          format: date
+    OneOffByDeadline:
+      type: object
+      description: Done at any time up to this day.
+      additionalProperties: false
+      required: [mode, date]
+      properties:
+        mode:
+          type: string
+          enum: [deadline]
+        date:
+          type: string
+          format: date
+    OneOffNoDate:
+      type: object
+      description: Done whenever; it has no date.
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [noDate]
+    AfterCompletionSchedule:
+      type: object
+      description: >-
+        Repeats a set time after the day it was last done (or discarded), first
+        due on firstDue, until the optional end date (inclusive).
+      additionalProperties: false
+      required: [kind, every, unit, firstDue]
+      properties:
+        kind:
+          type: string
+          enum: [afterCompletion]
+        every:
+          $ref: "#/components/schemas/Every"
+        unit:
+          $ref: "#/components/schemas/IntervalUnit"
+        firstDue:
+          type: string
+          format: date
+        end:
+          type: string
+          format: date
+          description: Last possible day, inclusive. Absent when the task never ends.
+    CalendarSchedule:
+      type: object
+      description: >-
+        Fixed to the calendar: the dates of the rule, counted from the date
+        "from", until the optional end date (inclusive).
+      additionalProperties: false
+      required: [kind, from, rule]
+      properties:
+        kind:
+          type: string
+          enum: [calendar]
+        from:
+          type: string
+          format: date
+          description: The date the rule counts from.
+        end:
+          type: string
+          format: date
+          description: Last possible day, inclusive. Absent when the task never ends.
+        rule:
+          $ref: "#/components/schemas/CalendarRule"
+    CalendarRule:
+      description: The calendar pattern.
+      oneOf:
+        - $ref: "#/components/schemas/IntervalRule"
+        - $ref: "#/components/schemas/WeekdaysRule"
+        - $ref: "#/components/schemas/DayOfMonthRule"
+        - $ref: "#/components/schemas/NthWeekdayRule"
+      discriminator:
+        propertyName: pattern
+        mapping:
+          interval: "#/components/schemas/IntervalRule"
+          weekdays: "#/components/schemas/WeekdaysRule"
+          dayOfMonth: "#/components/schemas/DayOfMonthRule"
+          nthWeekday: "#/components/schemas/NthWeekdayRule"
+    IntervalRule:
+      type: object
+      description: Every N days, weeks, months or years from the start date.
+      additionalProperties: false
+      required: [pattern, every, unit]
+      properties:
+        pattern:
+          type: string
+          enum: [interval]
+        every:
+          $ref: "#/components/schemas/Every"
+        unit:
+          $ref: "#/components/schemas/IntervalUnit"
+    WeekdaysRule:
+      type: object
+      description: >-
+        The chosen weekdays, every N weeks. Weeks run Monday to Sunday; the week
+        holding the start date is the first.
+      additionalProperties: false
+      required: [pattern, every, weekdays]
+      properties:
+        pattern:
+          type: string
+          enum: [weekdays]
+        every:
+          $ref: "#/components/schemas/Every"
+        weekdays:
+          type: array
+          minItems: 1
+          maxItems: 7
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Weekday"
+    DayOfMonthRule:
+      type: object
+      description: >-
+        A day of the month, every N months; the last day of a month that is
+        shorter. The month of the start date is the first.
+      additionalProperties: false
+      required: [pattern, every, day]
+      properties:
+        pattern:
+          type: string
+          enum: [dayOfMonth]
+        every:
+          $ref: "#/components/schemas/Every"
+        day:
+          type: integer
+          minimum: 1
+          maximum: 31
+    NthWeekdayRule:
+      type: object
+      description: >-
+        The first to fourth, or last, given weekday of the month, every N
+        months. The month of the start date is the first.
+      additionalProperties: false
+      required: [pattern, every, ordinal, weekday]
+      properties:
+        pattern:
+          type: string
+          enum: [nthWeekday]
+        every:
+          $ref: "#/components/schemas/Every"
+        ordinal:
+          type: string
+          enum: [first, second, third, fourth, last]
+        weekday:
+          $ref: "#/components/schemas/Weekday"
+    Every:
+      type: integer
+      description: The N of "every N".
+      minimum: 1
+      maximum: 999
+    IntervalUnit:
+      type: string
+      enum: [days, weeks, months, years]
+    Weekday:
+      type: string
+      enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+    SchedulePreview:
+      type: object
+      required: [sentence, nextDates]
+      properties:
+        sentence:
+          type: string
+          description: The schedule restated as plain sentences, in the request's language.
+          example: Monday and Thursday, every week.
+        note:
+          type: string
+          description: >-
+            The secondary line under the sentence, in the request's language.
+            Absent when there is none.
+          example: "Fixed to the calendar: doing it early or late never moves the next one."
+        nextDates:
+          type: array
+          description: >-
+            Up to three upcoming dates, soonest first, as the schedule would
+            run if created today. Empty for a task with no date.
+          maxItems: 3
+          items:
+            type: string
+            format: date
     Error:
       type: object
       required: [code, message]

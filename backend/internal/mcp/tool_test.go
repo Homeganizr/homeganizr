@@ -58,8 +58,8 @@ func TestArgumentsThatCannotBecomeARequest(t *testing.T) {
 }
 
 func TestStructuredContentOnlyForObjects(t *testing.T) {
-	assert.NotNil(t, jsonResult([]byte(`{"a":1}`), false).StructuredContent)
-	assert.Nil(t, jsonResult([]byte(`[{"a":1}]`), false).StructuredContent)
-	assert.Nil(t, jsonResult([]byte(`3`), false).StructuredContent)
-	assert.Nil(t, jsonResult([]byte(`"x"`), false).StructuredContent)
+	assert.NotNil(t, jsonResult(t.Context(), []byte(`{"a":1}`), false).StructuredContent)
+	assert.Nil(t, jsonResult(t.Context(), []byte(`[{"a":1}]`), false).StructuredContent)
+	assert.Nil(t, jsonResult(t.Context(), []byte(`3`), false).StructuredContent)
+	assert.Nil(t, jsonResult(t.Context(), []byte(`"x"`), false).StructuredContent)
 }

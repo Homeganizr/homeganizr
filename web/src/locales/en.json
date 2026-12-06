@@ -1,0 +1,314 @@
+{
+  "app": {
+    "title": "Homeganizr",
+    "titleWithPage": "{{page}} · Homeganizr"
+  },
+  "shell": {
+    "skipLink": "Skip to content",
+    "logoLink": "Homeganizr, Now",
+    "addTask": "Add task",
+    "nav": {
+      "label": "Main",
+      "now": "Now",
+      "upcoming": "Upcoming",
+      "tasks": "All tasks",
+      "house": "House",
+      "add": "Add"
+    }
+  },
+  "placeholder": {
+    "eyebrow": "Placeholder",
+    "title": "Coming soon",
+    "text": "This screen is not built yet."
+  },
+  "screens": {
+    "now": {
+      "title": "Now",
+      "sub": "Today's jobs around the house, plus anything still open."
+    },
+    "upcoming": {
+      "title": "Upcoming",
+      "sub": "What is planned for the days ahead."
+    },
+    "tasks": {
+      "title": "All tasks",
+      "sub": "Every task in the house."
+    },
+    "house": {
+      "title": "House",
+      "sub": "Members and rooms."
+    },
+    "editor": {
+      "back": "Back",
+      "newTitle": "New task",
+      "editTitle": "Task editor"
+    },
+    "signIn": {
+      "title": "Sign in",
+      "text": "The sign-in form is not built yet."
+    }
+  },
+  "language": {
+    "title": "Language",
+    "legend": "Language",
+    "note": "Chosen for this device. It changes at once and is remembered."
+  },
+  "health": {
+    "checking": "Checking the server…",
+    "unavailable": "Server unavailable: {{message}}",
+    "noAnswer": "The server gave no answer.",
+    "ok": "Server: {{status}} (version {{version}})"
+  },
+  "chip": {
+    "nobody": "Nobody",
+    "noRoom": "No room"
+  },
+  "dialog": {
+    "specimenLabel": "{{name}} example"
+  },
+  "taskCard": {
+    "doneLabel": "Done: {{title}}",
+    "discard": "Discard",
+    "discardLabel": "Discard: {{title}}"
+  },
+  "undo": {
+    "done": "Done",
+    "discarded": "Discarded",
+    "leaves": "Leaves the list in a few seconds",
+    "undo": "Undo"
+  },
+  "sheet": {
+    "title": "Component sheet · direction arcade",
+    "logoLink": "Homeganizr, Now",
+    "screensNav": "Screens",
+    "tocLabel": "On this page",
+    "screens": {
+      "now": "Now",
+      "upcoming": "Upcoming",
+      "tasks": "All tasks",
+      "editor": "Editor",
+      "house": "House",
+      "signIn": "Sign in"
+    },
+    "toc": {
+      "colour": "Colour",
+      "type": "Type",
+      "buttons": "Buttons",
+      "check": "Complete control",
+      "toggle": "Toggle",
+      "seg": "Segmented",
+      "fields": "Input and select",
+      "chips": "Chips",
+      "task": "Task row",
+      "undo": "Undo window",
+      "empty": "Empty state",
+      "section": "Section header",
+      "nav": "Navigation",
+      "dialog": "Dialog",
+      "schedule": "Schedule sentence",
+      "server": "Server link"
+    },
+    "states": {
+      "rest": "Rest",
+      "hover": "Hover",
+      "pressed": "Pressed",
+      "focus": "Focus",
+      "disabled": "Disabled",
+      "done": "Done",
+      "selected": "Selected",
+      "off": "Off",
+      "on": "On"
+    },
+    "colour": {
+      "title": "Colour",
+      "note": "Indigo surfaces carry everything. Magenta is the one main action, cyan is state (selected, done, current), yellow is kept for focus and small labels. People carry a marker colour; cyan is never a person's colour. Shown here are the semantic variables and what they resolve to.",
+      "surfaces": "Surfaces and lines",
+      "accents": "Action, state and accents",
+      "members": "Member markers · people only, never state",
+      "text": "Text"
+    },
+    "type": {
+      "title": "Type",
+      "note": "Bungee for headings and key labels, Atkinson Hyperlegible for everything you read, Silkscreen for small cabinet labels.",
+      "mega": "Mega · Bungee 44–72",
+      "h1": "H1 · Bungee 28–40",
+      "h2": "H2 · Bungee 20",
+      "h3": "H3 · Bungee 16",
+      "taskTitle": "Task title · Atkinson 17 bold",
+      "body": "Body · Atkinson 16",
+      "small": "Small · Atkinson 14",
+      "label": "Label · Silkscreen 12",
+      "sampleMega": "Now",
+      "sampleH1": "Task editor",
+      "sampleH2": "Still open",
+      "sampleH3": "If the day passes",
+      "sampleTaskTitle": "Water the fiddle-leaf",
+      "sampleBody": "The first Wednesday of the month, every 3 months. Old paint cans go to the depot, not the curb.",
+      "sampleSmall": "Every month after it's done",
+      "sampleLabel": "{{date}} · From earlier days"
+    },
+    "buttons": {
+      "title": "Buttons",
+      "note": "Raised on a hard slab at rest. Pressing slides the face down onto the page and the slab disappears; release pops it back. Disabled sits flush and unlit. Press the “rest” ones.",
+      "primary": "Primary",
+      "secondary": "Secondary",
+      "quiet": "Quiet",
+      "discard": "Discard · never red, never loud",
+      "sizes": "Sizes",
+      "save": "Save task",
+      "edit": "Edit task",
+      "cancel": "Cancel",
+      "discardKey": "Discard",
+      "addTask": "Add task",
+      "default": "Default",
+      "small": "Small"
+    },
+    "check": {
+      "title": "Complete control",
+      "note": "A raised square key. Done means it stays pressed in and lights up cyan.",
+      "example": "Example, {{state}}"
+    },
+    "toggle": {
+      "title": "Toggle",
+      "note": "A raised block riding in a sunk track. On: it slides right and the track lights magenta.",
+      "label": "Ends on a date"
+    },
+    "seg": {
+      "title": "Segmented control",
+      "note": "A row of separate keys. The chosen one is latched down and lit; the others stand proud. Filter keys are the small kind, in a row that scrolls sideways on the phone.",
+      "default": "Default",
+      "weekdays": "Weekdays (multi-select)",
+      "filterKeys": "Filter keys",
+      "everyone": "Everyone",
+      "mine": "Mine",
+      "anyRoom": "Any room",
+      "garage": "Garage",
+      "attic": "Attic",
+      "stateExample": "Example, {{state}}",
+      "days": {
+        "mo": "Mo",
+        "tu": "Tu",
+        "we": "We",
+        "th": "Th",
+        "fr": "Fr",
+        "monday": "Monday",
+        "tuesday": "Tuesday",
+        "wednesday": "Wednesday",
+        "thursday": "Thursday",
+        "friday": "Friday"
+      }
+    },
+    "fields": {
+      "title": "Input and select",
+      "note": "You type into a well, so text inputs are sunk into the page. You press a select, so it is raised like a key.",
+      "titleLabel": "Title",
+      "titleValue": "Clean gutters",
+      "titleEmpty": "Title · empty",
+      "titlePlaceholder": "What needs doing?",
+      "focus": "Focus",
+      "focusValue": "Test smoke detectors",
+      "disabled": "Disabled",
+      "disabledValue": "Change AC filter",
+      "notes": "Notes",
+      "notesValue": "Filters are on the shelf above the dryer.",
+      "notesHint": "Optional. Shown when the task is opened.",
+      "interval": "Interval",
+      "room": "Room, {{state}}",
+      "garage": "Garage",
+      "kitchen": "Kitchen",
+      "attic": "Attic",
+      "garden": "Garden"
+    },
+    "chips": {
+      "title": "Chips",
+      "note": "Chips are information, not controls, so they lie flat. People carry a coloured initial block; rooms carry a cyan outline.",
+      "kitchen": "Kitchen",
+      "garage": "Garage",
+      "attic": "Attic"
+    },
+    "task": {
+      "title": "Task row",
+      "note": "Same row whether the task is for today or still open from an earlier day: the date is stated in plain text and nothing changes colour. Specimen text only; no task data.",
+      "curb": "Bulk trash to the curb",
+      "curbMeta": "First Wednesday, every 3 months",
+      "gutters": "Clean gutters",
+      "guttersMeta": "Since {{date}} · one-off",
+      "smoke": "Test smoke detectors",
+      "smokeMeta": "The 2nd, every 6 months · nobody, no room",
+      "fridge": "Wipe the fridge shelves",
+      "fridgeMeta": "Done",
+      "garage": "Garage",
+      "garden": "Garden",
+      "kitchen": "Kitchen"
+    },
+    "undo": {
+      "title": "Undo window",
+      "note_one": "Completing or discarding never asks first. The row stays where it is for {{count}} second with an Undo key, a thin bar drains along its bottom edge, then the row folds away. Discarded rows go dashed and quiet. With reduced motion the bar is not shown.",
+      "note_other": "Completing or discarding never asks first. The row stays where it is for {{count}} seconds with an Undo key, a thin bar drains along its bottom edge, then the row folds away. Discarded rows go dashed and quiet. With reduced motion the bar is not shown.",
+      "plant": "Water the fiddle-leaf",
+      "plantMeta": "Done by {{name}} just now",
+      "gutters": "Clean gutters",
+      "guttersMeta": "Since {{date}} · one-off",
+      "garden": "Garden",
+      "caption": "Above: done, pending · discarded, pending"
+    },
+    "empty": {
+      "title": "Empty state",
+      "note": "Neutral and warm. It says what is (not) there and, when a filter caused it, offers a way back. It never congratulates, counts or keeps score.",
+      "nothingTitle": "Nothing planned for today",
+      "nothingText": "The house can look after itself for a bit.",
+      "noMatchTitle": "No tasks match",
+      "noMatchText": "Try another word, or clear the filters to see every task.",
+      "showAll": "Show every task"
+    },
+    "section": {
+      "title": "Section header",
+      "note": "A cyan heading over a rule, with a small pixel note on the right.",
+      "today": "Today",
+      "stillOpen": "Still open",
+      "fromEarlier": "From earlier days"
+    },
+    "nav": {
+      "title": "Navigation",
+      "note": "On the phone the bottom bar holds Now, Upcoming, All tasks and the magenta Add key at the thumb end; House is a key in the top bar. On the computer all four stack in the left rail and Add task sits in each page header. The current screen is the key held down.",
+      "example": "Navigation example",
+      "topBar": "Phone top bar:",
+      "restCurrent": "Rest · current"
+    },
+    "dialog": {
+      "title": "Dialog",
+      "note": "Floats on a magenta slab above a dimmed page. Kept for actions that cannot be undone. Focus moves in, Tab stays inside, Escape closes. The safe choice is the plain key; the copy states what happens and nothing else.",
+      "bar": "Delete task",
+      "heading": "Delete this task?",
+      "keep": "Keep it",
+      "delete": "Delete task",
+      "body": "<strong>Bulk trash to the curb</strong> leaves every list and nothing new turns up. This cannot be undone. If you only need a break from it, pause it instead.",
+      "openReal": "Open it for real",
+      "demo": "This is a demonstration; nothing is deleted."
+    },
+    "schedule": {
+      "title": "Schedule sentence",
+      "note": "The server restates a schedule in plain words, with its secondary note and next dates, in the chosen language. The task editor will show it under the schedule fields. Each sample below is asked of the server as it is.",
+      "samples": {
+        "oneOffDay": "Once, on a day",
+        "oneOffNoDate": "Once, no date",
+        "afterCompletion": "After completion",
+        "interval": "Every N weeks",
+        "weekdays": "Weekdays",
+        "dayOfMonth": "Day of the month",
+        "nthWeekday": "Nth weekday",
+        "invalid": "A schedule the server cannot use"
+      }
+    },
+    "server": {
+      "title": "Server link",
+      "note": "Development only. Proves the link to the API; it is not part of any screen."
+    }
+  },
+  "schedulePlain": {
+    "label": "In plain words",
+    "loading": "Working out the schedule…",
+    "unavailable": "The schedule could not be read out just now. Try again in a moment.",
+    "nextDates": "Next dates"
+  }
+}

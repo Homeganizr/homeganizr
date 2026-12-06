@@ -1,4 +1,5 @@
 import { useRef, type MouseEvent } from "react";
+import { useTranslation } from "react-i18next";
 import { NavLink, Link, Outlet, useMatch } from "react-router";
 import { ButtonLink } from "../components/Button/Button";
 import { Logo } from "../components/Type/Type";
@@ -13,6 +14,7 @@ import styles from "./AppShell.module.css";
  * House sits in the top bar.
  */
 export function AppShell() {
+  const { t } = useTranslation();
   const onHouse = useMatch("/house") !== null;
   const onNewTask = useMatch("/tasks/new") !== null;
   const onTask = useMatch("/tasks/:taskId") !== null;
@@ -28,10 +30,10 @@ export function AppShell() {
   return (
     <div className={cls}>
       <a href="#main" className={styles.skip} onClick={skip}>
-        Skip to content
+        {t("shell.skipLink")}
       </a>
       <header className={styles.rail}>
-        <Link to="/now" className={styles.railLogo} aria-label="Homeganizr, Now">
+        <Link to="/now" className={styles.railLogo} aria-label={t("shell.logoLink")}>
           <Logo />
         </Link>
 
@@ -44,7 +46,7 @@ export function AppShell() {
             aria-current={onHouse ? "page" : undefined}
           >
             <Icon name="house" />
-            House
+            {t("shell.nav.house")}
           </ButtonLink>
         </div>
         <div className={styles.floor} aria-hidden="true" />
@@ -54,28 +56,27 @@ export function AppShell() {
         <Outlet />
       </main>
 
-      <nav className={styles.nav} aria-label="Main">
+      <nav className={styles.nav} aria-label={t("shell.nav.label")}>
         <NavLink to="/now" className={styles.item}>
           <Icon name="now" />
-          Now
+          {t("shell.nav.now")}
         </NavLink>
         <NavLink to="/upcoming" className={styles.item}>
           <Icon name="upcoming" />
-          Upcoming
+          {t("shell.nav.upcoming")}
         </NavLink>
         <NavLink to="/tasks" end className={styles.item}>
           <Icon name="tasks" />
-          All tasks
+          {t("shell.nav.tasks")}
         </NavLink>
         <NavLink to="/house" className={[styles.item, styles.houseItem].join(" ")}>
           <Icon name="house" />
-          House
+          {t("shell.nav.house")}
         </NavLink>
         <Link to="/tasks/new" className={[styles.item, styles.addItem].join(" ")}>
           <Icon name="add" />
-          <span>
-            Add<span className="sr-only"> task</span>
-          </span>
+          <span aria-hidden="true">{t("shell.nav.add")}</span>
+          <span className="sr-only">{t("shell.addTask")}</span>
         </Link>
       </nav>
     </div>

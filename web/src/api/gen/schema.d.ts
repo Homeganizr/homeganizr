@@ -26,6 +26,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/schedule/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a schedule
+         * @description Restates a schedule as a plain sentence, with a secondary note, in the request's language (Accept-Language; English when none is supported), and lists up to three upcoming dates, as the schedule would run if a task with it were created today. Nothing is saved.
+         */
+        post: operations["previewSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -35,6 +55,147 @@ export interface components {
             status: "ok";
             /** @example 0.1.0 */
             version: string;
+        };
+        /** @description When a task happens. Exactly one kind: once, repeating a set time after it was last done, or fixed to the calendar. */
+        Schedule: components["schemas"]["OneOffSchedule"] | components["schemas"]["AfterCompletionSchedule"] | components["schemas"]["CalendarSchedule"];
+        /** @description Done once. */
+        OneOffSchedule: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "oneOff";
+            when: components["schemas"]["OneOffWhen"];
+        };
+        /** @description On a chosen day, at the latest by a deadline, or whenever (no date). */
+        OneOffWhen: components["schemas"]["OneOffOnDay"] | components["schemas"]["OneOffByDeadline"] | components["schemas"]["OneOffNoDate"];
+        /** @description Done on this day. */
+        OneOffOnDay: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "scheduledDay";
+            /** Format: date */
+            date: string;
+        };
+        /** @description Done at any time up to this day. */
+        OneOffByDeadline: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "deadline";
+            /** Format: date */
+            date: string;
+        };
+        /** @description Done whenever; it has no date. */
+        OneOffNoDate: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            mode: "noDate";
+        };
+        /** @description Repeats a set time after the day it was last done (or discarded), first due on firstDue, until the optional end date (inclusive). */
+        AfterCompletionSchedule: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "afterCompletion";
+            every: components["schemas"]["Every"];
+            unit: components["schemas"]["IntervalUnit"];
+            /** Format: date */
+            firstDue: string;
+            /**
+             * Format: date
+             * @description Last possible day, inclusive. Absent when the task never ends.
+             */
+            end?: string;
+        };
+        /** @description Fixed to the calendar: the dates of the rule, counted from the date "from", until the optional end date (inclusive). */
+        CalendarSchedule: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "calendar";
+            /**
+             * Format: date
+             * @description The date the rule counts from.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description Last possible day, inclusive. Absent when the task never ends.
+             */
+            end?: string;
+            rule: components["schemas"]["CalendarRule"];
+        };
+        /** @description The calendar pattern. */
+        CalendarRule: components["schemas"]["IntervalRule"] | components["schemas"]["WeekdaysRule"] | components["schemas"]["DayOfMonthRule"] | components["schemas"]["NthWeekdayRule"];
+        /** @description Every N days, weeks, months or years from the start date. */
+        IntervalRule: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            pattern: "interval";
+            every: components["schemas"]["Every"];
+            unit: components["schemas"]["IntervalUnit"];
+        };
+        /** @description The chosen weekdays, every N weeks. Weeks run Monday to Sunday; the week holding the start date is the first. */
+        WeekdaysRule: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            pattern: "weekdays";
+            every: components["schemas"]["Every"];
+            weekdays: components["schemas"]["Weekday"][];
+        };
+        /** @description A day of the month, every N months; the last day of a month that is shorter. The month of the start date is the first. */
+        DayOfMonthRule: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            pattern: "dayOfMonth";
+            every: components["schemas"]["Every"];
+            day: number;
+        };
+        /** @description The first to fourth, or last, given weekday of the month, every N months. The month of the start date is the first. */
+        NthWeekdayRule: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            pattern: "nthWeekday";
+            every: components["schemas"]["Every"];
+            /** @enum {string} */
+            ordinal: "first" | "second" | "third" | "fourth" | "last";
+            weekday: components["schemas"]["Weekday"];
+        };
+        /** @description The N of "every N". */
+        Every: number;
+        /** @enum {string} */
+        IntervalUnit: "days" | "weeks" | "months" | "years";
+        /** @enum {string} */
+        Weekday: "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+        SchedulePreview: {
+            /**
+             * @description The schedule restated as plain sentences, in the request's language.
+             * @example Monday and Thursday, every week.
+             */
+            sentence: string;
+            /**
+             * @description The secondary line under the sentence, in the request's language. Absent when there is none.
+             * @example Fixed to the calendar: doing it early or late never moves the next one.
+             */
+            note?: string;
+            /** @description Up to three upcoming dates, soonest first, as the schedule would run if created today. Empty for a task with no date. */
+            nextDates: string[];
         };
         Error: {
             /**
@@ -74,6 +235,48 @@ export interface operations {
             };
             /** @description A dependency is unavailable. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    previewSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Schedule"];
+            };
+        };
+        responses: {
+            /** @description The sentence, the note and the next dates. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SchedulePreview"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The schedule is well formed but cannot be used (code invalid_schedule), such as a date in the past or an end date before the start. The message says why, in the request's language. */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

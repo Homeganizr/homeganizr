@@ -1,0 +1,63 @@
+# Throwaway Spanish for the tests only: it proves the catalogue can express
+# Spanish word order, ordinals, dates, lists, plural weekdays and a sentence
+# for an interval of 1 worded differently from the others. Not the real
+# translation, which lives in locales/es.toml and is the translator's.
+
+[schedule.after_completion.month]
+one = "Cada mes, contando desde la última vez."
+many = "Cada {{.Count}} meses, contando desde la última vez."
+other = "Cada {{.Count}} meses, contando desde la última vez."
+
+[schedule.calendar.weekdays]
+one = "Todos los {{.WeekdaysPlural}}."
+many = "Los {{.WeekdaysPlural}}, cada {{.Count}} semanas."
+other = "Los {{.WeekdaysPlural}}, cada {{.Count}} semanas."
+
+[schedule.calendar.day_of_month]
+one = "El día {{.Day}} de cada mes."
+many = "El día {{.Day}} del mes, cada {{.Count}} meses."
+other = "El día {{.Day}} del mes, cada {{.Count}} meses."
+
+[schedule.calendar.nth_weekday.first]
+one = "El primer {{.Weekday}} de cada mes."
+many = "El primer {{.Weekday}} del mes, cada {{.Count}} meses."
+other = "El primer {{.Weekday}} del mes, cada {{.Count}} meses."
+
+[date.long]
+other = "{{.Weekday}} {{.Day}} de {{.Month}} de {{.Year}}"
+
+[date.weekday.monday]
+other = "lunes"
+
+[date.weekday.wednesday]
+other = "miércoles"
+
+[date.weekday.thursday]
+other = "jueves"
+
+[date.weekday.saturday]
+other = "sábado"
+
+[date.weekday_plural.monday]
+other = "lunes"
+
+[date.weekday_plural.wednesday]
+other = "miércoles"
+
+[date.weekday_plural.thursday]
+other = "jueves"
+
+[date.weekday_plural.saturday]
+other = "sábados"
+
+[date.month.december]
+other = "diciembre"
+
+[list.pair]
+other = "{{.First}} y {{.Rest}}"
+
+[list.middle]
+other = "{{.First}}, {{.Rest}}"
+
+[list.end]
+other = "{{.First}} y {{.Rest}}"

@@ -2,6 +2,7 @@ package observability_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -13,7 +14,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/text/language"
 
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
@@ -261,4 +264,41 @@ func TestPanicLineCarriesTheStack(t *testing.T) {
 	assert.Equal(t, "kaboom", errs[0].Str(observability.KeyPanic))
 	assert.Contains(t, errs[0].Str(observability.KeyStack), "http_test.go")
 	assert.Equal(t, res.Header().Get(observability.HeaderRequestID), errs[0].Str(observability.KeyRequestID))
+}
+
+// The timeout answer is in the request's language.
+func TestTimeoutAnswerFollowsTheLanguage(t *testing.T) {
+	r := chi.NewRouter()
+	r.Use(i18n.Middleware, observability.Timeout(10*time.Millisecond))
+	r.Get("/slow", func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+	for header, lang := range map[string]language.Tag{"fr": i18n.French, "es": i18n.Spanish, "en": i18n.English} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slow", nil)
+		req.Header.Set("Accept-Language", header)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusGatewayTimeout, rec.Code)
+		var e struct{ Code, Message string }
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &e), rec.Body.String())
+		assert.Equal(t, "timeout", e.Code)
+		assert.Equal(t, i18n.Render(lang, i18n.ErrorTimeoutDeadline, nil), e.Message, header)
+	}
+}
+
+// The panic answer is in the request's language.
+func TestPanicAnswerFollowsTheLanguage(t *testing.T) {
+	m := observability.NewMetrics()
+	r := chi.NewRouter()
+	r.Use(i18n.Middleware, m.Recoverer())
+	r.Get("/boom", func(http.ResponseWriter, *http.Request) { panic("boom") })
+	for header, lang := range map[string]language.Tag{"fr": i18n.French, "es": i18n.Spanish, "en": i18n.English} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/boom", nil)
+		req.Header.Set("Accept-Language", header)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusInternalServerError, rec.Code)
+		var e struct{ Code, Message string }
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &e), rec.Body.String())
+		assert.Equal(t, "internal", e.Code)
+		assert.Equal(t, i18n.Render(lang, i18n.ErrorInternalUnexpected, nil), e.Message, header)
+	}
 }

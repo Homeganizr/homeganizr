@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
@@ -16,13 +17,14 @@ type HealthChecker interface {
 }
 
 type Handler struct {
-	health HealthChecker
+	health    HealthChecker
+	schedules SchedulePreviewer
 }
 
 var _ gen.StrictServerInterface = (*Handler)(nil)
 
-func New(health HealthChecker) *Handler {
-	return &Handler{health: health}
+func New(health HealthChecker, schedules SchedulePreviewer) *Handler {
+	return &Handler{health: health, schedules: schedules}
 }
 
 func (h *Handler) GetHealth(ctx context.Context, _ gen.GetHealthRequestObject) (gen.GetHealthResponseObject, error) {
@@ -31,7 +33,7 @@ func (h *Handler) GetHealth(ctx context.Context, _ gen.GetHealthRequestObject) (
 		// Handled here: the service and the repositories return the error
 		// without logging it.
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "health check failed", observability.Err(err))
-		return gen.GetHealth503JSONResponse{Code: "unavailable", Message: "a dependency is unavailable"}, nil
+		return gen.GetHealth503JSONResponse{Code: "unavailable", Message: i18n.RenderContext(ctx, i18n.ErrorUnavailableDependency, nil)}, nil
 	}
 	return gen.GetHealth200JSONResponse{Status: gen.Ok, Version: st.Version}, nil
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/api"
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/mcp"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
@@ -29,6 +30,8 @@ import (
 // deadline. These
 // are the transport's concerns, done once per request; authentication and
 // household resolution will join them and put their result in the context.
+// The language (i18n.Middleware) is chosen here too, so MCP tool calls, which
+// carry the context and no headers into the pipeline, answer in it as well.
 //
 // After routing, API requests go through the pipeline (body limit, contract
 // validation, exact property names, binding, strict middlewares, handler).
@@ -47,6 +50,7 @@ func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *o
 	r.MethodNotAllowed(api.MethodNotAllowed)
 	r.Use(
 		observability.RequestID,
+		i18n.Middleware,
 		metrics.Middleware(logger, healthRoute),
 		metrics.Recoverer(),
 		observability.Timeout(cfg.RequestTimeout),
