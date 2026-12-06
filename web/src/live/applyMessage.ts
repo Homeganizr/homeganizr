@@ -24,7 +24,7 @@ export function applyMessage(queryClient: QueryClient, message: WSMessage, conne
     case "me.updated":
       return applyMeUpdated(queryClient, message.me);
     case "rooms.changed":
-      return applyRoomsChanged(queryClient, message.rooms);
+      return applyRoomsChanged(queryClient);
     case "session.ended":
       connection.stop();
       return endSession(queryClient);
