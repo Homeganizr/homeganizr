@@ -51,7 +51,7 @@ const (
 )
 
 // portNames are the port variables of a block, in port order.
-var portNames = []string{"POSTGRES_PORT", "VALKEY_PORT", "BACKEND_PORT", "METRICS_PORT", "WEB_PORT", "E2E_PORT", "SCREENSHOT_PORT"}
+var portNames = []string{"POSTGRES_PORT", "VALKEY_PORT", "BACKEND_PORT", "METRICS_PORT", "WEB_PORT", "E2E_PORT", "SCREENSHOT_PORT", "MAILPIT_SMTP_PORT", "MAILPIT_WEB_PORT"}
 
 // derivedKeys follow the ports (mise.toml); an assignment in .env would override that.
 var derivedKeys = []string{"HOMEGANIZR_ADDR", "HOMEGANIZR_METRICS_ADDR", "HOMEGANIZR_VALKEY_URL", "HOMEGANIZR_DATABASE_URL", "HOMEGANIZR_MIGRATE_DATABASE_URL", "HOMEGANIZR_BACKEND_URL"}
@@ -240,19 +240,46 @@ func renderBlock(top string, first int) string {
 // out, and whether it generated a new block. A valid block is kept.
 func ensure(top, text string, reserved map[int]bool, busy func(int) bool) (out string, disabled []string, generated bool, err error) {
 	path, vars, found := parseBlock(text)
+	var first int
 	if !found || validBlock(top, path, vars) != nil {
+		if found && path == top && vars[nameKey] == projectName(top) {
+			first = extendPortBlock(vars, reserved, busy)
+		}
 		text, generated = removeBlocks(text), true
 	}
 	text, disabled = disableOwned(text)
 	text = strings.TrimRight(text, "\n") + "\n"
 	if generated {
-		first, err := chooseBlock(top, reserved, busy)
-		if err != nil {
-			return "", nil, false, err
+		if first == 0 {
+			first, err = chooseBlock(top, reserved, busy)
+			if err != nil {
+				return "", nil, false, err
+			}
 		}
 		text += renderBlock(top, first)
 	}
 	return text, disabled, generated, nil
+}
+
+// extendPortBlock gives an older block its Mailpit ports without moving
+// its services if the two new ports are free.
+func extendPortBlock(vars map[string]string, reserved map[int]bool, busy func(int) bool) int {
+	first, err := strconv.Atoi(vars[portNames[0]])
+	if err != nil || first < baseBlock || first >= baseBlock+blockCount*blockSize || (first-baseBlock)%blockSize != 0 {
+		return 0
+	}
+	for i, key := range portNames[:len(portNames)-2] {
+		if vars[key] != strconv.Itoa(first+i) {
+			return 0
+		}
+	}
+	for i, key := range portNames[len(portNames)-2:] {
+		p := first + len(portNames) - 2 + i
+		if vars[key] != "" || reserved[p] || busy(p) {
+			return 0
+		}
+	}
+	return first
 }
 
 // guard fails in a linked worktree unless the block in text is complete, belongs to top and

@@ -169,17 +169,17 @@ const (
 	ErrorForbiddenRefused           MessageID = "error.forbidden.refused"
 
 	// Signing in and creating a household.
-	ErrorInvalidCredentials       MessageID = "error.invalid_credentials.wrong"
-	ErrorTooManyAttempts          MessageID = "error.too_many_attempts.sign_in"
-	ErrorEmailInUse               MessageID = "error.email_in_use.taken"
-	ErrorPasswordTooShort         MessageID = "error.password_too_short.creation"
-	ErrorInvalidTimeZone          MessageID = "error.invalid_time_zone.unknown"
-	ErrorHouseholdCreationClosed  MessageID = "error.household_creation_closed.closed"
-	ErrorTooManyRequests          MessageID = "error.too_many_requests.wait"
-	ErrorInvalidNameBlank         MessageID = "error.invalid_name.blank"
-	ErrorInvalidNameCharacters    MessageID = "error.invalid_name.characters"
-	ErrorInvalidEmailShape        MessageID = "error.invalid_email.shape"
-	ErrorCrossOrigin              MessageID = "error.cross_origin.refused"
+	ErrorInvalidCredentials      MessageID = "error.invalid_credentials.wrong"
+	ErrorTooManyAttempts         MessageID = "error.too_many_attempts.sign_in"
+	ErrorEmailInUse              MessageID = "error.email_in_use.taken"
+	ErrorPasswordTooShort        MessageID = "error.password_too_short.creation"
+	ErrorInvalidTimeZone         MessageID = "error.invalid_time_zone.unknown"
+	ErrorHouseholdCreationClosed MessageID = "error.household_creation_closed.closed"
+	ErrorTooManyRequests         MessageID = "error.too_many_requests.wait"
+	ErrorInvalidNameBlank        MessageID = "error.invalid_name.blank"
+	ErrorInvalidNameCharacters   MessageID = "error.invalid_name.characters"
+	ErrorInvalidEmailShape       MessageID = "error.invalid_email.shape"
+	ErrorCrossOrigin             MessageID = "error.cross_origin.refused"
 
 	ErrorInvalidRequestBodyUndecodable        MessageID = "error.invalid_request.body_undecodable"
 	ErrorInvalidRequestBodyFieldWrongType     MessageID = "error.invalid_request.body_field_wrong_type"
@@ -259,4 +259,18 @@ const (
 
 	MCPResultNoContent MessageID = "mcp.result.no_content"
 	MCPResultFailed    MessageID = "mcp.result.failed"
+)
+
+const (
+	ErrorConfirmationLink     MessageID = "error.confirmation.link_unusable"
+	ErrorConfirmationPassword MessageID = "error.confirmation.password_mismatch"
+	ErrorConfirmationDelivery MessageID = "error.confirmation.delivery_unavailable"
+	ErrorConfirmationSignedIn MessageID = "error.confirmation.already_signed_in"
+
+	MailConfirmationSubject    MessageID = "mail.confirmation.subject"
+	MailConfirmationBody       MessageID = "mail.confirmation.body"
+	MailConfirmationLink       MessageID = "mail.confirmation.link"
+	MailExistingAccountSubject MessageID = "mail.existing_account.subject"
+	MailExistingAccountBody    MessageID = "mail.existing_account.body"
+	MailExistingAccountLink    MessageID = "mail.existing_account.link"
 )

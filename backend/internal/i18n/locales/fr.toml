@@ -680,3 +680,33 @@ other = "Ton nom contient des caractères invisibles, impossibles à utiliser. R
 
 [error.cross_origin.refused]
 other = "Cette requête vient d'un autre site, elle a donc été refusée. Ouvre l'application elle-même et réessaie."
+
+["error.confirmation.link_unusable"]
+other = "Ce lien est inutilisable. Demande un nouveau lien pour confirmer ton adresse e-mail."
+
+["error.confirmation.password_mismatch"]
+other = "Saisis le mot de passe que tu as choisi en demandant ce lien."
+
+["error.confirmation.delivery_unavailable"]
+other = "Nous n'avons pas pu accepter ta demande pour le moment. Attends un peu et réessaie."
+
+["error.confirmation.already_signed_in"]
+other = "Ta session est déjà ouverte. Déconnecte-toi et rouvre le même lien pour confirmer ton adresse e-mail."
+
+["mail.confirmation.subject"]
+other = "Confirme ton adresse e-mail pour Homeganizr"
+
+["mail.confirmation.body"]
+other = "Ouvre le lien et saisis le mot de passe que tu as choisi pour créer ton foyer. Le lien expire dans 24 heures. Si tu n'as pas demandé cet e-mail, tu peux l'ignorer."
+
+["mail.confirmation.link"]
+other = "Confirme ton adresse e-mail"
+
+["mail.existing_account.subject"]
+other = "Connecte-toi à Homeganizr"
+
+["mail.existing_account.body"]
+other = "Un compte Homeganizr est déjà associé à cette adresse e-mail. Connecte-toi pour accéder à ton foyer. Si tu n'as pas demandé cet e-mail, tu peux l'ignorer."
+
+["mail.existing_account.link"]
+other = "Connexion"

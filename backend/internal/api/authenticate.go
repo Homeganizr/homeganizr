@@ -29,9 +29,10 @@ import (
 
 // Authenticator identifies the member a proof belongs to. It returns
 // auth.ErrNotSignedIn for a proof that identifies nobody, and reports
-// whether the session behind it was renewed.
+// whether the session behind it was renewed. Renewal is allowed only when
+// renew is true.
 type Authenticator interface {
-	Authenticate(ctx context.Context, proof auth.Proof) (auth.Identity, bool, error)
+	Authenticate(ctx context.Context, proof auth.Proof, renew bool) (auth.Identity, bool, error)
 }
 
 // Carrier reads the proof a request carries and keeps it up to date on the
@@ -68,6 +69,11 @@ type Issuer interface {
 // codeCrossOrigin answers a request refused by an Issuer.
 const codeCrossOrigin = "cross_origin"
 
+func refuseCrossOrigin(ctx context.Context, w http.ResponseWriter) {
+	observability.Refused(ctx, http.StatusForbidden, codeCrossOrigin, "", i18n.Render(i18n.English, i18n.ErrorCrossOrigin, nil))
+	writeJSONError(w, http.StatusForbidden, codeCrossOrigin, i18n.RenderContext(ctx, i18n.ErrorCrossOrigin, nil))
+}
+
 // checkIssue applies every issuing carrier's check to a request for an
 // operation that sets a proof, and answers 403 when one refuses it.
 func (c *contract) checkIssue(ctx context.Context, w http.ResponseWriter, r *http.Request) bool {
@@ -76,8 +82,7 @@ func (c *contract) checkIssue(ctx context.Context, w http.ResponseWriter, r *htt
 		if !ok || issuer.CheckIssue(r) == nil {
 			continue
 		}
-		observability.Refused(ctx, http.StatusForbidden, codeCrossOrigin, "", i18n.Render(i18n.English, i18n.ErrorCrossOrigin, nil))
-		writeJSONError(w, http.StatusForbidden, codeCrossOrigin, i18n.RenderContext(ctx, i18n.ErrorCrossOrigin, nil))
+		refuseCrossOrigin(ctx, w)
 		return false
 	}
 	return true
@@ -103,8 +108,7 @@ func (c *contract) checkUpgrade(ctx context.Context, w http.ResponseWriter, r *h
 		if !ok || guard.CheckUpgrade(r) == nil {
 			continue
 		}
-		observability.Refused(ctx, http.StatusForbidden, codeCrossOrigin, "", i18n.Render(i18n.English, i18n.ErrorCrossOrigin, nil))
-		writeJSONError(w, http.StatusForbidden, codeCrossOrigin, i18n.RenderContext(ctx, i18n.ErrorCrossOrigin, nil))
+		refuseCrossOrigin(ctx, w)
 		return false
 	}
 	return true
@@ -167,14 +171,16 @@ func secured(spec *openapi3.T, op *openapi3.Operation) bool {
 // the log and the member's language. It answers 401 not_signed_in for a
 // secured operation without a valid proof, and 500 when identifying fails;
 // it then returns false.
-func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *http.Request, secured bool) (context.Context, bool) {
+func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *http.Request, secured, checkOnly bool) (context.Context, bool) {
 	identified := false
 	// The first carrier with a proof decides.
 	if carrier, proof, found := c.findProof(r); found {
-		id, renewed, err := c.auth.Authenticate(ctx, proof)
+		id, renewed, err := c.auth.Authenticate(ctx, proof, !checkOnly)
 		switch {
 		case errors.Is(err, auth.ErrNotSignedIn):
-			carrier.Rejected(w, proof)
+			if !checkOnly {
+				carrier.Rejected(w, proof)
+			}
 		case err != nil:
 			if deadlinePassed(ctx) {
 				writeTimeout(ctx, w, err)
@@ -194,7 +200,7 @@ func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *h
 			if tag, err := language.Parse(id.Language); err == nil {
 				ctx = i18n.WithLanguage(ctx, tag)
 			}
-			if renewed {
+			if renewed && !checkOnly {
 				carrier.Renewed(w, proof)
 			}
 			identified = true

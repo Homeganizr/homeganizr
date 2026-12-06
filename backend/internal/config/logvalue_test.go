@@ -79,7 +79,7 @@ func TestNoSecretReachesTheLog(t *testing.T) {
 		for _, name := range strings.Split(p, ".") {
 			v = v.FieldByName(name)
 		}
-		assert.Equal(t, reflect.TypeFor[config.DSN](), v.Type(),
+		assert.True(t, maskingTypes[v.Type()],
 			"string field %s is neither listed as harmless in plainStrings nor of a type that masks itself", p)
 	}
 	// The maskedValue appears only in the fields listed as harmless.
