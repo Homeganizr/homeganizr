@@ -55,6 +55,7 @@ func appConfig(httpCfg config.HTTPConfig) config.Config {
 		},
 		Counters: config.CountersConfig{MaxRows: service.DefaultMaxCounterRows},
 		Sweep:    config.SweepConfig{Interval: time.Hour},
+		Live:     config.LiveConfig{PingInterval: 30 * time.Second, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10},
 	}
 }
 
@@ -72,6 +73,8 @@ type appStack struct {
 	cookieName string
 	// passwords is the app's hasher, whose queue a test may fill itself.
 	passwords *service.Passwords
+	// stopHub stops the live hub, as a shutdown does, and waits for it.
+	stopHub func()
 }
 
 // cheapHashing hashes passwords with tiny argon2id parameters, so that the
@@ -114,6 +117,18 @@ func newAppStackHashing(t *testing.T, cfg config.Config, hashing func(int, int, 
 	require.NoError(t, err)
 	apiHandler, srv, err := newAPI(a.handler, m, cfg.HTTP, logger, "t", a.auth)
 	require.NoError(t, err)
+	// The live hub runs as in serve; stopped before the pool closes.
+	hubCtx, cancelHub := context.WithCancel(ctx)
+	hubDone := make(chan struct{})
+	go func() {
+		defer close(hubDone)
+		a.hub.Run(hubCtx)
+	}()
+	stopHub := func() {
+		cancelHub()
+		<-hubDone
+	}
+	t.Cleanup(stopHub)
 	cookieName := api.SessionCookieName
 	if !cfg.Session.CookieSecure {
 		cookieName = api.InsecureSessionCookieName
@@ -125,6 +140,7 @@ func newAppStackHashing(t *testing.T, cfg config.Config, hashing func(int, int, 
 		sweeper:    a.sweeper,
 		cookieName: cookieName,
 		passwords:  a.passwords,
+		stopHub:    stopHub,
 	}
 }
 

@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Of what is described here, creating a household, signing in and out, the scheduling rules and the languages exist in code: the engine is used by no screen yet except a schedule preview on the development component sheet, and the app shell is translated.
+Status: v1 scope agreed on 2026-12-05. Of what is described here, creating a household, signing in and out, live updates (for what exists so far), the scheduling rules and the languages exist in code: the engine is used by no screen yet except a schedule preview on the development component sheet, and the app shell is translated.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 

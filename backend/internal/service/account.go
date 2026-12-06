@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
+	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
@@ -134,6 +135,9 @@ type AccountDeps struct {
 	IdentityTx  Transactor
 	Passwords   *Passwords
 	Now         func() time.Time
+	// Events delivers what changed to the open screens. Nil publishes
+	// nothing.
+	Events events.Publisher
 }
 
 // AccountService creates households, signs members in and out, and tells
@@ -696,7 +700,17 @@ func (s *AccountService) SignOut(ctx context.Context) error {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "member signed out",
 			slog.String(observability.KeyMemberID, id.MemberID.String()))
 	}
+	// Even when the session was already gone: a connection still open on it
+	// ends now rather than at its next check.
+	s.publish(ctx, events.ToSession(id.HouseholdID, id.MemberID, id.SessionKey), events.Message{Type: events.TypeSessionEnded})
 	return nil
+}
+
+// publish hands a change to the open screens, when there is a publisher.
+func (s *AccountService) publish(ctx context.Context, to events.Audience, msg events.Message) {
+	if s.Events != nil {
+		s.Events.Publish(ctx, to, msg)
+	}
 }
 
 // Authenticate is the authenticator: it turns a proof into the member it
@@ -712,6 +726,34 @@ func (s *AccountService) Authenticate(ctx context.Context, proof auth.Proof) (au
 	if !ok {
 		return auth.Identity{}, false, auth.ErrNotSignedIn
 	}
+	return s.identify(ctx, tokenHash, true)
+}
+
+// CheckSession tells whether the session the context's member was
+// identified with is still on: nil if it is, auth.ErrNotSignedIn when it was
+// signed out, ran out (it is then deleted, as a request would) or no longer
+// names that member. It looks the session up exactly as a request does,
+// through the identity transactor, but never renews it: a live connection
+// that stays open is not a use of the session.
+func (s *AccountService) CheckSession(ctx context.Context) error {
+	id, ok := auth.From(ctx)
+	if !ok || id.SessionKey == nil {
+		return auth.ErrNotSignedIn
+	}
+	found, _, err := s.identify(ctx, id.SessionKey, false)
+	if err != nil {
+		return err
+	}
+	if found.MemberID != id.MemberID || found.HouseholdID != id.HouseholdID {
+		return auth.ErrNotSignedIn
+	}
+	return nil
+}
+
+// identify finds the member behind a session's token hash, and pushes the
+// session's end back when renew is set and it is due. An expired session is
+// deleted.
+func (s *AccountService) identify(ctx context.Context, tokenHash []byte, renew bool) (auth.Identity, bool, error) {
 	now := s.now()
 	var (
 		session          store.Session
@@ -728,7 +770,7 @@ func (s *AccountService) Authenticate(ctx context.Context, proof auth.Proof) (au
 			_, err := s.Sessions.Delete(ctx, tokenHash)
 			return err
 		}
-		if now.Sub(session.LastUsedAt) >= SessionRenewEvery {
+		if renew && now.Sub(session.LastUsedAt) >= SessionRenewEvery {
 			renewed = true
 			return s.Sessions.Touch(ctx, tokenHash, now, now.Add(SessionLifetime))
 		}
@@ -800,6 +842,8 @@ func (s *AccountService) UpdateLanguage(ctx context.Context, language string) (M
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "member language changed",
 		slog.String(observability.KeyMemberID, id.MemberID.String()), slog.String(keyLanguage, language))
+	// Every open screen of the member follows, this one included.
+	s.publish(ctx, events.ToMember(id.HouseholdID, id.MemberID), events.Message{Type: events.TypeMeUpdated, Payload: me})
 	return me, nil
 }
 

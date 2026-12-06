@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
@@ -32,4 +33,24 @@ func TestGetHealthUnavailable(t *testing.T) {
 	resp, err := h.GetHealth(t.Context(), gen.GetHealthRequestObject{})
 	require.NoError(t, err)
 	assert.IsType(t, gen.GetHealth503JSONResponse{}, resp)
+}
+
+// The live encoder writes each message in the contract's shape, and refuses
+// a message it does not know rather than send something else.
+func TestEncodeLive(t *testing.T) {
+	hello, err := handler.EncodeLive(events.Message{Type: events.TypeHello, Payload: events.Hello{Version: "1.0.0"}})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"type":"hello","version":"1.0.0"}`, string(hello))
+	ended, err := handler.EncodeLive(events.Message{Type: events.TypeSessionEnded})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"type":"session.ended"}`, string(ended))
+
+	for _, m := range []events.Message{
+		{Type: "not.a.type"},
+		{Type: events.TypeMeUpdated, Payload: "not a member"},
+		{Type: events.TypeHello, Payload: "1.0.0"},
+	} {
+		_, err := handler.EncodeLive(m)
+		assert.Error(t, err, "%v", m)
+	}
 }

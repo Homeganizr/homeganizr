@@ -63,8 +63,9 @@ func NewSessionCookie(secure bool, maxAge time.Duration) *SessionCookie {
 }
 
 var (
-	_ Carrier = (*SessionCookie)(nil)
-	_ Issuer  = (*SessionCookie)(nil)
+	_ Carrier      = (*SessionCookie)(nil)
+	_ Issuer       = (*SessionCookie)(nil)
+	_ UpgradeGuard = (*SessionCookie)(nil)
 )
 
 // Name is the cookie's name, which depends on the Secure setting.
@@ -73,6 +74,32 @@ func (c *SessionCookie) Name() string { return c.name }
 // CheckIssue refuses a request that sets or clears the cookie when the
 // browser says it comes from another origin: the check Read applies.
 func (c *SessionCookie) CheckIssue(r *http.Request) error { return c.origin.Check(r) }
+
+// CheckUpgrade refuses a WebSocket handshake (a GET) that the browser says
+// comes from another origin, by the rule Read applies to a request that
+// changes something: a browser sends the cookie with a cross-site handshake,
+// and the connection it opens acts for the member as long as it lasts.
+//
+// A handshake with neither Sec-Fetch-Site nor Origin passes, as it does for
+// a state-changing request: every browser sends Origin on a WebSocket
+// handshake (RFC 6455, 4.1), so such a request does not come from a browser,
+// and a client that is not a browser could send any Origin it likes anyway.
+func (c *SessionCookie) CheckUpgrade(r *http.Request) error {
+	return c.origin.Check(asStateChanging(r))
+}
+
+// asStateChanging is r as the cross-origin rule sees a request that changes
+// something: a safe method is never checked, so a GET is looked at as a
+// POST. Only the method differs; r itself is untouched.
+func asStateChanging(r *http.Request) *http.Request {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		cp := r.WithContext(r.Context())
+		cp.Method = http.MethodPost
+		return cp
+	}
+	return r
+}
 
 // Read returns the session the cookie carries. On a request that changes
 // something and does not come from the app's own origin, the cookie is

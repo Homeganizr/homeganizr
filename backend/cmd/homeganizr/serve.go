@@ -16,6 +16,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/store/cache"
 	"github.com/homeganizr/homeganizr/backend/internal/clientaddr"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
+	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
@@ -116,10 +117,23 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 		defer close(swept)
 		app.sweeper.Run(sweepCtx)
 	}()
+	// The live hub too. A signal cancels ctx, so its connections are closed
+	// ("going away") while the servers drain: a hijacked connection is not
+	// in-flight work net/http waits for.
+	hubCtx, stopHub := context.WithCancel(ctx)
+	hubDone := make(chan struct{})
+	go func() {
+		defer close(hubDone)
+		app.hub.Run(hubCtx)
+	}()
 	err = runServers(ctx, cfg.HTTP.ShutdownTimeout,
 		boundServer{name: serverAPI, srv: newServer(ctx, public, cfg.HTTP), ln: publicLn},
 		boundServer{name: serverMetrics, srv: newMetricsServer(ctx, metrics, cfg.HTTP), ln: metricsLn},
 	)
+	// Connections still check their sessions in the database: closed before
+	// the pool.
+	stopHub()
+	<-hubDone
 	stopSweep()
 	<-swept
 	postgres.ClosePool(ctx, pool)
@@ -148,6 +162,8 @@ type app struct {
 	sweeper service.Sweeper
 	// passwords is the hasher and its queue.
 	passwords *service.Passwords
+	// hub holds the live connections; its Run must run beside the servers.
+	hub *events.Hub
 }
 
 // wiring is what wireApp builds from.
@@ -244,11 +260,23 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "repository chain wired", slog.Any(keyLayers, c.layers()))
 
 	householdTx := postgres.NewTransactor(pool)
-	accounts := service.NewAccountService(service.AccountDeps{
+	// The hub checks sessions through the account service, which publishes
+	// to the hub: the checker reaches the service once both exist.
+	var accounts *service.AccountService
+	hub, err := events.NewHub(events.Config{
+		Version:                 w.version,
+		MaxConnectionsPerMember: cfg.Live.MaxConnectionsPerMember,
+		PingInterval:            cfg.Live.PingInterval,
+		SessionCheckInterval:    cfg.Live.SessionCheckInterval,
+	}, handler.EncodeLive, func(ctx context.Context) error { return accounts.CheckSession(ctx) }, w.reg)
+	if err != nil {
+		return app{}, err
+	}
+	accounts = service.NewAccountService(service.AccountDeps{
 		Households: households, Members: members, Credentials: credentials,
 		Sessions: sessions, Throttles: throttles, RateLimits: rateLimits,
 		HouseholdTx: householdTx, IdentityTx: postgres.NewIdentityTransactor(pool),
-		Passwords: passwords, Now: now,
+		Passwords: passwords, Now: now, Events: hub,
 	}, service.AccountConfig{
 		CreationOpen:         cfg.Households.CreationOpen,
 		CreationLimit:        cfg.Households.CreationLimit,
@@ -264,11 +292,12 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		service.NewMemberLimiter(cfg.Preview.RatePerMinute, cfg.Preview.Burst, now))
 	cookie := api.NewSessionCookie(cfg.Session.CookieSecure, service.SessionLifetime)
 	return app{
-		handler:   handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie),
+		handler:   handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).WithLive(hub),
 		auth:      apiAuth{authenticator: accounts, carriers: []api.Carrier{cookie}},
 		clients:   clientaddr.New(trusted),
 		sweeper:   service.Sweeper{Accounts: accounts, Interval: cfg.Sweep.Interval},
 		passwords: passwords,
+		hub:       hub,
 	}, nil
 }
 

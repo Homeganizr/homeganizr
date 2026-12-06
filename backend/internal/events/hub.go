@@ -1,0 +1,329 @@
+package events
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
+
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
+)
+
+// Why a connection is refused before it opens.
+var (
+	// ErrTooManyConnections: the member already holds
+	// Config.MaxConnectionsPerMember connections.
+	ErrTooManyConnections = errors.New("the member holds the most live connections allowed")
+	// ErrStopped: the hub is shutting down.
+	ErrStopped = errors.New("the live hub is shutting down")
+)
+
+// Fixed limits of a connection.
+const (
+	// defaultSendQueue messages may wait for a connection; one more and the
+	// client is dropped as too slow.
+	defaultSendQueue = 16
+	// writeTimeout bounds the writing of one message.
+	writeTimeout = 10 * time.Second
+	// readLimit is the largest frame read from the browser, which sends no
+	// application message at all.
+	readLimit = 512
+)
+
+// Log keys of the hub's lines.
+const (
+	keyMessageType  = "message_type"
+	keyAudience     = "audience"
+	keyAudienceSize = "audience_size"
+	keyCloseReason  = "close_reason"
+	keyConnections  = "connections"
+)
+
+// SessionChecker tells whether the session a connection was opened with is
+// still on: nil if it is, auth.ErrNotSignedIn when it is gone or over, any
+// other error when that cannot be told. ctx carries the connection's
+// identity (auth.From). It must not count as a use of the session.
+type SessionChecker func(ctx context.Context) error
+
+// Config is what the operator decides (live.* settings), and the version
+// sent in hello.
+type Config struct {
+	// Version is the server's version, sent in every hello.
+	Version string
+	// MaxConnectionsPerMember is how many connections one member may hold.
+	MaxConnectionsPerMember int
+	// PingInterval is how often a connection is pinged; one that does not
+	// answer within it is dropped.
+	PingInterval time.Duration
+	// SessionCheckInterval is how often a connection checks its session.
+	SessionCheckInterval time.Duration
+	// SendQueue is how many messages may wait for one connection; zero is
+	// the default (16).
+	SendQueue int
+}
+
+// Hub holds the live connections, keyed by household first, and delivers
+// published messages to them.
+type Hub struct {
+	cfg      Config
+	encode   Encoder
+	sessions SessionChecker
+	metrics  hubMetrics
+
+	mu         sync.Mutex
+	households map[uuid.UUID]*householdConns
+	stopped    bool
+	wg         sync.WaitGroup
+}
+
+var _ Publisher = (*Hub)(nil)
+
+// householdConns is one household's part of the registry.
+type householdConns struct {
+	// members counts each member's connections, reserved ones included.
+	members map[uuid.UUID]int
+	// conns are the open connections.
+	conns map[*conn]struct{}
+}
+
+// hubMetrics are the hub's collectors. They are never labelled by household.
+type hubMetrics struct {
+	connections prometheus.Gauge
+	delivered   *prometheus.CounterVec
+}
+
+// NewHub returns a hub; Run must run for it to deliver and to stop. Its
+// collectors are registered on reg.
+func NewHub(cfg Config, encode Encoder, sessions SessionChecker, reg prometheus.Registerer) (*Hub, error) {
+	if cfg.MaxConnectionsPerMember <= 0 || cfg.PingInterval <= 0 || cfg.SessionCheckInterval <= 0 {
+		return nil, errors.New("live hub: the connection limit and the intervals must be positive")
+	}
+	if encode == nil || sessions == nil {
+		return nil, errors.New("live hub: an encoder and a session checker are required")
+	}
+	if cfg.SendQueue <= 0 {
+		cfg.SendQueue = defaultSendQueue
+	}
+	m := hubMetrics{
+		connections: prometheus.NewGauge(prometheus.GaugeOpts{
+			Name: "homeganizr_live_connections",
+			Help: "Live WebSocket connections open.",
+		}),
+		delivered: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "homeganizr_live_events_delivered_total",
+			Help: "Messages written to live WebSocket connections, by message type.",
+		}, []string{"type"}),
+	}
+	for _, c := range []prometheus.Collector{m.connections, m.delivered} {
+		if err := reg.Register(c); err != nil {
+			return nil, fmt.Errorf("live hub metrics: %w", err)
+		}
+	}
+	for _, t := range messageTypes {
+		m.delivered.WithLabelValues(string(t))
+	}
+	return &Hub{cfg: cfg, encode: encode, sessions: sessions, metrics: m, households: map[uuid.UUID]*householdConns{}}, nil
+}
+
+// Run keeps the hub open until ctx is cancelled, then closes every
+// connection with the "going away" code and returns once they are all
+// closed. No connection opens after that.
+func (h *Hub) Run(ctx context.Context) {
+	log := observability.FromContext(ctx)
+	log.LogAttrs(ctx, slog.LevelDebug, "live hub started")
+	<-ctx.Done()
+	h.mu.Lock()
+	h.stopped = true
+	var open []*conn
+	for _, hc := range h.households {
+		for c := range hc.conns {
+			open = append(open, c)
+		}
+	}
+	h.mu.Unlock()
+	for _, c := range open {
+		c.stop(reasonShutdown)
+	}
+	h.wg.Wait()
+	log.LogAttrs(ctx, slog.LevelInfo, "live connections closed", slog.Int(keyConnections, len(open)))
+}
+
+// Reservation is a place a member holds for a connection about to open. It
+// counts toward the member's limit from Reserve on.
+type Reservation struct {
+	hub  *Hub
+	id   auth.Identity
+	once sync.Once
+}
+
+// Reserve takes a place for a connection of id's member, or refuses with
+// ErrTooManyConnections or ErrStopped.
+func (h *Hub) Reserve(id auth.Identity) (*Reservation, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.stopped {
+		return nil, ErrStopped
+	}
+	hc := h.households[id.HouseholdID]
+	if hc == nil {
+		hc = &householdConns{members: map[uuid.UUID]int{}, conns: map[*conn]struct{}{}}
+		h.households[id.HouseholdID] = hc
+	}
+	if hc.members[id.MemberID] >= h.cfg.MaxConnectionsPerMember {
+		return nil, ErrTooManyConnections
+	}
+	hc.members[id.MemberID]++
+	return &Reservation{hub: h, id: id}, nil
+}
+
+// Release gives the place back. It is safe to call more than once, and
+// after the connection it was for has closed.
+func (r *Reservation) Release() {
+	r.once.Do(func() {
+		h := r.hub
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		hc := h.households[r.id.HouseholdID]
+		if hc == nil {
+			return
+		}
+		if hc.members[r.id.MemberID]--; hc.members[r.id.MemberID] <= 0 {
+			delete(hc.members, r.id.MemberID)
+		}
+		if len(hc.members) == 0 && len(hc.conns) == 0 {
+			delete(h.households, r.id.HouseholdID)
+		}
+	})
+}
+
+// Serve upgrades the request to a WebSocket and serves it until it closes,
+// in goroutines of its own: it returns as soon as the connection is open.
+// The request has passed the pipeline (authenticated, its Origin checked),
+// so the library's own Origin check is off. The connection keeps the
+// request's context values (logger, request id, identity, tenant) but not
+// its cancellation or deadline: it outlives the request. On failure the
+// answer has been written, the place is given back and the failure logged.
+func (r *Reservation) Serve(w http.ResponseWriter, req *http.Request) {
+	ctx := context.WithoutCancel(req.Context())
+	ws, err := websocket.Accept(w, req, &websocket.AcceptOptions{
+		InsecureSkipVerify: true, // the pipeline applied the Origin rule (api.UpgradeGuard)
+		CompressionMode:    websocket.CompressionDisabled,
+	})
+	if err != nil {
+		r.Release()
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "live connection could not be opened", observability.Err(err))
+		return
+	}
+	r.hub.serve(ctx, r, ws)
+}
+
+// socket is what a connection needs from the WebSocket (*websocket.Conn).
+type socket interface {
+	Reader(ctx context.Context) (websocket.MessageType, io.Reader, error)
+	Write(ctx context.Context, typ websocket.MessageType, p []byte) error
+	Ping(ctx context.Context) error
+	Close(code websocket.StatusCode, reason string) error
+	CloseNow() error
+	SetReadLimit(n int64)
+}
+
+// serve registers a connection that has just opened and starts it.
+func (h *Hub) serve(ctx context.Context, res *Reservation, ws socket) {
+	log := observability.FromContext(ctx)
+	ws.SetReadLimit(readLimit)
+	hello, err := h.encode(Message{Type: TypeHello, Payload: Hello{Version: h.cfg.Version}})
+	if err != nil {
+		res.Release()
+		log.LogAttrs(ctx, slog.LevelError, "live event could not be delivered",
+			slog.String(keyMessageType, string(TypeHello)), observability.Err(err))
+		_ = ws.Close(websocket.StatusInternalError, "")
+		return
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	c := &conn{
+		hub: h, ws: ws, id: res.id, res: res, abort: cancel,
+		send: make(chan outgoing, h.cfg.SendQueue), quit: make(chan struct{}),
+	}
+	// Queued before the connection is registered: hello is always first.
+	c.send <- outgoing{typ: TypeHello, data: hello}
+	h.mu.Lock()
+	if h.stopped {
+		h.mu.Unlock()
+		cancel()
+		res.Release()
+		_ = ws.Close(websocket.StatusGoingAway, closeText(reasonShutdown))
+		return
+	}
+	h.households[c.id.HouseholdID].conns[c] = struct{}{}
+	h.wg.Add(1)
+	h.mu.Unlock()
+	h.metrics.connections.Inc()
+	go c.run(ctx)
+}
+
+// remove takes a connection out of the registry and gives its place back.
+func (h *Hub) remove(c *conn) {
+	h.mu.Lock()
+	if hc := h.households[c.id.HouseholdID]; hc != nil {
+		delete(hc.conns, c)
+	}
+	h.mu.Unlock()
+	c.res.Release()
+	h.metrics.connections.Dec()
+}
+
+// Publish delivers msg to every connection of the audience: the household's
+// connections that match, and no other household's.
+func (h *Hub) Publish(ctx context.Context, to Audience, msg Message) {
+	log := observability.FromContext(ctx)
+	data, err := h.encode(msg)
+	if err != nil {
+		log.LogAttrs(ctx, slog.LevelError, "live event could not be delivered",
+			slog.String(keyMessageType, string(msg.Type)), observability.Err(err))
+		return
+	}
+	out := outgoing{typ: msg.Type, data: data, final: msg.Type == TypeSessionEnded}
+	targets := h.matching(to)
+	for _, c := range targets {
+		c.enqueue(out)
+	}
+	log.LogAttrs(ctx, slog.LevelDebug, "live event published",
+		slog.String(keyMessageType, string(msg.Type)), slog.String(keyAudience, to.kind.String()), slog.Int(keyAudienceSize, len(targets)))
+}
+
+// matching returns the open connections of the audience, looked up under
+// its household alone.
+func (h *Hub) matching(to Audience) []*conn {
+	if to.kind == audienceNone {
+		return nil
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	hc := h.households[to.household]
+	if hc == nil {
+		return nil
+	}
+	var out []*conn
+	for c := range hc.conns {
+		switch {
+		case c.id.HouseholdID != to.household:
+			// Cannot happen (the registry is keyed by household); checked
+			// anyway, since this is the line between households.
+			continue
+		case to.kind == audienceHousehold,
+			to.kind == audienceMember && c.id.MemberID == to.member,
+			to.kind == audienceSession && c.id.MemberID == to.member && string(c.id.SessionKey) == to.session:
+			out = append(out, c)
+		}
+	}
+	return out
+}

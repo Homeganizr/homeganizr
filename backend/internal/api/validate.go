@@ -45,6 +45,7 @@ type contract struct {
 	routes  map[string]*routers.Route // by "METHOD /path/{template}"
 	secured map[string]bool           // by "METHOD /path/{template}": needs a signed-in member
 	issues  map[string]bool           // by "METHOD /path/{template}": an answer sets a cookie
+	upgrade map[string]bool           // by "METHOD /path/{template}": switches protocols (a 101 answer)
 	options *openapi3filter.Options
 	auth    Authenticator
 	readers []Carrier
@@ -56,6 +57,7 @@ func newContract(spec *openapi3.T, cfg PipelineConfig) *contract {
 		routes:  map[string]*routers.Route{},
 		secured: map[string]bool{},
 		issues:  map[string]bool{},
+		upgrade: map[string]bool{},
 		auth:    cfg.Authenticator,
 		readers: cfg.Carriers,
 		// The validated value is what the handler binds (see strictjson.go).
@@ -73,6 +75,7 @@ func newContract(spec *openapi3.T, cfg PipelineConfig) *contract {
 			c.routes[method+" "+path] = &routers.Route{Spec: spec, Path: path, PathItem: item, Method: method, Operation: op}
 			c.secured[method+" "+path] = secured(spec, op)
 			c.issues[method+" "+path] = setsProof(op)
+			c.upgrade[method+" "+path] = upgrades(op)
 		}
 	}
 	return c
@@ -114,11 +117,20 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 		if c.issues[key] && !c.checkIssue(ctx, w, r) {
 			return
 		}
+		if c.upgrade[key] && !c.checkUpgrade(ctx, w, r) {
+			return
+		}
 		ctx, ok := c.authenticate(ctx, w, r, c.secured[key])
 		if !ok {
 			return
 		}
 		r = r.WithContext(ctx)
+		if c.upgrade[key] {
+			// The request as the handler's answer takes it over (see
+			// UpgradeRequest): its context is this one, without the request
+			// itself in it.
+			r = r.WithContext(context.WithValue(ctx, upgradeRequestKey{}, r))
+		}
 		params := map[string]string{}
 		if rctx != nil {
 			for i, name := range rctx.URLParams.Keys {
