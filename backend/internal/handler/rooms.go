@@ -51,11 +51,14 @@ func (h *Handler) CreateRoom(ctx context.Context, req gen.CreateRoomRequestObjec
 		body = *req.Body
 	}
 	room, err := h.rooms.Create(ctx, body.Name)
+	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
 		return gen.CreateRoom201JSONResponse(roomToAPI(room)), nil
 	case errors.Is(err, service.ErrRoomNameBlank):
 		return gen.CreateRoom422JSONResponse{InvalidRoomNameJSONResponse: gen.InvalidRoomNameJSONResponse(refuse(ctx, invalidRoomName(i18n.ErrorInvalidRoomNameBlank)))}, nil
+	case errors.Is(err, service.ErrRoomNameTooLong):
+		return gen.CreateRoom422JSONResponse{InvalidRoomNameJSONResponse: gen.InvalidRoomNameJSONResponse(refuse(ctx, invalidRoomName(i18n.ErrorInvalidRoomNameTooLong)))}, nil
 	case errors.Is(err, service.ErrRoomNameUnusable):
 		return gen.CreateRoom422JSONResponse{InvalidRoomNameJSONResponse: gen.InvalidRoomNameJSONResponse(refuse(ctx, invalidRoomName(i18n.ErrorInvalidRoomNameCharacters)))}, nil
 	case errors.Is(err, service.ErrRoomNameTaken):
@@ -64,6 +67,10 @@ func (h *Handler) CreateRoom(ctx context.Context, req gen.CreateRoomRequestObjec
 		return gen.CreateRoom409JSONResponse{RoomConflictJSONResponse: gen.RoomConflictJSONResponse(refuse(ctx, refusal{
 			status: http.StatusConflict, code: codeTooManyRooms, id: i18n.ErrorTooManyRooms,
 		}))}, nil
+	case errors.Is(err, service.ErrRoomsBusy):
+		return gen.CreateRoom503JSONResponse{RoomsBusyJSONResponse: gen.RoomsBusyJSONResponse(refuse(ctx, roomsBusy()))}, nil
+	case errors.As(err, &tooMany):
+		return gen.CreateRoom429JSONResponse{TooManyRequestsJSONResponse: tooManyRooms(ctx, tooMany)}, nil
 	}
 	return nil, err
 }
@@ -74,28 +81,40 @@ func (h *Handler) RenameRoom(ctx context.Context, req gen.RenameRoomRequestObjec
 		body = *req.Body
 	}
 	room, err := h.rooms.Rename(ctx, req.RoomId, body.Name)
+	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
 		return gen.RenameRoom200JSONResponse(roomToAPI(room)), nil
 	case errors.Is(err, service.ErrRoomNameBlank):
 		return gen.RenameRoom422JSONResponse{InvalidRoomNameJSONResponse: gen.InvalidRoomNameJSONResponse(refuse(ctx, invalidRoomName(i18n.ErrorInvalidRoomNameBlank)))}, nil
+	case errors.Is(err, service.ErrRoomNameTooLong):
+		return gen.RenameRoom422JSONResponse{InvalidRoomNameJSONResponse: gen.InvalidRoomNameJSONResponse(refuse(ctx, invalidRoomName(i18n.ErrorInvalidRoomNameTooLong)))}, nil
 	case errors.Is(err, service.ErrRoomNameUnusable):
 		return gen.RenameRoom422JSONResponse{InvalidRoomNameJSONResponse: gen.InvalidRoomNameJSONResponse(refuse(ctx, invalidRoomName(i18n.ErrorInvalidRoomNameCharacters)))}, nil
 	case errors.Is(err, service.ErrRoomNameTaken):
 		return gen.RenameRoom409JSONResponse(refuse(ctx, roomNameTaken())), nil
 	case errors.Is(err, service.ErrRoomNotFound):
 		return gen.RenameRoom404JSONResponse{RoomNotFoundJSONResponse: gen.RoomNotFoundJSONResponse(refuse(ctx, roomNotFound()))}, nil
+	case errors.Is(err, service.ErrRoomsBusy):
+		return gen.RenameRoom503JSONResponse{RoomsBusyJSONResponse: gen.RoomsBusyJSONResponse(refuse(ctx, roomsBusy()))}, nil
+	case errors.As(err, &tooMany):
+		return gen.RenameRoom429JSONResponse{TooManyRequestsJSONResponse: tooManyRooms(ctx, tooMany)}, nil
 	}
 	return nil, err
 }
 
 func (h *Handler) DeleteRoom(ctx context.Context, req gen.DeleteRoomRequestObject) (gen.DeleteRoomResponseObject, error) {
 	err := h.rooms.Delete(ctx, req.RoomId)
+	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
 		return gen.DeleteRoom204Response{}, nil
 	case errors.Is(err, service.ErrRoomNotFound):
 		return gen.DeleteRoom404JSONResponse{RoomNotFoundJSONResponse: gen.RoomNotFoundJSONResponse(refuse(ctx, roomNotFound()))}, nil
+	case errors.Is(err, service.ErrRoomsBusy):
+		return gen.DeleteRoom503JSONResponse{RoomsBusyJSONResponse: gen.RoomsBusyJSONResponse(refuse(ctx, roomsBusy()))}, nil
+	case errors.As(err, &tooMany):
+		return gen.DeleteRoom429JSONResponse{TooManyRequestsJSONResponse: tooManyRooms(ctx, tooMany)}, nil
 	}
 	return nil, err
 }
@@ -106,6 +125,7 @@ func (h *Handler) ReorderRooms(ctx context.Context, req gen.ReorderRoomsRequestO
 		body = *req.Body
 	}
 	rooms, err := h.rooms.Reorder(ctx, body.RoomIds)
+	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
 		return gen.ReorderRooms200JSONResponse(roomsToAPI(rooms)), nil
@@ -113,8 +133,25 @@ func (h *Handler) ReorderRooms(ctx context.Context, req gen.ReorderRoomsRequestO
 		return gen.ReorderRooms409JSONResponse(refuse(ctx, refusal{
 			status: http.StatusConflict, code: codeRoomsChanged, field: "/roomIds", id: i18n.ErrorRoomsChanged,
 		})), nil
+	case errors.Is(err, service.ErrRoomsBusy):
+		return gen.ReorderRooms503JSONResponse{RoomsBusyJSONResponse: gen.RoomsBusyJSONResponse(refuse(ctx, roomsBusy()))}, nil
+	case errors.As(err, &tooMany):
+		return gen.ReorderRooms429JSONResponse{TooManyRequestsJSONResponse: tooManyRooms(ctx, tooMany)}, nil
 	}
 	return nil, err
+}
+
+func roomsBusy() refusal {
+	return refusal{status: http.StatusServiceUnavailable, code: codeUnavailable, id: i18n.ErrorRoomsBusy}
+}
+
+// tooManyRooms is the answer to a member who changes rooms faster than the
+// limit allows.
+func tooManyRooms(ctx context.Context, e *service.TooManyError) gen.TooManyRequestsJSONResponse {
+	return gen.TooManyRequestsJSONResponse{
+		Body:    refuse(ctx, refusal{status: http.StatusTooManyRequests, code: codeTooManyRequests, id: i18n.ErrorTooManyRequests}),
+		Headers: gen.TooManyRequestsResponseHeaders{RetryAfter: retryAfter(e.RetryAfter)},
+	}
 }
 
 func invalidRoomName(id i18n.MessageID) refusal {

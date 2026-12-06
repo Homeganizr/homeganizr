@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -111,6 +112,26 @@ func TestRoomAnswers(t *testing.T) {
 			call: func(h *handler.Handler) (any, error) {
 				return h.CreateRoom(ctx, gen.CreateRoomRequestObject{Body: body})
 			}},
+		"create too long": {err: service.ErrRoomNameTooLong, code: "invalid_name", msg: i18n.ErrorInvalidRoomNameTooLong, want: gen.CreateRoom422JSONResponse{},
+			call: func(h *handler.Handler) (any, error) {
+				return h.CreateRoom(ctx, gen.CreateRoomRequestObject{Body: body})
+			}},
+		"rename too long": {err: service.ErrRoomNameTooLong, code: "invalid_name", msg: i18n.ErrorInvalidRoomNameTooLong, want: gen.RenameRoom422JSONResponse{},
+			call: func(h *handler.Handler) (any, error) {
+				return h.RenameRoom(ctx, gen.RenameRoomRequestObject{RoomId: id, Body: rename})
+			}},
+		"create busy": {err: service.ErrRoomsBusy, code: "unavailable", msg: i18n.ErrorRoomsBusy, want: gen.CreateRoom503JSONResponse{},
+			call: func(h *handler.Handler) (any, error) {
+				return h.CreateRoom(ctx, gen.CreateRoomRequestObject{Body: body})
+			}},
+		"delete busy": {err: service.ErrRoomsBusy, code: "unavailable", msg: i18n.ErrorRoomsBusy, want: gen.DeleteRoom503JSONResponse{},
+			call: func(h *handler.Handler) (any, error) {
+				return h.DeleteRoom(ctx, gen.DeleteRoomRequestObject{RoomId: id})
+			}},
+		"reorder busy": {err: service.ErrRoomsBusy, code: "unavailable", msg: i18n.ErrorRoomsBusy, want: gen.ReorderRooms503JSONResponse{},
+			call: func(h *handler.Handler) (any, error) {
+				return h.ReorderRooms(ctx, gen.ReorderRoomsRequestObject{Body: reorder})
+			}},
 		"create taken": {err: service.ErrRoomNameTaken, code: "room_name_taken", msg: i18n.ErrorRoomNameTaken, want: gen.CreateRoom409JSONResponse{},
 			call: func(h *handler.Handler) (any, error) {
 				return h.CreateRoom(ctx, gen.CreateRoomRequestObject{Body: body})
@@ -154,9 +175,27 @@ func TestRoomAnswers(t *testing.T) {
 		})
 	}
 
+	// A member who changes rooms too fast is told how long to wait.
+	wait := &service.TooManyError{Limit: service.LimitRoomWrites, RetryAfter: 1500 * time.Millisecond}
+	created, err := roomsHandler(stubRooms{err: wait}).CreateRoom(ctx, gen.CreateRoomRequestObject{Body: body})
+	require.NoError(t, err)
+	limited, ok := created.(gen.CreateRoom429JSONResponse)
+	require.True(t, ok, "%T", created)
+	assert.Equal(t, "too_many_requests", limited.Body.Code)
+	assert.Equal(t, 2, *limited.Headers.RetryAfter)
+	renamed, err := roomsHandler(stubRooms{err: wait}).RenameRoom(ctx, gen.RenameRoomRequestObject{RoomId: id, Body: rename})
+	require.NoError(t, err)
+	assert.IsType(t, gen.RenameRoom429JSONResponse{}, renamed)
+	deleted, err := roomsHandler(stubRooms{err: wait}).DeleteRoom(ctx, gen.DeleteRoomRequestObject{RoomId: id})
+	require.NoError(t, err)
+	assert.IsType(t, gen.DeleteRoom429JSONResponse{}, deleted)
+	reordered, err := roomsHandler(stubRooms{err: wait}).ReorderRooms(ctx, gen.ReorderRoomsRequestObject{Body: reorder})
+	require.NoError(t, err)
+	assert.IsType(t, gen.ReorderRooms429JSONResponse{}, reordered)
+
 	// What is not a refusal goes up to the pipeline's internal-error answer.
 	boom := errors.New("boom")
-	_, err := roomsHandler(stubRooms{err: boom}).CreateRoom(ctx, gen.CreateRoomRequestObject{Body: body})
+	_, err = roomsHandler(stubRooms{err: boom}).CreateRoom(ctx, gen.CreateRoomRequestObject{Body: body})
 	assert.ErrorIs(t, err, boom)
 	_, err = roomsHandler(stubRooms{err: boom}).RenameRoom(ctx, gen.RenameRoomRequestObject{Body: rename})
 	assert.ErrorIs(t, err, boom)
@@ -177,15 +216,7 @@ func TestRoomAnswers(t *testing.T) {
 }
 
 func TestEncodeLiveRoomsChanged(t *testing.T) {
-	a, b := uuid.New(), uuid.New()
-	raw, err := handler.EncodeLive(events.Message{Type: events.TypeRoomsChanged, Payload: []store.Room{{ID: a, Name: "Kitchen"}, {ID: b, Name: "Hall"}}})
+	raw, err := handler.EncodeLive(events.Message{Type: events.TypeRoomsChanged})
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"type":"rooms.changed","rooms":[{"id":"`+a.String()+`","name":"Kitchen"},{"id":"`+b.String()+`","name":"Hall"}]}`, string(raw))
-
-	raw, err = handler.EncodeLive(events.Message{Type: events.TypeRoomsChanged, Payload: []store.Room{}})
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"type":"rooms.changed","rooms":[]}`, string(raw), "no rooms is an empty array")
-
-	_, err = handler.EncodeLive(events.Message{Type: events.TypeRoomsChanged, Payload: "not rooms"})
-	assert.Error(t, err)
+	assert.JSONEq(t, `{"type":"rooms.changed"}`, string(raw), "a signal with no list")
 }

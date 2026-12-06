@@ -38,8 +38,8 @@ func (r *RoomRepository) Lock(ctx context.Context) error {
 
 // Rename passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *RoomRepository) Rename(ctx context.Context, id uuid.UUID, name string, at time.Time) (store.Room, error) {
-	return r.next.Rename(ctx, id, name, at)
+func (r *RoomRepository) Rename(ctx context.Context, id uuid.UUID, name string, nameKey string, at time.Time) (store.Room, error) {
+	return r.next.Rename(ctx, id, name, nameKey, at)
 }
 
 // Reorder passes the call to the next layer. Write it by hand in a sibling

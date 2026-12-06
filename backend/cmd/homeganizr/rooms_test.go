@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -14,6 +16,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
@@ -154,7 +157,7 @@ func TestRoomRefusals(t *testing.T) {
 		"no name":              {http.MethodPost, "/api/v1/rooms", `{}`},
 		"name not a string":    {http.MethodPost, "/api/v1/rooms", `{"name":3}`},
 		"empty name":           {http.MethodPost, "/api/v1/rooms", `{"name":""}`},
-		"too long":             {http.MethodPost, "/api/v1/rooms", `{"name":"` + fmt.Sprintf("%041d", 1) + `"}`},
+		"far too long":         {http.MethodPost, "/api/v1/rooms", `{"name":"` + strings.Repeat("x", 201) + `"}`},
 		"unknown field":        {http.MethodPost, "/api/v1/rooms", `{"name":"x","size":1}`},
 		"rename empty":         {http.MethodPatch, path, `{"name":""}`},
 		"rename id not a uuid": {http.MethodPatch, "/api/v1/rooms/nope", `{"name":"x"}`},
@@ -174,6 +177,9 @@ func TestRoomRefusals(t *testing.T) {
 		"only spaces":     `{"name":"   "}`,
 		"control":         `{"name":"Kit\nchen"}`,
 		"only zero-width": `{"name":"\u200b"}`,
+		"zero-width":      `{"name":"Kit\u200bchen"}`,
+		"tag characters":  `{"name":"K\udb40\udc61\udb40\udc7f"}`,
+		"too long":        `{"name":"` + fmt.Sprintf("%041d", 1) + `"}`,
 	} {
 		t.Run("create "+name, func(t *testing.T) {
 			requireRefusal(t, api.do(t, http.MethodPost, "/api/v1/rooms", body), http.StatusUnprocessableEntity, "invalid_name")
@@ -281,8 +287,8 @@ func TestRoomLimitHoldsUnderConcurrentAdds(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := roomsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	me := decodeMe(t, api.do(t, http.MethodGet, "/api/v1/me", ""))
-	_, err := s.admin.Exec(t.Context(), `INSERT INTO rooms (id, household_id, name, position)
-		SELECT gen_random_uuid(), $1, 'Room ' || n, n FROM generate_series(0, 94) AS n`, me.Household.Id)
+	_, err := s.admin.Exec(t.Context(), `INSERT INTO rooms (id, household_id, name, name_key, position)
+		SELECT gen_random_uuid(), $1, 'Room ' || n, 'room ' || n, n FROM generate_series(0, 94) AS n`, me.Household.Id)
 	require.NoError(t, err)
 
 	const tries = 24
@@ -462,8 +468,8 @@ func TestOneHouseholdCannotChangeAnothersRooms(t *testing.T) {
 }
 
 // Every change reaches every connection of the household, the one that made
-// it included, with the complete ordered list; another household hears
-// nothing.
+// it included, as a bare signal; the list a browser then reads is the
+// current one; another household hears nothing.
 func TestLiveRoomsChangedReachesTheHousehold(t *testing.T) {
 	s := newLiveStack(t, liveConfig())
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
@@ -473,51 +479,47 @@ func TestLiveRoomsChangedReachesTheHousehold(t *testing.T) {
 	bea := roomsAPI{s.appStack, beaCookie}
 
 	first, second, other := s.open(t, adaCookie), s.open(t, phone), s.open(t, beaCookie)
-	next := func(l *liveClient, want gen.Rooms) {
+	next := func(l *liveClient, want ...string) {
 		t.Helper()
 		m := l.next(t)
 		require.Equal(t, "rooms.changed", m.typ)
-		got, err := m.msg.AsWSRoomsChanged()
-		require.NoError(t, err)
-		assert.Equal(t, want, got.Rooms)
-		assert.Equal(t, want, ada.list(t), "what is pushed is what is read")
+		assert.JSONEq(t, `{"type":"rooms.changed"}`, string(m.raw), "a signal with no list")
+		assert.Equal(t, want, roomNames(ada.list(t)), "what is read after it is the current list")
 	}
 
-	kitchen := ada.create(t, "Kitchen")
-	next(first, gen.Rooms{kitchen})
-	next(second, gen.Rooms{kitchen})
+	ada.create(t, "Kitchen")
+	next(first, "Kitchen")
+	next(second, "Kitchen")
 	hall := ada.create(t, "Hall")
-	next(first, gen.Rooms{kitchen, hall})
-	next(second, gen.Rooms{kitchen, hall})
+	next(first, "Kitchen", "Hall")
+	next(second, "Kitchen", "Hall")
 
 	rec := ada.do(t, http.MethodPatch, "/api/v1/rooms/"+hall.Id.String(), `{"name":"Entrance"}`)
 	require.Equal(t, http.StatusOK, rec.Code)
-	hall = decodeRoom(t, rec)
-	next(first, gen.Rooms{kitchen, hall})
-	next(second, gen.Rooms{kitchen, hall})
+	next(first, "Kitchen", "Entrance")
+	next(second, "Kitchen", "Entrance")
 
+	kitchen := ada.list(t)[0]
 	require.Equal(t, http.StatusOK, ada.do(t, http.MethodPut, "/api/v1/room-order", orderBody(t, roomIDs(hall, kitchen))).Code)
-	next(first, gen.Rooms{hall, kitchen})
-	next(second, gen.Rooms{hall, kitchen})
+	next(first, "Entrance", "Kitchen")
+	next(second, "Entrance", "Kitchen")
 
 	require.Equal(t, http.StatusNoContent, ada.do(t, http.MethodDelete, "/api/v1/rooms/"+hall.Id.String(), "").Code)
-	next(first, gen.Rooms{kitchen})
-	next(second, gen.Rooms{kitchen})
+	next(first, "Kitchen")
+	next(second, "Kitchen")
 
 	// A refused change publishes nothing: the next message either connection
 	// reads is the next real one.
 	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/rooms", `{"name":"kitchen"}`), http.StatusConflict, "room_name_taken")
-	attic := ada.create(t, "Attic")
-	next(first, gen.Rooms{kitchen, attic})
-	next(second, gen.Rooms{kitchen, attic})
+	ada.create(t, "Attic")
+	next(first, "Kitchen", "Attic")
+	next(second, "Kitchen", "Attic")
 
 	// The other household's first message is its own.
-	mine := bea.create(t, "Mine")
+	bea.create(t, "Mine")
 	next2 := other.next(t)
 	require.Equal(t, "rooms.changed", next2.typ)
-	got, err := next2.msg.AsWSRoomsChanged()
-	require.NoError(t, err)
-	assert.Equal(t, gen.Rooms{mine}, got.Rooms)
+	assert.JSONEq(t, `{"type":"rooms.changed"}`, string(next2.raw))
 
 	published := s.logs.Find("live event published")
 	require.NotEmpty(t, published)
@@ -525,4 +527,105 @@ func TestLiveRoomsChangedReachesTheHousehold(t *testing.T) {
 	assert.Equal(t, "household", last.Str("audience"))
 	assert.NotContains(t, s.logs.Text(), "Kitchen")
 	assert.Contains(t, s.scrape(t), `homeganizr_live_events_delivered_total{type="rooms.changed"}`)
+}
+
+// Names with accents, in any form, and names with invisible characters, as a
+// member would type or paste them, against the real database.
+func TestRoomNamesWithAccentsAndInvisibleCharacters(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	api := roomsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	post := func(name string) *httptest.ResponseRecorder {
+		body, err := json.Marshal(map[string]string{"name": name})
+		require.NoError(t, err)
+		return api.do(t, http.MethodPost, "/api/v1/rooms", string(body))
+	}
+
+	ecurie := api.create(t, "Écurie")
+	requireRefusal(t, post("écurie"), http.StatusConflict, "room_name_taken")
+	requireRefusal(t, post("ÉCURIE"), http.StatusConflict, "room_name_taken")
+	requireRefusal(t, post("E\u0301curie"), http.StatusConflict, "room_name_taken")
+
+	// The name is stored in its composed form, as typed otherwise.
+	decomposed := api.create(t, "Cafe\u0301")
+	assert.Equal(t, "Café", decomposed.Name)
+	api.create(t, "STRASSE")
+	requireRefusal(t, post("straße"), http.StatusConflict, "room_name_taken")
+
+	// The room that has the name may change its case or form.
+	rec := api.do(t, http.MethodPatch, "/api/v1/rooms/"+ecurie.Id.String(), `{"name":"écurie"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "écurie", decodeRoom(t, rec).Name)
+	rec = api.do(t, http.MethodPatch, "/api/v1/rooms/"+ecurie.Id.String(), `{"name":"E\u0301CURIE"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "ÉCURIE", decodeRoom(t, rec).Name)
+	rec = api.do(t, http.MethodPatch, "/api/v1/rooms/"+decomposed.Id.String(), `{"name":"ecurie"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	// Invisible characters are refused, joiners that emoji need are not.
+	for _, name := range []string{"Kit\u200bchen", "Kit\u00adchen", "Kit\u2060chen", "K\U000e0061\U000e007f", "Kit\u2028chen"} {
+		requireRefusal(t, post(name), http.StatusUnprocessableEntity, "invalid_name")
+		raw, err := json.Marshal(map[string]string{"name": name})
+		require.NoError(t, err)
+		rec := api.do(t, http.MethodPatch, "/api/v1/rooms/"+ecurie.Id.String(), string(raw))
+		requireRefusal(t, rec, http.StatusUnprocessableEntity, "invalid_name")
+	}
+	assert.Equal(t, "🛁\u200d🛁", api.create(t, "🛁\u200d🛁").Name)
+
+	// A name of 40 characters passes whatever surrounds it; 41 is refused with
+	// its own message, not the one for a blank name.
+	forty := strings.Repeat("é", 40)
+	assert.Equal(t, forty, api.create(t, "  "+forty+"  ").Name)
+	long := requireRefusal(t, post(forty+"x"), http.StatusUnprocessableEntity, "invalid_name")
+	assert.Equal(t, i18n.Render(i18n.English, i18n.ErrorInvalidRoomNameTooLong, nil), long.Message)
+	blank := requireRefusal(t, post("   "), http.StatusUnprocessableEntity, "invalid_name")
+	assert.Equal(t, i18n.Render(i18n.English, i18n.ErrorInvalidRoomNameBlank, nil), blank.Message)
+	assert.NotEqual(t, long.Message, blank.Message)
+}
+
+// A member who changes rooms too fast is told to wait; reading is free.
+func TestRoomWritesAreLimitedPerMember(t *testing.T) {
+	cfg := appConfig(testHTTPConfig())
+	cfg.Rooms = config.RoomsConfig{WriteRatePerMinute: 60, WriteBurst: 2}
+	s := newAppStack(t, cfg)
+	api := roomsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	kitchen := api.create(t, "Kitchen")
+	api.create(t, "Hall")
+
+	body := orderBody(t, []uuid.UUID{kitchen.Id})
+	for _, tc := range []struct{ method, target, body string }{
+		{http.MethodPost, "/api/v1/rooms", `{"name":"Garage"}`},
+		{http.MethodPatch, "/api/v1/rooms/" + kitchen.Id.String(), `{"name":"Kitchen 2"}`},
+		{http.MethodDelete, "/api/v1/rooms/" + kitchen.Id.String(), ""},
+		{http.MethodPut, "/api/v1/room-order", body},
+	} {
+		rec := api.do(t, tc.method, tc.target, tc.body)
+		requireRefusal(t, rec, http.StatusTooManyRequests, "too_many_requests")
+		assert.Equal(t, "1", rec.Header().Get("Retry-After"), tc.method)
+	}
+	assert.Equal(t, []string{"Kitchen", "Hall"}, roomNames(api.list(t)), "limited requests changed nothing, and reading is not limited")
+
+	other := roomsAPI{s, s.createHousehold(t, "bea@example.com", "en")}
+	other.create(t, "Kitchen")
+
+	// A minute later the bucket has refilled.
+	s.clock.Advance(time.Minute)
+	api.create(t, "Garage")
+}
+
+// The session cookie is not read on a cross-site request that changes
+// something, so it is answered as not signed in, and nothing changes.
+func TestRoomChangesIgnoreTheCookieOnCrossSiteRequests(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	api := roomsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	kitchen := api.create(t, "Kitchen")
+	for _, tc := range []struct{ method, target, body string }{
+		{http.MethodPost, "/api/v1/rooms", `{"name":"Garage"}`},
+		{http.MethodPatch, "/api/v1/rooms/" + kitchen.Id.String(), `{"name":"Kitchen 2"}`},
+		{http.MethodDelete, "/api/v1/rooms/" + kitchen.Id.String(), ""},
+		{http.MethodPut, "/api/v1/room-order", orderBody(t, []uuid.UUID{kitchen.Id})},
+	} {
+		requireRefusal(t, api.do(t, tc.method, tc.target, tc.body, "Sec-Fetch-Site", "cross-site"), http.StatusUnauthorized, "not_signed_in")
+		requireRefusal(t, api.do(t, tc.method, tc.target, tc.body, "Origin", "https://evil.example"), http.StatusUnauthorized, "not_signed_in")
+	}
+	assert.Equal(t, []string{"Kitchen"}, roomNames(api.list(t)))
 }

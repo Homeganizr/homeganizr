@@ -678,6 +678,12 @@ other = "Le nom d'une pièce ne peut pas être composé uniquement d'espaces."
 [error.invalid_name.room_characters]
 other = "Ce nom de pièce contient des caractères invisibles qu'on ne peut pas utiliser. Retape-le."
 
+[error.invalid_name.room_too_long]
+other = "Le nom d'une pièce ne peut pas dépasser 40 caractères."
+
+[error.unavailable.rooms_busy]
+other = "Les pièces sont occupées pour le moment. Rien n'a changé. Réessaie dans un instant."
+
 [error.room_name_taken.taken]
 other = "Tu as déjà une pièce avec ce nom."
 

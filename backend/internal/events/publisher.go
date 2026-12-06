@@ -22,7 +22,7 @@ const (
 	// out; it has no payload, and the connection is closed after it.
 	TypeSessionEnded MessageType = "session.ended"
 	// TypeRoomsChanged goes to the whole household when its rooms changed;
-	// its payload is the complete ordered list, []store.Room.
+	// it has no payload: a screen reads the list again.
 	TypeRoomsChanged MessageType = "rooms.changed"
 )
 

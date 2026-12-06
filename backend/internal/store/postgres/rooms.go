@@ -2,9 +2,12 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
@@ -12,11 +15,19 @@ import (
 
 // RoomRepository stores the rooms of the transaction's household. It takes
 // its queries from the household transaction in the context (Transactor.Do).
-type RoomRepository struct{}
+type RoomRepository struct {
+	// lockWait is how long Lock waits for the household's lock.
+	lockWait time.Duration
+}
 
-func NewRoomRepository() *RoomRepository { return &RoomRepository{} }
+// roomsLockWait is how long a change to the household's set of rooms waits
+// for its turn. The changes are single short statements, so a wait this long
+// means a pile-up, and the request gives up rather than hold a connection.
+const roomsLockWait = 2 * time.Second
 
-// roomsNameKey is the unique index on a household's room names, ignoring case.
+func NewRoomRepository() *RoomRepository { return &RoomRepository{lockWait: roomsLockWait} }
+
+// roomsNameKey is the unique index on a household's room name keys.
 const roomsNameKey = "rooms_household_name_key"
 
 func (r *RoomRepository) Lock(ctx context.Context) error {
@@ -24,7 +35,16 @@ func (r *RoomRepository) Lock(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return q.LockRooms(ctx, household.String())
+	// Local to the transaction, so nothing leaks to the connection's next use.
+	if err := q.SetRoomsLockWait(ctx, fmt.Sprintf("%dms", r.lockWait.Milliseconds())); err != nil {
+		return err
+	}
+	err = q.LockRooms(ctx, household.String())
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "55P03" { // lock_not_available
+		return store.ErrRoomsBusy
+	}
+	return err
 }
 
 func (r *RoomRepository) List(ctx context.Context) ([]store.Room, error) {
@@ -48,7 +68,7 @@ func (r *RoomRepository) Create(ctx context.Context, n store.NewRoom) (store.Roo
 	if err != nil {
 		return store.Room{}, err
 	}
-	row, err := q.CreateRoom(ctx, gen.CreateRoomParams{ID: n.ID, HouseholdID: household, Name: n.Name, At: n.CreatedAt})
+	row, err := q.CreateRoom(ctx, gen.CreateRoomParams{ID: n.ID, HouseholdID: household, Name: n.Name, NameKey: n.NameKey, At: n.CreatedAt})
 	if uniqueViolation(err, roomsNameKey) {
 		return store.Room{}, store.ErrRoomNameTaken
 	}
@@ -58,12 +78,12 @@ func (r *RoomRepository) Create(ctx context.Context, n store.NewRoom) (store.Roo
 	return roomFromRow(gen.ListRoomsRow(row)), nil
 }
 
-func (r *RoomRepository) Rename(ctx context.Context, id uuid.UUID, name string, at time.Time) (store.Room, error) {
+func (r *RoomRepository) Rename(ctx context.Context, id uuid.UUID, name, nameKey string, at time.Time) (store.Room, error) {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return store.Room{}, err
 	}
-	row, err := q.RenameRoom(ctx, gen.RenameRoomParams{HouseholdID: household, ID: id, Name: name, UpdatedAt: at})
+	row, err := q.RenameRoom(ctx, gen.RenameRoomParams{HouseholdID: household, ID: id, Name: name, NameKey: nameKey, UpdatedAt: at})
 	if uniqueViolation(err, roomsNameKey) {
 		return store.Room{}, store.ErrRoomNameTaken
 	}
