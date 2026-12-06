@@ -79,6 +79,9 @@ type appStack struct {
 	// liveChecks runs the live connections' session checks: they run
 	// when a test ticks them, not on real time.
 	liveChecks *eventstest.Ticks
+	// livePings pings the live connections: when a test ticks them, not on
+	// real time.
+	livePings *eventstest.Ticks
 }
 
 // cheapHashing hashes passwords with tiny argon2id parameters, so that the
@@ -117,10 +120,10 @@ func newAppStackHashing(t *testing.T, cfg config.Config, hashing func(int, int, 
 	c := &clock{t: time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC)}
 	m := observability.NewMetrics()
 	p := &pinger{}
-	checks := eventstest.NewTicks()
+	checks, pings := eventstest.NewTicks(), eventstest.NewTicks()
 	a, err := wireApp(ctx, wiring{
 		pool: pool, health: p, cfg: cfg, reg: m.Registerer(), version: "t", now: c.Now, hashing: hashing,
-		liveChecks: checks.Ticker,
+		liveChecks: checks.Ticker, livePings: pings.Ticker,
 	})
 	require.NoError(t, err)
 	apiHandler, srv, err := newAPI(a.handler, m, cfg.HTTP, logger, "t", a.auth)
@@ -150,6 +153,7 @@ func newAppStackHashing(t *testing.T, cfg config.Config, hashing func(int, int, 
 		passwords:  a.passwords,
 		stopHub:    stopHub,
 		liveChecks: checks,
+		livePings:  pings,
 	}
 }
 

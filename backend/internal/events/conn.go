@@ -255,15 +255,15 @@ func (c *conn) read(ctx context.Context) {
 // pings pings the browser on its timer until the connection stops; one
 // that does not answer within the ping interval is cut.
 func (c *conn) pings(ctx context.Context) {
-	ping := time.NewTicker(c.hub.cfg.PingInterval)
-	defer ping.Stop()
+	ticks, stopTicks := c.hub.cfg.PingTicker(c.hub.cfg.PingInterval)
+	defer stopTicks()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-c.quit:
 			return
-		case <-ping.C:
+		case <-ticks:
 			pctx, cancel := context.WithTimeout(ctx, c.hub.cfg.PingInterval)
 			err := c.ws.Ping(pctx)
 			cancel()

@@ -66,12 +66,17 @@ func newFakeSocket() *fakeSocket {
 }
 
 // drop closes the connection without a handshake, as the library does when
-// the context of a read or a write in progress ends.
+// the context of a read or a write in progress ends. Like the library, it
+// does nothing to a connection already closed: a context that ends after a
+// clean close handshake (the connection's abort, once it has closed) is not
+// a cut.
 func (f *fakeSocket) drop() {
-	f.mu.Lock()
-	f.cutOff = true
-	f.mu.Unlock()
-	f.once.Do(func() { close(f.closed) })
+	f.once.Do(func() {
+		f.mu.Lock()
+		f.cutOff = true
+		f.mu.Unlock()
+		close(f.closed)
+	})
 }
 
 func (f *fakeSocket) Reader(ctx context.Context) (websocket.MessageType, io.Reader, error) {
@@ -143,10 +148,7 @@ func (f *fakeSocket) Close(code websocket.StatusCode, _ string) error {
 }
 
 func (f *fakeSocket) CloseNow() error {
-	f.mu.Lock()
-	f.cutOff = true
-	f.mu.Unlock()
-	f.once.Do(func() { close(f.closed) })
+	f.drop()
 	return nil
 }
 
@@ -365,6 +367,22 @@ func TestHelloComesFirstWithTheVersion(t *testing.T) {
 	f.mu.Lock()
 	assert.Equal(t, int64(readLimit), f.readLimit, "frames from the browser are limited")
 	f.mu.Unlock()
+}
+
+// The fake socket, like the library, does not count as a cut what happens
+// after a clean close: the connection cancels its context once the close
+// handshake is done, and its reader may see that before it sees the close.
+func TestTheFakeSocketKeepsACleanCloseClean(t *testing.T) {
+	f := newFakeSocket()
+	require.NoError(t, f.Close(websocket.StatusNormalClosure, ""))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	f.drop() // the reader saw its context end first
+	_, _, _ = f.Reader(ctx)
+	require.NoError(t, f.CloseNow())
+	code, cut := f.waitClosed(t)
+	assert.Equal(t, websocket.StatusNormalClosure, code)
+	assert.False(t, cut)
 }
 
 // session.ended reaches that session's connections alone, which close with

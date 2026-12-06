@@ -94,6 +94,10 @@ type Config struct {
 	// is a real ticker of SessionCheckInterval. Tests set it to run the
 	// checks when they choose, instead of on real time.
 	CheckTicker TickerFunc
+	// PingTicker starts the ticker of a connection's pings; nil is a real
+	// ticker of PingInterval. A ping still waits PingInterval for its
+	// answer. Tests set it to ping when they choose.
+	PingTicker TickerFunc
 }
 
 // TickerFunc starts a ticker of period d and returns its channel and the
@@ -167,6 +171,9 @@ func NewHub(cfg Config, encode Encoder, sessions SessionChecker, reg prometheus.
 	}
 	if cfg.CheckTicker == nil {
 		cfg.CheckTicker = realTicker
+	}
+	if cfg.PingTicker == nil {
+		cfg.PingTicker = realTicker
 	}
 	m := hubMetrics{
 		connections: prometheus.NewGauge(prometheus.GaugeOpts{

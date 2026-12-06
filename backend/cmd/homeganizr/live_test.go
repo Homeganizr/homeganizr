@@ -756,17 +756,27 @@ func TestLiveShutdownDoesNotWaitForAnAnswerToItsClose(t *testing.T) {
 // The connection outlives the request deadline and the server's read and
 // write timeouts, which stay in force for every other request; it answers
 // the server's pings and stays open.
+//
+// The test pings when it chooses, and each ping keeps its full interval (a
+// minute) to be answered: the pings are not what is timed here. Only the
+// HTTP deadlines run on real time, and the connection is pinged until they
+// are well past.
 func TestLiveOutlivesTheRequestTimeouts(t *testing.T) {
 	cfg := liveConfig()
 	cfg.HTTP.RequestTimeout = 100 * time.Millisecond
 	cfg.HTTP.ReadTimeout = 150 * time.Millisecond
 	cfg.HTTP.WriteTimeout = 150 * time.Millisecond
-	cfg.Live.PingInterval = 20 * time.Millisecond
 	s := newLiveStack(t, cfg)
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	l := s.open(t, ada)
 
-	time.Sleep(400 * time.Millisecond) // several deadlines, timeouts and pings long
+	s.livePings.Wait(t, 1)
+	// Each tick is taken once the previous ping has been answered; a ping
+	// that failed would stop the ticker and close the connection.
+	for start := time.Now(); time.Since(start) < 400*time.Millisecond; {
+		s.livePings.Tick(t)
+	}
+	s.livePings.Tick(t) // the last ping is answered
 	require.Equal(t, http.StatusOK, s.call(t, http.MethodPatch, "/api/v1/me", `{"language":"fr"}`, "Cookie", cookieHeader(ada)).Code)
 	assert.Equal(t, "me.updated", l.next(t).typ)
 	assert.Empty(t, s.logs.Find("request deadline exceeded"))

@@ -152,6 +152,10 @@ func TestConcurrentWrongTriesHoldTheLimit(t *testing.T) {
 	// Every try reaches the counting; the hashing queue's bound per address
 	// is tested on its own.
 	cfg.Passwords.MaxPerAddress = 100
+	// The tries wait on each other's counting by design; the request
+	// deadline is not what this test checks, and a loaded machine must not
+	// turn a slow try into a 504.
+	cfg.HTTP.RequestTimeout = time.Minute
 	s := newAppStack(t, cfg)
 	s.createHousehold(t, "ada@example.com", "en")
 

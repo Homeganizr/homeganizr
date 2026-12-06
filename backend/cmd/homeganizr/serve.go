@@ -180,6 +180,9 @@ type wiring struct {
 	// liveChecks starts the tickers of the live connections' session
 	// checks: nil (real time) in serve; tests tick them themselves.
 	liveChecks events.TickerFunc
+	// livePings starts the tickers of the live connections' pings: nil
+	// (real time) in serve; tests tick them themselves.
+	livePings events.TickerFunc
 }
 
 // wireApp builds the repositories, the services and the handler.
@@ -273,6 +276,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		PingInterval:            cfg.Live.PingInterval,
 		SessionCheckInterval:    cfg.Live.SessionCheckInterval,
 		CheckTicker:             w.liveChecks,
+		PingTicker:              w.livePings,
 	}, handler.EncodeLive, func(ctx context.Context) error { return accounts.CheckSession(ctx) }, w.reg)
 	if err != nil {
 		return app{}, err
