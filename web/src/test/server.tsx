@@ -1,6 +1,7 @@
+import { useLayoutEffect } from "react";
 import { render } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router";
 import { vi } from "vitest";
 import { App } from "../App";
 import type { components } from "../api/gen/schema";
@@ -18,6 +19,8 @@ export const json = (status: number, body: unknown, headers: Record<string, stri
 
 export const notSignedIn = () => json(401, { code: "not_signed_in", message: "Sign in first." });
 
+export const confirmationRequested = () => new Response(null, { status: 202 });
+
 type Handler = (request: Request) => Response | Promise<Response>;
 
 type Schemas = components["schemas"];
@@ -29,12 +32,16 @@ type Schemas = components["schemas"];
  * violation, which fails the test. A value is "string", or the list of the strings the contract allows.
  */
 const bodyShapes = {
-  "POST /api/v1/households": {
+  "POST /api/v1/household-confirmations": {
     name: "string",
     email: "string",
     password: "string",
     time_zone: "string",
-  } satisfies Record<keyof Schemas["CreateHouseholdRequest"], "string">,
+  } satisfies Record<keyof Schemas["HouseholdSignup"], "string">,
+  "POST /api/v1/household-confirmations/confirm": {
+    token: "string",
+    password: "string",
+  } satisfies Record<keyof Schemas["ConfirmHouseholdRequest"], "string">,
   "POST /api/v1/session": {
     email: "string",
     password: "string",
@@ -121,14 +128,21 @@ export function mockSession(me: Me | null, extra: Record<string, Handler> = {}, 
 }
 
 /** `entry` is a path, or a path with the router state the app would have left (where the person was going). */
-export function renderApp(entry: string | { pathname: string; state: unknown }) {
+export function renderApp(entry: string | { pathname: string; state: unknown }, options?: { navigation: true }) {
   const client = createQueryClient({ defaultOptions: { queries: { retry: false } } });
+  let navigate: NavigateFunction;
+  function NavigationControl() {
+    const navigateTo = useNavigate();
+    useLayoutEffect(() => { navigate = navigateTo; }, [navigateTo]);
+    return null;
+  }
   const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
         <App />
+        {options?.navigation ? <NavigationControl /> : null}
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return { client, ...view };
+  return { client, navigate: (to: string) => navigate(to), ...view };
 }

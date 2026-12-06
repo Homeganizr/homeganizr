@@ -1,7 +1,8 @@
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Navigate, Route, Routes, useLocation, useParams } from "react-router";
 import { ButtonLink } from "./components/Button/Button";
+import { ConfirmHouseholdScreen } from "./screens/ConfirmHousehold/ConfirmHouseholdScreen";
 import { CreateHouseholdScreen } from "./screens/CreateHousehold/CreateHouseholdScreen";
 import { SignInScreen } from "./screens/SignIn/SignInScreen";
 import { HouseScreen } from "./screens/House/HouseScreen";
@@ -61,6 +62,8 @@ function RouteChange() {
 
 export function App() {
   const { t } = useTranslation();
+  // Scrubbed confirmation entries can be revisited with Back, even after leaving the route.
+  const [confirmationLinks, setConfirmationLinks] = useState(() => new Map<string, string>());
   useSessionWatcher();
   useSessionLanguage();
   useLiveConnection();
@@ -85,6 +88,7 @@ export function App() {
           </RedirectIfMember>
         }
       />
+      <Route path="/confirm" element={<ConfirmHouseholdScreen links={confirmationLinks} setLinks={setConfirmationLinks} />} />
       <Route element={<RequireMember />}>
       {ComponentsPage ? (
         <Route

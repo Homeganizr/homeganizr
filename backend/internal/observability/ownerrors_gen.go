@@ -166,7 +166,6 @@ var ownFormats = []string{
 	"the database role of database-url owns a schema, or can create objects in the database or in a schema: serve needs the application role, which creates nothing (see docs/deployment.md)",
 	"the database role of database-url owns tables, or can act as their owner: serve needs the application role, which owns nothing (see docs/deployment.md)",
 	"the database role of database-url owns the database, or can act as its owner: serve needs the application role, which owns nothing (see docs/deployment.md)",
-	"the email already belongs to a member",
 	"the email and password do not go together",
 	"the email is not an email address, or holds control characters",
 	"the instance holds the most live connections allowed",

@@ -27,7 +27,7 @@ func (h *Handler) RequestHouseholdConfirmation(ctx context.Context, req gen.Requ
 	if h.confirmations == nil {
 		return gen.RequestHouseholdConfirmation503JSONResponse{ConfirmationUnavailableJSONResponse: confirmationUnavailable(ctx)}, nil
 	}
-	var body gen.CreateHouseholdRequest
+	var body gen.HouseholdSignup
 	if req.Body != nil {
 		body = *req.Body
 	}
@@ -87,7 +87,7 @@ func (h *Handler) ConfirmHousehold(ctx context.Context, req gen.ConfirmHousehold
 	return nil, err
 }
 
-func signupInput(ctx context.Context, body gen.CreateHouseholdRequest) service.NewHousehold {
+func signupInput(ctx context.Context, body gen.HouseholdSignup) service.NewHousehold {
 	return service.NewHousehold{
 		Name: body.Name, Email: body.Email, Password: body.Password, TimeZone: body.TimeZone,
 		Language: i18n.Language(ctx).String(), Client: signupClient(ctx),
