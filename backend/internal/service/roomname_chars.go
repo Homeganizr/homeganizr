@@ -7,7 +7,8 @@ import "unicode"
 // as nothing when it has no glyph for them. Go's unicode package has no
 // table for the whole property (only Other_Default_Ignorable_Code_Point, the
 // part that is not Cf or a variation selector), so it is listed here, once.
-// A test checks that it covers those two tables.
+// TestInvisibleCharactersAreRefusedInRoomNames refuses every code point of
+// those two tables (and of Cf) in a name, so a gap here fails that test.
 var defaultIgnorable = &unicode.RangeTable{
 	R16: []unicode.Range16{
 		{Lo: 0x00AD, Hi: 0x00AD, Stride: 1}, // soft hyphen

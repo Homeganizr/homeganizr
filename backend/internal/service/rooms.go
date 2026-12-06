@@ -283,8 +283,31 @@ func sameRooms(current []store.Room, order []uuid.UUID) bool {
 	return len(have) == 0
 }
 
+// unifySpaces turns every Unicode space separator (category Zs: no-break,
+// thin, ideographic space and the like) into an ordinary space, collapses
+// each run of spaces into one, and trims the ends, so that names that only
+// differ by how their spaces are written are the same name. Tabs and other
+// controls are left alone: they are refused later.
+func unifySpaces(s string) string {
+	var b strings.Builder
+	space := false
+	for _, r := range s {
+		if unicode.Is(unicode.Zs, r) {
+			space = true
+			continue
+		}
+		if space && b.Len() > 0 {
+			b.WriteByte(' ')
+		}
+		space = false
+		b.WriteRune(r)
+	}
+	return strings.TrimSpace(b.String())
+}
+
 // cleanRoomName returns a room name ready to store, and its key. The name
-// is normalised (Unicode NFC) and trimmed, then must be 1 to 40 characters
+// is normalised (Unicode NFC), every space separator becomes one ordinary
+// space (runs collapse) and the ends are trimmed, then must be 1 to 40 characters
 // with at least one visible one, and hold no control character, line or
 // paragraph separator, or invisible character (see unusableInRoomName; only
 // the joiners emoji and some scripts need, and a variation selector right
@@ -301,7 +324,7 @@ func sameRooms(current []store.Room, order []uuid.UUID) bool {
 // and so are "Kitchen" and "Kit" + ZWNJ + "chen". Anything that computes the
 // key again must follow the same order.
 func cleanRoomName(name string) (clean, key string, err error) {
-	name = strings.TrimSpace(norm.NFC.String(name))
+	name = unifySpaces(norm.NFC.String(name))
 	n := utf8.RuneCountInString(name)
 	switch {
 	case n == 0:
