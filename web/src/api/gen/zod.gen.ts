@@ -244,18 +244,62 @@ export const zWsMeUpdated = z.object({
 });
 
 /**
+ * A room of the household.
+ */
+export const zRoom = z.object({
+    id: z.uuid(),
+    name: z.string()
+});
+
+/**
+ * The rooms of the household, in the household's order.
+ */
+export const zRooms = z.array(zRoom).check(z.maxLength(100));
+
+/**
+ * Sent to every connection of the household when its rooms changed (one was added, renamed, moved or removed), the one that caused it included. Carries the complete list as listRooms returns it.
+ */
+export const zWsRoomsChanged = z.object({
+    type: z.enum(['rooms.changed']),
+    rooms: zRooms
+});
+
+/**
  * A message the server pushes over the live connection (openLive), told apart by its type. The browser never sends one.
  */
 export const zWsMessage = z.discriminatedUnion('type', [
     z.extend(zWsHello, { type: z.literal('hello') }),
     z.extend(zWsMeUpdated, { type: z.literal('me.updated') }),
-    z.extend(zWsSessionEnded, { type: z.literal('session.ended') })
+    z.extend(zWsSessionEnded, { type: z.literal('session.ended') }),
+    z.extend(zWsRoomsChanged, { type: z.literal('rooms.changed') })
 ]);
+
+/**
+ * The room's name; surrounding spaces are removed. 1 to 40 characters after that, with at least one visible one. A name that is only spaces, or that holds control characters, is refused with 422 and code invalid_name. Unique within the household ignoring case: a name already taken is refused with 409 and code room_name_taken.
+ */
+export const zRoomName = z.string().check(z.minLength(1), z.maxLength(40));
+
+export const zCreateRoomRequest = z.object({
+    name: zRoomName
+});
+
+export const zRenameRoomRequest = z.object({
+    name: zRoomName
+});
+
+export const zReorderRoomsRequest = z.object({
+    roomIds: z.array(z.uuid()).check(z.maxLength(100))
+});
 
 export const zError = z.object({
     code: z.string(),
     message: z.string()
 });
+
+/**
+ * The id of a room of the household.
+ */
+export const zRoomId = z.uuid();
 
 /**
  * The service is healthy.
@@ -304,3 +348,42 @@ export const zPreviewScheduleBody = zSchedule;
  * The sentence, the note and the next dates.
  */
 export const zPreviewScheduleResponse = zSchedulePreview;
+
+/**
+ * The rooms, in order. Empty when there are none.
+ */
+export const zListRoomsResponse = zRooms;
+
+export const zCreateRoomBody = zCreateRoomRequest;
+
+/**
+ * The room was added, last.
+ */
+export const zCreateRoomResponse = zRoom;
+
+export const zDeleteRoomPath = z.object({
+    roomId: z.uuid()
+});
+
+/**
+ * The room is gone.
+ */
+export const zDeleteRoomResponse = z.void();
+
+export const zRenameRoomBody = zRenameRoomRequest;
+
+export const zRenameRoomPath = z.object({
+    roomId: z.uuid()
+});
+
+/**
+ * The room, after the change.
+ */
+export const zRenameRoomResponse = zRoom;
+
+export const zReorderRoomsBody = zReorderRoomsRequest;
+
+/**
+ * The rooms, in their new order.
+ */
+export const zReorderRoomsResponse = zRooms;

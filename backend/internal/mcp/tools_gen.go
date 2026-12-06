@@ -7,6 +7,28 @@ package mcp
 func generatedTools() []Tool {
 	return []Tool{
 		{
+			Name:        "create_room",
+			OperationID: "createRoom",
+			Description: `Add a room
+
+Adds a room to the household, placed last. Any signed-in member may do it. A household holds at most 100 rooms. Every connection of the household receives the new list as a rooms.changed message.`,
+			InputSchema: `{"$defs":{"CreateRoomRequest":{"additionalProperties":false,"properties":{"name":{"$ref":"#/$defs/RoomName"}},"required":["name"],"type":"object"},"RoomName":{"description":"The room's name; surrounding spaces are removed. 1 to 40 characters after that, with at least one visible one. A name that is only spaces, or that holds control characters, is refused with 422 and code invalid_name. Unique within the household ignoring case: a name already taken is refused with 409 and code room_name_taken.","maxLength":40,"minLength":1,"type":"string"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/CreateRoomRequest"}},"required":["body"],"type":"object"}`,
+			Method:      "POST",
+			Path:        "/api/v1/rooms",
+			Body:        true,
+		},
+		{
+			Name:        "delete_room",
+			OperationID: "deleteRoom",
+			Description: `Remove a room
+
+Removes a room. Its tasks keep going, without a room. It cannot be undone; adding a room with the same name again does not put the tasks back. Any signed-in member may do it. Every connection of the household receives the new list as a rooms.changed message.`,
+			InputSchema: `{"additionalProperties":false,"properties":{"roomId":{"description":"The id of a room of the household.","format":"uuid","type":"string"}},"required":["roomId"],"type":"object"}`,
+			Method:      "DELETE",
+			Path:        "/api/v1/rooms/{roomId}",
+			PathParams:  []string{"roomId"},
+		},
+		{
 			Name:        "get_health",
 			OperationID: "getHealth",
 			Description: `Health check
@@ -29,6 +51,17 @@ Returns the member the request acts as (id, name, email, colour marker, language
 			Path:        "/api/v1/me",
 		},
 		{
+			Name:        "list_rooms",
+			OperationID: "listRooms",
+			Description: `List the rooms
+
+Returns every room of the household, in the household's order (the order members see on the House screen). Needs a signed-in member; any member may use it.`,
+			InputSchema: `{"additionalProperties":false,"type":"object"}`,
+			ReadOnly:    true,
+			Method:      "GET",
+			Path:        "/api/v1/rooms",
+		},
+		{
 			Name:        "preview_schedule",
 			OperationID: "previewSchedule",
 			Description: `Preview a schedule
@@ -37,6 +70,29 @@ Restates a schedule as a plain sentence, with a secondary note, in the request's
 			InputSchema: `{"$defs":{"AfterCompletionSchedule":{"additionalProperties":false,"description":"Repeats a set time after the day it was last done (or discarded), first due on firstDue, until the optional end date (inclusive).","properties":{"end":{"description":"Last possible day, inclusive. Absent when the task never ends.","format":"date","type":"string"},"every":{"$ref":"#/$defs/Every"},"firstDue":{"format":"date","type":"string"},"kind":{"enum":["afterCompletion"],"type":"string"},"unit":{"$ref":"#/$defs/IntervalUnit"}},"required":["kind","every","unit","firstDue"],"type":"object"},"CalendarRule":{"description":"The calendar pattern.","oneOf":[{"$ref":"#/$defs/IntervalRule"},{"$ref":"#/$defs/WeekdaysRule"},{"$ref":"#/$defs/DayOfMonthRule"},{"$ref":"#/$defs/NthWeekdayRule"}]},"CalendarSchedule":{"additionalProperties":false,"description":"Fixed to the calendar: the dates of the rule, counted from the date \"from\", until the optional end date (inclusive).","properties":{"end":{"description":"Last possible day, inclusive. Absent when the task never ends.","format":"date","type":"string"},"from":{"description":"The date the rule counts from.","format":"date","type":"string"},"kind":{"enum":["calendar"],"type":"string"},"rule":{"$ref":"#/$defs/CalendarRule"}},"required":["kind","from","rule"],"type":"object"},"DayOfMonthRule":{"additionalProperties":false,"description":"A day of the month, every N months; the last day of a month that is shorter. The month of the start date is the first.","properties":{"day":{"maximum":31,"minimum":1,"type":"integer"},"every":{"$ref":"#/$defs/Every"},"pattern":{"enum":["dayOfMonth"],"type":"string"}},"required":["pattern","every","day"],"type":"object"},"Every":{"description":"The N of \"every N\".","maximum":999,"minimum":1,"type":"integer"},"IntervalRule":{"additionalProperties":false,"description":"Every N days, weeks, months or years from the start date.","properties":{"every":{"$ref":"#/$defs/Every"},"pattern":{"enum":["interval"],"type":"string"},"unit":{"$ref":"#/$defs/IntervalUnit"}},"required":["pattern","every","unit"],"type":"object"},"IntervalUnit":{"enum":["days","weeks","months","years"],"type":"string"},"NthWeekdayRule":{"additionalProperties":false,"description":"The first to fourth, or last, given weekday of the month, every N months. The month of the start date is the first.","properties":{"every":{"$ref":"#/$defs/Every"},"ordinal":{"enum":["first","second","third","fourth","last"],"type":"string"},"pattern":{"enum":["nthWeekday"],"type":"string"},"weekday":{"$ref":"#/$defs/Weekday"}},"required":["pattern","every","ordinal","weekday"],"type":"object"},"OneOffByDeadline":{"additionalProperties":false,"description":"Done at any time up to this day.","properties":{"date":{"format":"date","type":"string"},"mode":{"enum":["deadline"],"type":"string"}},"required":["mode","date"],"type":"object"},"OneOffNoDate":{"additionalProperties":false,"description":"Done whenever; it has no date.","properties":{"mode":{"enum":["noDate"],"type":"string"}},"required":["mode"],"type":"object"},"OneOffOnDay":{"additionalProperties":false,"description":"Done on this day.","properties":{"date":{"format":"date","type":"string"},"mode":{"enum":["scheduledDay"],"type":"string"}},"required":["mode","date"],"type":"object"},"OneOffSchedule":{"additionalProperties":false,"description":"Done once.","properties":{"kind":{"enum":["oneOff"],"type":"string"},"when":{"$ref":"#/$defs/OneOffWhen"}},"required":["kind","when"],"type":"object"},"OneOffWhen":{"description":"On a chosen day, at the latest by a deadline, or whenever (no date).","oneOf":[{"$ref":"#/$defs/OneOffOnDay"},{"$ref":"#/$defs/OneOffByDeadline"},{"$ref":"#/$defs/OneOffNoDate"}]},"Schedule":{"description":"When a task happens. Exactly one kind: once, repeating a set time after it was last done, or fixed to the calendar.","oneOf":[{"$ref":"#/$defs/OneOffSchedule"},{"$ref":"#/$defs/AfterCompletionSchedule"},{"$ref":"#/$defs/CalendarSchedule"}]},"Weekday":{"enum":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"],"type":"string"},"WeekdaysRule":{"additionalProperties":false,"description":"The chosen weekdays, every N weeks. Weeks run Monday to Sunday; the week holding the start date is the first.","properties":{"every":{"$ref":"#/$defs/Every"},"pattern":{"enum":["weekdays"],"type":"string"},"weekdays":{"items":{"$ref":"#/$defs/Weekday"},"maxItems":7,"minItems":1,"type":"array","uniqueItems":true}},"required":["pattern","every","weekdays"],"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/Schedule"}},"required":["body"],"type":"object"}`,
 			Method:      "POST",
 			Path:        "/api/v1/schedule/preview",
+			Body:        true,
+		},
+		{
+			Name:        "rename_room",
+			OperationID: "renameRoom",
+			Description: `Rename a room
+
+Changes the name of a room. The same rules as for a new room apply; giving a room its own name in another case ("kitchen" to "Kitchen") is allowed. Any signed-in member may do it. Every connection of the household receives the new list as a rooms.changed message.`,
+			InputSchema: `{"$defs":{"RenameRoomRequest":{"additionalProperties":false,"properties":{"name":{"$ref":"#/$defs/RoomName"}},"required":["name"],"type":"object"},"RoomName":{"description":"The room's name; surrounding spaces are removed. 1 to 40 characters after that, with at least one visible one. A name that is only spaces, or that holds control characters, is refused with 422 and code invalid_name. Unique within the household ignoring case: a name already taken is refused with 409 and code room_name_taken.","maxLength":40,"minLength":1,"type":"string"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/RenameRoomRequest"},"roomId":{"description":"The id of a room of the household.","format":"uuid","type":"string"}},"required":["body","roomId"],"type":"object"}`,
+			Method:      "PATCH",
+			Path:        "/api/v1/rooms/{roomId}",
+			PathParams:  []string{"roomId"},
+			Body:        true,
+		},
+		{
+			Name:        "reorder_rooms",
+			OperationID: "reorderRooms",
+			Description: `Put the rooms in a new order
+
+Sets the order of the household's rooms. The body holds the id of every room, once each, in the wanted order. If the list is not exactly the household's current set of rooms (a room was added or removed since the client read the list) nothing changes and the answer is 409 with code rooms_changed: read the list again. Any signed-in member may do it. Every connection of the household receives the new list as a rooms.changed message.`,
+			InputSchema: `{"$defs":{"ReorderRoomsRequest":{"additionalProperties":false,"properties":{"roomIds":{"description":"The id of every room of the household, once each, in the wanted order.","items":{"format":"uuid","type":"string"},"maxItems":100,"type":"array","uniqueItems":true}},"required":["roomIds"],"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/ReorderRoomsRequest"}},"required":["body"],"type":"object"}`,
+			Method:      "PUT",
+			Path:        "/api/v1/room-order",
 			Body:        true,
 		},
 		{

@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Of what is described here, creating a household, signing in and out, live updates (for what exists so far), the scheduling rules and the languages exist in code: the engine is used by no screen yet except a schedule preview on the development component sheet, and the app shell is translated.
+Status: v1 scope agreed on 2026-12-05. Of what is described here, creating a household, signing in and out, rooms, live updates (for what exists so far), the scheduling rules and the languages exist in code: the engine is used by no screen yet except a schedule preview on the development component sheet, and the app shell is translated.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -157,6 +157,28 @@ stateDiagram-v2
 - Each member has a colour marker, unique within the household.
 - Removing a room leaves its tasks without a room. Removing a member leaves their tasks unassigned. Both ask for confirmation.
 
+### Rooms
+
+Rooms are managed on the House screen (see [[#Screens in v1]]), by any member (owner's decisions, 2026-12-06, unless marked otherwise).
+
+- **Name.** 1 to 40 characters once the spaces around it are removed, with at least one visible character. Two rooms of one household cannot have the same name, ignoring case: "kitchen" is refused while "Kitchen" exists, with a plain note under the field. The same rules apply to a rename.
+- **Order.** A new room goes last. A member can move a room by dragging it, or with the keyboard from the same handle (orchestrator's decision: nothing in the app is reachable by pointer only). The order belongs to the household: everyone sees the same one, and it is the order the room filter and the task editor will offer.
+- **Removing** asks for confirmation, naming the room. Its tasks keep going, without a room; nothing else about them changes. Removing cannot be undone, but a room is only a name: adding it again is the way back, and the tasks it had are not put back in it.
+- **How many.** A household can have up to 100 rooms (orchestrator's decision: a ceiling nobody should meet, so the list cannot be flooded).
+- **Live.** A change to the rooms by anyone in the household, or by their agent, appears on every open House screen without a reload, as [[#Live updates]] requires.
+- **Agents.** Listing, adding, renaming, moving and removing rooms are available through MCP like any other operation (see [[#AI agents (MCP)]]).
+
+```mermaid
+flowchart LR
+    Add[Add a room] --> List[Listed last]
+    List -- rename --> List
+    List -- drag or keyboard --> Moved[New place, for the whole household]
+    Moved --> List
+    List -- remove --> Confirm{Confirm?}
+    Confirm -- keep it --> List
+    Confirm -- remove --> Gone[Room gone, its tasks keep going without a room]
+```
+
 ### Joining and signing in
 
 - Members sign in with an email and a password.
@@ -196,7 +218,7 @@ How this is built, with the messages sent and a diagram of the path of a change,
 | Upcoming | What is coming from tomorrow on, grouped by date. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
 | All tasks | Every task definition, with its schedule in words and its next date ("On the list now" when an occurrence is open). Search by name; sort by next date or by name. Paused tasks in their own section. |
 | Task editor | Create and edit a task: title, notes, schedule, miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. |
-| House | Manage the list of rooms and the household's members. Each member also chooses their own language here. |
+| House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language here. The sections come in that order: rooms, members, language. Rooms and language are built; members come with their own slice. |
 
 Phone and computer layouts carry equal weight.
 

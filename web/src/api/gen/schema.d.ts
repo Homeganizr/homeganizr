@@ -154,6 +154,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the rooms
+         * @description Returns every room of the household, in the household's order (the order members see on the House screen). Needs a signed-in member; any member may use it.
+         */
+        get: operations["listRooms"];
+        put?: never;
+        /**
+         * Add a room
+         * @description Adds a room to the household, placed last. Any signed-in member may do it. A household holds at most 100 rooms. Every connection of the household receives the new list as a rooms.changed message.
+         */
+        post: operations["createRoom"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rooms/{roomId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a room of the household. */
+                roomId: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a room
+         * @description Removes a room. Its tasks keep going, without a room. It cannot be undone; adding a room with the same name again does not put the tasks back. Any signed-in member may do it. Every connection of the household receives the new list as a rooms.changed message.
+         */
+        delete: operations["deleteRoom"];
+        options?: never;
+        head?: never;
+        /**
+         * Rename a room
+         * @description Changes the name of a room. The same rules as for a new room apply; giving a room its own name in another case ("kitchen" to "Kitchen") is allowed. Any signed-in member may do it. Every connection of the household receives the new list as a rooms.changed message.
+         */
+        patch: operations["renameRoom"];
+        trace?: never;
+    };
+    "/api/v1/room-order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put the rooms in a new order
+         * @description Sets the order of the household's rooms. The body holds the id of every room, once each, in the wanted order. If the list is not exactly the household's current set of rooms (a room was added or removed since the client read the list) nothing changes and the answer is 409 with code rooms_changed: read the list again. Any signed-in member may do it. Every connection of the household receives the new list as a rooms.changed message.
+         */
+        put: operations["reorderRooms"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -165,7 +236,7 @@ export interface components {
             version: string;
         };
         /** @description A message the server pushes over the live connection (openLive), told apart by its type. The browser never sends one. */
-        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"];
+        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"] | components["schemas"]["WSRoomsChanged"];
         /** @description Sent to the connection that just opened, as its first message. Carries the server's version, so the app can tell whether a new version is out. */
         WSHello: {
             /**
@@ -195,6 +266,15 @@ export interface components {
              * @enum {string}
              */
             type: "session.ended";
+        };
+        /** @description Sent to every connection of the household when its rooms changed (one was added, renamed, moved or removed), the one that caused it included. Carries the complete list as listRooms returns it. */
+        WSRoomsChanged: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "rooms.changed";
+            rooms: components["schemas"]["Rooms"];
         };
         /** @description When a task happens. Exactly one kind: once, repeating a set time after it was last done, or fixed to the calendar. */
         Schedule: components["schemas"]["OneOffSchedule"] | components["schemas"]["AfterCompletionSchedule"] | components["schemas"]["CalendarSchedule"];
@@ -406,6 +486,30 @@ export interface components {
              */
             time_zone: string;
         };
+        /** @description A room of the household. */
+        Room: {
+            /** Format: uuid */
+            id: string;
+            /** @example Kitchen */
+            name: string;
+        };
+        /** @description The rooms of the household, in the household's order. */
+        Rooms: components["schemas"]["Room"][];
+        CreateRoomRequest: {
+            name: components["schemas"]["RoomName"];
+        };
+        RenameRoomRequest: {
+            name: components["schemas"]["RoomName"];
+        };
+        /**
+         * @description The room's name; surrounding spaces are removed. 1 to 40 characters after that, with at least one visible one. A name that is only spaces, or that holds control characters, is refused with 422 and code invalid_name. Unique within the household ignoring case: a name already taken is refused with 409 and code room_name_taken.
+         * @example Kitchen
+         */
+        RoomName: string;
+        ReorderRoomsRequest: {
+            /** @description The id of every room of the household, once each, in the wanted order. */
+            roomIds: string[];
+        };
         Error: {
             /**
              * @description Stable machine-readable error code.
@@ -426,6 +530,33 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description There is no such room in the household (code room_not_found). A room of another household gets the same answer. */
+        RoomNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Another room of the household already has this name, ignoring case (code room_name_taken), or the household already holds 100 rooms (code too_many_rooms). The message is translated. */
+        RoomConflict: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The request fits the contract but the name is only spaces or holds control characters (code invalid_name). The field is named in the log, never its value. */
+        InvalidRoomName: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Too many requests in a short time (code too_many_requests). Each operation says what its limit counts. The Retry-After header says how many seconds to wait. */
         TooManyRequests: {
             headers: {
@@ -437,7 +568,10 @@ export interface components {
             };
         };
     };
-    parameters: never;
+    parameters: {
+        /** @description The id of a room of the household. */
+        RoomId: string;
+    };
     requestBodies: never;
     headers: {
         /** @description Sets or clears the session cookie (__Host-homeganizr_session; homeganizr_session when the Secure attribute is turned off for plain-HTTP development): HttpOnly, SameSite=Lax, path /, Secure, no Domain. */
@@ -811,6 +945,186 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listRooms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The rooms, in order. Empty when there are none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rooms"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+        };
+    };
+    createRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateRoomRequest"];
+            };
+        };
+        responses: {
+            /** @description The room was added, last. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Room"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            409: components["responses"]["RoomConflict"];
+            422: components["responses"]["InvalidRoomName"];
+        };
+    };
+    deleteRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a room of the household. */
+                roomId: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The room is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["RoomNotFound"];
+        };
+    };
+    renameRoom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a room of the household. */
+                roomId: components["parameters"]["RoomId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameRoomRequest"];
+            };
+        };
+        responses: {
+            /** @description The room, after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Room"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["RoomNotFound"];
+            /** @description Another room of the household already has this name, ignoring case (code room_name_taken). The message is translated. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["InvalidRoomName"];
+        };
+    };
+    reorderRooms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderRoomsRequest"];
+            };
+        };
+        responses: {
+            /** @description The rooms, in their new order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Rooms"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            /** @description The list is not exactly the household's current rooms (code rooms_changed). Nothing was changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }

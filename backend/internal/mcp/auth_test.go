@@ -16,8 +16,8 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
-	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
 // everyRequest is a carrier that finds a proof in every request, even a
@@ -80,6 +80,11 @@ func TestSecuredToolsAnswerNotSignedIn(t *testing.T) {
 		"get_me":           {},
 		"update_me":        {"body": map[string]any{"language": "fr"}},
 		"preview_schedule": {"body": map[string]any{"kind": "oneOff", "when": map[string]any{"mode": "noDate"}}},
+		"list_rooms":       {},
+		"create_room":      {"body": map[string]any{"name": "Kitchen"}},
+		"rename_room":      {"roomId": uuid.NewString(), "body": map[string]any{"name": "Kitchen"}},
+		"delete_room":      {"roomId": uuid.NewString()},
+		"reorder_rooms":    {"body": map[string]any{"roomIds": []string{}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			call, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: name, Arguments: args})

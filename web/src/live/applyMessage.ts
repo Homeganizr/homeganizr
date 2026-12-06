@@ -22,6 +22,9 @@ export function applyMessage(queryClient: QueryClient, message: WSMessage, conne
       return setServerVersion(message.version);
     case "me.updated":
       return applyMeUpdated(queryClient, message.me);
+    case "rooms.changed":
+      // The rooms screen follows with its own cache entry.
+      return;
     case "session.ended":
       connection.stop();
       return endSession(queryClient);

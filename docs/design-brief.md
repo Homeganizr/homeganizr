@@ -79,6 +79,8 @@ Known gaps in the arcade mockups:
 - Members cannot be removed on the House screen.
 - The House screen predates the owner role: it shows no owner marker, no household settings (agent access), and offers "add member" to everyone.
 - The language choice is mocked on the create-household screen (a "Language: English" line with a "Change" key that reveals three keys: English, Français, Español). The sign-in screen has none. The House screen's "Language" section has no mockup; it is built with the same three-key control.
+- On the House screen the sections come in this order: Rooms, Members, Language, then the signed-in line (owner's decision, 2026-12-06). The mockup has no Language section.
+- Rooms can be reordered (see [[product#Rooms]]); the mockup has no control for it. The square mark at the start of a room row is the handle: it is dragged with a pointer, and is a key that takes focus and moves the row with the arrow keys. It is built from the existing tokens, with the same pressed-key feel as the other controls.
 - Dates in the mockups are English, day first ("Sun 29 Nov"); the app arranges dates per language. Translated labels are longer than English ones: a layout must hold French and Spanish text at 320px without clipping.
 - The pixel font has no "º" or "ª"; screen text does not use them.
 - The schedule box on the component sheet lists the next dates plainly; the mockup's weekday tag and lit "today" come with the task editor.
