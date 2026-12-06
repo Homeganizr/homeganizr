@@ -51,6 +51,7 @@ type Room struct {
 	ID          uuid.UUID
 	HouseholdID uuid.UUID
 	Name        string
+	NameKey     string
 	Position    int32
 	CreatedAt   time.Time
 	UpdatedAt   time.Time

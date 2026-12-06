@@ -13,8 +13,8 @@ import (
 )
 
 const createRoom = `-- name: CreateRoom :one
-INSERT INTO rooms (id, household_id, name, position, created_at, updated_at)
-SELECT $1::uuid, $2::uuid, $3::text, COALESCE(MAX(position) + 1, 0), $4::timestamptz, $4::timestamptz
+INSERT INTO rooms (id, household_id, name, name_key, position, created_at, updated_at)
+SELECT $1::uuid, $2::uuid, $3::text, $4::text, COALESCE(MAX(position) + 1, 0), $5::timestamptz, $5::timestamptz
 FROM rooms
 WHERE household_id = $2::uuid
 RETURNING id, household_id, name, created_at, updated_at
@@ -24,6 +24,7 @@ type CreateRoomParams struct {
 	ID          uuid.UUID
 	HouseholdID uuid.UUID
 	Name        string
+	NameKey     string
 	At          time.Time
 }
 
@@ -41,6 +42,7 @@ func (q *Queries) CreateRoom(ctx context.Context, arg CreateRoomParams) (CreateR
 		arg.ID,
 		arg.HouseholdID,
 		arg.Name,
+		arg.NameKey,
 		arg.At,
 	)
 	var i CreateRoomRow
@@ -132,7 +134,7 @@ func (q *Queries) LockRooms(ctx context.Context, dollar_1 string) error {
 }
 
 const renameRoom = `-- name: RenameRoom :one
-UPDATE rooms SET name = $3, updated_at = $4
+UPDATE rooms SET name = $3, name_key = $4, updated_at = $5
 WHERE household_id = $1 AND id = $2
 RETURNING id, household_id, name, created_at, updated_at
 `
@@ -141,6 +143,7 @@ type RenameRoomParams struct {
 	HouseholdID uuid.UUID
 	ID          uuid.UUID
 	Name        string
+	NameKey     string
 	UpdatedAt   time.Time
 }
 
@@ -157,6 +160,7 @@ func (q *Queries) RenameRoom(ctx context.Context, arg RenameRoomParams) (RenameR
 		arg.HouseholdID,
 		arg.ID,
 		arg.Name,
+		arg.NameKey,
 		arg.UpdatedAt,
 	)
 	var i RenameRoomRow
@@ -187,5 +191,16 @@ type ReorderRoomsParams struct {
 // the transaction ends.
 func (q *Queries) ReorderRooms(ctx context.Context, arg ReorderRoomsParams) error {
 	_, err := q.db.Exec(ctx, reorderRooms, arg.At, arg.HouseholdID, arg.Ids)
+	return err
+}
+
+const setRoomsLockWait = `-- name: SetRoomsLockWait :exec
+SELECT set_config('lock_timeout', $1::text, true)
+`
+
+// Bounds how long this transaction waits for any lock, so that a request
+// queued behind others gives up instead of holding a connection.
+func (q *Queries) SetRoomsLockWait(ctx context.Context, wait string) error {
+	_, err := q.db.Exec(ctx, setRoomsLockWait, wait)
 	return err
 }

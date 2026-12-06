@@ -219,6 +219,7 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"rooms INSERT",
 		"rooms SELECT",
 		"rooms UPDATE(name)",
+		"rooms UPDATE(name_key)",
 		"rooms UPDATE(position)",
 		"rooms UPDATE(updated_at)",
 		"sessions DELETE",
