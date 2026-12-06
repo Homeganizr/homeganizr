@@ -68,6 +68,22 @@ Rules:
 
 - The author of a change never reviews it. Reviewers report findings; the author role fixes them.
 - A review runs in three steps. The orchestrator picks the reviewers from the rule below and launches them in parallel. Each reviewer writes its report, in the template in [`review-report.md`](review-report.md), to a file. The `review-summarizer` reads those files and posts **one** consolidated report per pull request.
+
+  ```mermaid
+  flowchart TD
+      PR[Pull request ready for review] --> Pick[Orchestrator picks reviewers by what the change touches]
+      Pick --> Rev[Reviewers run in parallel, each writes a report file]
+      Rev --> Sum[review-summarizer posts one consolidated comment]
+      Sum --> Dec{Findings?}
+      Dec -- none --> Owner[Owner tries it and merges]
+      Dec -- small --> Fix[Author role fixes, with a test]
+      Dec -- sizable, cannot be fixed now --> Issue[Integrator opens an issue]
+      Issue --> Owner
+      Fix --> Round{Substantial fix, and fewer than three rounds so far?}
+      Round -- yes --> Pick
+      Round -- no --> Owner
+  ```
+
 - The orchestrator does not read the individual reports; it works from the summarizer's short summary. This keeps the orchestrator's attention for decisions. The full evidence is in the posted comment for anyone who needs it.
 - Report files are working files, kept outside the repository and not committed.
 - **At most three review rounds per pull request** (owner's rule, 2026-12-06). A round is one set of reviewers plus the fixes that answer it. Each pull request in a stack has its own count. After a pull request's third round no further review of it is launched: small leftovers are fixed without another review, and it goes to the owner.

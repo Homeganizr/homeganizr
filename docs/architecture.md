@@ -44,6 +44,26 @@ Dependencies point downward only.
 | Storage | The database implementation of the repositories. |
 | Events | A publisher interface the services call after a change. Delivers to WebSocket connections. |
 
+The same layers as a picture. An HTTP request and an MCP tool call enter by different doors and share everything from the request pipeline down.
+
+```mermaid
+flowchart TD
+    Browser[Browser] --> HTTP[Transport, generated from the contract]
+    Agent[AI agent] --> MCP[MCP tools, generated from the contract]
+    HTTP --> Pipeline[Request pipeline]
+    MCP --> Pipeline
+    Pipeline --> Handlers[Handlers]
+    Handlers --> Services[Services]
+    Services --> Engine[Scheduling engine, pure functions]
+    Services --> Repos[Repository interfaces]
+    Services --> Events[Events publisher]
+    Repos --> Cache[Cache, optional]
+    Cache --> Metrics[Query metrics, optional]
+    Metrics --> Log[Query log]
+    Log --> Storage[Storage, PostgreSQL]
+    Events --> WS[WebSocket connections]
+```
+
 ## Repository layers and their generator
 
 Each repository interface in `backend/internal/store/` is the single source of truth. A generator in the repository (`backend/tools/repogen`, run by `mise run generate`) reads every interface and keeps four structs in step with it. (A third, small generator, `backend/tools/errgen`, also run by `mise run generate` and covered by `check-generated`, lists the project's own error texts for the logging allowlist; see "Logging".)
