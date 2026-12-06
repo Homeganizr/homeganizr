@@ -51,7 +51,20 @@ export function RoomsPanel() {
   const addBusy = useRef(false);
   const removeBusy = useRef(false);
   const [reorderNote, setReorderNote] = useState<"rooms_changed" | "failed" | null>(null);
-  const reorder = useReorderRooms(setReorderNote);
+  /** Reads of the list that landed since the note was shown: the first is the one the failure itself asked for. */
+  const noteReads = useRef(0);
+  const reorder = useReorderRooms((reason) => {
+    noteReads.current = 0;
+    setReorderNote(reason);
+  });
+  const readAt = useRef(rooms.dataUpdatedAt);
+  useEffect(() => {
+    if (rooms.dataUpdatedAt === readAt.current) return;
+    readAt.current = rooms.dataUpdatedAt;
+    if (!reorderNote) return;
+    noteReads.current += 1;
+    if (noteReads.current >= 2) setReorderNote(null); // the list was read again since: the note has done its work
+  }, [rooms.dataUpdatedAt, reorderNote]);
 
   const [name, setName] = useState("");
   const [addProblem, setAddProblem] = useState<NameProblem | null>(null);
@@ -121,6 +134,7 @@ export function RoomsPanel() {
     void (async () => {
       try {
         const room = await addRoom(cleanName(name));
+        setReorderNote(null);
         setName("");
         setAddProblem(null);
         say(t("rooms.added", { name: room.name }));
@@ -164,7 +178,21 @@ export function RoomsPanel() {
     say(t("rooms.moved", { name: list.find((room) => room.id === moved)!.name, position: next.indexOf(moved) + 1, total: next.length }));
   }
 
+  // The room the dialog asks about was removed elsewhere: the dialog has nothing left to ask. Not while its own removal
+  // is on its way: that answer closes it.
+  const removeOrder = useRef<string[]>([]);
+  useEffect(() => {
+    if (!removing || !list || removeBusy.current || list.some((room) => room.id === removing.id)) return;
+    const was = removeOrder.current;
+    const at = was.indexOf(removing.id);
+    const neighbour = [...was.slice(at + 1), ...was.slice(0, at).reverse()].find((id) => list.some((room) => room.id === id));
+    setRemoving(null);
+    setRemoveProblem(false);
+    askFocus(neighbour ? { room: neighbour, key: "rename" } : "add");
+  }, [list, removing]);
+
   function askRemove(room: Room) {
+    removeOrder.current = list?.map((r) => r.id) ?? [];
     setRemoveProblem(false);
     setRemoving(room);
   }
@@ -189,6 +217,7 @@ export function RoomsPanel() {
       setRemovePending(false);
       if (!gone) return setRemoveProblem(true);
       say(t("rooms.removed", { name: room.name }));
+      setReorderNote(null);
       setRemoving(null);
       askFocus(neighbour ? { room: neighbour, key: "rename" } : "add");
     })();
@@ -240,6 +269,7 @@ export function RoomsPanel() {
                     say={say}
                     onMove={(move) => moveRoom(room.id, move)}
                     onRemove={askRemove}
+                    onRenamed={() => setReorderNote(null)}
                   />
                 ))}
               </ul>

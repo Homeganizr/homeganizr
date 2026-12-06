@@ -460,9 +460,10 @@ test("Home and End send a room to the first or last place; the ends do nothing p
   await waitFor(() => expect(names()).toEqual(["Garage", "Attic", "Garden", "Kitchen"]));
   expect(handle("Kitchen")).toHaveFocus();
   expect(await within(panel()).findByText("Kitchen, position 4 of 4")).toBeInTheDocument();
+  await waitFor(() => expect(count("PUT /api/v1/room-order")).toBe(1)); // after the pause
   await user.keyboard("{Home}");
   await waitFor(() => expect(names()).toEqual(["Kitchen", "Garage", "Attic", "Garden"]));
-  expect(count("PUT /api/v1/room-order")).toBe(2);
+  await waitFor(() => expect(count("PUT /api/v1/room-order")).toBe(2));
 });
 
 test("presses made while a request is on its way become one next request with the latest order", async () => {
@@ -504,6 +505,61 @@ test.each([
   expect(await within(panel()).findByText(note)).toBeInTheDocument();
   await waitFor(() => expect(names()).toEqual(["Kitchen", "Garage", "Attic", "Garden", "Cellar"]));
   expect(count("GET /api/v1/rooms")).toBe(2);
+});
+
+test("holding an arrow key sends the order once the key is let go: 30 quick moves, few requests, the last carries the final order", async () => {
+  const six = [...four, { id: "0198b000-0000-7000-8000-000000000005", name: "Cellar" }, { id: "0198b000-0000-7000-8000-000000000006", name: "Porch" }];
+  const { user, state } = await open(six, (st) => ({
+    "PUT /api/v1/room-order": async (request) => json(200, reorderState(st, ((await request.json()) as { roomIds: string[] }).roomIds)),
+  }));
+  await listed();
+  handle("Kitchen").focus();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const typing = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    for (let i = 0; i < 30; i++) {
+      await typing.keyboard(i % 10 < 5 ? "{ArrowDown}" : "{ArrowUp}");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30); // key repeat
+      });
+    }
+    expect(count("PUT /api/v1/room-order")).toBe(0); // still being held
+    const final = names();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(400);
+    });
+    expect(count("PUT /api/v1/room-order")).toBeLessThanOrEqual(2);
+    expect(count("PUT /api/v1/room-order")).toBeGreaterThanOrEqual(1);
+    const sent = server.bodies["PUT /api/v1/room-order"]!;
+    expect(sent[sent.length - 1]).toEqual({ roomIds: final.map((n) => six.find((r) => r.name === n)!.id) });
+    expect(state.rooms.map((r) => r.name)).toEqual(final);
+  } finally {
+    vi.useRealTimers();
+  }
+  void user;
+});
+
+test("a waiting order is sent when the screen is left, and when the page is hidden", async () => {
+  const { user } = await open(four, (state) => ({
+    "PUT /api/v1/room-order": async (request) => json(200, reorderState(state, ((await request.json()) as { roomIds: string[] }).roomIds)),
+  }));
+  await listed();
+  handle("Kitchen").focus();
+  await user.keyboard("{ArrowDown}");
+  const before = Date.now();
+  await user.click(screen.getAllByRole("link", { name: "Now" })[0]!);
+  await waitFor(() => expect(count("PUT /api/v1/room-order")).toBe(1), { interval: 5 });
+  expect(Date.now() - before).toBeLessThan(250); // at once, not after the pause
+  expect(server.bodies["PUT /api/v1/room-order"]![0]).toEqual({ roomIds: [garage.id, kitchen.id, attic.id, garden.id] });
+  await user.click(screen.getAllByRole("link", { name: "House" })[0]!);
+  await listed();
+  handle("Kitchen").focus();
+  await user.keyboard("{ArrowDown}");
+  expect(count("PUT /api/v1/room-order")).toBe(1);
+  const hiddenAt = Date.now();
+  act(() => window.dispatchEvent(new Event("pagehide")));
+  await waitFor(() => expect(count("PUT /api/v1/room-order")).toBe(2), { interval: 5 });
+  expect(Date.now() - hiddenAt).toBeLessThan(250);
 });
 
 const signal = (socket: FakeWebSocket) => act(() => socket.receive({ type: "rooms.changed" }));
@@ -788,6 +844,65 @@ test("a reorder that fails when the read that follows fails too puts the last kn
   expect(await within(panel()).findByText("The new order could not be saved, so the list is shown as it is now.")).toBeInTheDocument();
   await waitFor(() => expect(count("GET /api/v1/rooms")).toBe(2));
   expect(names()).toEqual(["Kitchen", "Garage", "Attic", "Garden"]);
+});
+
+describe("the note about a reorder", () => {
+  const changed = "The rooms were changed by someone else, so the list is shown as it is now.";
+  async function refused() {
+    const { user, state, socket } = await open(four, {
+      "PUT /api/v1/room-order": () => error(409, "rooms_changed"),
+      "POST /api/v1/rooms": () => json(201, { id: "0198b000-0000-7000-8000-000000000009", name: "Cellar" }),
+      [`PATCH /api/v1/rooms/${kitchen.id}`]: () => json(200, { ...kitchen, name: "Pantry" }),
+      [`DELETE /api/v1/rooms/${garage.id}`]: () => new Response(null, { status: 204 }),
+    });
+    await listed();
+    handle("Kitchen").focus();
+    await user.keyboard("{ArrowDown}");
+    await within(panel()).findByText(changed);
+    await waitFor(() => expect(count("GET /api/v1/rooms")).toBe(2));
+    await act(async () => {});
+    return { user, state, socket };
+  }
+
+  test("goes when the list is read again after it was shown", async () => {
+    const { socket } = await refused();
+    expect(within(panel()).getByText(changed)).toBeInTheDocument(); // the read the refusal asked for does not clear it
+    signal(socket);
+    await waitFor(() => expect(within(panel()).queryByText(changed)).toBeNull());
+  });
+
+  test("goes when a room is added", async () => {
+    const { user } = await refused();
+    await user.type(addField(), "Cellar{Enter}");
+    await waitFor(() => expect(within(panel()).queryByText(changed)).toBeNull());
+  });
+
+  test("goes when a room is renamed", async () => {
+    const { user } = await refused();
+    await user.click(screen.getByRole("button", { name: "Rename Kitchen" }));
+    await user.keyboard("{Control>}a{/Control}Pantry{Enter}");
+    await waitFor(() => expect(within(panel()).queryByText(changed)).toBeNull());
+  });
+
+  test("goes when a room is removed", async () => {
+    const { user } = await refused();
+    await user.click(screen.getByRole("button", { name: "Remove Garage" }));
+    await user.click(await screen.findByRole("button", { name: "Remove room" }));
+    await waitFor(() => expect(within(panel()).queryByText(changed)).toBeNull());
+  });
+});
+
+test("the removal dialog closes by itself when its room was removed elsewhere, and focus goes to a neighbour", async () => {
+  const { user, state, socket } = await open(four);
+  await listed();
+  await user.click(screen.getByRole("button", { name: "Remove Garage" }));
+  await screen.findByRole("dialog");
+  state.rooms = [kitchen, attic, garden];
+  signal(socket);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(names()).toEqual(["Kitchen", "Attic", "Garden"]);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Rename Attic" })).toHaveFocus());
+  expect(count(`DELETE /api/v1/rooms/${garage.id}`)).toBe(0);
 });
 
 const busy = (element: HTMLElement) => expect(element).toHaveAttribute("aria-disabled", "true");

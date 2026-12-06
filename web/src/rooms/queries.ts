@@ -127,6 +127,8 @@ type Reorders = {
   running: boolean;
   /** The latest order wanted, not sent yet. */
   wanted: string[] | null;
+  /** Waits for the quiet period after the latest move before the wanted order is sent. */
+  timer: ReturnType<typeof setTimeout> | null;
   overlay: Overlay;
   failed: Set<(reason: "rooms_changed" | "failed") => void>;
 };
@@ -149,7 +151,7 @@ function reordersOf(queryClient: QueryClient): Reorders {
   let state = reorders.get(queryClient);
   if (!state || state.epoch !== epoch) {
     // A drain of the session before sees its epoch has gone and does nothing more.
-    state = { epoch, running: false, wanted: null, overlay: noOverlay, failed: new Set() };
+    state = { epoch, running: false, wanted: null, timer: null, overlay: noOverlay, failed: new Set() };
     reorders.set(queryClient, state);
     show(queryClient, state, noOverlay);
   }
@@ -168,7 +170,7 @@ async function drain(queryClient: QueryClient, state: Reorders) {
   let saved = state.overlay.saved;
   let failure: "rooms_changed" | "failed" | null = null;
   try {
-    while (state.wanted && alive()) {
+    while (state.wanted && !state.timer && alive()) {
       const ids = state.wanted;
       state.wanted = null;
       const after = readsStarted;
@@ -180,16 +182,33 @@ async function drain(queryClient: QueryClient, state: Reorders) {
   }
   if (!alive()) return; // the session this belonged to is over: nothing of it reaches the next
   state.running = false;
-  state.wanted = null;
-  show(queryClient, state, { pending: null, saved });
+  if (failure) {
+    state.wanted = null;
+    clearTimeout(state.timer ?? undefined);
+    state.timer = null;
+  }
+  // An order that came in during the quiet period is still waiting, and still shown.
+  show(queryClient, state, { pending: state.wanted, saved });
   void invalidateRooms(queryClient);
   if (failure) state.failed.forEach((tell) => tell(failure));
 }
 
+/** How long the member must stop moving rooms before the order is sent (the server limits room writes). */
+export const reorderQuietMs = 300;
+
+/** Sends the wanted order now, without waiting for the quiet period; a request on its way takes it when it ends. */
+function flush(queryClient: QueryClient, state: Reorders) {
+  clearTimeout(state.timer ?? undefined);
+  state.timer = null;
+  if (state.epoch !== sessionEpoch(queryClient) || reorders.get(queryClient) !== state) return;
+  if (state.wanted && !state.running) void drain(queryClient, state);
+}
+
 /**
- * Moves rooms. The new order is shown at once, but only as an overlay on the server's list (see useRooms), and sent.
- * Presses that come while a request is on its way are folded into one next request with the latest order, so the server
- * never sees two orders race; the queue belongs to the session, not to the screen. A request that fails, whatever the
+ * Moves rooms. The new order is shown at once, but only as an overlay on the server's list (see useRooms), and sent once the member has paused
+ * for a short while (reorderQuietMs), so that a held key is one request and not a flood. A press that comes while a
+ * request is on its way is folded into one next request with the latest order, so the server never sees two orders
+ * race; a waiting order is sent at once when the screen is left or the page is hidden; the queue belongs to the session, not to the screen. A request that fails, whatever the
  * reason, takes its order away (the list is the server's last known one, and is read again) and `onFailed` is told why.
  */
 export function useReorderRooms(onFailed: (reason: "rooms_changed" | "failed") => void) {
@@ -202,14 +221,26 @@ export function useReorderRooms(onFailed: (reason: "rooms_changed" | "failed") =
     const tell = (reason: "rooms_changed" | "failed") => callback.current(reason);
     const state = reordersOf(queryClient);
     state.failed.add(tell);
-    return () => void state.failed.delete(tell);
+    const leaving = () => {
+      if (document.visibilityState === "hidden") flush(queryClient, state);
+    };
+    const gone = () => flush(queryClient, state);
+    document.addEventListener("visibilitychange", leaving);
+    window.addEventListener("pagehide", gone);
+    return () => {
+      document.removeEventListener("visibilitychange", leaving);
+      window.removeEventListener("pagehide", gone);
+      state.failed.delete(tell);
+      gone(); // leaving the screen must not lose an order that is waiting
+    };
   }, [queryClient]);
 
   return (ids: string[]) => {
     const state = reordersOf(queryClient);
     state.wanted = ids;
     show(queryClient, state, { ...state.overlay, pending: ids });
-    if (!state.running) void drain(queryClient, state);
+    clearTimeout(state.timer ?? undefined);
+    state.timer = setTimeout(() => flush(queryClient, state), reorderQuietMs);
   };
 }
 
