@@ -374,6 +374,58 @@ func TestOnlyAnOpenNextOccurrenceCanBeDeleted(t *testing.T) {
 	assert.EqualValues(t, 1, deleted(openNext), "an open next occurrence is taken back")
 }
 
+// An occurrence that another one follows is never deleted, even when the
+// application role reopens it so that the delete policy would let it go:
+// the link from the occurrence after it is kept. Removing the task still
+// removes the whole chain.
+func TestAnOccurrenceAnotherFollowsIsNeverDeleted(t *testing.T) {
+	d := newTenancyDB(t)
+	a, _ := d.household(t, "a@example.com")
+	task, first := d.addTask(t, a, store.TaskFields{Title: "t", Schedule: noDate})
+	insert := func(follows uuid.UUID, state string) uuid.UUID {
+		t.Helper()
+		id := newID()
+		var actedOn, actedAt any
+		if state != "open" {
+			actedOn, actedAt = "2026-12-06", at
+		}
+		_, err := d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, follows_id, acted_on, acted_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			id, a, task.ID, state, follows, actedOn, actedAt)
+		require.NoError(t, err)
+		return id
+	}
+	_, err := d.admin.Exec(t.Context(), `UPDATE occurrences SET state = 'done', acted_on = '2026-12-06', acted_at = $2 WHERE id = $1`, first.ID, at)
+	require.NoError(t, err)
+	second := insert(first.ID, "done")
+	third := insert(second, "open")
+
+	err = d.inHousehold(t, a, func(ctx context.Context) error {
+		tx, err := householdTx(ctx)
+		require.NoError(t, err)
+		// Everything the application role may write: the third closed, the
+		// second reopened, which the delete policy alone would let go.
+		_, err = tx.Exec(ctx, `UPDATE occurrences SET state = 'superseded', acted_on = '2026-12-06', acted_at = $2 WHERE id = $1`, third, at)
+		require.NoError(t, err)
+		_, err = tx.Exec(ctx, `UPDATE occurrences SET state = 'open', acted_on = NULL, acted_by = NULL, acted_at = NULL WHERE id = $1`, second)
+		require.NoError(t, err)
+		_, err = tx.Exec(ctx, `DELETE FROM occurrences WHERE id = $1`, second)
+		return err
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "occurrences_follows_fkey", "the delete is refused, not the link erased")
+
+	var follows *uuid.UUID
+	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT follows_id FROM occurrences WHERE id = $1`, third).Scan(&follows))
+	require.NotNil(t, follows)
+	assert.Equal(t, second, *follows)
+
+	_, err = d.admin.Exec(t.Context(), `DELETE FROM tasks WHERE id = $1`, task.ID)
+	require.NoError(t, err, "removing the task removes the chain")
+	var left int
+	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT count(*) FROM occurrences WHERE task_id = $1`, task.ID).Scan(&left))
+	assert.Zero(t, left)
+}
+
 func TestRemovingARoomLeavesItsTasksWithoutARoom(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, member := d.household(t, "a@example.com")

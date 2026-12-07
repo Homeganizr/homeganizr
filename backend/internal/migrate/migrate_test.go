@@ -107,6 +107,60 @@ func TestUpDownUp(t *testing.T) {
 	assert.True(t, expiredByNobody)
 }
 
+// The migration that added tasks that repeat after completion refuses to run
+// down while one exists, with an error that names the cause and the remedy,
+// and changes nothing. Once the task is one-off again it runs down, though
+// its occurrences still name the one they followed: those links are dropped.
+func TestDownRefusesWhileARepeatingTaskExists(t *testing.T) {
+	url := testdb.New(t)
+	testdb.AppURL(t, url)
+	run(t, url, migrate.Up)
+	db, err := migrate.OpenDB(url, migrate.LockTimeout)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	ctx := t.Context()
+	const (
+		household = "0193a000-0000-7000-8000-000000000001"
+		task      = "0193a000-0000-7000-8000-000000000002"
+		first     = "0193a000-0000-7000-8000-000000000003"
+		next      = "0193a000-0000-7000-8000-000000000004"
+	)
+	for _, sql := range []string{
+		`INSERT INTO households (id, time_zone) VALUES ('` + household + `', 'Europe/Paris')`,
+		`INSERT INTO tasks (id, household_id, title, schedule_kind, after_completion_every, after_completion_unit, after_completion_first_due)
+		 VALUES ('` + task + `', '` + household + `', 'Water the plants', 'after_completion', 3, 'days', '2026-12-06')`,
+		`INSERT INTO occurrences (id, household_id, task_id, state, due, acted_on, acted_at)
+		 VALUES ('` + first + `', '` + household + `', '` + task + `', 'done', '2026-12-06', '2026-12-06', now())`,
+		`INSERT INTO occurrences (id, household_id, task_id, state, due, follows_id)
+		 VALUES ('` + next + `', '` + household + `', '` + task + `', 'open', '2026-12-09', '` + first + `')`,
+	} {
+		_, err = db.ExecContext(ctx, sql)
+		require.NoError(t, err)
+	}
+
+	ctx, rec := logtest.Context(t, ctx)
+	err = migrate.Run(ctx, cfg(url), migrate.Down, io.Discard)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "tasks that repeat after completion exist: remove them before migrating down")
+	assert.Empty(t, rec.Find("migration rolled back"))
+	var version int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT max(version_id) FROM goose_db_version`).Scan(&version))
+	assert.Equal(t, 7, version, "the migration is still applied")
+	var kind string
+	var every int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT schedule_kind, after_completion_every FROM tasks WHERE id = $1`, task).Scan(&kind, &every))
+	assert.Equal(t, "after_completion", kind)
+	assert.Equal(t, 3, every)
+
+	_, err = db.ExecContext(ctx, `UPDATE tasks SET schedule_kind = 'one_off', one_off_mode = 'no_date',
+		after_completion_every = NULL, after_completion_unit = NULL, after_completion_first_due = NULL WHERE id = $1`, task)
+	require.NoError(t, err)
+	assert.Equal(t, "00007_repeat_after_completion.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
+	var occurrences int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM occurrences WHERE task_id = $1`, task).Scan(&occurrences))
+	assert.Equal(t, 2, occurrences, "every occurrence is kept")
+}
+
 // The migrations build statements from text and run them as the migration
 // role. A function planted in schema public that matches their arguments
 // better than the built-in one (format(text, text) against format(text,
