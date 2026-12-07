@@ -73,9 +73,7 @@ func (q *Queries) LockMembers(ctx context.Context, dollar_1 string) error {
 
 const lockTasksOfMember = `-- name: LockTasksOfMember :exec
 SELECT t.id FROM tasks t
-WHERE t.household_id = $1::uuid
-  AND (t.assignee_id = $2::uuid
-       OR t.id IN (SELECT o.task_id FROM occurrences o WHERE o.household_id = $1::uuid AND o.acted_by = $2::uuid))
+WHERE t.household_id = $1::uuid AND t.assignee_id = $2::uuid
 ORDER BY t.id
 FOR UPDATE OF t
 `
@@ -85,11 +83,13 @@ type LockTasksOfMemberParams struct {
 	MemberID    uuid.UUID
 }
 
-// Before a member is removed: holds the rows of the tasks that will lose
-// their reference to the member (given to them, or with an occurrence they
-// acted on), so that the removal takes task rows before the member's row,
-// the order every change to tasks follows, and cannot deadlock with a
-// member completing a task.
+// Before a member is removed: holds the rows of the tasks given to them,
+// which the removal writes (their assignee becomes NULL), so that the
+// removal takes task rows before the member's row, the order every change to
+// tasks follows, and cannot deadlock with a member completing a task. The
+// occurrences the member acted on are written too, but not their tasks: those
+// occurrences are closed, and the only change to a closed occurrence (undo)
+// takes the household's tasks lock, which the removal holds already.
 func (q *Queries) LockTasksOfMember(ctx context.Context, arg LockTasksOfMemberParams) error {
 	_, err := q.db.Exec(ctx, lockTasksOfMember, arg.HouseholdID, arg.MemberID)
 	return err

@@ -40,17 +40,6 @@ func (q *Queries) ClaimInvite(ctx context.Context, arg ClaimInviteParams) (int64
 	return result.RowsAffected(), nil
 }
 
-const countInvites = `-- name: CountInvites :one
-SELECT count(*)::int FROM invites WHERE household_id = $1
-`
-
-func (q *Queries) CountInvites(ctx context.Context, householdID uuid.UUID) (int32, error) {
-	row := q.db.QueryRow(ctx, countInvites, householdID)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const createInvite = `-- name: CreateInvite :one
 
 INSERT INTO invites (id, household_id, token_hash, email, name, created_at, sent_at, expires_at)

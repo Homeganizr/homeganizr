@@ -39,6 +39,7 @@ CREATE TABLE public.invites (
     sent_at      timestamptz NOT NULL,
     expires_at   timestamptz NOT NULL,
     CONSTRAINT invites_expiry_after_send CHECK (expires_at > sent_at),
+    CONSTRAINT invites_sent_after_create CHECK (sent_at >= created_at),
     CONSTRAINT invites_token_hash_key UNIQUE (token_hash),
     -- One waiting invite per address in a household.
     CONSTRAINT invites_household_email_key UNIQUE (household_id, email)
@@ -57,6 +58,14 @@ CREATE POLICY invites_presented_read ON public.invites FOR SELECT
         NULLIF(current_setting('app.household_id', true), '') IS NULL
         AND token_hash = decode(NULLIF(current_setting('app.invite_token_hash', true), ''), 'hex')
     );
+
+-- Members can now be deleted by the application (a removal, below). The
+-- household's owner never is: the application refuses it, and this
+-- restrictive policy refuses it a second time (such a DELETE matches no row).
+-- A household deleted with its members goes by the foreign key's cascade,
+-- which runs as the table's owner and is not subject to row-level security.
+CREATE POLICY members_owner_kept ON public.members AS RESTRICTIVE FOR DELETE
+    USING (NOT owner);
 
 -- The application role (see 00002) is granted exactly what the app does.
 -- While the block runs only pg_catalog is searched, and every object is
@@ -98,7 +107,7 @@ SET LOCAL search_path TO DEFAULT;
 -- +goose Down
 -- The rights granted above are taken back by hand, then the table dropped
 -- (which drops its policies and indexes), with only pg_catalog searched
--- while the block runs.
+-- while the block runs, and the policy on members dropped.
 SET LOCAL search_path = pg_catalog, pg_temp;
 
 -- +goose StatementBegin
@@ -115,5 +124,6 @@ $$;
 -- +goose StatementEnd
 
 DROP TABLE public.invites;
+DROP POLICY members_owner_kept ON public.members;
 
 SET LOCAL search_path TO DEFAULT;

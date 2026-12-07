@@ -20,9 +20,6 @@ SELECT id, household_id, email, name, created_at, sent_at, expires_at
 FROM invites
 WHERE household_id = $1 AND id = $2;
 
--- name: CountInvites :one
-SELECT count(*)::int FROM invites WHERE household_id = $1;
-
 -- name: RenewInvite :one
 -- Sending again: a new token (the old one stops matching) and a new end.
 UPDATE invites SET token_hash = @token_hash, sent_at = @at, expires_at = @expires_at
