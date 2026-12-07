@@ -216,6 +216,16 @@ export const zSchedulePreview = z.object({
 });
 
 /**
+ * A time within a day, in the household's time zone, written HH:MM on a 24-hour clock with two digits each, from 00:00 to 23:59 (no seconds), whatever the member's time format. It is the time the member gave, kept as given on every day, including the days the clocks change.
+ */
+export const zTimeOfDay = z.string().check(z.maxLength(32));
+
+/**
+ * How times of day are written for a member. h12: on a 12-hour clock ("8:00 AM" in English). h24: on a 24-hour clock ("08:00").
+ */
+export const zTimeFormat = z.enum(['h12', 'h24']);
+
+/**
  * A language the app is translated into.
  */
 export const zLanguage = z.enum([
@@ -256,8 +266,12 @@ export const zSignInRequest = z.object({
     password: z.string().check(z.minLength(1), z.maxLength(256))
 });
 
+/**
+ * The settings to change; at least one. A setting left out keeps its value.
+ */
 export const zUpdateMeRequest = z.object({
-    language: zLanguage
+    language: z.optional(zLanguage),
+    time_format: z.optional(zTimeFormat)
 });
 
 /**
@@ -269,6 +283,8 @@ export const zMember = z.object({
     email: z.string(),
     colour: zMemberColour,
     language: zLanguage,
+    time_format: zTimeFormat,
+    chosen_time_format: z.optional(zTimeFormat),
     owner: z.boolean()
 });
 
@@ -283,7 +299,7 @@ export const zMe = z.object({
 });
 
 /**
- * Sent to every connection of one member when that member's own record changed (today: their language), the one that caused it included. Carries the member's resource as getMe returns it.
+ * Sent to every connection of one member when that member's own record changed (today: their language or their time format), the one that caused it included. Carries the member's resource as getMe returns it.
  */
 export const zWsMeUpdated = z.object({
     type: z.enum(['me.updated']),
@@ -388,6 +404,7 @@ export const zNowEntry = z.object({
     title: z.string(),
     schedule: zTaskSchedule,
     date: z.optional(z.iso.date()),
+    time_of_day: z.optional(zTimeOfDay),
     assignee: z.optional(zHouseholdMember),
     room: z.optional(zRoom)
 });
@@ -410,6 +427,7 @@ export const zTask = z.object({
     title: z.string(),
     notes: z.optional(z.string()),
     schedule: zTaskSchedule,
+    time_of_day: z.optional(zTimeOfDay),
     miss_policy: zMissPolicy,
     assignee_id: z.optional(z.uuid()),
     room_id: z.optional(z.uuid())
@@ -433,12 +451,13 @@ export const zTaskTitle = z.string().check(z.minLength(1), z.maxLength(600));
 export const zTaskNotes = z.string().check(z.maxLength(4000));
 
 /**
- * A task's definition, to create a task or to replace one. Of the fields below, notes, assignee_id and room_id left out are empty: no notes, nobody, no room. miss_policy left out is the default of the schedule's kind when creating, and keeps its stored value when editing. A field a later version adds keeps its stored value when an edit leaves it out.
+ * A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day, assignee_id and room_id left out are empty: no notes, no time, nobody, no room. miss_policy left out is the default of the schedule's kind when creating, and keeps its stored value when editing. A field a later version adds keeps its stored value when an edit leaves it out.
  */
 export const zTaskInput = z.object({
     title: zTaskTitle,
     notes: z.optional(zTaskNotes),
     schedule: zTaskSchedule,
+    time_of_day: z.optional(zTimeOfDay),
     miss_policy: z.optional(zMissPolicy),
     assignee_id: z.optional(z.uuid()),
     room_id: z.optional(z.uuid())
@@ -521,7 +540,8 @@ export const zPreviewScheduleBody = zSchedule;
 
 export const zPreviewScheduleQuery = z.object({
     taskId: z.optional(z.uuid()),
-    missPolicy: z.optional(zMissPolicy)
+    missPolicy: z.optional(zMissPolicy),
+    timeOfDay: z.optional(zTimeOfDay)
 });
 
 /**
