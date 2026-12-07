@@ -152,8 +152,12 @@ func TestTransportRefusalsFollowTheRequestLanguage(t *testing.T) {
 			}
 			status, answer := postIn(t, url, l.header, http.MethodPost, "["+healthCall+"]")
 			check(status, answer, http.StatusBadRequest, "invalid_request", i18n.ErrorInvalidRequestBatch)
-			status, answer = postIn(t, url, l.header, http.MethodPost, `{"jsonrpc":"2.0","id":1,"method":"SECRET`)
-			check(status, answer, http.StatusBadRequest, "invalid_request", i18n.ErrorInvalidRequestNotMCP)
+			status, answer = postIn(t, url, l.header, http.MethodPost, `{"jsonrpc":"2.0","id":1,"method":"unfinished`)
+			assert.Equal(t, http.StatusBadRequest, status)
+			assert.JSONEq(t, `{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"parse error"}}`, answer)
+			status, answer = postIn(t, url, l.header, http.MethodPost, `{"jsonrpc":"2.0","id":1,"method":"example/unknown"}`)
+			assert.Equal(t, http.StatusBadRequest, status)
+			assert.JSONEq(t, `{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"method not found"}}`, answer)
 			status, answer = postIn(t, url, l.header, http.MethodDelete, "")
 			check(status, answer, http.StatusMethodNotAllowed, "method_not_allowed", i18n.ErrorMethodNotAllowedPath)
 
