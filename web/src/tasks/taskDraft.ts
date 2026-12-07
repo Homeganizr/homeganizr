@@ -208,14 +208,6 @@ export function refusedFieldOf(draft: Draft, today: string): "date" | "firstDue"
   return draft.hasEnd && isDay(draft.endDate) && (draft.endDate < draft.firstDue || draft.endDate < today) ? "end" : "firstDue";
 }
 
-/** The day a saved schedule first shows on Now when it is later than today, else null. */
-export function laterDayOf(schedule: Schedule, today: string): string | null {
-  if (schedule.kind === "afterCompletion") return schedule.firstDue > today ? schedule.firstDue : null;
-  // A calendar rule's first date is the server's to compute: the editor reads it from the preview of what was saved.
-  if (schedule.kind === "calendar") return null;
-  return schedule.when.mode === "scheduledDay" && schedule.when.date > today ? schedule.when.date : null;
-}
-
 /** Whether "If the day passes" is asked: not for a one-off task with no date, which has no day to pass. */
 export const policyShown = (draft: Draft) => !(draft.kind === "oneOff" && draft.mode === "noDate");
 

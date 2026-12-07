@@ -11,6 +11,8 @@ import { invalidateSchedulePreviewsOfTasks } from "../schedule/queries";
 export type Now = components["schemas"]["Now"];
 export type NowEntry = components["schemas"]["NowEntry"];
 export type Task = components["schemas"]["Task"];
+/** What saving answers: the task, and the day it first shows on Now when that is a later day. */
+export type SavedTask = components["schemas"]["SavedTask"];
 export type TaskInput = components["schemas"]["TaskInput"];
 
 /** The three lists of Now, in the order the screen shows them. */
@@ -421,7 +423,7 @@ export function refusalOf(error: unknown): TaskRefusal {
 export function useSaveTask(taskId: string | undefined) {
   const queryClient = useQueryClient();
   const mutation = useMutation({
-    mutationFn: async (body: TaskInput): Promise<Task> =>
+    mutationFn: async (body: TaskInput): Promise<SavedTask> =>
       taskId
         ? ensureOk(await api.PUT("/api/v1/tasks/{taskId}", { params: { path: { taskId } }, body }))
         : ensureOk(await api.POST("/api/v1/tasks", { body })),

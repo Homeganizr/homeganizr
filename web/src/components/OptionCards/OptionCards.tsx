@@ -21,13 +21,18 @@ export type OptionCardsProps = {
   onChange: (value: string) => void;
   /** Busy while a request about it is awaited: the choice cannot change (aria-disabled, still focusable). */
   busy?: boolean;
+  /**
+   * Pressing the card that is already chosen calls `onChange` too (off by default: a choice that is not changed is
+   * not announced). For a choice whose press means something even when it changes nothing.
+   */
+  reselect?: boolean;
 };
 
 /**
- * Cards to choose one thing from (`onChange` is also called when the chosen card is pressed again), each with a lamp, a title and a line of explanation (the mockup's `optcard`). A radio
+ * Cards to choose one thing from (`onChange` is called when the choice changes; with `reselect`, also when the chosen card is pressed again), each with a lamp, a title and a line of explanation (the mockup's `optcard`). A radio
  * group: arrow keys move the choice. The chosen card is latched down and lit.
  */
-export function OptionCards({ legend, name, options, value, onChange, busy }: OptionCardsProps) {
+export function OptionCards({ legend, name, options, value, onChange, busy, reselect }: OptionCardsProps) {
   return (
     <fieldset className={styles.group}>
       <legend className="sr-only">{legend}</legend>
@@ -44,10 +49,10 @@ export function OptionCards({ legend, name, options, value, onChange, busy }: Op
               onChange={() => {
                 if (!busy) onChange(option.value);
               }}
-              // Pressing the card that is already chosen is a choice too: it changes nothing now, and the owner of the
-              // value can tell it was meant (onChange alone is silent for it).
+              // With `reselect`, pressing the chosen card is a choice too: it changes nothing now, and the owner of
+              // the value can tell it was meant (onChange alone is silent for it).
               onClick={() => {
-                if (!busy && option.value === value) onChange(option.value);
+                if (reselect && !busy && option.value === value) onChange(option.value);
               }}
             />
             <span className={styles.face}>

@@ -795,10 +795,66 @@ test("a failed read says so, with a way to try again", async () => {
   let fail = true;
   server = mockSession(sam, { "GET /api/v1/now": () => (fail ? json(404, { code: "not_found", message: "Nothing." }) : json(200, state.now)) });
   renderApp("/now");
-  expect(await screen.findByText("Now could not be loaded.")).toBeVisible();
+  expect(await screen.findByText("Nothing.")).toBeVisible(); // the server's own words for a read it refused
   fail = false;
   await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("link", { name: "Take the recycling out" })).toBeVisible();
+});
+
+describe("a read the server refuses while the list is being brought up to date", () => {
+  const busy = () => refusal(503, "unavailable", "The list is being brought up to date. Try again in a moment.");
+
+  test("with no list yet, Now says the server's words and reads again twice at most, then waits for Try again", async () => {
+    server = mockSession(sam, { "GET /api/v1/now": busy });
+    renderApp("/now");
+    expect(await screen.findByText("The list is being brought up to date. Try again in a moment.")).toBeVisible();
+    expect(screen.queryByText("Now could not be loaded.")).toBeNull();
+    expect(count("GET /api/v1/now")).toBe(3); // the read and two more, and no more
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(count("GET /api/v1/now")).toBe(3);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
+  test("with a list already shown, a refused refresh keeps the list and says the server's words, with Try again", async () => {
+    let refuse = false;
+    server = mockSession(sam, { "GET /api/v1/now": () => (refuse ? busy() : json(200, sample)) });
+    renderApp("/now");
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    const socket = await waitFor(() => {
+      expect(FakeWebSocket.all).toHaveLength(1);
+      return FakeWebSocket.all[0]!;
+    });
+    act(() => socket.open());
+    refuse = true;
+    act(() => socket.receive({ type: "tasks.changed" }));
+    expect(await screen.findByText("The list is being brought up to date. Try again in a moment.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Take the recycling out" })).toBeVisible();
+    refuse = false;
+    await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText("The list is being brought up to date. Try again in a moment.")).toBeNull());
+    expect(screen.getByRole("link", { name: "Take the recycling out" })).toBeVisible();
+  });
+
+  test("Try again presses twice, one read", async () => {
+    let refuse = true;
+    const answer = held(() => json(200, sample));
+    server = mockSession(sam, { "GET /api/v1/now": () => (refuse ? busy() : answer.handler()) });
+    renderApp("/now");
+    await screen.findByText("The list is being brought up to date. Try again in a moment.");
+    refuse = false;
+    const reads = count("GET /api/v1/now");
+    pressTwice(screen.getByRole("button", { name: "Try again" }));
+    answer.release();
+    expect(await screen.findByRole("link", { name: "Take the recycling out" })).toBeVisible();
+    expect(count("GET /api/v1/now")).toBe(reads + 1);
+  });
+});
+
+test("a read that failed without the server's words says ours", async () => {
+  server = mockSession(sam, { "GET /api/v1/now": () => new Response("<html>Bad gateway</html>", { status: 502 }) });
+  renderApp("/now");
+  expect(await screen.findByText("Now could not be loaded.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
 test("Try again: two presses send one read", async () => {
@@ -806,7 +862,7 @@ test("Try again: two presses send one read", async () => {
   const answer = held(() => json(200, sample));
   server = mockSession(sam, { "GET /api/v1/now": () => (fail ? json(404, { code: "not_found", message: "Nothing." }) : answer.handler()) });
   const { client } = renderApp("/now");
-  expect(await screen.findByText("Now could not be loaded.")).toBeVisible();
+  expect(await screen.findByText("Nothing.")).toBeVisible(); // the server's own words for a read it refused
   fail = false;
   const reads = count("GET /api/v1/now");
   // With no data yet the library shares a read on its way, so the requests alone cannot tell: count the reads asked for.

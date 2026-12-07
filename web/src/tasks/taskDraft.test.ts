@@ -1,6 +1,6 @@
 import { id, task, type Task } from "../test/tasks";
 import { backTarget, savedFor } from "./backTarget";
-import { defaultPolicyOf, draftOf, inputOf, isDay, isDayOfMonth, isEvery, laterDayOf, newDraft, policyOf, policyShown, problemOf, refusedFieldOf, scheduleOf, withChange } from "./taskDraft";
+import { defaultPolicyOf, draftOf, inputOf, isDay, isDayOfMonth, isEvery, newDraft, policyOf, policyShown, problemOf, refusedFieldOf, scheduleOf, withChange } from "./taskDraft";
 
 const today = "2026-12-02";
 
@@ -120,16 +120,6 @@ describe("a task that repeats after completion", () => {
     expect(refusedFieldOf({ ...base, hasEnd: false, firstDue: "2026-12-01" }, today)).toBe("firstDue");
     expect(refusedFieldOf(newDraft(today), today)).toBe("date");
   });
-
-  test("a first due date later than today is a later day; today or earlier is not", () => {
-    const schedule = (firstDue: string) => ({ kind: "afterCompletion" as const, every: 1, unit: "months" as const, firstDue });
-    expect(laterDayOf(schedule("2026-12-12"), today)).toBe("2026-12-12");
-    expect(laterDayOf(schedule(today), today)).toBeNull();
-    expect(laterDayOf(schedule("2026-11-01"), today)).toBeNull();
-    expect(laterDayOf({ kind: "oneOff", when: { mode: "scheduledDay", date: "2026-12-12" } }, today)).toBe("2026-12-12");
-    expect(laterDayOf({ kind: "oneOff", when: { mode: "deadline", date: "2026-12-12" } }, today)).toBeNull();
-    expect(laterDayOf({ kind: "oneOff", when: { mode: "noDate" } }, today)).toBeNull();
-  });
 });
 
 describe("a task that repeats on the calendar", () => {
@@ -196,10 +186,6 @@ describe("a task that repeats on the calendar", () => {
   test("a refusal of the server is put at the end date when there is one, else at the rule", () => {
     expect(refusedFieldOf({ ...calendar, hasEnd: true, endDate: "2026-01-01" }, today)).toBe("end");
     expect(refusedFieldOf(calendar, today)).toBe("rule");
-  });
-
-  test("its first day is the server's to work out, never ours", () => {
-    expect(laterDayOf({ kind: "calendar", from: "2027-01-01", rule: { pattern: "interval", every: 1, unit: "weeks" } }, today)).toBeNull();
   });
 });
 

@@ -30,8 +30,6 @@ type Base = {
   busy?: boolean;
   /** The id of a note that says something about the group (for example what is missing); the group is described by it. */
   describedBy?: string;
-  /** The group has something wrong with it: each key says so. */
-  invalid?: boolean;
 };
 
 export type SegmentedControlProps = Base &
@@ -45,7 +43,7 @@ export type SegmentedControlProps = Base &
  * Single choice is a radio group (arrow keys move the choice), multiple is a group of checkboxes.
  */
 export function SegmentedControl(props: SegmentedControlProps) {
-  const { legend, hideLegend, name, options, size = "md", fill, days, scroll, busy, describedBy, invalid } = props;
+  const { legend, hideLegend, name, options, size = "md", fill, days, scroll, busy, describedBy } = props;
   const isOn = (v: string) => (props.multiple ? props.value.includes(v) : props.value === v);
 
   function toggle(v: string) {
@@ -68,7 +66,6 @@ export function SegmentedControl(props: SegmentedControlProps) {
             checked={isOn(o.value)}
             disabled={o.disabled}
             aria-disabled={busy || undefined}
-            aria-invalid={invalid || undefined}
             tabIndex={o.previewState ? -1 : undefined}
             onChange={() => toggle(o.value)}
           />

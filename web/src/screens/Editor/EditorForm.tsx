@@ -13,16 +13,14 @@ import { Toggle } from "../../components/Toggle/Toggle";
 import { Label } from "../../components/Type/Type";
 import { useFormat } from "../../i18n/format";
 import { useSingleShot } from "../../lib/useSingleShot";
-import { readSchedulePreview } from "../../schedule/queries";
 import type { HouseholdMember } from "../../members/queries";
 import type { Room } from "../../rooms/queries";
-import { refusalOf, useSaveTask, type Task } from "../../tasks/queries";
+import { refusalOf, useSaveTask } from "../../tasks/queries";
 import {
   everyMax,
   everyMin,
   inputOf,
   isEvery,
-  laterDayOf,
   ordinals,
   patterns,
   policyOf,
@@ -144,23 +142,6 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
     target?.focus();
   };
 
-  /**
-   * The day a saved task first shows on Now, when it is later than today. A calendar rule's first date is the server's
-   * to work out, so it is asked now, after the save, for the saved task (its own policy, the occurrence it kept): never
-   * from the plain-words box's cache, nor from a read that was on its way before the save. When it cannot be read, the
-   * editor goes back as for a task that is on Now today.
-   */
-  async function laterDayOfSaved(saved: Task) {
-    if (saved.schedule.kind !== "calendar") return laterDayOf(saved.schedule, today);
-    try {
-      const preview = await readSchedulePreview(saved.schedule, saved.id);
-      const first = preview.nextDates[0];
-      return first && first > today ? first : null;
-    } catch {
-      return null;
-    }
-  }
-
   function submit(event: FormEvent) {
     event.preventDefault();
     void once(async () => {
@@ -196,9 +177,9 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
       try {
         const saved = await save(body);
         if (!mounted.current) return;
-        // A task on a later day is not on Now yet, and nothing else shows it: the editor goes to Now, which says so, once.
-        const later = await laterDayOfSaved(saved);
-        if (!mounted.current) return;
+        // A task on a later day is not on Now yet, and nothing else shows it: the editor goes to Now, which says so,
+        // once. The server says which day, in its answer to the save: nothing else is asked.
+        const later = saved.shows_on_now_from;
         void navigate(later ? "/now" : from, { state: later ? { saved: { date: later } } : null });
       } catch (error) {
         if (!mounted.current) return;
@@ -513,7 +494,6 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
                         name="weekdays"
                         busy={saving}
                         describedBy={problems.weekdays ? noteIds.weekdays : undefined}
-                        invalid={!!problems.weekdays}
                         value={draft.weekdays}
                         options={weekdays.map((day, index) => ({ value: day, label: format.weekdayKey(index), accessibleName: format.weekdayAt(index) }))}
                         onChange={(chosen) => change({ weekdays: chosen as Weekday[] })}
@@ -661,6 +641,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
               legend={t("screens.editor.policyLegend")}
               name="miss-policy"
               busy={saving}
+              reselect
               value={draft.missPolicy}
               options={policyOptions}
               onChange={(missPolicy) => change({ missPolicy: missPolicy as MissPolicy })}

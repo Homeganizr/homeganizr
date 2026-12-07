@@ -172,7 +172,7 @@ export function mockSession(me: Me | null, extra: Record<string, Handler> = {}, 
 
 /** `entry` is a path, or a path with the router state the app would have left (where the person was going). */
 export function renderApp(entry: string | { pathname: string; state: unknown }, options?: { navigation: true }) {
-  const client = createQueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
   let navigate: NavigateFunction;
   function NavigationControl() {
     const navigateTo = useNavigate();

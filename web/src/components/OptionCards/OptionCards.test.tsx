@@ -38,7 +38,7 @@ test("when busy the choice cannot change and the cards stay focusable", async ()
   expect(screen.getByRole("radio", { name: /Repeats after completion/ })).toHaveAttribute("aria-disabled", "true");
 });
 
-test("pressing the card that is already chosen tells the owner, once, by pointer and by keyboard; a change is told once", async () => {
+test("with reselect, pressing the card that is already chosen tells the owner, once, by pointer and by keyboard; a change is told once", async () => {
   const user = userEvent.setup();
   const told: string[] = [];
   function Spy() {
@@ -53,6 +53,7 @@ test("pressing the card that is already chosen tells the owner, once, by pointer
           setValue(next);
         }}
         options={options}
+        reselect
       />
     );
   }
@@ -73,4 +74,16 @@ test("focus alone tells nobody, and a busy card tells nobody", async () => {
   await user.tab();
   await user.click(screen.getByText("One-off"));
   expect(told).toEqual([]);
+});
+
+test("by default, pressing the card that is already chosen tells nobody", async () => {
+  const user = userEvent.setup();
+  const told: string[] = [];
+  render(<OptionCards legend="Kind" name="kind" value="once" onChange={(next) => told.push(next)} options={options} />);
+  await user.click(screen.getByText("One-off"));
+  screen.getByRole("radio", { name: /One-off/ }).focus();
+  await user.keyboard(" ");
+  expect(told).toEqual([]);
+  await user.click(screen.getByText("Repeats after completion"));
+  expect(told).toEqual(["after"]);
 });

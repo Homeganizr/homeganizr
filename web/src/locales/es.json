@@ -178,7 +178,7 @@
       "patternInterval": "Intervalo regular",
       "patternWeekdays": "Días de la semana",
       "patternDayOfMonth": "Un día del mes",
-      "patternNth": "Primer lunes del mes",
+      "patternNth": "Día de semana del mes",
       "weekdaysLegend": "Días de la semana",
       "everyCalendar_one": "Cada",
       "everyCalendar_many": "Cada",

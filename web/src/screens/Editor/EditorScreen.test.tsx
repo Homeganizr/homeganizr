@@ -275,7 +275,7 @@ test("Cancel and Back return to where it was opened from", async () => {
 
 test("a task saved on a later day says so on Now, once", async () => {
   const later: Task = task(1, "Saved", { schedule: { kind: "oneOff", when: { mode: "scheduledDay", date: "2026-12-12" } } });
-  const { user } = await openNew({ "POST /api/v1/tasks": () => json(201, later) });
+  const { user } = await openNew({ "POST /api/v1/tasks": () => json(201, { ...later, shows_on_now_from: "2026-12-12" }) });
   fireEvent.change(screen.getByLabelText("Scheduled day"), { target: { value: "2026-12-12" } });
   await user.type(screen.getByLabelText("Title"), "Sweep");
   await user.click(screen.getByRole("button", { name: "Add task" }));
@@ -284,7 +284,7 @@ test("a task saved on a later day says so on Now, once", async () => {
 
 test("a task saved for a later day goes to Now, which says so, even when the editor was opened from House", async () => {
   const later: Task = task(1, "Saved", { schedule: { kind: "oneOff", when: { mode: "scheduledDay", date: "2026-12-12" } } });
-  const { user } = await openNew({ "POST /api/v1/tasks": () => json(201, later) }, "/house");
+  const { user } = await openNew({ "POST /api/v1/tasks": () => json(201, { ...later, shows_on_now_from: "2026-12-12" }) }, "/house");
   fireEvent.change(screen.getByLabelText("Scheduled day"), { target: { value: "2026-12-12" } });
   await user.type(screen.getByLabelText("Title"), "Sweep");
   await user.click(screen.getByRole("button", { name: "Add task" }));
@@ -510,7 +510,7 @@ describe("saving a task that repeats after completion", () => {
   });
 
   test("a first due date later than today goes to Now, which says so, once", async () => {
-    const { user } = await openRepeating({ "POST /api/v1/tasks": () => json(201, savedAfter({ firstDue: "2026-12-12" })) }, "/house");
+    const { user } = await openRepeating({ "POST /api/v1/tasks": () => json(201, { ...savedAfter({ firstDue: "2026-12-12" }), shows_on_now_from: "2026-12-12" }) }, "/house");
     await user.type(screen.getByLabelText("Title"), "Change AC filter");
     fireEvent.change(screen.getByLabelText("First due"), { target: { value: "2026-12-12" } });
     await user.click(screen.getByRole("button", { name: "Add task" }));
@@ -1255,22 +1255,25 @@ describe("tasks that repeat on the calendar", () => {
     expect(screen.getByRole("combobox", { name: "Pattern" })).toHaveFocus();
   });
 
-  test("a new rule with no date before its end is refused by the plain words: the server's own words stand in place of the sentence and the dates", async () => {
+  test("a new rule whose first date comes after its end is refused by the plain words: the server's own words stand in place of the sentence and the dates", async () => {
+    // Today is Wednesday 2 December: the 1st of the month next comes on 1 January, after an end date of the 10th.
     const { user } = await openCalendar({
       "POST /api/v1/schedule/preview": async (request) => {
-        const body = (await request.clone().json()) as { kind: string; end?: string };
-        return body.kind === "calendar" && body.end
-          ? refusal(422, "invalid_schedule", "No date of this rule falls between today and the end date.")
+        const body = (await request.clone().json()) as { kind: string; end?: string; rule: { pattern: string; day?: number } };
+        return body.kind === "calendar" && body.rule.pattern === "dayOfMonth" && body.rule.day === 1 && body.end === "2026-12-10"
+          ? refusal(422, "invalid_schedule", "None of this schedule's days falls between today and the end date.")
           : calendarPreview();
       },
     });
     await screen.findByText("Every week, counted from Wednesday 2 December 2026.");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Pattern" }), "dayOfMonth");
+    await user.clear(screen.getByLabelText("Day of the month"));
+    await user.type(screen.getByLabelText("Day of the month"), "1");
     await user.click(screen.getByRole("switch", { name: "Ends on a date" }));
-    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-12-02" } });
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-12-10" } });
     const side = within(screen.getByRole("complementary"));
-    expect(await side.findByText("No date of this rule falls between today and the end date.")).toBeVisible();
-    expect(side.queryByText("Every week, counted from Wednesday 2 December 2026.")).toBeNull();
-    expect(side.queryByText("Wednesday 2 December 2026")).toBeNull();
+    expect(await side.findByText("None of this schedule's days falls between today and the end date.")).toBeVisible();
+    expect(side.queryByText(/counted from/)).toBeNull();
     expect(side.queryByText("Next dates")).toBeNull();
   });
 
@@ -1287,47 +1290,34 @@ describe("tasks that repeat on the calendar", () => {
   });
 
   describe("saving", () => {
-    /** The server's side: before the save the rule's first date is today, after it the 9th (the answer a cached or old read would not give). */
-    function dated(after: { saved: boolean }) {
-      return {
-        "POST /api/v1/tasks": () => {
-          after.saved = true;
-          return json(201, savedCalendar());
-        },
-        "POST /api/v1/schedule/preview": () => calendarPreview(after.saved ? ["2026-12-09", "2026-12-16", "2026-12-23"] : ["2026-12-02", "2026-12-09", "2026-12-16"]),
-      };
-    }
+    const later = (over: Partial<Task> = {}) => ({ ...savedCalendar(over), shows_on_now_from: "2026-12-09" });
 
-    test("a first date later than today goes to Now, which says so, once, with the date the server worked out after the save", async () => {
-      const { user } = await openCalendar(dated({ saved: false }), "/house");
+    test("the day the server gives with the saved task sends the editor to Now, which says so, once, even from House", async () => {
+      const { user } = await openCalendar({ "POST /api/v1/tasks": () => json(201, later()) }, "/house");
       await user.type(screen.getByLabelText("Title"), "Bulk trash");
-      await screen.findByText("Wednesday 2 December 2026"); // what the box held when Add task was pressed
       await user.click(screen.getByRole("button", { name: "Add task" }));
       await screen.findByRole("heading", { level: 1, name: "Now" });
       expect(await screen.findByText("Saved. It will show on Now on Wednesday 9 December 2026.")).toBeVisible();
     });
 
-    test("the date is read for the saved task, after the save: never from the box's cache", async () => {
-      const { user } = await openCalendar(dated({ saved: false }));
+    test("a save makes no request but the save: nothing is read for the saved task afterwards", async () => {
+      const { user } = await openCalendar({ "POST /api/v1/tasks": () => json(201, later()) });
       await user.type(screen.getByLabelText("Title"), "Bulk trash");
       await screen.findByText("Wednesday 2 December 2026");
       const before = previewSearches().length;
       await user.click(screen.getByRole("button", { name: "Add task" }));
       await screen.findByRole("heading", { level: 1, name: "Now" });
-      expect(previewSearches().slice(before)).toContain(`?taskId=${savedCalendar().id}`);
+      expect(count("POST /api/v1/tasks")).toBe(1);
+      expect(previewSearches().slice(before).filter((search) => search.includes(savedCalendar().id))).toEqual([]);
     });
 
-    test("an edit whose cached date was today but whose saved task now starts later says so", async () => {
+    test("an edit saved with a later day says so, however the box looked before", async () => {
       const stored = task(7, "Bulk trash", { schedule: { kind: "calendar", from: "2026-03-01", rule: { pattern: "interval", every: 1, unit: "weeks" } }, miss_policy: "autoDiscard" });
-      const after = { saved: false };
       const url = `/api/v1/tasks/${stored.id}`;
       const { user } = await open(`/tasks/${stored.id}`, {
         [`GET ${url}`]: () => json(200, stored),
-        [`PUT ${url}`]: () => {
-          after.saved = true;
-          return json(200, stored);
-        },
-        "POST /api/v1/schedule/preview": () => calendarPreview(after.saved ? ["2026-12-09"] : ["2026-12-02"]),
+        [`PUT ${url}`]: () => json(200, { ...stored, shows_on_now_from: "2026-12-09" }),
+        "POST /api/v1/schedule/preview": () => calendarPreview(["2026-12-02"]), // the box's cache says today
       });
       await screen.findByText("Wednesday 2 December 2026");
       await user.type(screen.getByLabelText("Title"), " now");
@@ -1336,56 +1326,13 @@ describe("tasks that repeat on the calendar", () => {
       expect(await screen.findByText("Saved. It will show on Now on Wednesday 9 December 2026.")).toBeVisible();
     });
 
-    test("a first date of today says nothing of the kind", async () => {
-      const { user } = await openCalendar({ "POST /api/v1/tasks": () => json(201, savedCalendar()) });
-      await user.type(screen.getByLabelText("Title"), "Bulk trash");
-      await screen.findByText("Wednesday 2 December 2026");
-      await user.click(screen.getByRole("button", { name: "Add task" }));
-      await screen.findByRole("heading", { level: 1, name: "Now" });
-      expect(screen.queryByText(/Saved\. It will show/)).toBeNull();
-    });
-
-    test("a read that was on its way before the save does not answer for it", async () => {
-      let reads = 0;
-      let release: () => void = () => undefined;
-      const early = new Promise<void>((resolve) => (release = resolve));
+    test("without a day in the answer nothing is said, whatever the schedule looks like", async () => {
       const { user } = await openCalendar({
-        "POST /api/v1/tasks": () => json(201, savedCalendar()),
-        "POST /api/v1/schedule/preview": async (request) => {
-          if (((await request.clone().json()) as { kind: string }).kind !== "calendar") return preview();
-          reads += 1;
-          if (reads === 1) {
-            await early; // the box's own read, still on its way when Add task is pressed
-            return calendarPreview(["2026-12-02"]);
-          }
-          return calendarPreview(["2026-12-09"]);
-        },
+        "POST /api/v1/tasks": () => json(201, savedCalendar({ schedule: { kind: "calendar", from: "2027-01-01", rule: { pattern: "interval", every: 1, unit: "weeks" } } })),
       });
       await user.type(screen.getByLabelText("Title"), "Bulk trash");
       await user.click(screen.getByRole("button", { name: "Add task" }));
       await screen.findByRole("heading", { level: 1, name: "Now" });
-      release();
-      expect(await screen.findByText("Saved. It will show on Now on Wednesday 9 December 2026.")).toBeVisible();
-    });
-
-    test("if the first date cannot be read, the editor goes back as for a task that is on Now", async () => {
-      const after = { saved: false };
-      const { user } = await openCalendar({
-        "POST /api/v1/tasks": () => {
-          after.saved = true;
-          return json(201, savedCalendar());
-        },
-        "POST /api/v1/schedule/preview": async (request) => {
-          if (((await request.clone().json()) as { kind: string }).kind !== "calendar") return preview();
-          // answered while the member types; after the save, the read for the saved task fails
-          return after.saved ? refusal(500, "failed", "Broken.") : calendarPreview();
-        },
-      });
-      await user.type(screen.getByLabelText("Title"), "Bulk trash");
-      await screen.findByText("Wednesday 2 December 2026");
-      await user.click(screen.getByRole("button", { name: "Add task" }));
-      await screen.findByRole("heading", { level: 1, name: "Now" });
-      expect(previewSearches()).toContain(`?taskId=${savedCalendar().id}`); // the read was made, and it failed
       expect(screen.queryByText(/Saved\. It will show/)).toBeNull();
     });
 
@@ -1647,7 +1594,7 @@ describe("review fixes of the calendar editor", () => {
     expect(within(policy()).getByRole("radio", { name: /Stays until handled/ })).toBeChecked();
   });
 
-  test("the weekday note is the group's description and the keys are invalid, until a weekday is chosen", async () => {
+  test("the weekday note is the group's description, and no single key is marked invalid, until a weekday is chosen", async () => {
     server = mockSession(sam, { "POST /api/v1/schedule/preview": preview });
     renderApp("/tasks/new");
     await screen.findByLabelText("Title");
@@ -1659,10 +1606,29 @@ describe("review fixes of the calendar editor", () => {
     expect(group()).not.toHaveAccessibleDescription();
     await user.click(screen.getByRole("button", { name: "Add task" }));
     await waitFor(() => expect(group()).toHaveAccessibleDescription("Pick at least one weekday."));
-    for (const key of within(group()).getAllByRole("checkbox")) expect(key).toBeInvalid();
+    for (const key of within(group()).getAllByRole("checkbox")) expect(key).not.toHaveAttribute("aria-invalid");
     await user.click(within(group()).getByRole("checkbox", { name: "Friday" }));
     expect(group()).not.toHaveAccessibleDescription();
-    for (const key of within(group()).getAllByRole("checkbox")) expect(key).toBeValid();
+  });
+
+  test("pressing the kind that is already chosen changes nothing: the notes stay", async () => {
+    server = mockSession(sam, { "POST /api/v1/schedule/preview": preview });
+    renderApp("/tasks/new");
+    await screen.findByLabelText("Title");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("radio", { name: /Repeats on the calendar/ }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Pattern" }), "weekdays");
+    await user.type(screen.getByLabelText("Title"), "Gym");
+    await user.click(screen.getByRole("button", { name: "Add task" }));
+    const group = () => screen.getByRole("group", { name: "Weekdays" });
+    await waitFor(() => expect(group()).toHaveAccessibleDescription("Pick at least one weekday."));
+    await user.click(screen.getByRole("radio", { name: /Repeats on the calendar/ })); // already chosen
+    screen.getByRole("radio", { name: /Repeats on the calendar/ }).focus();
+    await user.keyboard(" ");
+    expect(group()).toHaveAccessibleDescription("Pick at least one weekday.");
+    await user.click(screen.getByRole("radio", { name: /One-off/ })); // a real change clears it
+    await user.click(screen.getByRole("radio", { name: /Repeats on the calendar/ }));
+    expect(group()).not.toHaveAccessibleDescription();
   });
 
   test("the counted-from hint says a new schedule starts on or after this date and today", async () => {
@@ -1731,4 +1697,12 @@ test.each([
   for (const label of [editor.patternInterval, editor.patternWeekdays, editor.patternDayOfMonth, editor.patternNth]) {
     expect(Array.from(label).length, label).toBeLessThanOrEqual(22);
   }
+});
+
+test.each([
+  ["English", en],
+  ["French", fr],
+  ["Spanish", es],
+])("the Pattern option for the weekday of the month names no ordinal and no weekday, so it never reads as one fixed rule in %s", (_language, catalogue) => {
+  expect(catalogue.screens.editor.patternNth).not.toMatch(/\b(1er|premier|lundi|primer|primero|lunes|first|monday|last|dernier|último)\b/i);
 });

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router";
+import { ServerMessage } from "../../api/serverMessage";
 import { Button } from "../../components/Button/Button";
 import { Chip } from "../../components/Chip/Chip";
 import { EmptyState } from "../../components/EmptyState/EmptyState";
@@ -225,6 +226,14 @@ export function NowScreen() {
   const openSection = section("still_open", openId, t("screens.now.openSection"), t("screens.now.openNote"), false);
   const anySection = section("any_time", anyId, t("screens.now.anySection"), t("screens.now.anyNote"), false);
 
+  // The server's own words for a read it refused (it is in our language); a failure it did not explain has ours.
+  const readMessage = now.isError && now.error instanceof ServerMessage ? now.error.message : null;
+  const tryAgain = (
+    <Button size="sm" onClick={() => void retry(async () => void (await now.refetch()))}>
+      {t("screens.now.retry")}
+    </Button>
+  );
+
   const noteText =
     note?.kind === "message"
       ? note.text
@@ -249,14 +258,14 @@ export function NowScreen() {
 
         {now.isPending ? <p className={styles.hint}>{t("screens.now.loading")}</p> : null}
         {now.isError && !now.data ? (
-          <EmptyState
-            title={t("screens.now.loadFailed")}
-            action={
-              <Button size="sm" onClick={() => void retry(async () => void (await now.refetch()))}>
-                {t("screens.now.retry")}
-              </Button>
-            }
-          />
+          <EmptyState title={readMessage ?? t("screens.now.loadFailed")} action={tryAgain} />
+        ) : null}
+        {/* A refresh the server refused (while the list is being brought up to date): the list stays, and the reason is said. */}
+        {now.isError && now.data && readMessage ? (
+          <div className={styles.note} role="status">
+            <p>{readMessage}</p>
+            {tryAgain}
+          </div>
         ) : null}
 
         {now.data && today ? (
