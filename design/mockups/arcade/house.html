@@ -116,6 +116,33 @@
           <div style="padding:0 var(--depth) var(--depth) 0"><button class="btn btn--primary" type="submit">Add member</button></div>
         </form>
       </section>
+
+      <!-- Language: a member preference -->
+      <section class="panel" aria-labelledby="h-lang">
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">03</span><h2 class="h3" id="h-lang">Language</h2></div>
+        <p class="field__hint" style="margin-bottom:16px">Your own choice. Other members keep theirs.</p>
+        <fieldset>
+          <legend class="sr-only">Language</legend>
+          <div class="seg" role="radiogroup">
+            <label class="seg__opt"><input type="radio" name="lang" value="en" lang="en" checked><span class="seg__key">English</span></label>
+            <label class="seg__opt"><input type="radio" name="lang" value="fr" lang="fr"><span class="seg__key">Français</span></label>
+            <label class="seg__opt"><input type="radio" name="lang" value="es" lang="es"><span class="seg__key">Español</span></label>
+          </div>
+        </fieldset>
+      </section>
+
+      <!-- Time format: a member preference, same control as the language -->
+      <section class="panel" aria-labelledby="h-timefmt">
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">04</span><h2 class="h3" id="h-timefmt">Time format</h2></div>
+        <p class="field__hint" style="margin-bottom:16px">How times show on tasks and in the editor. Your own choice. Other members keep theirs.</p>
+        <fieldset>
+          <legend class="sr-only">Time format</legend>
+          <div class="seg seg--example" role="radiogroup">
+            <label class="seg__opt"><input type="radio" name="timefmt" value="12" checked><span class="seg__key"><span>12-hour</span><span class="seg__eg">8:00 PM</span></span></label>
+            <label class="seg__opt"><input type="radio" name="timefmt" value="24"><span class="seg__key"><span>24-hour</span><span class="seg__eg">20:00</span></span></label>
+          </div>
+        </fieldset>
+      </section>
     </div>
 
     <div class="house__foot">

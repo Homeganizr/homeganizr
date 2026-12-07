@@ -228,6 +228,19 @@
             </label>
           </div>
 
+          <!-- optional time of day: every kind of task, but not a one-off task with no date -->
+          <div class="subrule" id="timeofday">
+            <div class="timerule">
+              <label class="toggle">
+                <input class="toggle__input" type="checkbox" role="switch" name="has-time" aria-describedby="time-hint">
+                <span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span>
+                <span class="toggle__label">At a set time</span>
+              </label>
+              <input class="input input--time" type="time" name="time" aria-label="Time of day" hidden>
+            </div>
+            <p class="field__hint" id="time-hint">Optional. Without one, the task is just for the day.</p>
+          </div>
+
           <!-- ending, repeating types only -->
           <div class="subrule" id="ending">
             <div class="rule">
@@ -387,30 +400,38 @@
     return a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
   }
 
+  function timeOn() { return !document.getElementById('timeofday').hidden && f['has-time'].checked && !!val('time'); }
+  /* 'HH:MM' to the 12-hour form the mockups use ("8:00 AM"); the 24-hour form is "20:00" */
+  function clock(v) {
+    var p = v.split(':'), h = +p[0];
+    return (h % 12 || 12) + ':' + p[1] + ' ' + (h < 12 ? 'AM' : 'PM');
+  }
+
   function sentence() {
     var type = val('stype'), s = '', note = '';
+    var at = timeOn() ? ', at ' + clock(val('time')) : '';
     if (type === 'once') {
       var mode = val('once-mode');
-      if (mode === 'on') s = 'Once, on ' + day(val('once-date')) + '.';
-      else if (mode === 'by') s = 'Once, by ' + day(val('once-date')) + '.';
+      if (mode === 'on') s = 'Once, on ' + day(val('once-date')) + at + '.';
+      else if (mode === 'by') s = 'Once, by ' + day(val('once-date')) + at + '.';
       else s = 'Once, whenever it gets done.';
       note = mode === 'none' ? 'No date. It waits on the list.' : '';
     } else if (type === 'after') {
-      s = cap(every(num('after-n'), val('after-unit'))) + ', counted from the day it was last done.';
+      s = cap(every(num('after-n'), val('after-unit'))) + at + ', counted from the day it was last done.';
       note = 'First due ' + day(val('after-start')) + '. Done early or late, the next one moves with it.';
     } else {
       var p = val('cal-pattern');
       if (p === 'interval') {
-        s = cap(every(num('int-n'), val('int-unit'))) + ', counted from ' + day(val('cal-from')) + '.';
+        s = cap(every(num('int-n'), val('int-unit'))) + at + ', counted from ' + day(val('cal-from')) + '.';
       } else if (p === 'weekdays') {
         var days = Array.prototype.filter.call(form.querySelectorAll('input[name=wd]'), function (i) { return i.checked; }).map(function (i) { return i.value; });
-        s = days.length ? list(days) + ', ' + every(num('wd-n'), 'week') + '.' : 'Pick at least one weekday.';
+        s = days.length ? list(days) + ', ' + every(num('wd-n'), 'week') + at + '.' : 'Pick at least one weekday.';
       } else if (p === 'monthday') {
         var d = Math.min(31, num('md-day'));
-        s = 'The ' + ordinal(d) + ' of the month, ' + every(num('md-n'), 'month') + '.';
+        s = 'The ' + ordinal(d) + ' of the month, ' + every(num('md-n'), 'month') + at + '.';
         if (d > 28) s += ' In shorter months, the last day.';
       } else {
-        s = 'The ' + val('nth-which') + ' ' + val('nth-day') + ' of the month, ' + every(num('nth-n'), 'month') + '.';
+        s = 'The ' + val('nth-which') + ' ' + val('nth-day') + ' of the month, ' + every(num('nth-n'), 'month') + at + '.';
       }
       note = (p === 'interval' ? '' : 'Counted from ' + day(val('cal-from')) + '. ') + 'Fixed to the calendar: doing it early or late never moves the next one.';
     }
@@ -527,6 +548,13 @@
     form.querySelectorAll('[data-stype]').forEach(function (el) { el.hidden = el.dataset.stype !== type; });
     form.querySelectorAll('[data-pattern]').forEach(function (el) { el.hidden = el.dataset.pattern !== val('cal-pattern'); });
     document.getElementById('ending').hidden = type === 'once';
+    var noDate = type === 'once' && val('once-mode') === 'none';
+    document.getElementById('timeofday').hidden = noDate;
+    if (noDate) {
+      f['has-time'].checked = false;
+      f['time'].value = '';
+    }
+    f['time'].hidden = !f['has-time'].checked;
     document.getElementById('pause-row').hidden = type === 'once';
     var unit = val('cal-pattern') === 'interval' ? val('int-unit') : val('cal-pattern') === 'weekdays' ? 'week' : 'month';
     document.getElementById('from-hint').textContent = 'Decides which ' + unit + 's count. The first one is the first match on or after this date.';
@@ -573,6 +601,11 @@
     if (dialog.returnValue === 'delete') location.href = 'tasks.html';
     dialog.returnValue = '';
   });
+  /* ?time=on shows the switch on (a time set); without it the switch is off */
+  if (/[?&]time=on/.test(location.search)) {
+    f['has-time'].checked = true;
+    f['time'].value = /[?&]new=1/.test(location.search) ? '08:00' : '18:00';
+  }
   sync();
 })();
 </script>

@@ -1431,6 +1431,50 @@ a.minical__day.is-off { border-color: transparent; background: none; box-shadow:
   .signin--compact .signin__form { margin-top: 14px; gap: 12px; }
 }
 
+/* ---------- 16b. Time of day -------------------------------------------- */
+/* Time on a task row: flat information, one look for every time of day.
+   It never changes with the clock: no colour, icon, strike or dimming for a time that has passed. */
+.task__time { margin-bottom: 6px; line-height: 1; }
+.timetag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 6px;
+  border: 2px solid var(--ink-500);
+  border-radius: var(--r-1);
+  background: var(--well);
+  color: var(--yellow);
+  font-family: var(--font-pixel);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.timetag__icon { flex: none; width: 12px; height: 12px; fill: currentColor; }
+.task.is-discarded .task__time { display: none; }
+/* In the All tasks table the tag sits beside the next date and drops under it when the column is narrow. */
+.tdef__next { flex-wrap: wrap; row-gap: 6px; }
+
+/* Time field in the editor: a well like the date field, beside its switch. */
+.input--time { width: auto; min-width: 150px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.timerule { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+
+/* Time format keys: the pressed-key control, each key with its example under its name. */
+.seg--example .seg__key { flex-direction: column; gap: 3px; min-height: 58px; padding: 8px 18px; }
+.seg--example .seg__opt { flex: 1 1 140px; max-width: 220px; }
+.seg--example .seg__opt input { z-index: 1; }
+.seg__eg {
+  font-family: var(--font-pixel);
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+.seg__opt input:checked + .seg__key .seg__eg { color: var(--cyan-soft); }
+.seg__opt input:disabled + .seg__key .seg__eg { color: var(--text-off); }
+
 /* ---------- 17. Reduced motion ------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
