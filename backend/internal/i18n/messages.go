@@ -198,6 +198,7 @@ const (
 	ErrorTaskRoomNotFound       MessageID = "error.room_not_found.task_room"
 	ErrorTooManyTasks           MessageID = "error.too_many_tasks.limit"
 	ErrorTasksBusy              MessageID = "error.unavailable.tasks_busy"
+	ErrorNowBusy                MessageID = "error.unavailable.now_busy"
 	ErrorTaskNotFound           MessageID = "error.task_not_found.missing"
 	ErrorOccurrenceNotFound     MessageID = "error.occurrence_not_found.missing"
 	ErrorOccurrenceNotOpen      MessageID = "error.occurrence_not_open.stale"

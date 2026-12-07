@@ -233,23 +233,42 @@ func (s *TaskService) Get(ctx context.Context, id uuid.UUID) (store.Task, error)
 	return task, err
 }
 
+// SavedTask is a task just created or edited, and the first day it will be
+// on Now when that is later than today: zero when the task is on Now today
+// (in any section) or has nothing open. It is worked out in the save's
+// transaction, from the occurrence the save opened or kept.
+type SavedTask struct {
+	store.Task
+	ShowsOnNowFrom schedule.Date
+}
+
+// showsOnNowFrom is SavedTask.ShowsOnNowFrom for task t whose open
+// occurrence is open (nil when none) on today: the occurrence's date when
+// Now does not show it yet, since a dated occurrence is on Now from its date.
+func showsOnNowFrom(t store.Task, open *schedule.Occurrence, today schedule.Date) schedule.Date {
+	if open == nil || schedule.NowSection(engineTask(t), open, today) != schedule.NotNow {
+		return schedule.Date{}
+	}
+	return open.Due
+}
+
 // Create creates a task and its open occurrence. It refuses a title or
 // notes that break their rules (ErrTitle*, ErrNotes*), a schedule the engine
 // refuses on today (*schedule.ValidationError: a date before today), a
 // member or room that is not the household's (ErrAssigneeNotFound,
 // ErrTaskRoomNotFound), and a household that has MaxOpenTasks open tasks
 // already (ErrTooManyTasks).
-func (s *TaskService) Create(ctx context.Context, in TaskInput) (store.Task, error) {
+func (s *TaskService) Create(ctx context.Context, in TaskInput) (SavedTask, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
-		return store.Task{}, errNotSignedIn
+		return SavedTask{}, errNotSignedIn
 	}
 	if err := s.allow(id.MemberID); err != nil {
-		return store.Task{}, err
+		return SavedTask{}, err
 	}
 	fields, err := cleanTask(in)
 	if err != nil {
-		return store.Task{}, err
+		return SavedTask{}, err
 	}
 	if fields.Policy == 0 {
 		fields.Policy = schedule.DefaultMissPolicy(fields.Schedule.Kind)
@@ -257,13 +276,13 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (store.Task, err
 	fields.Policy = policyFor(fields.Schedule, fields.Policy)
 	taskID, err := uuid.NewV7()
 	if err != nil {
-		return store.Task{}, fmt.Errorf("task id: %w", err)
+		return SavedTask{}, fmt.Errorf("task id: %w", err)
 	}
 	occurrenceID, err := uuid.NewV7()
 	if err != nil {
-		return store.Task{}, fmt.Errorf("occurrence id: %w", err)
+		return SavedTask{}, fmt.Errorf("occurrence id: %w", err)
 	}
-	var task store.Task
+	var task SavedTask
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		if err := s.lock(ctx); err != nil {
 			return err
@@ -285,18 +304,19 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (store.Task, err
 		if err := s.checkRoom(ctx); err != nil {
 			return err
 		}
-		task, err = s.Tasks.Create(ctx, taskID, fields, now)
+		task.Task, err = s.Tasks.Create(ctx, taskID, fields, now)
 		if err != nil {
 			return taskReference(err)
 		}
 		if res.Open == nil { // Create always opens one
 			return errNothingOpened
 		}
+		task.ShowsOnNowFrom = showsOnNowFrom(task.Task, res.Open, today)
 		_, err = s.Occurrences.Open(ctx, occurrenceID, task.ID, res.Open.Due, now)
 		return err
 	})
 	if err != nil {
-		return store.Task{}, err
+		return SavedTask{}, err
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "task created",
 		slog.String(observability.KeyTaskID, task.ID.String()), slog.String(observability.KeyOccurrenceID, occurrenceID.String()))
@@ -332,19 +352,19 @@ var errUnstoredClosure = errors.New("the scheduling engine closed an open occurr
 // occurrence. A zero Policy keeps the task's own. Opening one where none was
 // open counts against MaxOpenTasks. A task that is not the household's is
 // ErrTaskNotFound; the other refusals are Create's.
-func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput) (store.Task, error) {
+func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput) (SavedTask, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
-		return store.Task{}, errNotSignedIn
+		return SavedTask{}, errNotSignedIn
 	}
 	if err := s.allow(id.MemberID); err != nil {
-		return store.Task{}, err
+		return SavedTask{}, err
 	}
 	fields, err := cleanTask(in)
 	if err != nil {
-		return store.Task{}, err
+		return SavedTask{}, err
 	}
-	var task store.Task
+	var task SavedTask
 	var opened uuid.UUID
 	var rolled bool
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
@@ -398,19 +418,25 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 				return err
 			}
 		}
-		task, err = s.Tasks.Update(ctx, taskID, fields, now)
+		task.Task, err = s.Tasks.Update(ctx, taskID, fields, now)
 		if err != nil {
 			return taskReference(err)
 		}
 		member := id.MemberID
 		next, err := s.record(ctx, taskID, stored, res, now, &member)
-		if next != nil && (stored == nil || next.ID != stored.ID) {
-			opened = next.ID
+		if err != nil {
+			return err
 		}
-		return err
+		if next != nil {
+			if stored == nil || next.ID != stored.ID {
+				opened = next.ID
+			}
+			task.ShowsOnNowFrom = showsOnNowFrom(task.Task, &schedule.Occurrence{Due: next.Due}, today)
+		}
+		return nil
 	})
 	if err != nil {
-		return store.Task{}, err
+		return SavedTask{}, err
 	}
 	if rolled {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelDebug, "task brought up to date", slog.String(observability.KeyTaskID, taskID.String()))

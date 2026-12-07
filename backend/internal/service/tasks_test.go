@@ -321,7 +321,7 @@ func (f tasksFixture) create(t *testing.T, ctx context.Context, title string, s 
 	f.clock.Advance(time.Second)
 	task, err := f.svc.Create(ctx, service.TaskInput{Title: title, Schedule: s})
 	require.NoError(t, err)
-	return task
+	return task.Task
 }
 
 func titles(list []store.NowOccurrence) []string {

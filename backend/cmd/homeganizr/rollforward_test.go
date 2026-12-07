@@ -610,7 +610,8 @@ func TestTheJobRacingItselfAndMembers(t *testing.T) {
 		other := s.otherInstance(t)
 		wg.Go(func() { run(other) })
 	}
-	requireRefusal(t, api.do(t, http.MethodGet, "/api/v1/now", ""), http.StatusServiceUnavailable, "unavailable")
+	busy := requireRefusal(t, api.do(t, http.MethodGet, "/api/v1/now", ""), http.StatusServiceUnavailable, "unavailable")
+	assert.Equal(t, "The list is being brought up to date. Try again in a moment.", busy.Message, "a read's own message: nothing was being saved")
 	s.waitForLog(t, "household passed over: another is bringing it up to date", 3)
 	release()
 	wg.Wait()
@@ -819,4 +820,42 @@ func TestShutdownDoesNotWaitForAStuckJobForever(t *testing.T) {
 	close(stopped)
 	waitForRollForward(t.Context(), logger, stopped, time.Hour)
 	assert.Len(t, logs.Find("the roll-forward job did not stop in time: shutting down without it"), 1, "a job that stopped is not logged")
+}
+
+// A saved task says from which day it shows on Now when that is later than
+// today, and Now indeed shows it from then; on Now today, or once nothing is
+// left to do, nothing is said. Reading the task says nothing of it.
+func TestASavedTaskSaysFromWhichDayItShowsOnNow(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")} // Saturday 2026-12-05 in Paris
+	weekly := map[string]any{"pattern": "weekdays", "every": 1, "weekdays": []string{"thursday"}}
+	rec := api.do(t, http.MethodPost, "/api/v1/tasks", calendarBody(t, "Bins", "2026-12-01", weekly, "", ""))
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"shows_on_now_from":"2026-12-10"`)
+	var task taskView
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &task))
+	assert.Empty(t, append(append(api.now(t).DueToday, api.now(t).StillOpen...), api.now(t).AnyTime...), "not on Now today")
+
+	rec = api.do(t, http.MethodGet, "/api/v1/tasks/"+task.ID, "")
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "shows_on_now_from")
+
+	for _, c := range []struct{ body, want string }{ // in order: the last one is checked on its day
+		{calendarBody(t, "Bins", "2026-12-01", nil, "", ""), ""}, // every day: today
+		{taskBody(t, "Bins", "deadline", "2026-12-20", nil), ""}, // under Any time
+		{taskBody(t, "Bins", "scheduledDay", "2026-12-24", nil), `"shows_on_now_from":"2026-12-24"`},
+		{withPolicy(t, repeatingBody(t, "Bins", 1, "weeks", "2026-12-08", ""), "staysUntilHandled"), `"shows_on_now_from":"2026-12-08"`},
+	} {
+		rec = api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, c.body)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		if c.want == "" {
+			assert.NotContains(t, rec.Body.String(), "shows_on_now_from", c.body)
+		} else {
+			assert.Contains(t, rec.Body.String(), c.want, c.body)
+		}
+	}
+
+	s.clock.set(time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC))
+	api = s.signIn(t, "ada@example.com")
+	assert.Equal(t, []string{"Bins"}, titles(api.now(t).DueToday), "on Now from the day it said")
 }

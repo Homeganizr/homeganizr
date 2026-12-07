@@ -39,7 +39,7 @@ func (f tasksFixture) createWith(t *testing.T, ctx context.Context, in service.T
 	f.clock.Advance(time.Second)
 	task, err := f.svc.Create(ctx, in)
 	require.NoError(t, err)
-	return task
+	return task.Task
 }
 
 // statesOf are the task's occurrences' states, by due date.

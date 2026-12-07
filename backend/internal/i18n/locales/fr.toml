@@ -720,6 +720,9 @@ other = "Tu as déjà 1000 tâches à faire, le maximum pour un foyer. Rien n'a 
 [error.unavailable.tasks_busy]
 other = "Les tâches sont occupées pour le moment. Rien n'a été enregistré. Réessaie dans un instant."
 
+[error.unavailable.now_busy]
+other = "La liste est en cours de mise à jour. Réessaie dans un instant."
+
 [error.task_not_found.missing]
 other = "Cette tâche n'existe plus."
 
