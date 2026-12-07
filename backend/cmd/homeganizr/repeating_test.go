@@ -110,8 +110,17 @@ func TestRepeatingTasksFromCreationToUndo(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{}`, rec.Body.String(), "nothing follows a one-off task")
 
-	// A calendar schedule is not a task's yet.
-	rec = api.do(t, http.MethodPost, "/api/v1/tasks", `{"title":"x","schedule":{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"interval","every":1,"unit":"days"}}}`)
+	// A calendar schedule, and a miss policy other than the kind's default,
+	// are not a task's yet; a policy the contract does not know breaks the
+	// contract.
+	rec = api.do(t, http.MethodPost, "/api/v1/tasks", `{"title":"x","schedule":{"kind":"calendar","from":"2026-12-05","rule":{"pattern":"interval","every":1,"unit":"days"}}}`)
+	requireRefusal(t, rec, http.StatusUnprocessableEntity, "invalid_schedule")
+	rec = api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, `{"title":"Change the filter","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"autoDiscard"}`)
+	requireRefusal(t, rec, http.StatusUnprocessableEntity, "invalid_schedule")
+	rec = api.do(t, http.MethodGet, "/api/v1/tasks/"+task.ID, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"miss_policy":"staysUntilHandled"`)
+	rec = api.do(t, http.MethodPost, "/api/v1/tasks", `{"title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"sometimes"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 
 	logs := s.logs.Find("occurrence completed")

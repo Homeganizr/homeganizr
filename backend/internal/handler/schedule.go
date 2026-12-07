@@ -23,7 +23,7 @@ import (
 // SchedulePreviewer is what the handler needs from the schedule service.
 type SchedulePreviewer interface {
 	Preview(ctx context.Context, s schedule.Schedule) (service.SchedulePreview, error)
-	PreviewEdit(ctx context.Context, taskID uuid.UUID, s schedule.Schedule) (service.SchedulePreview, error)
+	PreviewEdit(ctx context.Context, taskID uuid.UUID, s schedule.Schedule, policy schedule.MissPolicy) (service.SchedulePreview, error)
 }
 
 // codeInvalidSchedule is the error code of a schedule the engine refuses.
@@ -52,7 +52,13 @@ func (h *Handler) PreviewSchedule(ctx context.Context, req gen.PreviewScheduleRe
 	}
 	var p service.SchedulePreview
 	if req.Params.TaskId != nil {
-		p, err = h.schedules.PreviewEdit(ctx, *req.Params.TaskId, parsed)
+		// The policy the edit would give; left out, the task's own. A new
+		// task's dates do not depend on it (see the service's Preview).
+		var policy schedule.MissPolicy
+		if req.Params.MissPolicy != nil {
+			policy = missPolicyFromAPI(*req.Params.MissPolicy)
+		}
+		p, err = h.schedules.PreviewEdit(ctx, *req.Params.TaskId, parsed, policy)
 	} else {
 		p, err = h.schedules.Preview(ctx, parsed)
 	}

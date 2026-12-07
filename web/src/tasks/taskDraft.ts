@@ -81,6 +81,8 @@ export function draftOf(task: Task, today: string): Draft {
       endDate: schedule.end ?? "",
     };
   }
+  // The editor does not offer the calendar kind yet: such a task opens as a new draft.
+  if (schedule.kind === "calendar") return base;
   const when = schedule.when;
   return { ...base, mode: when.mode, date: when.mode === "noDate" ? today : when.date };
 }
@@ -125,6 +127,8 @@ export function refusedFieldOf(draft: Draft, today: string): "date" | "firstDue"
 /** The day a saved schedule first shows on Now when it is later than today, else null. */
 export function laterDayOf(schedule: Schedule, today: string): string | null {
   if (schedule.kind === "afterCompletion") return schedule.firstDue > today ? schedule.firstDue : null;
+  // A calendar rule's first date is the server's to compute; the editor does not save one yet.
+  if (schedule.kind === "calendar") return null;
   return schedule.when.mode === "scheduledDay" && schedule.when.date > today ? schedule.when.date : null;
 }
 

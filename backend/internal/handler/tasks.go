@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -87,7 +88,7 @@ func (h *Handler) CreateTask(ctx context.Context, req gen.CreateTaskRequestObjec
 		if err != nil {
 			return nil, err
 		}
-		return gen.CreateTask201JSONResponse(out), nil
+		return gen.CreateTask201JSONResponse(savedTaskToAPI(out, schedule.Date{})), nil
 	}
 	var tooMany *service.TooManyError
 	if r, ok := taskRefusal(err); ok {
@@ -120,7 +121,7 @@ func (h *Handler) UpdateTask(ctx context.Context, req gen.UpdateTaskRequestObjec
 		if err != nil {
 			return nil, err
 		}
-		return gen.UpdateTask200JSONResponse(out), nil
+		return gen.UpdateTask200JSONResponse(savedTaskToAPI(out, schedule.Date{})), nil
 	}
 	var tooMany *service.TooManyError
 	if r, ok := taskRefusal(err); ok {
@@ -289,6 +290,9 @@ func taskInputFromAPI(body *gen.TaskInput) (service.TaskInput, bool) {
 		AssigneeID: body.AssigneeId,
 		RoomID:     body.RoomId,
 	}
+	if body.MissPolicy != nil {
+		in.Policy = missPolicyFromAPI(*body.MissPolicy)
+	}
 	if body.Notes != nil {
 		in.Notes = *body.Notes
 	}
@@ -296,8 +300,8 @@ func taskInputFromAPI(body *gen.TaskInput) (service.TaskInput, bool) {
 }
 
 // taskScheduleFromAPI maps a task's schedule onto the engine's, with the
-// same reading as the schedule preview's (scheduleFromAPI). Only the kinds a
-// task can have in this version map; the contract refuses the others first.
+// same reading as the schedule preview's (scheduleFromAPI). Whether a task
+// may have the kind is the service's rule.
 func taskScheduleFromAPI(in gen.TaskSchedule) (schedule.Schedule, error) {
 	raw, err := in.MarshalJSON()
 	if err != nil {
@@ -307,19 +311,34 @@ func taskScheduleFromAPI(in gen.TaskSchedule) (schedule.Schedule, error) {
 	if err := full.UnmarshalJSON(raw); err != nil {
 		return schedule.Schedule{}, err
 	}
-	out, err := scheduleFromAPI(full)
-	if err != nil {
-		return schedule.Schedule{}, err
-	}
-	if out.Kind != schedule.OneOffKind && out.Kind != schedule.AfterCompletionKind {
-		return schedule.Schedule{}, errTaskKind
-	}
-	return out, nil
+	return scheduleFromAPI(full)
 }
 
-// errTaskKind is a schedule kind a task cannot have in this version (a
-// calendar one, which the contract refuses before this).
-var errTaskKind = errors.New("a task cannot have this kind of schedule yet")
+// errTaskKind is a stored schedule whose kind the contract has no form for.
+var errTaskKind = errors.New("the task's schedule has no form in the contract")
+
+// noPolicy is outside the engine's miss policies, so a value the contract
+// allows but the engine does not know is refused, never taken as the
+// default.
+const noPolicy = schedule.MissPolicy(-1)
+
+func missPolicyFromAPI(p gen.MissPolicy) schedule.MissPolicy {
+	switch p {
+	case gen.AutoDiscard:
+		return schedule.AutoDiscard
+	case gen.StaysUntilHandled:
+		return schedule.StaysUntilHandled
+	}
+	return noPolicy
+}
+
+// missPolicyToAPI is the contract's name of a miss policy.
+func missPolicyToAPI(p schedule.MissPolicy) gen.MissPolicy {
+	if p == schedule.AutoDiscard {
+		return gen.AutoDiscard
+	}
+	return gen.StaysUntilHandled
+}
 
 // taskScheduleToAPI is the contract's form of a task's schedule.
 func taskScheduleToAPI(s schedule.Schedule) (gen.TaskSchedule, error) {
@@ -343,8 +362,81 @@ func taskScheduleToAPI(s schedule.Schedule) (gen.TaskSchedule, error) {
 		}
 		err := out.FromAfterCompletionSchedule(v)
 		return out, err
+	case schedule.CalendarKind:
+		v, err := calendarToAPI(s.Calendar)
+		if err != nil {
+			return out, err
+		}
+		err = out.FromCalendarSchedule(v)
+		return out, err
 	}
 	return out, errTaskKind
+}
+
+// calendarToAPI is the contract's form of a calendar schedule.
+func calendarToAPI(c schedule.Calendar) (gen.CalendarSchedule, error) {
+	out := gen.CalendarSchedule{Kind: gen.Calendar, From: dateToAPI(c.From)}
+	if !c.End.IsZero() {
+		end := dateToAPI(c.End)
+		out.End = &end
+	}
+	var err error
+	switch c.Pattern {
+	case schedule.EveryInterval:
+		err = out.Rule.FromIntervalRule(gen.IntervalRule{Pattern: gen.Interval, Every: c.Every, Unit: unitToAPI(c.Unit)})
+	case schedule.ChosenWeekdays:
+		ws := make([]gen.Weekday, len(c.Weekdays))
+		for i, w := range c.Weekdays {
+			ws[i] = weekdayToAPI(w)
+		}
+		err = out.Rule.FromWeekdaysRule(gen.WeekdaysRule{Pattern: gen.Weekdays, Every: c.Every, Weekdays: ws})
+	case schedule.DayOfMonth:
+		err = out.Rule.FromDayOfMonthRule(gen.DayOfMonthRule{Pattern: gen.DayOfMonth, Every: c.Every, Day: c.DayOfMonth})
+	case schedule.NthWeekday:
+		if c.Weekday == nil {
+			return out, errTaskKind
+		}
+		err = out.Rule.FromNthWeekdayRule(gen.NthWeekdayRule{
+			Pattern: gen.NthWeekday, Every: c.Every, Ordinal: ordinalToAPI(c.Ordinal), Weekday: weekdayToAPI(*c.Weekday),
+		})
+	default:
+		err = errTaskKind
+	}
+	return out, err
+}
+
+// weekdayToAPI is the contract's name of a weekday.
+func weekdayToAPI(w time.Weekday) gen.Weekday {
+	switch w {
+	case time.Monday:
+		return gen.Monday
+	case time.Tuesday:
+		return gen.Tuesday
+	case time.Wednesday:
+		return gen.Wednesday
+	case time.Thursday:
+		return gen.Thursday
+	case time.Friday:
+		return gen.Friday
+	case time.Saturday:
+		return gen.Saturday
+	}
+	return gen.Sunday
+}
+
+// ordinalToAPI is the contract's name of an Nth weekday's ordinal.
+func ordinalToAPI(o int) gen.NthWeekdayRuleOrdinal {
+	switch o {
+	case 1:
+		return gen.First
+	case 2:
+		return gen.Second
+	case 3:
+		return gen.Third
+	case 4:
+		return gen.Fourth
+	}
+	return gen.Last
 }
 
 // unitToAPI is the contract's name of an interval unit.
@@ -383,12 +475,26 @@ func oneOffToAPI(s schedule.Schedule) (gen.OneOffSchedule, error) {
 // errNotOneOff is a schedule that is not one-off, given as one.
 var errNotOneOff = errors.New("the task's schedule is not one-off")
 
+// savedTaskToAPI is a task just saved, and the first day it will be on Now
+// when that is later than today (left out when zero).
+func savedTaskToAPI(t gen.Task, showsOnNowFrom schedule.Date) gen.SavedTask {
+	out := gen.SavedTask{
+		Id: t.Id, Title: t.Title, Notes: t.Notes, Schedule: t.Schedule, MissPolicy: t.MissPolicy,
+		AssigneeId: t.AssigneeId, RoomId: t.RoomId,
+	}
+	if !showsOnNowFrom.IsZero() {
+		d := dateToAPI(showsOnNowFrom)
+		out.ShowsOnNowFrom = &d
+	}
+	return out
+}
+
 func taskToAPI(t store.Task) (gen.Task, error) {
 	sch, err := taskScheduleToAPI(t.Schedule)
 	if err != nil {
 		return gen.Task{}, err
 	}
-	out := gen.Task{Id: t.ID, Title: t.Title, Schedule: sch, AssigneeId: t.AssigneeID, RoomId: t.RoomID}
+	out := gen.Task{Id: t.ID, Title: t.Title, Schedule: sch, MissPolicy: missPolicyToAPI(schedule.DefaultMissPolicy(t.Schedule.Kind)), AssigneeId: t.AssigneeID, RoomId: t.RoomID}
 	if t.Notes != "" {
 		notes := t.Notes
 		out.Notes = &notes
@@ -398,9 +504,8 @@ func taskToAPI(t store.Task) (gen.Task, error) {
 
 // nowEntriesToAPI is the section in its order; never nil, so that an empty
 // section is [] and not null. An entry whose schedule the contract cannot
-// carry is left out, and logged as an error with its ids: none exists yet,
-// since only one-off and repeats-after-completion tasks are stored, so one
-// is a bug.
+// carry is left out, and logged as an error with its ids: every kind the
+// engine has a form in the contract, so one is a bug.
 func nowEntriesToAPI(ctx context.Context, list []store.NowOccurrence) []gen.NowEntry {
 	out := make([]gen.NowEntry, 0, len(list))
 	for _, o := range list {

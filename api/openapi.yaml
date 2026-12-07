@@ -409,8 +409,10 @@ paths:
         passed is not refused as being in the past), changing only the
         interval or end date of a task that repeats after completion keeps
         the date it has on Now, and any other change starts the schedule anew
-        from today. Nothing is saved. Requires a signed-in member. Limited per
-        member.
+        from today. The dates take the miss policy into account (missPolicy,
+        or when it is left out the task's own policy with taskId and
+        otherwise the default of the schedule's kind). Nothing is saved.
+        Requires a signed-in member. Limited per member.
       tags: [schedule]
       security:
         - sessionCookie: []
@@ -425,6 +427,16 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: missPolicy
+          in: query
+          required: false
+          description: >-
+            The miss policy the task would have, so the dates are the ones
+            saving it would give. Leave it out for the task's stored policy
+            when taskId is given, otherwise for the default of the schedule's
+            kind.
+          schema:
+            $ref: "#/components/schemas/MissPolicy"
       requestBody:
         required: true
         content:
@@ -983,7 +995,12 @@ paths:
         to read or edit the task). Only what is still to do is ever returned,
         and a household never has more than 1000 tasks with something still to
         do, so the three lists hold at most 1000 entries together. Needs a
-        signed-in member; any member may use it.
+        signed-in member; any member may use it. Before answering, the
+        household's tasks are brought up to date on today (an occurrence whose
+        day has passed and that leaves on its own is gone, a calendar
+        occurrence a newer date replaced is replaced); while another request
+        is doing that for the household, this one waits for it, and answers
+        503 unavailable if it could not take its turn within a few seconds.
       tags: [now]
       security:
         - sessionCookie: []
@@ -996,6 +1013,8 @@ paths:
                 $ref: "#/components/schemas/Now"
         "401":
           $ref: "#/components/responses/NotSignedIn"
+        "503":
+          $ref: "#/components/responses/NowBusy"
   /api/v1/tasks:
     post:
       operationId: createTask
@@ -1004,12 +1023,16 @@ paths:
         Creates a task: a title, optional notes, when it happens and,
         optionally, the member it is given to (assignee_id, from the list of
         members) and its room (room_id, from the list of rooms). A task is
-        either one-off (on a day, by a deadline, or with no date) or repeats
-        after completion (every N days, weeks, months or years after the day
-        it was last done or discarded, first due on firstDue, until an
-        optional end date, inclusive). A one-off date and a first due date must
-        be today or later, in the household's time zone, and an end date must
-        not be before the first due date. A one-off task is on Now at once when
+        one-off (on a day, by a deadline, or with no date), repeats after
+        completion (every N days, weeks, months or years after the day it was
+        last done or discarded, first due on firstDue, until an optional end
+        date, inclusive), or repeats on the calendar (the dates of a rule
+        counted from a date, until an optional end date, inclusive; see
+        CalendarSchedule). A one-off date and a first due date must be today
+        or later, in the household's time zone, and an end date must not be
+        before the first due date or the counted-from date. miss_policy says
+        what happens when an occurrence's day passes; left out, it is the
+        default of the schedule's kind. A one-off task is on Now at once when
         it has no date, a deadline or today's date; a task on a later day,
         including a repeating task first due later, shows on Now on that day.
         Any signed-in member may do it. A household has at most 1000 tasks
@@ -1029,11 +1052,11 @@ paths:
               $ref: "#/components/schemas/TaskInput"
       responses:
         "201":
-          description: The task was created.
+          description: The task was created, and from which day it shows on Now.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Task"
+                $ref: "#/components/schemas/SavedTask"
         "400":
           description: The request does not match the contract.
           content:
@@ -1058,7 +1081,8 @@ paths:
       summary: Read a task
       description: >-
         Returns a task's definition, as the task editor shows it: its title,
-        notes, schedule, the member it is given to and its room. Needs a
+        notes, schedule, miss policy, the member it is given to and its room.
+        Needs a
         signed-in member; any member may use it.
       tags: [tasks]
       security:
@@ -1088,8 +1112,11 @@ paths:
         TaskInput are the ones this version knows: each is given again, and
         one of them left out is emptied (no notes, nobody, no room). A field a
         later version adds is left unchanged when a request leaves it out, so
-        an older client never resets it. The last save wins. Changing only the
-        title, notes, member or room leaves the task where it is on Now.
+        an older client never resets it; miss_policy is such a field, and
+        keeps its stored value when left out. The last save wins. Changing
+        only the title, notes, member or room leaves the task where it is on
+        Now. Changing the miss policy applies at once to the occurrence on
+        Now: it keeps its date, and from then on follows the new policy.
         Changing when it happens (including from one-off to repeating or back)
         replaces what is on Now and starts the schedule anew as for a new task,
         so its date must be today or later; a schedule sent unchanged is not
@@ -1115,11 +1142,11 @@ paths:
               $ref: "#/components/schemas/TaskInput"
       responses:
         "200":
-          description: The task, after the change.
+          description: The task, after the change, and from which day it shows on Now.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Task"
+                $ref: "#/components/schemas/SavedTask"
         "400":
           description: The request does not match the contract.
           content:
@@ -1414,6 +1441,15 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    NowBusy:
+      description: >-
+        Another request is bringing the household's list up to date, and this
+        one could not take its turn within a few seconds (code unavailable).
+        Try again in a moment.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     TaskNotFound:
       description: >-
         There is no such task in the household (code task_not_found). A task of
@@ -1458,7 +1494,10 @@ components:
         control character other than a line break or an invisible character,
         or only invisible characters, see TaskNotes),
         invalid_schedule (a date before today, in the household's time zone,
-        or an end date before the first due date),
+        an end date before the first due date or the counted-from date, a
+        calendar rule with no date between today and its end date, and in
+        this version a calendar schedule or a miss policy other than the
+        default of the schedule's kind),
         member_not_found (assignee_id is not a member of the household) or
         room_not_found (room_id is not a room of the household). A member or
         room of another household gets the same answer as an unknown one. The
@@ -1658,16 +1697,18 @@ components:
     TaskSchedule:
       description: >-
         When a task happens: the kinds of schedule a task can have in this
-        version. Exactly one kind: once, or repeating a set time after it was
-        last done or discarded.
+        version. Exactly one kind: once, repeating a set time after it was
+        last done or discarded, or fixed to the calendar.
       oneOf:
         - $ref: "#/components/schemas/OneOffSchedule"
         - $ref: "#/components/schemas/AfterCompletionSchedule"
+        - $ref: "#/components/schemas/CalendarSchedule"
       discriminator:
         propertyName: kind
         mapping:
           oneOff: "#/components/schemas/OneOffSchedule"
           afterCompletion: "#/components/schemas/AfterCompletionSchedule"
+          calendar: "#/components/schemas/CalendarSchedule"
     OneOffSchedule:
       type: object
       description: Done once.
@@ -1751,7 +1792,12 @@ components:
       type: object
       description: >-
         Fixed to the calendar: the dates of the rule, counted from the date
-        "from", until the optional end date (inclusive).
+        "from", until the optional end date (inclusive). Completing, missing
+        or discarding an occurrence never moves the next one. "from" may be in
+        the past: it only selects the cycle (which weeks, which months). The
+        first occurrence is the first date of the rule on or after both
+        "from" and the day the task is created, and there must be one on or
+        before the end date.
       additionalProperties: false
       required: [kind, from, rule]
       properties:
@@ -1861,6 +1907,18 @@ components:
     Weekday:
       type: string
       enum: [monday, tuesday, wednesday, thursday, friday, saturday, sunday]
+    MissPolicy:
+      type: string
+      description: >-
+        What happens to an occurrence when its day passes and nobody completed
+        it. autoDiscard: it leaves the list on its own at the end of its day.
+        staysUntilHandled: it stays on the list until a member completes or
+        discards it; for a calendar task, the next date replaces it. Either
+        way it can still be completed or discarded by hand before then. The
+        default is autoDiscard for a calendar task and staysUntilHandled for
+        any other. A one-off task with no date always stays until handled:
+        it is stored as staysUntilHandled whatever is sent.
+      enum: [autoDiscard, staysUntilHandled]
     SchedulePreview:
       type: object
       required: [sentence, nextDates]
@@ -2266,7 +2324,7 @@ components:
     Task:
       type: object
       description: A task's definition, as the task editor shows it.
-      required: [id, title, schedule]
+      required: [id, title, schedule, miss_policy]
       properties:
         id:
           type: string
@@ -2279,6 +2337,8 @@ components:
           description: Absent when the task has no notes.
         schedule:
           $ref: "#/components/schemas/TaskSchedule"
+        miss_policy:
+          $ref: "#/components/schemas/MissPolicy"
         assignee_id:
           type: string
           format: uuid
@@ -2287,12 +2347,35 @@ components:
           type: string
           format: uuid
           description: Its room. Absent when none.
+    SavedTask:
+      description: >-
+        A task's definition just after it was created or edited, with the day
+        from which it shows on Now when that is later than today.
+      allOf:
+        - $ref: "#/components/schemas/Task"
+        - type: object
+          properties:
+            shows_on_now_from:
+              type: string
+              format: date
+              description: >-
+                The first day, in the household's day, on which the task will
+                be on Now, when it is not on Now today but will be later: for
+                example a task first due next week. Absent when the task is on
+                Now today, in any of its lists (a task with a deadline still
+                ahead, under Any time, is on Now), and when it has nothing
+                coming up. Worked out when the task was saved, from what that
+                save left it with.
+              example: "2026-12-14"
     TaskInput:
       type: object
       description: >-
         A task's definition, to create a task or to replace one. Of the fields
-        below, one left out is empty: no notes, nobody, no room. A field a later
-        version adds keeps its stored value when an edit leaves it out.
+        below, notes, assignee_id and room_id left out are empty: no notes,
+        nobody, no room. miss_policy left out is the default of the
+        schedule's kind when creating, and keeps its stored value when
+        editing. A field a later version adds keeps its stored value when an
+        edit leaves it out.
       additionalProperties: false
       required: [title, schedule]
       properties:
@@ -2302,6 +2385,17 @@ components:
           $ref: "#/components/schemas/TaskNotes"
         schedule:
           $ref: "#/components/schemas/TaskSchedule"
+        miss_policy:
+          allOf:
+            - $ref: "#/components/schemas/MissPolicy"
+          description: >-
+            What happens when an occurrence's day passes. Left out when
+            creating, it is the default of the schedule's kind: autoDiscard
+            for a calendar schedule, staysUntilHandled for any other. Left out
+            when editing, the task keeps the policy it has, even when its
+            schedule changes kind. A one-off task with no date is always
+            stored as staysUntilHandled, whatever is sent; the answer says
+            what was stored.
         assignee_id:
           type: string
           format: uuid

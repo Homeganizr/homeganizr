@@ -123,14 +123,6 @@ export const zAfterCompletionSchedule = z.object({
 });
 
 /**
- * When a task happens: the kinds of schedule a task can have in this version. Exactly one kind: once, or repeating a set time after it was last done or discarded.
- */
-export const zTaskSchedule = z.discriminatedUnion('kind', [
-    z.extend(zOneOffSchedule, { kind: z.literal('oneOff') }),
-    z.extend(zAfterCompletionSchedule, { kind: z.literal('afterCompletion') })
-]);
-
-/**
  * Every N days, weeks, months or years from the start date.
  */
 export const zIntervalRule = z.object({
@@ -185,7 +177,7 @@ export const zCalendarRule = z.discriminatedUnion('pattern', [
 ]);
 
 /**
- * Fixed to the calendar: the dates of the rule, counted from the date "from", until the optional end date (inclusive).
+ * Fixed to the calendar: the dates of the rule, counted from the date "from", until the optional end date (inclusive). Completing, missing or discarding an occurrence never moves the next one. "from" may be in the past: it only selects the cycle (which weeks, which months). The first occurrence is the first date of the rule on or after both "from" and the day the task is created, and there must be one on or before the end date.
  */
 export const zCalendarSchedule = z.object({
     kind: z.enum(['calendar']),
@@ -202,6 +194,20 @@ export const zSchedule = z.discriminatedUnion('kind', [
     z.extend(zAfterCompletionSchedule, { kind: z.literal('afterCompletion') }),
     z.extend(zCalendarSchedule, { kind: z.literal('calendar') })
 ]);
+
+/**
+ * When a task happens: the kinds of schedule a task can have in this version. Exactly one kind: once, repeating a set time after it was last done or discarded, or fixed to the calendar.
+ */
+export const zTaskSchedule = z.discriminatedUnion('kind', [
+    z.extend(zOneOffSchedule, { kind: z.literal('oneOff') }),
+    z.extend(zAfterCompletionSchedule, { kind: z.literal('afterCompletion') }),
+    z.extend(zCalendarSchedule, { kind: z.literal('calendar') })
+]);
+
+/**
+ * What happens to an occurrence when its day passes and nobody completed it. autoDiscard: it leaves the list on its own at the end of its day. staysUntilHandled: it stays on the list until a member completes or discards it; for a calendar task, the next date replaces it. Either way it can still be completed or discarded by hand before then. The default is autoDiscard for a calendar task and staysUntilHandled for any other. A one-off task with no date always stays until handled: it is stored as staysUntilHandled whatever is sent.
+ */
+export const zMissPolicy = z.enum(['autoDiscard', 'staysUntilHandled']);
 
 export const zSchedulePreview = z.object({
     sentence: z.string(),
@@ -404,9 +410,17 @@ export const zTask = z.object({
     title: z.string(),
     notes: z.optional(z.string()),
     schedule: zTaskSchedule,
+    miss_policy: zMissPolicy,
     assignee_id: z.optional(z.uuid()),
     room_id: z.optional(z.uuid())
 });
+
+/**
+ * A task's definition just after it was created or edited, with the day from which it shows on Now when that is later than today.
+ */
+export const zSavedTask = z.intersection(zTask, z.object({
+    shows_on_now_from: z.optional(z.iso.date())
+}));
 
 /**
  * The task's title. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the title is then 1 to 120 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character. Two exceptions, which emoji and some scripts need: a zero-width joiner or non-joiner between two visible characters (never two in a row), and one U+FE0E or U+FE0F right after a visible character. Otherwise it is refused with 422 and code invalid_title, the message telling which rule. The title is stored and returned as cleaned. At most 600 characters as sent, so that spaces around a valid title never make a request invalid. Two tasks may have the same title.
@@ -419,12 +433,13 @@ export const zTaskTitle = z.string().check(z.minLength(1), z.maxLength(600));
 export const zTaskNotes = z.string().check(z.maxLength(4000));
 
 /**
- * A task's definition, to create a task or to replace one. Of the fields below, one left out is empty: no notes, nobody, no room. A field a later version adds keeps its stored value when an edit leaves it out.
+ * A task's definition, to create a task or to replace one. Of the fields below, notes, assignee_id and room_id left out are empty: no notes, nobody, no room. miss_policy left out is the default of the schedule's kind when creating, and keeps its stored value when editing. A field a later version adds keeps its stored value when an edit leaves it out.
  */
 export const zTaskInput = z.object({
     title: zTaskTitle,
     notes: z.optional(zTaskNotes),
     schedule: zTaskSchedule,
+    miss_policy: z.optional(zMissPolicy),
     assignee_id: z.optional(z.uuid()),
     room_id: z.optional(z.uuid())
 });
@@ -505,7 +520,8 @@ export const zUpdateMeResponse = zMe;
 export const zPreviewScheduleBody = zSchedule;
 
 export const zPreviewScheduleQuery = z.object({
-    taskId: z.optional(z.uuid())
+    taskId: z.optional(z.uuid()),
+    missPolicy: z.optional(zMissPolicy)
 });
 
 /**
@@ -611,9 +627,9 @@ export const zGetNowResponse = zNow;
 export const zCreateTaskBody = zTaskInput;
 
 /**
- * The task was created.
+ * The task was created, and from which day it shows on Now.
  */
-export const zCreateTaskResponse = zTask;
+export const zCreateTaskResponse = zSavedTask;
 
 export const zGetTaskPath = z.object({
     taskId: z.uuid()
@@ -631,9 +647,9 @@ export const zUpdateTaskPath = z.object({
 });
 
 /**
- * The task, after the change.
+ * The task, after the change, and from which day it shows on Now.
  */
-export const zUpdateTaskResponse = zTask;
+export const zUpdateTaskResponse = zSavedTask;
 
 export const zCompleteOccurrencePath = z.object({
     occurrenceId: z.uuid()

@@ -52,11 +52,13 @@ const (
 )
 
 // TaskInput is a task's definition as a member gives it, to create a task
-// or to replace one. Every field is given: an empty one means none.
+// or to replace one. Every field is given: an empty one means none, except
+// Policy, whose zero value means the default of the schedule's kind.
 type TaskInput struct {
 	Title      string
 	Notes      string
 	Schedule   schedule.Schedule
+	Policy     schedule.MissPolicy
 	AssigneeID *uuid.UUID
 	RoomID     *uuid.UUID
 }
@@ -697,10 +699,20 @@ func taskReference(err error) error {
 // cleanTask checks a task's title and notes and returns its fields ready to
 // store. The title follows the rule of room names (cleanLine), up to 120
 // characters; the notes keep their line breaks (cleanLines), up to 2000
-// characters, and blank notes are none. A task's schedule is one-off or
-// repeats after completion (the contract refuses a calendar one); the engine
-// checks the schedule itself.
+// characters, and blank notes are none. The engine checks the schedule
+// itself.
+//
+// For now a task's schedule is one-off or repeats after completion, and its
+// miss policy is its kind's default: tasks that repeat on the calendar and
+// another miss policy have no storage yet, so they are refused as an invalid
+// schedule.
 func cleanTask(in TaskInput) (store.TaskFields, error) {
+	if in.Schedule.Kind == schedule.CalendarKind {
+		return store.TaskFields{}, &schedule.ValidationError{Field: "kind", Reason: schedule.KindUnknown}
+	}
+	if in.Policy != 0 && in.Policy != schedule.DefaultMissPolicy(in.Schedule.Kind) {
+		return store.TaskFields{}, &schedule.ValidationError{Field: "policy", Reason: schedule.PolicyUnknown}
+	}
 	title, problem := cleanLine(in.Title, maxTitleChars)
 	switch problem {
 	case lineBlank:

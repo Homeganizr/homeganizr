@@ -93,6 +93,7 @@ func TestTaskAnswers(t *testing.T) {
 	}
 	wantTask := `{"id":"` + task.ID.String() + `","title":"Bins","notes":"Blue",
 		"schedule":{"kind":"oneOff","when":{"mode":"deadline","date":"2026-12-09"}},
+		"miss_policy":"staysUntilHandled",
 		"assignee_id":"` + member.String() + `","room_id":"` + room.String() + `"}`
 
 	t.Run("get", func(t *testing.T) {
@@ -108,7 +109,7 @@ func TestTaskAnswers(t *testing.T) {
 		require.NoError(t, err)
 		raw, err := json.Marshal(resp)
 		require.NoError(t, err)
-		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}}}`, string(raw))
+		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"staysUntilHandled"}`, string(raw))
 	})
 	t.Run("create maps the body", func(t *testing.T) {
 		var got service.TaskInput
@@ -141,7 +142,8 @@ func TestTaskAnswers(t *testing.T) {
 		raw, err := json.Marshal(resp)
 		require.NoError(t, err)
 		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Filter",
-			"schedule":{"kind":"afterCompletion","every":2,"unit":"weeks","firstDue":"2026-12-09","end":"2027-03-01"}}`, string(raw))
+			"schedule":{"kind":"afterCompletion","every":2,"unit":"weeks","firstDue":"2026-12-09","end":"2027-03-01"},
+			"miss_policy":"staysUntilHandled"}`, string(raw))
 
 		var body gen.TaskInput
 		require.NoError(t, json.Unmarshal([]byte(`{"title":"Filter","schedule":{"kind":"afterCompletion","every":2,"unit":"weeks","firstDue":"2026-12-09","end":"2027-03-01"}}`), &body))
@@ -158,12 +160,72 @@ func TestTaskAnswers(t *testing.T) {
 		assert.Contains(t, string(raw), `"schedule":{"end":"2027-03-01","every":2,"firstDue":"2026-12-09","kind":"afterCompletion","unit":"weeks"}`)
 		assert.Empty(t, logs.Find("entry left out of Now: its schedule cannot be sent"))
 	})
-	t.Run("a calendar schedule is not a task's", func(t *testing.T) {
+	t.Run("a calendar schedule and a miss policy", func(t *testing.T) {
+		wed := time.Wednesday
+		from := schedule.Date{Year: 2026, Month: 12, Day: 2}
+		cases := map[string]struct {
+			rule string
+			cal  schedule.Calendar
+		}{
+			"interval": {`{"pattern":"interval","every":2,"unit":"weeks"}`,
+				schedule.Calendar{Pattern: schedule.EveryInterval, Every: 2, Unit: schedule.Weeks}},
+			"weekdays": {`{"pattern":"weekdays","every":1,"weekdays":["thursday","monday"]}`,
+				schedule.Calendar{Pattern: schedule.ChosenWeekdays, Every: 1, Weekdays: []time.Weekday{time.Thursday, time.Monday}}},
+			"day of month": {`{"pattern":"dayOfMonth","every":2,"day":31}`,
+				schedule.Calendar{Pattern: schedule.DayOfMonth, Every: 2, DayOfMonth: 31}},
+			"nth weekday": {`{"pattern":"nthWeekday","every":3,"ordinal":"first","weekday":"wednesday"}`,
+				schedule.Calendar{Pattern: schedule.NthWeekday, Every: 3, Ordinal: 1, Weekday: &wed}},
+			"last weekday": {`{"pattern":"nthWeekday","every":1,"ordinal":"last","weekday":"wednesday"}`,
+				schedule.Calendar{Pattern: schedule.NthWeekday, Every: 1, Ordinal: schedule.Last, Weekday: &wed}},
+		}
+		for name, c := range cases {
+			t.Run(name, func(t *testing.T) {
+				sch := `{"kind":"calendar","from":"2026-12-02","end":"2027-12-31","rule":` + c.rule + `}`
+				c.cal.From, c.cal.End = from, schedule.Date{Year: 2027, Month: 12, Day: 31}
+				want := schedule.Schedule{Kind: schedule.CalendarKind, Calendar: c.cal}
+
+				var body gen.TaskInput
+				require.NoError(t, json.Unmarshal([]byte(`{"title":"Bins","schedule":`+sch+`,"miss_policy":"autoDiscard"}`), &body))
+				var got service.TaskInput
+				_, err := tasksHandler(stubTasks{task: task, got: &got}).CreateTask(ctx, gen.CreateTaskRequestObject{Body: &body})
+				require.NoError(t, err)
+				assert.Equal(t, service.TaskInput{Title: "Bins", Schedule: want, Policy: schedule.AutoDiscard}, got,
+					"the body maps onto the engine's schedule and policy; whether a task may have them is the service's rule")
+
+				// A stored calendar task reads back in the contract's form,
+				// with its policy, on getTask and on Now.
+				cal := store.Task{ID: task.ID, Title: "Bins", Schedule: want}
+				resp, err := tasksHandler(stubTasks{task: cal}).GetTask(ctx, gen.GetTaskRequestObject{TaskId: task.ID})
+				require.NoError(t, err)
+				raw, err := json.Marshal(resp)
+				require.NoError(t, err)
+				assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Bins","schedule":`+sch+`,"miss_policy":"autoDiscard"}`, string(raw))
+				now := service.Now{DueToday: []store.NowOccurrence{{ID: uuid.New(), Due: from, Task: cal}}}
+				nowResp, err := tasksHandler(stubTasks{now: now}).GetNow(ctx, gen.GetNowRequestObject{})
+				require.NoError(t, err)
+				nr := nowResp.(gen.GetNow200JSONResponse)
+				require.Len(t, nr.DueToday, 1)
+				raw, err = json.Marshal(nr.DueToday[0].Schedule)
+				require.NoError(t, err)
+				assert.JSONEq(t, sch, string(raw))
+			})
+		}
+
+		for value, policy := range map[string]schedule.MissPolicy{"autoDiscard": schedule.AutoDiscard, "staysUntilHandled": schedule.StaysUntilHandled} {
+			var body gen.TaskInput
+			require.NoError(t, json.Unmarshal([]byte(`{"title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"`+value+`"}`), &body))
+			var got service.TaskInput
+			_, err := tasksHandler(stubTasks{task: task, got: &got}).UpdateTask(ctx, gen.UpdateTaskRequestObject{TaskId: task.ID, Body: &body})
+			require.NoError(t, err)
+			assert.Equal(t, policy, got.Policy, value)
+		}
 		var body gen.TaskInput
-		require.NoError(t, json.Unmarshal([]byte(`{"title":"x","schedule":{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"interval","every":1,"unit":"days"}}}`), &body))
-		resp, err := tasksHandler(stubTasks{}).CreateTask(ctx, gen.CreateTaskRequestObject{Body: &body})
+		require.NoError(t, json.Unmarshal([]byte(`{"title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"sometimes"}`), &body))
+		var got service.TaskInput
+		_, err := tasksHandler(stubTasks{task: task, got: &got}).CreateTask(ctx, gen.CreateTaskRequestObject{Body: &body})
 		require.NoError(t, err)
-		assert.IsType(t, gen.CreateTask400JSONResponse{}, resp)
+		assert.NotContains(t, []schedule.MissPolicy{0, schedule.AutoDiscard, schedule.StaysUntilHandled}, got.Policy,
+			"a policy the engine does not know is never taken as the default")
 	})
 	t.Run("actions", func(t *testing.T) {
 		h := tasksHandler(stubTasks{})
@@ -237,6 +299,8 @@ func TestTaskAnswers(t *testing.T) {
 		"undo busy":               {service.ErrTasksBusy, undo, gen.UndoOccurrence503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
 		"create schedule in past": {&schedule.ValidationError{Field: "oneOff.date", Reason: schedule.OneOffDatePast}, create, gen.CreateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidOneOffDatePast, "oneOff.date"},
 		"update schedule in past": {&schedule.ValidationError{Field: "oneOff.date", Reason: schedule.OneOffDatePast}, update, gen.UpdateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidOneOffDatePast, "oneOff.date"},
+		"create calendar kind":    {&schedule.ValidationError{Field: "kind", Reason: schedule.KindUnknown}, create, gen.CreateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidKindUnknown, "kind"},
+		"update another policy":   {&schedule.ValidationError{Field: "policy", Reason: schedule.PolicyUnknown}, update, gen.UpdateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidPolicyUnknown, "policy"},
 	}
 	for name, c := range map[string]struct {
 		err   error

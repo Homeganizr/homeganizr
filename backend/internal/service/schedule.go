@@ -68,8 +68,10 @@ func (s *ScheduleService) WithTasks(tasks store.TaskRepository, occurrences stor
 var errNoTaskRepositories = errors.New("the schedule service cannot read tasks")
 
 // Preview restates s in the context's language and lists its next dates as
-// they would be if a task with this schedule were created today, with the
-// default miss policy for its kind. Nothing is saved.
+// they would be if a task with this schedule were created today. The miss
+// policy does not change them (a new task's first date is today or later,
+// which no policy closes), so the default of the kind is used. Nothing is
+// saved.
 //
 // A schedule the engine refuses, now or on today's date (a date in the past,
 // an end date before any date of the rule), returns its
@@ -102,9 +104,11 @@ func (s *ScheduleService) Preview(ctx context.Context, sch schedule.Schedule) (S
 // being in the past; changing only the interval or the end date of a task
 // that repeats after completion keeps its open occurrence's date first; any
 // other change starts anew from today, with Create's date rules. A task that
-// is not the household's is ErrTaskNotFound. The sentence and the note are
-// Preview's.
-func (s *ScheduleService) PreviewEdit(ctx context.Context, taskID uuid.UUID, sch schedule.Schedule) (SchedulePreview, error) {
+// is not the household's is ErrTaskNotFound. policy is the miss policy the
+// edit would give the task (zero: the one it has); switching to auto-discard
+// expires an occurrence whose day has passed, as saving would. The sentence
+// and the note are Preview's.
+func (s *ScheduleService) PreviewEdit(ctx context.Context, taskID uuid.UUID, sch schedule.Schedule, policy schedule.MissPolicy) (SchedulePreview, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
 		return SchedulePreview{}, errNotSignedIn
@@ -146,7 +150,11 @@ func (s *ScheduleService) PreviewEdit(ctx context.Context, taskID uuid.UUID, sch
 	}
 	updated := stored
 	updated.Schedule = sch
-	dates, err := schedule.PreviewEdit(engineTask(stored), open, engineTask(updated), today, PreviewDates)
+	next := engineTask(updated)
+	if policy != 0 {
+		next.Policy = policy
+	}
+	dates, err := schedule.PreviewEdit(engineTask(stored), open, next, today, PreviewDates)
 	if err != nil {
 		return SchedulePreview{}, err
 	}
