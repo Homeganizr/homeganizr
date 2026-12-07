@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 )
 
 // HouseholdRepository stores households. It takes its queries from the

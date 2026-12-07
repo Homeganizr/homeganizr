@@ -106,6 +106,19 @@ func TestDueMoment(t *testing.T) {
 	}
 }
 
+func TestDueMomentAtLeapYearTurnWithEmbeddedZones(t *testing.T) {
+	loc, err := embeddedZones(t)("Europe/Paris")
+	require.NoError(t, err)
+	for day := (Date{2028, time.December, 30}); day != (Date{2029, time.January, 3}); day = day.AddDays(1) {
+		for _, at := range []string{"00:00", "08:30", "23:59"} {
+			clock := mustTime(t, at)
+			want := time.Date(day.Year, day.Month, day.Day, clock.Hour()-1, clock.Minute(), 0, 0, time.UTC)
+			got := DueMoment(day, clock, loc)
+			assert.True(t, want.Equal(got), "%s %s: got %s, want %s", day, at, got.UTC(), want)
+		}
+	}
+}
+
 // Within one day, due moments never go back as the time goes on, and every
 // time is due before the day ends: the order by moment and the order by the
 // time as given agree, ties apart. Every minute of the days the clocks

@@ -147,10 +147,10 @@ func (h *Handler) UpdateMe(ctx context.Context, req gen.UpdateMeRequestObject) (
 func meToAPI(me service.Me) gen.Me {
 	out := gen.Me{
 		Member: gen.Member{
-			Id:       me.Member.ID,
-			Name:     me.Member.Name,
-			Email:    me.Email,
-			Colour:   gen.MemberColour(me.Member.Colour),
+			Id:         me.Member.ID,
+			Name:       me.Member.Name,
+			Email:      me.Email,
+			Colour:     gen.MemberColour(me.Member.Colour),
 			Language:   gen.Language(me.Member.Language),
 			TimeFormat: gen.TimeFormat(service.EffectiveTimeFormat(me.Member)),
 			Owner:      me.Member.Owner,

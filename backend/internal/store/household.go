@@ -78,8 +78,8 @@ type Member struct {
 	// API contract), or "" while they have not chosen one.
 	TimeFormat string
 	Owner      bool
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // MemberPreferences are a member's own settings, as a change: "" leaves a

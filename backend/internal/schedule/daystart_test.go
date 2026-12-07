@@ -12,7 +12,6 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
 )
 
 // A day starts at its first moment: midnight, or where the clocks jump to on
@@ -24,7 +23,7 @@ func TestADayStartsAtItsFirstMoment(t *testing.T) {
 		day  Date
 		want time.Time
 	}{
-		{"Europe/Paris", Date{Year: 2026, Month: time.March, Day: 29}, time.Date(2026, 3, 28, 23, 0, 0, 0, time.UTC)},   // the clocks jump at 02:00
+		{"Europe/Paris", Date{Year: 2026, Month: time.March, Day: 29}, time.Date(2026, 3, 28, 23, 0, 0, 0, time.UTC)},    // the clocks jump at 02:00
 		{"Europe/Paris", Date{Year: 2026, Month: time.October, Day: 26}, time.Date(2026, 10, 25, 23, 0, 0, 0, time.UTC)}, // the day after the hour back
 		{"America/New_York", Date{Year: 2026, Month: time.March, Day: 8}, time.Date(2026, 3, 8, 5, 0, 0, 0, time.UTC)},
 		{"America/New_York", Date{Year: 2026, Month: time.November, Day: 1}, time.Date(2026, 11, 1, 4, 0, 0, 0, time.UTC)},
@@ -35,8 +34,8 @@ func TestADayStartsAtItsFirstMoment(t *testing.T) {
 		{"Pacific/Kiritimati", Date{Year: 2026, Month: time.December, Day: 6}, time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)},
 		{"Pacific/Pago_Pago", Date{Year: 2026, Month: time.December, Day: 6}, time.Date(2026, 12, 6, 11, 0, 0, 0, time.UTC)},
 		{"Asia/Kathmandu", Date{Year: 2026, Month: time.December, Day: 6}, time.Date(2026, 12, 5, 18, 15, 0, 0, time.UTC)},
-		{"Asia/Amman", Date{Year: 2021, Month: time.October, Day: 29}, time.Date(2021, 10, 28, 21, 0, 0, 0, time.UTC)}, // back from 01:00 to 00:00: midnight twice
-		{"Asia/Amman", Date{Year: 2021, Month: time.February, Day: 26}, time.Date(2021, 2, 25, 22, 0, 0, 0, time.UTC)}, // midnight is skipped: 01:00 EEST
+		{"Asia/Amman", Date{Year: 2021, Month: time.October, Day: 29}, time.Date(2021, 10, 28, 21, 0, 0, 0, time.UTC)},    // back from 01:00 to 00:00: midnight twice
+		{"Asia/Amman", Date{Year: 2021, Month: time.February, Day: 26}, time.Date(2021, 2, 25, 22, 0, 0, 0, time.UTC)},    // midnight is skipped: 01:00 EEST
 		{"America/Asuncion", Date{Year: 2021, Month: time.October, Day: 3}, time.Date(2021, 10, 3, 4, 0, 0, 0, time.UTC)}, // midnight is skipped
 	} {
 		loc, err := time.LoadLocation(c.zone)

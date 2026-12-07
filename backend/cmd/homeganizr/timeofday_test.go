@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 )
 
 type timedNowRow struct {
@@ -78,8 +79,9 @@ func TestTimesOfDayFromCreationToNow(t *testing.T) {
 
 	// Refusals: not a time, or a time on a task with no date.
 	for _, bad := range []string{"7:30", "24:00", "07:30:00", "", "dawn"} {
-		requireRefusal(t, api.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "Bad", "scheduledDay", "2026-12-05", map[string]any{"time_of_day": bad})),
+		e := requireRefusal(t, api.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "Bad", "scheduledDay", "2026-12-05", map[string]any{"time_of_day": bad})),
 			http.StatusUnprocessableEntity, "invalid_time_of_day")
+		assert.Equal(t, i18n.Render(i18n.English, i18n.ErrorInvalidTimeOfDay, nil), e.Message)
 	}
 	e := requireRefusal(t, api.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "Bad", "noDate", "", map[string]any{"time_of_day": "08:00"})),
 		http.StatusUnprocessableEntity, "invalid_time_of_day")
@@ -120,6 +122,9 @@ func TestTimeFormatPreference(t *testing.T) {
 	me = decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(s.cookie)))
 	assert.Equal(t, gen.TimeFormat("h24"), me.Member.TimeFormat)
 	assert.Nil(t, me.Member.ChosenTimeFormat)
+	e := requireRefusal(t, s.call(t, http.MethodPost, "/api/v1/schedule/preview?timeOfDay=08:00:00", onceOnSaturday, "Cookie", cookieHeader(s.cookie)),
+		http.StatusUnprocessableEntity, "invalid_time_of_day")
+	assert.Equal(t, i18n.Render(i18n.French, i18n.ErrorInvalidTimeOfDay, nil), e.Message)
 
 	// Chosen, it stays whatever the language.
 	rec = s.call(t, http.MethodPatch, "/api/v1/me", `{"time_format":"h12"}`, "Cookie", cookieHeader(s.cookie))
@@ -129,6 +134,14 @@ func TestTimeFormatPreference(t *testing.T) {
 	assert.Equal(t, gen.TimeFormat("h12"), me.Member.TimeFormat)
 	require.NotNil(t, me.Member.ChosenTimeFormat)
 	assert.Equal(t, gen.TimeFormat("h12"), *me.Member.ChosenTimeFormat)
+
+	s.setLanguage(t, "es")
+	me = decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(s.cookie)))
+	assert.Equal(t, gen.Language("es"), me.Member.Language)
+	assert.Equal(t, gen.TimeFormat("h12"), me.Member.TimeFormat)
+	require.NotNil(t, me.Member.ChosenTimeFormat)
+	assert.Equal(t, gen.TimeFormat("h12"), *me.Member.ChosenTimeFormat)
+
 	rec = s.call(t, http.MethodPatch, "/api/v1/me", `{"language":"en","time_format":"h24"}`, "Cookie", cookieHeader(s.cookie))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	me = decodeMe(t, rec)

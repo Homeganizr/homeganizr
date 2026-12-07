@@ -956,8 +956,14 @@ func TestTaskWritesAreLimitedPerMember(t *testing.T) {
 
 	var tooMany *service.TooManyError
 	for name, call := range map[string]func() error{
-		"create":   func() error { _, err := f.svc.Create(ctx, service.TaskInput{Title: "t", Schedule: noDate()}); return err },
-		"update":   func() error { _, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: noDate()}); return err },
+		"create": func() error {
+			_, err := f.svc.Create(ctx, service.TaskInput{Title: "t", Schedule: noDate()})
+			return err
+		},
+		"update": func() error {
+			_, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: noDate()})
+			return err
+		},
 		"complete": func() error { return errOf(f.svc.Complete(ctx, o.ID)) },
 		"discard":  func() error { return errOf(f.svc.Discard(ctx, o.ID)) },
 		"undo":     func() error { return f.svc.Undo(ctx, o.ID) },

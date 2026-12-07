@@ -11,8 +11,8 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
 // Log keys of the schedule preview's decision line.
@@ -71,10 +71,9 @@ var errNoTaskRepositories = errors.New("the schedule service cannot read tasks")
 // time of day (timeOfDay, HH:MM; nil for none), the sentence gives it in
 // the member's time format; it does not change the dates. One that is not a
 // time is ErrInvalidTimeOfDay, and one given to a one-off schedule with no
-// date ErrTimeOfDayUndated. The miss
-// policy does not change them (a new task's first date is today or later,
-// which no policy closes), so the default of the kind is used. Nothing is
-// saved.
+// date is ErrTimeOfDayUndated. The miss policy does not change the dates
+// (a new task's first date is today or later, which no policy closes), so
+// the default of the kind is used. Nothing is saved.
 //
 // A schedule the engine refuses, now or on today's date (a date in the past,
 // an end date before any date of the rule), returns its

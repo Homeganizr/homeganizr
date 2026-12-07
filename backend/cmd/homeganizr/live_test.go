@@ -241,6 +241,22 @@ func (s liveStack) lastUsed(t *testing.T, member string) time.Time {
 // A member's change reaches every connection of theirs, the second one and
 // the one on another session included, carrying the Me resource as the API
 // returns it; another household receives nothing of it.
+func TestLiveMeUpdatedCarriesChosenTimeFormat(t *testing.T) {
+	s := newLiveStack(t, liveConfig())
+	ada := s.createHousehold(t, "ada@example.com", "en")
+	conn := s.open(t, ada)
+
+	rec := s.call(t, http.MethodPatch, "/api/v1/me", `{"time_format":"h24"}`, "Cookie", cookieHeader(ada))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	m := conn.next(t)
+	require.Equal(t, "me.updated", m.typ)
+	got, err := m.msg.AsWSMeUpdated()
+	require.NoError(t, err)
+	assert.Equal(t, gen.TimeFormat("h24"), got.Me.Member.TimeFormat)
+	require.NotNil(t, got.Me.Member.ChosenTimeFormat)
+	assert.Equal(t, gen.TimeFormat("h24"), *got.Me.Member.ChosenTimeFormat)
+}
+
 func TestLiveMeUpdatedReachesTheMemberOnly(t *testing.T) {
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")

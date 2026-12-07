@@ -16,7 +16,6 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
-
 // Bringing tasks up to date ("rolling them forward"): when a day ends, an
 // auto-discard occurrence of that day expires (and a repeating task's next
 // one follows), and a calendar occurrence that stays until handled is
@@ -386,7 +385,6 @@ func isDue(t store.Task, due schedule.Date, today schedule.Date) bool {
 	res, err := schedule.RollForward(engineTask(t), &schedule.Occurrence{Due: due}, today)
 	return err == nil && len(res.Closed) > 0
 }
-
 
 // rollTask brings one task up to date on today, in the caller's transaction,
 // which holds the task's row. stored is its open occurrence (nil when it has
