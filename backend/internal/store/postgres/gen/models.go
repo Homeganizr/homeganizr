@@ -31,6 +31,17 @@ type Household struct {
 	CreatedAt time.Time
 }
 
+type Invite struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	TokenHash   []byte
+	Email       string
+	Name        string
+	CreatedAt   time.Time
+	SentAt      time.Time
+	ExpiresAt   time.Time
+}
+
 type Member struct {
 	ID          uuid.UUID
 	HouseholdID uuid.UUID

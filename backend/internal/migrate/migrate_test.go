@@ -30,6 +30,7 @@ var migrations = []string{
 	"00005_pending_household_confirmations.sql",
 	"00006_tasks.sql",
 	"00007_repeat_after_completion.sql",
+	"00008_invites.sql",
 }
 
 // cfg is the run configuration for the database at url, granting the
@@ -115,6 +116,11 @@ func TestDownRefusesWhileARepeatingTaskExists(t *testing.T) {
 	url := testdb.New(t)
 	testdb.AppURL(t, url)
 	run(t, url, migrate.Up)
+	// The migrations after it are rolled back first, so that it is the
+	// latest one applied.
+	for i := len(migrations) - 1; migrations[i] != "00007_repeat_after_completion.sql"; i-- {
+		assert.Equal(t, migrations[i], run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
+	}
 	db, err := migrate.OpenDB(url, migrate.LockTimeout)
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
@@ -289,6 +295,27 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"credentials SELECT(password_hash)",
 		"households INSERT",
 		"households SELECT",
+		"invites DELETE",
+		"invites INSERT(created_at)",
+		"invites INSERT(email)",
+		"invites INSERT(expires_at)",
+		"invites INSERT(household_id)",
+		"invites INSERT(id)",
+		"invites INSERT(name)",
+		"invites INSERT(sent_at)",
+		"invites INSERT(token_hash)",
+		"invites SELECT(created_at)",
+		"invites SELECT(email)",
+		"invites SELECT(expires_at)",
+		"invites SELECT(household_id)",
+		"invites SELECT(id)",
+		"invites SELECT(name)",
+		"invites SELECT(sent_at)",
+		"invites SELECT(token_hash)",
+		"invites UPDATE(expires_at)",
+		"invites UPDATE(sent_at)",
+		"invites UPDATE(token_hash)",
+		"members DELETE",
 		"members INSERT",
 		"members SELECT",
 		"members UPDATE(language)",
