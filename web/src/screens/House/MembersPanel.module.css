@@ -1,0 +1,42 @@
+/* The Members panel. The rows, keys and notes are the Rooms panel's (RoomsPanel.module.css); only what is new is here. */
+.mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  background: var(--member-magenta);
+  color: var(--text-on-lit);
+  font-family: var(--font-display);
+  font-size: 1.125rem;
+  line-height: 1;
+}
+.yellow { background: var(--member-yellow); }
+.lime { background: var(--member-lime); }
+.violet { background: var(--member-violet); }
+.sky { background: var(--member-sky); }
+.neutral { border: 2px dashed var(--border-key); background: transparent; color: var(--text-dim); }
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin-left: var(--space-2);
+  padding: 0 6px;
+  border: 2px solid currentColor;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-pixel);
+  font-size: 0.6875rem;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  vertical-align: middle;
+  color: var(--state-lit);
+}
+.dim { color: var(--text-dim); }
+
+.sub { display: block; font-size: var(--fs-small); color: var(--text-dim); overflow-wrap: anywhere; }
+.waiting { border-style: dashed; }
+
+.fields { display: grid; gap: 14px; }
+.addKey { padding: 0 var(--depth-sm) var(--depth-sm) 0; }

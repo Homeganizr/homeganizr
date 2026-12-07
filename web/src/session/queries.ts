@@ -11,7 +11,7 @@ import {
 } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { ensureOk, serverError } from "../api/request";
-import { isExpectedRefusal } from "../api/serverMessage";
+import { isExpectedRefusal, ServerMessage } from "../api/serverMessage";
 import type { components } from "../api/gen/schema";
 import { setLanguage, type Language } from "../i18n";
 import { publicKey, removeMemberQueries, sessionKey } from "../lib/queryKeys";
@@ -374,6 +374,26 @@ export function useConfirmHousehold() {
       await afterSignOut(queryClient);
       if (queryClient.getQueryData<Me | null>(sessionKeys.me)) return;
       const res = await api.POST("/api/v1/household-confirmations/confirm", { body });
+      return res.response.status === 410 ? null : ensureOk(res);
+    },
+    (me) => {
+      if (me) startSession(queryClient, me);
+    },
+  );
+}
+
+/**
+ * Joins a household with an invite link and starts the new member's session through the same barriers as sign-in. A
+ * link the server cannot use answers 410: that is `null` (the screen says so), not an error. A browser that is already
+ * signed in is refused as the server would (409, `invite_already_signed_in`) without a request.
+ */
+export function useAcceptInvite() {
+  const queryClient = useQueryClient();
+  return useHouseholdCredentialMutation(
+    async (body: components["schemas"]["AcceptInviteRequest"]) => {
+      await afterSignOut(queryClient);
+      if (queryClient.getQueryData<Me | null>(sessionKeys.me)) throw new ServerMessage("", 409, "invite_already_signed_in");
+      const res = await api.POST("/api/v1/invite-acceptances", { body });
       return res.response.status === 410 ? null : ensureOk(res);
     },
     (me) => {

@@ -87,3 +87,8 @@ One table for the web catalogues (`web/src/locales/*.json`) and the backend ones
 | Rename | Renommer | Renombrar | |
 | Keep it (dialog, room) | La garder | Conservarla | agrees with "pièce" / "zona" (feminine) |
 | Move (a room in the list) | Déplacer | Mover | position read as "position 2 sur 4" / "posición 2 de 4" |
+| invite / invitation | invitation | invitación | the waiting invite of a person not yet in the household; the tag beside it is the noun ("Invitation" / "Invitación"), not "invité" / "invitado", which would agree with a person |
+| Send again (an invite) | Renvoyer | Reenviar | same word in the keys, the notes and the server messages |
+| Withdraw (an invite) | Annuler | Cancelar | "Annuler l'invitation de {name}"; same word as Cancel on purpose, the accessible name carries the object. Not "Retirer" / "Quitar", which stay for removing a member or a room |
+| link that stops working | expirer / lien inutilisable | vencer / enlace que no se puede usar | Spanish "vence" in the emails and the Members panel, as in the confirmation email; never said of a task |
+| Remove (a member) | Retirer | Quitar | same word as for a room; the result is said as "{name} ne fait plus partie du foyer" / "{name} ya no está en el hogar", without a gendered participle |
