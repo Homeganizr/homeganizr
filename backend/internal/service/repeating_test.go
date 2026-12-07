@@ -457,32 +457,3 @@ func TestActingOnANextOccurrenceTakenBackMeanwhile(t *testing.T) {
 	_, err := f.svc.Complete(ctx, next.ID)
 	assert.ErrorIs(t, err, service.ErrOccurrenceNotFound)
 }
-
-// Tasks that repeat on the calendar, and a miss policy other than the
-// kind's default, have no storage yet: they are refused as an invalid
-// schedule, on creation and on edit, and nothing is saved.
-func TestACalendarScheduleOrAnotherPolicyIsRefusedForNow(t *testing.T) {
-	f, ctx := newTasksFixture(t)
-	calendar := schedule.Schedule{Kind: schedule.CalendarKind, Calendar: schedule.Calendar{
-		Pattern: schedule.EveryInterval, Every: 1, Unit: schedule.Days, From: day(6),
-	}}
-	var invalid *schedule.ValidationError
-	_, err := f.svc.Create(ctx, service.TaskInput{Title: "Bins", Schedule: calendar})
-	require.ErrorAs(t, err, &invalid)
-	assert.Equal(t, schedule.KindUnknown, invalid.Reason)
-	_, err = f.svc.Create(ctx, service.TaskInput{Title: "Milk", Schedule: onDay(6), Policy: schedule.AutoDiscard})
-	require.ErrorAs(t, err, &invalid)
-	assert.Equal(t, schedule.PolicyUnknown, invalid.Reason)
-	assert.Empty(t, f.repo.tasks, "nothing is saved")
-
-	task := f.create(t, ctx, "Milk", onDay(6))
-	_, err = f.svc.Create(ctx, service.TaskInput{Title: "Call", Schedule: noDate(), Policy: schedule.StaysUntilHandled})
-	require.NoError(t, err, "the default, said explicitly, is accepted")
-	_, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Milk", Schedule: calendar})
-	require.ErrorAs(t, err, &invalid)
-	assert.Equal(t, schedule.KindUnknown, invalid.Reason)
-	_, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Milk", Schedule: onDay(6), Policy: schedule.AutoDiscard})
-	require.ErrorAs(t, err, &invalid)
-	assert.Equal(t, schedule.PolicyUnknown, invalid.Reason)
-	assert.Equal(t, onDay(6), f.repo.tasks[task.ID].Schedule, "the task is unchanged")
-}

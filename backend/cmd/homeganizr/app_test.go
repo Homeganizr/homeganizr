@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -51,7 +52,7 @@ func appConfig(httpCfg config.HTTPConfig) config.Config {
 		Households: config.HouseholdsConfig{CreationOpen: true, CreationLimit: 50, CreationNetworkLimit: 500, CreationWindow: time.Hour},
 		Preview:    config.PreviewConfig{RatePerMinute: 600, Burst: 100},
 		Rooms:      config.RoomsConfig{WriteRatePerMinute: 6000, WriteBurst: 1000},
-		Tasks:      config.TasksConfig{WriteRatePerMinute: 6000, WriteBurst: 1000, UndoWindow: service.DefaultUndoWindow},
+		Tasks:      config.TasksConfig{WriteRatePerMinute: 6000, WriteBurst: 1000, UndoWindow: service.DefaultUndoWindow, RollForwardInterval: time.Minute},
 		Invites:    config.InvitesConfig{Lifetime: 7 * 24 * time.Hour, HouseholdMailLimit: 20},
 		Passwords:  config.PasswordsConfig{MaxConcurrent: 4, MaxWaiting: service.DefaultMaxWaiting, MaxPerAddress: service.DefaultMaxPerClient},
 		SignIn: config.SignInConfig{
@@ -74,6 +75,11 @@ type appStack struct {
 	admin *pgxpool.Pool
 	// sweeper is the sweep serve runs on a ticker; tests call it directly.
 	sweeper service.Sweeper
+	// rollForwarder is the roll-forward job serve runs on a ticker; tests
+	// call it directly (rollForward).
+	rollForwarder service.RollForwarder
+	// logger is the stack's logger, whose lines logs records.
+	logger *slog.Logger
 	// cookieName is the session cookie's name for the configuration.
 	cookieName string
 	// passwords is the app's hasher, whose queue a test may fill itself.
@@ -179,16 +185,18 @@ func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, in
 		cookieName = api.InsecureSessionCookieName
 	}
 	return appStack{
-		stack:      stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients), metrics: m, pinger: p, logs: rec},
-		clock:      c,
-		admin:      admin,
-		sweeper:    a.sweeper,
-		cookieName: cookieName,
-		passwords:  a.passwords,
-		stopHub:    stopHub,
-		liveChecks: checks,
-		livePings:  pings,
-		mailbox:    mailbox,
+		stack:         stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients), metrics: m, pinger: p, logs: rec},
+		clock:         c,
+		admin:         admin,
+		sweeper:       a.sweeper,
+		rollForwarder: a.rollForwarder,
+		logger:        logger,
+		cookieName:    cookieName,
+		passwords:     a.passwords,
+		stopHub:       stopHub,
+		liveChecks:    checks,
+		livePings:     pings,
+		mailbox:       mailbox,
 		agentMCP: func(t *testing.T, token string) *httptest.Server {
 			t.Helper()
 			_, srv, err := newAPI(a.handler, observability.NewMetrics(), cfg.HTTP, logger, "t",

@@ -194,7 +194,7 @@ func TestTaskAnswers(t *testing.T) {
 
 				// A stored calendar task reads back in the contract's form,
 				// with its policy, on getTask and on Now.
-				cal := store.Task{ID: task.ID, Title: "Bins", Schedule: want}
+				cal := store.Task{ID: task.ID, Title: "Bins", Schedule: want, Policy: schedule.AutoDiscard}
 				resp, err := tasksHandler(stubTasks{task: cal}).GetTask(ctx, gen.GetTaskRequestObject{TaskId: task.ID})
 				require.NoError(t, err)
 				raw, err := json.Marshal(resp)

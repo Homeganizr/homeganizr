@@ -150,11 +150,10 @@ func (s *ScheduleService) PreviewEdit(ctx context.Context, taskID uuid.UUID, sch
 	}
 	updated := stored
 	updated.Schedule = sch
-	next := engineTask(updated)
 	if policy != 0 {
-		next.Policy = policy
+		updated.Policy = policy
 	}
-	dates, err := schedule.PreviewEdit(engineTask(stored), open, next, today, PreviewDates)
+	dates, err := schedule.PreviewEdit(engineTask(stored), open, engineTask(updated), today, PreviewDates)
 	if err != nil {
 		return SchedulePreview{}, err
 	}

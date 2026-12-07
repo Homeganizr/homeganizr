@@ -494,7 +494,7 @@ func taskToAPI(t store.Task) (gen.Task, error) {
 	if err != nil {
 		return gen.Task{}, err
 	}
-	out := gen.Task{Id: t.ID, Title: t.Title, Schedule: sch, MissPolicy: missPolicyToAPI(schedule.DefaultMissPolicy(t.Schedule.Kind)), AssigneeId: t.AssigneeID, RoomId: t.RoomID}
+	out := gen.Task{Id: t.ID, Title: t.Title, Schedule: sch, MissPolicy: missPolicyToAPI(t.Policy), AssigneeId: t.AssigneeID, RoomId: t.RoomID}
 	if t.Notes != "" {
 		notes := t.Notes
 		out.Notes = &notes
