@@ -830,3 +830,241 @@ test("a live signal reads Now again, and a room signal does too", async () => {
   act(() => socket.receive({ type: "rooms.changed" }));
   expect(await screen.findByText("Galley")).toBeVisible();
 });
+
+describe("tasks that repeat after completion", () => {
+  const every = (n: number, title: string, count: number, unit: "days" | "weeks" | "months" | "years", over: Partial<Parameters<typeof entry>[2]> = {}) =>
+    entry(n, title, { schedule: { kind: "afterCompletion", every: count, unit, firstDue: "2026-11-01" }, ...over });
+  const monthly = every(10, "Change the AC filter monthly", 1, "months", { date: "2026-12-02" });
+  const biweekly = every(11, "Vacuum the stairs", 2, "weeks", { date: "2026-12-02" });
+  const kettle = every(12, "Descale the kettle", 1, "months", { date: "2026-11-28" });
+  const now: Now = { today: "2026-12-02", due_today: [monthly, biweekly], still_open: [kettle], any_time: [] };
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const completePath = (e: { occurrence_id: string }) => `POST /api/v1/occurrences/${e.occurrence_id}/complete`;
+  const discardPath = (e: { occurrence_id: string }) => `POST /api/v1/occurrences/${e.occurrence_id}/discard`;
+  const undoPath = (e: { occurrence_id: string }) => `POST /api/v1/occurrences/${e.occurrence_id}/undo`;
+  const announcer = () => document.querySelector("[role=status].sr-only")!;
+
+  test("the line under the title says how often, and since when once it is still open", async () => {
+    await open_(now);
+    expect(within(row("Change the AC filter monthly")).getByText("Every month after it's done")).toBeVisible();
+    expect(within(row("Vacuum the stairs")).getByText("Every 2 weeks after it's done")).toBeVisible();
+    expect(within(row("Descale the kettle")).getByText("Since Sat 28 Nov · every month after it's done")).toBeVisible();
+    expect(screen.queryByRole("heading", { level: 2, name: "Any time" })).toBeNull(); // never under Any time
+  });
+
+  test("every unit is said in the singular for 1 and the plural for more, and a date of another year says its year", async () => {
+    await open_({
+      today: "2026-12-02",
+      due_today: [every(20, "A", 1, "days"), every(21, "B", 3, "days"), every(22, "C", 1, "weeks"), every(23, "D", 1, "years"), every(24, "E", 5, "years")],
+      still_open: [every(25, "Old", 1, "years", { date: "2025-12-30" })],
+      any_time: [],
+    });
+    const meta = (title: string) => within(row(title)).getByText(/after it's done/).textContent;
+    expect(["A", "B", "C", "D", "E"].map(meta)).toEqual([
+      "Every day after it's done",
+      "Every 3 days after it's done",
+      "Every week after it's done",
+      "Every year after it's done",
+      "Every 5 years after it's done",
+    ]);
+    expect(meta("Old")).toBe("Since Tue 30 Dec 2025 · every year after it's done");
+    expect(document.body.textContent).not.toMatch(/late|overdue|missed|expired|days? ago/i);
+  });
+
+  describe("the undo window", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+
+    test("a completion adds the day the next one is on, once the server has said it", async () => {
+      const answer = held(() => json(200, { next_date: "2026-12-30" }));
+      await open_(now, { [completePath(monthly)]: answer.handler });
+      act(() => check("Change the AC filter monthly").click());
+      const kept = await waitFor(() => {
+        const found = row("Change the AC filter monthly");
+        expect(within(found).getByText("Done")).toBeVisible();
+        return found;
+      });
+      expect(within(kept).queryByText(/Next one/)).toBeNull(); // not answered yet
+      answer.release();
+      expect(await within(kept).findByText("Next one on Wed 30 Dec.")).toBeVisible();
+      expect(within(kept).getByRole("button", { name: "Undo done: Change the AC filter monthly" })).toBeVisible();
+    });
+
+    test("a discard adds it too, with the year when it is not this year", async () => {
+      await open_(now, { [discardPath(biweekly)]: () => json(200, { next_date: "2027-01-04" }) });
+      act(() => discard("Vacuum the stairs").click());
+      const kept = row("Vacuum the stairs");
+      expect(await within(kept).findByText("Next one on Mon 4 Jan 2027.")).toBeVisible();
+      expect(within(kept).getByText("Discarded")).toBeVisible();
+    });
+
+    test("it says nothing more when nothing follows, and for a one-off task", async () => {
+      await open_({ ...now, any_time: [plants] }, {
+        [completePath(monthly)]: () => json(200, {}),
+        [completePath(plants)]: () => noContent(),
+      });
+      act(() => check("Change the AC filter monthly").click());
+      act(() => check("Water the plants").click());
+      await within(row("Change the AC filter monthly")).findByText("Done");
+      await within(row("Water the plants")).findByText("Done");
+      await advance(500);
+      expect(screen.queryByText(/Next one/)).toBeNull();
+    });
+
+    test("the reader is told the next date once, without hearing the action again", async () => {
+      const done = held(() => json(200, { next_date: "2026-12-30" }));
+      await open_(now, { [completePath(monthly)]: done.handler, [discardPath(biweekly)]: () => json(200, { next_date: "2027-01-04" }) });
+      act(() => check("Change the AC filter monthly").click());
+      await waitFor(() => expect(announcer()).toHaveTextContent("Change the AC filter monthly marked done. Undo is available for a few seconds."));
+      done.release();
+      await waitFor(() => expect(announcer()).toHaveTextContent(/^Next one on Wed 30 Dec\.$/));
+      expect(announcer()).not.toHaveTextContent(/marked done/);
+    });
+
+    test("an answer that comes before the action was spoken is spoken with it, in one go", async () => {
+      await open_(now, { [discardPath(biweekly)]: () => json(200, { next_date: "2027-01-04" }) });
+      act(() => discard("Vacuum the stairs").click());
+      await waitFor(() => expect(announcer()).toHaveTextContent("Vacuum the stairs discarded. Undo is available for a few seconds. Next one on Mon 4 Jan 2027."));
+    });
+
+    test("an answer for one row never takes away what was just said about another", async () => {
+      const done = held(() => json(200, { next_date: "2026-12-30" }));
+      await open_(now, { [completePath(monthly)]: done.handler, [discardPath(biweekly)]: () => json(200, { next_date: "2027-01-04" }) });
+      act(() => check("Change the AC filter monthly").click());
+      await waitFor(() => expect(announcer()).toHaveTextContent("marked done"));
+      act(() => {
+        discard("Vacuum the stairs").click();
+        done.release();
+      });
+      await advance(300);
+      await waitFor(() => expect(announcer()).toHaveTextContent("Vacuum the stairs discarded."));
+      expect(announcer()).not.toHaveTextContent(/Wed 30 Dec/);
+      // the row itself still shows its date
+      expect(await within(row("Change the AC filter monthly")).findByText("Next one on Wed 30 Dec.")).toBeVisible();
+    });
+
+    test("an answer that comes after the six seconds, while the row folds away, shows and tells nothing", async () => {
+      const done = held(() => json(200, { next_date: "2026-12-30" }));
+      await open_(now, { [completePath(monthly)]: done.handler });
+      act(() => check("Change the AC filter monthly").click());
+      await screen.findByRole("button", { name: "Undo done: Change the AC filter monthly" });
+      await advance(6100); // the window is over, the row is folding
+      done.release();
+      await advance(100);
+      expect(screen.queryByText(/Next one/)).toBeNull();
+      await advance(100);
+      expect(announcer()).not.toHaveTextContent(/Next one/);
+      expect(announcer()).not.toHaveTextContent(/Undo is available/);
+    });
+
+    test("Undo pressed after the six seconds, before the fold is drawn, sends nothing", async () => {
+      await open_(now, { [completePath(monthly)]: () => json(200, { next_date: "2026-12-30" }), [undoPath(monthly)]: () => noContent() });
+      act(() => check("Change the AC filter monthly").click());
+      const undo = await screen.findByRole("button", { name: "Undo done: Change the AC filter monthly" });
+      await within(row("Change the AC filter monthly")).findByText("Next one on Wed 30 Dec.");
+      // The timer fires and the press follows in the same turn, before React has committed the fold.
+      act(() => {
+        vi.advanceTimersByTime(6100);
+        undo.click();
+      });
+      await advance(1000);
+      expect(count(undoPath(monthly))).toBe(0);
+    });
+
+    test("Undo takes the line away with the row, sends the undo once, and the row is back as it was", async () => {
+      const { state } = await open_(now, (s) => ({
+        [completePath(monthly)]: () => {
+          s.now = { ...s.now, due_today: [biweekly] };
+          return json(200, { next_date: "2026-12-30" });
+        },
+        [undoPath(monthly)]: () => {
+          s.now = { ...s.now, due_today: [monthly, biweekly] };
+          return noContent();
+        },
+      }));
+      act(() => check("Change the AC filter monthly").click());
+      const kept = row("Change the AC filter monthly");
+      await within(kept).findByText("Next one on Wed 30 Dec.");
+      act(() => within(kept).getByRole("button", { name: "Undo done: Change the AC filter monthly" }).click());
+      await waitFor(() => expect(count(undoPath(monthly))).toBe(1));
+      expect(screen.queryByText(/Next one/)).toBeNull();
+      expect(within(row("Change the AC filter monthly")).getByText("Every month after it's done")).toBeVisible();
+      expect(within(row("Change the AC filter monthly")).getByRole("button", { name: "Discard: Change the AC filter monthly" })).toBeVisible();
+      expect(state.now.due_today).toHaveLength(2);
+    });
+
+    test("an answer that comes after Undo was pressed shows nothing and tells nothing", async () => {
+      const answer = held(() => json(200, { next_date: "2026-12-30" }));
+      await open_(now, { [completePath(monthly)]: answer.handler, [undoPath(monthly)]: () => noContent() });
+      act(() => check("Change the AC filter monthly").click());
+      const undo = await screen.findByRole("button", { name: "Undo done: Change the AC filter monthly" });
+      act(() => undo.click());
+      answer.release();
+      await waitFor(() => expect(count(undoPath(monthly))).toBe(1));
+      await advance(500);
+      expect(screen.queryByText(/Next one/)).toBeNull();
+      expect(announcer()).not.toHaveTextContent(/Next one/);
+    });
+
+    test("an undo that is too late says so, as for any task", async () => {
+      await open_(now, { [completePath(monthly)]: () => json(200, { next_date: "2026-12-30" }), [undoPath(monthly)]: () => refusal(409, "cannot_undo", "Too late.") });
+      act(() => check("Change the AC filter monthly").click());
+      const kept = row("Change the AC filter monthly");
+      await within(kept).findByText("Next one on Wed 30 Dec.");
+      act(() => within(kept).getByRole("button", { name: "Undo done: Change the AC filter monthly" }).click());
+      expect(await screen.findByText("It is too late to undo that now.")).toBeVisible();
+    });
+
+    test("the row folds away with the line after 6 seconds, as any row", async () => {
+      await open_(now, (s) => ({
+        [completePath(monthly)]: () => {
+          s.now = { ...s.now, due_today: [biweekly] };
+          return json(200, { next_date: "2026-12-30" });
+        },
+      }));
+      act(() => check("Change the AC filter monthly").click());
+      await within(row("Change the AC filter monthly")).findByText("Next one on Wed 30 Dec.");
+      await advance(6500);
+      await waitFor(() => expect(screen.queryByRole("link", { name: "Change the AC filter monthly" })).toBeNull());
+      expect(screen.queryByText(/Next one/)).toBeNull();
+    });
+  });
+
+  describe.each([
+    ["fr", "La prochaine, le dim. 20 déc.", "terminée. Tu peux annuler pendant quelques secondes. La prochaine, le dim. 20 déc."],
+    ["es", "La siguiente, el dom 20 dic", "hecha. Puedes deshacerlo durante unos segundos. La siguiente, el dom 20 dic"],
+  ] as const)("the next date in %s", (language, line, announced) => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    test("is one sentence ending as the date does, in the row and in what the reader is told", async () => {
+      server = mockSession({ ...sam, member: { ...sam.member, language } }, {
+        "GET /api/v1/now": () => json(200, { ...now, due_today: [monthly] }),
+        [completePath(monthly)]: () => json(200, { next_date: "2026-12-20" }),
+      });
+      renderApp("/now");
+      await waitFor(() => expect(FakeWebSocket.all).toHaveLength(1));
+      await screen.findByRole("link", { name: monthly.title });
+      const box = within(row(monthly.title)).getByRole("checkbox");
+      act(() => box.click());
+      const text = await waitFor(() => {
+        const found = screen.getByText(line, { exact: true });
+        return found.textContent;
+      });
+      expect(text).toBe(line);
+      expect(text).not.toMatch(/\.\.|\s\.$/);
+      await waitFor(() => expect(announcer().textContent).toContain(announced));
+      expect(announcer().textContent).toMatch(new RegExp(`${announced.replace(/[.]/g, "\\.")}$`));
+      expect(announcer().textContent).not.toContain("..");
+    });
+  });
+
+  /** `open` of the tests above, given a name that does not hide the Now row helper of the same name. */
+  function open_(now: Now, extra: Handlers | ((state: State) => Handlers) = {}) {
+    return open(now, extra).then(async (view) => {
+      await screen.findAllByRole("link");
+      return view;
+    });
+  }
+});

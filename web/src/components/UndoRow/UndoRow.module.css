@@ -10,6 +10,7 @@
 }
 .text { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: 700; color: var(--text-strong); }
 .text > span { display: block; margin-top: 2px; }
+.text > .next { font-weight: 400; color: var(--text-dim); }
 .button { flex: none; margin: 0 var(--depth-sm) var(--depth-sm) 0; }
 .timer {
   position: absolute;

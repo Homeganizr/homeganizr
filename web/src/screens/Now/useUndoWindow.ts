@@ -18,7 +18,15 @@ export type Kind = "done" | "discarded";
  * A row inside its undo window: this window's own, never read from the server. `order` is the ids of its section as
  * they were shown when the member acted, so that the row stays where it was whatever the lists say meanwhile.
  */
-export type PendingRow = { entry: NowEntry; section: NowSection; order: readonly string[]; kind: Kind; leaving: boolean };
+export type PendingRow = {
+  entry: NowEntry;
+  section: NowSection;
+  order: readonly string[];
+  kind: Kind;
+  leaving: boolean;
+  /** The day the next occurrence of a repeating task was set for, once the server has answered; absent while it is awaited and when nothing follows. */
+  nextDate?: string;
+};
 
 /** What the row list shows: the server's entry, or the entry waiting out its undo window. */
 export type Item = { entry: NowEntry; pending?: PendingRow };
@@ -43,6 +51,8 @@ const noRows: Record<string, PendingRow> = {};
 
 type Track = {
   undoing: boolean;
+  /** The window has ended and the row is folding away: no answer joins it any more. Set in the same breath as the timer. */
+  closed: boolean;
   timer?: ReturnType<typeof setTimeout>;
   leaveTimer?: ReturnType<typeof setTimeout>;
 };
@@ -72,6 +82,8 @@ export function useUndoWindow(
   now: Now | undefined,
   say: {
     onActed: (id: string, kind: Kind, title: string) => void;
+    /** The server's answer to a complete or a discard of a repeating task named the next date, while the row still waits out its window. */
+    onNext: (id: string, nextDate: string) => void;
     onBack: (id: string, title: string) => void;
     /** The row has gone, by its window ending or by a refusal: what was said about it goes too. */
     onLeft: (id: string) => void;
@@ -171,6 +183,8 @@ export function useUndoWindow(
 
   const leave = useCallback(
     (id: string) => {
+      const closing = tracks.current.get(id);
+      if (closing) closing.closed = true;
       const finish = () => {
         callbacks.current.onLeft(id); // a discarded row leaves no trace, not even in the reader's announcements
         drop(id);
@@ -204,14 +218,22 @@ export function useUndoWindow(
       callbacks.current.onNote(null);
       const order = itemsNow.current[section].map((item) => item.entry.occurrence_id);
       const kind: Kind = action === "complete" ? "done" : "discarded";
-      const track: Track = { undoing: false };
+      const track: Track = { undoing: false, closed: false };
       tracks.current.set(id, track);
       track.timer = setTimeout(() => leave(id), undoMs());
       setRows((rows) => ({ ...rows, [id]: { entry, section, order, kind, leaving: false } }));
       callbacks.current.onActed(id, kind, entry.title);
       // The Discard key has just gone: put focus on its replacement.
       if (action === "discard") focusAfter.current = () => rowOf(id)?.querySelector<HTMLElement>("[data-undo]") ?? null;
-      void writes.act(action, entry, section, order); // a refusal is told through onRefused, below
+      // A refusal is told through onRefused, below. The answer of a repeating task names its next date: it joins the row,
+      // and what the reader was told, if the row is still waiting out its window (not undone, not gone).
+      void writes.act(action, entry, section, order).then((outcome) => {
+        if (outcome.kind !== "ok" || !outcome.nextDate) return;
+        const nextDate = outcome.nextDate;
+        if (tracks.current.get(id) !== track || track.undoing || track.closed) return;
+        setRows((rows) => (rows[id] ? { ...rows, [id]: { ...rows[id]!, nextDate } } : rows));
+        callbacks.current.onNext(id, nextDate);
+      });
     },
     [writes, leave, setRows],
   );
@@ -220,7 +242,7 @@ export function useUndoWindow(
     (id: string) => {
       const row = rowsNow.current[id];
       const track = tracks.current.get(id);
-      if (!row || !track || track.undoing || row.leaving) return; // one press, one request
+      if (!row || !track || track.undoing || track.closed || row.leaving) return; // the window may have closed before the fold is drawn; one press, one request
       track.undoing = true;
       clearTimeout(track.timer);
       callbacks.current.onNote(null);

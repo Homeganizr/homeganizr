@@ -17,3 +17,9 @@ test("has no aria-describedby when there is nothing to describe it", () => {
   render(<TextInput label="Title" multiline />);
   expect(screen.getByLabelText("Title")).not.toHaveAttribute("aria-describedby");
 });
+
+test("a hidden label still names the field but is not drawn", () => {
+  render(<TextInput label="Interval" hideLabel />);
+  expect(screen.getByLabelText("Interval")).toBeInTheDocument();
+  expect(screen.getByText("Interval")).toHaveClass("sr-only");
+});

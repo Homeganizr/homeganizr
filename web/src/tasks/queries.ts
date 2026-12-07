@@ -5,7 +5,8 @@ import { api } from "../api/client";
 import { ensureOk, serverError } from "../api/request";
 import { ServerMessage } from "../api/serverMessage";
 import type { components } from "../api/gen/schema";
-import { memberKey } from "../lib/queryKeys";
+import { invalidateEntries, memberKey } from "../lib/queryKeys";
+import { invalidateSchedulePreviewsOfTasks } from "../schedule/queries";
 
 export type Now = components["schemas"]["Now"];
 export type NowEntry = components["schemas"]["NowEntry"];
@@ -91,28 +92,13 @@ export const taskQuery = (taskId: string | undefined) =>
 /** The task being edited; nothing is asked for when there is none (a new task). */
 export const useTask = (taskId: string | undefined) => useQuery(taskQuery(taskId));
 
-/**
- * Marks the entries out of date and reads them again. Invalidating does not start a new read when one is already on
- * its way and holds no data yet (TanStack Query 5), and that read can predate the change; so a read on its way is
- * cancelled first, and the one that follows starts after.
- */
-function invalidate(queryClient: QueryClient, queryKey: readonly unknown[], exact: boolean): Promise<void> {
-  const entries = queryClient.getQueryCache().findAll({ queryKey, exact });
-  const reading = entries.filter((entry) => entry.state.fetchStatus !== "idle");
-  // Nothing on its way: mark them out of date at once.
-  if (reading.length === 0) return queryClient.invalidateQueries({ queryKey, exact });
-  return (async () => {
-    await Promise.all(reading.map((entry) => entry.cancel({ silent: true })));
-    await queryClient.invalidateQueries({ queryKey, exact, refetchType: "all" });
-  })();
-}
-
-export const invalidateNow = (queryClient: QueryClient) => invalidate(queryClient, taskKeys.now, true);
+export const invalidateNow = (queryClient: QueryClient) => invalidateEntries(queryClient, { queryKey: taskKeys.now, exact: true });
 
 /** The live message `tasks.changed` carries nothing: Now and the open tasks are read again. */
 export function applyTasksChanged(queryClient: QueryClient) {
   void invalidateNow(queryClient);
-  void invalidate(queryClient, taskKeys.tasks, false);
+  void invalidateEntries(queryClient, { queryKey: taskKeys.tasks })
+  void invalidateSchedulePreviewsOfTasks(queryClient);
 }
 
 /**
@@ -259,17 +245,22 @@ export function withIntents(now: Now, intents: ReadonlyMap<string, Intent>): Now
 }
 
 /** How a write ended, for the screen: carried out, refused (with why), not sent (the write it followed was refused), or its session is over. */
-export type Outcome = { kind: "ok" } | { kind: "refused"; error: unknown } | { kind: "skipped" } | { kind: "ended" };
+export type Outcome = { kind: "ok"; /** The date of the next occurrence a complete or a discard of a repeating task set, when one follows. */ nextDate?: string } | { kind: "refused"; error: unknown } | { kind: "skipped" } | { kind: "ended" };
 
-async function post(path: "complete" | "discard" | "undo", occurrenceId: string) {
+/** Sends it; for a complete or a discard, answers with the date of the next occurrence it set, if one follows. */
+async function post(path: "complete" | "discard" | "undo", occurrenceId: string): Promise<string | undefined> {
   const params = { params: { path: { occurrenceId } } };
+  if (path === "undo") {
+    const res = await api.POST("/api/v1/occurrences/{occurrenceId}/undo", params);
+    if (res.error !== undefined) throw serverError(res.error, res.response.status);
+    return undefined;
+  }
   const res =
     path === "complete"
       ? await api.POST("/api/v1/occurrences/{occurrenceId}/complete", params)
-      : path === "discard"
-        ? await api.POST("/api/v1/occurrences/{occurrenceId}/discard", params)
-        : await api.POST("/api/v1/occurrences/{occurrenceId}/undo", params);
+      : await api.POST("/api/v1/occurrences/{occurrenceId}/discard", params);
   if (res.error !== undefined) throw serverError(res.error, res.response.status);
+  return res.data?.next_date;
 }
 
 /**
@@ -280,7 +271,7 @@ async function post(path: "complete" | "discard" | "undo", occurrenceId: string)
 function enqueue(
   queryClient: QueryClient,
   id: string,
-  send: (previousCarriedOut: boolean) => Promise<"sent" | "skipped">,
+  send: (previousCarriedOut: boolean) => Promise<{ sent: false } | { sent: true; nextDate?: string }>,
   onRefused: (error: unknown) => Intent["want"] | null,
 ): Promise<Outcome> {
   const state = writesOf(queryClient);
@@ -290,7 +281,8 @@ function enqueue(
     .then(async (carriedOut): Promise<Outcome> => {
       if (!alive()) return { kind: "ended" };
       try {
-        return (await send(carriedOut)) === "sent" ? { kind: "ok" } : { kind: "skipped" };
+        const done = await send(carriedOut);
+        return done.sent ? { kind: "ok", ...(done.nextDate ? { nextDate: done.nextDate } : {}) } : { kind: "skipped" };
       } catch (error) {
         return { kind: "refused", error };
       }
@@ -338,7 +330,7 @@ export function occurrenceWrites(queryClient: QueryClient) {
       return enqueue(
         queryClient,
         id,
-        async () => (await post(action, id), "sent"),
+        async () => ({ sent: true, nextDate: await post(action, id) }),
         // Handled elsewhere a moment before: it is not open. Anything else: it was not done, so it is still open.
         (error) => (["occurrence_not_open", "occurrence_not_found"].includes(refusalOf(error)) ? "gone" : "open"),
       );
@@ -361,7 +353,7 @@ export function occurrenceWrites(queryClient: QueryClient) {
         queryClient,
         id,
         // The action it reverses was refused: there is nothing to undo, and that refusal has said what is true.
-        async (carriedOut) => (carriedOut ? (await post("undo", id), "sent") : "skipped"),
+        async (carriedOut) => (carriedOut ? (await post("undo", id), { sent: true }) : { sent: false }),
         () => "gone", // not undone: it stays done or discarded
       );
     },
@@ -437,7 +429,7 @@ export function useSaveTask(taskId: string | undefined) {
     onSuccess: (_task, _body, context) => {
       if (context.epoch !== sessionEpoch(queryClient)) return; // a session's late answer touches nothing of the next
       void invalidateNow(queryClient);
-      if (taskId) void invalidate(queryClient, taskKeys.one(taskId), true);
+      if (taskId) void invalidateEntries(queryClient, { queryKey: taskKeys.one(taskId), exact: true });
     },
     networkMode: "always",
   });

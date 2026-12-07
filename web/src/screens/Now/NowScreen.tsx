@@ -18,6 +18,8 @@ import { useFocusRescue } from "./useFocusRescue";
 import { useUndoWindow, type Item, type Note } from "./useUndoWindow";
 import styles from "./NowScreen.module.css";
 
+type AfterCompletion = Extract<NowEntry["schedule"], { kind: "afterCompletion" }>;
+
 const housePath = "M8 1l7 6h-2v8H9v-4H7v4H3V7H1z";
 
 /**
@@ -32,7 +34,7 @@ export function NowScreen() {
   const now = useNow();
   // What is said and shown about the rows belongs to the session: nothing of one is announced or shown in the next.
   const epoch = useSessionEpoch();
-  const { say, clear, region } = useAnnouncer(epoch);
+  const { say, add, clear, region } = useAnnouncer(epoch);
   const [noted, setNoted] = useState<{ epoch: number; note: Note | { kind: "savedLater"; date: string } | null }>({ epoch, note: null });
   const note = noted.epoch === epoch ? noted.note : null;
   const epochNow = useRef(epoch);
@@ -58,9 +60,15 @@ export function NowScreen() {
     announced.current = id;
     say(text);
   };
+  const today = now.data?.today;
   const rows = useUndoWindow(now.data, {
     onActed: (id, kind, title) =>
       announce(id, kind === "done" ? t("screens.now.doneAnnounce", { title }) : t("screens.now.discardedAnnounce", { title })),
+    onNext: (id, nextDate) => {
+      // Only the date is added to what was said at the press. A newer announcement about another row stays: this one is dropped.
+      if (announced.current !== id) return;
+      add(t("screens.now.nextOne", { date: format.shortDay(nextDate, today) }));
+    },
     onBack: (id, title) => announce(id, t("screens.now.backAnnounce", { title })),
     onLeft: (id) => {
       if (announced.current !== id) return; // a more recent announcement about another row stays
@@ -81,9 +89,31 @@ export function NowScreen() {
   }, [saved]);
 
   const from = location.pathname + location.search;
-  const today = now.data?.today;
+
+  /** "Every 2 weeks after it's done", with "Since Sat 28 Nov · " before it for a task still open from an earlier day. */
+  function repeatMetaOf(section: NowSection, schedule: AfterCompletion, day: string | undefined) {
+    const { every: count, unit } = schedule;
+    if (section === "still_open" && day) {
+      const date = format.shortDay(day, today);
+      return unit === "days"
+        ? t("screens.now.metaSinceEveryDays", { count, date })
+        : unit === "weeks"
+          ? t("screens.now.metaSinceEveryWeeks", { count, date })
+          : unit === "months"
+            ? t("screens.now.metaSinceEveryMonths", { count, date })
+            : t("screens.now.metaSinceEveryYears", { count, date });
+    }
+    return unit === "days"
+      ? t("screens.now.metaEveryDays", { count })
+      : unit === "weeks"
+        ? t("screens.now.metaEveryWeeks", { count })
+        : unit === "months"
+          ? t("screens.now.metaEveryMonths", { count })
+          : t("screens.now.metaEveryYears", { count });
+  }
 
   function metaOf(section: NowSection, entry: NowEntry) {
+    if (entry.schedule.kind === "afterCompletion") return repeatMetaOf(section, entry.schedule, entry.date);
     if (section === "still_open" && entry.date) return t("screens.now.metaSince", { date: format.shortDay(entry.date, today) });
     if (section === "any_time") {
       return entry.date ? t("screens.now.metaBy", { date: format.shortDay(entry.date, today) }) : t("screens.now.metaWhenever");
@@ -123,6 +153,7 @@ export function NowScreen() {
             <UndoRow
               kind={pending.kind}
               name={pending.kind === "done" ? t("undo.nameDone", { title: entry.title }) : t("undo.nameDiscarded", { title: entry.title })}
+              next={pending.nextDate ? t("screens.now.nextOne", { date: format.shortDay(pending.nextDate, today) }) : undefined}
               onUndo={() => rows.undo(id)}
             />
           ) : null
