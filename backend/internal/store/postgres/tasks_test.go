@@ -426,6 +426,20 @@ func TestAnOccurrenceAnotherFollowsIsNeverDeleted(t *testing.T) {
 	assert.Zero(t, left)
 }
 
+// An occurrence can only follow an occurrence of its own task: the database
+// refuses a follower of another task's occurrence, in the same household too.
+func TestAnOccurrenceCannotFollowAnotherTasksOccurrence(t *testing.T) {
+	d := newTenancyDB(t)
+	a, _ := d.household(t, "a@example.com")
+	_, first := d.addTask(t, a, store.TaskFields{Title: "one", Schedule: noDate})
+	other, _ := d.addTask(t, a, store.TaskFields{Title: "two", Schedule: noDate})
+
+	_, err := d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, follows_id, acted_on, acted_at) VALUES ($1, $2, $3, 'done', $4, '2026-12-06', $5)`,
+		newID(), a, other.ID, first.ID, at)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "occurrences_follows_fkey")
+}
+
 func TestRemovingARoomLeavesItsTasksWithoutARoom(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, member := d.household(t, "a@example.com")

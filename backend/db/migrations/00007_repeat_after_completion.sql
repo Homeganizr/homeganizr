@@ -47,19 +47,24 @@ ALTER TABLE public.tasks ADD CONSTRAINT tasks_schedule_end_shape CHECK (
 -- reopening the closed one. NULL for an occurrence that no action set: the
 -- first one of a task, and one opened by an edit of the schedule.
 --
--- The reference names the household with the row, like every reference here,
--- so an occurrence can only follow one of its own household. Deleting an
--- occurrence that another one follows is refused (NO ACTION): the link is
--- never erased. Occurrences are removed only with their task or household,
--- which removes the whole chain in one statement (checked at its end, so the
--- refusal does not get in the way), or as an undone next one, which nothing
--- follows (it was still open). The application role can reopen an older
--- occurrence (it may write state), and the delete policy below would then let
--- it go; this key is what keeps it.
+-- The reference names the household and the task with the row, like every
+-- reference here, so an occurrence can only follow an occurrence of its own
+-- task. Deleting an occurrence that another one follows is refused (NO
+-- ACTION): the link is never erased. Occurrences are removed with their task
+-- or household, which removes the whole chain in one statement (checked at
+-- its end, so the refusal does not get in the way), or as an undone next
+-- one, which nothing follows (it was still open).
+--
+-- What the database enforces, and no more: only an open occurrence that
+-- follows another can be deleted (the policy below), and never one that
+-- another follows. The application role may also change an occurrence's
+-- state, so the database does not protect the kept history against that
+-- role. That only the follow-up of the action being undone is deleted, within
+-- the undo window, is the service's rule.
 ALTER TABLE public.occurrences ADD COLUMN follows_id uuid;
-ALTER TABLE public.occurrences ADD CONSTRAINT occurrences_household_occurrence_key UNIQUE (household_id, id);
-ALTER TABLE public.occurrences ADD CONSTRAINT occurrences_follows_fkey FOREIGN KEY (household_id, follows_id)
-    REFERENCES public.occurrences (household_id, id) ON DELETE NO ACTION;
+ALTER TABLE public.occurrences ADD CONSTRAINT occurrences_household_task_occurrence_key UNIQUE (household_id, task_id, id);
+ALTER TABLE public.occurrences ADD CONSTRAINT occurrences_follows_fkey FOREIGN KEY (household_id, task_id, follows_id)
+    REFERENCES public.occurrences (household_id, task_id, id) ON DELETE NO ACTION;
 ALTER TABLE public.occurrences ADD CONSTRAINT occurrences_follows_other CHECK (follows_id IS NULL OR follows_id <> id);
 
 -- An action sets at most one next occurrence, and an undo finds it by this
@@ -78,8 +83,8 @@ CREATE INDEX occurrences_task_idx ON public.occurrences (household_id, task_id, 
 -- column, so the application role's right to delete is narrowed by this
 -- restrictive policy, which applies on top of occurrences_tenant: the role can
 -- delete only an open occurrence that an action set (follows_id set), of its
--- own household. Every other occurrence, done, discarded, expired,
--- superseded, or a task's first, is still kept for good.
+-- own household. That is all the database enforces; which of those rows the
+-- app deletes, and when, is the service's rule (see above).
 CREATE POLICY occurrences_delete_only_open_next ON public.occurrences AS RESTRICTIVE FOR DELETE
     USING (state = 'open' AND follows_id IS NOT NULL);
 
@@ -160,7 +165,7 @@ CREATE INDEX occurrences_task_idx ON public.occurrences (household_id, task_id);
 DROP INDEX public.occurrences_follows_key;
 ALTER TABLE public.occurrences DROP CONSTRAINT occurrences_follows_other;
 ALTER TABLE public.occurrences DROP CONSTRAINT occurrences_follows_fkey;
-ALTER TABLE public.occurrences DROP CONSTRAINT occurrences_household_occurrence_key;
+ALTER TABLE public.occurrences DROP CONSTRAINT occurrences_household_task_occurrence_key;
 ALTER TABLE public.occurrences DROP COLUMN follows_id;
 
 ALTER TABLE public.tasks DROP CONSTRAINT tasks_schedule_end_shape;
