@@ -83,6 +83,29 @@ export async function createTask(request: APIRequestContext, task: NewTask): Pro
   return (await response.json()) as Created;
 }
 
+export type Interval = { every: number; unit: "days" | "weeks" | "months" | "years" };
+
+/** A task that repeats after completion, made through the API. `firstDue` starts as the household's day. */
+export async function createRepeating(request: APIRequestContext, task: { title: string; every?: number; unit?: Interval["unit"]; firstDue?: string; end?: string }): Promise<Created> {
+  const today = await householdToday(request);
+  const response = await request.post("/api/v1/tasks", {
+    data: {
+      title: task.title,
+      schedule: { kind: "afterCompletion", every: task.every ?? 1, unit: task.unit ?? "months", firstDue: task.firstDue ?? today, ...(task.end ? { end: task.end } : {}) },
+    },
+  });
+  expect(response.status(), await response.text()).toBe(201);
+  return (await response.json()) as Created;
+}
+
+/** "2026-01-31" plus `months`: the day of the month stays, or becomes the last day of a shorter month. */
+export function addMonths(day: string, months: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  const first = new Date(Date.UTC(year, month - 1 + months, 1));
+  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth(), Math.min(date, last))).toISOString().slice(0, 10);
+}
+
 export async function createRoom(request: APIRequestContext, name: string): Promise<{ id: string; name: string }> {
   const response = await request.post("/api/v1/rooms", { data: { name } });
   expect(response.status(), await response.text()).toBe(201);
@@ -256,6 +279,13 @@ export const editor = {
   room: (page: Page) => page.getByLabel("Room"),
   add: (page: Page) => page.getByRole("button", { name: "Add task", exact: true }),
   save: (page: Page) => page.getByRole("button", { name: "Save task", exact: true }),
+  every: (page: Page) => page.getByLabel("Interval"),
+  unit: (page: Page) => page.getByLabel("Unit"),
+  firstDue: (page: Page) => page.getByLabel("First due"),
+  endSwitch: (page: Page) => page.getByRole("switch", { name: "Ends on a date" }),
+  endDate: (page: Page) => page.getByLabel("End date"),
+  /** The "In plain words" box beside (or below) the form. */
+  plainWords: (page: Page) => page.locator("aside"),
   /** A choice of the keys (the date kind, the person): pressed by its label, as a finger does. */
   choose: (page: Page, name: string) => page.locator("label").filter({ has: page.getByRole("radio", { name, exact: true }) }).click(),
 };
