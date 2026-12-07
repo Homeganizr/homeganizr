@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/homeganizr/homeganizr/backend/internal/lookup"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
@@ -133,6 +134,11 @@ func run(ctx context.Context, db Beginner, household uuid.UUID, confirmationHash
 	}
 	if conn, held := pinnedConn(ctx); held {
 		db = conn // inside RollForwardLock.Hold: its connection, not another
+		defer func() {
+			if err != nil && conn.Conn().IsClosed() {
+				err = fmt.Errorf("%w: %w", store.ErrConnectionLost, err)
+			}
+		}()
 	}
 	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
@@ -144,8 +150,11 @@ func run(ctx context.Context, db Beginner, household uuid.UUID, confirmationHash
 			return
 		}
 		// Rolled back even when ctx is cancelled, so the connection goes
-		// back to the pool clean; a failed rollback closes it.
-		if rerr := tx.Rollback(context.WithoutCancel(ctx)); rerr != nil && !errors.Is(rerr, pgx.ErrTxClosed) && err == nil {
+		// back to the pool clean, but within releaseWait: a failed or
+		// timed-out rollback closes it.
+		after, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseWait)
+		defer cancel()
+		if rerr := tx.Rollback(after); rerr != nil && !errors.Is(rerr, pgx.ErrTxClosed) && err == nil {
 			err = fmt.Errorf("roll back transaction: %w", rerr)
 		}
 	}()

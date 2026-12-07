@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -286,6 +287,56 @@ func (f failingTask) GetForUpdate(ctx context.Context, id uuid.UUID) (store.Task
 		return store.Task{}, errors.New("the row cannot be read")
 	}
 	return f.memTasks.GetForUpdate(ctx, id)
+}
+
+// When the connection the walk runs on is lost, the walk stops at the first
+// task that says so and fails as a whole: one Error line, the household put
+// off, and Now fails its read rather than leave out every task still due.
+func TestALostConnectionStopsTheWalk(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	b := f.withBoard()
+	hh := mustHousehold(t, ctx)
+	tasks := []store.Task{f.create(t, ctx, "a", daily()), f.create(t, ctx, "b", daily()), f.create(t, ctx, "c", daily())}
+	f.clock.Advance(24 * time.Hour) // Monday 7th
+	b.next[hh] = f.clock.Now().Add(-time.Minute)
+	lost := &lostConnection{memTasks: f.repo}
+	f.svc.Tasks = lost
+
+	sum := f.runJob(t, ctx)
+	assert.Equal(t, 1, sum.Failed)
+	assert.Zero(t, sum.Households)
+	require.Len(t, lost.asked, 2, "nothing tried after the connection was lost")
+	assert.Equal(t, 1, sum.Tasks)
+	for _, task := range tasks {
+		if task.ID == lost.asked[0] {
+			assert.Equal(t, schedule.Expired, f.statesOf(task.ID)[day(6)], "the task before it was brought up to date")
+			continue
+		}
+		assert.Equal(t, map[schedule.Date]schedule.State{day(6): schedule.Open}, f.statesOf(task.ID), "left as it was")
+	}
+	assert.Empty(t, f.logs.Find("bringing a task up to date failed"), "not one line per task")
+	failed := f.logs.One("bringing a household's tasks up to date failed")
+	assert.Equal(t, "ERROR", failed.Level)
+	assert.True(t, f.clock.Now().Add(5*time.Minute).Equal(b.nextOf(hh)), "put off")
+
+	_, err := f.svc.GetNow(ctx)
+	require.ErrorIs(t, err, store.ErrConnectionLost, "Now fails its read")
+	assert.Empty(t, f.logs.Find("occurrence left out of Now: its task could not be brought up to date"))
+}
+
+// lostConnection is the tasks repository, except that from the second task
+// it is asked for on, the connection is gone, as the transactor says it.
+type lostConnection struct {
+	*memTasks
+	asked []uuid.UUID
+}
+
+func (l *lostConnection) GetForUpdate(ctx context.Context, id uuid.UUID) (store.Task, error) {
+	l.asked = append(l.asked, id)
+	if len(l.asked) > 1 {
+		return store.Task{}, fmt.Errorf("begin transaction: %w", store.ErrConnectionLost)
+	}
+	return l.memTasks.GetForUpdate(ctx, id)
 }
 
 // Callers that arrive while the household is being walked wait for that

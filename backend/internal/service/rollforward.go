@@ -304,7 +304,9 @@ func (l *walkLocks) acquire(ctx context.Context, household uuid.UUID, wait time.
 // loc, the household's time zone read by the walk. A task that cannot be
 // brought up to date is logged at Error and the others carry on. It returns
 // how many tasks changed and how many failed; its error is the context's,
-// when it ends.
+// when it ends, or store.ErrConnectionLost: once the connection the walk
+// runs on is gone, every task after it would fail the same way, so the walk
+// stops there and fails as a whole.
 func (s *TaskService) rollTasks(ctx context.Context, ids []uuid.UUID, loc *time.Location) (changed, failed int, err error) {
 	log := observability.FromContext(ctx)
 	for _, id := range ids {
@@ -331,6 +333,8 @@ func (s *TaskService) rollTasks(ctx context.Context, ids []uuid.UUID, loc *time.
 		switch {
 		case err != nil && ctx.Err() != nil:
 			return changed, failed, ctx.Err()
+		case errors.Is(err, store.ErrConnectionLost):
+			return changed, failed, err
 		case err != nil:
 			failed++
 			log.LogAttrs(ctx, slog.LevelError, "bringing a task up to date failed",
@@ -497,10 +501,14 @@ func dateIn(t time.Time, loc *time.Location) schedule.Date {
 // earlier day: whatever Go reports about a period, only real starts of d
 // are kept. Go computes the periods after the tz data's last transition
 // from the zone's rule, and there it can report a period ending at the very
-// instant asked about (at the turn of some years): the walk then steps a
-// minute on, so it always moves forward. It takes at most dayStartSteps
-// steps; past that (no zone needs it) it searches the window minute by
-// minute instead.
+// instant asked about: the walk then steps a minute on, so it always moves
+// forward. It takes at most dayStartSteps steps; past that it searches the
+// window minute by minute instead (scanDayStart). That search is not an
+// exception: with Go's embedded tz data, in every zone with daylight saving
+// (Paris, Cairo, ...), the days around each leap-year turn from 2028-12-30
+// on (2028-12-30 to 2029-01-02, 2032-12-30 to 2033-01-02, ...) report such
+// a period for longer than the walk's steps, and always fall back to it. It
+// costs a few thousand cheap steps; do not drop it as dead code.
 func dayStart(d schedule.Date, loc *time.Location) time.Time {
 	return dayStartFrom(d, loc, 0)
 }
