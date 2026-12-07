@@ -152,7 +152,7 @@ func (s *Server) Handler() http.Handler {
 		PropagateRequestCancellation: true,
 		Logger:                       warnAndAbove(s.logger),
 	})
-	return s.withRequestLogger(standardErrors(fixedRPCErrors(h)))
+	return s.withRequestLogger(refuseBatches(standardErrors(fixedRPCErrors(h))))
 }
 
 // withRequestLogger gives a request the configured logger when its context

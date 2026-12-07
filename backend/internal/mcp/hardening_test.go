@@ -207,6 +207,7 @@ func TestMalformedMessagesGetJSONRPCErrors(t *testing.T) {
 	}{
 		{"truncated JSON", `{"jsonrpc":"2.0","id":1,"method":"SECRET`, "null", jsonrpc.CodeParseError},
 		{"trailing value", `{"jsonrpc":"2.0","id":1,"method":"ping"} {}`, "null", jsonrpc.CodeParseError},
+		{"invalid UTF-8", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{\"label\":\"caf\xe9\"}}", "null", jsonrpc.CodeParseError},
 		{"whitespace", " \t\r\n", "null", jsonrpc.CodeParseError},
 		{"scalar", "42", "null", jsonrpc.CodeInvalidRequest},
 		{"missing version", `{"id":"a","method":"ping"}`, `"a"`, jsonrpc.CodeInvalidRequest},
@@ -223,7 +224,7 @@ func TestMalformedMessagesGetJSONRPCErrors(t *testing.T) {
 			assertRPCError(t, res, answer, http.StatusBadRequest, tc.code, tc.id)
 		})
 	}
-	assert.Len(t, logs.Find("request refused"), 12)
+	assert.Len(t, logs.Find("request refused"), 13)
 	assert.NotContains(t, logs.Text(), "SECRET")
 }
 
@@ -248,6 +249,32 @@ func TestUnknownMethodsKeepStatusAndID(t *testing.T) {
 	}
 
 	res, answer := post(t, url, `{"jsonrpc":"2.0","method":"notifications/initialized"}`)
+	assert.Equal(t, http.StatusAccepted, res.StatusCode)
+	assert.Empty(t, answer)
+}
+
+func TestMethodPreflightRefusalsGetJSONRPCErrors(t *testing.T) {
+	url := healthServer(t, nil, nil)
+	for _, tc := range []struct {
+		name, body, id string
+	}{
+		{"required params missing", `{"jsonrpc":"2.0","id":9007199254740993,"method":"tools/call"}`, "9007199254740993"},
+		{"notification with ID", `{"jsonrpc":"2.0","id":"notice","method":"notifications/initialized"}`, `"notice"`},
+		{"call without ID", `{"jsonrpc":"2.0","method":"ping"}`, "null"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, version := range []string{"2025-11-25", "2026-07-28"} {
+				res, answer := post(t, url, tc.body, http.Header{"Mcp-Protocol-Version": {version}})
+				assertRPCError(t, res, answer, http.StatusBadRequest, jsonrpc.CodeInvalidRequest, tc.id)
+			}
+		})
+	}
+
+	res, answer := post(t, url, `{"jsonrpc":"2.0","method":"example/unknown"}`)
+	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
+	assert.JSONEq(t, `{"code":"invalid_request","message":"the request is not a valid MCP request"}`, answer)
+
+	res, answer = post(t, url, `{"jsonrpc":"2.0","id":1,"result":{}}`)
 	assert.Equal(t, http.StatusAccepted, res.StatusCode)
 	assert.Empty(t, answer)
 }

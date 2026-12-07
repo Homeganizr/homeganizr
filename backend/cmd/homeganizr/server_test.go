@@ -21,8 +21,8 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/store/querylog"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/store/querylog"
 )
 
 type pinger struct {
@@ -144,6 +144,17 @@ func TestBodyLimitOnThePublicRouter(t *testing.T) {
 	rec := s.do(t, http.MethodPost, "/mcp", strings.Repeat("x", 2048))
 	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
 	assert.JSONEq(t, `{"code":"payload_too_large","message":"the request body is too large"}`, rec.Body.String())
+
+	// An unknown length makes the batch probe encounter the streaming limit
+	// while it is still looking for the first non-whitespace byte.
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/mcp", strings.NewReader(strings.Repeat(" ", 2048)))
+	req.ContentLength = -1
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	rec = httptest.NewRecorder()
+	s.public.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
+	assert.JSONEq(t, `{"code":"payload_too_large","message":"the request body is too large"}`, rec.Body.String())
 }
 
 // Requests refused after routing (body limit, validation) are recorded under
@@ -208,17 +219,66 @@ func TestMCPWorksThroughTheFullStack(t *testing.T) {
 // One /mcp request carries one call: a JSON-RPC batch is refused through the
 // whole stack, in the standard Error shape, and recorded as a 400.
 func TestMCPBatchesAreRefused(t *testing.T) {
-	s := newStack(t, testHTTPConfig())
 	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_health"}}`
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/mcp", strings.NewReader("["+call+","+call+"]"))
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json, text/event-stream")
-	rec := httptest.NewRecorder()
-	s.public.ServeHTTP(rec, req)
-	assert.Equal(t, http.StatusBadRequest, rec.Code)
-	assert.JSONEq(t, `{"code":"invalid_request","message":"JSON-RPC batches are not supported: send one message per request"}`, rec.Body.String())
-	assert.Contains(t, s.scrape(t), `homeganizr_http_requests_total{method="POST",route="/mcp",status="400"} 1`)
-	assert.Zero(t, s.pinger.calls(), "no call of the batch ran")
+	for _, tc := range []struct{ name, header, value string }{
+		{name: "valid headers"},
+		{"wrong content type", "Content-Type", "text/plain"},
+		{"wrong accept", "Accept", "application/json"},
+		{"unsupported protocol version", "Mcp-Protocol-Version", "2025-01-01"},
+		{"last event ID", "Last-Event-ID", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newStack(t, testHTTPConfig())
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/mcp", strings.NewReader(" \n["+call+"]"))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", "application/json, text/event-stream")
+			if tc.header != "" {
+				req.Header.Set(tc.header, tc.value)
+			}
+			rec := httptest.NewRecorder()
+			s.public.ServeHTTP(rec, req)
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+			assert.JSONEq(t, `{"code":"invalid_request","message":"JSON-RPC batches are not supported: send one message per request"}`, rec.Body.String())
+			assert.Contains(t, s.scrape(t), `homeganizr_http_requests_total{method="POST",route="/mcp",status="400"} 1`)
+			assert.Zero(t, s.pinger.calls(), "no call of the batch ran")
+			require.Len(t, s.logs.AtLevel("WARN"), 1)
+			assert.Equal(t, "batch", s.logs.One("request refused").Str(observability.KeyRule))
+		})
+	}
+}
+
+func TestMCPUnknownMethodsLogOneRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		version string
+		status  int
+	}{
+		{"2025-11-25", http.StatusBadRequest},
+		{"2026-07-28", http.StatusNotFound},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			s := newStack(t, testHTTPConfig())
+			const call = `{"jsonrpc":"2.0","id":"private-id","method":"example/private-method","params":{"label":"private-param"}}`
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/mcp", strings.NewReader(call))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Accept", "application/json, text/event-stream")
+			req.Header.Set("Mcp-Protocol-Version", tc.version)
+			rec := httptest.NewRecorder()
+			s.public.ServeHTTP(rec, req)
+			assert.Equal(t, tc.status, rec.Code)
+			warn := s.logs.One("request refused")
+			require.Len(t, s.logs.AtLevel("WARN"), 1)
+			assert.Equal(t, "WARN", warn.Level)
+			assert.Equal(t, "mcp_transport", warn.Str(observability.KeyRule))
+			assert.Equal(t, "method not found", warn.Str(observability.KeyReason))
+			request := s.logs.One("request")
+			assert.Equal(t, "INFO", request.Level)
+			assert.Equal(t, float64(tc.status), request.Attrs[observability.KeyStatus])
+			assert.Equal(t, float64(tc.status), warn.Attrs[observability.KeyStatus])
+			assert.Equal(t, rec.Header().Get(observability.HeaderRequestID), warn.Str(observability.KeyRequestID))
+			assert.Equal(t, request.Str(observability.KeyRequestID), warn.Str(observability.KeyRequestID))
+			assert.NotContains(t, s.logs.Text(), "private-")
+		})
+	}
 }
 
 // A request that is in flight when shutdown starts must complete, not be
