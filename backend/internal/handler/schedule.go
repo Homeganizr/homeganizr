@@ -33,6 +33,10 @@ const codeInvalidRequest = "invalid_request"
 // PreviewSchedule restates a schedule and lists its next dates, in the
 // request's language.
 func (h *Handler) PreviewSchedule(ctx context.Context, req gen.PreviewScheduleRequestObject) (gen.PreviewScheduleResponseObject, error) {
+	if req.Params.TaskId != nil {
+		// The preview of an edit is not built yet: no task is found for it.
+		return gen.PreviewSchedule404JSONResponse{TaskNotFoundJSONResponse: gen.TaskNotFoundJSONResponse(refuse(ctx, taskNotFound()))}, nil
+	}
 	var body gen.Schedule
 	if req.Body != nil {
 		body = *req.Body

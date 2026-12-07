@@ -147,7 +147,7 @@ func (h *Handler) CompleteOccurrence(ctx context.Context, req gen.CompleteOccurr
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
-		return gen.CompleteOccurrence204Response{}, nil
+		return gen.CompleteOccurrence200JSONResponse{}, nil
 	case errors.Is(err, service.ErrOccurrenceNotFound):
 		return gen.CompleteOccurrence404JSONResponse{OccurrenceNotFoundJSONResponse: gen.OccurrenceNotFoundJSONResponse(refuse(ctx, occurrenceNotFound()))}, nil
 	case errors.Is(err, service.ErrOccurrenceNotOpen):
@@ -163,7 +163,7 @@ func (h *Handler) DiscardOccurrence(ctx context.Context, req gen.DiscardOccurren
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
-		return gen.DiscardOccurrence204Response{}, nil
+		return gen.DiscardOccurrence200JSONResponse{}, nil
 	case errors.Is(err, service.ErrOccurrenceNotFound):
 		return gen.DiscardOccurrence404JSONResponse{OccurrenceNotFoundJSONResponse: gen.OccurrenceNotFoundJSONResponse(refuse(ctx, occurrenceNotFound()))}, nil
 	case errors.Is(err, service.ErrOccurrenceNotOpen):
@@ -266,13 +266,13 @@ func taskInputFromAPI(body *gen.TaskInput) (service.TaskInput, bool) {
 	if body == nil {
 		return service.TaskInput{}, false
 	}
-	when, err := oneOffFromAPI(body.Schedule.When)
+	sch, err := taskScheduleFromAPI(body.Schedule)
 	if err != nil {
 		return service.TaskInput{}, false
 	}
 	in := service.TaskInput{
 		Title:      body.Title,
-		Schedule:   schedule.Schedule{Kind: schedule.OneOffKind, OneOff: when},
+		Schedule:   sch,
 		AssigneeID: body.AssigneeId,
 		RoomID:     body.RoomId,
 	}
@@ -280,6 +280,70 @@ func taskInputFromAPI(body *gen.TaskInput) (service.TaskInput, bool) {
 		in.Notes = *body.Notes
 	}
 	return in, true
+}
+
+// taskScheduleFromAPI maps a task's schedule onto the engine's, with the
+// same reading as the schedule preview's (scheduleFromAPI). Only the kinds a
+// task can have in this version map; the contract refuses the others first.
+func taskScheduleFromAPI(in gen.TaskSchedule) (schedule.Schedule, error) {
+	raw, err := in.MarshalJSON()
+	if err != nil {
+		return schedule.Schedule{}, err
+	}
+	var full gen.Schedule
+	if err := full.UnmarshalJSON(raw); err != nil {
+		return schedule.Schedule{}, err
+	}
+	out, err := scheduleFromAPI(full)
+	if err != nil {
+		return schedule.Schedule{}, err
+	}
+	if out.Kind != schedule.OneOffKind {
+		return schedule.Schedule{}, errTaskKind
+	}
+	return out, nil
+}
+
+// errTaskKind is a schedule kind a task cannot have in this version.
+var errTaskKind = errors.New("a task cannot have this kind of schedule yet")
+
+// taskScheduleToAPI is the contract's form of a task's schedule.
+func taskScheduleToAPI(s schedule.Schedule) (gen.TaskSchedule, error) {
+	var out gen.TaskSchedule
+	switch s.Kind {
+	case schedule.OneOffKind:
+		o, err := oneOffToAPI(s)
+		if err != nil {
+			return out, err
+		}
+		err = out.FromOneOffSchedule(o)
+		return out, err
+	case schedule.AfterCompletionKind:
+		a := s.AfterCompletion
+		v := gen.AfterCompletionSchedule{
+			Kind: gen.AfterCompletion, Every: a.Interval.Every, Unit: unitToAPI(a.Interval.Unit), FirstDue: dateToAPI(a.FirstDue),
+		}
+		if !a.End.IsZero() {
+			end := dateToAPI(a.End)
+			v.End = &end
+		}
+		err := out.FromAfterCompletionSchedule(v)
+		return out, err
+	}
+	return out, errTaskKind
+}
+
+// unitToAPI is the contract's name of an interval unit.
+func unitToAPI(u schedule.Unit) gen.IntervalUnit {
+	switch u {
+	case schedule.Days:
+		return gen.Days
+	case schedule.Weeks:
+		return gen.Weeks
+	case schedule.Months:
+		return gen.Months
+	}
+	return gen.Years
 }
 
 // oneOffToAPI is the contract's form of a one-off schedule.
@@ -302,11 +366,11 @@ func oneOffToAPI(s schedule.Schedule) (gen.OneOffSchedule, error) {
 	return out, err
 }
 
-// errNotOneOff is a stored schedule the contract cannot carry yet.
+// errNotOneOff is a schedule that is not one-off, given as one.
 var errNotOneOff = errors.New("the task's schedule is not one-off")
 
 func taskToAPI(t store.Task) (gen.Task, error) {
-	sch, err := oneOffToAPI(t.Schedule)
+	sch, err := taskScheduleToAPI(t.Schedule)
 	if err != nil {
 		return gen.Task{}, err
 	}
@@ -325,7 +389,7 @@ func taskToAPI(t store.Task) (gen.Task, error) {
 func nowEntriesToAPI(ctx context.Context, list []store.NowOccurrence) []gen.NowEntry {
 	out := make([]gen.NowEntry, 0, len(list))
 	for _, o := range list {
-		sch, err := oneOffToAPI(o.Task.Schedule)
+		sch, err := taskScheduleToAPI(o.Task.Schedule)
 		if err != nil {
 			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "entry left out of Now: its schedule cannot be sent",
 				slog.String(observability.KeyTaskID, o.Task.ID.String()), slog.String(observability.KeyOccurrenceID, o.ID.String()),

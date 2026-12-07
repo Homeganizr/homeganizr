@@ -165,7 +165,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a schedule
-         * @description Restates a schedule as a plain sentence, with a secondary note, in the request's language (Accept-Language; English when none is supported), and lists up to three upcoming dates, as the schedule would run if a task with it were created today. Nothing is saved. Requires a signed-in member. Limited per member.
+         * @description Restates a schedule as a plain sentence, with a secondary note, in the request's language (Accept-Language; English when none is supported), and lists up to three upcoming dates, as the schedule would run if a task with it were created today. With taskId, the dates are instead the ones saving this schedule on that existing task would give: a schedule left unchanged is not checked again (so a task whose date has passed is not refused as being in the past), changing only the interval or end date of a task that repeats after completion keeps the date it has on Now, and any other change starts the schedule anew from today. Nothing is saved. Requires a signed-in member. Limited per member.
          */
         post: operations["previewSchedule"];
         delete?: never;
@@ -274,7 +274,7 @@ export interface paths {
         };
         /**
          * Read what is on Now
-         * @description Returns what the household has to do now: the household's day (today, a date in the household's time zone) and three lists of open occurrences. due_today holds what is planned for today, a scheduled day or a deadline that is today, in the order the tasks were created. still_open holds what was planned for an earlier day and is still to do, the earliest date first. any_time holds tasks with no date and tasks whose deadline has not arrived yet, those with a deadline first (nearest first), then those with no date (oldest first). A task planned for a later day is in none of the lists until that day. Each entry names the occurrence (use its occurrence_id to complete or discard it) and its task (use task_id to read or edit the task). Only what is still to do is ever returned, and a household never has more than 1000 tasks with something still to do, so the three lists hold at most 1000 entries together. Needs a signed-in member; any member may use it.
+         * @description Returns what the household has to do now: the household's day (today, a date in the household's time zone) and three lists of open occurrences. due_today holds what is planned for today (a one-off task's scheduled day or deadline, or a repeating task's due date, that is today), in the order the tasks were created. still_open holds what was planned for an earlier day and is still to do, the earliest date first. any_time holds one-off tasks with no date and one-off tasks whose deadline has not arrived yet, those with a deadline first (nearest first), then those with no date (oldest first); a repeating task is never there. A task planned for a later day, including the next occurrence of a repeating task, is in none of the lists until that day. Each entry names the occurrence (use its occurrence_id to complete or discard it) and its task (use task_id to read or edit the task). Only what is still to do is ever returned, and a household never has more than 1000 tasks with something still to do, so the three lists hold at most 1000 entries together. Needs a signed-in member; any member may use it.
          */
         get: operations["getNow"];
         put?: never;
@@ -296,7 +296,7 @@ export interface paths {
         put?: never;
         /**
          * Create a task
-         * @description Creates a one-off task: a title, optional notes, when it happens (on a day, by a deadline, or with no date) and, optionally, the member it is given to (assignee_id, from the list of members) and its room (room_id, from the list of rooms). A date must be today or later, in the household's time zone. The task is on Now at once when it has no date, a deadline or today's date; a task on a later day shows on Now on that day. Any signed-in member may do it. A household has at most 1000 tasks with something still to do (an open occurrence): creating one more is refused with 409 and code too_many_tasks until one is done or discarded. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together: creating, editing, completing, discarding, undoing).
+         * @description Creates a task: a title, optional notes, when it happens and, optionally, the member it is given to (assignee_id, from the list of members) and its room (room_id, from the list of rooms). A task is either one-off (on a day, by a deadline, or with no date) or repeats after completion (every N days, weeks, months or years after the day it was last done or discarded, first due on firstDue, until an optional end date, inclusive). A one-off date and a first due date must be today or later, in the household's time zone, and an end date must not be before the first due date. A one-off task is on Now at once when it has no date, a deadline or today's date; a task on a later day, including a repeating task first due later, shows on Now on that day. Any signed-in member may do it. A household has at most 1000 tasks with something still to do (an open occurrence): creating one more is refused with 409 and code too_many_tasks until one is done or discarded. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together: creating, editing, completing, discarding, undoing).
          */
         post: operations["createTask"];
         delete?: never;
@@ -322,7 +322,7 @@ export interface paths {
         get: operations["getTask"];
         /**
          * Edit a task
-         * @description Replaces a task's definition with the one sent. The fields listed in TaskInput are the ones this version knows: each is given again, and one of them left out is emptied (no notes, nobody, no room). A field a later version adds is left unchanged when a request leaves it out, so an older client never resets it. The last save wins. Changing only the title, notes, member or room leaves the task where it is on Now. Changing when it happens replaces what is on Now with the new date, which must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. Giving a new date to a task that was already done brings it back, within the ceiling of 1000 tasks with something still to do. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         * @description Replaces a task's definition with the one sent. The fields listed in TaskInput are the ones this version knows: each is given again, and one of them left out is emptied (no notes, nobody, no room). A field a later version adds is left unchanged when a request leaves it out, so an older client never resets it. The last save wins. Changing only the title, notes, member or room leaves the task where it is on Now. Changing when it happens (including from one-off to repeating or back) replaces what is on Now and starts the schedule anew as for a new task, so its date must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. One exception: changing only the interval or the end date of a task that repeats after completion keeps what is on Now as it is (its first due date is not checked again), and the new interval counts from the next completion or discard; a changed end date must be today or later. Giving a new date to a task that was already done, or a later end date to a repeating task that had ended, brings it back, within the ceiling of 1000 tasks with something still to do. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
          */
         put: operations["updateTask"];
         post?: never;
@@ -346,7 +346,7 @@ export interface paths {
         put?: never;
         /**
          * Mark an occurrence done
-         * @description Marks an open occurrence (an entry of Now) as done, today. It leaves Now at once. It can be undone for a short time (10 seconds by default). Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         * @description Marks an open occurrence (an entry of Now) as done, today. It leaves Now at once. For a task that repeats after completion, the next occurrence is set at the same time, one interval after today, and its date is returned as next_date; nothing follows when that date would fall after the task's end date, and nothing follows a one-off task. It can be undone for a short time (10 seconds by default), which also takes the next occurrence back. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
          */
         post: operations["completeOccurrence"];
         delete?: never;
@@ -369,7 +369,7 @@ export interface paths {
         put?: never;
         /**
          * Discard an occurrence
-         * @description Takes an open occurrence (an entry of Now) off Now without doing it. Nothing about it is shown afterwards. It can be undone for a short time (10 seconds by default). Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         * @description Takes an open occurrence (an entry of Now) off Now without doing it. Nothing about it is shown afterwards. For a task that repeats after completion, the next occurrence is set at the same time, one interval after today, and its date is returned as next_date; nothing follows when that date would fall after the task's end date, and nothing follows a one-off task. It can be undone for a short time (10 seconds by default), which also takes the next occurrence back. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
          */
         post: operations["discardOccurrence"];
         delete?: never;
@@ -392,7 +392,7 @@ export interface paths {
         put?: never;
         /**
          * Undo marking an occurrence done or discarding it
-         * @description Brings an occurrence that was just marked done or discarded back to Now, as it was. Accepted for a short time after that action (10 seconds by default), from any signed-in member of the household, when it is still the task's latest occurrence and the household has fewer than 1000 tasks with something still to do. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         * @description Brings an occurrence that was just marked done or discarded back to Now, as it was. For a task that repeats after completion, the next occurrence that action set is taken away again, leaving no trace. Accepted for a short time after that action (10 seconds by default), from any signed-in member of the household, when the task has not been given a new schedule since, the next occurrence that action set (if any) is still untouched on the list, and, when nothing followed the action, the household has fewer than 1000 tasks with something still to do. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
          */
         post: operations["undoOccurrence"];
         delete?: never;
@@ -461,6 +461,8 @@ export interface components {
         };
         /** @description When a task happens. Exactly one kind: once, repeating a set time after it was last done, or fixed to the calendar. */
         Schedule: components["schemas"]["OneOffSchedule"] | components["schemas"]["AfterCompletionSchedule"] | components["schemas"]["CalendarSchedule"];
+        /** @description When a task happens: the kinds of schedule a task can have in this version. Exactly one kind: once, or repeating a set time after it was last done or discarded. */
+        TaskSchedule: components["schemas"]["OneOffSchedule"] | components["schemas"]["AfterCompletionSchedule"];
         /** @description Done once. */
         OneOffSchedule: {
             /**
@@ -715,6 +717,14 @@ export interface components {
         };
         /** @description The members of the household, the oldest first. Each member has their own colour marker, so a household has at most as many members as there are colours. */
         Members: components["schemas"]["HouseholdMember"][];
+        /** @description What follows marking an occurrence done or discarding it. Nothing about the occurrence that was closed. */
+        OccurrenceActed: {
+            /**
+             * Format: date
+             * @description The date of the next occurrence this action set, for a task that repeats after completion. Absent for a one-off task, and when nothing follows because the next date would fall after the task's end date.
+             */
+            next_date?: string;
+        };
         /** @description What the household has to do now. Only open occurrences: nothing that was done, discarded or replaced. */
         Now: {
             /**
@@ -722,11 +732,11 @@ export interface components {
              * @description The household's day, in its time zone.
              */
             today: string;
-            /** @description Planned for today (a scheduled day or a deadline that is today), in the order the tasks were created. */
+            /** @description Planned for today (a scheduled day, a deadline or a repeating task's due date that is today), in the order the tasks were created. */
             due_today: components["schemas"]["NowEntry"][];
             /** @description Planned for an earlier day and still to do, the earliest date first. */
             still_open: components["schemas"]["NowEntry"][];
-            /** @description No date, or a deadline still ahead: those with a deadline first, the nearest first, then those with no date, the oldest first. */
+            /** @description One-off tasks with no date, or with a deadline still ahead: those with a deadline first, the nearest first, then those with no date, the oldest first. A repeating task is never here. */
             any_time: components["schemas"]["NowEntry"][];
         };
         /** @description An open occurrence on Now, with what its row shows. */
@@ -743,10 +753,10 @@ export interface components {
             task_id: string;
             /** @example Take the recycling out */
             title: string;
-            schedule: components["schemas"]["OneOffSchedule"];
+            schedule: components["schemas"]["TaskSchedule"];
             /**
              * Format: date
-             * @description The occurrence's date (its scheduled day or deadline). Absent when it has none.
+             * @description The occurrence's date (a one-off task's scheduled day or deadline, or the day a repeating task's occurrence is due). Absent when it has none, as for a one-off task with no date.
              */
             date?: string;
             assignee?: components["schemas"]["HouseholdMember"];
@@ -760,7 +770,7 @@ export interface components {
             title: string;
             /** @description Absent when the task has no notes. */
             notes?: string;
-            schedule: components["schemas"]["OneOffSchedule"];
+            schedule: components["schemas"]["TaskSchedule"];
             /**
              * Format: uuid
              * @description The member it is given to. Absent when nobody.
@@ -776,7 +786,7 @@ export interface components {
         TaskInput: {
             title: components["schemas"]["TaskTitle"];
             notes?: components["schemas"]["TaskNotes"];
-            schedule: components["schemas"]["OneOffSchedule"];
+            schedule: components["schemas"]["TaskSchedule"];
             /**
              * Format: uuid
              * @description The member it is given to, from the list of members. Leave it out for nobody. One that is not a member of the household is refused with 422 and code member_not_found.
@@ -905,7 +915,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The request fits the contract but a task rule refuses it. The code says which: invalid_title (after the surrounding spaces are removed the title is empty, shows no visible character, is longer than 120 characters, or holds a control, separator or invisible character, see TaskTitle), invalid_notes (longer than 2000 characters, holding a control character other than a line break or an invisible character, or only invisible characters, see TaskNotes), invalid_schedule (a date before today, in the household's time zone), member_not_found (assignee_id is not a member of the household) or room_not_found (room_id is not a room of the household). A member or room of another household gets the same answer as an unknown one. The message says why, in the request's language. The field is named in the log, never its value. */
+        /** @description The request fits the contract but a task rule refuses it. The code says which: invalid_title (after the surrounding spaces are removed the title is empty, shows no visible character, is longer than 120 characters, or holds a control, separator or invisible character, see TaskTitle), invalid_notes (longer than 2000 characters, holding a control character other than a line break or an invisible character, or only invisible characters, see TaskNotes), invalid_schedule (a date before today, in the household's time zone, or an end date before the first due date), member_not_found (assignee_id is not a member of the household) or room_not_found (room_id is not a room of the household). A member or room of another household gets the same answer as an unknown one. The message says why, in the request's language. The field is named in the log, never its value. */
         InvalidTask: {
             headers: {
                 [name: string]: unknown;
@@ -1327,7 +1337,10 @@ export interface operations {
     };
     previewSchedule: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The id of the task being edited, as getTask gives it. Leave it out for a new task. A task that is not the household's is refused with 404 and code task_not_found. */
+                taskId?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1357,6 +1370,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["TaskNotFound"];
             /** @description The schedule is well formed but cannot be used (code invalid_schedule), such as a date in the past or an end date before the start. The message says why, in the request's language. */
             422: {
                 headers: {
@@ -1725,11 +1739,13 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Done. */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OccurrenceActed"];
+                };
             };
             /** @description The request does not match the contract. */
             400: {
@@ -1759,11 +1775,13 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Taken off Now. */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["OccurrenceActed"];
+                };
             };
             /** @description The request does not match the contract. */
             400: {
@@ -1810,7 +1828,7 @@ export interface operations {
             };
             401: components["responses"]["NotSignedIn"];
             404: components["responses"]["OccurrenceNotFound"];
-            /** @description The occurrence cannot be brought back (code cannot_undo): the time to undo has passed, it is still open, its task has been given a new date since, or the household already has 1000 tasks with something still to do. One code for every reason. Nothing was changed: read Now again. */
+            /** @description The occurrence cannot be brought back (code cannot_undo): the time to undo has passed, it is still open, its task has been given a new schedule since, the next occurrence of a repeating task has been done, discarded or replaced since, or bringing it back would take the household past 1000 tasks with something still to do. One code for every reason. Nothing was changed: read Now again. */
             409: {
                 headers: {
                     [name: string]: unknown;

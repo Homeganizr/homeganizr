@@ -37,6 +37,7 @@ var ownFormats = []string{
 	"SMTP server does not offer AUTH PLAIN",
 	"SMTP server does not offer SMTPUTF8",
 	"SMTP server does not offer STARTTLS",
+	"a task cannot have this kind of schedule yet",
 	"addr must not be empty",
 	"another room of the household has this name",
 	"begin transaction: %w",

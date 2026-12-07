@@ -109,6 +109,14 @@ export const zAfterCompletionSchedule = z.object({
 });
 
 /**
+ * When a task happens: the kinds of schedule a task can have in this version. Exactly one kind: once, or repeating a set time after it was last done or discarded.
+ */
+export const zTaskSchedule = z.discriminatedUnion('kind', [
+    z.extend(zOneOffSchedule, { kind: z.literal('oneOff') }),
+    z.extend(zAfterCompletionSchedule, { kind: z.literal('afterCompletion') })
+]);
+
+/**
  * Every N days, weeks, months or years from the start date.
  */
 export const zIntervalRule = z.object({
@@ -318,13 +326,20 @@ export const zHouseholdMember = z.object({
 export const zMembers = z.array(zHouseholdMember).check(z.maxLength(5));
 
 /**
+ * What follows marking an occurrence done or discarding it. Nothing about the occurrence that was closed.
+ */
+export const zOccurrenceActed = z.object({
+    next_date: z.optional(z.iso.date())
+});
+
+/**
  * An open occurrence on Now, with what its row shows.
  */
 export const zNowEntry = z.object({
     occurrence_id: z.uuid(),
     task_id: z.uuid(),
     title: z.string(),
-    schedule: zOneOffSchedule,
+    schedule: zTaskSchedule,
     date: z.optional(z.iso.date()),
     assignee: z.optional(zHouseholdMember),
     room: z.optional(zRoom)
@@ -347,7 +362,7 @@ export const zTask = z.object({
     id: z.uuid(),
     title: z.string(),
     notes: z.optional(z.string()),
-    schedule: zOneOffSchedule,
+    schedule: zTaskSchedule,
     assignee_id: z.optional(z.uuid()),
     room_id: z.optional(z.uuid())
 });
@@ -368,7 +383,7 @@ export const zTaskNotes = z.string().check(z.maxLength(4000));
 export const zTaskInput = z.object({
     title: zTaskTitle,
     notes: z.optional(zTaskNotes),
-    schedule: zOneOffSchedule,
+    schedule: zTaskSchedule,
     assignee_id: z.optional(z.uuid()),
     room_id: z.optional(z.uuid())
 });
@@ -437,6 +452,10 @@ export const zUpdateMeBody = zUpdateMeRequest;
 export const zUpdateMeResponse = zMe;
 
 export const zPreviewScheduleBody = zSchedule;
+
+export const zPreviewScheduleQuery = z.object({
+    taskId: z.optional(z.uuid())
+});
 
 /**
  * The sentence, the note and the next dates.
@@ -526,7 +545,7 @@ export const zCompleteOccurrencePath = z.object({
 /**
  * Done.
  */
-export const zCompleteOccurrenceResponse = z.void();
+export const zCompleteOccurrenceResponse = zOccurrenceActed;
 
 export const zDiscardOccurrencePath = z.object({
     occurrenceId: z.uuid()
@@ -535,7 +554,7 @@ export const zDiscardOccurrencePath = z.object({
 /**
  * Taken off Now.
  */
-export const zDiscardOccurrenceResponse = z.void();
+export const zDiscardOccurrenceResponse = zOccurrenceActed;
 
 export const zUndoOccurrencePath = z.object({
     occurrenceId: z.uuid()
