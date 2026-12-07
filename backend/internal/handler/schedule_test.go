@@ -25,8 +25,10 @@ import (
 type recordingPreviewer struct {
 	got  schedule.Schedule
 	task uuid.UUID // the task of an edit's preview; uuid.Nil for a new task's
-	res  service.SchedulePreview
-	err  error
+	// policy is the miss policy an edit's preview was given; 0 for none.
+	policy schedule.MissPolicy
+	res    service.SchedulePreview
+	err    error
 }
 
 func (p *recordingPreviewer) Preview(_ context.Context, s schedule.Schedule) (service.SchedulePreview, error) {
@@ -34,8 +36,8 @@ func (p *recordingPreviewer) Preview(_ context.Context, s schedule.Schedule) (se
 	return p.res, p.err
 }
 
-func (p *recordingPreviewer) PreviewEdit(_ context.Context, task uuid.UUID, s schedule.Schedule) (service.SchedulePreview, error) {
-	p.got, p.task = s, task
+func (p *recordingPreviewer) PreviewEdit(_ context.Context, task uuid.UUID, s schedule.Schedule, policy schedule.MissPolicy) (service.SchedulePreview, error) {
+	p.got, p.task, p.policy = s, task, policy
 	return p.res, p.err
 }
 

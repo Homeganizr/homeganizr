@@ -21,5 +21,5 @@ export function entry(n: number, title: string, over: Partial<NowEntry> = {}): N
 export const emptyNow = (today = "2026-12-02"): Now => ({ today, due_today: [], still_open: [], any_time: [] });
 
 export function task(n: number, title: string, over: Partial<Task> = {}): Task {
-  return { id: id("d", n), title, schedule: { kind: "oneOff", when: { mode: "noDate" } }, ...over };
+  return { id: id("d", n), title, schedule: { kind: "oneOff", when: { mode: "noDate" } }, miss_policy: "stays_until_handled", ...over };
 }

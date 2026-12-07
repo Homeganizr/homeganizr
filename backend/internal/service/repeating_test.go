@@ -408,28 +408,28 @@ func TestPreviewingTheEditOfATask(t *testing.T) {
 	require.ErrorAs(t, err, &invalid, "as a new task, its first due date is in the past")
 	assert.Equal(t, schedule.FirstDuePast, invalid.Reason)
 
-	got, err := svc.PreviewEdit(ctx, repeating.ID, every(1, schedule.Weeks, 6))
+	got, err := svc.PreviewEdit(ctx, repeating.ID, every(1, schedule.Weeks, 6), 0)
 	require.NoError(t, err, "unchanged, it is not checked again")
 	assert.Equal(t, []schedule.Date{day(6), day(13), day(20)}, got.NextDates, "starting with the date it has on Now")
 	assert.Equal(t, "Every week, counted from the day it was last done.", got.Sentence)
 
-	got, err = svc.PreviewEdit(ctx, repeating.ID, until(every(2, schedule.Weeks, 6), 25))
+	got, err = svc.PreviewEdit(ctx, repeating.ID, until(every(2, schedule.Weeks, 6), 25), 0)
 	require.NoError(t, err, "only the interval and the end date changed")
 	assert.Equal(t, []schedule.Date{day(6), day(20)}, got.NextDates)
 
-	_, err = svc.PreviewEdit(ctx, repeating.ID, every(1, schedule.Weeks, 7))
+	_, err = svc.PreviewEdit(ctx, repeating.ID, every(1, schedule.Weeks, 7), 0)
 	require.ErrorAs(t, err, &invalid, "a changed first due date follows the rules of a new one")
 	assert.Equal(t, schedule.FirstDuePast, invalid.Reason)
 
-	got, err = svc.PreviewEdit(ctx, once.ID, onDay(6))
+	got, err = svc.PreviewEdit(ctx, once.ID, onDay(6), 0)
 	require.NoError(t, err, "a one-off task from an earlier day too")
 	assert.Equal(t, []schedule.Date{day(6)}, got.NextDates)
 
-	got, err = svc.PreviewEdit(ctx, once.ID, every(3, schedule.Days, 8))
+	got, err = svc.PreviewEdit(ctx, once.ID, every(3, schedule.Days, 8), 0)
 	require.NoError(t, err, "another kind starts anew from today")
 	assert.Equal(t, []schedule.Date{day(8), day(11), day(14)}, got.NextDates)
 
-	_, err = svc.PreviewEdit(ctx, uuid.New(), noDate())
+	_, err = svc.PreviewEdit(ctx, uuid.New(), noDate(), 0)
 	assert.ErrorIs(t, err, service.ErrTaskNotFound)
 	assert.Equal(t, day(6), f.openOf(t, ctx, repeating.ID).Due, "nothing is saved")
 }
@@ -448,4 +448,33 @@ func TestActingOnANextOccurrenceTakenBackMeanwhile(t *testing.T) {
 	}
 	_, err := f.svc.Complete(ctx, next.ID)
 	assert.ErrorIs(t, err, service.ErrOccurrenceNotFound)
+}
+
+// Tasks that repeat on the calendar, and a miss policy other than the
+// kind's default, have no storage yet: they are refused as an invalid
+// schedule, on creation and on edit, and nothing is saved.
+func TestACalendarScheduleOrAnotherPolicyIsRefusedForNow(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	calendar := schedule.Schedule{Kind: schedule.CalendarKind, Calendar: schedule.Calendar{
+		Pattern: schedule.EveryInterval, Every: 1, Unit: schedule.Days, From: day(6),
+	}}
+	var invalid *schedule.ValidationError
+	_, err := f.svc.Create(ctx, service.TaskInput{Title: "Bins", Schedule: calendar})
+	require.ErrorAs(t, err, &invalid)
+	assert.Equal(t, schedule.KindUnknown, invalid.Reason)
+	_, err = f.svc.Create(ctx, service.TaskInput{Title: "Milk", Schedule: onDay(6), Policy: schedule.AutoDiscard})
+	require.ErrorAs(t, err, &invalid)
+	assert.Equal(t, schedule.PolicyUnknown, invalid.Reason)
+	assert.Empty(t, f.repo.tasks, "nothing is saved")
+
+	task := f.create(t, ctx, "Milk", onDay(6))
+	_, err = f.svc.Create(ctx, service.TaskInput{Title: "Call", Schedule: noDate(), Policy: schedule.StaysUntilHandled})
+	require.NoError(t, err, "the default, said explicitly, is accepted")
+	_, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Milk", Schedule: calendar})
+	require.ErrorAs(t, err, &invalid)
+	assert.Equal(t, schedule.KindUnknown, invalid.Reason)
+	_, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Milk", Schedule: onDay(6), Policy: schedule.AutoDiscard})
+	require.ErrorAs(t, err, &invalid)
+	assert.Equal(t, schedule.PolicyUnknown, invalid.Reason)
+	assert.Equal(t, onDay(6), f.repo.tasks[task.ID].Schedule, "the task is unchanged")
 }

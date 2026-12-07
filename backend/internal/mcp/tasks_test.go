@@ -52,6 +52,9 @@ func (f *fakeTasks) Create(_ context.Context, in service.TaskInput) (store.Task,
 	if in.Title == "" {
 		return store.Task{}, service.ErrTitleBlank
 	}
+	if in.Schedule.Kind == schedule.CalendarKind {
+		return store.Task{}, &schedule.ValidationError{Field: "kind", Reason: schedule.KindUnknown}
+	}
 	t := store.Task{ID: uuid.New(), Title: in.Title, Notes: in.Notes, Schedule: in.Schedule, AssigneeID: in.AssigneeID, RoomID: in.RoomID}
 	f.tasks[t.ID] = t
 	f.open[uuid.New()] = t.ID
@@ -236,6 +239,7 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 		"kind": "calendar", "from": "2026-12-06", "rule": map[string]any{"pattern": "interval", "every": 1, "unit": "days"},
 	}}})
 	assert.True(t, res.IsError, "a task cannot repeat on the calendar yet, over MCP as over HTTP")
+	assert.Contains(t, string(text(res)), `"invalid_schedule"`)
 
 	// Refusals are error results with the contract's code.
 	res = call("get_task", map[string]any{"taskId": uuid.NewString()})
