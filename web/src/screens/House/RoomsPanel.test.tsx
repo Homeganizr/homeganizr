@@ -65,11 +65,11 @@ test("it lists the rooms in the server's order, each with a handle, Rename and R
   expect(screen.getByRole("button", { name: "Move Kitchen" })).toHaveAccessibleDescription(/up or down arrow/);
 });
 
-test("the screen's panels come in order: Rooms, Members, Language, then who is signed in", async () => {
+test("the screen's panels come in order: Rooms, Members, Language, Time format, then who is signed in", async () => {
   await open(four);
   await listed();
   const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-  expect(headings).toEqual(["Rooms", "Members", "Language"]);
+  expect(headings).toEqual(["Rooms", "Members", "Language", "Time format"]);
 });
 
 test("with no rooms it says so, and offers the add form", async () => {

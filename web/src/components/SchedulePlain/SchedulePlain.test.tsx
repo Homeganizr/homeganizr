@@ -81,7 +81,11 @@ test("asks again in the new language when the language changes", async () => {
   });
   await waitFor(() => expect(screen.getByText("Lundi et jeudi, chaque semaine.")).toBeInTheDocument());
   expect(screen.getByText("lundi 7 décembre 2026")).toBeInTheDocument();
-  expect(fetchSpy).toHaveBeenCalledTimes(2);
+  const languages = Array.from({ length: fetchSpy.mock.calls.length }, (_, index) =>
+    sentRequest(index).headers.get("Accept-Language"));
+  expect(languages[0]).toBe("en");
+  expect(languages.slice(1)).toContain("fr");
+  expect(languages.slice(1).every((language) => language === "fr")).toBe(true);
   expect(i18n.language).toBe("fr");
 });
 

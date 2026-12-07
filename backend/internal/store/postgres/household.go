@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 )
 
 // HouseholdRepository stores households. It takes its queries from the
@@ -114,12 +114,14 @@ func (r *MemberRepository) List(ctx context.Context) ([]store.Member, error) {
 	return members, nil
 }
 
-func (r *MemberRepository) UpdateLanguage(ctx context.Context, id uuid.UUID, language string, at time.Time) (store.Member, error) {
+func (r *MemberRepository) UpdatePreferences(ctx context.Context, id uuid.UUID, p store.MemberPreferences, at time.Time) (store.Member, error) {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return store.Member{}, err
 	}
-	m, err := q.UpdateMemberLanguage(ctx, gen.UpdateMemberLanguageParams{HouseholdID: household, ID: id, Language: language, UpdatedAt: at})
+	m, err := q.UpdateMemberPreferences(ctx, gen.UpdateMemberPreferencesParams{
+		HouseholdID: household, ID: id, Language: optionalText(p.Language), TimeFormat: optionalText(p.TimeFormat), UpdatedAt: at,
+	})
 	if err != nil {
 		return store.Member{}, notFound(err)
 	}
@@ -127,8 +129,12 @@ func (r *MemberRepository) UpdateLanguage(ctx context.Context, id uuid.UUID, lan
 }
 
 func memberFromRow(m gen.Member) store.Member {
-	return store.Member{
+	out := store.Member{
 		ID: m.ID, HouseholdID: m.HouseholdID, Name: m.Name, Colour: m.Colour, Language: m.Language,
 		Owner: m.Owner, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,
 	}
+	if m.TimeFormat != nil {
+		out.TimeFormat = *m.TimeFormat
+	}
+	return out
 }

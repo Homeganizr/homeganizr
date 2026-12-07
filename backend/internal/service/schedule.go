@@ -11,8 +11,8 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
 // Log keys of the schedule preview's decision line.
@@ -67,22 +67,29 @@ func (s *ScheduleService) WithTasks(tasks store.TaskRepository, occurrences stor
 var errNoTaskRepositories = errors.New("the schedule service cannot read tasks")
 
 // Preview restates s in the context's language and lists its next dates as
-// they would be if a task with this schedule were created today. The miss
-// policy does not change them (a new task's first date is today or later,
-// which no policy closes), so the default of the kind is used. Nothing is
-// saved.
+// they would be if a task with this schedule were created today. With a
+// time of day (timeOfDay, HH:MM; nil for none), the sentence gives it in
+// the member's time format; it does not change the dates. One that is not a
+// time is ErrInvalidTimeOfDay, and one given to a one-off schedule with no
+// date is ErrTimeOfDayUndated. The miss policy does not change the dates
+// (a new task's first date is today or later, which no policy closes), so
+// the default of the kind is used. Nothing is saved.
 //
 // A schedule the engine refuses, now or on today's date (a date in the past,
 // an end date before any date of the rule), returns its
 // *schedule.ValidationError. A member who asks too often gets a
 // *TooManyError.
-func (s *ScheduleService) Preview(ctx context.Context, sch schedule.Schedule) (SchedulePreview, error) {
+func (s *ScheduleService) Preview(ctx context.Context, sch schedule.Schedule, timeOfDay *string) (SchedulePreview, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
 		return SchedulePreview{}, errNotSignedIn
 	}
 	if allowed, retry := s.limiter.Allow(id.MemberID); !allowed {
 		return SchedulePreview{}, &TooManyError{Limit: LimitPreview, RetryAfter: retry}
+	}
+	at, err := cleanTimeOfDay(timeOfDay, sch)
+	if err != nil {
+		return SchedulePreview{}, err
 	}
 	today, err := s.today(ctx)
 	if err != nil {
@@ -93,7 +100,7 @@ func (s *ScheduleService) Preview(ctx context.Context, sch schedule.Schedule) (S
 	if err != nil {
 		return SchedulePreview{}, err
 	}
-	return s.describe(ctx, sch, dates)
+	return s.describe(ctx, id, sch, at, dates)
 }
 
 // PreviewEdit is Preview for the edit of an existing task: the dates are the
@@ -106,8 +113,9 @@ func (s *ScheduleService) Preview(ctx context.Context, sch schedule.Schedule) (S
 // is not the household's is ErrTaskNotFound. policy is the miss policy the
 // edit would give the task (zero: the one it has); switching to auto-discard
 // expires an occurrence whose day has passed, as saving would. The sentence
-// and the note are Preview's.
-func (s *ScheduleService) PreviewEdit(ctx context.Context, taskID uuid.UUID, sch schedule.Schedule, policy schedule.MissPolicy) (SchedulePreview, error) {
+// and the note are Preview's, with the time of day given (the task's own
+// is not used: an edit sends the time it will save).
+func (s *ScheduleService) PreviewEdit(ctx context.Context, taskID uuid.UUID, sch schedule.Schedule, policy schedule.MissPolicy, timeOfDay *string) (SchedulePreview, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
 		return SchedulePreview{}, errNotSignedIn
@@ -118,10 +126,14 @@ func (s *ScheduleService) PreviewEdit(ctx context.Context, taskID uuid.UUID, sch
 	if s.tasks == nil || s.occurrences == nil {
 		return SchedulePreview{}, errNoTaskRepositories
 	}
+	at, err := cleanTimeOfDay(timeOfDay, sch)
+	if err != nil {
+		return SchedulePreview{}, err
+	}
 	var today schedule.Date
 	var stored store.Task
 	var open *schedule.Occurrence
-	err := s.tx.Do(ctx, func(ctx context.Context) error {
+	err = s.tx.Do(ctx, func(ctx context.Context) error {
 		h, err := s.households.Get(ctx)
 		if err != nil {
 			return err
@@ -156,14 +168,15 @@ func (s *ScheduleService) PreviewEdit(ctx context.Context, taskID uuid.UUID, sch
 	if err != nil {
 		return SchedulePreview{}, err
 	}
-	return s.describe(ctx, sch, dates)
+	return s.describe(ctx, id, sch, at, dates)
 }
 
-// describe restates sch in the context's language beside its dates, and
+// describe restates sch, with the time of day at (zero for none), in the
+// context's language and the member's time format, beside its dates, and
 // logs the decision.
-func (s *ScheduleService) describe(ctx context.Context, sch schedule.Schedule, dates []schedule.Date) (SchedulePreview, error) {
+func (s *ScheduleService) describe(ctx context.Context, id auth.Identity, sch schedule.Schedule, at schedule.TimeOfDay, dates []schedule.Date) (SchedulePreview, error) {
 	lang := i18n.Language(ctx)
-	sentence, err := schedule.Describe(sch, lang)
+	sentence, err := schedule.DescribeAt(sch, at, timeFormatFor(id.TimeFormat, lang.String()), lang)
 	if err != nil {
 		return SchedulePreview{}, err
 	}

@@ -90,6 +90,34 @@
           <span class="px">Wednesday</span>
         </div>
         <ul class="tasklist" id="list-today">
+          <li class="task" data-item data-person="sam" data-room="">
+            <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Water the fiddle-leaf</span></label>
+            <div class="task__body">
+              <p class="task__time"><span class="timetag"><svg class="timetag__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z"/></svg><span class="sr-only">At </span><time datetime="08:00">8:00 AM</time></span></p>
+                <a class="task__title" href="editor.html">Water the fiddle-leaf</a>
+              <p class="task__meta">Every week after it's done</p>
+              <div class="task__foot">
+                <div class="task__chips">
+                  <span class="chip chip--sam"><span class="chip__mark" aria-hidden="true">S</span>Sam</span>
+                </div>
+                <button class="btn btn--discard btn--sm task__discard" type="button">Discard<span class="sr-only">: Water the fiddle-leaf</span></button>
+              </div>
+            </div>
+          </li>
+          <li class="task" data-item data-person="" data-room="kitchen">
+            <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Wipe the fridge shelves</span></label>
+            <div class="task__body">
+              <p class="task__time"><span class="timetag"><svg class="timetag__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z"/></svg><span class="sr-only">At </span><time datetime="18:00">6:00 PM</time></span></p>
+                <a class="task__title" href="editor.html">Wipe the fridge shelves</a>
+              <p class="task__meta">Every 2 weeks after it's done</p>
+              <div class="task__foot">
+                <div class="task__chips">
+                  <span class="chip chip--room">Kitchen</span>
+                </div>
+                <button class="btn btn--discard btn--sm task__discard" type="button">Discard<span class="sr-only">: Wipe the fridge shelves</span></button>
+              </div>
+            </div>
+          </li>
           <li class="task" data-item data-person="julien" data-room="garage">
             <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Bulk trash to the curb</span></label>
             <div class="task__body">
@@ -104,19 +132,6 @@
               </div>
             </div>
           </li>
-          <li class="task" data-item data-person="sam" data-room="">
-            <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Water the fiddle-leaf</span></label>
-            <div class="task__body">
-              <a class="task__title" href="editor.html">Water the fiddle-leaf</a>
-              <p class="task__meta">Every week after it's done</p>
-              <div class="task__foot">
-                <div class="task__chips">
-                  <span class="chip chip--sam"><span class="chip__mark" aria-hidden="true">S</span>Sam</span>
-                </div>
-                <button class="btn btn--discard btn--sm task__discard" type="button">Discard<span class="sr-only">: Water the fiddle-leaf</span></button>
-              </div>
-            </div>
-          </li>
           <li class="task" data-item data-person="" data-room="">
             <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Test smoke detectors</span></label>
             <div class="task__body">
@@ -124,19 +139,6 @@
               <p class="task__meta">The 2nd, every 6 months</p>
               <div class="task__foot">
                 <button class="btn btn--discard btn--sm task__discard" type="button">Discard<span class="sr-only">: Test smoke detectors</span></button>
-              </div>
-            </div>
-          </li>
-          <li class="task" data-item data-person="" data-room="kitchen">
-            <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Wipe the fridge shelves</span></label>
-            <div class="task__body">
-              <a class="task__title" href="editor.html">Wipe the fridge shelves</a>
-              <p class="task__meta">Every 2 weeks after it's done</p>
-              <div class="task__foot">
-                <div class="task__chips">
-                  <span class="chip chip--room">Kitchen</span>
-                </div>
-                <button class="btn btn--discard btn--sm task__discard" type="button">Discard<span class="sr-only">: Wipe the fridge shelves</span></button>
               </div>
             </div>
           </li>
@@ -175,6 +177,7 @@
             <li class="task" data-item data-person="" data-room="garden">
               <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Clean gutters</span></label>
               <div class="task__body">
+                <p class="task__time"><span class="timetag"><svg class="timetag__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z"/></svg><span class="sr-only">At </span><time datetime="12:30">12:30 PM</time></span></p>
                 <a class="task__title" href="editor.html">Clean gutters</a>
                 <p class="task__meta">Since Sun 29 Nov · one-off</p>
                 <div class="task__foot">
@@ -182,6 +185,16 @@
                     <span class="chip chip--room">Garden</span>
                   </div>
                   <button class="btn btn--discard btn--sm task__discard" type="button">Discard<span class="sr-only">: Clean gutters</span></button>
+                </div>
+              </div>
+            </li>
+            <li class="task" data-item data-person="" data-room="">
+              <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Replace the doorbell battery</span></label>
+              <div class="task__body">
+                <a class="task__title" href="editor.html">Replace the doorbell battery</a>
+                <p class="task__meta">Since Sun 29 Nov · one-off</p>
+                <div class="task__foot">
+                  <button class="btn btn--discard btn--sm task__discard" type="button">Discard<span class="sr-only">: Replace the doorbell battery</span></button>
                 </div>
               </div>
             </li>

@@ -22,8 +22,10 @@ import (
 
 // SchedulePreviewer is what the handler needs from the schedule service.
 type SchedulePreviewer interface {
-	Preview(ctx context.Context, s schedule.Schedule) (service.SchedulePreview, error)
-	PreviewEdit(ctx context.Context, taskID uuid.UUID, s schedule.Schedule, policy schedule.MissPolicy) (service.SchedulePreview, error)
+	// Preview and PreviewEdit take the time of day as sent (HH:MM; nil for
+	// none).
+	Preview(ctx context.Context, s schedule.Schedule, timeOfDay *string) (service.SchedulePreview, error)
+	PreviewEdit(ctx context.Context, taskID uuid.UUID, s schedule.Schedule, policy schedule.MissPolicy, timeOfDay *string) (service.SchedulePreview, error)
 }
 
 // codeInvalidSchedule is the error code of a schedule the engine refuses.
@@ -58,12 +60,15 @@ func (h *Handler) PreviewSchedule(ctx context.Context, req gen.PreviewScheduleRe
 		if req.Params.MissPolicy != nil {
 			policy = missPolicyFromAPI(*req.Params.MissPolicy)
 		}
-		p, err = h.schedules.PreviewEdit(ctx, *req.Params.TaskId, parsed, policy)
+		p, err = h.schedules.PreviewEdit(ctx, *req.Params.TaskId, parsed, policy, req.Params.TimeOfDay)
 	} else {
-		p, err = h.schedules.Preview(ctx, parsed)
+		p, err = h.schedules.Preview(ctx, parsed, req.Params.TimeOfDay)
 	}
 	if errors.Is(err, service.ErrTaskNotFound) {
 		return gen.PreviewSchedule404JSONResponse{TaskNotFoundJSONResponse: gen.TaskNotFoundJSONResponse(refuse(ctx, taskNotFound()))}, nil
+	}
+	if r, ok := timeOfDayRefusal(err, "timeOfDay"); ok {
+		return gen.PreviewSchedule422JSONResponse(refuse(ctx, r)), nil
 	}
 	var tooMany *service.TooManyError
 	if errors.As(err, &tooMany) {

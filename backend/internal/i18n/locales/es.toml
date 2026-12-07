@@ -12,6 +12,14 @@ other = "Una vez, el {{.Date}}."
 [schedule.once.by]
 other = "Una vez, a más tardar el {{.Date}}."
 
+# 1:MM and 01:MM take "a la". HH:MM needs a final period; the 12-hour
+# abbreviations already end with one.
+[schedule.once.on_at]
+other = '{{$time := printf "%s" .Time}}{{$hour := slice $time 0 2}}Una vez, el {{.Date}} a la{{if and (ne $hour "1:") (ne $hour "01")}}s{{end}} {{$time}}{{if eq (len $time) 5}}.{{end}}'
+
+[schedule.once.by_at]
+other = '{{$time := printf "%s" .Time}}{{$hour := slice $time 0 2}}Una vez, a más tardar el {{.Date}} a la{{if and (ne $hour "1:") (ne $hour "01")}}s{{end}} {{$time}}{{if eq (len $time) 5}}.{{end}}'
+
 [schedule.once.whenever]
 other = "Una vez, cuando sea."
 
@@ -95,6 +103,9 @@ other = "En los meses más cortos, el último día."
 
 [schedule.until]
 other = "Hasta el {{.Date}}."
+
+[schedule.at]
+other = '{{$time := printf "%s" .Time}}{{$hour := slice $time 0 2}}A la{{if and (ne $hour "1:") (ne $hour "01")}}s{{end}} {{$time}}{{if eq (len $time) 5}}.{{end}}'
 
 # The editor's secondary line, under the schedule sentence.
 
@@ -405,7 +416,22 @@ other = "{{.First}}, {{.Rest}}"
 [list.end]
 other = "{{.First}} y {{.Rest}}"
 
+[time.h24]
+other = "{{.Hour2}}:{{.Minute}}"
+
+[time.h12.am]
+other = "{{.Hour}}:{{.Minute}} a. m."
+
+[time.h12.pm]
+other = "{{.Hour}}:{{.Minute}} p. m."
+
 # Error answers: the message of an API error response, or of an error result returned to an AI agent.
+
+[error.invalid_time_of_day.malformed]
+other = "Indica una hora con el formato HH:MM, de 00:00 a 23:59."
+
+[error.invalid_time_of_day.undated]
+other = "Una tarea sin fecha no puede tener hora. Elige un día o una fecha límite, o quita la hora."
 
 [error.internal.unexpected]
 other = "error interno"

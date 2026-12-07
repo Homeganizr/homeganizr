@@ -12,7 +12,7 @@ import type { Language } from "../i18n/languages";
  * 2. Whether it depends on the language (`language`):
  *    - a language code: the server made text in that language, so the language is part of the key and a new
  *      language is a new question, which needs no help.
- *    - "follows": it depends on the language but the key cannot carry it; refetched when the language changes.
+ *    - "follows": refetched when the language or time format changes.
  *    - "any": it holds no server-made text; a language change leaves it alone. (`me` is one: its answer carries the
  *      member's saved language, and asking again while that is being saved would undo the change.)
  *
@@ -21,7 +21,7 @@ import type { Language } from "../i18n/languages";
  * through `removeMemberQueries` and `refetchOnLanguageChange`.
  *
  *   ["public", "fr", "health"]                       health, in French
- *   ["member", "en", "schedule-preview", { ... }]    a member's schedule preview, in English
+ *   ["member", "follows", "schedule-preview", ...]    a member's schedule preview
  *   ["session", "any", "me"]                         who is signed in
  */
 export type Scope = "member" | "public" | "session";
@@ -56,9 +56,11 @@ export function removeMemberQueries(queryClient: QueryClient) {
   queryClient.removeQueries({ predicate: (query) => scopeOf(query.queryKey) === "member" });
 }
 
-/** A language change: marks stale, and refetches the ones on screen, every entry that follows the language. */
+/** A language or time format change: refreshes active entries marked as following a member preference. */
 export function refetchFollowingQueries(queryClient: QueryClient) {
-  return queryClient.invalidateQueries({ predicate: (query) => languageOf(query.queryKey) === "follows" });
+  return invalidateEntries(queryClient, {
+    predicate: (query) => languageOf(query.queryKey) === "follows",
+  });
 }
 
 /**

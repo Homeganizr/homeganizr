@@ -52,6 +52,7 @@ type Member struct {
 	Owner       bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	TimeFormat  *string
 }
 
 type Occurrence struct {
@@ -138,4 +139,5 @@ type Task struct {
 	CalendarWeekday         *string
 	CalendarFrom            pgtype.Date
 	MissPolicy              string
+	TimeOfDay               pgtype.Time
 }

@@ -78,6 +78,20 @@
 .fill .opt { flex: 1 1 0; }
 .days .key { width: 40px; padding: 0; font-family: var(--font-display); font-weight: 400; font-size: 0.8125rem; }
 
+.examples .opt { flex: 1 1 140px; max-width: 220px; }
+.examples .opt input { z-index: 1; }
+.examples .key { flex-direction: column; gap: 3px; min-height: 58px; padding: 8px 18px; }
+.example {
+  font-family: var(--font-pixel);
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+.opt input:checked + .key .example { color: var(--state-soft); }
+.opt input:disabled + .key .example,
+.opt input[aria-disabled="true"]:not(:checked) + .key .example { color: var(--text-off); }
+
 /* Filter keys: a row that scrolls sideways on the phone and wraps from 640px. */
 .scroll { overflow-x: auto; margin: -6px -16px; padding: 6px 16px; scrollbar-width: none; }
 .scroll::-webkit-scrollbar { display: none; }

@@ -39,6 +39,9 @@
     <a href="#fields">Input and select</a>
     <a href="#chips">Chips</a>
     <a href="#task">Task row</a>
+    <a href="#time">Time on a task</a>
+    <a href="#timefield">Time field</a>
+    <a href="#timefmt">Time format</a>
     <a href="#undo">Undo window</a>
     <a href="#empty">Empty state</a>
     <a href="#dayhead">Date header</a>
@@ -323,6 +326,125 @@
       </div>
     </section>
 
+
+    <!-- Time on a task -->
+    <section class="spec" id="time">
+      <div class="spec__head">
+        <h2 class="h2">Time on a task</h2>
+        <p class="spec__note">Now and Upcoming show the time above the title. All tasks shows it after the date in Next. Within each date, timed tasks come first, earliest first. Untimed tasks leave no gap. The plate keeps the same appearance throughout the day, and the time stays on one line.</p>
+      </div>
+      <div class="specimen row">
+        <span class="timetag"><svg class="timetag__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z"/></svg><span class="sr-only">At </span><time datetime="08:00">8:00 AM</time></span><span class="timetag"><svg class="timetag__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z"/></svg><span class="sr-only">At </span><time datetime="12:30">12:30 PM</time></span><span class="timetag"><svg class="timetag__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z"/></svg><span class="sr-only">At </span><time datetime="18:00">6:00 PM</time></span><span class="timetag"><svg class="timetag__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z"/></svg><span class="sr-only">At </span><time datetime="18:00">18:00</time></span>
+      </div>
+      <div class="specimen specimen--page">
+        <ul class="tasklist" style="max-width:560px">
+          <li class="task">
+            <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Water the fiddle-leaf</span></label>
+            <div class="task__body">
+              <p class="task__time"><span class="timetag"><svg class="timetag__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z"/></svg><span class="sr-only">At </span><time datetime="08:00">8:00 AM</time></span></p>
+              <a class="task__title" href="editor.html">Water the fiddle-leaf</a>
+              <p class="task__meta">Every week after it's done</p>
+              <div class="task__foot"><div class="task__chips"><span class="chip chip--sam"><span class="chip__mark" aria-hidden="true">S</span>Sam</span></div><button class="btn btn--discard btn--sm task__discard" type="button">Discard</button></div>
+            </div>
+          </li>
+          <li class="task">
+            <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Wipe the fridge shelves</span></label>
+            <div class="task__body">
+              <p class="task__time"><span class="timetag"><svg class="timetag__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z"/></svg><span class="sr-only">At </span><time datetime="18:00">6:00 PM</time></span></p>
+              <a class="task__title" href="editor.html">Wipe the fridge shelves</a>
+              <p class="task__meta">Every 2 weeks after it's done</p>
+              <div class="task__foot"><div class="task__chips"><span class="chip chip--room">Kitchen</span></div><button class="btn btn--discard btn--sm task__discard" type="button">Discard</button></div>
+            </div>
+          </li>
+          <li class="task">
+            <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Test smoke detectors</span></label>
+            <div class="task__body">
+              <a class="task__title" href="editor.html">Test smoke detectors</a>
+              <p class="task__meta">The 2nd, every 6 months</p>
+              <div class="task__foot"><button class="btn btn--discard btn--sm task__discard" type="button">Discard</button></div>
+            </div>
+          </li>
+        </ul>
+      </div>
+      <div class="specimen specimen--page">
+        <p class="px" style="margin-bottom:10px">All tasks</p>
+        <div class="tdefs">
+          <div class="tdefs__head" aria-hidden="true"><span class="px">Task</span><span class="px">Schedule</span><span class="px">Next</span><span class="px">Who and where</span><span></span></div>
+          <ul class="tdefs__list">
+            <li class="tdef">
+              <a class="task__title tdef__title" href="editor.html">Vacuum the stairs</a>
+              <p class="tdef__sched">Every 2 weeks, counted from Thu 19 Nov 2026</p>
+              <p class="tdef__next"><span class="px">Next</span>Tomorrow<span class="timetag"><svg class="timetag__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z"/></svg><span class="sr-only">At </span><time datetime="12:30">12:30 PM</time></span></p>
+              <div class="tdef__chips"></div>
+              <a class="btn btn--secondary btn--sm tdef__edit" href="editor.html" aria-label="Edit Vacuum the stairs">Edit</a>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div class="specimen">
+        <p class="px" style="margin-bottom:10px">At 320px · long titles in French and Spanish · 12-hour and 24-hour</p>
+        <ul class="tasklist" style="max-width:288px">
+          <li class="task">
+            <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Nettoyer les filtres de la hotte et du réfrigérateur</span></label>
+            <div class="task__body">
+              <p class="task__time"><span class="timetag"><svg class="timetag__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z"/></svg><span class="sr-only">At </span><time datetime="12:30">12:30 PM</time></span></p>
+              <a class="task__title" href="editor.html">Nettoyer les filtres de la hotte et du réfrigérateur</a>
+              <p class="task__meta">Toutes les 2 semaines</p>
+              <div class="task__foot"><button class="btn btn--discard btn--sm task__discard" type="button">Discard</button></div>
+            </div>
+          </li>
+          <li class="task">
+            <label class="check"><input class="check__input" type="checkbox"><span class="check__box" aria-hidden="true"></span><span class="sr-only">Done: Revisar los detectores de humo del desván y del garaje</span></label>
+            <div class="task__body">
+              <p class="task__time"><span class="timetag"><svg class="timetag__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z"/></svg><span class="sr-only">At </span><time datetime="18:00">18:00</time></span></p>
+              <a class="task__title" href="editor.html">Revisar los detectores de humo del desván y del garaje</a>
+              <p class="task__meta">Cada 6 meses</p>
+              <div class="task__foot"><button class="btn btn--discard btn--sm task__discard" type="button">Discard</button></div>
+            </div>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Time field -->
+    <section class="spec" id="timefield">
+      <div class="spec__head">
+        <h2 class="h2">Time field</h2>
+        <p class="spec__note">In the editor's "When" panel, the same switch as "Ends on a date". Turning it on reveals the time field and keeps focus on the switch. The field is next in the Tab order. The switch starts off for a new task. Choosing "No date" for a one-off task turns the switch off, clears the time and hides both controls.</p>
+      </div>
+      <div class="specimen">
+        <div class="cols cols--2">
+          <div class="state"><div class="state__demo"><div class="timerule"><label class="toggle"><input class="toggle__input" type="checkbox" role="switch"><span class="toggle__track"><span class="toggle__thumb"></span></span><span class="toggle__label">At a set time</span></label></div></div><span class="px">Off</span></div>
+          <div class="state"><div class="state__demo"><div class="timerule"><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track"><span class="toggle__thumb"></span></span><span class="toggle__label">At a set time</span></label><input class="input input--time" type="time" value="08:00" aria-label="Time of day"></div></div><span class="px">On</span></div>
+          <div class="state"><div class="state__demo"><input class="input input--time is-focus" type="time" value="12:30" aria-label="Time of day, focus" tabindex="-1"></div><span class="px">Field focus</span></div>
+          <div class="state"><div class="state__demo"><input class="input input--time" type="time" value="18:00" aria-label="Time of day, disabled" disabled></div><span class="px">Field disabled</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Time format -->
+    <section class="spec" id="timefmt">
+      <div class="spec__head">
+        <h2 class="h2">Time format</h2>
+        <p class="spec__note">A member preference on the House screen, after the language. The same pressed-key control; the chosen key is latched down and lit cyan, since it is a state. Each key shows its own example. The mockups use the 12-hour form.</p>
+      </div>
+      <div class="specimen">
+        <fieldset>
+          <legend class="px" style="margin-bottom:10px">12-hour chosen</legend>
+          <div class="seg seg--example" role="radiogroup">
+            <label class="seg__opt"><input type="radio" name="demo-tf1" checked><span class="seg__key"><span>12-hour</span><span class="seg__eg">8:00 PM</span></span></label>
+            <label class="seg__opt"><input type="radio" name="demo-tf1"><span class="seg__key"><span>24-hour</span><span class="seg__eg">20:00</span></span></label>
+          </div>
+        </fieldset>
+        <fieldset style="margin-top:20px">
+          <legend class="px" style="margin-bottom:10px">24-hour chosen · times then read like this</legend>
+          <div class="seg seg--example" role="radiogroup">
+            <label class="seg__opt"><input type="radio" name="demo-tf2"><span class="seg__key"><span>12-hour</span><span class="seg__eg">8:00 PM</span></span></label>
+            <label class="seg__opt"><input type="radio" name="demo-tf2" checked><span class="seg__key"><span>24-hour</span><span class="seg__eg">20:00</span></span></label>
+          </div>
+        </fieldset>
+      </div>
+    </section>
 
     <!-- Undo window -->
     <section class="spec" id="undo">

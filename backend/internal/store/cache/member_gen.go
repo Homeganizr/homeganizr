@@ -48,8 +48,8 @@ func (r *MemberRepository) Lock(ctx context.Context) error {
 	return r.next.Lock(ctx)
 }
 
-// UpdateLanguage passes the call to the next layer. Write it by hand in a sibling
+// UpdatePreferences passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *MemberRepository) UpdateLanguage(ctx context.Context, id uuid.UUID, language string, at time.Time) (store.Member, error) {
-	return r.next.UpdateLanguage(ctx, id, language, at)
+func (r *MemberRepository) UpdatePreferences(ctx context.Context, id uuid.UUID, p store.MemberPreferences, at time.Time) (store.Member, error) {
+	return r.next.UpdatePreferences(ctx, id, p, at)
 }

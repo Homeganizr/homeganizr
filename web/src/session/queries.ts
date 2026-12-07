@@ -14,7 +14,8 @@ import { ensureOk, serverError } from "../api/request";
 import { isExpectedRefusal, ServerMessage } from "../api/serverMessage";
 import type { components } from "../api/gen/schema";
 import { setLanguage, type Language } from "../i18n";
-import { publicKey, removeMemberQueries, sessionKey } from "../lib/queryKeys";
+import type { TimeFormat } from "../i18n/format";
+import { publicKey, refetchFollowingQueries, removeMemberQueries, sessionKey } from "../lib/queryKeys";
 import { useSingleShot } from "../lib/useSingleShot";
 import { clearPendingLanguage, readPendingLanguage, writePendingLanguage } from "./pendingLanguage";
 
@@ -33,6 +34,7 @@ export const sessionKeys = {
 export const sessionMutationKeys = {
   signOut: ["sign-out"] as const,
   saveLanguage: ["save-language"] as const,
+  saveTimeFormat: (memberId: string, epoch: number) => ["save-time-format", memberId, epoch] as const,
 };
 
 /**
@@ -167,14 +169,26 @@ function reconcile(me: Me): Me {
     clearPendingLanguage();
     return me;
   }
-  return { ...me, member: { ...me.member, language: pending.language } };
+  return withPendingLanguage(me, pending.language);
+}
+
+/** An unsaved language also changes the default clock; an explicit clock choice belongs to the account. */
+function withPendingLanguage(me: Me, language: Language): Me {
+  const time_format = me.member.chosen_time_format ?? (language === "en" ? "h12" : "h24");
+  return { ...me, member: { ...me.member, language, time_format } };
 }
 
 /** A snapshot from the server is applied: counted, remembered, reconciled. The caller puts the result in the entry. */
 function commit(queryClient: QueryClient, me: Me): Me {
   const state = stateOf(queryClient);
+  const previous = state.server ?? queryClient.getQueryData<Me | null>(sessionKeys.me);
   state.revision += 1;
   state.server = me;
+  if (previous?.member.id === me.member.id && (
+    previous.member.language !== me.member.language || previous.member.time_format !== me.member.time_format
+  )) {
+    void refetchFollowingQueries(queryClient);
+  }
   return reconcile(me);
 }
 
@@ -241,7 +255,7 @@ export const saveLanguageMutation = (queryClient: QueryClient) =>
       const previous = queryClient.getQueryData<Me | null>(sessionKeys.me) ?? null;
       if (previous) {
         writePendingLanguage({ member: previous.member.id, language });
-        queryClient.setQueryData(sessionKeys.me, { ...previous, member: { ...previous.member, language } });
+        queryClient.setQueryData(sessionKeys.me, withPendingLanguage(previous, language));
       }
       return { ...momentOf(queryClient), choice: (state.choice += 1), previous };
     },
@@ -255,29 +269,66 @@ export const saveLanguageMutation = (queryClient: QueryClient) =>
       queryClient.setQueryData(sessionKeys.me, back);
       void setLanguage(back.member.language);
     },
-    onSuccess: (me, _language, context) => {
-      if (!sameSession(queryClient, context)) return;
-      const shown = queryClient.getQueryData<Me | null>(sessionKeys.me);
-      if (!shown || shown.member.id !== me.member.id) return; // the answer is about somebody else: not for what is shown
-      const state = stateOf(queryClient);
-      if (isCurrent(queryClient, context)) {
-        // A read still on its way may have been served before or after this save: it is not applied, so ask again.
-        const overlapped = queryClient.isFetching({ queryKey: sessionKeys.me }) > 0;
-        queryClient.setQueryData(sessionKeys.me, commit(queryClient, me));
-        if (overlapped) void queryClient.refetchQueries({ queryKey: sessionKeys.me });
-        return;
-      }
-      // Older than what the entry holds, so it only confirms; but newer than any read still on its way, which is not applied.
-      state.revision += 1;
-      reconcile(me);
-      // The newer snapshot says another language: which of the two the account holds now cannot be told, so ask again.
-      if (state.server && state.server.member.language !== me.member.language) void queryClient.refetchQueries({ queryKey: sessionKeys.me });
-    },
+    onSuccess: (me, _language, context) => applyPreferenceSave(queryClient, me, context),
   });
 
 export function useSaveLanguage() {
   const queryClient = useQueryClient();
   return useMutation(saveLanguageMutation(queryClient));
+}
+
+/** Save replies and live snapshots both carry the whole member, including preferences changed by another request. */
+function applyPreferenceSave(queryClient: QueryClient, me: Me, context: Moment) {
+  if (!sameSession(queryClient, context)) return;
+  const shown = queryClient.getQueryData<Me | null>(sessionKeys.me);
+  if (!shown || shown.member.id !== me.member.id) return;
+  const state = stateOf(queryClient);
+  if (isCurrent(queryClient, context)) {
+    const overlapped = queryClient.isFetching({ queryKey: sessionKeys.me }) > 0;
+    queryClient.setQueryData(sessionKeys.me, commit(queryClient, me));
+    if (overlapped) void queryClient.refetchQueries({ queryKey: sessionKeys.me });
+    return;
+  }
+  // Keep the newer snapshot. The reply can still confirm a pending language choice.
+  state.revision += 1;
+  reconcile(me);
+  const member = state.server?.member;
+  if (member && (
+    member.language !== me.member.language ||
+    member.time_format !== me.member.time_format ||
+    member.chosen_time_format !== me.member.chosen_time_format
+  )) void queryClient.refetchQueries({ queryKey: sessionKeys.me });
+}
+
+const saveTimeFormatMutation = (queryClient: QueryClient, mutationKey: ReturnType<typeof sessionMutationKeys.saveTimeFormat>) =>
+  mutationOptions({
+    mutationKey,
+    networkMode: "always",
+    retry: false,
+    mutationFn: async (time_format: TimeFormat) => ensureOk(await api.PATCH("/api/v1/me", { body: { time_format }, keepalive: true })),
+    onMutate: () => momentOf(queryClient),
+    onSuccess: (me, _format, context) => applyPreferenceSave(queryClient, me, context),
+  });
+
+export function useSaveTimeFormat(memberId: string) {
+  const queryClient = useQueryClient();
+  const epoch = useSessionEpoch();
+  const mutationKey = sessionMutationKeys.saveTimeFormat(memberId, epoch);
+  const filters = { mutationKey, exact: true };
+  const once = useSingleShot();
+  const mutation = useMutation(saveTimeFormatMutation(queryClient, mutationKey));
+  // The save belongs to this session even when the House panel unmounts.
+  const latest = useMutationState({ filters, select: ({ state }) => state }).at(-1);
+  const choose = (value: TimeFormat) => void once(async () => {
+    if (queryClient.isMutating(filters)) return;
+    await mutation.mutateAsync(value).catch(() => undefined);
+  });
+  return {
+    isPending: latest?.status === "pending",
+    isError: latest?.status === "error",
+    error: latest?.error,
+    choose,
+  };
 }
 
 /**

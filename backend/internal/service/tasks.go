@@ -27,6 +27,8 @@ var (
 	ErrTitleUnusable      = errors.New("the task title holds control, separator or invisible formatting characters")
 	ErrNotesTooLong       = errors.New("the task notes are longer than 2000 characters")
 	ErrNotesUnusable      = errors.New("the task notes hold control characters other than line breaks, or invisible formatting characters")
+	ErrInvalidTimeOfDay   = errors.New("the task's time of day is not a time written HH:MM from 00:00 to 23:59")
+	ErrTimeOfDayUndated   = errors.New("a one-off task with no date cannot have a time of day")
 	ErrAssigneeNotFound   = errors.New("the task's member is not a member of the household")
 	ErrTaskRoomNotFound   = errors.New("the task's room is not a room of the household")
 	ErrTooManyTasks       = errors.New("the household already has the most tasks with something to do it can have")
@@ -56,10 +58,12 @@ const (
 // Policy is the default of the schedule's kind when creating, and the
 // task's own policy when editing.
 type TaskInput struct {
-	Title      string
-	Notes      string
-	Schedule   schedule.Schedule
-	Policy     schedule.MissPolicy
+	Title    string
+	Notes    string
+	Schedule schedule.Schedule
+	Policy   schedule.MissPolicy
+	// TimeOfDay is the task's time of day as sent, HH:MM; nil for none.
+	TimeOfDay  *string
 	AssigneeID *uuid.UUID
 	RoomID     *uuid.UUID
 }
@@ -109,8 +113,9 @@ type TaskService struct {
 	walks walkLocks
 }
 
-// GetNow returns the household's open occurrences in the sections of Now.
-// An occurrence dated later than today is in none of them.
+// GetNow returns the household's open occurrences in the sections of Now,
+// each in its order (see dueOrder). An occurrence dated later than today is
+// in none of them.
 //
 // What it answers is up to date on today: when a task the roll-forward job
 // has not reached yet is due (an auto-discard occurrence whose day has
@@ -128,9 +133,10 @@ func (s *TaskService) GetNow(ctx context.Context) (Now, error) {
 	}
 	var now Now
 	var open []store.NowOccurrence
+	var loc *time.Location
 	for walks := 0; ; walks++ {
 		var err error
-		if now.Today, _, open, err = s.readOpen(ctx); err != nil {
+		if now.Today, loc, open, err = s.readOpen(ctx); err != nil {
 			return Now{}, err
 		}
 		if !anyDue(open, now.Today) {
@@ -163,13 +169,12 @@ func (s *TaskService) GetNow(ctx context.Context) (Now, error) {
 		case schedule.NotNow:
 		}
 	}
-	// Today: in the order the tasks were created. Still open: the earliest
-	// date first. Any time: deadlines first, the nearest first, then no
-	// date, the oldest first. Ties go to the older task.
-	slices.SortFunc(now.DueToday, byCreation)
-	slices.SortFunc(now.StillOpen, func(a, b store.NowOccurrence) int {
-		return cmp.Or(a.Due.Compare(b.Due), byCreation(a, b))
-	})
+	// Every section: the earliest date first (one date, today, for Today),
+	// then within a date in the order the entries are due (byDue). Any
+	// time: deadlines first, then no date, the oldest first.
+	due := newDueOrder(loc)
+	slices.SortFunc(now.DueToday, due.compare)
+	slices.SortFunc(now.StillOpen, due.compare)
 	slices.SortFunc(now.AnyTime, func(a, b store.NowOccurrence) int {
 		switch {
 		case a.Due.IsZero() != b.Due.IsZero():
@@ -178,11 +183,52 @@ func (s *TaskService) GetNow(ctx context.Context) (Now, error) {
 			}
 			return -1
 		case !a.Due.IsZero():
-			return cmp.Or(a.Due.Compare(b.Due), byCreation(a, b))
+			return due.compare(a, b)
 		}
 		return byCreation(a, b)
 	})
 	return now, nil
+}
+
+// dueOrder orders dated occurrences on Now: the earliest date first, then
+// within a date by the moment each is due in the household's time zone
+// (schedule.DueMoment: its time of day, or without one the end of its day),
+// then by the time as given (two times the clocks jumped over share a
+// moment), then by creation, the oldest task first. A time of day only
+// orders: which section an occurrence is in depends on its date alone.
+type dueOrder struct {
+	loc *time.Location
+	// moments caches each date and time's moment: a section holds many
+	// occurrences of one date, often without a time.
+	moments map[dueKey]time.Time
+}
+
+type dueKey struct {
+	date schedule.Date
+	at   schedule.TimeOfDay
+}
+
+func newDueOrder(loc *time.Location) dueOrder {
+	return dueOrder{loc: loc, moments: map[dueKey]time.Time{}}
+}
+
+func (d dueOrder) moment(o store.NowOccurrence) time.Time {
+	k := dueKey{o.Due, o.Task.TimeOfDay}
+	m, ok := d.moments[k]
+	if !ok {
+		m = schedule.DueMoment(o.Due, o.Task.TimeOfDay, d.loc)
+		d.moments[k] = m
+	}
+	return m
+}
+
+func (d dueOrder) compare(a, b store.NowOccurrence) int {
+	return cmp.Or(
+		a.Due.Compare(b.Due),
+		d.moment(a).Compare(d.moment(b)),
+		a.Task.TimeOfDay.Compare(b.Task.TimeOfDay),
+		byCreation(a, b),
+	)
 }
 
 // anyDue reports whether a task among open is due to be brought up to date.
@@ -819,8 +865,9 @@ func taskReference(err error) error {
 // cleanTask checks a task's title and notes and returns its fields ready to
 // store. The title follows the rule of room names (cleanLine), up to 120
 // characters; the notes keep their line breaks (cleanLines), up to 2000
-// characters, and blank notes are none. The engine checks the schedule and
-// the miss policy (a zero Policy is left for the caller to fill).
+// characters, and blank notes are none. The time of day follows
+// cleanTimeOfDay. The engine checks the schedule and the miss policy (a zero
+// Policy is left for the caller to fill).
 func cleanTask(in TaskInput) (store.TaskFields, error) {
 	title, problem := cleanLine(in.Title, maxTitleChars)
 	switch problem {
@@ -838,7 +885,34 @@ func cleanTask(in TaskInput) (store.TaskFields, error) {
 	case lineUnusable, lineBlank:
 		return store.TaskFields{}, ErrNotesUnusable
 	}
-	return store.TaskFields{Title: title, Notes: notes, Schedule: in.Schedule, Policy: in.Policy, AssigneeID: in.AssigneeID, RoomID: in.RoomID}, nil
+	at, err := cleanTimeOfDay(in.TimeOfDay, in.Schedule)
+	if err != nil {
+		return store.TaskFields{}, err
+	}
+	return store.TaskFields{
+		Title: title, Notes: notes, Schedule: in.Schedule, Policy: in.Policy, TimeOfDay: at,
+		AssigneeID: in.AssigneeID, RoomID: in.RoomID,
+	}, nil
+}
+
+// cleanTimeOfDay reads a task's time of day as sent (HH:MM; nil for none)
+// for a task with schedule sch. One that is not a time is
+// ErrInvalidTimeOfDay; one given to a one-off task with no date, which has
+// no day to put it in, is ErrTimeOfDayUndated. Any other task may have one,
+// whatever the time is now: it is an indication, never checked against the
+// clock.
+func cleanTimeOfDay(raw *string, sch schedule.Schedule) (schedule.TimeOfDay, error) {
+	if raw == nil {
+		return schedule.TimeOfDay{}, nil
+	}
+	at, err := schedule.ParseTimeOfDay(*raw)
+	if err != nil {
+		return schedule.TimeOfDay{}, ErrInvalidTimeOfDay
+	}
+	if sch.Kind == schedule.OneOffKind && sch.OneOff.Mode == schedule.NoDate {
+		return schedule.TimeOfDay{}, ErrTimeOfDayUndated
+	}
+	return at, nil
 }
 
 // MemberService lists the members of the signed-in member's household.

@@ -124,6 +124,10 @@
       "gone": "This task isn't here any more.",
       "goneAction": "Back to Now",
       "noteTitle": "A task needs a title with at least one visible character.",
+      "atSetTime": "At a set time",
+      "timeOfDay": "Time of day",
+      "timeHint": "Optional. Without one, the task is just for the day.",
+      "noteTime": "Enter a time of day.",
       "noteDate": "Pick a day for it, or choose No date.",
       "noteFailed": "That did not work. Try again in a moment.",
       "editTask": "Edit task",
@@ -265,6 +269,18 @@
       "signIn": "Sign in",
       "unavailable": "We couldn’t add you right now. Try again in a moment."
     }
+  },
+  "time": {
+    "at": "At",
+    "am": "{{hour}}:{{minute}} AM",
+    "pm": "{{hour}}:{{minute}} PM"
+  },
+  "timeFormat": {
+    "title": "Time format",
+    "note": "How times show on tasks and in the editor. Your own choice. Other members keep theirs.",
+    "h12": "12-hour",
+    "h24": "24-hour",
+    "failed": "The time format could not be saved. Try again."
   },
   "language": {
     "title": "Language",

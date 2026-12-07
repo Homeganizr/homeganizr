@@ -13,11 +13,9 @@ export type MissPolicy = components["schemas"]["MissPolicy"];
 const PREVIEW = "schedule-preview";
 
 export const scheduleKeys = {
-  /** The text is made by the server in the current language, so the language is part of the key. */
-  preview: (language: Language, schedule: Schedule, taskId?: string, missPolicy?: MissPolicy) =>
-    taskId || missPolicy
-      ? memberKey(language, PREVIEW, schedule, { ...(taskId ? { taskId } : {}), ...(missPolicy ? { missPolicy } : {}) })
-      : memberKey(language, PREVIEW, schedule),
+  /** Keep drafts apart by language and refresh them when the account's language or time format changes. */
+  preview: (language: Language, schedule: Schedule, taskId?: string, missPolicy?: MissPolicy, timeOfDay?: string) =>
+    memberKey("follows", PREVIEW, schedule, { language, taskId, missPolicy, timeOfDay }),
 };
 
 /**
@@ -26,18 +24,17 @@ export const scheduleKeys = {
  * `missPolicy` they are the ones the task would have with that policy; left out, the server uses the task's own, or
  * the default of the schedule's kind.
  */
-export const schedulePreviewQuery = (language: Language, schedule: Schedule, taskId?: string, missPolicy?: MissPolicy) =>
+export const schedulePreviewQuery = (language: Language, schedule: Schedule, taskId?: string, missPolicy?: MissPolicy, timeOfDay?: string) =>
   queryOptions({
-    queryKey: scheduleKeys.preview(language, schedule, taskId, missPolicy),
+    queryKey: scheduleKeys.preview(language, schedule, taskId, missPolicy, timeOfDay),
     retry: false,
     queryFn: async ({ signal }) => {
-      const query = { ...(taskId ? { taskId } : {}), ...(missPolicy ? { missPolicy } : {}) };
-      return ensureOk(await api.POST("/api/v1/schedule/preview", { body: schedule, signal, ...(taskId || missPolicy ? { params: { query } } : {}) }));
+      return ensureOk(await api.POST("/api/v1/schedule/preview", { body: schedule, signal, params: { query: { taskId, missPolicy, timeOfDay } } }));
     },
   });
 
-export function useSchedulePreview(schedule: Schedule, taskId?: string, missPolicy?: MissPolicy) {
-  return useQuery(schedulePreviewQuery(useLanguage(), schedule, taskId, missPolicy));
+export function useSchedulePreview(schedule: Schedule, taskId?: string, missPolicy?: MissPolicy, timeOfDay?: string) {
+  return useQuery(schedulePreviewQuery(useLanguage(), schedule, taskId, missPolicy, timeOfDay));
 }
 
 /**
@@ -48,5 +45,5 @@ export function useSchedulePreview(schedule: Schedule, taskId?: string, missPoli
 export const invalidateSchedulePreviewsOfTasks = (queryClient: QueryClient) =>
   invalidateEntries(queryClient, {
     predicate: ({ queryKey }) =>
-      queryKey[0] === "member" && queryKey[2] === PREVIEW && typeof queryKey[4] === "object" && queryKey[4] !== null && "taskId" in queryKey[4],
+      queryKey[0] === "member" && queryKey[2] === PREVIEW && typeof queryKey[4] === "object" && queryKey[4] !== null && "taskId" in queryKey[4] && typeof queryKey[4].taskId === "string",
   });

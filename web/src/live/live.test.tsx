@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import { currentLanguage } from "../i18n";
 import { reportError } from "../lib/report-error";
 import { reloadPage } from "../lib/reload";
+import { emptyNow, entry, task } from "../test/tasks";
 import { FakeWebSocket } from "../test/fakeWebSocket";
 import { json, mockSession, notSignedIn, renderApp, sam, type Me } from "../test/server";
 import { QueryClient } from "@tanstack/react-query";
@@ -26,7 +27,7 @@ afterEach(() => {
   vi.mocked(reloadPage).mockClear();
 });
 
-const spanishSam: Me = { ...sam, member: { ...sam.member, language: "es" } };
+const spanishSam: Me = { ...sam, member: { ...sam.member, language: "es", time_format: "h24" } };
 const meRequests = () => server.requests.filter((key) => key === "GET /api/v1/me").length;
 const lastSocket = () => FakeWebSocket.all[FakeWebSocket.all.length - 1]!;
 const hello = { type: "hello", version: "dev" } as const;
@@ -43,9 +44,9 @@ async function waitForNextSocket(limit = 2 * maxDelay) {
 }
 
 /** Signed-in app on House, its live socket open. */
-async function openApp(extra: Parameters<typeof mockSession>[1] = {}) {
+async function openApp(extra: Parameters<typeof mockSession>[1] = {}, options?: { navigation: true }) {
   server = mockSession(sam, extra);
-  const view = renderApp("/house");
+  const view = renderApp("/house", options);
   await screen.findByRole("heading", { level: 1, name: "House" });
   await waitFor(() => expect(FakeWebSocket.all).toHaveLength(1));
   const socket = lastSocket();
@@ -397,7 +398,7 @@ test("the first try that opens after a refused one still catches up", async () =
 });
 
 describe("the order in which the language reaches the screen", () => {
-  const frenchSam: Me = { ...sam, member: { ...sam.member, language: "fr" } };
+  const frenchSam: Me = { ...sam, member: { ...sam.member, language: "fr", time_format: "h24" } };
   const patches = () => server.requests.filter((key) => key === "PATCH /api/v1/me").length;
 
   /** `GET /me` answers at once, until `hold()` says the next answer waits for `release()`. */
@@ -506,11 +507,14 @@ describe("the order in which the language reaches the screen", () => {
   test("a save's answer that comes after a newer live message does not undo it", async () => {
     const user = userEvent.setup();
     let confirm!: () => void;
+    let holds = sam;
     const { socket } = await openApp({
+      "GET /api/v1/me": () => json(200, holds),
       "PATCH /api/v1/me": () => new Promise<Response>((resolve) => (confirm = () => resolve(json(200, spanishSam)))),
     });
     await user.click(screen.getByRole("radio", { name: "Español" }));
     act(() => socket.receive({ type: "me.updated", me: spanishSam }));
+    holds = frenchSam;
     act(() => socket.receive({ type: "me.updated", me: frenchSam }));
     await waitFor(() => expect(currentLanguage()).toBe("fr"));
     confirm();
@@ -559,4 +563,30 @@ describe("the order in which the language reaches the screen", () => {
     expect(currentLanguage()).toBe("fr");
     expect(readPendingLanguage()).toBeNull();
   });
+});
+
+test("me.updated refreshes an open preview and updates Now and House without saving the preference again", async () => {
+  const timed = task(1, "Put out the bins", {
+    time_of_day: "20:00",
+    schedule: { kind: "oneOff", when: { mode: "scheduledDay", date: "2026-12-02" } },
+  });
+  let sentence = "Once, on Wednesday 2 December 2026, at 8:00 PM.";
+  const { socket, navigate } = await openApp({
+    "GET /api/v1/now": () => json(200, { ...emptyNow(), due_today: [entry(1, timed.title, { time_of_day: timed.time_of_day, schedule: timed.schedule })] }),
+    [`GET /api/v1/tasks/${timed.id}`]: () => json(200, timed),
+    "POST /api/v1/schedule/preview": () => json(200, { sentence, nextDates: [] }),
+  }, { navigation: true });
+  expect(screen.getByRole("radio", { name: /^12-hour/ })).toBeChecked();
+  await act(async () => navigate(`/tasks/${timed.id}`));
+  expect(await screen.findByText(sentence)).toBeVisible();
+  const changed = { ...sam, member: { ...sam.member, time_format: "h24", chosen_time_format: "h24" } };
+  sentence = "Once, on Wednesday 2 December 2026, at 20:00.";
+  act(() => socket.receive({ type: "me.updated", me: changed }));
+  expect(await screen.findByText(sentence)).toBeVisible();
+  expect(server.requests.filter((request) => request === "POST /api/v1/schedule/preview")).toHaveLength(2);
+  await act(async () => navigate("/now"));
+  expect(await screen.findByText("20:00")).toHaveAttribute("datetime", "20:00");
+  await act(async () => navigate("/house"));
+  expect(await screen.findByRole("radio", { name: /^24-hour/ })).toBeChecked();
+  expect(server.requests).not.toContain("PATCH /api/v1/me");
 });

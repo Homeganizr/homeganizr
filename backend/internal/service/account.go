@@ -9,15 +9,18 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"golang.org/x/text/language"
 
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/events"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
@@ -83,8 +86,36 @@ var MemberColours = []string{"magenta", "yellow", "lime", "violet", "sky"}
 // Languages are the languages a member can choose; the first is the default.
 var Languages = []string{"en", "fr", "es"}
 
+// TimeFormats are the time formats a member can choose: times of day on a
+// 12-hour clock, or on a 24-hour clock.
+var TimeFormats = []string{string(i18n.H12), string(i18n.H24)}
+
+// ErrInvalidTimeFormat is a time format that is not one of TimeFormats.
+var ErrInvalidTimeFormat = errors.New("the time format is not one the app knows")
+
+// EffectiveTimeFormat is the time format in effect for member m: the one
+// they chose, or while they have chosen none, the one of their language
+// (12-hour in English, 24-hour in French and Spanish).
+func EffectiveTimeFormat(m store.Member) i18n.TimeFormat {
+	return timeFormatFor(m.TimeFormat, m.Language)
+}
+
+// timeFormatFor is the time format in effect for a member who chose chosen
+// ("" for none) and reads language.
+func timeFormatFor(chosen, lang string) i18n.TimeFormat {
+	if slices.Contains(TimeFormats, chosen) {
+		return i18n.TimeFormat(chosen)
+	}
+	tag, err := language.Parse(lang)
+	if err != nil {
+		tag = i18n.English
+	}
+	return i18n.DefaultTimeFormat(tag)
+}
+
 // Log keys of the account lines.
 const (
+	keyTimeFormat         = "time_format"
 	keyLimit              = "limit"
 	keyPauseMS            = "pause_ms"
 	keySweptConfirmations = "swept_confirmations"
@@ -742,6 +773,7 @@ func (s *AccountService) identify(ctx context.Context, tokenHash []byte, renew b
 			return err
 		}
 		id.Language = m.Language
+		id.TimeFormat = m.TimeFormat
 		return nil
 	})
 	if errors.Is(err, store.ErrNotFound) {
@@ -776,18 +808,35 @@ func (s *AccountService) Me(ctx context.Context) (Me, error) {
 	return me, err
 }
 
-// UpdateLanguage saves the signed-in member's language, which then wins over
-// the request's for everything they read.
-func (s *AccountService) UpdateLanguage(ctx context.Context, language string) (Me, error) {
+// ErrNoPreference is a change of the member's own settings that names none
+// of them (the contract requires one).
+var ErrNoPreference = errors.New("no setting to change")
+
+// UpdatePreferences saves the signed-in member's own settings: their
+// language, which then wins over the request's for everything they read,
+// and their time format, how times of day are written for them ("h12" or
+// "h24"; once chosen, it stays whatever the language). A setting given as
+// "" keeps its value. A language the app is not translated into is saved as
+// English; a time format it does not know is ErrInvalidTimeFormat. Every
+// open screen of the member is told (me.updated).
+func (s *AccountService) UpdatePreferences(ctx context.Context, lang, timeFormat string) (Me, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
 		return Me{}, errNotSignedIn
 	}
-	language = supportedLanguage(language)
+	if lang == "" && timeFormat == "" {
+		return Me{}, ErrNoPreference
+	}
+	if lang != "" {
+		lang = supportedLanguage(lang)
+	}
+	if timeFormat != "" && !slices.Contains(TimeFormats, timeFormat) {
+		return Me{}, ErrInvalidTimeFormat
+	}
 	now := s.now()
 	var me Me
 	err := s.HouseholdTx.Do(ctx, func(ctx context.Context) error {
-		m, err := s.Members.UpdateLanguage(ctx, id.MemberID, language, now)
+		m, err := s.Members.UpdatePreferences(ctx, id.MemberID, store.MemberPreferences{Language: lang, TimeFormat: timeFormat}, now)
 		if err != nil {
 			return err
 		}
@@ -802,8 +851,14 @@ func (s *AccountService) UpdateLanguage(ctx context.Context, language string) (M
 	if err != nil {
 		return Me{}, err
 	}
-	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "member language changed",
-		slog.String(observability.KeyMemberID, id.MemberID.String()), slog.String(keyLanguage, language))
+	attrs := []slog.Attr{slog.String(observability.KeyMemberID, id.MemberID.String())}
+	if lang != "" {
+		attrs = append(attrs, slog.String(keyLanguage, lang))
+	}
+	if timeFormat != "" {
+		attrs = append(attrs, slog.String(keyTimeFormat, timeFormat))
+	}
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "member preferences changed", attrs...)
 	// Every open screen of the member follows, this one included.
 	s.publish(ctx, events.ToMember(id.HouseholdID, id.MemberID), events.Message{Type: events.TypeMeUpdated, Payload: me})
 	return me, nil

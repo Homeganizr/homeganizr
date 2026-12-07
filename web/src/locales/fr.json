@@ -139,6 +139,10 @@
       "gone": "Cette tâche n'existe plus.",
       "goneAction": "Retour à À faire",
       "noteTitle": "Une tâche a besoin d'un titre avec au moins un caractère visible.",
+      "atSetTime": "À une heure précise",
+      "timeOfDay": "Heure",
+      "timeHint": "Facultatif. Sans heure précise, la tâche est prévue pour la journée.",
+      "noteTime": "Indique une heure.",
       "noteDate": "Choisis un jour, ou choisis Sans date.",
       "noteFailed": "Ça n'a pas marché. Réessaie dans un instant.",
       "editTask": "Modifier la tâche",
@@ -287,6 +291,18 @@
       "signIn": "Connexion",
       "unavailable": "Impossible de t'ajouter pour le moment. Réessaie dans un instant."
     }
+  },
+  "time": {
+    "at": "À",
+    "am": "{{hour}}:{{minute}} AM",
+    "pm": "{{hour}}:{{minute}} PM"
+  },
+  "timeFormat": {
+    "title": "Format de l'heure",
+    "note": "Choisis comment l'heure s'affiche sur les tâches et dans le formulaire. Chaque membre a son propre format.",
+    "h12": "12 h",
+    "h24": "24 h",
+    "failed": "Impossible d'enregistrer le format de l'heure. Réessaie."
   },
   "language": {
     "title": "Langue",

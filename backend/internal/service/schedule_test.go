@@ -15,9 +15,9 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
@@ -79,7 +79,7 @@ func TestSchedulePreview(t *testing.T) {
 		Pattern: schedule.ChosenWeekdays, Every: 1, Weekdays: []time.Weekday{thursday, time.Monday}, From: date(t, "2026-11-30"),
 	}}
 
-	got, err := svc.Preview(ctx, s)
+	got, err := svc.Preview(ctx, s, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "Monday and Thursday, every week.", got.Sentence)
 	assert.Equal(t, "Counted from Monday 30 November 2026. Fixed to the calendar: doing it early or late never moves the next one.", got.Note)
@@ -88,7 +88,7 @@ func TestSchedulePreview(t *testing.T) {
 
 	// The language comes from the context.
 	fr := i18n.WithLanguage(ctx, i18n.French)
-	got, err = svc.Preview(fr, s)
+	got, err = svc.Preview(fr, s, nil)
 	require.NoError(t, err)
 	want, err := schedule.Describe(s, i18n.French)
 	require.NoError(t, err)
@@ -101,7 +101,7 @@ func TestSchedulePreview(t *testing.T) {
 func TestSchedulePreviewNoDate(t *testing.T) {
 	svc, ctx := previewIn(t, "UTC")
 	got, err := svc.Preview(ctx,
-		schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}})
+		schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "Once, whenever it gets done.", got.Sentence)
 	assert.Equal(t, "No date. It waits on the list.", got.Note)
@@ -111,7 +111,7 @@ func TestSchedulePreviewNoDate(t *testing.T) {
 func TestSchedulePreviewOneOffHasNoNote(t *testing.T) {
 	svc, ctx := previewIn(t, "UTC")
 	got, err := svc.Preview(ctx,
-		schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.Deadline, Date: date(t, "2026-12-12")}})
+		schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.Deadline, Date: date(t, "2026-12-12")}}, nil)
 	require.NoError(t, err)
 	assert.Equal(t, "Once, by Saturday 12 December 2026.", got.Sentence)
 	assert.Empty(t, got.Note)
@@ -134,7 +134,7 @@ func TestSchedulePreviewRefusals(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := svc.Preview(ctx, tt.s)
+			_, err := svc.Preview(ctx, tt.s, nil)
 			var ve *schedule.ValidationError
 			require.ErrorAs(t, err, &ve)
 			assert.Equal(t, tt.field, ve.Field)
@@ -151,7 +151,7 @@ func TestSchedulePreviewIsLoggedAtDebug(t *testing.T) {
 	s := schedule.Schedule{Kind: schedule.CalendarKind, Calendar: schedule.Calendar{
 		Pattern: schedule.ChosenWeekdays, Every: 1, Weekdays: []time.Weekday{time.Monday}, From: date(t, "2026-11-30"),
 	}}
-	got, err := svc.Preview(ctx, s)
+	got, err := svc.Preview(ctx, s, nil)
 	require.NoError(t, err)
 
 	line := rec.One("schedule previewed")
@@ -168,12 +168,12 @@ func TestSchedulePreviewCountsFromTodayInTheHouseholdsTimeZone(t *testing.T) {
 	saturday := schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: date(t, "2026-12-05")}}
 
 	svc, ctx := previewIn(t, "America/Los_Angeles") // Saturday afternoon
-	got, err := svc.Preview(ctx, saturday)
+	got, err := svc.Preview(ctx, saturday, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []schedule.Date{date(t, "2026-12-05")}, got.NextDates)
 
 	svc, ctx = previewIn(t, "Pacific/Auckland") // already Sunday
-	_, err = svc.Preview(ctx, saturday)
+	_, err = svc.Preview(ctx, saturday, nil)
 	var ve *schedule.ValidationError
 	require.ErrorAs(t, err, &ve)
 	assert.Equal(t, schedule.OneOffDatePast, ve.Reason)
@@ -182,7 +182,7 @@ func TestSchedulePreviewCountsFromTodayInTheHouseholdsTimeZone(t *testing.T) {
 // The preview is for signed-in members only.
 func TestSchedulePreviewNeedsAMember(t *testing.T) {
 	svc, _ := previewIn(t, "UTC")
-	_, err := svc.Preview(t.Context(), schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}})
+	_, err := svc.Preview(t.Context(), schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}, nil)
 	require.Error(t, err)
 }
 
@@ -192,15 +192,15 @@ func TestSchedulePreviewIsLimitedPerMember(t *testing.T) {
 	s := schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}
 	ctx := signedIn(t.Context())
 	for range 2 {
-		_, err := svc.Preview(ctx, s)
+		_, err := svc.Preview(ctx, s, nil)
 		require.NoError(t, err)
 	}
-	_, err := svc.Preview(ctx, s)
+	_, err := svc.Preview(ctx, s, nil)
 	var tooMany *service.TooManyError
 	require.ErrorAs(t, err, &tooMany)
 	assert.Equal(t, service.LimitPreview, tooMany.Limit)
 	assert.Equal(t, time.Second, tooMany.RetryAfter, "one a second refills")
 
-	_, err = svc.Preview(signedIn(t.Context()), s)
+	_, err = svc.Preview(signedIn(t.Context()), s, nil)
 	assert.NoError(t, err, "each member has their own allowance")
 }

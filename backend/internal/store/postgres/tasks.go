@@ -88,7 +88,7 @@ func (r *TaskRepository) Create(ctx context.Context, id uuid.UUID, f store.TaskF
 		AfterCompletionEvery: cols.every, AfterCompletionUnit: cols.unit, AfterCompletionFirstDue: cols.firstDue, ScheduleEnd: cols.end,
 		CalendarPattern: c.pattern, CalendarEvery: c.every, CalendarUnit: c.unit, CalendarWeekdays: c.weekdays,
 		CalendarDayOfMonth: c.dayOfMonth, CalendarOrdinal: c.ordinal, CalendarWeekday: c.weekday, CalendarFrom: c.from,
-		MissPolicy: policy, AssigneeID: f.AssigneeID, RoomID: f.RoomID, At: at,
+		MissPolicy: policy, TimeOfDay: timeOfDayToPG(f.TimeOfDay), AssigneeID: f.AssigneeID, RoomID: f.RoomID, At: at,
 	})
 	if err != nil {
 		return store.Task{}, taskReference(err)
@@ -140,7 +140,7 @@ func (r *TaskRepository) Update(ctx context.Context, id uuid.UUID, f store.TaskF
 		AfterCompletionEvery: cols.every, AfterCompletionUnit: cols.unit, AfterCompletionFirstDue: cols.firstDue, ScheduleEnd: cols.end,
 		CalendarPattern: c.pattern, CalendarEvery: c.every, CalendarUnit: c.unit, CalendarWeekdays: c.weekdays,
 		CalendarDayOfMonth: c.dayOfMonth, CalendarOrdinal: c.ordinal, CalendarWeekday: c.weekday, CalendarFrom: c.from,
-		MissPolicy: policy, AssigneeID: f.AssigneeID, RoomID: f.RoomID, At: at,
+		MissPolicy: policy, TimeOfDay: timeOfDayToPG(f.TimeOfDay), AssigneeID: f.AssigneeID, RoomID: f.RoomID, At: at,
 	})
 	if err != nil {
 		return store.Task{}, notFound(taskReference(err))
@@ -349,7 +349,7 @@ func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurre
 			AfterCompletionFirstDue: row.AfterCompletionFirstDue, ScheduleEnd: row.ScheduleEnd,
 			CalendarPattern: row.CalendarPattern, CalendarEvery: row.CalendarEvery, CalendarUnit: row.CalendarUnit,
 			CalendarWeekdays: row.CalendarWeekdays, CalendarDayOfMonth: row.CalendarDayOfMonth, CalendarOrdinal: row.CalendarOrdinal,
-			CalendarWeekday: row.CalendarWeekday, CalendarFrom: row.CalendarFrom, MissPolicy: row.MissPolicy,
+			CalendarWeekday: row.CalendarWeekday, CalendarFrom: row.CalendarFrom, MissPolicy: row.MissPolicy, TimeOfDay: row.TimeOfDay,
 			AssigneeID: row.AssigneeID, RoomID: row.RoomID, CreatedAt: row.TaskCreatedAt, UpdatedAt: row.TaskUpdatedAt,
 		})
 		if err != nil {
@@ -683,8 +683,12 @@ func taskFromRow(row gen.Task) (store.Task, error) {
 	if err != nil {
 		return store.Task{}, err
 	}
+	at, err := timeOfDayFromPG(row.TimeOfDay)
+	if err != nil {
+		return store.Task{}, err
+	}
 	t := store.Task{
-		ID: row.ID, HouseholdID: row.HouseholdID, Title: row.Title, Schedule: s, Policy: policy,
+		ID: row.ID, HouseholdID: row.HouseholdID, Title: row.Title, Schedule: s, Policy: policy, TimeOfDay: at,
 		AssigneeID: row.AssigneeID, RoomID: row.RoomID, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 	if row.Notes != nil {
@@ -747,6 +751,32 @@ func optionalText(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+// timeOfDayToPG is NULL for no time.
+func timeOfDayToPG(t schedule.TimeOfDay) pgtype.Time {
+	if t.IsZero() {
+		return pgtype.Time{}
+	}
+	return pgtype.Time{Microseconds: (int64(t.Hour())*60 + int64(t.Minute())) * int64(time.Minute/time.Microsecond), Valid: true}
+}
+
+// timeOfDayFromPG is no time for NULL. A time with seconds, which the
+// table's check refuses, is not one of ours.
+func timeOfDayFromPG(t pgtype.Time) (schedule.TimeOfDay, error) {
+	if !t.Valid {
+		return schedule.TimeOfDay{}, nil
+	}
+	perMinute := int64(time.Minute / time.Microsecond)
+	if t.Microseconds%perMinute != 0 {
+		return schedule.TimeOfDay{}, errUnknownStoredValue
+	}
+	minutes := t.Microseconds / perMinute
+	at, err := schedule.NewTimeOfDay(int(minutes/60), int(minutes%60))
+	if err != nil {
+		return schedule.TimeOfDay{}, errUnknownStoredValue
+	}
+	return at, nil
 }
 
 // dateToPG is NULL for the zero date.

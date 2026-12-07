@@ -5,6 +5,7 @@ export const iconPaths = {
   tasks: { d: "M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z" },
   house: { d: "M8 1l7 6h-2v8H9v-4H7v4H3V7H1z" },
   grip: { d: "M3 1h3v3H3zM10 1h3v3h-3zM3 6h3v3H3zM10 6h3v3h-3zM3 11h3v3H3zM10 11h3v3h-3z" },
+  time: { d: "M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z", evenodd: true },
   add: { d: "M6 1h4v5h5v4h-5v5H6v-5H1V6h5z" },
 } as const;
 

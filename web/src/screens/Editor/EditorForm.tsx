@@ -19,6 +19,7 @@ import { refusalOf, useSaveTask } from "../../tasks/queries";
 import {
   everyMax,
   everyMin,
+  hasDay,
   inputOf,
   isEvery,
   ordinals,
@@ -28,6 +29,7 @@ import {
   problemOf,
   refusedFieldOf,
   scheduleOf,
+  timeOf,
   weekdays,
   withChange,
   type DateMode,
@@ -43,7 +45,7 @@ import { Panel } from "../House/Panel";
 import { EditorNote } from "./EditorNote";
 import styles from "./EditorScreen.module.css";
 
-type Field = "title" | "notes" | "date" | "every" | "firstDue" | "end" | "weekdays" | "day" | "from" | "rule" | "person" | "room" | "save";
+type Field = "title" | "notes" | "date" | "time" | "every" | "firstDue" | "end" | "weekdays" | "day" | "from" | "rule" | "person" | "room" | "save";
 type Problems = Partial<Record<Field, string>>;
 
 export type EditorFormProps = {
@@ -77,6 +79,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
     title: useId(),
     notes: useId(),
     date: useId(),
+    time: useId(),
     every: useId(),
     firstDue: useId(),
     end: useId(),
@@ -99,6 +102,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
     if ("title" in patch) gone.add("title");
     if ("notes" in patch) gone.add("notes");
     if ("date" in patch || "mode" in patch) gone.add("date");
+    if ("timeOfDay" in patch || "hasTime" in patch || "mode" in patch || "kind" in patch) gone.add("time");
     if ("every" in patch || "unit" in patch) gone.add("every");
     if ("firstDue" in patch || "endDate" in patch) (["firstDue", "end"] as const).forEach((field) => gone.add(field));
     // A calendar rule is read as a whole by the server: a note on the rule or its dates goes when any part of them changes.
@@ -129,6 +133,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
       title: () => document.getElementById(ids.title),
       notes: () => document.getElementById(ids.notes),
       date: () => document.getElementById(ids.date),
+      time: () => document.getElementById(ids.time),
       every: () => document.getElementById(ids.every),
       firstDue: () => document.getElementById(ids.firstDue),
       end: () => document.getElementById(ids.end),
@@ -172,6 +177,10 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
         });
         return focus(field);
       }
+      if (hasDay(draft) && draft.hasTime && !draft.timeOfDay) {
+        setProblems({ time: t("screens.editor.noteTime") });
+        return focus("time");
+      }
       savingNow.current = true;
       setSaving(true);
       try {
@@ -187,6 +196,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
         const field: Field =
           refusal === "invalid_title" ? "title"
           : refusal === "invalid_notes" ? "notes"
+          : refusal === "invalid_time_of_day" ? "time"
           : refusal === "invalid_schedule" ? refusedFieldOf(draft, today)
           : refusal === "member_not_found" ? "person"
           : refusal === "room_not_found" ? "room"
@@ -210,6 +220,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
     title: `${ids.title}-note`,
     notes: `${ids.notes}-note`,
     date: `${ids.date}-note`,
+    time: `${ids.time}-note`,
     every: `${ids.every}-note`,
     firstDue: `${ids.firstDue}-note`,
     end: `${ids.end}-note`,
@@ -227,6 +238,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
     title: aboutNote("title"),
     notes: aboutNote("notes"),
     date: aboutNote("date"),
+    time: aboutNote("time"),
     every: aboutNote("every"),
     firstDue: aboutNote("firstDue"),
     end: aboutNote("end"),
@@ -576,7 +588,6 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
                   <EditorNote id={noteIds.from} text={problems.from} />
                 </div>
               </div>
-              {ending}
             </>
           ) : (
             <>
@@ -628,9 +639,37 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
                   <EditorNote id={noteIds.firstDue} text={problems.firstDue} />
                 </div>
               </div>
-              {ending}
             </>
           )}
+          {hasDay(draft) ? (
+            <div className={styles.sub}>
+              <div className={styles.timeRule}>
+                <Toggle
+                  label={t("screens.editor.atSetTime")}
+                  aria-describedby={`${ids.time}-hint`}
+                  checked={draft.hasTime}
+                  aria-disabled={saving || undefined}
+                  onChange={(event) => change({ hasTime: event.target.checked })}
+                />
+                {draft.hasTime ? (
+                  <TextInput
+                    id={ids.time}
+                    type="time"
+                    look="time"
+                    hideLabel
+                    label={t("screens.editor.timeOfDay")}
+                    value={draft.timeOfDay}
+                    {...busy}
+                    {...about.time}
+                    onChange={(event) => change({ timeOfDay: event.target.value })}
+                  />
+                ) : null}
+              </div>
+              <p id={`${ids.time}-hint`} className={styles.policyHint}>{t("screens.editor.timeHint")}</p>
+              <EditorNote id={noteIds.time} text={problems.time} />
+            </div>
+          ) : null}
+          {draft.kind !== "oneOff" ? ending : null}
         </div>
       </Panel>
 
@@ -697,7 +736,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
       <aside className={styles.side}>
         <div>
           {schedule ? (
-            <SchedulePlain schedule={schedule} taskId={taskId} missPolicy={policyOf(draft)}>
+            <SchedulePlain schedule={schedule} taskId={taskId} missPolicy={policyOf(draft)} timeOfDay={timeOf(draft)}>
               {facts}
             </SchedulePlain>
           ) : problemOf(draft) === "weekdays" ? (

@@ -39,7 +39,7 @@ type Event = "L" | "G" | "S" | "E" | "D" | "I" | "C";
 type Case = { events: Event[]; save: Save; read: Read; who: Who | null; earlier: boolean };
 
 const alex: Me = { ...sam, member: { ...sam.member, id: "alex-id", name: "Alex" } };
-const withLanguage = (me: Me, language: Me["member"]["language"]): Me => ({ ...me, member: { ...me.member, language } });
+const withLanguage = (me: Me, language: Me["member"]["language"]): Me => ({ ...me, member: { ...me.member, language, time_format: me.member.chosen_time_format ?? (language === "en" ? "h12" : "h24") } });
 
 function permutations<T>(items: T[]): T[][] {
   if (items.length <= 1) return [items];

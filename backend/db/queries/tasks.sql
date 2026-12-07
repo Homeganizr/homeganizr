@@ -18,12 +18,12 @@ SELECT count(*)::int FROM occurrences WHERE household_id = $1 AND state = 'open'
 INSERT INTO tasks (id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date,
     after_completion_every, after_completion_unit, after_completion_first_due, schedule_end,
     calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month,
-    calendar_ordinal, calendar_weekday, calendar_from, miss_policy,
+    calendar_ordinal, calendar_weekday, calendar_from, miss_policy, time_of_day,
     assignee_id, room_id, created_at, updated_at)
 VALUES (@id, @household_id, @title, @notes, @schedule_kind, @one_off_mode, @one_off_date,
     @after_completion_every, @after_completion_unit, @after_completion_first_due, @schedule_end,
     @calendar_pattern, @calendar_every, @calendar_unit, @calendar_weekdays, @calendar_day_of_month,
-    @calendar_ordinal, @calendar_weekday, @calendar_from, @miss_policy,
+    @calendar_ordinal, @calendar_weekday, @calendar_from, @miss_policy, @time_of_day,
     @assignee_id, @room_id, @at, @at)
 RETURNING *;
 
@@ -43,7 +43,7 @@ UPDATE tasks SET title = @title, notes = @notes, schedule_kind = @schedule_kind,
     calendar_unit = @calendar_unit, calendar_weekdays = @calendar_weekdays,
     calendar_day_of_month = @calendar_day_of_month, calendar_ordinal = @calendar_ordinal,
     calendar_weekday = @calendar_weekday, calendar_from = @calendar_from, miss_policy = @miss_policy,
-    assignee_id = @assignee_id, room_id = @room_id, updated_at = @at
+    time_of_day = @time_of_day, assignee_id = @assignee_id, room_id = @room_id, updated_at = @at
 WHERE household_id = @household_id AND id = @id
 RETURNING *;
 
@@ -117,7 +117,7 @@ SELECT o.id AS occurrence_id, o.due,
     t.id AS task_id, t.title, t.schedule_kind, t.one_off_mode, t.one_off_date,
     t.after_completion_every, t.after_completion_unit, t.after_completion_first_due, t.schedule_end,
     t.calendar_pattern, t.calendar_every, t.calendar_unit, t.calendar_weekdays, t.calendar_day_of_month,
-    t.calendar_ordinal, t.calendar_weekday, t.calendar_from, t.miss_policy,
+    t.calendar_ordinal, t.calendar_weekday, t.calendar_from, t.miss_policy, t.time_of_day,
     t.assignee_id, t.room_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
     m.name AS assignee_name, m.colour AS assignee_colour,
     r.name AS room_name

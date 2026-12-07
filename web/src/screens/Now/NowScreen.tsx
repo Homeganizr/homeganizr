@@ -14,7 +14,7 @@ import { PageHead } from "../../shell/PageHead";
 import { savedFor } from "../../tasks/backTarget";
 import { weekdays } from "../../tasks/taskDraft";
 import { useSingleShot } from "../../lib/useSingleShot";
-import { useSessionEpoch } from "../../session/queries";
+import { useMe, useSessionEpoch } from "../../session/queries";
 import { useBusyOccurrences, useNow, type NowEntry, type NowSection } from "../../tasks/queries";
 import { useAnnouncer } from "../House/useAnnouncer";
 import { useFocusRescue } from "./useFocusRescue";
@@ -36,6 +36,7 @@ export function NowScreen() {
   const location = useLocation();
   const navigate = useNavigate();
   const now = useNow();
+  const timeFormat = useMe().data?.member.time_format;
   // What is said and shown about the rows belongs to the session: nothing of one is announced or shown in the next.
   const epoch = useSessionEpoch();
   const { say, add, clear, region } = useAnnouncer(epoch);
@@ -183,6 +184,7 @@ export function NowScreen() {
         key={id}
         rowId={id}
         title={entry.title}
+        time={entry.time_of_day && timeFormat ? { value: entry.time_of_day, label: format.time(entry.time_of_day, timeFormat) } : undefined}
         href={`/tasks/${entry.task_id}`}
         linkState={{ from }}
         meta={metaOf(section, entry)}

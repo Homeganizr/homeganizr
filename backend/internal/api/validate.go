@@ -225,6 +225,13 @@ func writeError(ctx context.Context, err error, w http.ResponseWriter, status in
 		code, ref = "payload_too_large", refusal{rule: observability.RuleBodyTooLarge, id: i18n.ErrorPayloadTooLargeBody}
 	} else {
 		ref = describe(err)
+		// A malformed time has its own 422 response on create, edit and
+		// preview, including when the contract catches it before binding.
+		if status == http.StatusBadRequest &&
+			(ref.rule == "pattern" || ref.rule == "maxLength") &&
+			(ref.field == "/time_of_day" || ref.field == "timeOfDay") {
+			status, code, ref.id = http.StatusUnprocessableEntity, "invalid_time_of_day", i18n.ErrorInvalidTimeOfDay
+		}
 	}
 	// kin-openapi's own message carries the schema and the rejected value: it
 	// is never sent and never logged, at any level. The reason logged is the

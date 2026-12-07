@@ -47,6 +47,7 @@ const (
 	codeOccurrenceNotFound = "occurrence_not_found"
 	codeOccurrenceNotOpen  = "occurrence_not_open"
 	codeCannotUndo         = "cannot_undo"
+	codeInvalidTimeOfDay   = "invalid_time_of_day"
 )
 
 func (h *Handler) GetNow(ctx context.Context, _ gen.GetNowRequestObject) (gen.GetNowResponseObject, error) {
@@ -217,6 +218,9 @@ func taskRefusal(err error) (refusal, bool) {
 	unprocessable := func(code, field string, id i18n.MessageID) (refusal, bool) {
 		return refusal{status: http.StatusUnprocessableEntity, code: code, field: field, id: id}, true
 	}
+	if r, ok := timeOfDayRefusal(err, "/time_of_day"); ok {
+		return r, true
+	}
 	switch {
 	case errors.Is(err, service.ErrTitleBlank):
 		return unprocessable(codeInvalidTitle, "/title", i18n.ErrorInvalidTitleBlank)
@@ -236,6 +240,18 @@ func taskRefusal(err error) (refusal, bool) {
 		return refusal{status: http.StatusConflict, code: codeTooManyTasks, id: i18n.ErrorTooManyTasks}, true
 	case errors.Is(err, service.ErrTasksBusy):
 		return refusal{status: http.StatusServiceUnavailable, code: codeUnavailable, id: i18n.ErrorTasksBusy}, true
+	}
+	return refusal{}, false
+}
+
+// timeOfDayRefusal is the answer to a time of day the task service refuses,
+// sent as field (the body's time_of_day, or the preview's timeOfDay).
+func timeOfDayRefusal(err error, field string) (refusal, bool) {
+	switch {
+	case errors.Is(err, service.ErrInvalidTimeOfDay):
+		return refusal{status: http.StatusUnprocessableEntity, code: codeInvalidTimeOfDay, field: field, id: i18n.ErrorInvalidTimeOfDay}, true
+	case errors.Is(err, service.ErrTimeOfDayUndated):
+		return refusal{status: http.StatusUnprocessableEntity, code: codeInvalidTimeOfDay, field: field, id: i18n.ErrorTimeOfDayUndated}, true
 	}
 	return refusal{}, false
 }
@@ -291,6 +307,7 @@ func taskInputFromAPI(body *gen.TaskInput) (service.TaskInput, bool) {
 	in := service.TaskInput{
 		Title:      body.Title,
 		Schedule:   sch,
+		TimeOfDay:  body.TimeOfDay,
 		AssigneeID: body.AssigneeId,
 		RoomID:     body.RoomId,
 	}
@@ -483,7 +500,7 @@ var errNotOneOff = errors.New("the task's schedule is not one-off")
 // when that is later than today (left out when zero).
 func savedTaskToAPI(t gen.Task, showsOnNowFrom schedule.Date) gen.SavedTask {
 	out := gen.SavedTask{
-		Id: t.Id, Title: t.Title, Notes: t.Notes, Schedule: t.Schedule, MissPolicy: t.MissPolicy,
+		Id: t.Id, Title: t.Title, Notes: t.Notes, Schedule: t.Schedule, TimeOfDay: t.TimeOfDay, MissPolicy: t.MissPolicy,
 		AssigneeId: t.AssigneeId, RoomId: t.RoomId,
 	}
 	if !showsOnNowFrom.IsZero() {
@@ -498,7 +515,10 @@ func taskToAPI(t store.Task) (gen.Task, error) {
 	if err != nil {
 		return gen.Task{}, err
 	}
-	out := gen.Task{Id: t.ID, Title: t.Title, Schedule: sch, MissPolicy: missPolicyToAPI(t.Policy), AssigneeId: t.AssigneeID, RoomId: t.RoomID}
+	out := gen.Task{
+		Id: t.ID, Title: t.Title, Schedule: sch, TimeOfDay: timeOfDayToAPI(t.TimeOfDay),
+		MissPolicy: missPolicyToAPI(t.Policy), AssigneeId: t.AssigneeID, RoomId: t.RoomID,
+	}
 	if t.Notes != "" {
 		notes := t.Notes
 		out.Notes = &notes
@@ -520,7 +540,7 @@ func nowEntriesToAPI(ctx context.Context, list []store.NowOccurrence) []gen.NowE
 				observability.Err(err))
 			continue
 		}
-		e := gen.NowEntry{OccurrenceId: o.ID, TaskId: o.Task.ID, Title: o.Task.Title, Schedule: sch}
+		e := gen.NowEntry{OccurrenceId: o.ID, TaskId: o.Task.ID, Title: o.Task.Title, Schedule: sch, TimeOfDay: timeOfDayToAPI(o.Task.TimeOfDay)}
 		if !o.Due.IsZero() {
 			d := dateToAPI(o.Due)
 			e.Date = &d
@@ -536,4 +556,14 @@ func nowEntriesToAPI(ctx context.Context, list []store.NowOccurrence) []gen.NowE
 		out = append(out, e)
 	}
 	return out
+}
+
+// timeOfDayToAPI is the contract's form of a task's time of day, HH:MM; nil
+// for none.
+func timeOfDayToAPI(t schedule.TimeOfDay) *gen.TimeOfDay {
+	if t.IsZero() {
+		return nil
+	}
+	v := t.String()
+	return &v
 }

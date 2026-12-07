@@ -49,6 +49,10 @@ One table for the web catalogues (`web/src/locales/*.json`) and the backend ones
 | Press start | Appuie sur Start | Presiona Start | "Start" stays in English, as on an arcade machine |
 | New game | Nouvelle partie | Nueva partida | |
 | Time zone | Fuseau horaire | Zona horaria | Spanish "zona" alone means a room; "zona horaria" is always the whole phrase |
+| Time of day / At a set time | Heure / À une heure précise | Hora / A una hora fija | field and switch in the task editor |
+| Time format | Format de l'heure | Formato de hora | member preference on House |
+| 12-hour / 24-hour | 12 h / 24 h | 12 horas / 24 horas | labels on House; both languages show 24-hour times as `08:00` and `20:00` |
+| AM / PM | AM / PM | a. m. / p. m. | use no-break spaces to keep each time together; a Spanish abbreviation's last period also closes the sentence |
 | Email | E-mail | Correo electrónico | "correo" alone in running text |
 | Password | Mot de passe | Contraseña | |
 | Language | Langue | Idioma | |

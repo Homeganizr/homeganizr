@@ -49,18 +49,22 @@ INSERT INTO members (id, household_id, name, colour, language, owner, created_at
 VALUES ($1, $2, $3, $4, $5, $6, $7, $7);
 
 -- name: GetMember :one
-SELECT id, household_id, name, colour, language, owner, created_at, updated_at
+SELECT id, household_id, name, colour, language, owner, created_at, updated_at, time_format
 FROM members
 WHERE household_id = $1 AND id = $2;
 
--- name: UpdateMemberLanguage :one
-UPDATE members SET language = $3, updated_at = $4
-WHERE household_id = $1 AND id = $2
-RETURNING id, household_id, name, colour, language, owner, created_at, updated_at;
+-- name: UpdateMemberPreferences :one
+-- The member's own settings: each one given (not NULL) is written, the
+-- others keep their value. A time format, once chosen, is never set back to
+-- none here.
+UPDATE members SET language = coalesce(sqlc.narg(language), language),
+    time_format = coalesce(sqlc.narg(time_format), time_format), updated_at = @updated_at
+WHERE household_id = @household_id AND id = @id
+RETURNING id, household_id, name, colour, language, owner, created_at, updated_at, time_format;
 
 -- name: ListMembers :many
 -- The oldest first.
-SELECT id, household_id, name, colour, language, owner, created_at, updated_at
+SELECT id, household_id, name, colour, language, owner, created_at, updated_at, time_format
 FROM members
 WHERE household_id = $1
 ORDER BY created_at, id;

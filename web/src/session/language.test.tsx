@@ -4,6 +4,7 @@ import { currentLanguage } from "../i18n";
 import { FakeWebSocket } from "../test/fakeWebSocket";
 import { memberKey } from "../lib/queryKeys";
 import { json, mockSession, notSignedIn, renderApp, sam, type Me } from "../test/server";
+import { task } from "../test/tasks";
 import { readPendingLanguage, writePendingLanguage } from "./pendingLanguage";
 import { sessionEpoch, sessionKeys } from "./queries";
 
@@ -62,6 +63,33 @@ test("leaving the screen inside the app does not cancel the save", async () => {
   await user.click(document.querySelector<HTMLElement>("a[href=\"/now\"]")!);
   await waitFor(() => expect(readPendingLanguage()).toBeNull());
   expect(aborted).toBe(false);
+});
+
+test("confirming a language choice refreshes a timed preview even when the clock format stays the same", async () => {
+  const user = userEvent.setup();
+  const timed = task(1, "Put out the bins", {
+    time_of_day: "20:00",
+    schedule: { kind: "oneOff", when: { mode: "scheduledDay", date: "2026-12-02" } },
+  });
+  const english = "Once, on Wednesday 2 December 2026, at 8:00 PM.";
+  const french = "Une fois, le mercredi 2 décembre 2026 à 8:00 PM.";
+  let saved: Me = { ...sam, member: { ...sam.member, chosen_time_format: "h12" } };
+  let confirm!: () => void;
+  server = mockSession(saved, {
+    "PATCH /api/v1/me": () => new Promise<Response>((resolve) => (confirm = () => {
+      saved = { ...saved, member: { ...saved.member, language: "fr" } };
+      resolve(json(200, saved));
+    })),
+    [`GET /api/v1/tasks/${timed.id}`]: () => json(200, timed),
+    "POST /api/v1/schedule/preview": () => json(200, { sentence: saved.member.language === "fr" ? french : english, nextDates: [] }),
+  });
+  const { navigate } = renderApp("/house", { navigation: true });
+  await user.click(await screen.findByRole("radio", { name: "Français" }));
+  await waitFor(() => expect(currentLanguage()).toBe("fr"));
+  await act(async () => navigate(`/tasks/${timed.id}`));
+  expect(await screen.findByText(english)).toBeVisible();
+  confirm();
+  expect(await screen.findByText(french)).toBeVisible();
 });
 
 test("on the next load a pending choice wins over the account's language, and is saved again", async () => {

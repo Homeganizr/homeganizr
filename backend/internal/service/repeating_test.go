@@ -403,41 +403,41 @@ func TestPreviewingTheEditOfATask(t *testing.T) {
 	once := f.create(t, ctx, "o", onDay(6))
 	f.toDay(8)
 
-	_, err := svc.Preview(ctx, every(1, schedule.Weeks, 6))
+	_, err := svc.Preview(ctx, every(1, schedule.Weeks, 6), nil)
 	var invalid *schedule.ValidationError
 	require.ErrorAs(t, err, &invalid, "as a new task, its first due date is in the past")
 	assert.Equal(t, schedule.FirstDuePast, invalid.Reason)
 
-	got, err := svc.PreviewEdit(ctx, repeating.ID, every(1, schedule.Weeks, 6), 0)
+	got, err := svc.PreviewEdit(ctx, repeating.ID, every(1, schedule.Weeks, 6), 0, nil)
 	require.NoError(t, err, "unchanged, it is not checked again")
 	assert.Equal(t, []schedule.Date{day(6), day(13), day(20)}, got.NextDates, "starting with the date it has on Now")
 	assert.Equal(t, "Every week, counted from the day it was last done.", got.Sentence)
 
-	got, err = svc.PreviewEdit(ctx, repeating.ID, every(1, schedule.Weeks, 6), schedule.AutoDiscard)
+	got, err = svc.PreviewEdit(ctx, repeating.ID, every(1, schedule.Weeks, 6), schedule.AutoDiscard, nil)
 	require.NoError(t, err, "the same schedule, switched to auto-discard")
 	assert.Equal(t, []schedule.Date{day(13), day(20), day(27)}, got.NextDates,
 		"the overdue occurrence would expire, as saving would: the next is counted from its date")
-	got, err = svc.PreviewEdit(ctx, repeating.ID, every(1, schedule.Weeks, 6), schedule.StaysUntilHandled)
+	got, err = svc.PreviewEdit(ctx, repeating.ID, every(1, schedule.Weeks, 6), schedule.StaysUntilHandled, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []schedule.Date{day(6), day(13), day(20)}, got.NextDates, "its own policy, said explicitly")
 
-	got, err = svc.PreviewEdit(ctx, repeating.ID, until(every(2, schedule.Weeks, 6), 25), 0)
+	got, err = svc.PreviewEdit(ctx, repeating.ID, until(every(2, schedule.Weeks, 6), 25), 0, nil)
 	require.NoError(t, err, "only the interval and the end date changed")
 	assert.Equal(t, []schedule.Date{day(6), day(20)}, got.NextDates)
 
-	_, err = svc.PreviewEdit(ctx, repeating.ID, every(1, schedule.Weeks, 7), 0)
+	_, err = svc.PreviewEdit(ctx, repeating.ID, every(1, schedule.Weeks, 7), 0, nil)
 	require.ErrorAs(t, err, &invalid, "a changed first due date follows the rules of a new one")
 	assert.Equal(t, schedule.FirstDuePast, invalid.Reason)
 
-	got, err = svc.PreviewEdit(ctx, once.ID, onDay(6), 0)
+	got, err = svc.PreviewEdit(ctx, once.ID, onDay(6), 0, nil)
 	require.NoError(t, err, "a one-off task from an earlier day too")
 	assert.Equal(t, []schedule.Date{day(6)}, got.NextDates)
 
-	got, err = svc.PreviewEdit(ctx, once.ID, every(3, schedule.Days, 8), 0)
+	got, err = svc.PreviewEdit(ctx, once.ID, every(3, schedule.Days, 8), 0, nil)
 	require.NoError(t, err, "another kind starts anew from today")
 	assert.Equal(t, []schedule.Date{day(8), day(11), day(14)}, got.NextDates)
 
-	_, err = svc.PreviewEdit(ctx, uuid.New(), noDate(), 0)
+	_, err = svc.PreviewEdit(ctx, uuid.New(), noDate(), 0, nil)
 	assert.ErrorIs(t, err, service.ErrTaskNotFound)
 	assert.Equal(t, day(6), f.openOf(t, ctx, repeating.ID).Due, "nothing is saved")
 }

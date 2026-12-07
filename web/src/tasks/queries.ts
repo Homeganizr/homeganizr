@@ -385,6 +385,7 @@ export type TaskRefusal =
   | "invalid_title"
   | "invalid_notes"
   | "invalid_schedule"
+  | "invalid_time_of_day"
   | "member_not_found"
   | "room_not_found"
   | "too_many_tasks"
@@ -400,6 +401,7 @@ const refusals: readonly string[] = [
   "invalid_title",
   "invalid_notes",
   "invalid_schedule",
+  "invalid_time_of_day",
   "member_not_found",
   "room_not_found",
   "too_many_tasks",

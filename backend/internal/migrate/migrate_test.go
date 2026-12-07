@@ -32,6 +32,7 @@ var migrations = []string{
 	"00007_repeat_after_completion.sql",
 	"00008_invites.sql",
 	"00009_repeat_on_calendar.sql",
+	"00010_task_time_of_day.sql",
 }
 
 // cfg is the run configuration for the database at url, granting the
@@ -192,6 +193,9 @@ func TestDownRefusesWhileACalendarTaskOrAnotherPolicyExists(t *testing.T) {
 	url := testdb.New(t)
 	testdb.AppURL(t, url)
 	run(t, url, migrate.Up)
+	for i := len(migrations) - 1; migrations[i] != "00009_repeat_on_calendar.sql"; i-- {
+		run(t, url, migrate.Down)
+	}
 	db, err := migrate.OpenDB(url, migrate.LockTimeout)
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
@@ -238,6 +242,62 @@ func TestDownRefusesWhileACalendarTaskOrAnotherPolicyExists(t *testing.T) {
 	var state string
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT state FROM occurrences WHERE id = $1`, expired).Scan(&state))
 	assert.Equal(t, "expired", state, "the expired occurrence is kept")
+}
+
+// The migration that added a task's time of day and a member's time format
+// holds them to their form (a time to the minute, never 24:00, never on a
+// one-off task with no date; h12 or h24), and runs down even while they are
+// set: both are dropped, and every task keeps everything else.
+func TestTimeOfDayIsHeldToItsFormAndDroppedOnTheWayDown(t *testing.T) {
+	url := testdb.New(t)
+	testdb.AppURL(t, url)
+	run(t, url, migrate.Up)
+	db, err := migrate.OpenDB(url, migrate.LockTimeout)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	ctx := t.Context()
+	const (
+		household = "0193a000-0000-7000-8000-000000000001"
+		member    = "0193a000-0000-7000-8000-000000000002"
+		task      = "0193a000-0000-7000-8000-000000000003"
+	)
+	for _, sql := range []string{
+		`INSERT INTO households (id, time_zone) VALUES ('` + household + `', 'Europe/Paris')`,
+		`INSERT INTO members (id, household_id, name, colour, language, owner, time_format) VALUES ('` + member + `', '` + household + `', 'Sam', 'magenta', 'en', true, 'h24')`,
+		`INSERT INTO tasks (id, household_id, title, schedule_kind, one_off_mode, one_off_date, time_of_day)
+		 VALUES ('` + task + `', '` + household + `', 'Bins', 'one_off', 'scheduled_day', '2026-12-09', '08:30')`,
+	} {
+		_, err = db.ExecContext(ctx, sql)
+		require.NoError(t, err)
+	}
+	refused := func(constraint, sql string, args ...any) {
+		t.Helper()
+		_, err := db.ExecContext(ctx, sql, args...)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), constraint)
+	}
+	refused("tasks_time_of_day_minute", `UPDATE tasks SET time_of_day = '08:30:15' WHERE id = $1`, task)
+	refused("tasks_time_of_day_minute", `UPDATE tasks SET time_of_day = '08:30:00.5' WHERE id = $1`, task)
+	refused("tasks_time_of_day_minute", `UPDATE tasks SET time_of_day = '24:00' WHERE id = $1`, task)
+	refused("tasks_undated_one_off_no_time", `UPDATE tasks SET one_off_mode = 'no_date', one_off_date = NULL WHERE id = $1`, task)
+	refused("members_time_format_check", `UPDATE members SET time_format = 'h48' WHERE id = $1`, member)
+	_, err = db.ExecContext(ctx, `UPDATE tasks SET time_of_day = '23:59' WHERE id = $1`, task)
+	require.NoError(t, err, "the last minute of the day is a time")
+	_, err = db.ExecContext(ctx, `UPDATE tasks SET time_of_day = NULL, one_off_mode = 'no_date', one_off_date = NULL WHERE id = $1`, task)
+	require.NoError(t, err, "a task with no date and no time")
+	_, err = db.ExecContext(ctx, `UPDATE tasks SET time_of_day = '00:00', one_off_mode = 'deadline', one_off_date = '2026-12-09' WHERE id = $1`, task)
+	require.NoError(t, err, "midnight is a time")
+
+	assert.Equal(t, "00010_task_time_of_day.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
+	var title, mode string
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT title, one_off_mode FROM tasks WHERE id = $1`, task).Scan(&title, &mode))
+	assert.Equal(t, "Bins", title, "the task is kept")
+	assert.Equal(t, "deadline", mode)
+	var columns int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.columns
+		WHERE table_schema = 'public' AND column_name IN ('time_of_day', 'time_format')`).Scan(&columns))
+	assert.Zero(t, columns, "both columns are dropped")
+	run(t, url, migrate.Up)
 }
 
 // The migrations build statements from text and run them as the migration
@@ -393,6 +453,7 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"members INSERT",
 		"members SELECT",
 		"members UPDATE(language)",
+		"members UPDATE(time_format)",
 		"members UPDATE(updated_at)",
 		"occurrences DELETE",
 		"occurrences INSERT",
@@ -472,6 +533,7 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"tasks UPDATE(room_id)",
 		"tasks UPDATE(schedule_end)",
 		"tasks UPDATE(schedule_kind)",
+		"tasks UPDATE(time_of_day)",
 		"tasks UPDATE(title)",
 		"tasks UPDATE(updated_at)",
 	}, got)

@@ -139,7 +139,7 @@ export interface paths {
         };
         /**
          * Get the signed-in member
-         * @description Returns the member the request acts as (id, name, email, colour marker, language, whether they own the household) and their household (id and time zone). Use it to know which member you are acting as.
+         * @description Returns the member the request acts as (id, name, email, colour marker, language, time format, whether they own the household) and their household (id and time zone). Use it to know which member you are acting as.
          */
         get: operations["getMe"];
         put?: never;
@@ -149,7 +149,7 @@ export interface paths {
         head?: never;
         /**
          * Update the signed-in member
-         * @description Changes the signed-in member's own settings. For now only the language, which the member's screens, dates and messages then follow on every device. Returns the member and household as getMe does.
+         * @description Changes the signed-in member's own settings: their language, which the member's screens, dates and messages then follow on every device, and their time format (h12 or h24), how times of day are written for them. Send one or both; a setting left out keeps its value. Until a member chooses a time format it follows their language (12-hour in English, 24-hour in French and Spanish); once chosen it stays, whatever the language. Returns the member and household as getMe does, and every connection of the member receives a me.updated message.
          */
         patch: operations["updateMe"];
         trace?: never;
@@ -165,7 +165,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a schedule
-         * @description Restates a schedule as a plain sentence, with a secondary note, in the request's language (Accept-Language; English when none is supported), and lists up to three upcoming dates, as the schedule would run if a task with it were created today. With taskId, the dates are instead the ones saving this schedule on that existing task would give: a schedule left unchanged is not checked again (so a task whose date has passed is not refused as being in the past), changing only the interval or end date of a task that repeats after completion keeps the date it has on Now, and any other change starts the schedule anew from today. The dates take the miss policy into account (missPolicy, or when it is left out the task's own policy with taskId and otherwise the default of the schedule's kind). Nothing is saved. Requires a signed-in member. Limited per member.
+         * @description Restates a schedule as a plain sentence, with a secondary note, in the request's language (Accept-Language; English when none is supported), and lists up to three upcoming dates, as the schedule would run if a task with it were created today. With taskId, the dates are instead the ones saving this schedule on that existing task would give: a schedule left unchanged is not checked again (so a task whose date has passed is not refused as being in the past), changing only the interval or end date of a task that repeats after completion keeps the date it has on Now, and any other change starts the schedule anew from today. The dates take the miss policy into account (missPolicy, or when it is left out the task's own policy with taskId and otherwise the default of the schedule's kind). With timeOfDay, the sentence also gives that time, written in the member's time format; the dates do not depend on it. Nothing is saved. Requires a signed-in member. Limited per member.
          */
         post: operations["previewSchedule"];
         delete?: never;
@@ -387,7 +387,7 @@ export interface paths {
         };
         /**
          * Read what is on Now
-         * @description Returns what the household has to do now: the household's day (today, a date in the household's time zone) and three lists of open occurrences. due_today holds what is planned for today (a one-off task's scheduled day or deadline, or a repeating task's due date, that is today), in the order the tasks were created. still_open holds what was planned for an earlier day and is still to do, the earliest date first. any_time holds one-off tasks with no date and one-off tasks whose deadline has not arrived yet, those with a deadline first (nearest first), then those with no date (oldest first); a repeating task is never there. A task planned for a later day, including the next occurrence of a repeating task, is in none of the lists until that day. Each entry names the occurrence (use its occurrence_id to complete or discard it) and its task (use task_id to read or edit the task). Only what is still to do is ever returned, and a household never has more than 1000 tasks with something still to do, so the three lists hold at most 1000 entries together. Needs a signed-in member; any member may use it. Before answering, the household's tasks are brought up to date on today (an occurrence whose day has passed and that leaves on its own is gone, a calendar occurrence a newer date replaced is replaced); while another request is doing that for the household, this one waits for it, and answers 503 unavailable if it could not take its turn within a few seconds.
+         * @description Returns what the household has to do now: the household's day (today, a date in the household's time zone) and three lists of open occurrences. due_today holds what is planned for today (a one-off task's scheduled day or deadline, or a repeating task's due date, that is today). still_open holds what was planned for an earlier day and is still to do, the earliest date first. any_time holds one-off tasks with no date and one-off tasks whose deadline has not arrived yet, those with a deadline first (nearest first), then those with no date (oldest first); a repeating task is never there. Within one date, entries are in the order they are due: those with a time of day first, the earliest first, then those without one, in the order the tasks were created (oldest first); equal times go to the older task. A time of day only orders the list: what is in which list depends on the date alone. A task planned for a later day, including the next occurrence of a repeating task, is in none of the lists until that day. Each entry names the occurrence (use its occurrence_id to complete or discard it) and its task (use task_id to read or edit the task). Only what is still to do is ever returned, and a household never has more than 1000 tasks with something still to do, so the three lists hold at most 1000 entries together. Needs a signed-in member; any member may use it. Before answering, the household's tasks are brought up to date on today (an occurrence whose day has passed and that leaves on its own is gone, a calendar occurrence a newer date replaced is replaced); while another request is doing that for the household, this one waits for it, and answers 503 unavailable if it could not take its turn within a few seconds.
          */
         get: operations["getNow"];
         put?: never;
@@ -409,7 +409,7 @@ export interface paths {
         put?: never;
         /**
          * Create a task
-         * @description Creates a task: a title, optional notes, when it happens and, optionally, the member it is given to (assignee_id, from the list of members) and its room (room_id, from the list of rooms). A task is one-off (on a day, by a deadline, or with no date), repeats after completion (every N days, weeks, months or years after the day it was last done or discarded, first due on firstDue, until an optional end date, inclusive), or repeats on the calendar (the dates of a rule counted from a date, until an optional end date, inclusive; see CalendarSchedule). A one-off date and a first due date must be today or later, in the household's time zone, and an end date must not be before the first due date or the counted-from date. miss_policy says what happens when an occurrence's day passes; left out, it is the default of the schedule's kind. A one-off task is on Now at once when it has no date, a deadline or today's date; a task on a later day, including a repeating task first due later, shows on Now on that day. Any signed-in member may do it. A household has at most 1000 tasks with something still to do (an open occurrence): creating one more is refused with 409 and code too_many_tasks until one is done or discarded. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together: creating, editing, completing, discarding, undoing).
+         * @description Creates a task: a title, optional notes, when it happens and, optionally, the member it is given to (assignee_id, from the list of members) and its room (room_id, from the list of rooms). A task is one-off (on a day, by a deadline, or with no date), repeats after completion (every N days, weeks, months or years after the day it was last done or discarded, first due on firstDue, until an optional end date, inclusive), or repeats on the calendar (the dates of a rule counted from a date, until an optional end date, inclusive; see CalendarSchedule). A one-off date and a first due date must be today or later, in the household's time zone, and an end date must not be before the first due date or the counted-from date. miss_policy says what happens when an occurrence's day passes; left out, it is the default of the schedule's kind. time_of_day is an optional time within the day (HH:MM, in the household's time zone) for any task that has a date; it only orders the task among those of its day on Now and changes nothing else. A one-off task is on Now at once when it has no date, a deadline or today's date; a task on a later day, including a repeating task first due later, shows on Now on that day. Any signed-in member may do it. A household has at most 1000 tasks with something still to do (an open occurrence): creating one more is refused with 409 and code too_many_tasks until one is done or discarded. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together: creating, editing, completing, discarding, undoing).
          */
         post: operations["createTask"];
         delete?: never;
@@ -430,12 +430,12 @@ export interface paths {
         };
         /**
          * Read a task
-         * @description Returns a task's definition, as the task editor shows it: its title, notes, schedule, miss policy, the member it is given to and its room. Needs a signed-in member; any member may use it.
+         * @description Returns a task's definition, as the task editor shows it: its title, notes, schedule, time of day, miss policy, the member it is given to and its room. Needs a signed-in member; any member may use it.
          */
         get: operations["getTask"];
         /**
          * Edit a task
-         * @description Replaces a task's definition with the one sent. The fields listed in TaskInput are the ones this version knows: each is given again, and one of them left out is emptied (no notes, nobody, no room). A field a later version adds is left unchanged when a request leaves it out, so an older client never resets it; miss_policy is such a field, and keeps its stored value when left out. The last save wins. Changing only the title, notes, member or room leaves the task where it is on Now. Changing the miss policy applies at once to the occurrence on Now: it keeps its date, and from then on follows the new policy. Changing when it happens (including from one-off to repeating or back) replaces what is on Now and starts the schedule anew as for a new task, so its date must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. One exception: changing only the interval or the end date of a task that repeats after completion keeps what is on Now as it is (its first due date is not checked again), and the new interval counts from the next completion or discard; a changed end date must be today or later. Giving a new date to a task that was already done, or a later end date to a repeating task that had ended, brings it back, within the ceiling of 1000 tasks with something still to do. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         * @description Replaces a task's definition with the one sent. The fields listed in TaskInput describe what to send. Leaving out notes, time_of_day, assignee_id or room_id removes that value. Only miss_policy keeps its stored value when left out. The last save wins. Changing only the title, notes, time of day, member or room leaves the task where it is on Now. A new time only moves it within its day's order. Any time of day is accepted, regardless of the current hour. Changing the miss policy applies at once to the occurrence on Now: it keeps its date, and from then on follows the new policy. Changing when it happens (including from one-off to repeating or back) replaces what is on Now and starts the schedule anew as for a new task, so its date must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. One exception: changing only the interval or the end date of a task that repeats after completion keeps what is on Now as it is (its first due date is not checked again), and the new interval counts from the next completion or discard; a changed end date must be today or later. Giving a new date to a task that was already done, or a later end date to a repeating task that had ended, brings it back, within the ceiling of 1000 tasks with something still to do. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
          */
         put: operations["updateTask"];
         post?: never;
@@ -539,7 +539,7 @@ export interface components {
              */
             version: string;
         };
-        /** @description Sent to every connection of one member when that member's own record changed (today: their language), the one that caused it included. Carries the member's resource as getMe returns it. */
+        /** @description Sent to every connection of one member when that member's own record changed (today: their language or their time format), the one that caused it included. Carries the member's resource as getMe returns it. */
         WSMeUpdated: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -737,6 +737,16 @@ export interface components {
             nextDates: string[];
         };
         /**
+         * @description A time within a day, in the household's time zone, written HH:MM on a 24-hour clock with two digits each, from 00:00 to 23:59 (no seconds), whatever the member's time format. It is the time the member gave, kept as given on every day, including the days the clocks change.
+         * @example 08:00
+         */
+        TimeOfDay: string;
+        /**
+         * @description How times of day are written for a member. h12: on a 12-hour clock ("8:00 AM" in English). h24: on a 24-hour clock ("08:00").
+         * @enum {string}
+         */
+        TimeFormat: "h12" | "h24";
+        /**
          * @description A language the app is translated into.
          * @enum {string}
          */
@@ -790,8 +800,11 @@ export interface components {
             /** Format: password */
             password: string;
         };
+        /** @description The settings to change; at least one. A setting left out keeps its value. */
         UpdateMeRequest: {
-            language: components["schemas"]["Language"];
+            language?: components["schemas"]["Language"];
+            /** @description The member's choice of time format. Once chosen it stays, whatever the language. */
+            time_format?: components["schemas"]["TimeFormat"];
         };
         Me: {
             member: components["schemas"]["Member"];
@@ -805,6 +818,10 @@ export interface components {
             email: string;
             colour: components["schemas"]["MemberColour"];
             language: components["schemas"]["Language"];
+            /** @description The time format in effect for the member: their choice (chosen_time_format) when they made one, otherwise the one of their language (h12 in English, h24 in French and Spanish). */
+            time_format: components["schemas"]["TimeFormat"];
+            /** @description The time format the member chose. Absent while they have not chosen one: the time format then follows their language. */
+            chosen_time_format?: components["schemas"]["TimeFormat"];
             /** @description True for the member who created the household. */
             owner: boolean;
         };
@@ -912,11 +929,11 @@ export interface components {
              * @description The household's day, in its time zone.
              */
             today: string;
-            /** @description Planned for today (a scheduled day, a deadline or a repeating task's due date that is today), in the order the tasks were created. */
+            /** @description Planned for today (a scheduled day, a deadline or a repeating task's due date that is today): those with a time of day first, the earliest first, then those without one in the order the tasks were created. */
             due_today: components["schemas"]["NowEntry"][];
-            /** @description Planned for an earlier day and still to do, the earliest date first. */
+            /** @description Planned for an earlier day and still to do, the earliest date first; within a date, as in due_today. */
             still_open: components["schemas"]["NowEntry"][];
-            /** @description One-off tasks with no date, or with a deadline still ahead: those with a deadline first, the nearest first, then those with no date, the oldest first. A repeating task is never here. */
+            /** @description One-off tasks with no date, or with a deadline still ahead: those with a deadline first, the nearest first (within a date, as in due_today), then those with no date, the oldest first. A repeating task is never here. */
             any_time: components["schemas"]["NowEntry"][];
         };
         /** @description An open occurrence on Now, with what its row shows. */
@@ -939,6 +956,8 @@ export interface components {
              * @description The occurrence's date (a one-off task's scheduled day or deadline, or the day a repeating task's occurrence is due). Absent when it has none, as for a one-off task with no date.
              */
             date?: string;
+            /** @description The task's time of day, HH:MM, as given; the screen writes it in the member's time format. Absent when the task has none. */
+            time_of_day?: components["schemas"]["TimeOfDay"];
             assignee?: components["schemas"]["HouseholdMember"];
             room?: components["schemas"]["Room"];
         };
@@ -951,6 +970,8 @@ export interface components {
             /** @description Absent when the task has no notes. */
             notes?: string;
             schedule: components["schemas"]["TaskSchedule"];
+            /** @description The task's time of day, the same for every occurrence. Absent when it has none. */
+            time_of_day?: components["schemas"]["TimeOfDay"];
             miss_policy: components["schemas"]["MissPolicy"];
             /**
              * Format: uuid
@@ -972,11 +993,13 @@ export interface components {
              */
             shows_on_now_from?: string;
         };
-        /** @description A task's definition, to create a task or to replace one. Of the fields below, notes, assignee_id and room_id left out are empty: no notes, nobody, no room. miss_policy left out is the default of the schedule's kind when creating, and keeps its stored value when editing. A field a later version adds keeps its stored value when an edit leaves it out. */
+        /** @description A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day, assignee_id and room_id left out are empty: no notes, no time, nobody, no room. miss_policy left out is the default of the schedule's kind when creating, and keeps its stored value when editing. Only miss_policy keeps its stored value when an edit leaves it out. */
         TaskInput: {
             title: components["schemas"]["TaskTitle"];
             notes?: components["schemas"]["TaskNotes"];
             schedule: components["schemas"]["TaskSchedule"];
+            /** @description An optional time within the task's day, HH:MM from 00:00 to 23:59 in the household's time zone (see TimeOfDay), for any task that has a date: a one-off task on a day or by a deadline, or a repeating task, whose every occurrence then has it. It is an indication: it orders the task among those of its day on Now and changes nothing else (not which list it is in, not when it leaves the list, not its dates). Leave it out for no time; when editing, leaving it out removes the task's time. Changing only the time is not a change of schedule: what is on Now is kept. Any time of day is accepted, regardless of the current hour. A time written in another format or given to a one-off task with no date is refused with 422 and code invalid_time_of_day. */
+            time_of_day?: components["schemas"]["TimeOfDay"];
             /** @description What happens when an occurrence's day passes. Left out when creating, it is the default of the schedule's kind: autoDiscard for a calendar schedule, staysUntilHandled for any other. Left out when editing, the task keeps the policy it has, even when its schedule changes kind. A one-off task with no date is always stored as staysUntilHandled, whatever is sent; the answer says what was stored. */
             miss_policy?: components["schemas"]["MissPolicy"];
             /**
@@ -1116,7 +1139,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The request fits the contract but a task rule refuses it. The code says which: invalid_title (after the surrounding spaces are removed the title is empty, shows no visible character, is longer than 120 characters, or holds a control, separator or invisible character, see TaskTitle), invalid_notes (longer than 2000 characters, holding a control character other than a line break or an invisible character, or only invisible characters, see TaskNotes), invalid_schedule (a date before today, in the household's time zone, an end date before the first due date or the counted-from date, a calendar rule with no date between today and its end date, and in this version a calendar schedule or a miss policy other than the default of the schedule's kind), member_not_found (assignee_id is not a member of the household) or room_not_found (room_id is not a room of the household). A member or room of another household gets the same answer as an unknown one. The message says why, in the request's language. The field is named in the log, never its value. */
+        /** @description The request fits the contract but a task rule refuses it. The code says which: invalid_title (after the surrounding spaces are removed the title is empty, shows no visible character, is longer than 120 characters, or holds a control, separator or invisible character, see TaskTitle), invalid_notes (longer than 2000 characters, holding a control character other than a line break or an invisible character, or only invisible characters, see TaskNotes), invalid_schedule (a date before today, in the household's time zone, an end date before the first due date or the counted-from date, or a calendar rule with no date between today and its end date), invalid_time_of_day (time_of_day is not a time written HH:MM from 00:00 to 23:59, or is given to a one-off task with no date), member_not_found (assignee_id is not a member of the household) or room_not_found (room_id is not a room of the household). A member or room of another household gets the same answer as an unknown one. The message says why, in the request's language. The field is named in the log, never its value. */
         InvalidTask: {
             headers: {
                 [name: string]: unknown;
@@ -1583,6 +1606,8 @@ export interface operations {
                 taskId?: string;
                 /** @description The miss policy the task would have, so the dates are the ones saving it would give. Leave it out for the task's stored policy when taskId is given, otherwise for the default of the schedule's kind. */
                 missPolicy?: components["schemas"]["MissPolicy"];
+                /** @description The time of day the task would have, HH:MM on a 24-hour clock (see TimeOfDay), to have the sentence give it. Leave it out for a task with no time; it is not taken from the task named by taskId. One that is not a time, or given with a one-off schedule that has no date, is refused with 422 and code invalid_time_of_day. */
+                timeOfDay?: components["schemas"]["TimeOfDay"];
             };
             header?: never;
             path?: never;
@@ -1614,7 +1639,7 @@ export interface operations {
             };
             401: components["responses"]["NotSignedIn"];
             404: components["responses"]["TaskNotFound"];
-            /** @description The schedule is well formed but cannot be used (code invalid_schedule), such as a date in the past or an end date before the start. The message says why, in the request's language. */
+            /** @description The schedule is well formed but cannot be used (code invalid_schedule), such as a date in the past or an end date before the start; or timeOfDay is not a time, or is given with a one-off schedule that has no date (code invalid_time_of_day). The message says why, in the request's language. */
             422: {
                 headers: {
                     [name: string]: unknown;

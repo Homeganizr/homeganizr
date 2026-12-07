@@ -39,8 +39,27 @@ import (
 // another (see i18n.Compose). Each sentence starts with a capital letter,
 // whatever the message begins with.
 func Describe(s Schedule, lang language.Tag) (string, error) {
+	return DescribeAt(s, TimeOfDay{}, i18n.H24, lang)
+}
+
+// DescribeAt is Describe for a task with a time of day (none when at is
+// zero), written in the time format clock:
+//
+//	Once, on Saturday 12 December 2026, at 8:00 AM.
+//	Once, by Sunday 14 March 2027, at 17:30.
+//	Every month, counted from the day it was last done. At 8:00 AM.
+//
+// A one-off sentence with a date carries the time whole; a repeating
+// schedule gets " At <time>." after its rule (and after "In shorter months,
+// the last day."), before " Until <date>.". A one-off task with no date has
+// no time: at is refused there with ErrInvalidTimeOfDay. The time is written
+// as given, whatever the time zone does that day.
+func DescribeAt(s Schedule, at TimeOfDay, clock i18n.TimeFormat, lang language.Tag) (string, error) {
 	if err := s.Validate(); err != nil {
 		return "", err
+	}
+	if !at.IsZero() && s.Kind == OneOffKind && s.OneOff.Mode == NoDate {
+		return "", fmt.Errorf("%w: a one-off task with no date has no time", ErrInvalidTimeOfDay)
 	}
 	// One Compose for the whole text: if any message of any of its sentences
 	// is missing in the language, all of it is English.
@@ -50,12 +69,19 @@ func Describe(s Schedule, lang language.Tag) (string, error) {
 			sentences = append(sentences, i18n.Capitalize(c.Language(), sentence))
 		}
 		var end Date
+		var timeShown bool
+		atTime := func() fmt.Stringer { return c.TimeOfDay(at.Hour(), at.Minute(), clock) }
 		switch s.Kind {
 		case OneOffKind:
-			switch s.OneOff.Mode {
-			case ScheduledDay:
+			timeShown = true
+			switch {
+			case s.OneOff.Mode == ScheduledDay && !at.IsZero():
+				add(c.Render(i18n.ScheduleOnceOnAt, i18n.Data{"Date": longDate(c, s.OneOff.Date), "Time": atTime()}))
+			case s.OneOff.Mode == ScheduledDay:
 				add(c.Render(i18n.ScheduleOnceOn, i18n.Data{"Date": longDate(c, s.OneOff.Date)}))
-			case Deadline:
+			case s.OneOff.Mode == Deadline && !at.IsZero():
+				add(c.Render(i18n.ScheduleOnceByAt, i18n.Data{"Date": longDate(c, s.OneOff.Date), "Time": atTime()}))
+			case s.OneOff.Mode == Deadline:
 				add(c.Render(i18n.ScheduleOnceBy, i18n.Data{"Date": longDate(c, s.OneOff.Date)}))
 			default:
 				add(c.Render(i18n.ScheduleOnceWhenever, nil))
@@ -87,6 +113,9 @@ func Describe(s Schedule, lang language.Tag) (string, error) {
 			case NthWeekday:
 				add(c.RenderPlural(nthWeekdayMessage(cal.Ordinal), cal.Every, i18n.Data{"Weekday": c.WeekdayName(*cal.Weekday)}))
 			}
+		}
+		if !at.IsZero() && !timeShown {
+			add(c.Render(i18n.ScheduleAt, i18n.Data{"Time": atTime()}))
 		}
 		if !end.IsZero() {
 			add(c.Render(i18n.ScheduleUntil, i18n.Data{"Date": longDate(c, end)}))
