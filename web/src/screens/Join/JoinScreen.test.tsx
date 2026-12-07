@@ -202,3 +202,18 @@ test("a wait note (429) and an unexpected failure keep the form usable", async (
   expect(await screen.findByText("We couldn’t add you right now. Try again in a moment.")).toBeInTheDocument();
   expect(join()).not.toHaveAttribute("aria-disabled");
 });
+
+test("a session found later by the session read explains itself instead of opening Now, and sends nothing", async () => {
+  let signedInElsewhere = false;
+  server = mockSession(null, {
+    "GET /api/v1/me": () => (signedInElsewhere ? json(200, sam) : json(401, { code: "not_signed_in", message: "Sign in first." })),
+  });
+  const { client } = renderApp(link);
+  await screen.findByLabelText("Password");
+  signedInElsewhere = true;
+  await act(() => client.refetchQueries({ queryKey: sessionKeys.me }));
+  expect(await screen.findByText("You're already signed in. Sign out and reopen the same link to join.")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Now" })).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+  expect(server.requests).not.toContain(endpoint);
+});

@@ -42,25 +42,24 @@ export function JoinScreen({ links, setLinks }: { links: JoinLinks; setLinks: Di
     void navigate({ pathname, search }, { replace: true, state: { ...state, joinEntry } });
   }, [hash, location, navigate, pathname, search, setLinks, state]);
 
-  // Whether this browser already held a session when the link was opened (null until the session is known). Only a
-  // session that begins here, by pressing Join, is sent on to Now; one that was there already is told (JoinSignedIn).
-  const [signedInOnArrival, setSignedInOnArrival] = useState<boolean | null>(null);
+  // A session is sent on to Now only when this screen's own action made it (Join worked, or the person asked to open
+  // the account they are signed in to). One found any other way, however late, is told (JoinSignedIn), not skipped.
+  const [entering, setEntering] = useState(false);
   const me = useMe();
-  if (me.data === null && signedInOnArrival !== false) setSignedInOnArrival(false);
-  else if (me.data && signedInOnArrival === null) setSignedInOnArrival(true);
 
   // Clean the address before mounting the auth gate, which may itself redirect an already signed-in member.
   if (hash) return null;
   const entry = (state as JoinHistoryState | null)?.joinEntry;
   const token = entry === undefined ? undefined : links.get(entry);
   if (me.data === undefined) return <SessionStatus />;
-  if (me.data && signedInOnArrival && token) return <JoinSignedIn />;
+  if (me.data && !entering && token) return <JoinSignedIn />;
   return (
     <RedirectIfMember>
       {entry !== undefined && token ? (
         <JoinForm
           key={entry}
           token={token}
+          setEntering={setEntering}
           forgetLink={() =>
             setLinks((current) => {
               const remaining = new Map(current);
@@ -116,7 +115,7 @@ type Note = { field?: "password" } & (
   | { kind: "server"; message: string }
 );
 
-function JoinForm({ token, forgetLink }: { token: string; forgetLink: () => void }) {
+function JoinForm({ token, setEntering, forgetLink }: { token: string; setEntering: (entering: boolean) => void; forgetLink: () => void }) {
   const { t } = useTranslation();
   const passwordField = useRef<HTMLInputElement>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -130,9 +129,13 @@ function JoinForm({ token, forgetLink }: { token: string; forgetLink: () => void
 
   function openAccount() {
     // RedirectIfMember opens the account once the session query knows who is signed in.
+    setEntering(true);
     void once(async () => {
       const refreshed = await me.refetch();
-      if (refreshed.isSuccess && refreshed.data === null) clear();
+      if (refreshed.isSuccess && refreshed.data === null) {
+        setEntering(false);
+        clear();
+      }
     });
   }
 
@@ -150,10 +153,14 @@ function JoinForm({ token, forgetLink }: { token: string; forgetLink: () => void
     void once(async () => {
       clear();
       setShowPassword(false);
+      setEntering(true);
       try {
         // null: the server cannot use the link. Either way the link is not needed any more: the person is in, or told.
-        if ((await join.submit({ token, password })) !== undefined) forgetLink();
+        const joined = await join.submit({ token, password });
+        if (joined === null) setEntering(false);
+        if (joined !== undefined) forgetLink();
       } catch (error) {
+        setEntering(false);
         field.value = "";
         if (error instanceof ServerMessage && error.status === 409) {
           show({ kind: "conflict" });

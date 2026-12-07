@@ -474,3 +474,46 @@ describe("review round 1", () => {
     expect(css).toMatch(/\.waiting \.mark\s*\{[^}]*align-self:\s*flex-start/);
   });
 });
+
+describe("review round 2", () => {
+  test("with both lists failed, retrying one keeps focus on the page when it recovers while the other stays failed", async () => {
+    const wait = held(() => json(200, [samRow, noor]));
+    let answers = 0;
+    server = mockSession(sam, {
+      "GET /api/v1/members": () => (++answers === 1 ? refusal(500, "internal") : wait.handler()),
+      "GET /api/v1/invites": () => refusal(500, "internal"),
+    });
+    renderApp("/house");
+    await within(await screen.findByRole("region", { name: "Members" })).findByText("The waiting invites could not be loaded.");
+    const members = within(panel()).getAllByRole("button", { name: "Try again" })[0]!;
+    await userEvent.click(members);
+    expect(members).toHaveFocus();
+    wait.release();
+    await within(panel()).findByText("Noor");
+    expect(within(panel()).getByText("The waiting invites could not be loaded.")).toBeVisible();
+    expect(document.body).not.toHaveFocus();
+    expect(nameField()).toHaveFocus();
+  });
+
+  test("a wait note from an earlier Send again does not appear after a later add succeeded", async () => {
+    const wait = held(() => refusal(429, "too_many_requests"));
+    const { user } = await open({ invites: [kim] }, (state) => ({
+      [`POST /api/v1/invites/${kim.id}/resend`]: wait.handler,
+      "POST /api/v1/invites": async (request) => {
+        const body = (await request.json()) as { name: string; email: string };
+        const invite = { ...robin, id: "0198c000-0000-7000-8000-000000000023", name: body.name, email: body.email };
+        state.invites.push(invite);
+        return json(201, invite);
+      },
+    }));
+    await user.click(await within(panel()).findByRole("button", { name: "Send again to Kim" }));
+    await fill(user, "Lou", "lou@example.com");
+    await user.click(addKey());
+    expect(await within(panel()).findByText("lou@example.com")).toBeVisible();
+    wait.release();
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(within(panel()).queryByText(/Wait a little/)).toBeNull();
+  });
+});

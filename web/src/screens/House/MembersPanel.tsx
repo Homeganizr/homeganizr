@@ -98,7 +98,9 @@ export function MembersPanel() {
   // A list that failed to read (and has no earlier answer to show) says so, and keeps its key while it is read again.
   const membersFailed = !list && members.errorUpdateCount > 0;
   const invitesFailed = owner && !invites.data && invites.errorUpdateCount > 0;
-  const retryFocus = useRef(false);
+  /** Which retry key the keyboard pressed last, until that key is gone. */
+  const membersRetryFocus = useRef(false);
+  const invitesRetryFocus = useRef(false);
 
   const resend = useResendInvite();
   const withdraw = useWithdrawInvite();
@@ -108,6 +110,8 @@ export function MembersPanel() {
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const setBusyIds = () => setBusy(new Set(busyIds.current));
   const [note, setNote] = useState<ListNote>(null);
+  /** Counts the requests about invites (and adds): only the latest one may publish the shared note. */
+  const noteTicket = useRef(0);
 
   const [removing, setRemoving] = useState<HouseholdMember | null>(null);
   const [removeProblem, setRemoveProblem] = useState<ListNote>(null);
@@ -157,8 +161,10 @@ export function MembersPanel() {
 
   // After a retry that worked, its key is gone: focus goes to a stable place, not to the page.
   useEffect(() => {
-    if (!retryFocus.current || membersFailed || invitesFailed) return;
-    retryFocus.current = false;
+    const owned = (membersRetryFocus.current && !membersFailed) || (invitesRetryFocus.current && !invitesFailed);
+    if (!owned) return;
+    if (!membersFailed) membersRetryFocus.current = false;
+    if (!invitesFailed) invitesRetryFocus.current = false;
     const active = document.activeElement;
     if (active && active !== document.body) return;
     (owner ? nameField.current : panel.current)?.focus();
@@ -184,25 +190,29 @@ export function MembersPanel() {
   }
 
   /** Runs `work` for one control of one invite, unless that control's request is still on its way. */
-  function once(id: string, work: () => Promise<void>) {
+  function once(id: string, work: (publish: (next: ListNote) => void) => Promise<void>) {
     if (busyIds.current.has(id)) return;
+    const ticket = ++noteTicket.current;
     setNote(null); // a note answers the last thing asked; a new request starts clean
+    const publish = (next: ListNote) => {
+      if (ticket === noteTicket.current) setNote(next); // an answer to an earlier request is no longer about this screen
+    };
     busyIds.current.add(id);
     setBusyIds();
-    void work().finally(() => {
+    void work(publish).finally(() => {
       busyIds.current.delete(id);
       setBusyIds();
     });
   }
 
   function sendAgain(invite: Invite) {
-    once(`resend:${invite.id}`, async () => {
+    once(`resend:${invite.id}`, async (publish) => {
       try {
         await resend(invite.id);
-        setNote(null);
+        publish(null);
         say(t("members.sentAgain", { name: invite.name }));
       } catch (error) {
-        setNote(noteFor(error));
+        publish(noteFor(error));
       }
     });
   }
@@ -212,16 +222,16 @@ export function MembersPanel() {
     const ids = waiting.map((w) => w.id);
     const at = ids.indexOf(invite.id);
     const neighbour = ids[at + 1] ?? ids[at - 1];
-    once(`withdraw:${invite.id}`, async () => {
+    once(`withdraw:${invite.id}`, async (publish) => {
       let gone = true;
       try {
         await withdraw(invite.id);
-        setNote(null);
+        publish(null);
         say(t("members.withdrawn", { name: invite.name }));
       } catch (error) {
         const next = noteFor(error);
         gone = next?.kind === "gone"; // already gone is as good as withdrawn
-        setNote(next);
+        publish(next);
       }
       if (gone && keyboardStillIn(scope)) askFocus(neighbour ? { row: `invite:${neighbour}`, key: "resend" } : "add");
     });
@@ -290,13 +300,13 @@ export function MembersPanel() {
         {membersFailed ? (
           <EmptyState
             title={t("members.loadFailed")}
-            action={<RetryKey retry={members.refetch} fetching={members.isFetching} onPress={() => (retryFocus.current = true)} />}
+            action={<RetryKey retry={members.refetch} fetching={members.isFetching} onPress={() => (membersRetryFocus.current = true)} />}
           />
         ) : null}
         {invitesFailed ? (
           <EmptyState
             title={t("members.invitesLoadFailed")}
-            action={<RetryKey retry={invites.refetch} fetching={invites.isFetching} onPress={() => (retryFocus.current = true)} />}
+            action={<RetryKey retry={invites.refetch} fetching={invites.isFetching} onPress={() => (invitesRetryFocus.current = true)} />}
           />
         ) : null}
 
@@ -374,7 +384,10 @@ export function MembersPanel() {
           ) : null}
         </div>
 
-        {owner ? <AddMemberForm say={say} nameField={nameField} onAdd={() => setNote(null)} /> : null}
+        {owner ? <AddMemberForm say={say} nameField={nameField} onAdd={() => {
+            noteTicket.current += 1;
+            setNote(null);
+          }} /> : null}
       </div>
       {region}
 
