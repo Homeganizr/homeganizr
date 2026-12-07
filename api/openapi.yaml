@@ -1049,8 +1049,9 @@ paths:
         household's time zone: from tomorrow to 35 days after today, both
         included, and nothing further. today, from and to say which days
         those are. The days that have something planned are in days, grouped
-        by date, the earliest first; a day with nothing is not listed. A
-        one-off task on a day after today is on that day; one with a
+        by date, the earliest first; a day with nothing is not listed. Each
+        task is sent once, in tasks, and the entries of days refer to it by
+        task_id. A one-off task on a day after today is on that day; one with a
         deadline after today is on its deadline day, with deadline true (it
         is also on Now, under Any time); a one-off task with no date is
         never here. A task that repeats after completion is on its next
@@ -2446,8 +2447,9 @@ components:
       type: object
       description: >-
         What is planned for the 35 days that start tomorrow. Only what is still
-        to do: nothing that was done, discarded, missed or replaced.
-      required: [today, from, to, days]
+        to do: nothing that was done, discarded, missed or replaced. Each task
+        is sent once, in tasks; the entries of days refer to it by task_id.
+      required: [today, from, to, tasks, days]
       properties:
         today:
           type: string
@@ -2461,6 +2463,15 @@ components:
           type: string
           format: date
           description: The last day of the window, 35 days after today.
+        tasks:
+          type: array
+          description: >-
+            The tasks that have at least one entry in the window, each once,
+            with what a row shows about it, the oldest first. Every task_id of
+            an entry is here.
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/UpcomingTask"
         days:
           type: array
           description: >-
@@ -2469,6 +2480,32 @@ components:
           maxItems: 35
           items:
             $ref: "#/components/schemas/UpcomingDay"
+    UpcomingTask:
+      type: object
+      description: >-
+        A task that has at least one entry in Upcoming, with what its rows
+        show. Sent once, however many dates it is on.
+      required: [id, title, schedule]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Use it to read or edit the task; the entries refer to it.
+        title:
+          type: string
+          example: Take the recycling out
+        schedule:
+          $ref: "#/components/schemas/TaskSchedule"
+        time_of_day:
+          allOf:
+            - $ref: "#/components/schemas/TimeOfDay"
+          description: >-
+            The task's time of day, HH:MM, as given; the screen writes it in
+            the member's time format. Absent when the task has none.
+        assignee:
+          $ref: "#/components/schemas/HouseholdMember"
+        room:
+          $ref: "#/components/schemas/Room"
     UpcomingDay:
       type: object
       description: One date of the window and what is planned on it.
@@ -2481,17 +2518,24 @@ components:
           type: array
           description: >-
             In the order they are due: a time of day first, the earliest
-            first, then none, the oldest task first.
+            first, then none, the oldest task first. A date holds at most one
+            entry per task.
+          maxItems: 1000
           items:
             $ref: "#/components/schemas/UpcomingEntry"
     UpcomingEntry:
       type: object
       description: >-
-        One task on one date of Upcoming, with what its row shows. It is either
-        the task's open occurrence (actionable true, with its occurrence_id) or
-        a projection of a calendar task's rule (actionable false).
-      required: [task_id, title, schedule, actionable, deadline]
+        One task on one date of Upcoming. It is either the task's open
+        occurrence (actionable true, with its occurrence_id) or a projection of
+        a calendar task's rule (actionable false). The task's title, schedule,
+        time of day, assignee and room are in tasks, under task_id.
+      required: [task_id, actionable, deadline]
       properties:
+        task_id:
+          type: string
+          format: uuid
+          description: The id of the task in tasks.
         occurrence_id:
           type: string
           format: uuid
@@ -2509,25 +2553,6 @@ components:
           description: >-
             True when the date is a one-off task's deadline, not a day it is
             scheduled on.
-        task_id:
-          type: string
-          format: uuid
-          description: Use it to read or edit the task.
-        title:
-          type: string
-          example: Take the recycling out
-        schedule:
-          $ref: "#/components/schemas/TaskSchedule"
-        time_of_day:
-          allOf:
-            - $ref: "#/components/schemas/TimeOfDay"
-          description: >-
-            The task's time of day, HH:MM, as given; the screen writes it in
-            the member's time format. Absent when the task has none.
-        assignee:
-          $ref: "#/components/schemas/HouseholdMember"
-        room:
-          $ref: "#/components/schemas/Room"
     Task:
       type: object
       description: A task's definition, as the task editor shows it.

@@ -420,13 +420,10 @@ export const zNow = z.object({
 });
 
 /**
- * One task on one date of Upcoming, with what its row shows. It is either the task's open occurrence (actionable true, with its occurrence_id) or a projection of a calendar task's rule (actionable false).
+ * A task that has at least one entry in Upcoming, with what its rows show. Sent once, however many dates it is on.
  */
-export const zUpcomingEntry = z.object({
-    occurrence_id: z.optional(z.uuid()),
-    actionable: z.boolean(),
-    deadline: z.boolean(),
-    task_id: z.uuid(),
+export const zUpcomingTask = z.object({
+    id: z.uuid(),
     title: z.string(),
     schedule: zTaskSchedule,
     time_of_day: z.optional(zTimeOfDay),
@@ -435,20 +432,31 @@ export const zUpcomingEntry = z.object({
 });
 
 /**
+ * One task on one date of Upcoming. It is either the task's open occurrence (actionable true, with its occurrence_id) or a projection of a calendar task's rule (actionable false). The task's title, schedule, time of day, assignee and room are in tasks, under task_id.
+ */
+export const zUpcomingEntry = z.object({
+    task_id: z.uuid(),
+    occurrence_id: z.optional(z.uuid()),
+    actionable: z.boolean(),
+    deadline: z.boolean()
+});
+
+/**
  * One date of the window and what is planned on it.
  */
 export const zUpcomingDay = z.object({
     date: z.iso.date(),
-    entries: z.array(zUpcomingEntry)
+    entries: z.array(zUpcomingEntry).check(z.maxLength(1000))
 });
 
 /**
- * What is planned for the 35 days that start tomorrow. Only what is still to do: nothing that was done, discarded, missed or replaced.
+ * What is planned for the 35 days that start tomorrow. Only what is still to do: nothing that was done, discarded, missed or replaced. Each task is sent once, in tasks; the entries of days refer to it by task_id.
  */
 export const zUpcoming = z.object({
     today: z.iso.date(),
     from: z.iso.date(),
     to: z.iso.date(),
+    tasks: z.array(zUpcomingTask).check(z.maxLength(1000)),
     days: z.array(zUpcomingDay).check(z.maxLength(35))
 });
 
