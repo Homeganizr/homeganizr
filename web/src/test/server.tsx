@@ -43,6 +43,14 @@ const bodyShapes = {
     token: "string",
     password: "string",
   } satisfies Record<keyof Schemas["ConfirmHouseholdRequest"], "string">,
+  "POST /api/v1/invite-acceptances": {
+    token: "string",
+    password: "string",
+  } satisfies Record<keyof Schemas["AcceptInviteRequest"], "string">,
+  "POST /api/v1/invites": {
+    name: "string",
+    email: "string",
+  } satisfies Record<keyof Schemas["CreateInviteRequest"], "string">,
   "POST /api/v1/session": {
     email: "string",
     password: "string",
@@ -151,8 +159,11 @@ export function mockSession(me: Me | null, extra: Record<string, Handler> = {}, 
   return mockServer({
     "GET /api/v1/me": () => (me ? json(200, me) : notSignedIn()),
     "GET /api/v1/household-creation": () => json(200, { open: creationOpen }),
-    // Every House screen asks for the rooms; a test about them says what they are.
+    // Every House screen asks for the rooms and the members (and the owner for the waiting invites); a test about them
+    // says what they are.
     "GET /api/v1/rooms": () => json(200, []),
+    "GET /api/v1/members": () => json(200, me ? [{ id: me.member.id, name: me.member.name, colour: me.member.colour }] : []),
+    "GET /api/v1/invites": () => json(200, []),
     // Signing in lands on Now: nothing is planned unless a test says what is.
     "GET /api/v1/now": () => json(200, { today: "2026-12-02", due_today: [], still_open: [], any_time: [] } satisfies Schemas["Now"]),
     ...extra,

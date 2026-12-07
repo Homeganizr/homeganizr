@@ -23,6 +23,12 @@ func (r *RateLimitRepository) DeleteStale(ctx context.Context, before time.Time,
 	return r.next.DeleteStale(ctx, before, limit)
 }
 
+// GiveBack passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *RateLimitRepository) GiveBack(ctx context.Context, key []byte, start time.Time) error {
+	return r.next.GiveBack(ctx, key, start)
+}
+
 // Hit passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *RateLimitRepository) Hit(ctx context.Context, key []byte, now time.Time, window time.Duration) (store.RateWindow, error) {

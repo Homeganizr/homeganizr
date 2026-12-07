@@ -30,6 +30,7 @@ var migrations = []string{
 	"00005_pending_household_confirmations.sql",
 	"00006_tasks.sql",
 	"00007_repeat_after_completion.sql",
+	"00008_invites.sql",
 }
 
 // cfg is the run configuration for the database at url, granting the
@@ -67,16 +68,27 @@ func TestUpDownUp(t *testing.T) {
 	assert.Empty(t, rec.Find("migration applied"))
 	assert.InDelta(t, 0, rec.One("migrations up to date").Attrs["count"], 0, "up to date is reported too")
 
+	db, err := migrate.OpenDB(url, migrate.LockTimeout)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	ownerKept := func() bool {
+		var n int
+		require.NoError(t, db.QueryRowContext(t.Context(),
+			`SELECT count(*) FROM pg_policy WHERE polname = 'members_owner_kept' AND polrelid = 'public.members'::regclass AND NOT polpermissive`).Scan(&n))
+		return n == 1
+	}
+	assert.True(t, ownerKept(), "the owner's row is kept by a restrictive policy")
+
 	// Every migration reverts and applies again, one step at a time.
 	for i := len(migrations) - 1; i >= 0; i-- {
 		rec = run(t, url, migrate.Down)
 		assert.Equal(t, migrations[i], rec.One("migration rolled back").Str("migration_name"))
+		if migrations[i] == "00008_invites.sql" {
+			assert.False(t, ownerKept(), "00008's down drops its policy on members")
+		}
 	}
 	// Nothing granted is left behind: not even the right to use schema
 	// public, which no table took with it.
-	db, err := migrate.OpenDB(url, migrate.LockTimeout)
-	require.NoError(t, err)
-	defer func() { _ = db.Close() }()
 	var grants int
 	require.NoError(t, db.QueryRowContext(t.Context(), `
 		SELECT count(*) FROM pg_namespace n CROSS JOIN LATERAL aclexplode(n.nspacl) a
@@ -93,6 +105,7 @@ func TestUpDownUp(t *testing.T) {
 		SELECT to_regclass('public.tasks') IS NULL AND to_regclass('public.occurrences') IS NULL`).Scan(&tasksRemoved))
 	assert.True(t, tasksRemoved)
 	assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), len(migrations))
+	assert.True(t, ownerKept())
 
 	// Applied again, the tasks' checks are back: every date column refuses
 	// infinity, and an expired occurrence names nobody.
@@ -115,6 +128,11 @@ func TestDownRefusesWhileARepeatingTaskExists(t *testing.T) {
 	url := testdb.New(t)
 	testdb.AppURL(t, url)
 	run(t, url, migrate.Up)
+	// The migrations after it are rolled back first, so that it is the
+	// latest one applied.
+	for i := len(migrations) - 1; migrations[i] != "00007_repeat_after_completion.sql"; i-- {
+		assert.Equal(t, migrations[i], run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
+	}
 	db, err := migrate.OpenDB(url, migrate.LockTimeout)
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
@@ -289,6 +307,27 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"credentials SELECT(password_hash)",
 		"households INSERT",
 		"households SELECT",
+		"invites DELETE",
+		"invites INSERT(created_at)",
+		"invites INSERT(email)",
+		"invites INSERT(expires_at)",
+		"invites INSERT(household_id)",
+		"invites INSERT(id)",
+		"invites INSERT(name)",
+		"invites INSERT(sent_at)",
+		"invites INSERT(token_hash)",
+		"invites SELECT(created_at)",
+		"invites SELECT(email)",
+		"invites SELECT(expires_at)",
+		"invites SELECT(household_id)",
+		"invites SELECT(id)",
+		"invites SELECT(name)",
+		"invites SELECT(sent_at)",
+		"invites SELECT(token_hash)",
+		"invites UPDATE(expires_at)",
+		"invites UPDATE(sent_at)",
+		"invites UPDATE(token_hash)",
+		"members DELETE",
 		"members INSERT",
 		"members SELECT",
 		"members UPDATE(language)",

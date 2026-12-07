@@ -5,6 +5,7 @@ import { ConfirmHouseholdScreen } from "./screens/ConfirmHousehold/ConfirmHouseh
 import { CreateHouseholdScreen } from "./screens/CreateHousehold/CreateHouseholdScreen";
 import { SignInScreen } from "./screens/SignIn/SignInScreen";
 import { EditorScreen } from "./screens/Editor/EditorScreen";
+import { JoinScreen } from "./screens/Join/JoinScreen";
 import { HouseScreen } from "./screens/House/HouseScreen";
 import { NowScreen } from "./screens/Now/NowScreen";
 import { useLiveConnection } from "./live/useLiveConnection";
@@ -59,6 +60,8 @@ export function App() {
   const { t } = useTranslation();
   // Scrubbed confirmation entries can be revisited with Back, even after leaving the route.
   const [confirmationLinks, setConfirmationLinks] = useState(() => new Map<string, string>());
+  // The same for invite links: the token is held here, in memory, and never in the address or in storage.
+  const [joinLinks, setJoinLinks] = useState(() => new Map<string, string>());
   useSessionWatcher();
   useSessionLanguage();
   useLiveConnection();
@@ -84,6 +87,7 @@ export function App() {
         }
       />
       <Route path="/confirm" element={<ConfirmHouseholdScreen links={confirmationLinks} setLinks={setConfirmationLinks} />} />
+      <Route path="/join" element={<JoinScreen links={joinLinks} setLinks={setJoinLinks} />} />
       <Route element={<RequireMember />}>
       {ComponentsPage ? (
         <Route

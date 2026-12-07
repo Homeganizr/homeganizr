@@ -18,16 +18,34 @@ func (r *MemberRepository) Create(ctx context.Context, m store.NewMember) (store
 	return r.next.Create(ctx, m)
 }
 
+// Delete passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *MemberRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	return r.next.Delete(ctx, id)
+}
+
 // Get passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *MemberRepository) Get(ctx context.Context, id uuid.UUID) (store.Member, error) {
 	return r.next.Get(ctx, id)
 }
 
+// Hold passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *MemberRepository) Hold(ctx context.Context, id uuid.UUID) error {
+	return r.next.Hold(ctx, id)
+}
+
 // List passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *MemberRepository) List(ctx context.Context) ([]store.Member, error) {
 	return r.next.List(ctx)
+}
+
+// Lock passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *MemberRepository) Lock(ctx context.Context) error {
+	return r.next.Lock(ctx)
 }
 
 // UpdateLanguage passes the call to the next layer. Write it by hand in a sibling

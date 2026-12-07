@@ -117,6 +117,13 @@ UPDATE rate_limits SET
 WHERE key = sqlc.arg(key)
 RETURNING window_start, hits;
 
+-- name: GiveBackRateLimit :exec
+-- Takes back one hit counted in the window that started at window_start, for
+-- a request refused after it was counted. A window that has been restarted
+-- since is left alone.
+UPDATE rate_limits SET hits = hits - 1
+WHERE key = sqlc.arg(key) AND window_start = sqlc.arg(window_start) AND hits > 0;
+
 -- name: CountRateLimits :one
 SELECT count(*) FROM rate_limits;
 

@@ -77,6 +77,10 @@ type TaskService struct {
 	Tasks       store.TaskRepository
 	Occurrences store.OccurrenceRepository
 	Households  store.HouseholdRepository
+	// Members holds the acting member's row before a change writes
+	// (store.MemberRepository's Hold), so that a member removed meanwhile
+	// is refused as signed out rather than meeting a foreign key error.
+	Members MemberHold
 	// Tx scopes the work to the context's tenant (the household transactor).
 	Tx Transactor
 	// Now is the clock; "today" is its date in the household's time zone.
@@ -198,6 +202,9 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (store.Task, err
 		if err := s.lock(ctx); err != nil {
 			return err
 		}
+		if err := s.holdActor(ctx, id); err != nil {
+			return err
+		}
 		// The clock is read once the lock is held: what is recorded is the
 		// moment the change is made, not when it started waiting.
 		now := s.now()
@@ -278,6 +285,9 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 		if err != nil {
 			return err
 		}
+		if err := s.holdActor(ctx, id); err != nil {
+			return err
+		}
 		now := s.now()
 		today, err := s.today(ctx, now)
 		if err != nil {
@@ -348,9 +358,10 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 // when nothing follows (a one-off task, or a series whose next date would
 // fall after its end date). An occurrence that is not the household's is
 // ErrOccurrenceNotFound; one that is not open (any more) is
-// ErrOccurrenceNotOpen. It never changes how many tasks have an open
-// occurrence upward, so it takes only the task's row and never meets the
-// ceiling.
+// ErrOccurrenceNotOpen. A member removed while the request was on its way
+// is auth.ErrNotSignedIn, as for every change here. It never changes how
+// many tasks have an open occurrence upward, so it takes only the task's
+// row and never meets the ceiling.
 func (s *TaskService) Complete(ctx context.Context, occurrenceID uuid.UUID) (schedule.Date, error) {
 	return s.act(ctx, occurrenceID, schedule.Done)
 }
@@ -378,6 +389,9 @@ func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how sched
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		task, occ, err := s.lockOccurrence(ctx, occurrenceID)
 		if err != nil {
+			return err
+		}
+		if err := s.holdActor(ctx, id); err != nil {
 			return err
 		}
 		taskID = task.ID
@@ -466,6 +480,9 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 		}
 		task, occ, err := s.lockOccurrence(ctx, occurrenceID)
 		if err != nil {
+			return err
+		}
+		if err := s.holdActor(ctx, id); err != nil {
 			return err
 		}
 		taskID = task.ID
@@ -575,6 +592,27 @@ func (s *TaskService) lockOccurrence(ctx context.Context, occurrenceID uuid.UUID
 		return store.Task{}, store.Occurrence{}, err
 	}
 	return task, occ, nil
+}
+
+// holdActor holds the acting member's row until the transaction ends,
+// after the household's lock and the task's row (the one order every change
+// takes its locks in, which a member's removal follows too). A member removed
+// while the request was on its way is no longer signed in
+// (auth.ErrNotSignedIn), and nothing is written: without the hold, an
+// occurrence closed in their name would meet the foreign key once the
+// removal commits.
+func (s *TaskService) holdActor(ctx context.Context, id auth.Identity) error {
+	err := s.Members.Hold(ctx, id.MemberID)
+	if errors.Is(err, store.ErrNotFound) {
+		return auth.ErrNotSignedIn
+	}
+	return err
+}
+
+// MemberHold holds a member's row before a write that names them
+// (store.MemberRepository's Hold).
+type MemberHold interface {
+	Hold(ctx context.Context, id uuid.UUID) error
 }
 
 // lock takes the household's lock on its tasks, held until the

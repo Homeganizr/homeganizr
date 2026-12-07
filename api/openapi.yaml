@@ -667,6 +667,301 @@ paths:
                 $ref: "#/components/schemas/Members"
         "401":
           $ref: "#/components/responses/NotSignedIn"
+  # Members and invites. Administration of who belongs to the household:
+  # owner-only operations, and the public operation that joins with an
+  # invite link. None of them is offered to agents (x-mcp: false).
+  /api/v1/members/{memberId}:
+    parameters:
+      - $ref: "#/components/parameters/MemberId"
+    delete:
+      operationId: removeMember
+      summary: Remove a member
+      description: >-
+        Removes a member from the household. Only the household's owner may do
+        it, and the owner cannot remove themselves. It cannot be undone. The
+        member's sign-in stops working at once: their sessions end and every
+        live connection of theirs receives session.ended. Their tasks keep
+        going, given to nobody; the record of what they did is kept, naming
+        nobody. Their email is free again. Every connection of the household
+        receives members.changed and tasks.changed.
+      tags: [members]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: The member is gone.
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          $ref: "#/components/responses/NotHouseholdOwner"
+        "404":
+          description: >-
+            There is no such member in the household (code member_not_found).
+            A member of another household gets the same answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The owner cannot remove themselves (code owner_cannot_be_removed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          $ref: "#/components/responses/TasksBusy"
+  /api/v1/invites:
+    get:
+      operationId: listInvites
+      summary: List the waiting invites
+      description: >-
+        Returns the household's invites that are still waiting to be used, the
+        oldest first: the name and email the owner gave, and when the link
+        stops working (an invite whose link has run out stays listed until it
+        is sent again or withdrawn). Only the household's owner may use it.
+      tags: [members]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The waiting invites, the oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invites"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          $ref: "#/components/responses/NotHouseholdOwner"
+    post:
+      operationId: createInvite
+      summary: Invite a member
+      description: >-
+        Invites a person to join the household: an email is sent to the
+        address with a link that works once and lasts the invite lifetime the
+        operator sets (7 days by default). The answer is
+        the same whether or not the address already has an account; an
+        address that has one is sent a short message without a link instead,
+        and such an invite can never be used. Only the household's owner may
+        do it. A household holds at most five people, members and waiting
+        invites together. One address is sent at most one invite message a
+        minute, and one household at most the hourly number of invite
+        messages the operator sets (20 by default). The owner's connections
+        receive invites.changed.
+      tags: [members]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInviteRequest"
+      responses:
+        "201":
+          description: The invite was stored and its email handed to delivery.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invite"
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          $ref: "#/components/responses/NotHouseholdOwner"
+        "409":
+          description: >-
+            The address already has a waiting invite in this household (code
+            already_invited: send that one again instead), or the household
+            already holds five people, members and waiting invites together
+            (code household_full).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The request fits the contract but the name cannot be used (code
+            invalid_name) or the email is not an email address (code
+            invalid_email). The message is translated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/InviteUnavailable"
+  /api/v1/invites/{inviteId}:
+    parameters:
+      - $ref: "#/components/parameters/InviteId"
+    delete:
+      operationId: withdrawInvite
+      summary: Withdraw an invite
+      description: >-
+        Removes a waiting invite at once; its link stops working. Only the
+        household's owner may do it. The owner's connections receive
+        invites.changed.
+      tags: [members]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: The invite is gone.
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          $ref: "#/components/responses/NotHouseholdOwner"
+        "404":
+          $ref: "#/components/responses/InviteNotFound"
+  /api/v1/invites/{inviteId}/resend:
+    parameters:
+      - $ref: "#/components/parameters/InviteId"
+    post:
+      operationId: resendInvite
+      summary: Send an invite again
+      description: >-
+        Sends a waiting invite again with a fresh link, which lasts the
+        invite lifetime the operator sets (7 days by default) from now; the
+        earlier link stops working. When the address was already sent an
+        invite message in the last minute by another household, no message
+        goes out and nothing changes: the earlier link keeps working, with
+        its end, and the answer is the invite as it stands. The same rules as
+        a new invite decide what the email says. Only the household's owner may do
+        it. The limits on invite messages apply. The owner's connections
+        receive invites.changed.
+      tags: [members]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The invite, with its new end (its unchanged end when no message went out).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invite"
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          $ref: "#/components/responses/NotHouseholdOwner"
+        "404":
+          $ref: "#/components/responses/InviteNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/InviteUnavailable"
+  /api/v1/invite-acceptances:
+    post:
+      operationId: acceptInvite
+      x-check-session-only: true
+      summary: Join a household with an invite link
+      description: >-
+        Public. Opening the invite link only renders the join screen; the
+        person explicitly submits this POST with the opaque token from the
+        link and the password they choose. The token is passed only in the
+        request body. On success the invite is used up and the person becomes
+        a member of the household (the name the owner gave, the first free
+        colour marker, the request's language from Accept-Language), signed
+        in, with the invite's address as their sign-in email. An unknown,
+        used, withdrawn, replaced or expired link, and a link whose address
+        has meanwhile got an account, all get the same answer. A valid
+        session cookie prevents joining and leaves the session and the link
+        untouched: sign out and reopen the link. Browser requests from another
+        site or origin are refused before anything is changed. Attempts are
+        limited per network address, per IPv6 network block and per link.
+        Every connection of the household receives members.changed, and the
+        owner's receive invites.changed.
+      tags: [session]
+      x-mcp: false
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AcceptInviteRequest"
+      responses:
+        "201":
+          description: The person is now a member and is signed in.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SessionCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: >-
+            The browser says the request comes from another site or origin
+            (code cross_origin).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "409":
+          description: >-
+            The browser is already signed in (code invite_already_signed_in).
+            The existing session and the link remain usable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "410":
+          description: >-
+            The link cannot be used (code invite_link_unusable): unknown, used,
+            withdrawn, replaced or expired, or its address has got an account
+            meanwhile. One translated message for every reason.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The password is shorter than 10 characters (code
+            password_too_short). The link stays usable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/MembersBusy"
   /api/v1/now:
     get:
       operationId: getNow
@@ -1020,6 +1315,22 @@ components:
       schema:
         type: string
         format: uuid
+    MemberId:
+      name: memberId
+      in: path
+      required: true
+      description: The id of a member of the household, as listMembers gives it.
+      schema:
+        type: string
+        format: uuid
+    InviteId:
+      name: inviteId
+      in: path
+      required: true
+      description: The id of a waiting invite of the household, as listInvites gives it.
+      schema:
+        type: string
+        format: uuid
   headers:
     SessionCookie:
       description: >-
@@ -1157,6 +1468,41 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    NotHouseholdOwner:
+      description: >-
+        Only the household's owner may do this (code not_household_owner).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InviteNotFound:
+      description: >-
+        There is no such waiting invite in the household (code
+        invite_not_found): it was used or withdrawn meanwhile. An invite of
+        another household gets the same answer.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    InviteUnavailable:
+      description: >-
+        Invite emails cannot be accepted for delivery right now, or other
+        requests are adding people to the household and this one could not
+        take its turn within a few seconds (code unavailable). Nothing was
+        changed: try again shortly.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    MembersBusy:
+      description: >-
+        Other requests are adding people to the household, and this one could
+        not take its turn within a few seconds (code unavailable). Nothing was
+        changed: try again.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     TooManyRequests:
       description: >-
         Too many requests in a short time (code too_many_requests). Each
@@ -1190,6 +1536,8 @@ components:
         - $ref: "#/components/schemas/WSSessionEnded"
         - $ref: "#/components/schemas/WSRoomsChanged"
         - $ref: "#/components/schemas/WSTasksChanged"
+        - $ref: "#/components/schemas/WSMembersChanged"
+        - $ref: "#/components/schemas/WSInvitesChanged"
       discriminator:
         propertyName: type
         mapping:
@@ -1198,6 +1546,8 @@ components:
           session.ended: "#/components/schemas/WSSessionEnded"
           rooms.changed: "#/components/schemas/WSRoomsChanged"
           tasks.changed: "#/components/schemas/WSTasksChanged"
+          members.changed: "#/components/schemas/WSMembersChanged"
+          invites.changed: "#/components/schemas/WSInvitesChanged"
     WSHello:
       type: object
       description: >-
@@ -1265,6 +1615,32 @@ components:
         type:
           type: string
           enum: [tasks.changed]
+    WSMembersChanged:
+      type: object
+      description: >-
+        Sent to every connection of the household when its members changed (a
+        person joined with an invite, or a member was removed), the one that
+        caused it included. A signal only, carrying nothing: the browser reads
+        the members again with listMembers.
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [members.changed]
+    WSInvitesChanged:
+      type: object
+      description: >-
+        Sent to every connection of the household's owner when the waiting
+        invites changed (one was added, sent again, withdrawn or used to
+        join). A signal only, carrying nothing: the browser reads the invites
+        again with listInvites.
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [invites.changed]
     Schedule:
       description: >-
         When a task happens. Exactly one kind: once, repeating a set time after
@@ -1743,6 +2119,84 @@ components:
             repeats after completion. Absent for a one-off task, and when
             nothing follows because the next date would fall after the task's
             end date.
+    Invite:
+      type: object
+      description: >-
+        A waiting invite, as its owner sees it. Nothing says whether the
+        address has an account.
+      required: [id, name, email, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: The name the owner gave, which the person gets when they join.
+          example: Kim
+        email:
+          type: string
+          description: The address the invite was sent to, as stored (lower-case).
+          example: kim@example.com
+        expires_at:
+          type: string
+          format: date-time
+          description: >-
+            When the link stops working. Once it has passed, the invite stays
+            until it is sent again or withdrawn.
+    Invites:
+      type: array
+      description: >-
+        The household's waiting invites, the oldest first. Members and waiting
+        invites together are at most five, and a household always has its
+        owner.
+      maxItems: 4
+      items:
+        $ref: "#/components/schemas/Invite"
+    CreateInviteRequest:
+      type: object
+      additionalProperties: false
+      required: [name, email]
+      properties:
+        name:
+          type: string
+          description: >-
+            The person's name; surrounding spaces are removed. The same rule as
+            a household's first member: 1 to 80 characters, with at least one
+            visible one, and no control character. Otherwise refused with 422
+            and code invalid_name. At most 200 characters as sent, so that
+            spaces around a valid name never make a request invalid.
+          minLength: 1
+          maxLength: 200
+          example: Kim
+        email:
+          type: string
+          description: >-
+            The address to send the invite to; stored trimmed and lower-case.
+            One that is not an email address, or is longer than 254
+            characters once trimmed, is refused with 422 and code
+            invalid_email. At most 600 characters as sent.
+          maxLength: 600
+          example: kim@example.com
+    AcceptInviteRequest:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          format: password
+          description: Opaque single-use token from the invite link.
+          minLength: 1
+          maxLength: 256
+        password:
+          type: string
+          format: password
+          description: >-
+            The password the new member chooses: at least 10 characters,
+            counted as characters and not bytes, with no other rule. A shorter
+            one is refused with 422 and code password_too_short.
+          minLength: 1
+          maxLength: 256
     Now:
       type: object
       description: >-

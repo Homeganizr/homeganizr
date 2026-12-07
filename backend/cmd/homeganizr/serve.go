@@ -310,6 +310,14 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		func(r store.RateLimitRepository) store.RateLimitRepository {
 			return cache.NewRateLimitRepository(r)
 		})
+	invites := wire(c, store.InviteRepository(postgres.NewInviteRepository()),
+		func(r store.InviteRepository, l querylog.QueryLog) store.InviteRepository {
+			return querylog.NewInviteRepository(r, l)
+		},
+		func(r store.InviteRepository, g prometheus.Registerer) store.InviteRepository {
+			return querymetrics.NewInviteRepository(r, g)
+		},
+		func(r store.InviteRepository) store.InviteRepository { return cache.NewInviteRepository(r) })
 	pending := wire(c, store.PendingConfirmationRepository(postgres.NewPendingConfirmationRepository()),
 		func(r store.PendingConfirmationRepository, l querylog.QueryLog) store.PendingConfirmationRepository {
 			return querylog.NewPendingConfirmationRepository(r, l)
@@ -362,17 +370,20 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		Limiter: service.NewMemberLimiter(cfg.Rooms.WriteRatePerMinute, cfg.Rooms.WriteBurst, now),
 	}
 	taskService := &service.TaskService{
-		Tasks: tasks, Occurrences: occurrences, Households: households, Tx: householdTx, Now: now, Events: hub,
+		Tasks: tasks, Occurrences: occurrences, Households: households, Members: members, Tx: householdTx, Now: now, Events: hub,
 		Limiter:    service.NewMemberLimiter(cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst, now),
 		UndoWindow: cfg.Tasks.UndoWindow,
 	}
 	memberService := &service.MemberService{Members: members, Tx: householdTx}
 	cookie := api.NewSessionCookie(cfg.Session.CookieSecure, service.SessionLifetime)
 	confirmations := service.NewConfirmations(ctx, accounts, w.confirmationSender, w.publicOrigin)
+	membership := service.NewMembershipService(accounts, confirmations, invites, tasks, service.MembershipConfig{
+		InviteLifetime: cfg.Invites.Lifetime, HouseholdMailLimit: cfg.Invites.HouseholdMailLimit,
+	})
 	return app{
 		handler: handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).
 			WithLive(hub).WithRooms(roomService).WithTasks(taskService).WithMembers(memberService).
-			WithConfirmations(confirmations),
+			WithConfirmations(confirmations).WithMembership(membership),
 		confirmations: confirmations,
 		auth:          apiAuth{authenticator: accounts, carriers: []api.Carrier{cookie}},
 		clients:       clientaddr.New(trusted),

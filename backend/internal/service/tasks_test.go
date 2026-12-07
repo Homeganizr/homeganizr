@@ -120,6 +120,16 @@ func (m *memTasks) Update(_ context.Context, id uuid.UUID, f store.TaskFields, a
 	return t, nil
 }
 
+// memMembers holds the members of memTasks (service.MemberHold).
+type memMembers struct{ *memTasks }
+
+func (m memMembers) Hold(_ context.Context, id uuid.UUID) error {
+	if !m.members[id] {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
 // memOccurrences is the occurrence side of memTasks.
 type memOccurrences struct{ *memTasks }
 
@@ -270,7 +280,7 @@ func newTasksFixture(t *testing.T) (tasksFixture, context.Context) {
 	return tasksFixture{
 		svc: &service.TaskService{
 			Tasks: repo, Occurrences: memOccurrences{repo}, Households: oneHousehold{timeZone: "Pacific/Auckland"},
-			Tx: lockedTx{&repo.mu}, Now: clock.Now, Events: pub, UndoWindow: service.DefaultUndoWindow,
+			Members: memMembers{repo}, Tx: lockedTx{&repo.mu}, Now: clock.Now, Events: pub, UndoWindow: service.DefaultUndoWindow,
 		},
 		repo: repo, pub: pub, logs: logs, clock: clock, member: member,
 	}, ctx
@@ -705,9 +715,84 @@ func TestRacingCompletesGiveOneSuccess(t *testing.T) {
 	assert.Equal(t, 1, ok)
 }
 
+// A member removed while their request waited for the task's row is no
+// longer signed in, and nothing is written in their name.
+func TestAMemberRemovedMeanwhileIsSignedOut(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	task := f.create(t, ctx, "t", noDate())
+	o := f.openOf(t, ctx, task.ID)
+	done := f.create(t, ctx, "done", noDate())
+	od := f.openOf(t, ctx, done.ID)
+	_, err := f.svc.Complete(ctx, od.ID)
+	require.NoError(t, err)
+	before := len(f.pub.msgs)
+	removed := func() { delete(f.repo.members, f.member) }
+
+	for name, write := range map[string]func() error{
+		"complete": func() error { return errOf(f.svc.Complete(ctx, o.ID)) },
+		"discard":  func() error { return errOf(f.svc.Discard(ctx, o.ID)) },
+		"undo":     func() error { return f.svc.Undo(ctx, od.ID) },
+		"edit": func() error {
+			_, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: onDay(9)})
+			return err
+		},
+		"create": func() error {
+			_, err := f.svc.Create(ctx, service.TaskInput{Title: "new", Schedule: noDate()})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f.repo.members[f.member] = true
+			f.repo.waited = removed
+			t.Cleanup(func() { f.repo.waited = nil })
+			assert.ErrorIs(t, write(), auth.ErrNotSignedIn)
+		})
+	}
+	assert.Equal(t, schedule.Open, f.repo.occurrences[o.ID].State)
+	assert.Equal(t, schedule.Done, f.repo.occurrences[od.ID].State)
+	assert.Equal(t, schedule.OneOff{Mode: schedule.NoDate}, f.repo.tasks[task.ID].Schedule.OneOff)
+	assert.Len(t, f.repo.tasks, 2)
+	assert.Len(t, f.pub.msgs, before, "a refusal publishes nothing")
+}
+
+// The same for a task that repeats after completion: the removed member's
+// completion or discard opens no next occurrence, and their undo leaves the
+// next occurrence in place.
+func TestAMemberRemovedMeanwhileIsSignedOutOfARepeatingTask(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	task := f.create(t, ctx, "open", every(1, schedule.Weeks, 6))
+	o := f.openOf(t, ctx, task.ID)
+	done := f.create(t, ctx, "done", every(1, schedule.Weeks, 6))
+	od := f.openOf(t, ctx, done.ID)
+	f.complete(t, ctx, od.ID)
+	next := f.openOf(t, ctx, done.ID)
+	occurrences, before := len(f.repo.occurrences), len(f.pub.msgs)
+	removed := func() { delete(f.repo.members, f.member) }
+
+	for name, write := range map[string]func() error{
+		"complete": func() error { return errOf(f.svc.Complete(ctx, o.ID)) },
+		"discard":  func() error { return errOf(f.svc.Discard(ctx, o.ID)) },
+		"undo":     func() error { return f.svc.Undo(ctx, od.ID) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f.repo.members[f.member] = true
+			f.repo.waited = removed
+			t.Cleanup(func() { f.repo.waited = nil })
+			assert.ErrorIs(t, write(), auth.ErrNotSignedIn)
+		})
+	}
+	assert.Equal(t, schedule.Open, f.repo.occurrences[o.ID].State)
+	assert.Equal(t, o.ID, f.openOf(t, ctx, task.ID).ID, "no next occurrence")
+	assert.Equal(t, schedule.Done, f.repo.occurrences[od.ID].State)
+	assert.Equal(t, next.ID, f.openOf(t, ctx, done.ID).ID, "the next occurrence stays")
+	assert.Len(t, f.repo.occurrences, occurrences)
+	assert.Len(t, f.pub.msgs, before, "a refusal publishes nothing")
+}
+
 func TestUndo(t *testing.T) {
 	f, ctx := newTasksFixture(t)
 	other := uuid.New() // another member of the household
+	f.repo.members[other] = true
 	otherCtx := auth.With(ctx, auth.Identity{MemberID: other, HouseholdID: mustHousehold(t, ctx)})
 
 	t.Run("within the window, by any member", func(t *testing.T) {

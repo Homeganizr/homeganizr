@@ -103,6 +103,11 @@ export function openLiveConnection(queryClient: QueryClient, url: string = liveU
       stable = setTimeout(() => (failures = 0), stableAfter);
       if (behind) {
         behind = false;
+        // A first read still on its way (no data yet) would be reused by the refetch below, and may predate what was
+        // missed while away: cancel it so that the refetch asks again.
+        for (const query of queryClient.getQueryCache().findAll({ type: "active", fetchStatus: "fetching" })) {
+          if (query.state.data === undefined) void query.cancel({ silent: true });
+        }
         void queryClient.invalidateQueries();
       }
     };

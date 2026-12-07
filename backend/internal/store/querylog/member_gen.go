@@ -32,6 +32,13 @@ func (r *MemberRepository) Create(ctx context.Context, m store.NewMember) (store
 	return r0, err
 }
 
+func (r *MemberRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	start := time.Now()
+	err := r.next.Delete(ctx, id)
+	r.log.Observe(ctx, "member", "Delete", start, err)
+	return err
+}
+
 func (r *MemberRepository) Get(ctx context.Context, id uuid.UUID) (store.Member, error) {
 	start := time.Now()
 	r0, err := r.next.Get(ctx, id)
@@ -39,11 +46,25 @@ func (r *MemberRepository) Get(ctx context.Context, id uuid.UUID) (store.Member,
 	return r0, err
 }
 
+func (r *MemberRepository) Hold(ctx context.Context, id uuid.UUID) error {
+	start := time.Now()
+	err := r.next.Hold(ctx, id)
+	r.log.Observe(ctx, "member", "Hold", start, err)
+	return err
+}
+
 func (r *MemberRepository) List(ctx context.Context) ([]store.Member, error) {
 	start := time.Now()
 	r0, err := r.next.List(ctx)
 	r.log.Observe(ctx, "member", "List", start, err)
 	return r0, err
+}
+
+func (r *MemberRepository) Lock(ctx context.Context) error {
+	start := time.Now()
+	err := r.next.Lock(ctx)
+	r.log.Observe(ctx, "member", "Lock", start, err)
+	return err
 }
 
 func (r *MemberRepository) UpdateLanguage(ctx context.Context, id uuid.UUID, language string, at time.Time) (store.Member, error) {

@@ -344,6 +344,24 @@ func (q *Queries) GetSession(ctx context.Context, tokenHash []byte) (GetSessionR
 	return i, err
 }
 
+const giveBackRateLimit = `-- name: GiveBackRateLimit :exec
+UPDATE rate_limits SET hits = hits - 1
+WHERE key = $1 AND window_start = $2 AND hits > 0
+`
+
+type GiveBackRateLimitParams struct {
+	Key         []byte
+	WindowStart time.Time
+}
+
+// Takes back one hit counted in the window that started at window_start, for
+// a request refused after it was counted. A window that has been restarted
+// since is left alone.
+func (q *Queries) GiveBackRateLimit(ctx context.Context, arg GiveBackRateLimitParams) error {
+	_, err := q.db.Exec(ctx, giveBackRateLimit, arg.Key, arg.WindowStart)
+	return err
+}
+
 const hitExistingRateLimit = `-- name: HitExistingRateLimit :one
 UPDATE rate_limits SET
     window_start = CASE WHEN window_start <= $1 THEN $2 ELSE window_start END,

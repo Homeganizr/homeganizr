@@ -20,3 +20,13 @@ condition = "AND"
 regexTarget = "line"
 paths = ['''^compose\.yaml$''']
 regexes = ['''^\s*image:\s*[a-z0-9./-]+:[\w.-]+$''']
+
+# The OpenAPI code generator embeds a compressed, base64 copy of api/openapi.yaml
+# in this file. That text is random-looking and trips generic-api-key whenever it
+# changes. The file is generated, never edited by hand, and its source,
+# api/openapi.yaml, is scanned like any other file. Only this rule and only this
+# path are exempt.
+[[allowlists]]
+description = "Embedded compressed OpenAPI document in the generated server code"
+targetRules = ["generic-api-key"]
+paths = ['''^backend/internal/api/gen/api\.gen\.go$''']

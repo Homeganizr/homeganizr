@@ -1026,3 +1026,60 @@ other = "This email address already has a Homeganizr account. Sign in to open yo
 
 ["mail.existing_account.link"]
 other = "Sign in"
+
+["error.not_household_owner.refused"]
+description = "House screen: a member who did not create the household tried to manage members or invites, which only the household's creator (the owner) may do. Normally the screen does not offer it."
+other = "Only the person who created the household can do that."
+
+["error.member_not_found.missing"]
+description = "House screen, Members panel: the member being removed is not in the household any more, for example someone else removed them a moment ago."
+other = "That person isn't in your household anymore."
+
+["error.owner_cannot_be_removed.self"]
+description = "House screen, Members panel: the household's creator tried to remove themselves, which is not allowed. Normally the screen does not offer it."
+other = "You created this household, so you can't remove yourself."
+
+["error.unavailable.members_busy"]
+description = "House screen or join screen: adding a person to the household did not go through because another person was being added at the same moment. Nothing changed; trying again works."
+other = "Your household is busy right now. Nothing changed. Try again in a moment."
+
+["error.invite_not_found.missing"]
+description = "House screen, Members panel: the invite being sent again or withdrawn is no longer waiting: it was used to join, or withdrawn, a moment ago."
+other = "That invite isn't waiting anymore."
+
+["error.already_invited.waiting"]
+description = "House screen, Members panel, add a member: the household already has a waiting invite for this email. The owner can press Send again on that invite instead."
+other = "Already invited. Use Send again on their invite."
+
+["error.household_full.limit"]
+description = "House screen, Members panel, add a member: the household already holds five people, members and waiting invites together, one for each colour marker."
+other = "A household holds up to five people, counting invites still waiting."
+
+["error.invite.delivery_unavailable"]
+description = "House screen, Members panel: an invite could not be accepted for sending right now because many emails are waiting to go out. Nothing changed."
+other = "We couldn't send the invite right now. Nothing changed. Wait a little and try again."
+
+["error.invite.link_unusable"]
+description = "Join screen, opened from an invite email: the link cannot be used. The same text whatever the reason (unknown, already used, withdrawn, replaced by a newer email, or too old), so it says nothing about which."
+other = "This link can't be used. Ask the person who invited you to send it again."
+
+["error.invite.already_signed_in"]
+description = "Join screen, opened from an invite email: this browser is already signed in to an account. Nothing changed; the person can sign out and open the same link again."
+other = "You're already signed in. Sign out and reopen the same link to join the household."
+
+["mail.invite.subject"]
+description = "Subject of the invite email, sent in the owner's language to a person the owner added to the household."
+other = "You're invited to join a household on Homeganizr"
+
+["mail.invite.body"]
+description = "Body of the invite email, above the link. {{.Inviter}} is the owner's sign-in email address (the email never carries a name or any other text the owner typed), {{.Count}} how many days the link lasts (7 by default). Blank lines separate paragraphs."
+one = "Hello,\n\n{{.Inviter}} invited you to join their household on Homeganizr. Open the link to choose a password and join. The link works once and expires in {{.Count}} day.\n\nIf you weren't expecting this email, you can ignore it."
+other = "Hello,\n\n{{.Inviter}} invited you to join their household on Homeganizr. Open the link to choose a password and join. The link works once and expires in {{.Count}} days.\n\nIf you weren't expecting this email, you can ignore it."
+
+["mail.invite.link"]
+description = "Invite email: the text of the link that opens the join screen."
+other = "Join the household"
+
+["mail.invite_existing_account.body"]
+description = "Body of the email sent instead of an invite when the address already has a Homeganizr account (an account belongs to one household). It has no link. {{.Inviter}} is the owner's sign-in email address (the email never carries a name or any other text the owner typed). Blank lines separate paragraphs."
+other = "Hello,\n\n{{.Inviter}} invited you to join their household on Homeganizr. This email address already has a Homeganizr account, and an account belongs to one household, so there is nothing to do. Nothing has changed.\n\nIf you weren't expecting this email, you can ignore it."

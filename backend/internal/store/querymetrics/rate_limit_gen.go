@@ -39,6 +39,13 @@ func (r *RateLimitRepository) DeleteStale(ctx context.Context, before time.Time,
 	return r0, err
 }
 
+func (r *RateLimitRepository) GiveBack(ctx context.Context, key []byte, start time.Time) error {
+	start2 := time.Now()
+	err := r.next.GiveBack(ctx, key, start)
+	r.c.observe("rate_limit", "GiveBack", start2, err)
+	return err
+}
+
 func (r *RateLimitRepository) Hit(ctx context.Context, key []byte, now time.Time, window time.Duration) (store.RateWindow, error) {
 	start := time.Now()
 	r0, err := r.next.Hit(ctx, key, now, window)

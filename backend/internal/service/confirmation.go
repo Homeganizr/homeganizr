@@ -50,21 +50,68 @@ type confirmationDelivery struct {
 	email, token, language, requestID string
 }
 
-// Confirmations handles the public signup flow and its bounded delivery queue.
+// mailJob is one delivery in the queue: what the worker runs for it.
+type mailJob func(ctx context.Context)
+
+// Confirmations handles the public signup flow and the bounded delivery
+// queue that every email of the app goes through (signup, invites).
 type Confirmations struct {
 	accounts *AccountService
 	sender   ConfirmationSender
 	origin   string
 	stopping <-chan struct{}
-	jobs     chan confirmationDelivery
+	jobs     chan mailJob
 	slots    chan struct{}
 }
 
 func NewConfirmations(ctx context.Context, accounts *AccountService, sender ConfirmationSender, origin string) *Confirmations {
 	return &Confirmations{
 		accounts: accounts, sender: sender, origin: origin, stopping: ctx.Done(),
-		jobs:  make(chan confirmationDelivery, mailQueueCapacity),
+		jobs:  make(chan mailJob, mailQueueCapacity),
 		slots: make(chan struct{}, mailQueueCapacity),
+	}
+}
+
+// mailSlot is a reserved place in the delivery queue. Exactly one of send
+// and release uses it up; release after send does nothing.
+type mailSlot struct {
+	queue *Confirmations
+	used  bool
+}
+
+// reserveMail takes a place in the delivery queue before anything about the
+// recipient is read or written, so every request sees the same overload
+// answer while the queue is full: ErrConfirmationUnavailable.
+func (s *Confirmations) reserveMail() (*mailSlot, error) {
+	if s == nil || s.sender == nil {
+		return nil, ErrConfirmationUnavailable
+	}
+	select {
+	case <-s.stopping:
+		return nil, ErrConfirmationUnavailable
+	default:
+	}
+	select {
+	case s.slots <- struct{}{}:
+		return &mailSlot{queue: s}, nil
+	default:
+		return nil, ErrConfirmationUnavailable
+	}
+}
+
+// send hands a committed job to the worker. The reservation guarantees it
+// fits, so it never blocks; it is handed off even if the request has since
+// been cancelled.
+func (m *mailSlot) send(job mailJob) {
+	m.used = true
+	m.queue.jobs <- job
+}
+
+// release gives the place back when nothing was sent.
+func (m *mailSlot) release() {
+	if !m.used {
+		m.used = true
+		<-m.queue.slots
 	}
 }
 
@@ -92,25 +139,11 @@ func (s *Confirmations) Request(ctx context.Context, in NewHousehold) error {
 	}
 	// Reserve delivery capacity before reading or writing the recipient counter.
 	// Every request sees the same overload response while the queue is full.
-	if s.sender == nil {
-		return ErrConfirmationUnavailable
+	slot, err := s.reserveMail()
+	if err != nil {
+		return err
 	}
-	select {
-	case <-s.stopping:
-		return ErrConfirmationUnavailable
-	default:
-	}
-	select {
-	case s.slots <- struct{}{}:
-	default:
-		return ErrConfirmationUnavailable
-	}
-	queued := false
-	defer func() {
-		if !queued {
-			<-s.slots
-		}
-	}()
+	defer slot.release()
 
 	token, hash, err := newSessionToken()
 	if err != nil {
@@ -140,8 +173,8 @@ func (s *Confirmations) Request(ctx context.Context, in NewHousehold) error {
 	// The reservation guarantees this send fits. Only the password hash has
 	// reached storage, and delivery jobs carry no password at all. Hand off a
 	// committed job even if the request has since been canceled.
-	s.jobs <- confirmationDelivery{details.Email, token, details.Language, observability.RequestIDFrom(ctx)}
-	queued = true
+	job := confirmationDelivery{details.Email, token, details.Language, observability.RequestIDFrom(ctx)}
+	slot.send(func(ctx context.Context) { s.deliver(ctx, job) })
 	return nil
 }
 
@@ -151,26 +184,34 @@ func (s *Confirmations) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case job := <-s.jobs:
-			s.deliver(ctx, job)
+			job(ctx)
 			<-s.slots
 		}
 	}
 }
 
-func (s *Confirmations) deliver(ctx context.Context, job confirmationDelivery) {
-	ctx = observability.WithRequestID(ctx, job.requestID)
+// hasAccount tells the delivery worker whether an address already belongs to
+// a member, with its own bounded budget for the lookup: the SMTP send that
+// follows gets its configured timeout from a fresh start.
+func (s *Confirmations) hasAccount(ctx context.Context, email string) (bool, error) {
 	lookupCtx, cancel := context.WithTimeout(ctx, mailLookupTimeout)
+	defer cancel()
 	a := s.accounts
 	var used bool
-	err := a.IdentityTx.Do(lookup.WithEmail(lookupCtx, job.email), func(ctx context.Context) error {
-		_, err := a.Credentials.FindByEmail(ctx, job.email)
+	err := a.IdentityTx.Do(lookup.WithEmail(lookupCtx, email), func(ctx context.Context) error {
+		_, err := a.Credentials.FindByEmail(ctx, email)
 		used = err == nil
 		if errors.Is(err, store.ErrNotFound) {
 			return nil
 		}
 		return err
 	})
-	cancel()
+	return used, err
+}
+
+func (s *Confirmations) deliver(ctx context.Context, job confirmationDelivery) {
+	ctx = observability.WithRequestID(ctx, job.requestID)
+	used, err := s.hasAccount(ctx, job.email)
 	if err == nil {
 		// The SMTP sender applies its configured timeout from this point.
 		err = s.sender.Send(ctx, s.message(job, used))
@@ -307,12 +348,20 @@ func (s *AccountService) checkLimits(ctx context.Context, limit string, limits [
 }
 
 func (s *AccountService) hitConfirmationLimit(ctx context.Context, scope string, limit confirmationLimit, now time.Time, full bool, created *int64) (time.Duration, error) {
+	wait, _, err := s.hitLimit(ctx, scope, limit, now, full, created)
+	return wait, err
+}
+
+// hitLimit is hitConfirmationLimit that also returns the start of the window
+// the hit was counted in, so that it can be given back
+// (RateLimitRepository.GiveBack).
+func (s *AccountService) hitLimit(ctx context.Context, scope string, limit confirmationLimit, now time.Time, full bool, created *int64) (time.Duration, time.Time, error) {
 	var w store.RateWindow
 	var err error
 	if full {
 		w, err = s.RateLimits.HitExisting(ctx, limit.key, now, limit.window)
 		if errors.Is(err, store.ErrNotFound) {
-			return 0, &TooManyError{Limit: scope, RetryAfter: s.ceiling.retryAfter(now)}
+			return 0, time.Time{}, &TooManyError{Limit: scope, RetryAfter: s.ceiling.retryAfter(now)}
 		}
 	} else {
 		w, err = s.RateLimits.Hit(ctx, limit.key, now, limit.window)
@@ -320,8 +369,11 @@ func (s *AccountService) hitConfirmationLimit(ctx context.Context, scope string,
 			*created += 1
 		}
 	}
-	if err != nil || w.Hits <= limit.max {
-		return 0, err
+	if err != nil {
+		return 0, time.Time{}, err
 	}
-	return max(time.Second, w.Start.Add(limit.window).Sub(now)), nil
+	if w.Hits <= limit.max {
+		return 0, w.Start, nil
+	}
+	return max(time.Second, w.Start.Add(limit.window).Sub(now)), w.Start, nil
 }

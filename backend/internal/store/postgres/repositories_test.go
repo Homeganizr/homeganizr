@@ -432,6 +432,24 @@ func TestRateLimitRepository(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, w.Created, "Hit made the row")
 
+		// GiveBack takes one hit back from the window it was counted in, and
+		// never from a later window, nor below zero.
+		start := w.Start
+		require.NoError(t, limits.GiveBack(ctx, missing, start))
+		w, err = limits.Hit(ctx, missing, at.Add(time.Minute), time.Hour)
+		require.NoError(t, err)
+		assert.Equal(t, 1, w.Hits, "the hit given back no longer counts")
+		require.NoError(t, limits.GiveBack(ctx, missing, start.Add(-time.Hour)))
+		unknown := make([]byte, 32)
+		unknown[0] = 7
+		require.NoError(t, limits.GiveBack(ctx, unknown, start))
+		w, err = limits.Hit(ctx, missing, at.Add(2*time.Minute), time.Hour)
+		require.NoError(t, err)
+		assert.Equal(t, 2, w.Hits, "another window's give-back takes nothing")
+		for range 3 {
+			require.NoError(t, limits.GiveBack(ctx, missing, start), "never below zero (the table refuses it)")
+		}
+
 		n, err = limits.DeleteStale(ctx, at.Add(3*time.Hour), 100)
 		require.NoError(t, err)
 		assert.Equal(t, int64(2), n)

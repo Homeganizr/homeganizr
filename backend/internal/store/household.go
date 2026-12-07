@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,12 +49,40 @@ type NewMember struct {
 	CreatedAt time.Time
 }
 
+// ErrMembersBusy is returned by MemberRepository.Lock when the household's
+// lock on who belongs to it could not be had within the bounded wait: other
+// requests of the household are inviting or joining. Nothing was changed;
+// trying again later is right.
+var ErrMembersBusy = errors.New("the household's members are busy")
+
 // MemberRepository stores the members of the transaction's household.
 type MemberRepository interface {
+	// Lock holds the household's lock on who belongs to it until the
+	// transaction ends. A change that adds a person (an invite, a join)
+	// takes it before counting members and waiting invites, so the
+	// household's ceiling holds when two such changes race. It waits a few
+	// seconds at most, then returns ErrMembersBusy.
+	Lock(ctx context.Context) error
 	Create(ctx context.Context, m NewMember) (Member, error)
 	// Get returns ErrNotFound for a member of another household.
 	Get(ctx context.Context, id uuid.UUID) (Member, error)
 	// List returns the household's members, the oldest first.
 	List(ctx context.Context) ([]Member, error)
 	UpdateLanguage(ctx context.Context, id uuid.UUID, language string, at time.Time) (Member, error)
+	// Hold keeps the member's row from being removed until the transaction
+	// ends, before a write that names them (an occurrence they act on, a
+	// session of theirs). A removal under way is waited for; once it has
+	// happened, Hold returns ErrNotFound, as for a member of another
+	// household. It takes the lock a foreign key check takes, so it waits
+	// for nothing else. A change to tasks takes it after the task's row.
+	Hold(ctx context.Context, id uuid.UUID) error
+	// Delete removes the member, with their credentials and sessions; their
+	// tasks are left to nobody and the occurrences they acted on name
+	// nobody. It first holds the rows of the tasks given to them, then the
+	// member's row: the caller holds the household's tasks lock
+	// (TaskRepository.Lock) before, so the locks follow the one order every
+	// change to tasks follows. It never deletes the household's owner (the
+	// database refuses it too). It returns ErrNotFound for a member of
+	// another household, and for the owner.
+	Delete(ctx context.Context, id uuid.UUID) error
 }

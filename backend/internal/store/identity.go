@@ -127,6 +127,10 @@ type RateLimitRepository interface {
 	// HitExisting is Hit for a key that already has a row. Without one it
 	// counts nothing and returns ErrNotFound.
 	HitExisting(ctx context.Context, key []byte, now time.Time, window time.Duration) (RateWindow, error)
+	// GiveBack takes back one hit counted for key in the window that started
+	// at start. A window restarted since, or a key without a row, is left
+	// alone.
+	GiveBack(ctx context.Context, key []byte, start time.Time) error
 	// Count returns how many counters are stored.
 	Count(ctx context.Context) (int64, error)
 	// DeleteStale removes at most limit counters whose window started before

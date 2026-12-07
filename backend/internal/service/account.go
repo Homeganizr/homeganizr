@@ -212,26 +212,16 @@ func (s *AccountService) validateHousehold(in NewHousehold) (store.PendingConfir
 	if !s.cfg.CreationOpen {
 		return store.PendingConfirmationDetails{}, ErrCreationClosed
 	}
-	name := strings.TrimSpace(in.Name)
-	if n := utf8.RuneCountInString(name); n < 1 || n > maxNameChars {
-		return store.PendingConfirmationDetails{}, ErrInvalidName
-	}
-	if strings.ContainsFunc(name, unusableInName) {
-		return store.PendingConfirmationDetails{}, ErrNameUnusable
-	}
-	if !strings.ContainsFunc(name, visibleInName) {
-		// Only zero-width or other invisible characters: as blank as spaces.
-		return store.PendingConfirmationDetails{}, ErrInvalidName
+	name, err := cleanPersonName(in.Name)
+	if err != nil {
+		return store.PendingConfirmationDetails{}, err
 	}
 	email := NormalizeEmail(in.Email)
 	if !plausibleEmail(email) {
 		return store.PendingConfirmationDetails{}, ErrInvalidEmail
 	}
-	switch n := utf8.RuneCountInString(in.Password); {
-	case n < minPasswordChars:
-		return store.PendingConfirmationDetails{}, ErrPasswordTooShort
-	case n > maxPasswordChars:
-		return store.PendingConfirmationDetails{}, ErrPasswordTooLong
+	if err := checkNewPassword(in.Password); err != nil {
+		return store.PendingConfirmationDetails{}, err
 	}
 	if !ValidTimeZone(in.TimeZone) {
 		return store.PendingConfirmationDetails{}, ErrInvalidTimeZone
@@ -239,6 +229,36 @@ func (s *AccountService) validateHousehold(in NewHousehold) (store.PendingConfir
 	return store.PendingConfirmationDetails{
 		Name: name, Email: email, Language: supportedLanguage(in.Language), TimeZone: in.TimeZone,
 	}, nil
+}
+
+// cleanPersonName is a person's name as it is stored: trimmed, 1 to 80
+// characters with at least one visible one and no control character. The
+// same rule for a household's first member and an invited one.
+func cleanPersonName(raw string) (string, error) {
+	name := strings.TrimSpace(raw)
+	if n := utf8.RuneCountInString(name); n < 1 || n > maxNameChars {
+		return "", ErrInvalidName
+	}
+	if strings.ContainsFunc(name, unusableInName) {
+		return "", ErrNameUnusable
+	}
+	if !strings.ContainsFunc(name, visibleInName) {
+		// Only zero-width or other invisible characters: as blank as spaces.
+		return "", ErrInvalidName
+	}
+	return name, nil
+}
+
+// checkNewPassword applies the rule for a password a person chooses: 10 to
+// 256 characters, counted as characters, with no other rule.
+func checkNewPassword(password string) error {
+	switch n := utf8.RuneCountInString(password); {
+	case n < minPasswordChars:
+		return ErrPasswordTooShort
+	case n > maxPasswordChars:
+		return ErrPasswordTooLong
+	}
+	return nil
 }
 
 func (s *AccountService) completeHousehold(ctx context.Context, hash []byte, details store.PendingConfirmationDetails) (SignedIn, error) {
@@ -447,6 +467,14 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 	ctx = auth.With(ctx, auth.Identity{MemberID: cred.MemberID, HouseholdID: cred.HouseholdID, SessionKey: tokenHash})
 	var me Me
 	err = s.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+		// The member may have been removed since their credentials were
+		// read: their credentials are gone with them, so the try is refused
+		// as for a wrong password, and no session names them.
+		if err := s.Members.Hold(ctx, cred.MemberID); errors.Is(err, store.ErrNotFound) {
+			return ErrInvalidCredentials
+		} else if err != nil {
+			return err
+		}
 		if err := s.Sessions.Create(ctx, store.Session{
 			TokenHash: tokenHash, MemberID: cred.MemberID, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(SessionLifetime),
 		}); err != nil {
@@ -739,6 +767,10 @@ func (s *AccountService) Me(ctx context.Context) (Me, error) {
 		me, err = s.load(ctx, id.MemberID, nil)
 		return err
 	})
+	if errors.Is(err, store.ErrNotFound) {
+		// Removed while this request was on its way.
+		return Me{}, auth.ErrNotSignedIn
+	}
 	return me, err
 }
 
@@ -760,6 +792,11 @@ func (s *AccountService) UpdateLanguage(ctx context.Context, language string) (M
 		me, err = s.load(ctx, id.MemberID, &m)
 		return err
 	})
+	if errors.Is(err, store.ErrNotFound) {
+		// Removed while this request was on its way: the update waited for
+		// the removal and found no row.
+		return Me{}, auth.ErrNotSignedIn
+	}
 	if err != nil {
 		return Me{}, err
 	}
@@ -839,7 +876,7 @@ func (s *AccountService) Sweep(ctx context.Context) (SweepResult, error) {
 		var n int64
 		err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
 			var err error
-			n, err = s.RateLimits.DeleteStale(ctx, now.Add(-max(s.cfg.CreationWindow, recipientCooldown, confirmationAttemptWindow)), sweepBatch)
+			n, err = s.RateLimits.DeleteStale(ctx, now.Add(-max(s.cfg.CreationWindow, recipientCooldown, confirmationAttemptWindow, inviteMailWindow)), sweepBatch)
 			return err
 		})
 		if err != nil {

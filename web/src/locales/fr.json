@@ -84,8 +84,8 @@
     },
     "house": {
       "title": "Maison",
-      "eyebrow": "Pièces",
-      "sub": "Les pièces auxquelles une tâche peut appartenir.",
+      "eyebrow": "Pièces et membres",
+      "sub": "Les pièces auxquelles une tâche peut appartenir, et qui vit ici.",
       "signedIn": "Session de <b>{{name}}</b>"
     },
     "editor": {
@@ -211,6 +211,16 @@
       "unusableIntro": "Remplis à nouveau le formulaire de création du foyer pour obtenir un nouveau lien.",
       "newLink": "Demander un nouveau lien",
       "unavailable": "Impossible de confirmer ton adresse e-mail pour le moment. Réessaie dans un instant."
+    },
+    "join": {
+      "title": "Rejoins ton foyer",
+      "submit": "Rejoindre",
+      "alreadySignedIn": "Ta session est déjà ouverte. Déconnecte-toi et rouvre le même lien pour rejoindre le foyer.",
+      "openAccount": "Ouvrir la session active",
+      "unusableTitle": "Ce lien est inutilisable",
+      "unusableIntro": "Demande à la personne qui t'a envoyé l'invitation de la renvoyer.",
+      "signIn": "Connexion",
+      "unavailable": "Impossible de t'ajouter pour le moment. Réessaie dans un instant."
     }
   },
   "language": {
@@ -541,5 +551,44 @@
     "renamed": "Renommée en {{name}}.",
     "removed": "{{name}} retirée.",
     "moved": "{{name}}, position {{position}} sur {{total}}"
+  },
+  "members": {
+    "title": "Membres",
+    "hint": "Chacun se connecte avec son propre compte et voit toutes les tâches de la maison.",
+    "loading": "Chargement des membres…",
+    "loadFailed": "Impossible de charger les membres.",
+    "invitesLoadFailed": "Impossible de charger les invitations en attente.",
+    "retry": "Réessayer",
+    "you": "Toi",
+    "invitedTag": "Invitation",
+    "linkGoodUntil": "Lien valable jusqu'au {{date}}",
+    "linkRunOut": "Le lien a expiré.",
+    "removeKey": "Retirer",
+    "removeName": "Retirer {{name}}",
+    "resendKey": "Renvoyer",
+    "resendName": "Renvoyer l'invitation à {{name}}",
+    "withdrawKey": "Annuler",
+    "withdrawName": "Annuler l'invitation de {{name}}",
+    "addTitle": "Ajouter un membre",
+    "nameLabel": "Nom",
+    "emailLabel": "E-mail",
+    "emailHint": "La personne recevra un e-mail avec un lien pour rejoindre le foyer.",
+    "addKey": "Ajouter le membre",
+    "noteInvalidName": "Ajoute un nom d'au moins un caractère visible, 80 au maximum.",
+    "noteInvalidEmail": "Cela ne ressemble pas à une adresse e-mail.",
+    "noteAlreadyInvited": "Cette adresse est déjà invitée. Utilise Renvoyer sur l'invitation en attente.",
+    "noteFull": "Un foyer compte jusqu'à cinq personnes pour l'instant.",
+    "noteWait": "Trop d'invitations envoyées à l'instant. Attends un peu, puis réessaie.",
+    "noteGone": "Cette invitation n'est plus en attente.",
+    "noteFailed": "Ça n'a pas marché. Réessaie dans un instant.",
+    "invited": "Invitation envoyée à {{name}} : un e-mail avec un lien est en route.",
+    "sentAgain": "Invitation renvoyée à {{name}}.",
+    "withdrawn": "Invitation de {{name}} annulée.",
+    "removeBar": "Retirer un membre",
+    "removeTitle": "Retirer {{name}} ?",
+    "removeText": "{{name}} ne pourra plus se connecter. Ses tâches restent dans la liste, sans personne assignée. Cette action est définitive.",
+    "keepKey": "Garder le membre",
+    "removeConfirmKey": "Retirer le membre",
+    "removed": "{{name}} ne fait plus partie du foyer."
   }
 }

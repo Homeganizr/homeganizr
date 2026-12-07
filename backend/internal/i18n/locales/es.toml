@@ -770,3 +770,47 @@ other = "Ya hay una cuenta de Homeganizr asociada a esta dirección de correo. I
 
 ["mail.existing_account.link"]
 other = "Iniciar sesión"
+
+["error.not_household_owner.refused"]
+other = "Solo la persona que creó el hogar puede hacer eso."
+
+["error.member_not_found.missing"]
+other = "Esa persona ya no está en tu hogar."
+
+["error.owner_cannot_be_removed.self"]
+other = "Creaste este hogar, así que no puedes quitarte."
+
+["error.unavailable.members_busy"]
+other = "Tu hogar está ocupado ahora mismo. No ha cambiado nada. Vuelve a intentarlo en un momento."
+
+["error.invite_not_found.missing"]
+other = "Esa invitación ya no está pendiente."
+
+["error.already_invited.waiting"]
+other = "Esta dirección ya tiene una invitación. Usa Reenviar en la invitación pendiente."
+
+["error.household_full.limit"]
+other = "Un hogar tiene como máximo cinco personas, contando las invitaciones pendientes."
+
+["error.invite.delivery_unavailable"]
+other = "Ahora mismo no podemos enviar la invitación. No ha cambiado nada. Espera un poco e inténtalo de nuevo."
+
+["error.invite.link_unusable"]
+other = "Este enlace no se puede usar. Pide a quien te invitó que te envíe otro enlace."
+
+["error.invite.already_signed_in"]
+other = "Ya tienes una sesión abierta. Cierra sesión y vuelve a abrir el mismo enlace para unirte al hogar."
+
+["mail.invite.subject"]
+other = "Te han invitado a unirte a un hogar en Homeganizr"
+
+["mail.invite.body"]
+one = "Hola,\n\n{{.Inviter}} te invita a unirte a su hogar en Homeganizr. Abre el enlace para elegir tu contraseña y unirte. El enlace funciona una sola vez y caduca en {{.Count}} día.\n\nSi no esperabas este correo, puedes ignorarlo."
+many = "Hola,\n\n{{.Inviter}} te invita a unirte a su hogar en Homeganizr. Abre el enlace para elegir tu contraseña y unirte. El enlace funciona una sola vez y caduca en {{.Count}} días.\n\nSi no esperabas este correo, puedes ignorarlo."
+other = "Hola,\n\n{{.Inviter}} te invita a unirte a su hogar en Homeganizr. Abre el enlace para elegir tu contraseña y unirte. El enlace funciona una sola vez y caduca en {{.Count}} días.\n\nSi no esperabas este correo, puedes ignorarlo."
+
+["mail.invite.link"]
+other = "Únete al hogar"
+
+["mail.invite_existing_account.body"]
+other = "Hola,\n\n{{.Inviter}} te invita a unirte a su hogar en Homeganizr. Esta dirección de correo ya tiene una cuenta de Homeganizr, y una cuenta pertenece a un solo hogar, así que no tienes nada que hacer. No ha cambiado nada.\n\nSi no esperabas este correo, puedes ignorarlo."
