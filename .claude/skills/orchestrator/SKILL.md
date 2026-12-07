@@ -28,7 +28,7 @@ The owner's own choices are final. Do not reopen them: Go, PostgreSQL, React; co
 ## Decisions: decide, or ask
 
 - **Decide yourself** when the answer follows from the docs, from something the owner already said, or is a technical choice with a conventional answer. Record it in the docs and say in your report that you decided it.
-- **Ask the owner** when it changes what a member experiences in a way the docs do not settle, when it costs money or exposes something publicly, or when it is hard to undo. Ask one question at a time, each with what it means in plain words and your recommendation. Keep delegating everything that does not depend on the answer.
+- **Ask the owner** when it changes what a member experiences in a way the docs do not settle, when it costs money or exposes something publicly, or when it is hard to undo. Ask with the `AskUserQuestion` tool, not with a list of questions in a message (owner's preference, 2026-12-07): each question says what it means in plain words, its options are the choices, and your recommended one comes first. Group the questions you have into one dialog rather than asking them one after another. Keep delegating everything that does not depend on the answer.
 - If code and a doc disagree, the doc wins until you change the doc. Agents report disagreements; they never pick a side.
 
 ## Roles and models
