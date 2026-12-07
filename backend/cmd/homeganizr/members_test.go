@@ -365,6 +365,14 @@ func TestInviteRefusals(t *testing.T) {
 	assert.Empty(t, s.mailbox.receive(t).Link)
 	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, " ", "x@example.com")), http.StatusUnprocessableEntity, "invalid_name")
 	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "X", "not an address")), http.StatusUnprocessableEntity, "invalid_email")
+	// Over-long values are the service's to judge, not the contract's: 422 at
+	// the field, not a generic 400. A name of 80 characters with spaces
+	// around it is fine; 81 is not; an absurd one is still refused cheaply.
+	longEmail := strings.Repeat("a", 250) + "@example.com"
+	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, strings.Repeat("n", 81), "x@example.com")), http.StatusUnprocessableEntity, "invalid_name")
+	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "X", longEmail)), http.StatusUnprocessableEntity, "invalid_email")
+	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, strings.Repeat("n", 201), "x@example.com")), http.StatusBadRequest, "invalid_request")
+	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "X", strings.Repeat("a", 601)+"@example.com")), http.StatusBadRequest, "invalid_request")
 	for i := range 2 {
 		ada.invite(t, fmt.Sprintf("P%d", i), fmt.Sprintf("p%d@example.com", i))
 		s.mailbox.receive(t)
