@@ -416,6 +416,13 @@ export const zTask = z.object({
 });
 
 /**
+ * A task's definition just after it was created or edited, with the day from which it shows on Now when that is later than today.
+ */
+export const zSavedTask = z.intersection(zTask, z.object({
+    shows_on_now_from: z.optional(z.iso.date())
+}));
+
+/**
  * The task's title. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the title is then 1 to 120 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character. Two exceptions, which emoji and some scripts need: a zero-width joiner or non-joiner between two visible characters (never two in a row), and one U+FE0E or U+FE0F right after a visible character. Otherwise it is refused with 422 and code invalid_title, the message telling which rule. The title is stored and returned as cleaned. At most 600 characters as sent, so that spaces around a valid title never make a request invalid. Two tasks may have the same title.
  */
 export const zTaskTitle = z.string().check(z.minLength(1), z.maxLength(600));
@@ -620,9 +627,9 @@ export const zGetNowResponse = zNow;
 export const zCreateTaskBody = zTaskInput;
 
 /**
- * The task was created.
+ * The task was created, and from which day it shows on Now.
  */
-export const zCreateTaskResponse = zTask;
+export const zCreateTaskResponse = zSavedTask;
 
 export const zGetTaskPath = z.object({
     taskId: z.uuid()
@@ -640,9 +647,9 @@ export const zUpdateTaskPath = z.object({
 });
 
 /**
- * The task, after the change.
+ * The task, after the change, and from which day it shows on Now.
  */
-export const zUpdateTaskResponse = zTask;
+export const zUpdateTaskResponse = zSavedTask;
 
 export const zCompleteOccurrencePath = z.object({
     occurrenceId: z.uuid()

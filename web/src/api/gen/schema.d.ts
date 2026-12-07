@@ -963,6 +963,15 @@ export interface components {
              */
             room_id?: string;
         };
+        /** @description A task's definition just after it was created or edited, with the day from which it shows on Now when that is later than today. */
+        SavedTask: components["schemas"]["Task"] & {
+            /**
+             * Format: date
+             * @description The first day, in the household's day, on which the task will be on Now, when it is not on Now today but will be later: for example a task first due next week. Absent when the task is on Now today, in any of its lists (a task with a deadline still ahead, under Any time, is on Now), and when it has nothing coming up. Worked out when the task was saved, from what that save left it with.
+             * @example 2026-12-14
+             */
+            shows_on_now_from?: string;
+        };
         /** @description A task's definition, to create a task or to replace one. Of the fields below, notes, assignee_id and room_id left out are empty: no notes, nobody, no room. miss_policy left out is the default of the schedule's kind when creating, and keeps its stored value when editing. A field a later version adds keeps its stored value when an edit leaves it out. */
         TaskInput: {
             title: components["schemas"]["TaskTitle"];
@@ -1055,6 +1064,15 @@ export interface components {
         };
         /** @description Other requests of the household are changing its tasks, and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again. */
         TasksBusy: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Another request is bringing the household's list up to date, and this one could not take its turn within a few seconds (code unavailable). Try again in a moment. */
+        NowBusy: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2105,7 +2123,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["NotSignedIn"];
-            503: components["responses"]["TasksBusy"];
+            503: components["responses"]["NowBusy"];
         };
     };
     createTask: {
@@ -2121,13 +2139,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The task was created. */
+            /** @description The task was created, and from which day it shows on Now. */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Task"];
+                    "application/json": components["schemas"]["SavedTask"];
                 };
             };
             /** @description The request does not match the contract. */
@@ -2196,13 +2214,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description The task, after the change. */
+            /** @description The task, after the change, and from which day it shows on Now. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Task"];
+                    "application/json": components["schemas"]["SavedTask"];
                 };
             };
             /** @description The request does not match the contract. */

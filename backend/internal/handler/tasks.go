@@ -88,7 +88,7 @@ func (h *Handler) CreateTask(ctx context.Context, req gen.CreateTaskRequestObjec
 		if err != nil {
 			return nil, err
 		}
-		return gen.CreateTask201JSONResponse(out), nil
+		return gen.CreateTask201JSONResponse(savedTaskToAPI(out, schedule.Date{})), nil
 	}
 	var tooMany *service.TooManyError
 	if r, ok := taskRefusal(err); ok {
@@ -121,7 +121,7 @@ func (h *Handler) UpdateTask(ctx context.Context, req gen.UpdateTaskRequestObjec
 		if err != nil {
 			return nil, err
 		}
-		return gen.UpdateTask200JSONResponse(out), nil
+		return gen.UpdateTask200JSONResponse(savedTaskToAPI(out, schedule.Date{})), nil
 	}
 	var tooMany *service.TooManyError
 	if r, ok := taskRefusal(err); ok {
@@ -474,6 +474,20 @@ func oneOffToAPI(s schedule.Schedule) (gen.OneOffSchedule, error) {
 
 // errNotOneOff is a schedule that is not one-off, given as one.
 var errNotOneOff = errors.New("the task's schedule is not one-off")
+
+// savedTaskToAPI is a task just saved, and the first day it will be on Now
+// when that is later than today (left out when zero).
+func savedTaskToAPI(t gen.Task, showsOnNowFrom schedule.Date) gen.SavedTask {
+	out := gen.SavedTask{
+		Id: t.Id, Title: t.Title, Notes: t.Notes, Schedule: t.Schedule, MissPolicy: t.MissPolicy,
+		AssigneeId: t.AssigneeId, RoomId: t.RoomId,
+	}
+	if !showsOnNowFrom.IsZero() {
+		d := dateToAPI(showsOnNowFrom)
+		out.ShowsOnNowFrom = &d
+	}
+	return out
+}
 
 func taskToAPI(t store.Task) (gen.Task, error) {
 	sch, err := taskScheduleToAPI(t.Schedule)

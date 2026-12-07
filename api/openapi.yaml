@@ -1014,7 +1014,7 @@ paths:
         "401":
           $ref: "#/components/responses/NotSignedIn"
         "503":
-          $ref: "#/components/responses/TasksBusy"
+          $ref: "#/components/responses/NowBusy"
   /api/v1/tasks:
     post:
       operationId: createTask
@@ -1052,11 +1052,11 @@ paths:
               $ref: "#/components/schemas/TaskInput"
       responses:
         "201":
-          description: The task was created.
+          description: The task was created, and from which day it shows on Now.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Task"
+                $ref: "#/components/schemas/SavedTask"
         "400":
           description: The request does not match the contract.
           content:
@@ -1142,11 +1142,11 @@ paths:
               $ref: "#/components/schemas/TaskInput"
       responses:
         "200":
-          description: The task, after the change.
+          description: The task, after the change, and from which day it shows on Now.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Task"
+                $ref: "#/components/schemas/SavedTask"
         "400":
           description: The request does not match the contract.
           content:
@@ -1437,6 +1437,15 @@ components:
         Other requests of the household are changing its tasks, and this one
         could not take its turn within a few seconds (code unavailable).
         Nothing was changed: try again.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NowBusy:
+      description: >-
+        Another request is bringing the household's list up to date, and this
+        one could not take its turn within a few seconds (code unavailable).
+        Try again in a moment.
       content:
         application/json:
           schema:
@@ -2338,6 +2347,26 @@ components:
           type: string
           format: uuid
           description: Its room. Absent when none.
+    SavedTask:
+      description: >-
+        A task's definition just after it was created or edited, with the day
+        from which it shows on Now when that is later than today.
+      allOf:
+        - $ref: "#/components/schemas/Task"
+        - type: object
+          properties:
+            shows_on_now_from:
+              type: string
+              format: date
+              description: >-
+                The first day, in the household's day, on which the task will
+                be on Now, when it is not on Now today but will be later: for
+                example a task first due next week. Absent when the task is on
+                Now today, in any of its lists (a task with a deadline still
+                ahead, under Any time, is on Now), and when it has nothing
+                coming up. Worked out when the task was saved, from what that
+                save left it with.
+              example: "2026-12-14"
     TaskInput:
       type: object
       description: >-
