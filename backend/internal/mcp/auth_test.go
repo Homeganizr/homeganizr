@@ -88,6 +88,7 @@ func TestSecuredToolsAnswerNotSignedIn(t *testing.T) {
 		"reorder_rooms":       {"body": map[string]any{"roomIds": []string{}}},
 		"list_members":        {},
 		"get_now":             {},
+		"get_upcoming":        {},
 		"create_task":         {"body": oneOffTask},
 		"get_task":            {"taskId": uuid.NewString()},
 		"update_task":         {"taskId": uuid.NewString(), "body": oneOffTask},

@@ -11,6 +11,10 @@ export type HeadingProps = {
   tint?: Tint;
   id?: string;
   className?: string;
+  /** -1 makes the heading something a script can move focus to (a jump to a date), and no stop in the tab order. */
+  tabIndex?: number;
+  /** Names the heading by other text too (its date under it), when its own text alone does not say enough. */
+  "aria-labelledby"?: string;
   children: ReactNode;
 };
 

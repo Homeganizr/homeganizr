@@ -1,11 +1,11 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { act, renderHook } from "@testing-library/react";
 import { vi } from "vitest";
 import { applyMessage } from "../live/applyMessage";
 import { useUndoWindow } from "../screens/Now/useUndoWindow";
-import { entry, emptyNow, type Now } from "../test/tasks";
-import { intentsOf, nowQuery, occurrenceWrites, taskKeys, useBusyOccurrences, useNow, withIntents } from "./queries";
+import { entry, emptyNow, type Now, type NowEntry } from "../test/tasks";
+import { intentsOf, nowQuery, nowSections, occurrenceWrites, taskKeys, useBusyOccurrences, useNow, withIntents } from "./queries";
 
 /**
  * The orders in which what reaches Now can arrive while one occurrence is completed and undone. Now holds X, A and B
@@ -229,7 +229,8 @@ describe("through the screen's hooks", () => {
     const view = renderHook(
       () => {
         const now = useNow();
-        return { window: useUndoWindow(now.data, quiet), busy: useBusyOccurrences() };
+        const lists = useMemo(() => (now.data ? { due_today: now.data.due_today, still_open: now.data.still_open, any_time: now.data.any_time } : undefined), [now.data]);
+        return { window: useUndoWindow(lists, nowSections, (entry: NowEntry) => entry.occurrence_id, "now", quiet), busy: useBusyOccurrences() };
       },
       { wrapper },
     );

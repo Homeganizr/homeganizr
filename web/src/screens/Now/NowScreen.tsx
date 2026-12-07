@@ -1,8 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { useLanguage } from "../../i18n";
 import { useLocation, useNavigate } from "react-router";
-import { ServerMessage } from "../../api/serverMessage";
 import { Button } from "../../components/Button/Button";
 import { Chip } from "../../components/Chip/Chip";
 import { EmptyState } from "../../components/EmptyState/EmptyState";
@@ -11,18 +9,18 @@ import { TaskCard } from "../../components/TaskCard/TaskCard";
 import { UndoRow } from "../../components/UndoRow/UndoRow";
 import { useFormat } from "../../i18n/format";
 import { PageHead } from "../../shell/PageHead";
-import { savedFor } from "../../tasks/backTarget";
-import { weekdays } from "../../tasks/taskDraft";
+import { savedFor, useEditorLinkState } from "../../tasks/backTarget";
+import { useScheduleWords, type AfterCompletion, type Calendar } from "../../tasks/useScheduleWords";
 import { useSingleShot } from "../../lib/useSingleShot";
-import { useMe, useSessionEpoch } from "../../session/queries";
-import { useBusyOccurrences, useNow, type NowEntry, type NowSection } from "../../tasks/queries";
-import { useAnnouncer } from "../House/useAnnouncer";
+import { useMe } from "../../session/queries";
+import { nowSections, useBusyOccurrences, useNow, type NowEntry, type NowSection } from "../../tasks/queries";
 import { useFocusRescue } from "./useFocusRescue";
+import { useReadFailure, useRowFeedback } from "./useRowFeedback";
 import { useUndoWindow, type Item, type Note } from "./useUndoWindow";
 import styles from "./NowScreen.module.css";
 
-type AfterCompletion = Extract<NowEntry["schedule"], { kind: "afterCompletion" }>;
-type Calendar = Extract<NowEntry["schedule"], { kind: "calendar" }>;
+const sectionKeys = nowSections;
+const keyOfEntry = (entry: NowEntry) => entry.occurrence_id;
 
 const housePath = "M8 1l7 6h-2v8H9v-4H7v4H3V7H1z";
 
@@ -33,20 +31,12 @@ const housePath = "M8 1l7 6h-2v8H9v-4H7v4H3V7H1z";
 export function NowScreen() {
   const { t } = useTranslation();
   const format = useFormat();
+  const words = useScheduleWords();
   const location = useLocation();
   const navigate = useNavigate();
   const now = useNow();
   const timeFormat = useMe().data?.member.time_format;
-  // What is said and shown about the rows belongs to the session: nothing of one is announced or shown in the next.
-  const epoch = useSessionEpoch();
-  const { say, add, clear, region } = useAnnouncer(epoch);
-  const [noted, setNoted] = useState<{ epoch: number; note: Note | { kind: "savedLater"; date: string } | null }>({ epoch, note: null });
-  const note = noted.epoch === epoch ? noted.note : null;
-  const epochNow = useRef(epoch);
-  useEffect(() => {
-    epochNow.current = epoch;
-  });
-  const setNote = (next: Note | { kind: "savedLater"; date: string } | null) => setNoted({ epoch: epochNow.current, note: next });
+  const { region, note, setNote, announce, add, clear, announcedRef } = useRowFeedback<Note | { kind: "savedLater"; date: string }>();
   const todayId = useId();
   const openId = useId();
   const anyId = useId();
@@ -55,42 +45,25 @@ export function NowScreen() {
   const area = useRef<HTMLDivElement>(null);
   useFocusRescue(area);
   const retry = useSingleShot();
-  // The server's words for a failed read are in the language of the request: after a change of language they are
-  // not shown (ours stand in), and the read is made again to get them in the new one.
-  const language = useLanguage();
-  const [languageChangedAt, setLanguageChangedAt] = useState(0);
-  const lastLanguage = useRef(language);
-  const failed = now.isError;
-  const refetchNow = now.refetch;
-  useEffect(() => {
-    if (lastLanguage.current === language) return;
-    lastLanguage.current = language;
-    setLanguageChangedAt(Date.now());
-    if (failed) void refetchNow();
-  }, [language, failed, refetchNow]);
+  const readMessage = useReadFailure(now);
 
-  // What the reader was last told, and about which row: it goes with that row, and only with it.
-  const announced = useRef<string | null>(null);
-  useEffect(() => {
-    announced.current = null;
-  }, [epoch]);
-  const announce = (id: string, text: string) => {
-    announced.current = id;
-    say(text);
-  };
   const today = now.data?.today;
-  const rows = useUndoWindow(now.data, {
+  const lists = useMemo(
+    () => (now.data ? { due_today: now.data.due_today, still_open: now.data.still_open, any_time: now.data.any_time } : undefined),
+    [now.data],
+  );
+  const rows = useUndoWindow(lists, sectionKeys, keyOfEntry, "now", {
     onActed: (id, kind, title) =>
       announce(id, kind === "done" ? t("screens.now.doneAnnounce", { title }) : t("screens.now.discardedAnnounce", { title })),
     onNext: (id, nextDate) => {
       // Only the date is added to what was said at the press. A newer announcement about another row stays: this one is dropped.
-      if (announced.current !== id) return;
+      if (announcedRef.current !== id) return;
       add(t("screens.now.nextOne", { date: format.shortDay(nextDate, today) }));
     },
     onBack: (id, title) => announce(id, t("screens.now.backAnnounce", { title })),
     onLeft: (id) => {
-      if (announced.current !== id) return; // a more recent announcement about another row stays
-      announced.current = null;
+      if (announcedRef.current !== id) return; // a more recent announcement about another row stays
+      announcedRef.current = null;
       clear();
     },
     onNote: setNote,
@@ -106,65 +79,14 @@ export function NowScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved]);
 
-  const from = location.pathname + location.search;
+  const editorLink = useEditorLinkState();
 
-  /** "Every 2 weeks after it's done", with "Since Sat 28 Nov · " before it for a task still open from an earlier day. */
+  /** The schedule in words, with "Since Sat 28 Nov · " before it for a task still open from an earlier day. */
   function repeatMetaOf(section: NowSection, schedule: AfterCompletion, day: string | undefined) {
-    const { every: count, unit } = schedule;
-    if (section === "still_open" && day) {
-      const date = format.shortDay(day, today);
-      return unit === "days"
-        ? t("screens.now.metaSinceEveryDays", { count, date })
-        : unit === "weeks"
-          ? t("screens.now.metaSinceEveryWeeks", { count, date })
-          : unit === "months"
-            ? t("screens.now.metaSinceEveryMonths", { count, date })
-            : t("screens.now.metaSinceEveryYears", { count, date });
-    }
-    return unit === "days"
-      ? t("screens.now.metaEveryDays", { count })
-      : unit === "weeks"
-        ? t("screens.now.metaEveryWeeks", { count })
-        : unit === "months"
-          ? t("screens.now.metaEveryMonths", { count })
-          : t("screens.now.metaEveryYears", { count });
+    return words.afterCompletion(schedule, section === "still_open" && day ? format.shortDay(day, today) : undefined);
   }
-
-  /** "every 3 months", "the 2nd, every 6 months": the rule of a calendar task, as a whole message per pattern. */
-  function ruleOf({ rule }: Calendar) {
-    const count = rule.every;
-    if (rule.pattern === "interval") {
-      return rule.unit === "days"
-        ? t("screens.now.metaCalEveryDays", { count })
-        : rule.unit === "weeks"
-          ? t("screens.now.metaCalEveryWeeks", { count })
-          : rule.unit === "months"
-            ? t("screens.now.metaCalEveryMonths", { count })
-            : t("screens.now.metaCalEveryYears", { count });
-    }
-    if (rule.pattern === "weekdays") {
-      const names = weekdays.filter((day) => rule.weekdays.includes(day)).map((day) => format.weekdayAt(weekdays.indexOf(day)));
-      return t("screens.now.metaCalWeekdays", { count, weekdays: format.list(names) });
-    }
-    if (rule.pattern === "dayOfMonth") return t("screens.now.metaCalDay", { count, day: format.dayOrdinal(rule.day) });
-    const nth =
-      rule.ordinal === "first"
-        ? t("calendar.ordinalFirst")
-        : rule.ordinal === "second"
-          ? t("calendar.ordinalSecond")
-          : rule.ordinal === "third"
-            ? t("calendar.ordinalThird")
-            : rule.ordinal === "fourth"
-              ? t("calendar.ordinalFourth")
-              : t("calendar.ordinalLast");
-    return t("screens.now.metaCalNth", { count, nth, weekday: format.weekdayAt(weekdays.indexOf(rule.weekday)) });
-  }
-
-  /** The rule with its first letter capital ("Every 2 weeks"), and in a task still open, after "Since" and the date, as it is. */
   function calendarMetaOf(section: NowSection, schedule: Calendar, day: string | undefined) {
-    const rule = ruleOf(schedule);
-    if (section === "still_open" && day) return t("screens.now.metaSinceCalendar", { date: format.shortDay(day, today), rule });
-    return format.upperFirst(rule);
+    return words.calendar(schedule, section === "still_open" && day ? format.shortDay(day, today) : undefined);
   }
 
   function metaOf(section: NowSection, entry: NowEntry) {
@@ -177,7 +99,7 @@ export function NowScreen() {
     return t("screens.now.metaToday");
   }
 
-  function row(section: NowSection, { entry, pending }: Item) {
+  function row(section: NowSection, { entry, pending }: Item<NowEntry>) {
     const id = entry.occurrence_id;
     return (
       <TaskCard
@@ -186,7 +108,7 @@ export function NowScreen() {
         title={entry.title}
         time={entry.time_of_day && timeFormat ? { value: entry.time_of_day, label: format.time(entry.time_of_day, timeFormat) } : undefined}
         href={`/tasks/${entry.task_id}`}
-        linkState={{ from }}
+        linkState={editorLink}
         meta={metaOf(section, entry)}
         chips={
           entry.assignee || entry.room ? (
@@ -242,8 +164,6 @@ export function NowScreen() {
   const openSection = section("still_open", openId, t("screens.now.openSection"), t("screens.now.openNote"), false);
   const anySection = section("any_time", anyId, t("screens.now.anySection"), t("screens.now.anyNote"), false);
 
-  // The server's own words for a read it refused (it is in our language); a failure it did not explain has ours.
-  const readMessage = now.isError && now.error instanceof ServerMessage && now.errorUpdatedAt >= languageChangedAt ? now.error.message : null;
   const tryAgain = (
     <Button size="sm" onClick={() => void retry(async () => void (await now.refetch()))}>
       {t("screens.now.retry")}

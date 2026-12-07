@@ -30,7 +30,7 @@ export const zWsRoomsChanged = z.object({
 });
 
 /**
- * Sent to every connection of the household when its tasks or what is on Now changed (a task was created or edited, an occurrence was marked done, discarded or brought back), the one that caused it included. A signal only, carrying nothing: the browser reads Now again, and an open task again.
+ * Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, and an open task again.
  */
 export const zWsTasksChanged = z.object({
     type: z.enum(['tasks.changed'])
@@ -420,6 +420,47 @@ export const zNow = z.object({
 });
 
 /**
+ * A task that has at least one entry in Upcoming, with what its rows show. Sent once, however many dates it is on.
+ */
+export const zUpcomingTask = z.object({
+    id: z.uuid(),
+    title: z.string(),
+    schedule: zTaskSchedule,
+    time_of_day: z.optional(zTimeOfDay),
+    assignee: z.optional(zHouseholdMember),
+    room: z.optional(zRoom)
+});
+
+/**
+ * One task on one date of Upcoming. It is either the task's open occurrence (actionable true, with its occurrence_id) or a projection of a calendar task's rule (actionable false). The task's title, schedule, time of day, assignee and room are in tasks, under task_id.
+ */
+export const zUpcomingEntry = z.object({
+    task_id: z.uuid(),
+    occurrence_id: z.optional(z.uuid()),
+    actionable: z.boolean(),
+    deadline: z.boolean()
+});
+
+/**
+ * One date of the window and what is planned on it.
+ */
+export const zUpcomingDay = z.object({
+    date: z.iso.date(),
+    entries: z.array(zUpcomingEntry).check(z.maxLength(1000))
+});
+
+/**
+ * What is planned for the 35 days that start tomorrow. Only what is still to do: nothing that was done, discarded, missed or replaced. Each task is sent once, in tasks; the entries of days refer to it by task_id.
+ */
+export const zUpcoming = z.object({
+    today: z.iso.date(),
+    from: z.iso.date(),
+    to: z.iso.date(),
+    tasks: z.array(zUpcomingTask).check(z.maxLength(1000)),
+    days: z.array(zUpcomingDay).check(z.maxLength(35))
+});
+
+/**
  * A task's definition, as the task editor shows it.
  */
 export const zTask = z.object({
@@ -643,6 +684,11 @@ export const zAcceptInviteResponse = zMe;
  * The household's day and the three lists, each in order.
  */
 export const zGetNowResponse = zNow;
+
+/**
+ * The window, and the days that have something planned in it.
+ */
+export const zGetUpcomingResponse = zUpcoming;
 
 export const zCreateTaskBody = zTaskInput;
 

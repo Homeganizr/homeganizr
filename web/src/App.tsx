@@ -8,6 +8,8 @@ import { EditorScreen } from "./screens/Editor/EditorScreen";
 import { JoinScreen } from "./screens/Join/JoinScreen";
 import { HouseScreen } from "./screens/House/HouseScreen";
 import { NowScreen } from "./screens/Now/NowScreen";
+import { UpcomingScreen } from "./screens/Upcoming/UpcomingScreen";
+import { upcomingRoute } from "./tasks/backTarget";
 import { useLiveConnection } from "./live/useLiveConnection";
 import { AppShell } from "./shell/AppShell";
 import { Placeholder } from "./shell/Placeholder";
@@ -101,7 +103,7 @@ export function App() {
       ) : null}
       <Route element={<AppShell />}>
         <Route path="/now" element={<NowScreen />} />
-        <Route path="/upcoming" element={<Placeholder title={t("screens.upcoming.title")} sub={t("screens.upcoming.sub")} />} />
+        <Route path={upcomingRoute} element={<UpcomingScreen />} />
         <Route path="/tasks" element={<Placeholder title={t("screens.tasks.title")} sub={t("screens.tasks.sub")} />} />
         <Route path="/tasks/new" element={<EditorScreen />} />
         <Route path="/tasks/:taskId" element={<EditorScreen />} />

@@ -270,7 +270,7 @@ func TestOneTaskThatFailsDoesNotStopTheOthers(t *testing.T) {
 	now := f.now(t, ctx)
 	assert.Equal(t, []string{"a", "c"}, titles(now.DueToday))
 	assert.Empty(t, now.StillOpen, "never shown stale")
-	left := f.logs.One("occurrence left out of Now: its task could not be brought up to date")
+	left := f.logs.One("occurrence left out: its task could not be brought up to date")
 	assert.Equal(t, "ERROR", left.Level)
 	assert.Equal(t, tasks[1].ID.String(), left.Str(observability.KeyTaskID))
 }
@@ -321,7 +321,7 @@ func TestALostConnectionStopsTheWalk(t *testing.T) {
 
 	_, err := f.svc.GetNow(ctx)
 	require.ErrorIs(t, err, store.ErrConnectionLost, "Now fails its read")
-	assert.Empty(t, f.logs.Find("occurrence left out of Now: its task could not be brought up to date"))
+	assert.Empty(t, f.logs.Find("occurrence left out: its task could not be brought up to date"))
 }
 
 // lostConnection is the tasks repository, except that from the second task

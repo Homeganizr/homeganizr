@@ -1040,6 +1040,52 @@ paths:
           $ref: "#/components/responses/NotSignedIn"
         "503":
           $ref: "#/components/responses/NowBusy"
+  /api/v1/upcoming:
+    get:
+      operationId: getUpcoming
+      summary: Read what is coming up
+      description: >-
+        Returns what is planned for the 35 days that start tomorrow, in the
+        household's time zone: from tomorrow to 35 days after today, both
+        included, and nothing further. today, from and to say which days
+        those are. The days that have something planned are in days, grouped
+        by date, the earliest first; a day with nothing is not listed. Each
+        task is sent once, in tasks, and the entries of days refer to it by
+        task_id. A one-off task on a day after today is on that day; one with a
+        deadline after today is on its deadline day, with deadline true (it
+        is also on Now, under Any time); a one-off task with no date is
+        never here. A task that repeats after completion is on its next
+        date, when that is after today, and only there. A task that repeats
+        on the calendar is on every date its rule gives in the window, up to
+        its end date. Within one date, entries are in the order they are
+        due: those with a time of day first, the earliest first, then those
+        without one, in the order the tasks were created (oldest first);
+        equal times go to the older task. Only a task's one open occurrence
+        can be completed or discarded early: its entry has actionable true
+        and its occurrence_id, to use with the operations that complete,
+        discard and undo an occurrence. Every other entry (a later date of a
+        calendar task, and every date of a calendar task whose open
+        occurrence is on Now) is a projection: actionable false and no
+        occurrence_id. Nothing that was done, discarded, missed or replaced
+        is ever returned. Needs a signed-in member; any member may use it.
+        Before answering, the household's tasks are brought up to date on
+        today exactly as for Now: while another request is doing that for
+        the household, this one waits for it, and answers 503 unavailable if
+        it could not take its turn within a few seconds.
+      tags: [now]
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The window, and the days that have something planned in it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Upcoming"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "503":
+          $ref: "#/components/responses/NowBusy"
   /api/v1/tasks:
     post:
       operationId: createTask
@@ -1202,9 +1248,11 @@ paths:
       description: >-
         Marks an open occurrence (an entry of Now) as done, today. It leaves
         Now at once. For a task that repeats after completion, the next
-        occurrence is set at the same time, one interval after today, and its
-        date is returned as next_date; nothing follows when that date would
-        fall after the task's end date, and nothing follows a one-off task. It
+        occurrence is set at the same time, one interval after today. For a
+        task that repeats on the calendar, the following calendar date is set,
+        and doing it does not move that date. Either way the date is returned
+        as next_date; nothing follows when it would fall after the task's end
+        date, and nothing follows a one-off task. It
         can be undone for a short time (10 seconds by default), which also
         takes the next occurrence back. Any signed-in member may do it. Every
         connection of the household receives a tasks.changed message. Limited
@@ -1243,9 +1291,11 @@ paths:
         Takes an open occurrence (an entry of Now) off Now without doing it.
         Nothing about it is shown afterwards. For a task that repeats after
         completion, the next occurrence is set at the same time, one interval
-        after today, and its date is returned as next_date; nothing follows
-        when that date would fall after the task's end date, and nothing
-        follows a one-off task. It can be undone for a short time (10 seconds
+        after today. For a task that repeats on the calendar, the following
+        calendar date is set, and discarding it does not move that date.
+        Either way the date is returned as next_date; nothing follows when it
+        would fall after the task's end date, and nothing follows a one-off
+        task. It can be undone for a short time (10 seconds
         by default), which also takes the next occurrence back. Any signed-in
         member may do it. Every connection of the household receives a
         tasks.changed message. Limited per member (every change to tasks counts
@@ -1673,10 +1723,10 @@ components:
       type: object
       description: >-
         Sent to every connection of the household when its tasks or what is on
-        Now changed (a task was created or edited, an occurrence was marked
-        done, discarded or brought back), the one that caused it included. A
-        signal only, carrying nothing: the browser reads Now again, and an open
-        task again.
+        Now or Upcoming changed (a task was created or edited, an occurrence was
+        marked done, discarded or brought back, tasks were brought up to date),
+        the one that caused it included. A signal only, carrying nothing: the
+        browser reads Now and Upcoming again, and an open task again.
       additionalProperties: false
       required: [type]
       properties:
@@ -2242,9 +2292,11 @@ components:
           format: date
           description: >-
             The date of the next occurrence this action set, for a task that
-            repeats after completion. Absent for a one-off task, and when
-            nothing follows because the next date would fall after the task's
-            end date.
+            repeats after completion (one interval after the day of the
+            action) or on the calendar (the following calendar date, which the
+            action never moves). Absent for a one-off task, and when nothing
+            follows because the next date would fall after the task's end
+            date.
     Invite:
       type: object
       description: >-
@@ -2397,6 +2449,116 @@ components:
           $ref: "#/components/schemas/HouseholdMember"
         room:
           $ref: "#/components/schemas/Room"
+    Upcoming:
+      type: object
+      description: >-
+        What is planned for the 35 days that start tomorrow. Only what is still
+        to do: nothing that was done, discarded, missed or replaced. Each task
+        is sent once, in tasks; the entries of days refer to it by task_id.
+      required: [today, from, to, tasks, days]
+      properties:
+        today:
+          type: string
+          format: date
+          description: The household's day, in its time zone.
+        from:
+          type: string
+          format: date
+          description: The first day of the window, tomorrow.
+        to:
+          type: string
+          format: date
+          description: The last day of the window, 35 days after today.
+        tasks:
+          type: array
+          description: >-
+            The tasks that have at least one entry in the window, each once,
+            with what a row shows about it, the oldest first. Every task_id of
+            an entry is here.
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/UpcomingTask"
+        days:
+          type: array
+          description: >-
+            The days of the window that have something planned, the earliest
+            first. A day with nothing is not here.
+          maxItems: 35
+          items:
+            $ref: "#/components/schemas/UpcomingDay"
+    UpcomingTask:
+      type: object
+      description: >-
+        A task that has at least one entry in Upcoming, with what its rows
+        show. Sent once, however many dates it is on.
+      required: [id, title, schedule]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Use it to read or edit the task; the entries refer to it.
+        title:
+          type: string
+          example: Take the recycling out
+        schedule:
+          $ref: "#/components/schemas/TaskSchedule"
+        time_of_day:
+          allOf:
+            - $ref: "#/components/schemas/TimeOfDay"
+          description: >-
+            The task's time of day, HH:MM, as given; the screen writes it in
+            the member's time format. Absent when the task has none.
+        assignee:
+          $ref: "#/components/schemas/HouseholdMember"
+        room:
+          $ref: "#/components/schemas/Room"
+    UpcomingDay:
+      type: object
+      description: One date of the window and what is planned on it.
+      required: [date, entries]
+      properties:
+        date:
+          type: string
+          format: date
+        entries:
+          type: array
+          description: >-
+            In the order they are due: a time of day first, the earliest
+            first, then none, the oldest task first. A date holds at most one
+            entry per task.
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/UpcomingEntry"
+    UpcomingEntry:
+      type: object
+      description: >-
+        One task on one date of Upcoming. It is either the task's open
+        occurrence (actionable true, with its occurrence_id) or a projection of
+        a calendar task's rule (actionable false). The task's title, schedule,
+        time of day, assignee and room are in tasks, under task_id.
+      required: [task_id, actionable, deadline]
+      properties:
+        task_id:
+          type: string
+          format: uuid
+          description: The id of the task in tasks.
+        occurrence_id:
+          type: string
+          format: uuid
+          description: >-
+            The task's open occurrence: use it to complete, discard or undo.
+            Absent on a projection, which is not stored and cannot be acted
+            on.
+        actionable:
+          type: boolean
+          description: >-
+            True when the entry is the task's open occurrence (occurrence_id is
+            there), false for a projection.
+        deadline:
+          type: boolean
+          description: >-
+            True when the date is a one-off task's deadline, not a day it is
+            scheduled on.
     Task:
       type: object
       description: A task's definition, as the task editor shows it.

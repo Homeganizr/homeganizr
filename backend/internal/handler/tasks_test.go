@@ -28,6 +28,7 @@ import (
 // was given.
 type stubTasks struct {
 	now  service.Now
+	up   service.Upcoming
 	task store.Task
 	from schedule.Date // the day Create and Update say the task shows on Now from
 	next schedule.Date // what Complete and Discard answer
@@ -35,8 +36,9 @@ type stubTasks struct {
 	got  *service.TaskInput
 }
 
-func (s stubTasks) GetNow(context.Context) (service.Now, error)        { return s.now, s.err }
-func (s stubTasks) Get(context.Context, uuid.UUID) (store.Task, error) { return s.task, s.err }
+func (s stubTasks) GetNow(context.Context) (service.Now, error)           { return s.now, s.err }
+func (s stubTasks) GetUpcoming(context.Context) (service.Upcoming, error) { return s.up, s.err }
+func (s stubTasks) Get(context.Context, uuid.UUID) (store.Task, error)    { return s.task, s.err }
 func (s stubTasks) Complete(context.Context, uuid.UUID) (schedule.Date, error) {
 	return s.next, s.err
 }
@@ -301,6 +303,9 @@ func TestTaskAnswers(t *testing.T) {
 	getNow := func(h *handler.Handler) (any, error) {
 		return h.GetNow(ctx, gen.GetNowRequestObject{})
 	}
+	getUpcoming := func(h *handler.Handler) (any, error) {
+		return h.GetUpcoming(ctx, gen.GetUpcomingRequestObject{})
+	}
 	get := func(h *handler.Handler) (any, error) {
 		return h.GetTask(ctx, gen.GetTaskRequestObject{TaskId: task.ID})
 	}
@@ -327,6 +332,7 @@ func TestTaskAnswers(t *testing.T) {
 		"update busy":             {service.ErrTasksBusy, update, gen.UpdateTask503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
 		"undo busy":               {service.ErrTasksBusy, undo, gen.UndoOccurrence503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
 		"now busy":                {service.ErrTasksBusy, getNow, gen.GetNow503JSONResponse{}, "unavailable", i18n.ErrorNowBusy, ""},
+		"upcoming busy":           {service.ErrTasksBusy, getUpcoming, gen.GetUpcoming503JSONResponse{}, "unavailable", i18n.ErrorNowBusy, ""},
 		"create schedule in past": {&schedule.ValidationError{Field: "oneOff.date", Reason: schedule.OneOffDatePast}, create, gen.CreateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidOneOffDatePast, "oneOff.date"},
 		"update schedule in past": {&schedule.ValidationError{Field: "oneOff.date", Reason: schedule.OneOffDatePast}, update, gen.UpdateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidOneOffDatePast, "oneOff.date"},
 		"create calendar kind":    {&schedule.ValidationError{Field: "kind", Reason: schedule.KindUnknown}, create, gen.CreateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidKindUnknown, "kind"},
@@ -496,4 +502,155 @@ func TestTasksChangedIsEncoded(t *testing.T) {
 	raw, err := handler.EncodeLive(events.Message{Type: events.TypeTasksChanged})
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"type":"tasks.changed"}`, string(raw))
+}
+
+func TestUpcomingAnswer(t *testing.T) {
+	ctx := t.Context()
+	member := store.Member{ID: uuid.New(), Name: "Sam", Colour: "lime"}
+	room := store.Room{ID: uuid.New(), Name: "Kitchen"}
+	d := func(day int) schedule.Date { return schedule.Date{Year: 2026, Month: 12, Day: day} }
+	eightThirty, err := schedule.NewTimeOfDay(8, 30)
+	require.NoError(t, err)
+	open := store.NowOccurrence{
+		ID: uuid.New(), Due: d(9),
+		Task: store.Task{ID: uuid.New(), Title: "Milk", Notes: "never sent",
+			Schedule:  schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.Deadline, Date: d(9)}},
+			TimeOfDay: eightThirty},
+		Assignee: &member, Room: &room,
+	}
+	projection := store.NowOccurrence{Due: d(9), Task: store.Task{ID: uuid.New(), Title: "Bins",
+		Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}}
+	resp, err := tasksHandler(stubTasks{up: service.Upcoming{
+		Today: d(7), From: d(8), To: schedule.Date{Year: 2027, Month: 1, Day: 11},
+		Tasks: []store.NowOccurrence{open, projection},
+		Days: []service.UpcomingDay{{Date: d(9), Entries: []service.UpcomingEntry{
+			{Occurrence: open, Actionable: true, Deadline: true}, {Occurrence: projection},
+		}}},
+	}}).GetUpcoming(ctx, gen.GetUpcomingRequestObject{})
+	require.NoError(t, err)
+	raw, err := json.Marshal(resp)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{
+		"today": "2026-12-07", "from": "2026-12-08", "to": "2027-01-11",
+		"tasks": [{
+			"id": "`+open.Task.ID.String()+`", "title": "Milk", "time_of_day": "08:30",
+			"schedule": {"kind": "oneOff", "when": {"mode": "deadline", "date": "2026-12-09"}},
+			"assignee": {"id": "`+member.ID.String()+`", "name": "Sam", "colour": "lime"},
+			"room": {"id": "`+room.ID.String()+`", "name": "Kitchen"}
+		}, {
+			"id": "`+projection.Task.ID.String()+`", "title": "Bins",
+			"schedule": {"kind": "oneOff", "when": {"mode": "noDate"}}
+		}],
+		"days": [{"date": "2026-12-09", "entries": [
+			{"task_id": "`+open.Task.ID.String()+`", "occurrence_id": "`+open.ID.String()+`", "actionable": true, "deadline": true},
+			{"task_id": "`+projection.Task.ID.String()+`", "actionable": false, "deadline": false}
+		]}]
+	}`, string(raw))
+
+	resp, err = tasksHandler(stubTasks{up: service.Upcoming{Today: d(7), From: d(8), To: d(9)}}).GetUpcoming(ctx, gen.GetUpcomingRequestObject{})
+	require.NoError(t, err)
+	raw, err = json.Marshal(resp)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"today":"2026-12-07","from":"2026-12-08","to":"2026-12-09","tasks":[],"days":[]}`, string(raw))
+}
+
+func dailyTask(i int) store.NowOccurrence {
+	return store.NowOccurrence{
+		ID: uuid.New(), Due: schedule.Date{Year: 2026, Month: 12, Day: 8},
+		Task: store.Task{
+			ID: uuid.New(), Title: strings.Repeat("t", 100), CreatedAt: time.Unix(int64(i), 0),
+			Schedule: schedule.Schedule{Kind: schedule.CalendarKind, Calendar: schedule.Calendar{
+				Pattern: schedule.EveryInterval, Every: 1, Unit: schedule.Days, From: schedule.Date{Year: 2026, Month: 12, Day: 1},
+			}},
+		},
+		Assignee: &store.Member{ID: uuid.New(), Name: "Sam", Colour: "lime"},
+		Room:     &store.Room{ID: uuid.New(), Name: "Kitchen"},
+	}
+}
+
+// upcomingOf is what the service answers for tasks daily tasks over days days.
+func upcomingOf(tasks, days int) service.Upcoming {
+	up := service.Upcoming{
+		Today: schedule.Date{Year: 2026, Month: 12, Day: 7}, From: schedule.Date{Year: 2026, Month: 12, Day: 8},
+		To: schedule.Date{Year: 2027, Month: 1, Day: 11},
+	}
+	for i := range tasks {
+		up.Tasks = append(up.Tasks, dailyTask(i))
+	}
+	for d := range days {
+		day := service.UpcomingDay{Date: schedule.Date{Year: 2026, Month: 12, Day: 8}.AddDays(d)}
+		for _, o := range up.Tasks {
+			e := service.UpcomingEntry{Occurrence: o, Actionable: d == 0}
+			e.Occurrence.Due = day.Date
+			day.Entries = append(day.Entries, e)
+		}
+		up.Days = append(up.Days, day)
+	}
+	return up
+}
+
+// Each task is sent once, and each entry carries only its reference: the
+// worst plausible household (a thousand daily tasks, every one with an
+// assignee and a room, on every day of the window) answers in the low
+// megabytes, and what it costs grows with the entries, not with the entries
+// times a task's size.
+func TestUpcomingSendsEachTaskOnce(t *testing.T) {
+	up := upcomingOf(1000, 35)
+	resp, err := tasksHandler(stubTasks{up: up}).GetUpcoming(t.Context(), gen.GetUpcomingRequestObject{})
+	require.NoError(t, err)
+	body, err := json.Marshal(resp)
+	require.NoError(t, err)
+	assert.Less(t, len(body), 4<<20, "35,000 entries in the low megabytes")
+	answer, ok := resp.(gen.GetUpcoming200JSONResponse)
+	require.True(t, ok)
+	assert.Len(t, answer.Tasks, 1000)
+	assert.Len(t, answer.Days, 35)
+	assert.Len(t, answer.Days[0].Entries, 1000)
+	assert.Equal(t, 36, strings.Count(string(body), up.Tasks[0].Task.ID.String()), "its object once, then one reference per date, nothing else")
+
+	// Linear: the work per entry is a small constant, because nothing about
+	// a task is converted per entry.
+	cost := func(days int) float64 {
+		u := upcomingOf(1000, days)
+		h := tasksHandler(stubTasks{up: u})
+		return testing.AllocsPerRun(3, func() {
+			_, _ = h.GetUpcoming(t.Context(), gen.GetUpcomingRequestObject{})
+		})
+	}
+	one, all := cost(1), cost(35)
+	t.Logf("body %d bytes, allocations %v then %v", len(body), one, all)
+	assert.Less(t, (all-one)/(34*1000), 3.0, "allocations per extra entry: %.2f", (all-one)/(34*1000))
+}
+
+// A task whose schedule the contract cannot carry is left out with all its
+// entries, logged once however many dates it is on, and the day that held
+// only it is not sent empty.
+func TestUpcomingLogsATaskItLeavesOut(t *testing.T) {
+	ctx, logs := logtest.Context(t, t.Context())
+	up := upcomingOf(2, 3)
+	up.Tasks[0].Task.Schedule = schedule.Schedule{Kind: schedule.Kind(99)}
+	up.Tasks[0].Task.Title = "secret title"
+	for i := range up.Days {
+		up.Days[i].Entries[0].Occurrence = up.Tasks[0]
+	}
+	up.Days = append(up.Days, service.UpcomingDay{
+		Date:    schedule.Date{Year: 2026, Month: 12, Day: 20},
+		Entries: []service.UpcomingEntry{{Occurrence: up.Tasks[0]}},
+	})
+
+	resp, err := tasksHandler(stubTasks{up: up}).GetUpcoming(ctx, gen.GetUpcomingRequestObject{})
+	require.NoError(t, err)
+	answer, ok := resp.(gen.GetUpcoming200JSONResponse)
+	require.True(t, ok)
+	require.Len(t, answer.Tasks, 1)
+	assert.Equal(t, up.Tasks[1].Task.ID, answer.Tasks[0].Id)
+	require.Len(t, answer.Days, 3, "the day with only the bad task is not sent")
+	for _, d := range answer.Days {
+		require.Len(t, d.Entries, 1)
+		assert.Equal(t, up.Tasks[1].Task.ID, d.Entries[0].TaskId)
+	}
+	line := logs.One("task left out of Upcoming: its schedule cannot be sent")
+	assert.Equal(t, "ERROR", line.Level)
+	assert.Equal(t, up.Tasks[0].Task.ID.String(), line.Str(observability.KeyTaskID))
+	assert.NotContains(t, logs.Text(), "secret title")
 }

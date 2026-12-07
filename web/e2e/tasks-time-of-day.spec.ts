@@ -282,8 +282,12 @@ for (const viewport of [phone, computer]) {
       await clock.advance(page, undoMs + foldMs);
       await expect(now.row(page, "Change the filter")).toHaveCount(0);
 
-      // Upcoming is still a placeholder. The task's editor is the screen that can show the next date.
+      // Upcoming lists the next one on its date, with the rule's time; so does the task's editor.
       await page.clock.resume();
+      await page.goto("/upcoming");
+      await expect(page.getByRole("heading", { level: 1, name: "Upcoming", exact: true })).toBeVisible();
+      const upcomingRow = page.locator(`li[data-row-id^="${next}/"]`).filter({ hasText: "Change the filter" });
+      await expect(upcomingRow.locator("time[datetime*=':']")).toHaveText("8:00 AM");
       await page.goto(taskHref!);
       await expect(timeField(page)).toHaveValue("08:00");
       await expect(editor.plainWords(page)).toContainText("8:00 AM");

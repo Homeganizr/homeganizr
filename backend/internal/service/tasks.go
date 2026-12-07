@@ -132,31 +132,11 @@ func (s *TaskService) GetNow(ctx context.Context) (Now, error) {
 		return Now{}, errNotSignedIn
 	}
 	var now Now
-	var open []store.NowOccurrence
-	var loc *time.Location
-	for walks := 0; ; walks++ {
-		var err error
-		if now.Today, loc, open, err = s.readOpen(ctx); err != nil {
-			return Now{}, err
-		}
-		if !anyDue(open, now.Today) {
-			break
-		}
-		// A second walk finds something due only if the day turned during
-		// the first, or a task failed again; after it, what is still due is
-		// left out.
-		if walks == 2 {
-			open = s.leaveOutDue(ctx, open, now.Today)
-			break
-		}
-		w, err := s.walk(ctx)
-		if err != nil {
-			return Now{}, err
-		}
-		if w.failed > 0 {
-			walks = 1 // what failed now will fail again: one more read, then leave it out
-		}
+	today, loc, open, err := s.readCurrent(ctx)
+	if err != nil {
+		return Now{}, err
 	}
+	now.Today = today
 	now.DueToday, now.StillOpen, now.AnyTime = []store.NowOccurrence{}, []store.NowOccurrence{}, []store.NowOccurrence{}
 	for _, o := range open {
 		switch schedule.NowSection(engineTask(o.Task), &schedule.Occurrence{Due: o.Due}, now.Today) {
@@ -188,6 +168,39 @@ func (s *TaskService) GetNow(ctx context.Context) (Now, error) {
 		return byCreation(a, b)
 	})
 	return now, nil
+}
+
+// readCurrent returns the household's day, its time zone and its open
+// occurrences, brought up to date on that day first: the read Now and
+// Upcoming share. See GetNow for what bringing up to date costs and does.
+func (s *TaskService) readCurrent(ctx context.Context) (schedule.Date, *time.Location, []store.NowOccurrence, error) {
+	var today schedule.Date
+	var open []store.NowOccurrence
+	var loc *time.Location
+	for walks := 0; ; walks++ {
+		var err error
+		if today, loc, open, err = s.readOpen(ctx); err != nil {
+			return schedule.Date{}, nil, nil, err
+		}
+		if !anyDue(open, today) {
+			break
+		}
+		// A second walk finds something due only if the day turned during
+		// the first, or a task failed again; after it, what is still due is
+		// left out.
+		if walks == 2 {
+			open = s.leaveOutDue(ctx, open, today)
+			break
+		}
+		w, err := s.walk(ctx)
+		if err != nil {
+			return schedule.Date{}, nil, nil, err
+		}
+		if w.failed > 0 {
+			walks = 1 // what failed now will fail again: one more read, then leave it out
+		}
+	}
+	return today, loc, open, nil
 }
 
 // dueOrder orders dated occurrences on Now: the earliest date first, then
@@ -250,7 +263,7 @@ func (s *TaskService) leaveOutDue(ctx context.Context, open []store.NowOccurrenc
 			kept = append(kept, o)
 			continue
 		}
-		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "occurrence left out of Now: its task could not be brought up to date",
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "occurrence left out: its task could not be brought up to date",
 			slog.String(observability.KeyTaskID, o.Task.ID.String()), slog.String(observability.KeyOccurrenceID, o.ID.String()))
 	}
 	return kept

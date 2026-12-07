@@ -85,7 +85,7 @@ test("tab order on the phone: logo, House, the page, then the navigation keys", 
 });
 
 test("the shell asks the server only who is signed in", async () => {
-  await renderAt("/upcoming");
+  await renderAt("/tasks");
   expect(server.requests).toEqual(["GET /api/v1/me"]);
 });
 
