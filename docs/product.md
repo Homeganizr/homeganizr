@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, rooms, members and invites, one-off tasks on Now (create, edit, complete, discard, undo), tasks that repeat after completion, tasks that repeat on the calendar with the miss policy and auto-discard, live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
+Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, rooms, members and invites, one-off tasks on Now (create, edit, complete, discard, undo), tasks that repeat after completion, tasks that repeat on the calendar with the miss policy and auto-discard, an optional time of day on a task with each member's time format, live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -14,7 +14,7 @@ Homeganizr is a web app for running a house. Version 1 covers household tasks an
 
 | Term | Meaning |
 |---|---|
-| Task | The definition: a title, notes, a schedule, a miss policy, an optional person and room. |
+| Task | The definition: a title, notes, a schedule, an optional [[#Time of day\|time of day]], a miss policy, an optional person and room. |
 | Occurrence | One instance of a task that is to be done on or by a given date. A one-off task has one occurrence; a repeating task has a series. |
 | Household | The group of people sharing the app. A deployment can hold many households; each sees only its own data. |
 | Member | A person with their own login in the household. |
@@ -22,7 +22,7 @@ Homeganizr is a web app for running a house. Version 1 covers household tasks an
 
 ## Schedules
 
-Dates are whole days in the household's time zone. Times of day are out of scope for v1.
+Dates are whole days in the household's time zone. A task can also carry an optional [[#Time of day|time of day]]; it says when in the day and orders the list, and changes nothing in the rules below, which all work on the day.
 
 ### One-off
 
@@ -175,7 +175,7 @@ flowchart LR
 
 - "Today" is today in the household's time zone, decided by the server. The date at the top of Now is the household's day, not the device's.
 - **A scheduled day in the future** (orchestrator's decision). The task is saved and is not on Now until its day. Until the Upcoming screen exists nothing shows it, so after saving the editor goes to Now, whatever screen it was opened from, and one plain line there says so: "Saved. It will show on Now on" and the date.
-- **Order inside a section** (orchestrator's decision). Today: in the order the tasks were created, oldest first. Still open: the earliest date first. Any time: tasks with a deadline first, the nearest deadline first, then tasks with no date, oldest first.
+- **Order inside a section** (orchestrator's decision). Today: in the order the tasks were created, oldest first. Still open: the earliest date first. Any time: tasks with a deadline first, the nearest deadline first, then tasks with no date, oldest first. Within one day, a [[#Time of day|time of day]] comes before all of this: see [[#The order of a day]].
 - **Empty sections** (from the mockup). Today always shows, with a plain line when nothing is planned. Still open and Any time are hidden while they hold nothing.
 - **The line under a title** (orchestrator's decision, from the mockup's wording). Today: "One-off". Still open: "Since" and the date, then "one-off". Any time: "By" and the date, or "Whenever", then "one-off". A date outside the current year shows its year. No count of days, no word such as "late" or "overdue" ([[#Principles]], principle 1).
 - **The filters** on the mockup (who, room) belong to their own slice and are not on the screen yet.
@@ -326,6 +326,63 @@ sequenceDiagram
 - **Undo across midnight** (orchestrator's decision, from what the scheduling rules give). An undo pressed in time is accepted even if midnight fell in between; the task comes back and is then treated like any other task of the new day: under auto-discard it is gone, with today's occurrence in its place if the rule has one. An undo is refused, with the usual "too late" answer, when the next occurrence it would take back has itself been overtaken by the new day.
 - **There is no way to move the clock** to try this (owner's decision, 2026-12-07): no setting shifts the server's time. The behaviour around midnight and daylight-saving changes is proved by tests that hand the time to the code.
 
+## Time of day
+
+A task can have a time of day: "Take the bins out, Thursday at 8:00 PM". It is optional, and a task without one shows no time anywhere. The owner's decisions of 2026-12-07 are marked; the other points are the orchestrator's, of the same day, and open to the owner's correction.
+
+- **Every task is due at a moment** (owner's decision). With a time, that moment is the time on its day, in the household's time zone. Without one, it is the very end of its day: "even a timeless task is a 23:59:59". That end of day is never displayed.
+- **The time is an indication, and it orders the list. Nothing else** (owner's decision). Everything the app does by itself looks at the day alone: auto-discard still happens at the end of the day ([[#Miss policy]], [[#When a day ends]]), a task is on Now for its whole day, and the next date of a repeating task is worked out from days. A time never makes anything happen.
+- **Nothing changes when the time passes** ([[#Principles]], principle 1). The row looks the same before and after its time: no colour, mark, count or word. It keeps its place in the order and stays on Now for the rest of its day, and beyond if it stays until handled.
+- **No reminders.** A time notifies nobody ([[#Out of scope for v1]]).
+- **Which tasks.** Any task that has a day: a one-off on a day, a one-off with a deadline ("by Friday at 5:00 PM"), and both repeating kinds. A one-off task with no date has no day, so it has no time: the editor does not offer one and the server refuses one.
+- **The time belongs to the task**, so every occurrence of a repeating task has it. A task that repeats after completion keeps its time whenever it was done: "every week at 8:00 AM", completed on a Tuesday evening, is due the next Tuesday at 8:00 AM.
+- **To the minute.** Any minute of the day, from midnight to 23:59.
+
+### The order of a day
+
+Wherever tasks of one day are listed, they are in the order of their due moments: tasks with a time first, the earliest first, then tasks without a time, in the order they already had (the oldest first). Two tasks at the same time keep that same older-first order.
+
+- **Now, Today:** that order.
+- **Now, Still open:** the earliest date first ([[#Where a task shows on Now]]), then that order within a date.
+- **Now, Any time:** tasks with a deadline by date, then that order within a date; tasks with no date after them, as before.
+- **Upcoming** groups by date ([[#Screens in v1]]) and follows the same order inside each date when it is built.
+
+```mermaid
+flowchart LR
+    T[A task on a given day] --> Q{Has a time?}
+    Q -- yes --> M[Due at that time]
+    Q -- no --> E[Due at the end of the day]
+    M --> O[Ordered by due moment, earliest first]
+    E --> O
+    O --> S[Same moment: the older task first]
+```
+
+- **Daylight-saving changes.** The time shown is always the time that was typed. For the order, a time that does not exist on a day (the clocks jump over it) counts as the moment the clocks jump to, and a time that happens twice (the clocks go back) counts as its first pass. Two tasks that land on the same moment this way are ordered by the time typed. Since only the order depends on the moment, this can never discard, hide or delay a task.
+
+### In the editor
+
+- In the "When" panel, a switch, **At a set time**, off for a new task; when on, a time field. It is there for every kind of task, and absent for a one-off task with no date.
+- The switch on with no time chosen gets a plain note at the field when the form is submitted, without anything being sent.
+- The time field is the browser's own, so while a time is being picked it is shown the way the device writes times. Everywhere it is read afterwards, the row and the plain-words sentence, it follows the member's [[#Time format|time format]].
+- **Changing only the time is not a schedule change** ([[#Scheduling details (decided)]]). The task stays on the list as it is and only moves in the order. A time earlier than now is accepted, today included: a time is never "in the past" for the app.
+- Removing the date of a one-off task removes its time.
+- **In plain words.** The sentence carries the time when there is one: "Once, on Saturday 12 December 2026, at 8:00 AM."
+
+### On a row
+
+- The time shows on the row of a task that has one, in the member's time format, and reads the same all day. A row without a time has nothing in its place. It stays on the row during the 6 seconds of Undo, after a completion and after a discard alike.
+- "Next one on" and "Saved. It will show on Now on" still give a date only.
+
+### Time format
+
+- **A member's own choice** (owner's decision, 2026-12-07): how a time is written is personal, like the language, while the time zone belongs to the household. Each member chooses **12-hour** ("8:00 PM") or **24-hour** ("20:00") on the House screen, under the language.
+- Until a member chooses, the format follows their language: 12-hour in English, 24-hour in French and Spanish. Once chosen it stays, whatever the language.
+- It is saved with the account and follows the member to every device, live, as the language does ([[#Live updates]]). Text written by the server, the plain-words sentence included, uses it too.
+
+### Agents
+
+The time is a field of the task like any other for an agent ([[#Agent access]]): it reads it on Now and on a task, and sets or removes it when creating or editing. An agent gives and gets the time as hours and minutes on a 24-hour clock, in the household's time zone; a member's time format only changes how people read it.
+
 ## People and rooms
 
 - Each member signs in with their own account. All members see all tasks in the household.
@@ -435,17 +492,17 @@ How this is built, with the messages sent and a diagram of the path of a change,
 | Sign in | Member login. |
 | Create and confirm a household | Request a confirmation email and finish household creation with the link and the chosen password. |
 | Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. Built for all three kinds of task ([[#One-off tasks on Now]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]). |
-| Upcoming | What is coming from tomorrow on, grouped by date. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
+| Upcoming | What is coming from tomorrow on, grouped by date, each date in [[#The order of a day\|the order of a day]]. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
 | All tasks | Every task definition, with its schedule in words and its next date ("On the list now" when an occurrence is open). Search by name; sort by next date or by name. Paused tasks in their own section. |
-| Task editor | Create and edit a task: title, notes, schedule, miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]); pause, delete and "Done before" are not in it yet. |
-| House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language here. The sections come in that order: rooms, members, language. All three are built; members and invites follow [[#Members and invites]]. |
+| Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]); pause, delete and "Done before" are not in it yet. |
+| House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language and [[#Time format\|time format]] here. The sections come in that order: rooms, members, language, time format. All four are built; members and invites follow [[#Members and invites]]. |
 | Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |
 
 Phone and computer layouts carry equal weight.
 
 ## Languages
 
-The app is translated. Each member chooses their language; before sign-in the browser's language is used. Everything a person reads follows it: screens, the schedule sentence, dates, error messages.
+The app is translated. Each member chooses their language; before sign-in the browser's language is used. Everything a person reads follows it: screens, the schedule sentence, dates, error messages. How a time of day is written is a separate choice, the member's [[#Time format|time format]], which starts from the language.
 
 English is the source language. French and Spanish are offered from the first version.
 
@@ -472,4 +529,3 @@ Agent access carries the same weight as the app's own API: every operation the a
 - Belonging to more than one household. The system itself holds many households (see [[architecture#Households and tenancy]]), but a member belongs to exactly one.
 - Colour variants. The design is built on CSS variables so they can be added later.
 - Dormant households. Planned for later: when a household has not been used for a set length of time, scheduling stops for it and its undone tasks are cleared. The length of time and what "cleared" records are not decided.
-- Times of day.
