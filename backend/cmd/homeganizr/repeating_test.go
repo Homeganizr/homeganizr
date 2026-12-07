@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -145,6 +146,45 @@ func TestPreviewingTheEditOfATaskEndToEnd(t *testing.T) {
 		http.StatusNotFound, "task_not_found")
 }
 
+// Over MCP, the preview of another household's task is refused as over
+// HTTP: task_not_found, and no dates.
+func TestPreviewingAnotherHouseholdsTaskOverMCP(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	bob := s.createHousehold(t, "bob@example.com", "en")
+	body := map[string]any{"kind": "afterCompletion", "every": 1, "unit": "weeks", "firstDue": "2026-12-05"}
+	rec := api.do(t, http.MethodPost, "/api/v1/tasks", `{"title":"t","schedule":{"kind":"afterCompletion","every":1,"unit":"weeks","firstDue":"2026-12-05"}}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var task struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &task))
+
+	call := func(cookie *http.Cookie, args map[string]any) (bool, string) {
+		t.Helper()
+		ts := s.agentMCP(t, cookie.Value)
+		session, err := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "0"}, nil).
+			Connect(t.Context(), &sdk.StreamableClientTransport{Endpoint: ts.URL}, nil)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = session.Close() })
+		res, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: "preview_schedule", Arguments: args})
+		require.NoError(t, err)
+		require.NotEmpty(t, res.Content)
+		text, ok := res.Content[0].(*sdk.TextContent)
+		require.True(t, ok)
+		return res.IsError, text.Text
+	}
+
+	isError, text := call(api.cookie, map[string]any{"taskId": task.ID, "body": body})
+	require.False(t, isError, text)
+	assert.Contains(t, text, `"nextDates":["2026-12-05","2026-12-12","2026-12-19"]`, "the owner's agent previews the edit")
+
+	isError, text = call(bob, map[string]any{"taskId": task.ID, "body": body})
+	assert.True(t, isError)
+	assert.Contains(t, text, `"code":"task_not_found"`)
+	assert.NotContains(t, text, "nextDates")
+}
+
 // Undo, completion and a schedule edit racing on a repeating task end as if
 // they ran one after the other: never two open occurrences, never a next
 // occurrence left behind by an undo.
@@ -173,6 +213,32 @@ func TestRacingUndoOfARepeatingTask(t *testing.T) {
 			assert.Equal(t, []string{"done", "done", "open"}, s.occurrenceStates(t, task.ID))
 		default:
 			t.Fatalf("undo answered %d, complete %d", undo, done)
+		}
+	}
+	// Undo against an edit that changes the task's kind, which replaces the
+	// next occurrence: both lock the task, so one waits for the other.
+	for range 15 {
+		rec := api.do(t, http.MethodPost, "/api/v1/tasks", repeatingBody(t, "t", 1, "days", "2026-12-05", ""))
+		require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+		var task struct {
+			ID string `json:"id"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &task))
+		first := s.openOccurrence(t, task.ID)
+		require.Equal(t, http.StatusOK, post(first, "complete")())
+		edit := func() int {
+			return api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, taskBody(t, "t", "noDate", "", nil)).Code
+		}
+
+		undo, edited := race(t, post(first, "undo"), edit)
+		require.Equal(t, http.StatusOK, edited)
+		switch undo {
+		case http.StatusNoContent: // undone first: the edit replaced the reopened one
+			assert.Equal(t, []string{"superseded", "open"}, s.occurrenceStates(t, task.ID))
+		case http.StatusConflict: // edited first: the next one was replaced
+			assert.Equal(t, []string{"done", "superseded", "open"}, s.occurrenceStates(t, task.ID))
+		default:
+			t.Fatalf("undo answered %d", undo)
 		}
 	}
 	assert.Empty(t, s.logs.Find("handler failed"), "no request failed")

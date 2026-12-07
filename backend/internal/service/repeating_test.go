@@ -217,6 +217,16 @@ func TestUndoIsRefusedOnceTheNextOneWasTouched(t *testing.T) {
 		assert.False(t, kept)
 		assert.Equal(t, first.ID, f.openOf(t, ctx, task.ID).ID)
 	})
+	t.Run("accepted once the next one was done and that undone", func(t *testing.T) {
+		task, first, next := setUp(t)
+		f.complete(t, ctx, next.ID)
+		require.NoError(t, f.svc.Undo(ctx, next.ID))
+		require.Equal(t, next.ID, f.openOf(t, ctx, task.ID).ID, "the next one is open again")
+		require.NoError(t, f.svc.Undo(ctx, first.ID), "it is open and the latest again: the undo goes through")
+		_, kept := f.repo.occurrences[next.ID]
+		assert.False(t, kept)
+		assert.Equal(t, first.ID, f.openOf(t, ctx, task.ID).ID)
+	})
 	t.Run("too late", func(t *testing.T) {
 		task, first, next := setUp(t)
 		f.clock.Advance(service.DefaultUndoWindow + time.Microsecond)
@@ -284,6 +294,24 @@ func TestEditingOnlyTheIntervalOrTheEndKeepsTheOccurrence(t *testing.T) {
 	f.clock.Advance(48 * time.Hour) // 2 January 2027
 	_, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "renamed", Schedule: until(every(3, schedule.Weeks, 6), 31)})
 	require.NoError(t, err)
+}
+
+// An end date moved earlier than the occurrence already on the list keeps
+// that occurrence, and nothing follows it.
+func TestAKeptOccurrencePastANewEndDateIsTheLast(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	task := f.create(t, ctx, "t", every(1, schedule.Weeks, 6))
+	f.complete(t, ctx, f.openOf(t, ctx, task.ID).ID)
+	kept := f.openOf(t, ctx, task.ID)
+	require.Equal(t, day(13), kept.Due)
+
+	_, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: until(every(1, schedule.Weeks, 6), 10)})
+	require.NoError(t, err)
+	require.Equal(t, kept, f.openOf(t, ctx, task.ID), "the occurrence on the list is kept, past the end date")
+
+	assert.True(t, f.complete(t, ctx, kept.ID).IsZero(), "no next date")
+	_, err = memOccurrences{f.repo}.GetOpen(ctx, task.ID)
+	assert.ErrorIs(t, err, store.ErrNotFound, "nothing follows it")
 }
 
 func TestARepeatingTaskThatEndedComesBack(t *testing.T) {
