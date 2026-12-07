@@ -55,22 +55,30 @@ func (q *Queries) CountOpenOccurrences(ctx context.Context, householdID uuid.UUI
 }
 
 const createTask = `-- name: CreateTask :one
-INSERT INTO tasks (id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)
-RETURNING id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at
+INSERT INTO tasks (id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date,
+    after_completion_every, after_completion_unit, after_completion_first_due, schedule_end,
+    assignee_id, room_id, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+    $8, $9, $10, $11,
+    $12, $13, $14, $14)
+RETURNING id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end
 `
 
 type CreateTaskParams struct {
-	ID           uuid.UUID
-	HouseholdID  uuid.UUID
-	Title        string
-	Notes        *string
-	ScheduleKind string
-	OneOffMode   *string
-	OneOffDate   pgtype.Date
-	AssigneeID   *uuid.UUID
-	RoomID       *uuid.UUID
-	At           time.Time
+	ID                      uuid.UUID
+	HouseholdID             uuid.UUID
+	Title                   string
+	Notes                   *string
+	ScheduleKind            string
+	OneOffMode              *string
+	OneOffDate              pgtype.Date
+	AfterCompletionEvery    *int32
+	AfterCompletionUnit     *string
+	AfterCompletionFirstDue pgtype.Date
+	ScheduleEnd             pgtype.Date
+	AssigneeID              *uuid.UUID
+	RoomID                  *uuid.UUID
+	At                      time.Time
 }
 
 func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, error) {
@@ -82,6 +90,10 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 		arg.ScheduleKind,
 		arg.OneOffMode,
 		arg.OneOffDate,
+		arg.AfterCompletionEvery,
+		arg.AfterCompletionUnit,
+		arg.AfterCompletionFirstDue,
+		arg.ScheduleEnd,
 		arg.AssigneeID,
 		arg.RoomID,
 		arg.At,
@@ -99,12 +111,66 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 		&i.RoomID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AfterCompletionEvery,
+		&i.AfterCompletionUnit,
+		&i.AfterCompletionFirstDue,
+		&i.ScheduleEnd,
+	)
+	return i, err
+}
+
+const deleteFollowingOccurrence = `-- name: DeleteFollowingOccurrence :execrows
+DELETE FROM occurrences
+WHERE household_id = $1 AND id = $2 AND state = 'open' AND follows_id IS NOT NULL
+`
+
+type DeleteFollowingOccurrenceParams struct {
+	HouseholdID uuid.UUID
+	ID          uuid.UUID
+}
+
+// Takes back the occurrence an action set, when that action is undone. Only
+// an open one that follows another is ever removed (the same rule as the
+// policy occurrences_delete_only_open_next); 0 rows means it was not.
+func (q *Queries) DeleteFollowingOccurrence(ctx context.Context, arg DeleteFollowingOccurrenceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteFollowingOccurrence, arg.HouseholdID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getFollowingOccurrence = `-- name: GetFollowingOccurrence :one
+SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences WHERE household_id = $1 AND follows_id = $2
+`
+
+type GetFollowingOccurrenceParams struct {
+	HouseholdID uuid.UUID
+	FollowsID   *uuid.UUID
+}
+
+// The occurrence that the completion or discard of $2 set, whatever its
+// state now: at most one (occurrences_follows_key).
+func (q *Queries) GetFollowingOccurrence(ctx context.Context, arg GetFollowingOccurrenceParams) (Occurrence, error) {
+	row := q.db.QueryRow(ctx, getFollowingOccurrence, arg.HouseholdID, arg.FollowsID)
+	var i Occurrence
+	err := row.Scan(
+		&i.ID,
+		&i.HouseholdID,
+		&i.TaskID,
+		&i.State,
+		&i.Due,
+		&i.ActedOn,
+		&i.ActedBy,
+		&i.ActedAt,
+		&i.CreatedAt,
+		&i.FollowsID,
 	)
 	return i, err
 }
 
 const getLatestOccurrence = `-- name: GetLatestOccurrence :one
-SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at FROM occurrences WHERE household_id = $1 AND task_id = $2
+SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences WHERE household_id = $1 AND task_id = $2
 ORDER BY created_at DESC, id DESC
 LIMIT 1
 `
@@ -114,7 +180,8 @@ type GetLatestOccurrenceParams struct {
 	TaskID      uuid.UUID
 }
 
-// The task's most recent occurrence: the only one an undo may bring back.
+// The task's most recent occurrence: the one an undo brings back, unless it
+// is the next occurrence the undone action set (then the one before).
 // created_at is stamped by the application's clock (OpenOccurrence's @at),
 // and version 7 ids come from the same clock: the order is right as long as
 // the instances' clocks agree and do not step back.
@@ -131,12 +198,13 @@ func (q *Queries) GetLatestOccurrence(ctx context.Context, arg GetLatestOccurren
 		&i.ActedBy,
 		&i.ActedAt,
 		&i.CreatedAt,
+		&i.FollowsID,
 	)
 	return i, err
 }
 
 const getOccurrence = `-- name: GetOccurrence :one
-SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at FROM occurrences WHERE household_id = $1 AND id = $2
+SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences WHERE household_id = $1 AND id = $2
 `
 
 type GetOccurrenceParams struct {
@@ -157,12 +225,13 @@ func (q *Queries) GetOccurrence(ctx context.Context, arg GetOccurrenceParams) (O
 		&i.ActedBy,
 		&i.ActedAt,
 		&i.CreatedAt,
+		&i.FollowsID,
 	)
 	return i, err
 }
 
 const getOpenOccurrence = `-- name: GetOpenOccurrence :one
-SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at FROM occurrences WHERE household_id = $1 AND task_id = $2 AND state = 'open'
+SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences WHERE household_id = $1 AND task_id = $2 AND state = 'open'
 `
 
 type GetOpenOccurrenceParams struct {
@@ -183,12 +252,13 @@ func (q *Queries) GetOpenOccurrence(ctx context.Context, arg GetOpenOccurrencePa
 		&i.ActedBy,
 		&i.ActedAt,
 		&i.CreatedAt,
+		&i.FollowsID,
 	)
 	return i, err
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at FROM tasks WHERE household_id = $1 AND id = $2
+SELECT id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end FROM tasks WHERE household_id = $1 AND id = $2
 `
 
 type GetTaskParams struct {
@@ -211,12 +281,16 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) 
 		&i.RoomID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AfterCompletionEvery,
+		&i.AfterCompletionUnit,
+		&i.AfterCompletionFirstDue,
+		&i.ScheduleEnd,
 	)
 	return i, err
 }
 
 const getTaskForUpdate = `-- name: GetTaskForUpdate :one
-SELECT id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at FROM tasks WHERE household_id = $1 AND id = $2 FOR UPDATE
+SELECT id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end FROM tasks WHERE household_id = $1 AND id = $2 FOR UPDATE
 `
 
 type GetTaskForUpdateParams struct {
@@ -241,6 +315,10 @@ func (q *Queries) GetTaskForUpdate(ctx context.Context, arg GetTaskForUpdatePara
 		&i.RoomID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AfterCompletionEvery,
+		&i.AfterCompletionUnit,
+		&i.AfterCompletionFirstDue,
+		&i.ScheduleEnd,
 	)
 	return i, err
 }
@@ -248,6 +326,7 @@ func (q *Queries) GetTaskForUpdate(ctx context.Context, arg GetTaskForUpdatePara
 const listOpenOccurrences = `-- name: ListOpenOccurrences :many
 SELECT o.id AS occurrence_id, o.due,
     t.id AS task_id, t.title, t.schedule_kind, t.one_off_mode, t.one_off_date,
+    t.after_completion_every, t.after_completion_unit, t.after_completion_first_due, t.schedule_end,
     t.assignee_id, t.room_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
     m.name AS assignee_name, m.colour AS assignee_colour,
     r.name AS room_name
@@ -259,20 +338,24 @@ WHERE o.household_id = $1 AND o.state = 'open'
 `
 
 type ListOpenOccurrencesRow struct {
-	OccurrenceID   uuid.UUID
-	Due            pgtype.Date
-	TaskID         uuid.UUID
-	Title          string
-	ScheduleKind   string
-	OneOffMode     *string
-	OneOffDate     pgtype.Date
-	AssigneeID     *uuid.UUID
-	RoomID         *uuid.UUID
-	TaskCreatedAt  time.Time
-	TaskUpdatedAt  time.Time
-	AssigneeName   *string
-	AssigneeColour *string
-	RoomName       *string
+	OccurrenceID            uuid.UUID
+	Due                     pgtype.Date
+	TaskID                  uuid.UUID
+	Title                   string
+	ScheduleKind            string
+	OneOffMode              *string
+	OneOffDate              pgtype.Date
+	AfterCompletionEvery    *int32
+	AfterCompletionUnit     *string
+	AfterCompletionFirstDue pgtype.Date
+	ScheduleEnd             pgtype.Date
+	AssigneeID              *uuid.UUID
+	RoomID                  *uuid.UUID
+	TaskCreatedAt           time.Time
+	TaskUpdatedAt           time.Time
+	AssigneeName            *string
+	AssigneeColour          *string
+	RoomName                *string
 }
 
 // What Now shows: every open occurrence of the household, with its task, its
@@ -295,6 +378,10 @@ func (q *Queries) ListOpenOccurrences(ctx context.Context, householdID uuid.UUID
 			&i.ScheduleKind,
 			&i.OneOffMode,
 			&i.OneOffDate,
+			&i.AfterCompletionEvery,
+			&i.AfterCompletionUnit,
+			&i.AfterCompletionFirstDue,
+			&i.ScheduleEnd,
 			&i.AssigneeID,
 			&i.RoomID,
 			&i.TaskCreatedAt,
@@ -333,9 +420,9 @@ func (q *Queries) LockTasks(ctx context.Context, dollar_1 string) error {
 }
 
 const openOccurrence = `-- name: OpenOccurrence :one
-INSERT INTO occurrences (id, household_id, task_id, state, due, created_at)
-VALUES ($1, $2, $3, 'open', $4, $5)
-RETURNING id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at
+INSERT INTO occurrences (id, household_id, task_id, state, due, follows_id, created_at)
+VALUES ($1, $2, $3, 'open', $4, $5, $6)
+RETURNING id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id
 `
 
 type OpenOccurrenceParams struct {
@@ -343,15 +430,19 @@ type OpenOccurrenceParams struct {
 	HouseholdID uuid.UUID
 	TaskID      uuid.UUID
 	Due         pgtype.Date
+	FollowsID   *uuid.UUID
 	At          time.Time
 }
 
+// follows_id names the occurrence whose completion or discard set this one
+// (00007); NULL for a task's first occurrence and one an edit opens.
 func (q *Queries) OpenOccurrence(ctx context.Context, arg OpenOccurrenceParams) (Occurrence, error) {
 	row := q.db.QueryRow(ctx, openOccurrence,
 		arg.ID,
 		arg.HouseholdID,
 		arg.TaskID,
 		arg.Due,
+		arg.FollowsID,
 		arg.At,
 	)
 	var i Occurrence
@@ -365,6 +456,7 @@ func (q *Queries) OpenOccurrence(ctx context.Context, arg OpenOccurrenceParams) 
 		&i.ActedBy,
 		&i.ActedAt,
 		&i.CreatedAt,
+		&i.FollowsID,
 	)
 	return i, err
 }
@@ -391,22 +483,28 @@ func (q *Queries) ReopenOccurrence(ctx context.Context, arg ReopenOccurrencePara
 
 const updateTask = `-- name: UpdateTask :one
 UPDATE tasks SET title = $1, notes = $2, schedule_kind = $3, one_off_mode = $4,
-    one_off_date = $5, assignee_id = $6, room_id = $7, updated_at = $8
-WHERE household_id = $9 AND id = $10
-RETURNING id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at
+    one_off_date = $5, after_completion_every = $6,
+    after_completion_unit = $7, after_completion_first_due = $8,
+    schedule_end = $9, assignee_id = $10, room_id = $11, updated_at = $12
+WHERE household_id = $13 AND id = $14
+RETURNING id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end
 `
 
 type UpdateTaskParams struct {
-	Title        string
-	Notes        *string
-	ScheduleKind string
-	OneOffMode   *string
-	OneOffDate   pgtype.Date
-	AssigneeID   *uuid.UUID
-	RoomID       *uuid.UUID
-	At           time.Time
-	HouseholdID  uuid.UUID
-	ID           uuid.UUID
+	Title                   string
+	Notes                   *string
+	ScheduleKind            string
+	OneOffMode              *string
+	OneOffDate              pgtype.Date
+	AfterCompletionEvery    *int32
+	AfterCompletionUnit     *string
+	AfterCompletionFirstDue pgtype.Date
+	ScheduleEnd             pgtype.Date
+	AssigneeID              *uuid.UUID
+	RoomID                  *uuid.UUID
+	At                      time.Time
+	HouseholdID             uuid.UUID
+	ID                      uuid.UUID
 }
 
 func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, error) {
@@ -416,6 +514,10 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, e
 		arg.ScheduleKind,
 		arg.OneOffMode,
 		arg.OneOffDate,
+		arg.AfterCompletionEvery,
+		arg.AfterCompletionUnit,
+		arg.AfterCompletionFirstDue,
+		arg.ScheduleEnd,
 		arg.AssigneeID,
 		arg.RoomID,
 		arg.At,
@@ -435,6 +537,10 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, e
 		&i.RoomID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AfterCompletionEvery,
+		&i.AfterCompletionUnit,
+		&i.AfterCompletionFirstDue,
+		&i.ScheduleEnd,
 	)
 	return i, err
 }

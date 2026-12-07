@@ -310,20 +310,134 @@ func TestTasksAreHiddenWithoutATenant(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, tag.RowsAffected())
 
-	// The application role cannot delete tasks or occurrences.
+	// The application role cannot delete tasks, and of occurrences only an
+	// open one an action set (see TestOnlyAnOpenNextOccurrenceCanBeDeleted).
 	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
 		tx, err := householdTx(ctx)
 		require.NoError(t, err)
-		for _, table := range []string{"tasks", "occurrences"} {
-			_, err = tx.Exec(ctx, `SAVEPOINT s`)
-			require.NoError(t, err)
-			_, err = tx.Exec(ctx, `DELETE FROM `+table)
-			assert.Equal(t, insufficientPrivilege, pgCode(err), table)
-			_, err = tx.Exec(ctx, `ROLLBACK TO SAVEPOINT s`)
-			require.NoError(t, err)
-		}
+		_, err = tx.Exec(ctx, `SAVEPOINT s`)
+		require.NoError(t, err)
+		_, err = tx.Exec(ctx, `DELETE FROM tasks`)
+		assert.Equal(t, insufficientPrivilege, pgCode(err), "tasks")
+		_, err = tx.Exec(ctx, `ROLLBACK TO SAVEPOINT s`)
+		require.NoError(t, err)
+		tag, err := tx.Exec(ctx, `DELETE FROM occurrences`)
+		require.NoError(t, err)
+		assert.Zero(t, tag.RowsAffected(), "a task's first occurrence is kept")
 		return nil
 	}))
+}
+
+// The application role deletes an occurrence only when it is open and
+// follows another (an undone next occurrence), and only in its household.
+func TestOnlyAnOpenNextOccurrenceCanBeDeleted(t *testing.T) {
+	d := newTenancyDB(t)
+	a, member := d.household(t, "a@example.com")
+	b, _ := d.household(t, "b@example.com")
+	task, first := d.addTask(t, a, store.TaskFields{Title: "t", Schedule: noDate})
+	otherTask, otherFirst := d.addTask(t, b, store.TaskFields{Title: "t", Schedule: noDate})
+	insert := func(hh, task, follows uuid.UUID, state string) uuid.UUID {
+		t.Helper()
+		id := newID()
+		var actedOn, actedAt any
+		if state != "open" {
+			actedOn, actedAt = "2026-12-06", at
+		}
+		_, err := d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, follows_id, acted_on, acted_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			id, hh, task, state, follows, actedOn, actedAt)
+		require.NoError(t, err)
+		return id
+	}
+	_, err := d.admin.Exec(t.Context(), `UPDATE occurrences SET state = 'done', acted_on = '2026-12-06', acted_at = $2, acted_by = $3 WHERE id = $1`, first.ID, at, member)
+	require.NoError(t, err)
+	doneNext := insert(a, task.ID, first.ID, "done")
+	openNext := insert(a, task.ID, doneNext, "open")
+	_, err = d.admin.Exec(t.Context(), `UPDATE occurrences SET state = 'done', acted_on = '2026-12-06', acted_at = $2 WHERE id = $1`, otherFirst.ID, at)
+	require.NoError(t, err)
+	otherNext := insert(b, otherTask.ID, otherFirst.ID, "open")
+
+	deleted := func(id uuid.UUID) int64 {
+		t.Helper()
+		var n int64
+		require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
+			tx, err := householdTx(ctx)
+			require.NoError(t, err)
+			tag, err := tx.Exec(ctx, `DELETE FROM occurrences WHERE id = $1`, id)
+			n = tag.RowsAffected()
+			return err
+		}))
+		return n
+	}
+	assert.Zero(t, deleted(first.ID), "a task's first occurrence is kept")
+	assert.Zero(t, deleted(doneNext), "a next occurrence once done is kept")
+	assert.Zero(t, deleted(otherNext), "another household's is out of reach")
+	assert.EqualValues(t, 1, deleted(openNext), "an open next occurrence is taken back")
+}
+
+// An occurrence that another one follows is never deleted, even when the
+// application role reopens it so that the delete policy would let it go:
+// the link from the occurrence after it is kept. Removing the task still
+// removes the whole chain.
+func TestAnOccurrenceAnotherFollowsIsNeverDeleted(t *testing.T) {
+	d := newTenancyDB(t)
+	a, _ := d.household(t, "a@example.com")
+	task, first := d.addTask(t, a, store.TaskFields{Title: "t", Schedule: noDate})
+	insert := func(follows uuid.UUID, state string) uuid.UUID {
+		t.Helper()
+		id := newID()
+		var actedOn, actedAt any
+		if state != "open" {
+			actedOn, actedAt = "2026-12-06", at
+		}
+		_, err := d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, follows_id, acted_on, acted_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+			id, a, task.ID, state, follows, actedOn, actedAt)
+		require.NoError(t, err)
+		return id
+	}
+	_, err := d.admin.Exec(t.Context(), `UPDATE occurrences SET state = 'done', acted_on = '2026-12-06', acted_at = $2 WHERE id = $1`, first.ID, at)
+	require.NoError(t, err)
+	second := insert(first.ID, "done")
+	third := insert(second, "open")
+
+	err = d.inHousehold(t, a, func(ctx context.Context) error {
+		tx, err := householdTx(ctx)
+		require.NoError(t, err)
+		// Everything the application role may write: the third closed, the
+		// second reopened, which the delete policy alone would let go.
+		_, err = tx.Exec(ctx, `UPDATE occurrences SET state = 'superseded', acted_on = '2026-12-06', acted_at = $2 WHERE id = $1`, third, at)
+		require.NoError(t, err)
+		_, err = tx.Exec(ctx, `UPDATE occurrences SET state = 'open', acted_on = NULL, acted_by = NULL, acted_at = NULL WHERE id = $1`, second)
+		require.NoError(t, err)
+		_, err = tx.Exec(ctx, `DELETE FROM occurrences WHERE id = $1`, second)
+		return err
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "occurrences_follows_fkey", "the delete is refused, not the link erased")
+
+	var follows *uuid.UUID
+	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT follows_id FROM occurrences WHERE id = $1`, third).Scan(&follows))
+	require.NotNil(t, follows)
+	assert.Equal(t, second, *follows)
+
+	_, err = d.admin.Exec(t.Context(), `DELETE FROM tasks WHERE id = $1`, task.ID)
+	require.NoError(t, err, "removing the task removes the chain")
+	var left int
+	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT count(*) FROM occurrences WHERE task_id = $1`, task.ID).Scan(&left))
+	assert.Zero(t, left)
+}
+
+// An occurrence can only follow an occurrence of its own task: the database
+// refuses a follower of another task's occurrence, in the same household too.
+func TestAnOccurrenceCannotFollowAnotherTasksOccurrence(t *testing.T) {
+	d := newTenancyDB(t)
+	a, _ := d.household(t, "a@example.com")
+	_, first := d.addTask(t, a, store.TaskFields{Title: "one", Schedule: noDate})
+	other, _ := d.addTask(t, a, store.TaskFields{Title: "two", Schedule: noDate})
+
+	_, err := d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, follows_id, acted_on, acted_at) VALUES ($1, $2, $3, 'done', $4, '2026-12-06', $5)`,
+		newID(), a, other.ID, first.ID, at)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "occurrences_follows_fkey")
 }
 
 func TestRemovingARoomLeavesItsTasksWithoutARoom(t *testing.T) {
@@ -444,6 +558,51 @@ func TestTaskTableRules(t *testing.T) {
 		_, err = d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, due) VALUES ($1, $2, $3, 'expired', $4)`, newID(), hh, task.ID, due)
 		assert.Equal(t, "23514", pgCode(err), "an occurrence's date is a real day: "+due)
 	}
+}
+
+func TestRepeatingTaskTableRules(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, _ := d.household(t, "a@example.com")
+	task, first := d.addTask(t, hh, store.TaskFields{Title: "t", Schedule: noDate})
+	insertTask := func(kind, mode, date, every, unit, firstDue, end any) error {
+		_, err := d.admin.Exec(t.Context(), `INSERT INTO tasks (id, household_id, title, schedule_kind, one_off_mode, one_off_date,
+			after_completion_every, after_completion_unit, after_completion_first_due, schedule_end) VALUES ($1, $2, 't', $3, $4, $5, $6, $7, $8, $9)`,
+			newID(), hh, kind, mode, date, every, unit, firstDue, end)
+		return err
+	}
+	const ac = "after_completion"
+	require.NoError(t, insertTask(ac, nil, nil, 1, "months", "2026-12-06", nil), "a repeating task without end")
+	require.NoError(t, insertTask(ac, nil, nil, 999, "days", "2026-12-06", "2026-12-06"), "an end date on the first due date")
+	assert.Equal(t, "23514", pgCode(insertTask("calendar", nil, nil, 1, "months", "2026-12-06", nil)), "a known kind")
+	assert.Equal(t, "23514", pgCode(insertTask(ac, nil, nil, nil, "months", "2026-12-06", nil)), "the rule has its count")
+	assert.Equal(t, "23514", pgCode(insertTask(ac, nil, nil, 1, nil, "2026-12-06", nil)), "the rule has its unit")
+	assert.Equal(t, "23514", pgCode(insertTask(ac, nil, nil, 1, "months", nil, nil)), "the rule has its first due date")
+	assert.Equal(t, "23514", pgCode(insertTask(ac, nil, nil, 0, "months", "2026-12-06", nil)), "every 1 at least")
+	assert.Equal(t, "23514", pgCode(insertTask(ac, nil, nil, 1000, "months", "2026-12-06", nil)), "every 999 at most")
+	assert.Equal(t, "23514", pgCode(insertTask(ac, nil, nil, 1, "fortnights", "2026-12-06", nil)), "a known unit")
+	assert.Equal(t, "23514", pgCode(insertTask(ac, nil, nil, 1, "months", "infinity", nil)), "a first due date is a real day")
+	assert.Equal(t, "23514", pgCode(insertTask(ac, nil, nil, 1, "months", "2026-12-06", "infinity")), "an end date is a real day")
+	assert.Equal(t, "23514", pgCode(insertTask(ac, nil, nil, 1, "months", "2026-12-06", "2026-12-05")), "an end date is not before the first due date")
+	assert.Equal(t, "23514", pgCode(insertTask(ac, "no_date", nil, 1, "months", "2026-12-06", nil)), "no one-off columns on a repeating task")
+	assert.Equal(t, "23514", pgCode(insertTask("one_off", "no_date", nil, 1, "months", "2026-12-06", nil)), "no rule on a one-off task")
+	assert.Equal(t, "23514", pgCode(insertTask("one_off", "no_date", nil, nil, nil, nil, "2026-12-06")), "no end date on a one-off task")
+
+	// An occurrence follows another of its own household, never itself, and
+	// an action sets at most one.
+	self := newID()
+	_, err := d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, follows_id, acted_on, acted_at) VALUES ($1, $2, $3, 'done', $1, '2026-12-06', $4)`,
+		self, hh, task.ID, at)
+	assert.Equal(t, "23514", pgCode(err), "an occurrence does not follow itself")
+	other, _ := d.household(t, "b@example.com")
+	_, otherOcc := d.addTask(t, other, store.TaskFields{Title: "t", Schedule: noDate})
+	insertNext := func(follows uuid.UUID) error {
+		_, err := d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, follows_id, acted_on, acted_at) VALUES ($1, $2, $3, 'done', $4, '2026-12-06', $5)`,
+			newID(), hh, task.ID, follows, at)
+		return err
+	}
+	assert.Equal(t, "23503", pgCode(insertNext(otherOcc.ID)), "the occurrence followed is of the same household")
+	require.NoError(t, insertNext(first.ID))
+	assert.Equal(t, codeUniqueViolation, pgCode(insertNext(first.ID)), "an action sets one next occurrence")
 }
 
 // Two transactions close the same occurrence at once: exactly one does.

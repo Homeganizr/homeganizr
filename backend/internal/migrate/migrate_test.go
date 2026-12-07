@@ -29,6 +29,7 @@ var migrations = []string{
 	"00004_rooms.sql",
 	"00005_pending_household_confirmations.sql",
 	"00006_tasks.sql",
+	"00007_repeat_after_completion.sql",
 }
 
 // cfg is the run configuration for the database at url, granting the
@@ -102,8 +103,62 @@ func TestUpDownUp(t *testing.T) {
 		       bool_or(conname = 'occurrences_expired_by_nobody')
 		FROM pg_constraint
 		WHERE contype = 'c' AND conrelid IN ('public.tasks'::regclass, 'public.occurrences'::regclass)`).Scan(&finite, &expiredByNobody))
-	assert.Equal(t, 3, finite, "one_off_date, due and acted_on")
+	assert.Equal(t, 5, finite, "one_off_date, after_completion_first_due, schedule_end, due and acted_on")
 	assert.True(t, expiredByNobody)
+}
+
+// The migration that added tasks that repeat after completion refuses to run
+// down while one exists, with an error that names the cause and the remedy,
+// and changes nothing. Once the task is one-off again it runs down, though
+// its occurrences still name the one they followed: those links are dropped.
+func TestDownRefusesWhileARepeatingTaskExists(t *testing.T) {
+	url := testdb.New(t)
+	testdb.AppURL(t, url)
+	run(t, url, migrate.Up)
+	db, err := migrate.OpenDB(url, migrate.LockTimeout)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	ctx := t.Context()
+	const (
+		household = "0193a000-0000-7000-8000-000000000001"
+		task      = "0193a000-0000-7000-8000-000000000002"
+		first     = "0193a000-0000-7000-8000-000000000003"
+		next      = "0193a000-0000-7000-8000-000000000004"
+	)
+	for _, sql := range []string{
+		`INSERT INTO households (id, time_zone) VALUES ('` + household + `', 'Europe/Paris')`,
+		`INSERT INTO tasks (id, household_id, title, schedule_kind, after_completion_every, after_completion_unit, after_completion_first_due)
+		 VALUES ('` + task + `', '` + household + `', 'Water the plants', 'after_completion', 3, 'days', '2026-12-06')`,
+		`INSERT INTO occurrences (id, household_id, task_id, state, due, acted_on, acted_at)
+		 VALUES ('` + first + `', '` + household + `', '` + task + `', 'done', '2026-12-06', '2026-12-06', now())`,
+		`INSERT INTO occurrences (id, household_id, task_id, state, due, follows_id)
+		 VALUES ('` + next + `', '` + household + `', '` + task + `', 'open', '2026-12-09', '` + first + `')`,
+	} {
+		_, err = db.ExecContext(ctx, sql)
+		require.NoError(t, err)
+	}
+
+	ctx, rec := logtest.Context(t, ctx)
+	err = migrate.Run(ctx, cfg(url), migrate.Down, io.Discard)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "tasks that repeat after completion exist: remove them before migrating down")
+	assert.Empty(t, rec.Find("migration rolled back"))
+	var version int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT max(version_id) FROM goose_db_version`).Scan(&version))
+	assert.Equal(t, 7, version, "the migration is still applied")
+	var kind string
+	var every int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT schedule_kind, after_completion_every FROM tasks WHERE id = $1`, task).Scan(&kind, &every))
+	assert.Equal(t, "after_completion", kind)
+	assert.Equal(t, 3, every)
+
+	_, err = db.ExecContext(ctx, `UPDATE tasks SET schedule_kind = 'one_off', one_off_mode = 'no_date',
+		after_completion_every = NULL, after_completion_unit = NULL, after_completion_first_due = NULL WHERE id = $1`, task)
+	require.NoError(t, err)
+	assert.Equal(t, "00007_repeat_after_completion.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
+	var occurrences int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM occurrences WHERE task_id = $1`, task).Scan(&occurrences))
+	assert.Equal(t, 2, occurrences, "every occurrence is kept")
 }
 
 // The migrations build statements from text and run them as the migration
@@ -238,6 +293,7 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"members SELECT",
 		"members UPDATE(language)",
 		"members UPDATE(updated_at)",
+		"occurrences DELETE",
 		"occurrences INSERT",
 		"occurrences SELECT",
 		"occurrences UPDATE(acted_at)",
@@ -296,11 +352,15 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"sign_in_throttles UPDATE(updated_at)",
 		"tasks INSERT",
 		"tasks SELECT",
+		"tasks UPDATE(after_completion_every)",
+		"tasks UPDATE(after_completion_first_due)",
+		"tasks UPDATE(after_completion_unit)",
 		"tasks UPDATE(assignee_id)",
 		"tasks UPDATE(notes)",
 		"tasks UPDATE(one_off_date)",
 		"tasks UPDATE(one_off_mode)",
 		"tasks UPDATE(room_id)",
+		"tasks UPDATE(schedule_end)",
 		"tasks UPDATE(schedule_kind)",
 		"tasks UPDATE(title)",
 		"tasks UPDATE(updated_at)",
