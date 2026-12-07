@@ -10,6 +10,7 @@ import { UndoRow } from "../../components/UndoRow/UndoRow";
 import { useFormat } from "../../i18n/format";
 import { PageHead } from "../../shell/PageHead";
 import { savedFor } from "../../tasks/backTarget";
+import { weekdays } from "../../tasks/taskDraft";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { useSessionEpoch } from "../../session/queries";
 import { useBusyOccurrences, useNow, type NowEntry, type NowSection } from "../../tasks/queries";
@@ -19,6 +20,7 @@ import { useUndoWindow, type Item, type Note } from "./useUndoWindow";
 import styles from "./NowScreen.module.css";
 
 type AfterCompletion = Extract<NowEntry["schedule"], { kind: "afterCompletion" }>;
+type Calendar = Extract<NowEntry["schedule"], { kind: "calendar" }>;
 
 const housePath = "M8 1l7 6h-2v8H9v-4H7v4H3V7H1z";
 
@@ -112,7 +114,45 @@ export function NowScreen() {
           : t("screens.now.metaEveryYears", { count });
   }
 
+  /** "every 3 months", "the 2nd, every 6 months": the rule of a calendar task, as a whole message per pattern. */
+  function ruleOf({ rule }: Calendar) {
+    const count = rule.every;
+    if (rule.pattern === "interval") {
+      return rule.unit === "days"
+        ? t("screens.now.metaCalEveryDays", { count })
+        : rule.unit === "weeks"
+          ? t("screens.now.metaCalEveryWeeks", { count })
+          : rule.unit === "months"
+            ? t("screens.now.metaCalEveryMonths", { count })
+            : t("screens.now.metaCalEveryYears", { count });
+    }
+    if (rule.pattern === "weekdays") {
+      const names = weekdays.filter((day) => rule.weekdays.includes(day)).map((day) => format.weekdayAt(weekdays.indexOf(day)));
+      return t("screens.now.metaCalWeekdays", { count, weekdays: format.list(names) });
+    }
+    if (rule.pattern === "dayOfMonth") return t("screens.now.metaCalDay", { count, day: format.dayOrdinal(rule.day) });
+    const nth =
+      rule.ordinal === "first"
+        ? t("calendar.ordinalFirst")
+        : rule.ordinal === "second"
+          ? t("calendar.ordinalSecond")
+          : rule.ordinal === "third"
+            ? t("calendar.ordinalThird")
+            : rule.ordinal === "fourth"
+              ? t("calendar.ordinalFourth")
+              : t("calendar.ordinalLast");
+    return t("screens.now.metaCalNth", { count, nth, weekday: format.weekdayAt(weekdays.indexOf(rule.weekday)) });
+  }
+
+  /** The rule with its first letter capital ("Every 2 weeks"), and in a task still open, after "Since" and the date, as it is. */
+  function calendarMetaOf(section: NowSection, schedule: Calendar, day: string | undefined) {
+    const rule = ruleOf(schedule);
+    if (section === "still_open" && day) return t("screens.now.metaSinceCalendar", { date: format.shortDay(day, today), rule });
+    return format.upperFirst(rule);
+  }
+
   function metaOf(section: NowSection, entry: NowEntry) {
+    if (entry.schedule.kind === "calendar") return calendarMetaOf(section, entry.schedule, entry.date);
     if (entry.schedule.kind === "afterCompletion") return repeatMetaOf(section, entry.schedule, entry.date);
     if (section === "still_open" && entry.date) return t("screens.now.metaSince", { date: format.shortDay(entry.date, today) });
     if (section === "any_time") {

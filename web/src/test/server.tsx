@@ -69,7 +69,7 @@ const bodyShapes = {
   } satisfies Record<keyof Schemas["UpdateMeRequest"], "string" | string[]>,
 } as const;
 
-const taskInputProperties = ["title", "notes", "schedule", "assignee_id", "room_id"];
+const taskInputProperties = ["title", "notes", "schedule", "miss_policy", "assignee_id", "room_id"];
 
 /** What is wrong with a request body against the contract, or null. */
 function bodyProblem(key: string, body: unknown): string | null {

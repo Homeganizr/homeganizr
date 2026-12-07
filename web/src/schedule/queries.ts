@@ -8,33 +8,39 @@ import type { QueryClient } from "@tanstack/react-query";
 import { invalidateEntries, memberKey } from "../lib/queryKeys";
 
 export type Schedule = components["schemas"]["Schedule"];
+export type MissPolicy = components["schemas"]["MissPolicy"];
 
 const PREVIEW = "schedule-preview";
 
 export const scheduleKeys = {
   /** The text is made by the server in the current language, so the language is part of the key. */
-  preview: (language: Language, schedule: Schedule, taskId?: string) =>
-    taskId ? memberKey(language, PREVIEW, schedule, taskId) : memberKey(language, PREVIEW, schedule),
+  preview: (language: Language, schedule: Schedule, taskId?: string, missPolicy?: MissPolicy) =>
+    taskId || missPolicy
+      ? memberKey(language, PREVIEW, schedule, { ...(taskId ? { taskId } : {}), ...(missPolicy ? { missPolicy } : {}) })
+      : memberKey(language, PREVIEW, schedule),
 };
 
 /**
  * The server's plain-language restatement of a schedule, with its next dates. A query, not a mutation: nothing is saved.
- * With `taskId` (a task being edited) the dates are the ones saving this schedule on that task would give.
+ * With `taskId` (a task being edited) the dates are the ones saving this schedule on that task would give. With
+ * `missPolicy` they are the ones the task would have with that policy; left out, the server uses the task's own, or
+ * the default of the schedule's kind.
  */
-export const schedulePreviewQuery = (language: Language, schedule: Schedule, taskId?: string) =>
+export const schedulePreviewQuery = (language: Language, schedule: Schedule, taskId?: string, missPolicy?: MissPolicy) =>
   queryOptions({
-    queryKey: scheduleKeys.preview(language, schedule, taskId),
+    queryKey: scheduleKeys.preview(language, schedule, taskId, missPolicy),
     retry: false,
     queryFn: async () => {
-      const res = await api.POST("/api/v1/schedule/preview", { body: schedule, ...(taskId ? { params: { query: { taskId } } } : {}) });
+      const query = { ...(taskId ? { taskId } : {}), ...(missPolicy ? { missPolicy } : {}) };
+      const res = await api.POST("/api/v1/schedule/preview", { body: schedule, ...(taskId || missPolicy ? { params: { query } } : {}) });
       if (res.data) return res.data;
       if (res.error?.message) throw new ServerMessage(res.error.message, res.response.status);
       throw new Error("no answer");
     },
   });
 
-export function useSchedulePreview(schedule: Schedule, taskId?: string) {
-  return useQuery(schedulePreviewQuery(useLanguage(), schedule, taskId));
+export function useSchedulePreview(schedule: Schedule, taskId?: string, missPolicy?: MissPolicy) {
+  return useQuery(schedulePreviewQuery(useLanguage(), schedule, taskId, missPolicy));
 }
 
 /**
@@ -44,5 +50,6 @@ export function useSchedulePreview(schedule: Schedule, taskId?: string) {
  */
 export const invalidateSchedulePreviewsOfTasks = (queryClient: QueryClient) =>
   invalidateEntries(queryClient, {
-    predicate: ({ queryKey }) => queryKey[0] === "member" && queryKey[2] === PREVIEW && queryKey.length === 5,
+    predicate: ({ queryKey }) =>
+      queryKey[0] === "member" && queryKey[2] === PREVIEW && typeof queryKey[4] === "object" && queryKey[4] !== null && "taskId" in queryKey[4],
   });

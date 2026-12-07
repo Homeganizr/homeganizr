@@ -20,6 +20,7 @@
   color: var(--text-strong);
 }
 .hint { color: var(--text-dim); }
+.policyHint { margin: 0; font-size: var(--fs-small); color: var(--text-dim); }
 /*
  * An empty note takes no room: the live region stays in the page (so a reader is listening when it fills), but out of
  * the grid's flow, so it makes no track and no gap. It joins the flow when it has something to say.

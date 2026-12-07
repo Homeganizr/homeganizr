@@ -92,3 +92,5 @@ One table for the web catalogues (`web/src/locales/*.json`) and the backend ones
 | Withdraw (an invite) | Annuler | Cancelar | "Annuler l'invitation de {name}"; same word as Cancel on purpose, the accessible name carries the object. Not "Retirer" / "Quitar", which stay for removing a member or a room |
 | link that stops working | expirer / lien inutilisable | vencer / enlace que no se puede usar | Spanish "vence" in the emails and the Members panel, as in the confirmation email; never said of a task |
 | Remove (a member) | Retirer | Quitar | same word as for a room; the result is said as "{name} ne fait plus partie du foyer" / "{name} ya no está en el hogar", without a gendered participle |
+| calendar task (kind of schedule) | Suit le calendrier | Sigue el calendario | the same verb as the server note "Calée sur le calendrier" / "Sigue el calendario"; the editor field "Counted from" is "À partir du" / "A partir del", as in the server note |
+| day of the month, in a web line | le 2, chaque mois / le 1er, chaque mois | el día 2, cada mes | Spanish always says "día" before the number; French the number alone |

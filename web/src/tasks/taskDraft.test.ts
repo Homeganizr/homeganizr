@@ -1,6 +1,6 @@
-import { id, task } from "../test/tasks";
+import { id, task, type Task } from "../test/tasks";
 import { backTarget, savedFor } from "./backTarget";
-import { draftOf, inputOf, isDay, isEvery, laterDayOf, newDraft, problemOf, refusedFieldOf, scheduleOf } from "./taskDraft";
+import { defaultPolicyOf, draftOf, inputOf, isDay, isDayOfMonth, isEvery, laterDayOf, newDraft, policyOf, policyShown, problemOf, refusedFieldOf, scheduleOf, withChange } from "./taskDraft";
 
 const today = "2026-12-02";
 
@@ -19,6 +19,7 @@ test("a task becomes a draft and back, whatever its date", () => {
     title: "A",
     notes: "n",
     schedule: { kind: "oneOff", when: { mode: "deadline", date: "2026-12-20" } },
+    miss_policy: "stays_until_handled",
     assignee_id: id("a", 1),
     room_id: id("b", 1),
   });
@@ -27,7 +28,7 @@ test("a task becomes a draft and back, whatever its date", () => {
 
 test("the body leaves out what is empty, and never cuts or cleans what was typed", () => {
   const draft = { ...newDraft(today), title: "  spaced title  ", notes: "   ", mode: "noDate" as const };
-  expect(inputOf(draft)).toEqual({ title: "  spaced title  ", schedule: { kind: "oneOff", when: { mode: "noDate" } } });
+  expect(inputOf(draft)).toEqual({ title: "  spaced title  ", schedule: { kind: "oneOff", when: { mode: "noDate" } }, miss_policy: "stays_until_handled" });
   expect(inputOf({ ...draft, notes: " a\n\nb " })?.notes).toBe(" a\n\nb ");
 });
 
@@ -65,6 +66,7 @@ describe("a task that repeats after completion", () => {
       title: "Change AC filter",
       notes: "n",
       schedule: { kind: "afterCompletion", every: 2, unit: "weeks", firstDue: "2026-11-20", end: "2027-06-30" },
+      miss_policy: "stays_until_handled",
       assignee_id: id("a", 1),
     });
   });
@@ -127,5 +129,119 @@ describe("a task that repeats after completion", () => {
     expect(laterDayOf({ kind: "oneOff", when: { mode: "scheduledDay", date: "2026-12-12" } }, today)).toBe("2026-12-12");
     expect(laterDayOf({ kind: "oneOff", when: { mode: "deadline", date: "2026-12-12" } }, today)).toBeNull();
     expect(laterDayOf({ kind: "oneOff", when: { mode: "noDate" } }, today)).toBeNull();
+  });
+});
+
+describe("a task that repeats on the calendar", () => {
+  const calendar = { ...newDraft(today), kind: "calendar" as const };
+
+  test("made to repeat on the calendar, a new task starts at every 1 week counted from today, with no end", () => {
+    expect(calendar).toMatchObject({ pattern: "interval", calEvery: "1", calUnit: "weeks", calFrom: today, hasEnd: false, weekdays: [] });
+    expect(scheduleOf(calendar)).toEqual({ kind: "calendar", from: today, rule: { pattern: "interval", every: 1, unit: "weeks" } });
+  });
+
+  test("each pattern becomes the contract's rule, the weekdays Monday first and the end only while the switch is on", () => {
+    expect(scheduleOf({ ...calendar, pattern: "weekdays", weekdays: ["sunday", "monday", "thursday"], calEvery: "2" })).toEqual({
+      kind: "calendar",
+      from: today,
+      rule: { pattern: "weekdays", every: 2, weekdays: ["monday", "thursday", "sunday"] },
+    });
+    expect(scheduleOf({ ...calendar, pattern: "dayOfMonth", day: "31", calEvery: "6" })?.kind === "calendar" && scheduleOf({ ...calendar, pattern: "dayOfMonth", day: "31", calEvery: "6" })).toMatchObject({
+      rule: { pattern: "dayOfMonth", every: 6, day: 31 },
+    });
+    expect(scheduleOf({ ...calendar, pattern: "nthWeekday", ordinal: "last", weekday: "friday", calEvery: "1", hasEnd: true, endDate: "2027-01-01" })).toEqual({
+      kind: "calendar",
+      from: today,
+      end: "2027-01-01",
+      rule: { pattern: "nthWeekday", every: 1, ordinal: "last", weekday: "friday" },
+    });
+    expect(scheduleOf({ ...calendar, hasEnd: false, endDate: "2027-01-01" })).not.toHaveProperty("end");
+  });
+
+  test("what is missing is told, in the order the form reads, and only for the pattern chosen", () => {
+    expect(problemOf(calendar)).toBeNull();
+    expect(problemOf({ ...calendar, pattern: "weekdays" })).toBe("weekdays");
+    expect(problemOf({ ...calendar, pattern: "weekdays", calEvery: "" })).toBe("weekdays");
+    expect(problemOf({ ...calendar, pattern: "weekdays", weekdays: ["monday"], calEvery: "" })).toBe("every");
+    expect(problemOf({ ...calendar, pattern: "dayOfMonth", day: "32" })).toBe("day");
+    expect(problemOf({ ...calendar, pattern: "dayOfMonth", day: "0" })).toBe("day");
+    expect(problemOf({ ...calendar, pattern: "dayOfMonth", day: "15", calEvery: "0" })).toBe("every");
+    expect(problemOf({ ...calendar, day: "99", weekdays: [] })).toBeNull(); // another pattern's fields do not count
+    expect(problemOf({ ...calendar, calEvery: "1000" })).toBe("every");
+    expect(problemOf({ ...calendar, calFrom: "" })).toBe("from");
+    expect(problemOf({ ...calendar, hasEnd: true })).toBe("end");
+    expect(inputOf({ ...calendar, title: "x", pattern: "weekdays" })).toBeNull();
+    expect(["1", "31", "15"].every(isDayOfMonth) && ["", "0", "32", "1.5", "abc"].every((day) => !isDayOfMonth(day))).toBe(true);
+  });
+
+  test("a past counted-from date is a date like any other", () => {
+    expect(problemOf({ ...calendar, calFrom: "2020-01-01" })).toBeNull();
+  });
+
+  test("opens as itself, every pattern, and saves back unchanged", () => {
+    const rules: Array<NonNullable<Extract<Task["schedule"], { kind: "calendar" }>["rule"]>> = [
+      { pattern: "interval", every: 2, unit: "days" },
+      { pattern: "weekdays", every: 1, weekdays: ["monday", "thursday"] },
+      { pattern: "dayOfMonth", every: 6, day: 2 },
+      { pattern: "nthWeekday", every: 3, ordinal: "first", weekday: "wednesday" },
+    ];
+    for (const rule of rules) {
+      const stored = task(5, "Bulk", { schedule: { kind: "calendar", from: "2026-03-01", end: "2028-12-31", rule }, miss_policy: "stays_until_handled" });
+      const draft = draftOf(stored, today);
+      expect(draft).toMatchObject({ kind: "calendar", pattern: rule.pattern, calFrom: "2026-03-01", hasEnd: true, endDate: "2028-12-31" });
+      expect(inputOf(draft)).toEqual({ title: "Bulk", schedule: stored.schedule, miss_policy: "stays_until_handled" });
+    }
+  });
+
+  test("a refusal of the server is put at the end date when there is one, else at the rule", () => {
+    expect(refusedFieldOf({ ...calendar, hasEnd: true, endDate: "2026-01-01" }, today)).toBe("end");
+    expect(refusedFieldOf(calendar, today)).toBe("rule");
+  });
+
+  test("its first day is the server's to work out, never ours", () => {
+    expect(laterDayOf({ kind: "calendar", from: "2027-01-01", rule: { pattern: "interval", every: 1, unit: "weeks" } }, today)).toBeNull();
+  });
+});
+
+describe("what happens if the day passes", () => {
+  test("a new task follows the default of its kind until the member chooses", () => {
+    expect(defaultPolicyOf("oneOff")).toBe("stays_until_handled");
+    expect(defaultPolicyOf("afterCompletion")).toBe("stays_until_handled");
+    expect(defaultPolicyOf("calendar")).toBe("auto_discard");
+    let draft = newDraft(today);
+    expect(draft.missPolicy).toBe("stays_until_handled");
+    draft = withChange(draft, { kind: "calendar" });
+    expect(draft.missPolicy).toBe("auto_discard");
+    draft = withChange(draft, { kind: "afterCompletion" });
+    expect(draft.missPolicy).toBe("stays_until_handled");
+    draft = withChange(draft, { missPolicy: "auto_discard" });
+    expect(draft).toMatchObject({ missPolicy: "auto_discard", policyTouched: true });
+    expect(withChange(draft, { kind: "oneOff" }).missPolicy).toBe("auto_discard");
+    expect(withChange(draft, { kind: "calendar" }).missPolicy).toBe("auto_discard");
+  });
+
+  test("choosing the policy the kind already has is still a choice", () => {
+    const draft = withChange(withChange(newDraft(today), { kind: "calendar" }), { missPolicy: "auto_discard" });
+    expect(withChange(draft, { kind: "oneOff" }).missPolicy).toBe("auto_discard");
+  });
+
+  test("an existing task shows its stored policy and changing its kind does not change it", () => {
+    for (const stored of ["auto_discard", "stays_until_handled"] as const) {
+      const draft = draftOf(task(6, "T", { miss_policy: stored }), today);
+      expect(draft).toMatchObject({ missPolicy: stored, policyTouched: true });
+      for (const kind of ["calendar", "afterCompletion", "oneOff"] as const) expect(withChange(draft, { kind }).missPolicy).toBe(stored);
+    }
+  });
+
+  test("it is asked for every kind but a one-off task with no date, which is sent as stays until handled", () => {
+    const draft = withChange(newDraft(today), { missPolicy: "auto_discard" });
+    expect(policyShown(draft)).toBe(true);
+    expect(policyShown({ ...draft, mode: "deadline" })).toBe(true);
+    expect(policyShown({ ...draft, kind: "afterCompletion", mode: "noDate" })).toBe(true);
+    expect(policyShown({ ...draft, kind: "calendar", mode: "noDate" })).toBe(true);
+    expect(policyShown({ ...draft, mode: "noDate" })).toBe(false);
+    expect(policyOf(draft)).toBe("auto_discard");
+    expect(policyOf({ ...draft, mode: "noDate" })).toBe("stays_until_handled");
+    expect(inputOf({ ...draft, title: "x", mode: "noDate" })?.miss_policy).toBe("stays_until_handled");
   });
 });
