@@ -236,7 +236,9 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (store.Task, err
 var errNothingOpened = errors.New("the scheduling engine opened no occurrence for a new task")
 
 // errUnstoredClosure: the engine asked to record an occurrence that was
-// never stored, which no one-off schedule does.
+// never stored, which no schedule a task can have yet does (only a miss
+// policy of auto-discard, or a calendar rule, rolls through occurrences
+// that were never stored).
 var errUnstoredClosure = errors.New("the scheduling engine closed an occurrence that was never stored")
 
 // Update replaces a task's definition. A schedule equal to the stored one
@@ -340,28 +342,40 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 	return task, nil
 }
 
-// Complete marks an open occurrence done, today, by the member. An
-// occurrence that is not the household's is ErrOccurrenceNotFound; one that
-// is not open (any more) is ErrOccurrenceNotOpen.
-func (s *TaskService) Complete(ctx context.Context, occurrenceID uuid.UUID) error {
+// Complete marks an open occurrence done, today, by the member. For a task
+// that repeats after completion it opens the next occurrence in the same
+// transaction, one interval after today, and returns its date; the zero date
+// when nothing follows (a one-off task, or a series whose next date would
+// fall after its end date). An occurrence that is not the household's is
+// ErrOccurrenceNotFound; one that is not open (any more) is
+// ErrOccurrenceNotOpen. It never changes how many tasks have an open
+// occurrence upward, so it takes only the task's row and never meets the
+// ceiling.
+func (s *TaskService) Complete(ctx context.Context, occurrenceID uuid.UUID) (schedule.Date, error) {
 	return s.act(ctx, occurrenceID, schedule.Done)
 }
 
-// Discard takes an open occurrence off Now without doing it, as Complete.
-func (s *TaskService) Discard(ctx context.Context, occurrenceID uuid.UUID) error {
+// Discard takes an open occurrence off Now without doing it, as Complete,
+// and sets the next occurrence of a repeating task the same way.
+func (s *TaskService) Discard(ctx context.Context, occurrenceID uuid.UUID) (schedule.Date, error) {
 	return s.act(ctx, occurrenceID, schedule.Discarded)
 }
 
-func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how schedule.State) error {
+func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how schedule.State) (schedule.Date, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
-		return errNotSignedIn
+		return schedule.Date{}, errNotSignedIn
 	}
 	if err := s.allow(id.MemberID); err != nil {
-		return err
+		return schedule.Date{}, err
+	}
+	nextID, err := uuid.NewV7()
+	if err != nil {
+		return schedule.Date{}, fmt.Errorf("occurrence id: %w", err)
 	}
 	var taskID uuid.UUID
-	err := s.Tx.Do(ctx, func(ctx context.Context) error {
+	var next schedule.Date
+	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		task, occ, err := s.lockOccurrence(ctx, occurrenceID)
 		if err != nil {
 			return err
@@ -392,38 +406,50 @@ func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how sched
 				return err
 			}
 		}
-		if res.Open != nil { // a repeating task's next occurrence; none for a one-off
-			next, err := uuid.NewV7()
-			if err != nil {
-				return fmt.Errorf("occurrence id: %w", err)
-			}
-			if _, err := s.Occurrences.Open(ctx, next, task.ID, res.Open.Due, now); err != nil {
+		// A repeating task's next occurrence; none for a one-off, nor past
+		// the end date. It replaces the one just closed, so the count of
+		// open tasks is unchanged. It records the occurrence it follows, by
+		// which an undo of this action takes it back.
+		if res.Open != nil {
+			if _, err := s.Occurrences.OpenNext(ctx, nextID, task.ID, occ.ID, res.Open.Due, now); err != nil {
 				return err
 			}
+			next = res.Open.Due
 		}
 		return nil
 	})
 	if err != nil {
-		return err
+		return schedule.Date{}, err
 	}
 	attrs := []slog.Attr{slog.String(observability.KeyOccurrenceID, occurrenceID.String()), slog.String(observability.KeyTaskID, taskID.String())}
+	if !next.IsZero() {
+		attrs = append(attrs, slog.String(observability.KeyNextOccurrenceID, nextID.String()))
+	}
 	if how == schedule.Discarded {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "occurrence discarded", attrs...)
 	} else {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "occurrence completed", attrs...)
 	}
 	s.publish(ctx, id)
-	return nil
+	return next, nil
 }
 
 // Undo brings a done or discarded occurrence back to open and clears its
-// recorded action, when the action is at most UndoWindow old, the occurrence
-// is the task's latest (the task has had no other since, as after a new
-// date), the task has no other open occurrence, and the household has fewer
-// than MaxOpenTasks open tasks. Any member may do it. Otherwise it is
-// ErrCannotUndo, whatever the reason; an occurrence that is not the
-// household's is ErrOccurrenceNotFound. Waiting too long for the household's
-// lock is ErrTasksBusy.
+// recorded action, when the action is at most UndoWindow old. When that
+// action set a next occurrence (a task that repeats after completion), the
+// undo takes it back too, in the same transaction: it is deleted outright,
+// and accepted only while it is still open (not completed, discarded or
+// superseded meanwhile). Otherwise the occurrence must be the task's latest
+// and the task must have no open occurrence.
+//
+// The ceiling: taking back the next occurrence and reopening this one leaves
+// the count of open tasks unchanged, so that undo is never refused for it.
+// An undo with no next occurrence to take back adds an open task and needs
+// the household to have fewer than MaxOpenTasks.
+//
+// Any member may do it. Otherwise it is ErrCannotUndo, whatever the reason;
+// an occurrence that is not the household's is ErrOccurrenceNotFound.
+// Waiting too long for the household's lock is ErrTasksBusy.
 func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 	id, ok := auth.From(ctx)
 	if !ok {
@@ -432,7 +458,7 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 	if err := s.allow(id.MemberID); err != nil {
 		return err
 	}
-	var taskID uuid.UUID
+	var taskID, removed uuid.UUID
 	err := s.Tx.Do(ctx, func(ctx context.Context) error {
 		// The household's lock, then the task's row, as every change.
 		if err := s.lock(ctx); err != nil {
@@ -449,6 +475,18 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 		if s.now().Sub(occ.ActedAt) > s.UndoWindow {
 			return ErrCannotUndo
 		}
+		// The next occurrence the action set, if it set one.
+		var next *store.Occurrence
+		switch n, err := s.Occurrences.Following(ctx, occ.ID); {
+		case err == nil:
+			if n.State != schedule.Open {
+				return ErrCannotUndo // done, discarded or superseded since
+			}
+			next = &n
+		case !errors.Is(err, store.ErrNotFound):
+			return err
+		}
+		// What must come after the occurrence: its next one, or nothing.
 		// "Latest" is ordered by created_at, stamped from this service's
 		// clock: it relies on the clocks of the instances agreeing (and not
 		// stepping back) within the time three actions on one task take.
@@ -456,21 +494,42 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 		if err != nil {
 			return err
 		}
-		if latest.ID != occ.ID {
+		want := occ.ID
+		if next != nil {
+			want = next.ID
+		}
+		if latest.ID != want {
 			return ErrCannotUndo
 		}
-		switch _, err := s.Occurrences.GetOpen(ctx, task.ID); {
+		switch open, err := s.Occurrences.GetOpen(ctx, task.ID); {
 		case err == nil:
-			return ErrCannotUndo
+			if next == nil || open.ID != next.ID {
+				return ErrCannotUndo
+			}
 		case !errors.Is(err, store.ErrNotFound):
 			return err
-		}
-		// Bringing it back adds an open task, so the ceiling holds for it
-		// too: the place the action freed may have been taken meanwhile.
-		if err := s.checkRoom(ctx); errors.Is(err, ErrTooManyTasks) {
+		case next != nil:
 			return ErrCannotUndo
-		} else if err != nil {
-			return err
+		}
+		if next == nil {
+			// Bringing it back adds an open task, so the ceiling holds for
+			// it too: the place the action freed may have been taken
+			// meanwhile.
+			if err := s.checkRoom(ctx); errors.Is(err, ErrTooManyTasks) {
+				return ErrCannotUndo
+			} else if err != nil {
+				return err
+			}
+		} else {
+			// Taken back first: a task has one open occurrence at most.
+			err := s.Occurrences.DeleteNext(ctx, next.ID)
+			if errors.Is(err, store.ErrOccurrenceNotOpen) {
+				return ErrCannotUndo
+			}
+			if err != nil {
+				return err
+			}
+			removed = next.ID
 		}
 		err = s.Occurrences.Reopen(ctx, occ.ID)
 		if errors.Is(err, store.ErrOccurrenceNotOpen) || errors.Is(err, store.ErrOpenOccurrenceExists) {
@@ -481,8 +540,11 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "occurrence reopened",
-		slog.String(observability.KeyOccurrenceID, occurrenceID.String()), slog.String(observability.KeyTaskID, taskID.String()))
+	attrs := []slog.Attr{slog.String(observability.KeyOccurrenceID, occurrenceID.String()), slog.String(observability.KeyTaskID, taskID.String())}
+	if removed != uuid.Nil {
+		attrs = append(attrs, slog.String(observability.KeyNextOccurrenceID, removed.String()))
+	}
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "occurrence reopened", attrs...)
 	s.publish(ctx, id)
 	return nil
 }
@@ -503,7 +565,12 @@ func (s *TaskService) lockOccurrence(ctx context.Context, occurrenceID uuid.UUID
 	if err != nil {
 		return store.Task{}, store.Occurrence{}, err
 	}
+	// Read again under the lock. An undo may have taken it back meanwhile
+	// (a repeating task's next occurrence is deleted): then it is gone.
 	occ, err = s.Occurrences.Get(ctx, occurrenceID)
+	if errors.Is(err, store.ErrNotFound) {
+		return store.Task{}, store.Occurrence{}, ErrOccurrenceNotFound
+	}
 	if err != nil {
 		return store.Task{}, store.Occurrence{}, err
 	}
@@ -516,7 +583,8 @@ func (s *TaskService) lockOccurrence(ctx context.Context, occurrenceID uuid.UUID
 // the change is written, and so that locks are always taken in one order:
 // the household's lock, then a task's row, then the row of a room or member
 // it names. Removing a room takes the same lock before the room's row.
-// Complete and discard add nothing and take only the task's row.
+// Complete and discard never add an open task (a repeating task's next
+// occurrence replaces the one closed) and take only the task's row.
 func (s *TaskService) lock(ctx context.Context) error {
 	err := s.Tasks.Lock(ctx)
 	if errors.Is(err, store.ErrTasksBusy) {
@@ -591,8 +659,9 @@ func taskReference(err error) error {
 // cleanTask checks a task's title and notes and returns its fields ready to
 // store. The title follows the rule of room names (cleanLine), up to 120
 // characters; the notes keep their line breaks (cleanLines), up to 2000
-// characters, and blank notes are none. Only one-off schedules exist; the
-// engine checks the schedule itself.
+// characters, and blank notes are none. A task's schedule is one-off or
+// repeats after completion (the contract refuses a calendar one); the engine
+// checks the schedule itself.
 func cleanTask(in TaskInput) (store.TaskFields, error) {
 	title, problem := cleanLine(in.Title, maxTitleChars)
 	switch problem {

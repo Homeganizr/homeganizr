@@ -13,36 +13,37 @@ import (
 // spellings, so that one query finds a field wherever it was logged. A key
 // used by one package only is a constant in that package.
 const (
-	KeyRequestID       = "request_id"        // the server-generated id of an HTTP request or an MCP tool call
-	KeyParentRequestID = "parent_request_id" // the HTTP request an MCP tool call arrived in
-	KeyMethod          = "method"            // HTTP method, from a fixed set (MethodLabel)
-	KeyRoute           = "route"             // matched route pattern, or "unmatched"
-	KeyStatus          = "status"            // HTTP status sent
-	KeyDurationMS      = "duration_ms"       // elapsed time in milliseconds, with microsecond precision
-	KeyBytes           = "bytes"             // response body bytes written
-	KeyError           = "error"             // a wrapped error chain, at Error level (or Warn for a retry)
-	KeyRule            = "rule"              // the rule a refused request broke
-	KeyField           = "field"             // the contract field or parameter a refusal is about
-	KeyReason          = "reason"            // the client-safe explanation of a refusal
-	KeyRepository      = "repository"        // repository label: "health" for HealthRepository
-	KeyOperation       = "operation"         // a repository method, or the API operation behind an MCP tool
-	KeyOutcome         = "outcome"           // ok, error, invalid, disabled
-	KeyTool            = "tool"              // MCP tool name
-	KeyServer          = "server"            // which listener: api or metrics
-	KeyAddr            = "addr"              // a listen address
-	KeyVersion         = "version"           // the build version
-	KeyPanic           = "panic"             // a recovered panic value
-	KeyStack           = "stack"             // the stack of a recovered panic
-	KeyAttempt         = "attempt"           // the number of a retried attempt, from 1
-	KeyCount           = "count"             // how many items a summary line covers
-	KeyTimeoutMS       = "timeout_ms"        // a configured limit, in milliseconds
-	KeyHouseholdID     = "household_id"      // the household a request acts for, once known
-	KeyMemberID        = "member_id"         // a member, by id: never a name or an email
-	KeyRoomID          = "room_id"           // a room, by id: never its name
-	KeyTaskID          = "task_id"           // a task, by id: never its title or notes
-	KeyOccurrenceID    = "occurrence_id"     // an occurrence of a task, by id
-	KeyRetryInMS       = "retry_in_ms"       // how long a refused client is asked to wait, in milliseconds
-	KeyIntervalMS      = "interval_ms"       // how often a recurring job runs, in milliseconds
+	KeyRequestID        = "request_id"         // the server-generated id of an HTTP request or an MCP tool call
+	KeyParentRequestID  = "parent_request_id"  // the HTTP request an MCP tool call arrived in
+	KeyMethod           = "method"             // HTTP method, from a fixed set (MethodLabel)
+	KeyRoute            = "route"              // matched route pattern, or "unmatched"
+	KeyStatus           = "status"             // HTTP status sent
+	KeyDurationMS       = "duration_ms"        // elapsed time in milliseconds, with microsecond precision
+	KeyBytes            = "bytes"              // response body bytes written
+	KeyError            = "error"              // a wrapped error chain, at Error level (or Warn for a retry)
+	KeyRule             = "rule"               // the rule a refused request broke
+	KeyField            = "field"              // the contract field or parameter a refusal is about
+	KeyReason           = "reason"             // the client-safe explanation of a refusal
+	KeyRepository       = "repository"         // repository label: "health" for HealthRepository
+	KeyOperation        = "operation"          // a repository method, or the API operation behind an MCP tool
+	KeyOutcome          = "outcome"            // ok, error, invalid, disabled
+	KeyTool             = "tool"               // MCP tool name
+	KeyServer           = "server"             // which listener: api or metrics
+	KeyAddr             = "addr"               // a listen address
+	KeyVersion          = "version"            // the build version
+	KeyPanic            = "panic"              // a recovered panic value
+	KeyStack            = "stack"              // the stack of a recovered panic
+	KeyAttempt          = "attempt"            // the number of a retried attempt, from 1
+	KeyCount            = "count"              // how many items a summary line covers
+	KeyTimeoutMS        = "timeout_ms"         // a configured limit, in milliseconds
+	KeyHouseholdID      = "household_id"       // the household a request acts for, once known
+	KeyMemberID         = "member_id"          // a member, by id: never a name or an email
+	KeyRoomID           = "room_id"            // a room, by id: never its name
+	KeyTaskID           = "task_id"            // a task, by id: never its title or notes
+	KeyOccurrenceID     = "occurrence_id"      // an occurrence of a task, by id
+	KeyNextOccurrenceID = "next_occurrence_id" // the occurrence a completion or discard set, by id
+	KeyRetryInMS        = "retry_in_ms"        // how long a refused client is asked to wait, in milliseconds
+	KeyIntervalMS       = "interval_ms"        // how often a recurring job runs, in milliseconds
 )
 
 // DurationMS is the elapsed-time attribute every line uses: milliseconds

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/google/uuid"
 	"testing"
 	"time"
 
@@ -22,13 +23,19 @@ import (
 // recordingPreviewer records the schedule it is given and answers with res
 // and err.
 type recordingPreviewer struct {
-	got schedule.Schedule
-	res service.SchedulePreview
-	err error
+	got  schedule.Schedule
+	task uuid.UUID // the task of an edit's preview; uuid.Nil for a new task's
+	res  service.SchedulePreview
+	err  error
 }
 
 func (p *recordingPreviewer) Preview(_ context.Context, s schedule.Schedule) (service.SchedulePreview, error) {
 	p.got = s
+	return p.res, p.err
+}
+
+func (p *recordingPreviewer) PreviewEdit(_ context.Context, task uuid.UUID, s schedule.Schedule) (service.SchedulePreview, error) {
+	p.got, p.task = s, task
 	return p.res, p.err
 }
 
@@ -111,6 +118,30 @@ func TestPreviewScheduleMapsEveryPattern(t *testing.T) {
 		Body: body(t, `{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"nthWeekday","every":1,"ordinal":"fifth","weekday":"someday"}}`)})
 	require.NoError(t, err)
 	assert.Error(t, p.got.Validate())
+}
+
+// With taskId, the preview is the one of an edit of that task; a task that
+// is not the household's is 404 task_not_found.
+func TestPreviewScheduleOfATask(t *testing.T) {
+	task := uuid.New()
+	p := &recordingPreviewer{res: service.SchedulePreview{Sentence: "Once.", NextDates: []schedule.Date{day(t, "2026-12-01")}}}
+	resp, err := handler.New(nil, p, nil, nil).PreviewSchedule(t.Context(), gen.PreviewScheduleRequestObject{
+		Params: gen.PreviewScheduleParams{TaskId: &task}, Body: body(t, `{"kind":"oneOff","when":{"mode":"scheduledDay","date":"2026-12-01"}}`)})
+	require.NoError(t, err)
+	assert.IsType(t, gen.PreviewSchedule200JSONResponse{}, resp)
+	assert.Equal(t, task, p.task, "the edit's preview, for that task")
+	assert.Equal(t, schedule.OneOffKind, p.got.Kind)
+
+	ctx, logs := logtest.Context(t, t.Context())
+	p = &recordingPreviewer{err: service.ErrTaskNotFound}
+	resp, err = handler.New(nil, p, nil, nil).PreviewSchedule(ctx, gen.PreviewScheduleRequestObject{
+		Params: gen.PreviewScheduleParams{TaskId: &task}, Body: body(t, `{"kind":"oneOff","when":{"mode":"noDate"}}`)})
+	require.NoError(t, err)
+	nf, ok := resp.(gen.PreviewSchedule404JSONResponse)
+	require.True(t, ok, "unexpected response %#v", resp)
+	assert.Equal(t, "task_not_found", nf.Code)
+	assert.Equal(t, i18n.Render(i18n.English, i18n.ErrorTaskNotFound, nil), nf.Message)
+	assert.Len(t, logs.Find("request refused"), 1)
 }
 
 func TestPreviewScheduleAnswer(t *testing.T) {

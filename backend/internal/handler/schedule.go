@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
@@ -22,6 +23,7 @@ import (
 // SchedulePreviewer is what the handler needs from the schedule service.
 type SchedulePreviewer interface {
 	Preview(ctx context.Context, s schedule.Schedule) (service.SchedulePreview, error)
+	PreviewEdit(ctx context.Context, taskID uuid.UUID, s schedule.Schedule) (service.SchedulePreview, error)
 }
 
 // codeInvalidSchedule is the error code of a schedule the engine refuses.
@@ -33,10 +35,6 @@ const codeInvalidRequest = "invalid_request"
 // PreviewSchedule restates a schedule and lists its next dates, in the
 // request's language.
 func (h *Handler) PreviewSchedule(ctx context.Context, req gen.PreviewScheduleRequestObject) (gen.PreviewScheduleResponseObject, error) {
-	if req.Params.TaskId != nil {
-		// The preview of an edit is not built yet: no task is found for it.
-		return gen.PreviewSchedule404JSONResponse{TaskNotFoundJSONResponse: gen.TaskNotFoundJSONResponse(refuse(ctx, taskNotFound()))}, nil
-	}
 	var body gen.Schedule
 	if req.Body != nil {
 		body = *req.Body
@@ -52,7 +50,15 @@ func (h *Handler) PreviewSchedule(ctx context.Context, req gen.PreviewScheduleRe
 			Message: i18n.RenderContext(ctx, i18n.ErrorInvalidRequestBodyUndecodable, nil),
 		}, nil
 	}
-	p, err := h.schedules.Preview(ctx, parsed)
+	var p service.SchedulePreview
+	if req.Params.TaskId != nil {
+		p, err = h.schedules.PreviewEdit(ctx, *req.Params.TaskId, parsed)
+	} else {
+		p, err = h.schedules.Preview(ctx, parsed)
+	}
+	if errors.Is(err, service.ErrTaskNotFound) {
+		return gen.PreviewSchedule404JSONResponse{TaskNotFoundJSONResponse: gen.TaskNotFoundJSONResponse(refuse(ctx, taskNotFound()))}, nil
+	}
 	var tooMany *service.TooManyError
 	if errors.As(err, &tooMany) {
 		return gen.PreviewSchedule429JSONResponse{TooManyRequestsJSONResponse: gen.TooManyRequestsJSONResponse{

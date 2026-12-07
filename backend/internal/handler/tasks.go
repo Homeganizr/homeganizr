@@ -22,8 +22,10 @@ type Tasks interface {
 	Get(ctx context.Context, id uuid.UUID) (store.Task, error)
 	Create(ctx context.Context, in service.TaskInput) (store.Task, error)
 	Update(ctx context.Context, id uuid.UUID, in service.TaskInput) (store.Task, error)
-	Complete(ctx context.Context, occurrenceID uuid.UUID) error
-	Discard(ctx context.Context, occurrenceID uuid.UUID) error
+	// Complete and Discard return the date of the next occurrence they set,
+	// or the zero date when nothing follows.
+	Complete(ctx context.Context, occurrenceID uuid.UUID) (schedule.Date, error)
+	Discard(ctx context.Context, occurrenceID uuid.UUID) (schedule.Date, error)
 	Undo(ctx context.Context, occurrenceID uuid.UUID) error
 }
 
@@ -143,11 +145,11 @@ func (h *Handler) UpdateTask(ctx context.Context, req gen.UpdateTaskRequestObjec
 }
 
 func (h *Handler) CompleteOccurrence(ctx context.Context, req gen.CompleteOccurrenceRequestObject) (gen.CompleteOccurrenceResponseObject, error) {
-	err := h.tasks.Complete(ctx, req.OccurrenceId)
+	next, err := h.tasks.Complete(ctx, req.OccurrenceId)
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
-		return gen.CompleteOccurrence200JSONResponse{}, nil
+		return gen.CompleteOccurrence200JSONResponse(occurrenceActed(next)), nil
 	case errors.Is(err, service.ErrOccurrenceNotFound):
 		return gen.CompleteOccurrence404JSONResponse{OccurrenceNotFoundJSONResponse: gen.OccurrenceNotFoundJSONResponse(refuse(ctx, occurrenceNotFound()))}, nil
 	case errors.Is(err, service.ErrOccurrenceNotOpen):
@@ -159,11 +161,11 @@ func (h *Handler) CompleteOccurrence(ctx context.Context, req gen.CompleteOccurr
 }
 
 func (h *Handler) DiscardOccurrence(ctx context.Context, req gen.DiscardOccurrenceRequestObject) (gen.DiscardOccurrenceResponseObject, error) {
-	err := h.tasks.Discard(ctx, req.OccurrenceId)
+	next, err := h.tasks.Discard(ctx, req.OccurrenceId)
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
-		return gen.DiscardOccurrence200JSONResponse{}, nil
+		return gen.DiscardOccurrence200JSONResponse(occurrenceActed(next)), nil
 	case errors.Is(err, service.ErrOccurrenceNotFound):
 		return gen.DiscardOccurrence404JSONResponse{OccurrenceNotFoundJSONResponse: gen.OccurrenceNotFoundJSONResponse(refuse(ctx, occurrenceNotFound()))}, nil
 	case errors.Is(err, service.ErrOccurrenceNotOpen):
@@ -191,6 +193,17 @@ func (h *Handler) UndoOccurrence(ctx context.Context, req gen.UndoOccurrenceRequ
 		return gen.UndoOccurrence503JSONResponse{TasksBusyJSONResponse: gen.TasksBusyJSONResponse(refuse(ctx, r))}, nil
 	}
 	return nil, err
+}
+
+// occurrenceActed is the answer to a completion or a discard: the date of
+// the next occurrence it set, absent when nothing follows. Nothing about the
+// occurrence that was closed.
+func occurrenceActed(next schedule.Date) gen.OccurrenceActed {
+	if next.IsZero() {
+		return gen.OccurrenceActed{}
+	}
+	d := dateToAPI(next)
+	return gen.OccurrenceActed{NextDate: &d}
 }
 
 // taskRefusal is the answer to a task refused by one of the task service's
@@ -298,13 +311,14 @@ func taskScheduleFromAPI(in gen.TaskSchedule) (schedule.Schedule, error) {
 	if err != nil {
 		return schedule.Schedule{}, err
 	}
-	if out.Kind != schedule.OneOffKind {
+	if out.Kind != schedule.OneOffKind && out.Kind != schedule.AfterCompletionKind {
 		return schedule.Schedule{}, errTaskKind
 	}
 	return out, nil
 }
 
-// errTaskKind is a schedule kind a task cannot have in this version.
+// errTaskKind is a schedule kind a task cannot have in this version (a
+// calendar one, which the contract refuses before this).
 var errTaskKind = errors.New("a task cannot have this kind of schedule yet")
 
 // taskScheduleToAPI is the contract's form of a task's schedule.
@@ -385,7 +399,8 @@ func taskToAPI(t store.Task) (gen.Task, error) {
 // nowEntriesToAPI is the section in its order; never nil, so that an empty
 // section is [] and not null. An entry whose schedule the contract cannot
 // carry is left out, and logged as an error with its ids: none exists yet,
-// since only one-off tasks are stored, so one is a bug.
+// since only one-off and repeats-after-completion tasks are stored, so one
+// is a bug.
 func nowEntriesToAPI(ctx context.Context, list []store.NowOccurrence) []gen.NowEntry {
 	out := make([]gen.NowEntry, 0, len(list))
 	for _, o := range list {

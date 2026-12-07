@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/events/eventstest"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
@@ -84,7 +85,21 @@ type appStack struct {
 	// livePings pings the live connections: when a test ticks them, not on
 	// real time.
 	livePings *eventstest.Ticks
+	// agentMCP is an MCP server over the app's handler whose every tool call
+	// is signed in with the session token, as an agent's will be once
+	// access tokens exist (over /mcp nobody is signed in yet).
+	agentMCP func(t *testing.T, token string) *httptest.Server
 }
+
+// asAgent is a carrier that finds the same session token in every request,
+// even a tool call's, which carries no header.
+type asAgent struct{ token string }
+
+func (a asAgent) Read(*http.Request) (auth.Proof, bool) {
+	return auth.Proof{Kind: auth.KindSession, Value: a.token}, true
+}
+func (asAgent) Renewed(http.ResponseWriter, auth.Proof)  {}
+func (asAgent) Rejected(http.ResponseWriter, auth.Proof) {}
 
 // cheapHashing hashes passwords with tiny argon2id parameters, so that the
 // app stack's tests check their rule and not the machine's speed under a
@@ -173,6 +188,15 @@ func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, in
 		liveChecks: checks,
 		livePings:  pings,
 		mailbox:    mailbox,
+		agentMCP: func(t *testing.T, token string) *httptest.Server {
+			t.Helper()
+			_, srv, err := newAPI(a.handler, observability.NewMetrics(), cfg.HTTP, logger, "t",
+				apiAuth{authenticator: a.auth.authenticator, carriers: []api.Carrier{asAgent{token: token}}})
+			require.NoError(t, err)
+			ts := httptest.NewServer(srv.Handler())
+			t.Cleanup(ts.Close)
+			return ts
+		},
 	}
 }
 
