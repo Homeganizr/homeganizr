@@ -60,7 +60,7 @@ func (s stubMembers) List(context.Context) ([]store.Member, error) { return s.me
 
 func tasksHandler(s stubTasks) *handler.Handler { return handler.New(nil, nil, nil, nil).WithTasks(s) }
 
-func when(t *testing.T, w any) gen.OneOffSchedule {
+func when(t *testing.T, w any) gen.TaskSchedule {
 	t.Helper()
 	s := gen.OneOffSchedule{Kind: gen.OneOff}
 	switch v := w.(type) {
@@ -71,7 +71,9 @@ func when(t *testing.T, w any) gen.OneOffSchedule {
 	case gen.OneOffNoDate:
 		require.NoError(t, s.When.FromOneOffNoDate(v))
 	}
-	return s
+	var out gen.TaskSchedule
+	require.NoError(t, out.FromOneOffSchedule(s))
+	return out
 }
 
 func apiDate(d int) gen.OneOffOnDay {
@@ -129,10 +131,10 @@ func TestTaskAnswers(t *testing.T) {
 		h := tasksHandler(stubTasks{})
 		c, err := h.CompleteOccurrence(ctx, gen.CompleteOccurrenceRequestObject{OccurrenceId: uuid.New()})
 		require.NoError(t, err)
-		assert.Equal(t, gen.CompleteOccurrence204Response{}, c)
+		assert.Equal(t, gen.CompleteOccurrence200JSONResponse{}, c)
 		d, err := h.DiscardOccurrence(ctx, gen.DiscardOccurrenceRequestObject{OccurrenceId: uuid.New()})
 		require.NoError(t, err)
-		assert.Equal(t, gen.DiscardOccurrence204Response{}, d)
+		assert.Equal(t, gen.DiscardOccurrence200JSONResponse{}, d)
 		u, err := h.UndoOccurrence(ctx, gen.UndoOccurrenceRequestObject{OccurrenceId: uuid.New()})
 		require.NoError(t, err)
 		assert.Equal(t, gen.UndoOccurrence204Response{}, u)

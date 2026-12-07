@@ -96,9 +96,12 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
       try {
         const saved = await save(body);
         if (!mounted.current) return;
-        const when = saved.schedule.when;
+        const schedule = saved.schedule;
         // A task on a later day is not on Now yet, and nothing else shows it: the editor goes to Now, which says so, once.
-        const later = when.mode === "scheduledDay" && when.date > today ? when.date : null;
+        const later =
+          schedule.kind === "oneOff" && schedule.when.mode === "scheduledDay" && schedule.when.date > today
+            ? schedule.when.date
+            : null;
         void navigate(later ? "/now" : from, { state: later ? { saved: { date: later } } : null });
       } catch (error) {
         if (!mounted.current) return;

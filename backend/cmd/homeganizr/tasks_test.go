@@ -176,14 +176,14 @@ func TestTasksFromCreationToUndo(t *testing.T) {
 
 	// Complete, refuse a second time, undo, discard.
 	occ := now.AnyTime[0].OccurrenceID
-	require.Equal(t, http.StatusNoContent, api.do(t, http.MethodPost, occurrencePath(occ, "complete"), "").Code)
+	require.Equal(t, http.StatusOK, api.do(t, http.MethodPost, occurrencePath(occ, "complete"), "").Code)
 	assert.Equal(t, []string{"Book the vet", "Fix the shelf"}, titles(api.now(t).AnyTime))
 	requireRefusal(t, api.do(t, http.MethodPost, occurrencePath(occ, "complete"), ""), http.StatusConflict, "occurrence_not_open")
 	requireRefusal(t, api.do(t, http.MethodPost, occurrencePath(occ, "discard"), ""), http.StatusConflict, "occurrence_not_open")
 	require.Equal(t, http.StatusNoContent, api.do(t, http.MethodPost, occurrencePath(occ, "undo"), "").Code)
 	assert.Equal(t, []string{"Bins", "Book the vet", "Fix the shelf"}, titles(api.now(t).AnyTime))
 	requireRefusal(t, api.do(t, http.MethodPost, occurrencePath(occ, "undo"), ""), http.StatusConflict, "cannot_undo")
-	require.Equal(t, http.StatusNoContent, api.do(t, http.MethodPost, occurrencePath(occ, "discard"), "").Code)
+	require.Equal(t, http.StatusOK, api.do(t, http.MethodPost, occurrencePath(occ, "discard"), "").Code)
 	assert.Equal(t, []string{"Book the vet", "Fix the shelf"}, titles(api.now(t).AnyTime))
 
 	// Past the undo window, it is final.
@@ -300,7 +300,7 @@ func TestRacingCompletes(t *testing.T) {
 	wg.Wait()
 	won := 0
 	for _, c := range codes {
-		if c == http.StatusNoContent {
+		if c == http.StatusOK {
 			won++
 			continue
 		}
@@ -391,11 +391,11 @@ func TestLiveTasksChangedReachesTheHousehold(t *testing.T) {
 	require.Equal(t, http.StatusOK, ada.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, taskBody(t, "Water the ferns", "noDate", "", nil)).Code)
 	next("Water the ferns")
 	occ := ada.now(t).AnyTime[0].OccurrenceID
-	require.Equal(t, http.StatusNoContent, ada.do(t, http.MethodPost, occurrencePath(occ, "complete"), "").Code)
+	require.Equal(t, http.StatusOK, ada.do(t, http.MethodPost, occurrencePath(occ, "complete"), "").Code)
 	next()
 	require.Equal(t, http.StatusNoContent, ada.do(t, http.MethodPost, occurrencePath(occ, "undo"), "").Code)
 	next("Water the ferns")
-	require.Equal(t, http.StatusNoContent, ada.do(t, http.MethodPost, occurrencePath(occ, "discard"), "").Code)
+	require.Equal(t, http.StatusOK, ada.do(t, http.MethodPost, occurrencePath(occ, "discard"), "").Code)
 	next()
 
 	// A refused change publishes nothing.
@@ -465,7 +465,7 @@ func TestRacingChangesToOneTask(t *testing.T) {
 			}, post(first, "complete"))
 			require.Equal(t, http.StatusOK, edit)
 			switch done {
-			case http.StatusNoContent: // completed first; the new date brought the task back
+			case http.StatusOK: // completed first; the new date brought the task back
 				assert.Equal(t, []string{"done", "open"}, s.occurrenceStates(t, task.ID))
 			case http.StatusConflict: // edited first; the old occurrence was replaced
 				assert.Equal(t, []string{"superseded", "open"}, s.occurrenceStates(t, task.ID))
@@ -478,11 +478,11 @@ func TestRacingChangesToOneTask(t *testing.T) {
 		for range trials {
 			task := api.create(t, taskBody(t, "t", "noDate", "", nil))
 			occ := openOf(task.ID)
-			require.Equal(t, http.StatusNoContent, post(occ, "complete")())
+			require.Equal(t, http.StatusOK, post(occ, "complete")())
 			undo, done := race(t, post(occ, "undo"), post(occ, "complete"))
 			require.Equal(t, http.StatusNoContent, undo)
 			switch done {
-			case http.StatusNoContent: // undone, then completed again
+			case http.StatusOK: // undone, then completed again
 				assert.Equal(t, []string{"done"}, s.occurrenceStates(t, task.ID))
 			case http.StatusConflict: // completed while still done, then undone
 				assert.Equal(t, []string{"open"}, s.occurrenceStates(t, task.ID))
@@ -495,7 +495,7 @@ func TestRacingChangesToOneTask(t *testing.T) {
 		for range trials {
 			task := api.create(t, taskBody(t, "t", "noDate", "", nil))
 			occ := openOf(task.ID)
-			require.Equal(t, http.StatusNoContent, post(occ, "discard")())
+			require.Equal(t, http.StatusOK, post(occ, "discard")())
 			a, b := race(t, post(occ, "undo"), post(occ, "undo"))
 			assert.ElementsMatch(t, []int{http.StatusNoContent, http.StatusConflict}, []int{a, b})
 			assert.Equal(t, []string{"open"}, s.occurrenceStates(t, task.ID))
@@ -505,7 +505,7 @@ func TestRacingChangesToOneTask(t *testing.T) {
 		for range trials {
 			task := api.create(t, taskBody(t, "t", "noDate", "", nil))
 			occ := openOf(task.ID)
-			require.Equal(t, http.StatusNoContent, post(occ, "complete")())
+			require.Equal(t, http.StatusOK, post(occ, "complete")())
 			undo, edit := race(t, post(occ, "undo"), func() int {
 				return api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, taskBody(t, "t", "deadline", "2026-12-09", nil)).Code
 			})
@@ -547,7 +547,7 @@ func TestUndoKeepsTheCeilingOnNow(t *testing.T) {
 
 	for i := range 5 {
 		occ := api.now(t).AnyTime[0].OccurrenceID
-		require.Equal(t, http.StatusNoContent, api.do(t, http.MethodPost, occurrencePath(occ, "discard"), "").Code)
+		require.Equal(t, http.StatusOK, api.do(t, http.MethodPost, occurrencePath(occ, "discard"), "").Code)
 		api.create(t, taskBody(t, fmt.Sprintf("Takes the place %d", i), "noDate", "", nil))
 		requireRefusal(t, api.do(t, http.MethodPost, occurrencePath(occ, "undo"), ""), http.StatusConflict, "cannot_undo")
 		assert.Equal(t, 1000, count())

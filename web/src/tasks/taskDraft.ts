@@ -31,7 +31,8 @@ export const newDraft = (today: string): Draft => ({
 });
 
 export function draftOf(task: Task, today: string): Draft {
-  const when = task.schedule.when;
+  // Only one-off tasks have an editor form yet; a repeating task opens as a one-off on today until the form knows its kind.
+  const when = task.schedule.kind === "oneOff" ? task.schedule.when : ({ mode: "scheduledDay", date: today } as const);
   return {
     title: task.title,
     notes: task.notes ?? "",
