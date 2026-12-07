@@ -1,7 +1,8 @@
 import { createMember, expect, newBrowserContext, open, test, uniqueEmail, words } from "./support";
 import {
-  addEmail, addMember, addName, invite, join, panel, removeDialog, removeKey, resendKey, rowOf, waitForInviteMail, waitingInvites, withdrawKey,
+  addEmail, addMember, addName, invite, inviteSubject, join, panel, readable, removeDialog, removeKey, resendKey, rows, rowOf, waitForInviteMail, waitingInvites, withdrawKey,
 } from "./invites";
+import { observeLive } from "./tasks";
 
 const phone = { width: 375, height: 812 };
 const narrow = { width: 320, height: 640 };
@@ -22,17 +23,22 @@ for (const language of ["fr", "es"] as const) {
       await panel(page, language).getByLabel(names("members.nameLabel"), { exact: true }).fill("Léa");
       await panel(page, language).getByLabel(names("members.emailLabel"), { exact: true }).fill(email);
       await panel(page, language).getByRole("button", { name: names("members.addKey"), exact: true }).click();
-      await expect(panel(page, language).locator("li[data-row]").filter({ hasText: names("members.invitedTag") })).toContainText("Léa");
+      await expect(rows(page, language).filter({ hasText: names("members.invitedTag") })).toContainText("Léa");
       // The Members panel fits the screen. (The page itself is 1px wider in French at 320px, from the signed-in block of the shell: in the report.)
       const box = (await panel(page, language).boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(narrow.width);
 
       const mail = await waitForInviteMail(email);
-      expect(mail.subject).toBe(language === "fr" ? "Invitation à rejoindre un foyer sur Homeganizr" : mail.subject);
-      expect(mail.text).toContain(owner.email);
-      expect(mail.text).toContain(language === "fr" ? "t'invite à rejoindre son foyer" : "te invita");
-      expect(mail.html).toContain(language === "fr" ? "Rejoins le foyer" : "Únete");
-      for (const part of [mail.text, mail.html, mail.subject]) {
+      // What a person reads: the subject, and the text and the HTML parts without markup or the link itself.
+      const seen = readable(mail);
+      expect(seen.subject).toBe(inviteSubject(language));
+      expect(seen.subject).not.toBe(inviteSubject("en"));
+      for (const part of [seen.text, seen.html]) {
+        expect(part).toContain(owner.email);
+        expect(part).toContain(language === "fr" ? "t'invite à rejoindre son foyer" : "te invita a unirte a su hogar");
+      }
+      expect(seen.html).toContain(language === "fr" ? "Rejoins le foyer" : "Únete");
+      for (const part of [seen.text, seen.html, seen.subject]) {
         expect(part).not.toContain("Océane");
         expect(part).not.toContain("Léa");
       }
@@ -49,7 +55,7 @@ for (const language of ["fr", "es"] as const) {
       await expect(joining).toHaveURL(/\/now$/);
       const me = await (await joining.request.get("/api/v1/me")).json();
       expect(me.member.language).toBe(language);
-      await expect(panel(page, language).locator("li[data-row]").filter({ hasText: "Léa" }).getByRole("button")).toBeVisible();
+      await expect(rows(page, language).filter({ hasText: "Léa" }).getByRole("button")).toBeVisible();
       const after = (await panel(page, language).boundingBox())!;
       expect(after.x + after.width).toBeLessThanOrEqual(narrow.width);
       await visitor.close();
@@ -82,7 +88,9 @@ test.describe("the keyboard alone", () => {
     await expect(addName(page)).toHaveValue("");
 
     // The keys of a waiting invite are in the tab order, Send again then Withdraw; Space presses Withdraw.
-    await resendKey(page, "Cy").focus();
+    await removeKey(page, "Ben").focus();
+    await page.keyboard.press("Tab");
+    await expect(resendKey(page, "Cy")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(withdrawKey(page, "Cy")).toBeFocused();
     await page.keyboard.press("Space");
@@ -120,11 +128,15 @@ test.describe("the keyboard alone", () => {
 test.describe("two windows of the owner", () => {
   test.use({ viewport: computer });
 
-  test("an invite added, sent again and withdrawn in one window shows in the other, without a reload", async ({ page, context }) => {
+  test("an invite added or withdrawn in one window shows in the other, both ways, without a reload", async ({ page, context }) => {
     await createMember(context.request, { name: "Olive" });
+    const first = observeLive(page);
     await open(page, "/house", "House");
     const second = await context.newPage();
+    const secondLive = observeLive(second);
     await open(second, "/house", "House");
+    await first.connected();
+    await secondLive.connected(); // both windows are subscribed before anything is changed
 
     await addMember(page, "Dee", uniqueEmail("dee"));
     await expect(rowOf(second, "Dee")).toContainText("Invited");
@@ -133,7 +145,6 @@ test.describe("two windows of the owner", () => {
     // And the other way: an invite added through the other window appears here.
     await addMember(second, "Eli", uniqueEmail("eli"));
     await expect(rowOf(page, "Eli")).toContainText("Invited");
-    // A withdrawn invite pressed again from a window that has not heard yet is "gone", not an error page.
     await withdrawKey(second, "Eli").click();
     await expect(rowOf(page, "Eli")).toHaveCount(0);
   });

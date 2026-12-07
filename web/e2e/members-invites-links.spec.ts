@@ -1,9 +1,10 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { createMember, expect, newBrowserContext, open, password, test, uniqueEmail, words } from "./support";
 import {
-  addEmail, addMember, createMemberAfterMail, addName, expectNoNewMail, expectUnusable, join, mailIds, openJoin, panel, panelNote, pressJoin,
-  removeDialog, removeKey, resendKey, rowOf, unusableHeading, waitForInviteMail, waitingInvites, withdrawKey,
+  addEmail, addMember, createMemberAfterMail, addName, expectNoNewMail, expectUnusable, expectUnusableScreen, join, mailIds, openJoin, panel, panelNote,
+  pressJoin, removeDialog, removeKey, resendKey, rowOf, rows, waitForInviteMail, waitingInvites, withdrawKey,
 } from "./invites";
+import { observeLive } from "./tasks";
 
 const computer = { width: 1280, height: 800 };
 
@@ -34,7 +35,7 @@ test.describe("invite links and what the owner may do with them", () => {
     await expectUnusable(other, madeUp);
     const bare = await visitor.newPage();
     await bare.goto("/join");
-    await expect(unusableHeading(bare)).toBeVisible();
+    await expectUnusableScreen(bare);
     await expect(bare.getByRole("main")).toHaveText((await withdrawn.getByRole("main").innerText()).replace(/\s+/g, " ").trim(), { useInnerText: true });
     await visitor.close();
   });
@@ -60,7 +61,8 @@ test.describe("invite links and what the owner may do with them", () => {
     const email = uniqueEmail("fay");
     await addMember(page, "Fay", email);
     await expect(rowOf(page, "Fay")).toContainText("Invited");
-    const before = await mailIds(email);
+    // The invite mail is sent in the background: wait for it, and take its id as the baseline for "no further mail".
+    const before = [(await waitForInviteMail(email)).id];
 
     await addMember(page, "Fay again", email.toUpperCase());
     await expect(panelNote(page, words("en", "members.noteAlreadyInvited"))).toBeVisible();
@@ -74,9 +76,10 @@ test.describe("invite links and what the owner may do with them", () => {
     await expect(panelNote(page, words("en", "members.noteInvalidName"))).toBeVisible();
     await addName(page).fill("x".repeat(81));
     await panel(page).getByRole("button", { name: "Add member", exact: true }).click();
-    // Over 80 characters: nothing is invited and what was typed stays. (The note the screen shows for it is in the report.)
-    await expect(panel(page).locator("li[data-row]")).toHaveCount(2);
-    await expect(panelNote(page, /\S/)).toBeVisible();
+    // Over 80 characters: the name is refused with its own note and marked invalid, nothing is invited, and what was typed stays.
+    await expect(panelNote(page, words("en", "members.noteInvalidName"))).toBeVisible();
+    await expect(addName(page)).toHaveAttribute("aria-invalid", "true");
+    await expect(rows(page)).toHaveCount(2);
     await expect(addName(page)).toHaveValue("x".repeat(81));
     await addName(page).fill("Gus");
     await addEmail(page).fill("not-an-email");
@@ -91,10 +94,10 @@ test.describe("invite links and what the owner may do with them", () => {
     await createMember(context.request);
     await open(page, "/house", "House");
     for (const name of ["Ann", "Bob", "Cat", "Dan"]) await addMember(page, name, uniqueEmail(name.toLowerCase()));
-    await expect(panel(page).locator("li[data-row]")).toHaveCount(5);
+    await expect(rows(page)).toHaveCount(5);
     await addMember(page, "Eve", uniqueEmail("eve"));
     await expect(panelNote(page, words("en", "members.noteFull"))).toBeVisible();
-    await expect(panel(page).locator("li[data-row]")).toHaveCount(5);
+    await expect(rows(page)).toHaveCount(5);
     await expect(addName(page)).toHaveValue("Eve");
     // Withdrawing one makes room, and the held name goes through.
     await withdrawKey(page, "Dan").click();
@@ -196,7 +199,6 @@ test.describe("invite links and what the owner may do with them", () => {
     await addMember(page, "Kit", email);
     const first = await newBrowserContext(browser, { viewport: computer });
     await join(await first.newPage(), (await waitForInviteMail(email)).link!, "first password here");
-    const seen = await mailIds(email);
 
     await removeKey(page, "Kit").click();
     await removeDialog(page).getByRole("button", { name: "Remove member", exact: true }).click();
@@ -204,6 +206,7 @@ test.describe("invite links and what the owner may do with them", () => {
 
     // One address is written to once a minute across the deployment: wait it out, as an owner would.
     await sleep(61_000);
+    const seen = await mailIds(email);
     await addMember(page, "Kit", email);
     await expect(rowOf(page, "Kit")).toContainText("Invited");
     const again = await waitForInviteMail(email, seen);
@@ -217,7 +220,7 @@ test.describe("invite links and what the owner may do with them", () => {
     await second.close();
   });
 
-  test("sending again within the minute says to wait and changes nothing; a minute later the new link works and the old one does not", async ({ page, context, browser }) => {
+  test("sending again within the minute says to wait and changes nothing; a minute later the new link works, the old one does not, and another window hears of it", async ({ page, context, browser }) => {
     test.setTimeout(150_000);
     await createMember(context.request);
     await open(page, "/house", "House");
@@ -225,18 +228,42 @@ test.describe("invite links and what the owner may do with them", () => {
     await addMember(page, "Lou", email);
     const first = await waitForInviteMail(email);
     const [{ expires_at: firstEnd }] = await waitingInvites(context.request);
+    // A second window of the owner, subscribed before anything is pressed: it must hear of the successful send.
+    const peer = await context.newPage();
+    const peerLive = observeLive(peer);
+    await open(peer, "/house", "House");
+    await expect(rowOf(peer, "Lou")).toContainText("Invited");
+    await peerLive.connected();
 
+    // Too soon: the press is answered 429 with the time to wait, the screen says so, and nothing was sent or changed.
+    const refusal = page.waitForResponse((response) => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/resend"));
     await resendKey(page, "Lou").click();
+    const refused = await refusal;
+    expect(refused.status()).toBe(429);
+    const retryAfter = Number(refused.headers()["retry-after"]);
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(60);
     await expect(panelNote(page, words("en", "members.noteWait"))).toBeVisible();
-    await expectNoNewMail(email, [first.id]);
+    expect(await mailIds(email)).toEqual([first.id]);
     expect((await waitingInvites(context.request))[0].expires_at).toBe(firstEnd);
 
-    await sleep(61_000);
+    // Wait through the reported interval, then send again; the mail is told from earlier ones by a fresh baseline.
+    await sleep((retryAfter + 1) * 1_000);
+    const baseline = await mailIds(email);
+    const heard = peerLive.count("invites.changed");
     await resendKey(page, "Lou").click();
     await expect(page.getByRole("status").filter({ hasText: "Invite sent again to Lou." })).toBeAttached();
     await expect(panelNote(page, words("en", "members.noteWait"))).toHaveCount(0);
-    const second = await waitForInviteMail(email, [first.id]);
+    const second = await waitForInviteMail(email, baseline);
     expect(second.link!.href).not.toBe(first.link!.href);
+    const [{ expires_at: secondEnd }] = await waitingInvites(context.request);
+    expect(new Date(secondEnd).getTime()).toBeGreaterThan(new Date(firstEnd).getTime());
+
+    // The other window heard of the renewed invite and shows the same "Link good until" the owner's window shows. (The
+    // text carries the day only, so the new moment itself is read from the server above.)
+    await peerLive.received("invites.changed", heard + 1);
+    const until = await rowOf(page, "Lou").getByText(/Link good until/).innerText();
+    await expect(rowOf(peer, "Lou")).toContainText(until);
 
     const visitor = await newBrowserContext(browser, { viewport: computer });
     await expectUnusable(await visitor.newPage(), first.link!);

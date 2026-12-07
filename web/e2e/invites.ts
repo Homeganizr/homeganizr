@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { APIRequestContext, Page } from "@playwright/test";
 import { confirmationToken } from "./mailpit";
@@ -52,6 +53,34 @@ export async function expectNoNewMail(recipient: string, seen: string[], millise
   expect((await mailIds(recipient)).filter((id) => !seen.includes(id))).toEqual([]);
 }
 
+/** What a person reads in an HTML mail: no markup, no styles, the entities decoded. */
+export function visibleText(html: string): string {
+  const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+  return html
+    .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, code: string) => {
+      if (code[0] === "#") return String.fromCodePoint(code[1].toLowerCase() === "x" ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10));
+      return entities[code.toLowerCase()] ?? whole;
+    })
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** The parts of a mail a person reads, the link itself left out (its token is random and may spell anything). */
+export function readable(mail: InviteMail): { subject: string; text: string; html: string } {
+  const withoutLink = (part: string) => (mail.link ? part.split(mail.link.href).join(" ") : part).replace(/\s+/g, " ").trim();
+  return { subject: mail.subject, text: withoutLink(mail.text), html: withoutLink(visibleText(mail.html)) };
+}
+
+/** The subject the server's catalogue gives the invite mail in a language. */
+export function inviteSubject(language: "en" | "fr" | "es"): string {
+  const toml = readFileSync(new URL(`../../backend/internal/i18n/locales/${language}.toml`, import.meta.url), "utf8");
+  const found = /\["mail\.invite\.subject"\]\n(?:description = .*\n)?other = "((?:[^"\\]|\\.)*)"/.exec(toml);
+  if (!found) throw new Error(`no invite subject for ${language}`);
+  return JSON.parse(`"${found[1]}"`) as string;
+}
+
 export type ApiInvite = { id: string; name: string; email: string; expires_at: string };
 export type ApiMember = { id: string; name: string; colour: string };
 
@@ -75,7 +104,9 @@ export async function householdMembers(request: APIRequestContext) {
 
 /** The Members panel of the House screen, as a person sees it. */
 export const panel = (page: Page, language: "en" | "fr" | "es" = "en") => page.getByRole("region", { name: words(language, "members.title"), exact: true });
-export const rowOf = (page: Page, name: string) => panel(page).locator("li[data-row]").filter({ has: page.getByText(name, { exact: true }) });
+/** Every row of the list: the members, then the waiting invites. */
+export const rows = (page: Page, language: "en" | "fr" | "es" = "en") => panel(page, language).getByRole("listitem");
+export const rowOf = (page: Page, name: string) => rows(page).filter({ has: page.getByText(name, { exact: true }) });
 export const addName = (page: Page) => panel(page).getByLabel(words("en", "members.nameLabel"), { exact: true });
 export const addEmail = (page: Page) => panel(page).getByLabel(words("en", "members.emailLabel"), { exact: true });
 export const addKey = (page: Page) => panel(page).getByRole("button", { name: words("en", "members.addKey"), exact: true });
@@ -101,6 +132,21 @@ export async function openJoin(page: Page, link: URL) {
 export const unusableHeading = (page: Page) => page.getByRole("heading", { level: 1, name: words("en", "screens.join.unusableTitle") });
 
 /**
+ * The one plain screen every link that cannot be used gets: its heading and text, the way out to sign-in, and no
+ * password field. (There is no expired-link case in the browser: the app has no test clock, so expiry is covered by
+ * the backend tests.)
+ */
+export async function expectUnusableScreen(page: Page) {
+  await expect(unusableHeading(page)).toBeVisible();
+  await expect(page.getByText(words("en", "screens.join.unusableIntro"), { exact: true })).toBeVisible();
+  const way = page.getByRole("link", { name: words("en", "screens.join.signIn"), exact: true });
+  await expect(way).toBeVisible();
+  await expect(way).toHaveAttribute("href", "/signin");
+  await expect(field.password(page)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: words("en", "screens.join.submit"), exact: true })).toHaveCount(0);
+}
+
+/**
  * Presses Join with a password on the screen an invite link opened. Opening a link only draws the screen; the server
  * answers when the person presses Join, so that is where a link that cannot be used is found out.
  */
@@ -113,8 +159,7 @@ export async function pressJoin(page: Page, pass = password) {
 export async function expectUnusable(page: Page, link: URL) {
   await openJoin(page, link);
   await pressJoin(page);
-  await expect(unusableHeading(page)).toBeVisible();
-  await expect(page.getByText(words("en", "screens.join.unusableIntro"))).toBeVisible();
+  await expectUnusableScreen(page);
   expect((await page.request.get("/api/v1/me")).status()).toBe(401);
 }
 

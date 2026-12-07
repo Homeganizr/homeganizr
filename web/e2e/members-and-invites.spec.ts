@@ -1,6 +1,6 @@
 import { createMember, expect, newBrowserContext, note, open, password, test, uniqueEmail, whoAmI, words } from "./support";
-import { addMember, join, panel, removeDialog, removeKey, rowOf, signInAs, waitForInviteMail, waitingInvites, householdMembers } from "./invites";
-import { createTask, editor, now } from "./tasks";
+import { addMember, join, panel, readable, removeDialog, removeKey, rowOf, rows, signInAs, waitForInviteMail, waitingInvites, householdMembers, inviteSubject } from "./invites";
+import { createTask, editor, now, observeLive } from "./tasks";
 
 const phone = { width: 375, height: 812 };
 const computer = { width: 1280, height: 800 };
@@ -21,9 +21,11 @@ for (const viewport of [phone, computer]) {
 
       // The task editor's person choice, open in another window, follows joins and removals.
       const editorPage = await context.newPage();
+      const editorLive = observeLive(editorPage);
       await editorPage.goto("/tasks/new");
       await expect(editor.title(editorPage)).toBeVisible();
       await expect(editorPage.getByRole("radio", { name: "Olive", exact: true })).toBeAttached();
+      await editorLive.connected(); // subscribed: what the owner does next reaches this window as a live message
 
       // Add a member by name and email: listed as Invited, with the address and the day the link stops working.
       const benEmail = uniqueEmail("ben");
@@ -40,15 +42,19 @@ for (const viewport of [phone, computer]) {
       const mail = await waitForInviteMail(benEmail);
       expect(mail.link).not.toBeNull();
       expect(mail.link!.pathname).toBe("/join");
-      for (const part of [mail.text, mail.html, mail.subject]) {
+      const seen = readable(mail);
+      for (const part of [seen.text, seen.html, seen.subject]) {
         expect(part).not.toContain("Olive");
         expect(part).not.toContain("Ben");
       }
-      expect(mail.text).toContain(owner.email);
+      expect(seen.text).toContain(owner.email);
+      expect(seen.html).toContain(owner.email);
+      expect(seen.subject).toBe(inviteSubject("en"));
 
       // Another browser opens the link, sets a password and lands on Now.
       const benContext = await newBrowserContext(browser, { viewport });
       const ben = await benContext.newPage();
+      const benLive = observeLive(ben);
       await join(ben, mail.link!, "ben has a long password");
       const benMe = await whoAmI(ben);
       expect(benMe.body!.member).toMatchObject({ name: "Ben", email: benEmail, owner: false });
@@ -61,13 +67,24 @@ for (const viewport of [phone, computer]) {
       await expect(editorPage.getByRole("radio", { name: "Ben", exact: true })).toBeAttached();
       expect(await waitingInvites(context.request)).toEqual([]);
 
+      // Another person is waiting while Ben looks at House: the owner sees the row, Ben sees neither the name nor the address.
+      const doraEmail = uniqueEmail("dora");
+      await addMember(page, "Dora", doraEmail);
+      await expect(rowOf(page, "Dora")).toContainText(doraEmail);
+      expect(await waitingInvites(context.request)).toHaveLength(1);
+
       // A member who is not the owner sees the list only: no form, no keys, no waiting invites; the server refuses the rest.
       await open(ben, "/house", "House");
+      await benLive.connected();
       await expect(rowOf(ben, "Ben")).toContainText("You");
       await expect(rowOf(ben, "Olive")).toBeVisible();
       await expect(panel(ben).getByRole("button")).toHaveCount(0);
       await expect(panel(ben).getByRole("textbox")).toHaveCount(0);
       await expect(panel(ben)).not.toContainText(owner.email);
+      await expect(rows(ben)).toHaveCount(2);
+      await expect(panel(ben)).not.toContainText("Dora");
+      await expect(panel(ben)).not.toContainText(doraEmail);
+      await expect(rowOf(ben, "Dora")).toHaveCount(0);
       const own = await householdMembers(ben.request);
       expect(own.map(({ name }) => name)).toEqual(["Olive", "Ben"]);
       const missing = "00000000-0000-4000-8000-000000000000";
@@ -100,7 +117,8 @@ for (const viewport of [phone, computer]) {
       await expect(rowOf(page, "Ben")).toHaveCount(0);
       await expect(editorPage.getByRole("radio", { name: "Ben", exact: true })).toHaveCount(0);
 
-      // His open window drops to sign-in at once; his old password no longer signs in; his task goes on with nobody.
+      // His open window drops to sign-in at once, told by the live sign-out; his old password no longer signs in; his task goes on with nobody.
+      await benLive.received("session.ended", 1);
       await expect(ben.getByRole("heading", { level: 1, name: signInTitle })).toBeVisible();
       expect((await whoAmI(ben)).status).toBe(401);
       await signInAs(ben, { email: benEmail, password: "ben has a long password" });
