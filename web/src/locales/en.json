@@ -64,9 +64,7 @@
       "metaSinceEveryMonths_other": "Since {{date}} · every {{count}} months after it's done",
       "metaSinceEveryYears_one": "Since {{date}} · every year after it's done",
       "metaSinceEveryYears_other": "Since {{date}} · every {{count}} years after it's done",
-      "nextOne": "Next one on {{date}}.",
-      "doneNextAnnounce": "{{title}} marked done. Next one on {{date}}. Undo is available for a few seconds.",
-      "discardedNextAnnounce": "{{title}} discarded. Next one on {{date}}. Undo is available for a few seconds."
+      "nextOne": "Next one on {{date}}."
     },
     "upcoming": {
       "title": "Upcoming",
@@ -258,6 +256,7 @@
       "check": "Complete control",
       "toggle": "Toggle",
       "seg": "Segmented",
+      "cards": "Option cards",
       "fields": "Input and select",
       "chips": "Chips",
       "task": "Task row",
@@ -359,6 +358,16 @@
         "thursday": "Thursday",
         "friday": "Friday"
       }
+    },
+    "cards": {
+      "title": "Option cards",
+      "note": "Cards to choose one thing from, each with a lamp, a title and a line saying what it means. The chosen card is latched down and lit; the others stand proud. Arrow keys move the choice.",
+      "legend": "Kind of task",
+      "oneTitle": "One-off",
+      "oneText": "Happens once, on a day, by a deadline, or whenever.",
+      "twoTitle": "Repeats after completion",
+      "twoText": "The clock restarts on the day it actually gets done.",
+      "stateExample": "Example, {{state}}"
     },
     "fields": {
       "title": "Input and select",

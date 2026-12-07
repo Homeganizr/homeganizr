@@ -1,4 +1,4 @@
-import type { QueryClient, QueryKey } from "@tanstack/react-query";
+import type { QueryClient, QueryFilters, QueryKey } from "@tanstack/react-query";
 import type { Language } from "../i18n/languages";
 
 /**
@@ -60,3 +60,20 @@ export function removeMemberQueries(queryClient: QueryClient) {
 export function refetchFollowingQueries(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ predicate: (query) => languageOf(query.queryKey) === "follows" });
 }
+
+/**
+ * Marks the entries out of date and reads them again. Invalidating does not start a new read when one is already on
+ * its way and holds no data yet (TanStack Query 5), and that read can predate the change; so a read on its way is
+ * cancelled first, and the one that follows starts after.
+ */
+export function invalidateEntries(queryClient: QueryClient, filters: QueryFilters): Promise<void> {
+  const entries = queryClient.getQueryCache().findAll(filters);
+  const reading = entries.filter((entry) => entry.state.fetchStatus !== "idle");
+  // Nothing on its way: mark them out of date at once.
+  if (reading.length === 0) return queryClient.invalidateQueries(filters);
+  return (async () => {
+    await Promise.all(reading.map((entry) => entry.cancel({ silent: true })));
+    await queryClient.invalidateQueries({ ...filters, refetchType: "all" });
+  })();
+}
+

@@ -221,7 +221,7 @@ describe("through the screen's hooks", () => {
     const told: string[] = [];
     const quiet = {
       onActed: () => undefined,
-      onNext: (_id: string, kind: string, _title: string, date: string) => void told.push(`${kind} ${date}`),
+      onNext: (_id: string, date: string) => void told.push(date),
       onBack: () => undefined,
       onLeft: () => undefined,
       onNote: () => undefined,
@@ -349,7 +349,7 @@ describe("through the screen's hooks", () => {
     server.answer("Ca");
     await flush();
     expect(view.result.current.window.items.any_time[1]?.pending?.nextDate).toBe("2027-01-04");
-    expect(told).toEqual(["done 2027-01-04"]);
+    expect(told).toEqual(["2027-01-04"]);
     expect(shown()).toBe("X A* B");
     await done();
   });

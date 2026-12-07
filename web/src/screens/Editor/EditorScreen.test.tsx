@@ -547,6 +547,9 @@ describe("saving a task that repeats after completion", () => {
     expect(await screen.findByText("Pick the day it ends, or switch the end off.")).toBeVisible();
     expect(screen.getByLabelText("End date")).toHaveFocus();
     expect(count("POST /api/v1/tasks")).toBe(0);
+    // Following its advice: the date is gone, and so is the note.
+    await user.click(screen.getByRole("switch", { name: "Ends on a date" }));
+    expect(screen.queryByText("Pick the day it ends, or switch the end off.")).toBeNull();
   });
 
   test("the server's note about a date in the past is shown at First due", async () => {
@@ -850,6 +853,22 @@ describe("editing a task that repeats after completion", () => {
     expect(screen.getByLabelText("End date")).toHaveValue("2027-03-01");
     expect(screen.getByLabelText("Interval")).toHaveValue(3);
     expect(screen.getByRole("combobox", { name: "Unit" })).toHaveDisplayValue("days");
+  });
+
+  test("the dates shown follow a change made elsewhere, and what is typed stays", async () => {
+    let dates = ["2026-12-03", "2027-01-03", "2027-02-03"];
+    const { user } = await openRepeatingTask(repeating, { "POST /api/v1/schedule/preview": () => afterPreview(dates) });
+    await user.type(screen.getByLabelText("Title"), " (mine)");
+    const side = screen.getByText("In plain words").closest("aside") as HTMLElement;
+    await within(side).findByText(/3 December 2026/);
+    const socket = FakeWebSocket.all[0]!;
+    act(() => socket.open());
+    // Done in another window: the next occurrence is a month later.
+    dates = ["2027-01-05", "2027-02-05", "2027-03-05"];
+    act(() => socket.receive({ type: "tasks.changed" }));
+    await within(side).findByText(/5 January 2027/);
+    expect(within(side).queryByText(/3 December 2026/)).toBeNull();
+    expect(screen.getByLabelText("Title")).toHaveValue("Change AC filter (mine)");
   });
 
   test("saved untouched it goes back as it was, even with a first due date in the past", async () => {

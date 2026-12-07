@@ -5,7 +5,8 @@ import { api } from "../api/client";
 import { ensureOk, serverError } from "../api/request";
 import { ServerMessage } from "../api/serverMessage";
 import type { components } from "../api/gen/schema";
-import { memberKey } from "../lib/queryKeys";
+import { invalidateEntries, memberKey } from "../lib/queryKeys";
+import { invalidateSchedulePreviewsOfTasks } from "../schedule/queries";
 
 export type Now = components["schemas"]["Now"];
 export type NowEntry = components["schemas"]["NowEntry"];
@@ -91,28 +92,13 @@ export const taskQuery = (taskId: string | undefined) =>
 /** The task being edited; nothing is asked for when there is none (a new task). */
 export const useTask = (taskId: string | undefined) => useQuery(taskQuery(taskId));
 
-/**
- * Marks the entries out of date and reads them again. Invalidating does not start a new read when one is already on
- * its way and holds no data yet (TanStack Query 5), and that read can predate the change; so a read on its way is
- * cancelled first, and the one that follows starts after.
- */
-function invalidate(queryClient: QueryClient, queryKey: readonly unknown[], exact: boolean): Promise<void> {
-  const entries = queryClient.getQueryCache().findAll({ queryKey, exact });
-  const reading = entries.filter((entry) => entry.state.fetchStatus !== "idle");
-  // Nothing on its way: mark them out of date at once.
-  if (reading.length === 0) return queryClient.invalidateQueries({ queryKey, exact });
-  return (async () => {
-    await Promise.all(reading.map((entry) => entry.cancel({ silent: true })));
-    await queryClient.invalidateQueries({ queryKey, exact, refetchType: "all" });
-  })();
-}
-
-export const invalidateNow = (queryClient: QueryClient) => invalidate(queryClient, taskKeys.now, true);
+export const invalidateNow = (queryClient: QueryClient) => invalidateEntries(queryClient, { queryKey: taskKeys.now, exact: true });
 
 /** The live message `tasks.changed` carries nothing: Now and the open tasks are read again. */
 export function applyTasksChanged(queryClient: QueryClient) {
   void invalidateNow(queryClient);
-  void invalidate(queryClient, taskKeys.tasks, false);
+  void invalidateEntries(queryClient, { queryKey: taskKeys.tasks })
+  void invalidateSchedulePreviewsOfTasks(queryClient);
 }
 
 /**
@@ -443,7 +429,7 @@ export function useSaveTask(taskId: string | undefined) {
     onSuccess: (_task, _body, context) => {
       if (context.epoch !== sessionEpoch(queryClient)) return; // a session's late answer touches nothing of the next
       void invalidateNow(queryClient);
-      if (taskId) void invalidate(queryClient, taskKeys.one(taskId), true);
+      if (taskId) void invalidateEntries(queryClient, { queryKey: taskKeys.one(taskId), exact: true });
     },
     networkMode: "always",
   });

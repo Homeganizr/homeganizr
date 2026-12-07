@@ -357,7 +357,11 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
                       label={t("screens.editor.endsOnDate")}
                       checked={draft.hasEnd}
                       aria-disabled={saving || undefined}
-                      onChange={(event) => change({ hasEnd: event.target.checked })}
+                      onChange={(event) => {
+                        // Switched off, the date is not part of the schedule any more: what was said about it goes.
+                        if (!event.target.checked && !savingNow.current) setProblems((was) => ({ ...was, end: undefined }));
+                        change({ hasEnd: event.target.checked });
+                      }}
                     />
                     {draft.hasEnd ? (
                       <TextInput

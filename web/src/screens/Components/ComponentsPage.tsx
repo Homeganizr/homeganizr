@@ -9,6 +9,7 @@ import { EmptyState } from "../../components/EmptyState/EmptyState";
 import { SchedulePlain, type Schedule } from "../../components/SchedulePlain/SchedulePlain";
 import { SectionHeader } from "../../components/SectionHeader/SectionHeader";
 import { FilterKeys, SegmentedControl } from "../../components/SegmentedControl/SegmentedControl";
+import { OptionCards } from "../../components/OptionCards/OptionCards";
 import { NewVersionNote } from "../../components/NewVersionNote/NewVersionNote";
 import { Select } from "../../components/Select/Select";
 import { TaskCard } from "../../components/TaskCard/TaskCard";
@@ -152,6 +153,7 @@ export default function ComponentsPage() {
     ["check", t("sheet.toc.check")],
     ["toggle", t("sheet.toc.toggle")],
     ["seg", t("sheet.toc.seg")],
+    ["cards", t("sheet.toc.cards")],
     ["fields", t("sheet.toc.fields")],
     ["chips", t("sheet.toc.chips")],
     ["task", t("sheet.toc.task")],
@@ -176,6 +178,7 @@ export default function ComponentsPage() {
     nthWeekday: t("sheet.schedule.samples.nthWeekday"),
     invalid: t("sheet.schedule.samples.invalid"),
   };
+  const [kind, setKind] = useState("one");
   const [who, setWho] = useState("all");
   const [days, setDays] = useState<string[]>(["mo", "th"]);
   const [room, setRoom] = useState("garage");
@@ -333,6 +336,35 @@ export default function ComponentsPage() {
                   value={selected ? "garage" : ""}
                   onChange={() => {}}
                   options={[{ value: "garage", label: t("sheet.seg.garage"), previewState, disabled }]}
+                />
+              </State>
+            ))}
+          </div>
+        </Spec>
+
+        <Spec id="cards" title={t("sheet.cards.title")} note={t("sheet.cards.note")}>
+          <div className={styles.specimen}>
+            <OptionCards
+              legend={t("sheet.cards.legend")}
+              name="demo-kind"
+              value={kind}
+              onChange={setKind}
+              options={[
+                { value: "one", title: t("sheet.cards.oneTitle"), text: t("sheet.cards.oneText") },
+                { value: "two", title: t("sheet.cards.twoTitle"), text: t("sheet.cards.twoText") },
+              ]}
+            />
+          </div>
+          <div className={`${styles.specimen} ${styles.states} ${styles.statesWide}`}>
+            {segStates.map(([id, label, previewState, selected, disabled]) => (
+              <State key={id} label={label}>
+                <OptionCards
+                  legend={t("sheet.cards.stateExample", { state: label })}
+                  name={`demo-card-${id}`}
+                  value={selected ? "one" : ""}
+                  busy={disabled}
+                  onChange={() => {}}
+                  options={[{ value: "one", title: t("sheet.cards.oneTitle"), text: t("sheet.cards.oneText"), previewState }]}
                 />
               </State>
             ))}

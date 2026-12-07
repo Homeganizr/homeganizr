@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import type { PreviewState } from "../preview";
 import styles from "./OptionCards.module.css";
 
 export type OptionCard = {
@@ -7,6 +8,8 @@ export type OptionCard = {
   title: string;
   /** One line saying what choosing it means. */
   text: string;
+  /** Forces a visual state; for the component sheet only. */
+  previewState?: PreviewState;
 };
 
 export type OptionCardsProps = {
@@ -30,13 +33,14 @@ export function OptionCards({ legend, name, options, value, onChange, busy }: Op
       <legend className="sr-only">{legend}</legend>
       <div className={styles.grid} style={{ "--option-columns": options.length } as CSSProperties}>
         {options.map((option) => (
-          <label key={option.value} className={styles.card}>
+          <label key={option.value} className={styles.card} data-preview={option.previewState}>
             <input
               type="radio"
               name={name}
               value={option.value}
               checked={value === option.value}
               aria-disabled={busy || undefined}
+              tabIndex={option.previewState ? -1 : undefined}
               onChange={() => {
                 if (!busy) onChange(option.value);
               }}

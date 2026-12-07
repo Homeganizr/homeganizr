@@ -51,6 +51,8 @@ const noRows: Record<string, PendingRow> = {};
 
 type Track = {
   undoing: boolean;
+  /** The window has ended and the row is folding away: no answer joins it any more. Set in the same breath as the timer. */
+  closed: boolean;
   timer?: ReturnType<typeof setTimeout>;
   leaveTimer?: ReturnType<typeof setTimeout>;
 };
@@ -81,7 +83,7 @@ export function useUndoWindow(
   say: {
     onActed: (id: string, kind: Kind, title: string) => void;
     /** The server's answer to a complete or a discard of a repeating task named the next date, while the row still waits out its window. */
-    onNext: (id: string, kind: Kind, title: string, nextDate: string) => void;
+    onNext: (id: string, nextDate: string) => void;
     onBack: (id: string, title: string) => void;
     /** The row has gone, by its window ending or by a refusal: what was said about it goes too. */
     onLeft: (id: string) => void;
@@ -181,6 +183,8 @@ export function useUndoWindow(
 
   const leave = useCallback(
     (id: string) => {
+      const closing = tracks.current.get(id);
+      if (closing) closing.closed = true;
       const finish = () => {
         callbacks.current.onLeft(id); // a discarded row leaves no trace, not even in the reader's announcements
         drop(id);
@@ -214,7 +218,7 @@ export function useUndoWindow(
       callbacks.current.onNote(null);
       const order = itemsNow.current[section].map((item) => item.entry.occurrence_id);
       const kind: Kind = action === "complete" ? "done" : "discarded";
-      const track: Track = { undoing: false };
+      const track: Track = { undoing: false, closed: false };
       tracks.current.set(id, track);
       track.timer = setTimeout(() => leave(id), undoMs());
       setRows((rows) => ({ ...rows, [id]: { entry, section, order, kind, leaving: false } }));
@@ -226,9 +230,9 @@ export function useUndoWindow(
       void writes.act(action, entry, section, order).then((outcome) => {
         if (outcome.kind !== "ok" || !outcome.nextDate) return;
         const nextDate = outcome.nextDate;
-        if (tracks.current.get(id) !== track || track.undoing) return;
+        if (tracks.current.get(id) !== track || track.undoing || track.closed) return;
         setRows((rows) => (rows[id] ? { ...rows, [id]: { ...rows[id]!, nextDate } } : rows));
-        callbacks.current.onNext(id, kind, entry.title, nextDate);
+        callbacks.current.onNext(id, nextDate);
       });
     },
     [writes, leave, setRows],

@@ -34,7 +34,7 @@ export function NowScreen() {
   const now = useNow();
   // What is said and shown about the rows belongs to the session: nothing of one is announced or shown in the next.
   const epoch = useSessionEpoch();
-  const { say, clear, region } = useAnnouncer(epoch);
+  const { say, add, clear, region } = useAnnouncer(epoch);
   const [noted, setNoted] = useState<{ epoch: number; note: Note | { kind: "savedLater"; date: string } | null }>({ epoch, note: null });
   const note = noted.epoch === epoch ? noted.note : null;
   const epochNow = useRef(epoch);
@@ -64,9 +64,10 @@ export function NowScreen() {
   const rows = useUndoWindow(now.data, {
     onActed: (id, kind, title) =>
       announce(id, kind === "done" ? t("screens.now.doneAnnounce", { title }) : t("screens.now.discardedAnnounce", { title })),
-    onNext: (id, kind, title, nextDate) => {
-      const date = format.shortDay(nextDate, today);
-      announce(id, kind === "done" ? t("screens.now.doneNextAnnounce", { title, date }) : t("screens.now.discardedNextAnnounce", { title, date }));
+    onNext: (id, nextDate) => {
+      // Only the date is added to what was said at the press. A newer announcement about another row stays: this one is dropped.
+      if (announced.current !== id) return;
+      add(t("screens.now.nextOne", { date: format.shortDay(nextDate, today) }));
     },
     onBack: (id, title) => announce(id, t("screens.now.backAnnounce", { title })),
     onLeft: (id) => {

@@ -72,9 +72,7 @@
       "metaSinceEveryYears_one": "Desde el {{date}} · cada año después de hacerla",
       "metaSinceEveryYears_many": "Desde el {{date}} · cada {{count}} años después de hacerla",
       "metaSinceEveryYears_other": "Desde el {{date}} · cada {{count}} años después de hacerla",
-      "nextOne": "La siguiente, el {{date}}.",
-      "doneNextAnnounce": "{{title}} hecha. La siguiente, el {{date}}. Puedes deshacerlo durante unos segundos.",
-      "discardedNextAnnounce": "{{title}} descartada. La siguiente, el {{date}}. Puedes deshacerlo durante unos segundos."
+      "nextOne": "La siguiente, el {{date}}"
     },
     "upcoming": {
       "title": "Próximas",
@@ -270,6 +268,7 @@
       "check": "Casilla «completar»",
       "toggle": "Interruptor",
       "seg": "Segmentado",
+      "cards": "Tarjetas de elección",
       "fields": "Campo y lista",
       "chips": "Fichas",
       "task": "Fila de tarea",
@@ -371,6 +370,16 @@
         "thursday": "Jueves",
         "friday": "Viernes"
       }
+    },
+    "cards": {
+      "title": "Tarjetas de elección",
+      "note": "Tarjetas para elegir una sola cosa, cada una con un piloto, un título y una línea que dice qué significa. La elegida queda hundida e iluminada; las demás sobresalen. Las flechas mueven la elección.",
+      "legend": "Tipo de tarea",
+      "oneTitle": "Una vez",
+      "oneText": "Ocurre una sola vez: un día concreto, antes de una fecha límite o cuando sea.",
+      "twoTitle": "Se repite al hacerla",
+      "twoText": "La cuenta vuelve a empezar el día en que de verdad se hace.",
+      "stateExample": "Ejemplo, {{state}}"
     },
     "fields": {
       "title": "Campo y lista desplegable",
