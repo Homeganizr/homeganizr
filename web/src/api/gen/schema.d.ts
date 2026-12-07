@@ -398,6 +398,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/upcoming": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read what is coming up
+         * @description Returns what is planned for the 35 days that start tomorrow, in the household's time zone: from tomorrow to 35 days after today, both included, and nothing further. today, from and to say which days those are. The days that have something planned are in days, grouped by date, the earliest first; a day with nothing is not listed. A one-off task on a day after today is on that day; one with a deadline after today is on its deadline day, with deadline true (it is also on Now, under Any time); a one-off task with no date is never here. A task that repeats after completion is on its next date, when that is after today, and only there. A task that repeats on the calendar is on every date its rule gives in the window, up to its end date. Within one date, entries are in the order they are due: those with a time of day first, the earliest first, then those without one, in the order the tasks were created (oldest first); equal times go to the older task. Only a task's one open occurrence can be completed or discarded early: its entry has actionable true and its occurrence_id, to use with the operations that complete, discard and undo an occurrence. Every other entry (a later date of a calendar task, and every date of a calendar task whose open occurrence is on Now) is a projection: actionable false and no occurrence_id. Nothing that was done, discarded, missed or replaced is ever returned. Needs a signed-in member; any member may use it. Before answering, the household's tasks are brought up to date on today exactly as for Now: while another request is doing that for the household, this one waits for it, and answers 503 unavailable if it could not take its turn within a few seconds.
+         */
+        get: operations["getUpcoming"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tasks": {
         parameters: {
             query?: never;
@@ -564,7 +584,7 @@ export interface components {
              */
             type: "rooms.changed";
         };
-        /** @description Sent to every connection of the household when its tasks or what is on Now changed (a task was created or edited, an occurrence was marked done, discarded or brought back), the one that caused it included. A signal only, carrying nothing: the browser reads Now again, and an open task again. */
+        /** @description Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, and an open task again. */
         WSTasksChanged: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -956,6 +976,57 @@ export interface components {
              * @description The occurrence's date (a one-off task's scheduled day or deadline, or the day a repeating task's occurrence is due). Absent when it has none, as for a one-off task with no date.
              */
             date?: string;
+            /** @description The task's time of day, HH:MM, as given; the screen writes it in the member's time format. Absent when the task has none. */
+            time_of_day?: components["schemas"]["TimeOfDay"];
+            assignee?: components["schemas"]["HouseholdMember"];
+            room?: components["schemas"]["Room"];
+        };
+        /** @description What is planned for the 35 days that start tomorrow. Only what is still to do: nothing that was done, discarded, missed or replaced. */
+        Upcoming: {
+            /**
+             * Format: date
+             * @description The household's day, in its time zone.
+             */
+            today: string;
+            /**
+             * Format: date
+             * @description The first day of the window, tomorrow.
+             */
+            from: string;
+            /**
+             * Format: date
+             * @description The last day of the window, 35 days after today.
+             */
+            to: string;
+            /** @description The days of the window that have something planned, the earliest first. A day with nothing is not here. */
+            days: components["schemas"]["UpcomingDay"][];
+        };
+        /** @description One date of the window and what is planned on it. */
+        UpcomingDay: {
+            /** Format: date */
+            date: string;
+            /** @description In the order they are due: a time of day first, the earliest first, then none, the oldest task first. */
+            entries: components["schemas"]["UpcomingEntry"][];
+        };
+        /** @description One task on one date of Upcoming, with what its row shows. It is either the task's open occurrence (actionable true, with its occurrence_id) or a projection of a calendar task's rule (actionable false). */
+        UpcomingEntry: {
+            /**
+             * Format: uuid
+             * @description The task's open occurrence: use it to complete, discard or undo. Absent on a projection, which is not stored and cannot be acted on.
+             */
+            occurrence_id?: string;
+            /** @description True when the entry is the task's open occurrence (occurrence_id is there), false for a projection. */
+            actionable: boolean;
+            /** @description True when the date is a one-off task's deadline, not a day it is scheduled on. */
+            deadline: boolean;
+            /**
+             * Format: uuid
+             * @description Use it to read or edit the task.
+             */
+            task_id: string;
+            /** @example Take the recycling out */
+            title: string;
+            schedule: components["schemas"]["TaskSchedule"];
             /** @description The task's time of day, HH:MM, as given; the screen writes it in the member's time format. Absent when the task has none. */
             time_of_day?: components["schemas"]["TimeOfDay"];
             assignee?: components["schemas"]["HouseholdMember"];
@@ -2145,6 +2216,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Now"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            503: components["responses"]["NowBusy"];
+        };
+    };
+    getUpcoming: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The window, and the days that have something planned in it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upcoming"];
                 };
             };
             401: components["responses"]["NotSignedIn"];

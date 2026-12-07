@@ -107,6 +107,17 @@ Returns a task's definition, as the task editor shows it: its title, notes, sche
 			PathParams:  []string{"taskId"},
 		},
 		{
+			Name:        "get_upcoming",
+			OperationID: "getUpcoming",
+			Description: `Read what is coming up
+
+Returns what is planned for the 35 days that start tomorrow, in the household's time zone: from tomorrow to 35 days after today, both included, and nothing further. today, from and to say which days those are. The days that have something planned are in days, grouped by date, the earliest first; a day with nothing is not listed. A one-off task on a day after today is on that day; one with a deadline after today is on its deadline day, with deadline true (it is also on Now, under Any time); a one-off task with no date is never here. A task that repeats after completion is on its next date, when that is after today, and only there. A task that repeats on the calendar is on every date its rule gives in the window, up to its end date. Within one date, entries are in the order they are due: those with a time of day first, the earliest first, then those without one, in the order the tasks were created (oldest first); equal times go to the older task. Only a task's one open occurrence can be completed or discarded early: its entry has actionable true and its occurrence_id, to use with the operations that complete, discard and undo an occurrence. Every other entry (a later date of a calendar task, and every date of a calendar task whose open occurrence is on Now) is a projection: actionable false and no occurrence_id. Nothing that was done, discarded, missed or replaced is ever returned. Needs a signed-in member; any member may use it. Before answering, the household's tasks are brought up to date on today exactly as for Now: while another request is doing that for the household, this one waits for it, and answers 503 unavailable if it could not take its turn within a few seconds.`,
+			InputSchema: `{"additionalProperties":false,"type":"object"}`,
+			ReadOnly:    true,
+			Method:      "GET",
+			Path:        "/api/v1/upcoming",
+		},
+		{
 			Name:        "list_members",
 			OperationID: "listMembers",
 			Description: `List the members
