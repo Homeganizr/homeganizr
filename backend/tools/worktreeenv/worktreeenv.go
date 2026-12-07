@@ -47,14 +47,15 @@ const (
 	maxFolderName  = 24
 	hashLen        = 8
 	nameKey        = "COMPOSE_PROJECT_NAME"
+	metricsAddrKey = "HOMEGANIZR_METRICS_ADDR"
 	setupHint      = "run `mise run setup` first"
 )
 
 // portNames are the port variables of a block, in port order.
 var portNames = []string{"POSTGRES_PORT", "VALKEY_PORT", "BACKEND_PORT", "METRICS_PORT", "WEB_PORT", "E2E_PORT", "SCREENSHOT_PORT", "MAILPIT_SMTP_PORT", "MAILPIT_WEB_PORT"}
 
-// derivedKeys follow the ports (mise.toml); an assignment in .env would override that.
-var derivedKeys = []string{"HOMEGANIZR_ADDR", "HOMEGANIZR_METRICS_ADDR", "HOMEGANIZR_VALKEY_URL", "HOMEGANIZR_DATABASE_URL", "HOMEGANIZR_MIGRATE_DATABASE_URL", "HOMEGANIZR_BACKEND_URL"}
+// derivedKeys follow the ports; an assignment outside the managed block can override them.
+var derivedKeys = []string{"HOMEGANIZR_ADDR", metricsAddrKey, "HOMEGANIZR_VALKEY_URL", "HOMEGANIZR_DATABASE_URL", "HOMEGANIZR_MIGRATE_DATABASE_URL", "HOMEGANIZR_BACKEND_URL"}
 
 // databaseURLKeys are the connection URLs (serve's and migrate's), which must use the block's database port.
 var databaseURLKeys = []string{"HOMEGANIZR_DATABASE_URL", "HOMEGANIZR_MIGRATE_DATABASE_URL"}
@@ -147,29 +148,39 @@ func removeBlocks(text string) string {
 	return strings.Join(out, "\n")
 }
 
-// disableOwned comments out every uncommented assignment of an owned key outside a block.
-func disableOwned(text string) (string, []string) {
+// syncOwnedAssignments comments out owned assignments outside the block. It writes
+// the metrics address in the block so mise's .env loading overrides inherited values.
+func syncOwnedAssignments(text string) (string, []string) {
 	owned := map[string]bool{}
 	for _, k := range ownedKeys() {
 		owned[k] = true
 	}
 	var changed []string
+	var out []string
 	in := false
-	lines := strings.Split(text, "\n")
-	for i, l := range lines {
+	for _, l := range strings.Split(text, "\n") {
+		m := assignment.FindStringSubmatch(l)
 		switch {
 		case !in && strings.HasPrefix(l, beginPrefix):
 			in = true
 		case in && l == endMarker:
 			in = false
-		case !in:
-			if m := assignment.FindStringSubmatch(l); m != nil && owned[m[1]] {
-				lines[i] = disabledPrefix + l
-				changed = append(changed, strings.TrimSpace(l))
-			}
+		case in && m != nil && m[1] == metricsAddrKey:
+			continue
+		case !in && m != nil && owned[m[1]]:
+			changed = append(changed, strings.TrimSpace(l))
+			l = disabledPrefix + l
+		}
+		out = append(out, l)
+		if port, ok := strings.CutPrefix(l, "METRICS_PORT="); in && ok {
+			out = append(out, metricsAddrKey+"="+metricsAddr(port))
 		}
 	}
-	return strings.Join(lines, "\n"), changed
+	return strings.Join(out, "\n"), changed
+}
+
+func metricsAddr(port string) string {
+	return "127.0.0.1:" + port
 }
 
 // reservedPorts collects the ports of the blocks found in other worktrees' .env contents.
@@ -247,7 +258,6 @@ func ensure(top, text string, reserved map[int]bool, busy func(int) bool) (out s
 		}
 		text, generated = removeBlocks(text), true
 	}
-	text, disabled = disableOwned(text)
 	text = strings.TrimRight(text, "\n") + "\n"
 	if generated {
 		if first == 0 {
@@ -258,6 +268,7 @@ func ensure(top, text string, reserved map[int]bool, busy func(int) bool) (out s
 		}
 		text += renderBlock(top, first)
 	}
+	text, disabled = syncOwnedAssignments(text)
 	return text, disabled, generated, nil
 }
 
@@ -296,11 +307,11 @@ func guard(top, text string, getenv func(string) string) error {
 		return fmt.Errorf("%w: %s", err, setupHint)
 	}
 	expect := map[string]string{
-		nameKey:                   vars[nameKey],
-		"HOMEGANIZR_ADDR":         ":" + vars["BACKEND_PORT"],
-		"HOMEGANIZR_METRICS_ADDR": "127.0.0.1:" + vars["METRICS_PORT"],
-		"HOMEGANIZR_VALKEY_URL":   "redis://localhost:" + vars["VALKEY_PORT"] + "/0",
-		"HOMEGANIZR_BACKEND_URL":  "http://localhost:" + vars["BACKEND_PORT"],
+		nameKey:                  vars[nameKey],
+		"HOMEGANIZR_ADDR":        ":" + vars["BACKEND_PORT"],
+		metricsAddrKey:           metricsAddr(vars["METRICS_PORT"]),
+		"HOMEGANIZR_VALKEY_URL":  "redis://localhost:" + vars["VALKEY_PORT"] + "/0",
+		"HOMEGANIZR_BACKEND_URL": "http://localhost:" + vars["BACKEND_PORT"],
 	}
 	for _, k := range portNames {
 		expect[k] = vars[k]
