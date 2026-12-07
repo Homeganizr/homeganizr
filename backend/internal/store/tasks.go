@@ -45,6 +45,10 @@ type Task struct {
 	Schedule schedule.Schedule
 	// Policy is what happens when an occurrence's day passes.
 	Policy schedule.MissPolicy
+	// TimeOfDay is the time within the day every occurrence of the task is
+	// due at, on the household's clock; zero for none. It only orders a day's
+	// tasks.
+	TimeOfDay schedule.TimeOfDay
 	// AssigneeID is the member it is given to; nil for nobody.
 	AssigneeID *uuid.UUID
 	// RoomID is its room; nil for none.
@@ -61,6 +65,7 @@ type TaskFields struct {
 	Notes      string // "" for none
 	Schedule   schedule.Schedule
 	Policy     schedule.MissPolicy
+	TimeOfDay  schedule.TimeOfDay // zero for none
 	AssigneeID *uuid.UUID
 	RoomID     *uuid.UUID
 }

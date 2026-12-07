@@ -80,7 +80,7 @@ func (q *Queries) GetHousehold(ctx context.Context, id uuid.UUID) (GetHouseholdR
 }
 
 const getMember = `-- name: GetMember :one
-SELECT id, household_id, name, colour, language, owner, created_at, updated_at
+SELECT id, household_id, name, colour, language, owner, created_at, updated_at, time_format
 FROM members
 WHERE household_id = $1 AND id = $2
 `
@@ -102,6 +102,7 @@ func (q *Queries) GetMember(ctx context.Context, arg GetMemberParams) (Member, e
 		&i.Owner,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TimeFormat,
 	)
 	return i, err
 }
@@ -134,7 +135,7 @@ func (q *Queries) HouseholdsToRollForward(ctx context.Context) ([]uuid.UUID, err
 }
 
 const listMembers = `-- name: ListMembers :many
-SELECT id, household_id, name, colour, language, owner, created_at, updated_at
+SELECT id, household_id, name, colour, language, owner, created_at, updated_at, time_format
 FROM members
 WHERE household_id = $1
 ORDER BY created_at, id
@@ -159,6 +160,7 @@ func (q *Queries) ListMembers(ctx context.Context, householdID uuid.UUID) ([]Mem
 			&i.Owner,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TimeFormat,
 		); err != nil {
 			return nil, err
 		}
@@ -224,25 +226,31 @@ func (q *Queries) UnlockRollForward(ctx context.Context, dollar_1 string) (bool,
 	return pg_advisory_unlock, err
 }
 
-const updateMemberLanguage = `-- name: UpdateMemberLanguage :one
-UPDATE members SET language = $3, updated_at = $4
-WHERE household_id = $1 AND id = $2
-RETURNING id, household_id, name, colour, language, owner, created_at, updated_at
+const updateMemberPreferences = `-- name: UpdateMemberPreferences :one
+UPDATE members SET language = coalesce($1, language),
+    time_format = coalesce($2, time_format), updated_at = $3
+WHERE household_id = $4 AND id = $5
+RETURNING id, household_id, name, colour, language, owner, created_at, updated_at, time_format
 `
 
-type UpdateMemberLanguageParams struct {
+type UpdateMemberPreferencesParams struct {
+	Language    *string
+	TimeFormat  *string
+	UpdatedAt   time.Time
 	HouseholdID uuid.UUID
 	ID          uuid.UUID
-	Language    string
-	UpdatedAt   time.Time
 }
 
-func (q *Queries) UpdateMemberLanguage(ctx context.Context, arg UpdateMemberLanguageParams) (Member, error) {
-	row := q.db.QueryRow(ctx, updateMemberLanguage,
+// The member's own settings: each one given (not NULL) is written, the
+// others keep their value. A time format, once chosen, is never set back to
+// none here.
+func (q *Queries) UpdateMemberPreferences(ctx context.Context, arg UpdateMemberPreferencesParams) (Member, error) {
+	row := q.db.QueryRow(ctx, updateMemberPreferences,
+		arg.Language,
+		arg.TimeFormat,
+		arg.UpdatedAt,
 		arg.HouseholdID,
 		arg.ID,
-		arg.Language,
-		arg.UpdatedAt,
 	)
 	var i Member
 	err := row.Scan(
@@ -254,6 +262,7 @@ func (q *Queries) UpdateMemberLanguage(ctx context.Context, arg UpdateMemberLang
 		&i.Owner,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TimeFormat,
 	)
 	return i, err
 }

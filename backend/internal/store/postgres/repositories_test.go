@@ -65,7 +65,7 @@ func TestHouseholdAndMemberRepositories(t *testing.T) {
 		h, err := households.Get(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, a, h.ID)
-		m, err := members.UpdateLanguage(ctx, memberID, "es", at.Add(time.Minute))
+		m, err := members.UpdatePreferences(ctx, memberID, store.MemberPreferences{Language: "es"}, at.Add(time.Minute))
 		require.NoError(t, err)
 		assert.Equal(t, "es", m.Language)
 		got, err := members.Get(ctx, memberID)
@@ -78,7 +78,7 @@ func TestHouseholdAndMemberRepositories(t *testing.T) {
 	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
 		_, err := members.Get(ctx, memberID)
 		assert.ErrorIs(t, err, store.ErrNotFound)
-		_, err = members.UpdateLanguage(ctx, memberID, "en", at)
+		_, err = members.UpdatePreferences(ctx, memberID, store.MemberPreferences{Language: "en"}, at)
 		assert.ErrorIs(t, err, store.ErrNotFound)
 		h, err := households.Get(ctx)
 		require.NoError(t, err)

@@ -74,9 +74,19 @@ type Member struct {
 	Name        string
 	Colour      string // a MemberColour of the API contract
 	Language    string // a Language of the API contract
-	Owner       bool
+	// TimeFormat is the time format the member chose (a TimeFormat of the
+	// API contract), or "" while they have not chosen one.
+	TimeFormat string
+	Owner      bool
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+}
+
+// MemberPreferences are a member's own settings, as a change: "" leaves a
+// setting as it is.
+type MemberPreferences struct {
+	Language   string // a Language of the API contract
+	TimeFormat string // a TimeFormat of the API contract
 }
 
 // NewMember is a member to create in the transaction's household.
@@ -108,7 +118,10 @@ type MemberRepository interface {
 	Get(ctx context.Context, id uuid.UUID) (Member, error)
 	// List returns the household's members, the oldest first.
 	List(ctx context.Context) ([]Member, error)
-	UpdateLanguage(ctx context.Context, id uuid.UUID, language string, at time.Time) (Member, error)
+	// UpdatePreferences changes the member's own settings: each one given
+	// (not "") is written, the others keep their value. It returns
+	// ErrNotFound for a member of another household, or one removed.
+	UpdatePreferences(ctx context.Context, id uuid.UUID, p MemberPreferences, at time.Time) (Member, error)
 	// Hold keeps the member's row from being removed until the transaction
 	// ends, before a write that names them (an occurrence they act on, a
 	// session of theirs). A removal under way is waited for; once it has
