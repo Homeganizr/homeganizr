@@ -155,9 +155,11 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 		boundServer{name: serverMetrics, srv: newMetricsServer(ctx, metrics, cfg.HTTP), ln: metricsLn},
 	)
 	// The job publishes to the hub and reads the database: stopped first. A
-	// run in progress stops at its next query.
+	// run in progress stops at its next query. A job that does not stop
+	// within the shutdown timeout is left behind (logged at Error), so that
+	// it cannot hang the process.
 	stopRoll()
-	<-rolled
+	waitForRollForward(ctx, log, rolled, cfg.HTTP.ShutdownTimeout)
 	// Connections still check their sessions in the database: closed before
 	// the pool.
 	stopMail()
@@ -186,10 +188,10 @@ const (
 // app is what serve builds from the configuration: the handler, how
 // requests are identified, and how their client address is found.
 type app struct {
-	handler       *handler.Handler
-	auth          apiAuth
-	clients       *clientaddr.Resolver
-	sweeper       service.Sweeper
+	handler *handler.Handler
+	auth    apiAuth
+	clients *clientaddr.Resolver
+	sweeper service.Sweeper
 	// rollForwarder brings tasks up to date as days turn; its Run must run
 	// beside the servers.
 	rollForwarder service.RollForwarder
@@ -396,9 +398,10 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	}
 	taskService := &service.TaskService{
 		Tasks: tasks, Occurrences: occurrences, Households: households, Members: members, Tx: householdTx, Now: now, Events: hub,
-		Limiter:    service.NewMemberLimiter(cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst, now),
-		UndoWindow: cfg.Tasks.UndoWindow,
-		IdentityTx: postgres.NewIdentityTransactor(pool), RollForward: rollForward,
+		RollForwardLock: postgres.NewRollForwardLock(pool),
+		Limiter:         service.NewMemberLimiter(cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst, now),
+		UndoWindow:      cfg.Tasks.UndoWindow,
+		IdentityTx:      postgres.NewIdentityTransactor(pool), RollForward: rollForward,
 	}
 	memberService := &service.MemberService{Members: members, Tx: householdTx}
 	cookie := api.NewSessionCookie(cfg.Session.CookieSecure, service.SessionLifetime)
@@ -469,4 +472,18 @@ func wire[R any](c chain, storage R, logged func(R, querylog.QueryLog) R, measur
 		repo = cached(repo)
 	}
 	return repo
+}
+
+// waitForRollForward waits until the roll-forward job has stopped (done is
+// closed), at most bound. Past it, it logs at Error and returns: shutdown
+// goes on without the job.
+func waitForRollForward(ctx context.Context, log *slog.Logger, done <-chan struct{}, bound time.Duration) {
+	timer := time.NewTimer(bound)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+		log.LogAttrs(ctx, slog.LevelError, "the roll-forward job did not stop in time: shutting down without it",
+			observability.Millis(observability.KeyTimeoutMS, bound))
+	}
 }

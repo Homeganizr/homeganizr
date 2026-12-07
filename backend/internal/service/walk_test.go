@@ -32,15 +32,19 @@ type board struct {
 	broken map[uuid.UUID]bool
 	stuck  map[uuid.UUID]bool
 	asked  int // calls to Due
-	// hold, when set, blocks LockRollForward until it is closed (once).
+	read   map[uuid.UUID]int // calls to Get, by household: its visits
+	// hold, when set, blocks Hold until it is closed (once).
 	hold chan struct{}
 	held chan struct{}
+	// busy is how many Holds to come find another instance holding the lock.
+	busy int
 }
 
 func newBoard(clock func() time.Time) *board {
 	return &board{
 		oneHousehold: oneHousehold{timeZone: "Pacific/Auckland"}, clock: clock,
 		next: map[uuid.UUID]time.Time{}, broken: map[uuid.UUID]bool{}, stuck: map[uuid.UUID]bool{},
+		read: map[uuid.UUID]int{},
 	}
 }
 
@@ -77,6 +81,7 @@ func (b *board) Get(ctx context.Context) (store.Household, error) {
 	id, _ := tenant.From(ctx)
 	b.mu.Lock()
 	broken := b.broken[id]
+	b.read[id]++
 	b.mu.Unlock()
 	if broken {
 		return store.Household{}, errors.New("the household cannot be read")
@@ -97,16 +102,24 @@ func (b *board) SetRollForwardAt(ctx context.Context, at time.Time) error {
 	return nil
 }
 
-func (b *board) LockRollForward(context.Context) error {
+// Hold is the households' roll-forward lock across instances.
+func (b *board) Hold(ctx context.Context, fn func(context.Context) error) error {
 	b.mu.Lock()
 	hold, held := b.hold, b.held
 	b.hold = nil
+	busy := b.busy > 0
+	if busy {
+		b.busy--
+	}
 	b.mu.Unlock()
+	if busy {
+		return store.ErrTasksBusy // another instance kept it past the bound
+	}
 	if hold != nil {
 		close(held)
 		<-hold
 	}
-	return nil
+	return fn(ctx)
 }
 
 func (b *board) nextOf(id uuid.UUID) time.Time {
@@ -122,6 +135,7 @@ func (f tasksFixture) withBoard() *board {
 	f.svc.Households = b
 	f.svc.IdentityTx = inline{}
 	f.svc.RollForward = b
+	f.svc.RollForwardLock = b
 	return b
 }
 
@@ -181,6 +195,50 @@ func TestFailingHouseholdsArePutOffAndDoNotStarveTheOthers(t *testing.T) {
 	assert.Equal(t, 1, sum.Failed)
 	assert.Equal(t, 1, b.asked, "a batch smaller than the limit ends the run")
 	assert.Len(t, f.logs.Find("putting off a household's next visit failed"), 1)
+
+	// A whole batch of them: each is visited once, then the run ends, as the
+	// next batch holds nothing new.
+	putOffFailed := len(f.logs.Find("putting off a household's next visit failed"))
+	for _, id := range b.add(store.RollForwardBatch, time.Hour) {
+		b.broken[id], b.stuck[id] = true, true
+	}
+	b.asked, b.read = 0, map[uuid.UUID]int{}
+	sum = f.runJob(t, ctx)
+	assert.Equal(t, store.RollForwardBatch, sum.Failed)
+	assert.Equal(t, 2, b.asked, "the second batch holds nothing new: the run ends")
+	assert.Len(t, b.read, store.RollForwardBatch)
+	for id, n := range b.read {
+		assert.Equal(t, 1, n, "%s visited once", id)
+	}
+	assert.Len(t, f.logs.Find("putting off a household's next visit failed"), putOffFailed+store.RollForwardBatch)
+}
+
+// When another instance holds a household past the bound, Now is told the
+// tasks are busy and the job passes the household over: not failed, not put
+// off, still due.
+func TestAHouseholdAnotherInstanceHoldsIsBusy(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	b := f.withBoard()
+	hh := mustHousehold(t, ctx)
+	task := f.create(t, ctx, "Feed the cat", daily())
+	f.clock.Advance(24 * time.Hour)
+	due := f.clock.Now().Add(-time.Minute)
+	b.next[hh], b.busy = due, 2
+
+	_, err := f.svc.GetNow(ctx)
+	assert.ErrorIs(t, err, service.ErrTasksBusy)
+	sum := f.runJob(t, ctx)
+	assert.Zero(t, sum.Failed, "passed over, not failed")
+	assert.Zero(t, sum.Households)
+	assert.True(t, due.Equal(b.nextOf(hh)), "not put off: still due")
+	assert.Len(t, f.logs.Find("household passed over: another is bringing it up to date"), 1)
+	assert.Empty(t, f.logs.Find("bringing a household's tasks up to date failed"))
+	assert.Equal(t, map[schedule.Date]schedule.State{day(6): schedule.Open}, f.statesOf(task.ID), "nothing changed")
+
+	// Once it is free, both bring it up to date.
+	now, err := f.svc.GetNow(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Feed the cat"}, titles(now.DueToday))
 }
 
 // One task that cannot be brought up to date does not stop the rest of its

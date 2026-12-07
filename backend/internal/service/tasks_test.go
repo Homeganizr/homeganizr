@@ -293,9 +293,9 @@ func newTasksFixture(t *testing.T) (tasksFixture, context.Context) {
 		svc: &service.TaskService{
 			Tasks: repo, Occurrences: memOccurrences{repo}, Households: oneHousehold{timeZone: "Pacific/Auckland"},
 			Members: memMembers{repo}, Tx: lockedTx{&repo.mu}, Now: clock.Now, Events: pub, UndoWindow: service.DefaultUndoWindow,
-			// The roll-forward lock's holder: nothing to hold in one process
-			// (the walk's own transactions take the mutex).
-			WalkTx: inline{},
+			// The roll-forward lock: nothing to hold across instances in one
+			// process.
+			RollForwardLock: inline{},
 		},
 		repo: repo, pub: pub, logs: logs, clock: clock, member: member,
 	}, ctx

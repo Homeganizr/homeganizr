@@ -90,6 +90,18 @@ func (s appStack) waitForLockWaiters(t *testing.T, n int) {
 	}
 }
 
+// waitForLog waits until the log holds n lines with the message.
+func (s appStack) waitForLog(t *testing.T, msg string, n int) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for len(s.logs.Find(msg)) < n {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d lines %q, want %d", len(s.logs.Find(msg)), msg, n)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
 // lastRun is the summary of the job's last run.
 func (s appStack) lastRun(t *testing.T) logtest.Line {
 	t.Helper()
@@ -569,7 +581,9 @@ func TestAOneOffTaskThatAutoDiscardsExpiresAtTheEndOfItsDay(t *testing.T) {
 // until all of them wait for it: each change happens once, and the task
 // ends with one open occurrence.
 func TestTheJobRacingItselfAndMembers(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	httpCfg := testHTTPConfig()
+	httpCfg.RequestTimeout = 10 * time.Second // as in production, longer than the two seconds Now waits
+	s := newAppStack(t, appConfig(httpCfg))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	var tasks []taskView
 	for i := range 12 {
@@ -577,19 +591,27 @@ func TestTheJobRacingItselfAndMembers(t *testing.T) {
 	}
 	run := func(job service.RollForwarder) { job.RunOnce(observability.WithLogger(t.Context(), s.logger)) }
 
-	// Four days later: each task has three missed days and today's. Four
-	// instances find the household due; one walks it and is held up on a
-	// task's row, the others wait for the household.
+	// Four days later: each task has three missed days and today's. One
+	// instance walks the household and is held up on a task's row, holding
+	// the household. Three more instances find it due meanwhile, and Now is
+	// read on another instance than the walker's: each waits its two
+	// seconds, then the job passes the household over and Now answers that
+	// the tasks are busy. The row is let go only once all have given up, so
+	// nothing here depends on how long anything takes.
 	s.clock.set(time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC))
 	s.markDue(t)
 	release := s.holdTask(t, tasks[0].ID)
 	var wg sync.WaitGroup
+	walker := s.otherInstance(t)
+	wg.Go(func() { run(walker) })
+	s.waitForLockWaiters(t, 1)
 	wg.Go(func() { run(s.rollForwarder) })
-	for range 3 {
+	for range 2 {
 		other := s.otherInstance(t)
 		wg.Go(func() { run(other) })
 	}
-	s.waitForLockWaiters(t, 4)
+	requireRefusal(t, api.do(t, http.MethodGet, "/api/v1/now", ""), http.StatusServiceUnavailable, "unavailable")
+	s.waitForLog(t, "household passed over: another is bringing it up to date", 3)
 	release()
 	wg.Wait()
 	for _, task := range tasks {
@@ -599,7 +621,8 @@ func TestTheJobRacingItselfAndMembers(t *testing.T) {
 		assert.Len(t, rows, 5)
 	}
 	assert.Empty(t, s.logs.Find("bringing a household's tasks up to date failed"))
-	assert.Empty(t, s.logs.Find("household passed over: another is bringing it up to date"), "none waited too long")
+	assert.Len(t, s.logs.Find("household passed over: another is bringing it up to date"), 3, "passed over, not failed")
+	assert.Len(t, api.now(t).DueToday, 12, "once free, Now answers")
 
 	// race runs the job and a member's request together, each held up on a
 	// task's row until both wait: the request on the first row, the job on
@@ -734,4 +757,66 @@ func TestCalendarTasksFromCreationToUndo(t *testing.T) {
 	now := api.now(t)
 	assert.Empty(t, now.StillOpen)
 	assert.Empty(t, now.DueToday)
+}
+
+// However small the pool, households walking at once all finish: a walk
+// holds one connection at a time, so walks of different households never
+// wait on each other for a second one. Members of many households open Now
+// together just after their day turned, while the job runs.
+func TestManyHouseholdsWalkAtOnceWhateverThePoolSize(t *testing.T) {
+	for _, conns := range []int{1, 2} {
+		t.Run(fmt.Sprintf("%d connections", conns), func(t *testing.T) {
+			cfg := appConfig(testHTTPConfig())
+			cfg.Database.MaxConns = conns
+			s := newAppStack(t, cfg)
+			var hs []dailyHousehold
+			for i := range 6 {
+				hs = append(hs, s.dailyHousehold(t, fmt.Sprintf("p%d@example.com", i), "Europe/Paris"))
+			}
+			s.clock.set(s.clock.Now().Add(24 * time.Hour))
+			s.markDue(t)
+			codes := make([][2]int, len(hs))
+			var wg sync.WaitGroup
+			for i, h := range hs {
+				for j := range 2 {
+					wg.Go(func() { codes[i][j] = h.api.do(t, http.MethodGet, "/api/v1/now", "").Code })
+				}
+			}
+			wg.Go(func() { s.rollForwarder.RunOnce(observability.WithLogger(t.Context(), s.logger)) })
+			done := make(chan struct{})
+			go func() { wg.Wait(); close(done) }()
+			select {
+			case <-done:
+			case <-time.After(30 * time.Second):
+				t.Fatal("the walks did not finish")
+			}
+			// A household the job found being walked by Now was passed over:
+			// the next run moves it to its next day.
+			s.rollForward(t)
+			for i, h := range hs {
+				assert.Equal(t, [2]int{http.StatusOK, http.StatusOK}, codes[i], "household %d", i)
+				h.check(t, s, "after Now and the job")
+			}
+			assert.Empty(t, s.logs.Find("handler failed"))
+			assert.Empty(t, s.logs.Find("bringing a household's tasks up to date failed"))
+		})
+	}
+}
+
+// Shutdown waits for the roll-forward job at most its bound: a job that does
+// not stop is left behind, logged at Error, and the process can end.
+func TestShutdownDoesNotWaitForAStuckJobForever(t *testing.T) {
+	logger, logs := logtest.New(t)
+	stuck := make(chan struct{})
+	defer close(stuck)
+	start := time.Now()
+	waitForRollForward(t.Context(), logger, stuck, 50*time.Millisecond)
+	assert.Less(t, time.Since(start), 5*time.Second)
+	line := logs.One("the roll-forward job did not stop in time: shutting down without it")
+	assert.Equal(t, "ERROR", line.Level)
+
+	stopped := make(chan struct{})
+	close(stopped)
+	waitForRollForward(t.Context(), logger, stopped, time.Hour)
+	assert.Len(t, logs.Find("the roll-forward job did not stop in time: shutting down without it"), 1, "a job that stopped is not logged")
 }

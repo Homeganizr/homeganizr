@@ -101,10 +101,10 @@ type TaskService struct {
 	// when the service is not given the job.
 	IdentityTx  Transactor
 	RollForward store.RollForwardRepository
-	// WalkTx is the transactor whose transaction holds the household's
-	// roll-forward lock while a walk runs its own transactions beside it
-	// (see walk); Tx when nil, as in production.
-	WalkTx Transactor
+	// RollForwardLock lets one walk of a household run at a time across
+	// instances (see walk). Every transaction of a walk runs on the one
+	// connection it holds.
+	RollForwardLock store.RollForwardLock
 
 	walks walkLocks
 }

@@ -225,6 +225,7 @@ var ownFormats = []string{
 	"the task notes are longer than 2000 characters",
 	"the task notes hold control characters other than line breaks, or invisible formatting characters",
 	"the task service cannot find the households to bring up to date",
+	"the task service has no roll-forward lock",
 	"the task title holds control, separator or invisible formatting characters",
 	"the task title is empty once trimmed, or shows no visible character",
 	"the task title is longer than 120 characters",

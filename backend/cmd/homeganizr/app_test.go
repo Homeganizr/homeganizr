@@ -138,8 +138,13 @@ func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, in
 	adminURL, appURL := testdb.Migrated(t)
 	logger, rec := logtest.New(t)
 	ctx := observability.WithLogger(t.Context(), logger)
+	// Eight connections, unless the configuration names a size.
+	maxConns := int32(8)
+	if cfg.Database.MaxConns > 0 {
+		maxConns = int32(cfg.Database.MaxConns) //nolint:gosec // a test's small pool size
+	}
 	pool, err := postgres.NewPool(ctx, appURL, postgres.PoolConfig{
-		MaxConns: 8, MaxConnLifetime: time.Hour, StatementTimeout: 10 * time.Second, IdleInTransactionTimeout: 10 * time.Second,
+		MaxConns: maxConns, MaxConnLifetime: time.Hour, StatementTimeout: 10 * time.Second, IdleInTransactionTimeout: 10 * time.Second,
 	})
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)

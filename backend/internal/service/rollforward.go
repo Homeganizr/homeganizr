@@ -33,14 +33,22 @@ import (
 // once a day.
 //
 // The job and GetNow walk a household's due tasks (walk) one caller at a
-// time: in this process through walkLocks, across instances through the
-// household's roll-forward lock (store.HouseholdRepository.LockRollForward),
-// each waited for at most rollForwardWait. A caller that waited finds,
-// reading again, that nothing is left to do. Locks are taken in this order:
-// the process's walk lock, the household's roll-forward lock, then one task
-// row at a time. Edits, undos and the other changes take the household's
-// tasks lock, then the task row, then a member or room row, and never the
-// roll-forward lock, so no wait can go round in a circle.
+// time: in this process through walkLocks, without holding a database
+// connection; across instances through the household's roll-forward lock
+// (store.RollForwardLock), each waited for at most rollForwardWait. A caller
+// that waited finds, reading again, that nothing is left to do.
+//
+// A walk uses one database connection at a time: the roll-forward lock is
+// held on one connection, and the walk's reads and each task's transaction
+// run on it, one after the other. Callers of different households can each
+// hold one at once; none waits for a second, so they cannot starve the pool
+// between them. Locks are taken in this order: the process's walk lock,
+// a connection, the household's roll-forward lock, then one task row at a
+// time (each in its own transaction, so a task's row is let go before the
+// next is taken). Edits, undos and the other changes take a connection,
+// then the household's tasks lock, the task row, then a member or room row,
+// and never the walk lock or the roll-forward lock, so no wait can go round
+// in a circle.
 
 // Log keys of the roll-forward job's summary.
 const (
@@ -200,12 +208,16 @@ type walked struct {
 // occurrences again, under that lock, and walks what is due then (nothing,
 // when it waited for another walk). Each task is brought up to date in its
 // own transaction (rollTasks); one that fails is logged at Error and the
-// others carry on. The household's open screens are told when anything
-// changed.
+// others carry on. Every transaction runs on the connection holding the
+// roll-forward lock. Once the lock is given back, the household's open
+// screens are told when anything changed.
 func (s *TaskService) walk(ctx context.Context) (walked, error) {
 	household, ok := tenant.From(ctx)
 	if !ok {
 		return walked{}, errors.New("no household to bring up to date")
+	}
+	if s.RollForwardLock == nil {
+		return walked{}, errNoRollForwardLock
 	}
 	release, err := s.walks.acquire(ctx, household, rollForwardWait)
 	if err != nil {
@@ -213,15 +225,7 @@ func (s *TaskService) walk(ctx context.Context) (walked, error) {
 	}
 	defer release()
 	var w walked
-	// The holder's transaction holds the household's roll-forward lock until
-	// the walk ends; the walk's own transactions run beside it.
-	err = s.walkTx().Do(ctx, func(lockCtx context.Context) error {
-		if err := s.Households.LockRollForward(lockCtx); err != nil {
-			if errors.Is(err, store.ErrTasksBusy) {
-				return ErrTasksBusy
-			}
-			return err
-		}
+	err = s.RollForwardLock.Hold(ctx, func(ctx context.Context) error {
 		var open []store.NowOccurrence
 		var err error
 		if w.today, w.loc, open, err = s.readOpen(ctx); err != nil {
@@ -230,20 +234,18 @@ func (s *TaskService) walk(ctx context.Context) (walked, error) {
 		w.changed, w.failed, err = s.rollTasks(ctx, dueTasks(open, w.today), w.loc)
 		return err
 	})
+	if errors.Is(err, store.ErrTasksBusy) {
+		err = ErrTasksBusy
+	}
 	if w.changed > 0 {
 		s.publishTo(ctx, household)
 	}
 	return w, err
 }
 
-// walkTx is the transactor whose transaction holds the household's
-// roll-forward lock during a walk.
-func (s *TaskService) walkTx() Transactor {
-	if s.WalkTx != nil {
-		return s.WalkTx
-	}
-	return s.Tx
-}
+// errNoRollForwardLock: the service was built without its roll-forward
+// lock, a wiring mistake.
+var errNoRollForwardLock = errors.New("the task service has no roll-forward lock")
 
 // walkLocks lets one walk of a household run at a time in this process, so
 // that callers who arrive together wait without holding a database
@@ -484,54 +486,103 @@ func dateIn(t time.Time, loc *time.Location) schedule.Date {
 }
 
 // dayStart is the moment day d starts in loc: the first moment whose date
-// in loc is d, so that a day turns exactly once. That is its midnight; the
-// earlier of its two midnights when the clocks go back over midnight; or,
-// when they jump forward over midnight (so that midnight never happens), the
-// moment they jump. It works from the zone's periods (each with one offset
-// from UTC), whatever the tz database's rules, rather than on which instant
-// time.Date picks for a local time that happens twice or never.
+// in loc is d, so that a day turns once. That is its midnight; the earlier
+// of its two midnights when the clocks go back over midnight; or, when they
+// jump forward over midnight (so that midnight never happens), the moment
+// they jump. A day the zone skipped whole starts where the next day does.
+//
+// It walks the zone's periods (each with one offset from UTC) across a
+// window around d, considering each period's midnight and its start, and
+// keeps the earliest candidate that is on d with the moment before it on an
+// earlier day: whatever Go reports about a period, only real starts of d
+// are kept. Go computes the periods after the tz data's last transition
+// from the zone's rule, and there it can report a period ending at the very
+// instant asked about (at the turn of some years): the walk then steps a
+// minute on, so it always moves forward. It takes at most dayStartSteps
+// steps; past that (no zone needs it) it searches the window minute by
+// minute instead.
 func dayStart(d schedule.Date, loc *time.Location) time.Time {
+	return dayStartFrom(d, loc, 0)
+}
+
+func dayStartFrom(d schedule.Date, loc *time.Location, skipped int) time.Time {
 	midnight := time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 0, time.UTC)
+	lo, hi := midnight.Add(-dayStartWindow), midnight.Add(dayStartWindow)
 	var first time.Time
 	consider := func(t time.Time) {
-		if dateIn(t, loc) == d && (first.IsZero() || t.Before(first)) {
-			first = t
+		if !startsDay(t, d, loc) || (!first.IsZero() && !t.Before(first)) {
+			return
 		}
+		first = t
 	}
-	// Every offset in the tz database is well within a day of UTC, so d's
-	// first moment lies in this window.
-	limit := midnight.Add(dayStartWindow)
-	for x := midnight.Add(-dayStartWindow); ; {
+	x, walked := lo, false
+	for range dayStartSteps {
 		local := x.In(loc)
 		start, end := local.ZoneBounds()
 		_, offset := local.Zone()
-		// d's midnight on this period's clock, if this period holds it.
-		m := midnight.Add(-time.Duration(offset) * time.Second)
-		if (start.IsZero() || !m.Before(start)) && (end.IsZero() || m.Before(end)) {
-			consider(m)
+		consider(midnight.Add(-time.Duration(offset) * time.Second)) // d's midnight on this period's clock
+		if !start.IsZero() {
+			consider(start) // the clocks may have jumped over d's midnight
 		}
-		// A period that begins on d, after a moment on an earlier day: the
-		// clocks jumped over d's midnight.
-		if !start.IsZero() && dateIn(start.Add(-time.Nanosecond), loc).Before(d) {
-			consider(start)
-		}
-		if end.IsZero() || end.After(limit) {
+		if end.IsZero() || !end.Before(hi) {
+			walked = true
 			break
 		}
-		x = end
+		if end.After(x) {
+			x = end
+		} else {
+			x = x.Add(time.Minute) // a period reported as ending where it was asked about
+		}
+	}
+	if !walked {
+		first = scanDayStart(d, loc, lo, hi)
 	}
 	if first.IsZero() {
-		// A day the zone skipped whole (Pacific/Apia, 30 December 2011):
-		// it starts where the next day does, so the day after it comes
-		// once and at the right moment.
-		return dayStart(d.AddDays(1), loc)
+		if skipped < 2 { // a zone skips a day whole at most once in a row
+			return dayStartFrom(d.AddDays(1), loc, skipped+1)
+		}
+		return time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 0, loc)
 	}
 	return first
 }
 
-// dayStartWindow bounds, either side of d's midnight in UTC, where dayStart
-// looks for d's first moment.
-const dayStartWindow = 30 * time.Hour
+// startsDay reports whether d starts at t in loc: t is on d and the moment
+// before it on another day.
+func startsDay(t time.Time, d schedule.Date, loc *time.Location) bool {
+	return dateIn(t, loc) == d && dateIn(t.Add(-time.Nanosecond), loc) != d
+}
+
+// scanDayStart finds the first moment of d between lo and hi a minute at a
+// time, then to the nanosecond within the minute; zero when d never comes.
+func scanDayStart(d schedule.Date, loc *time.Location, lo, hi time.Time) time.Time {
+	for t := lo; t.Before(hi); t = t.Add(time.Minute) {
+		if dateIn(t, loc) != d {
+			continue
+		}
+		// d starts within the minute before t: narrow it down.
+		before, after := t.Add(-time.Minute), t
+		for after.Sub(before) > time.Nanosecond {
+			mid := before.Add(after.Sub(before) / 2)
+			if dateIn(mid, loc) == d {
+				after = mid
+			} else {
+				before = mid
+			}
+		}
+		return after
+	}
+	return time.Time{}
+}
+
+const (
+	// dayStartWindow bounds, either side of d's midnight in UTC, where
+	// dayStart looks for d's first moment: every offset in the tz database
+	// is well within a day of UTC.
+	dayStartWindow = 30 * time.Hour
+	// dayStartSteps bounds dayStart's walk over the zone's periods: a
+	// window holds a handful of periods.
+	dayStartSteps = 256
+)
 
 // RollForwarder runs the roll-forward job once at start and then every
 // interval, until ctx is cancelled.
