@@ -364,8 +364,8 @@ export const zInvite = z.object({
 export const zInvites = z.array(zInvite).check(z.maxLength(4));
 
 export const zCreateInviteRequest = z.object({
-    name: z.string().check(z.minLength(1), z.maxLength(80)),
-    email: z.string().check(z.maxLength(254))
+    name: z.string().check(z.minLength(1), z.maxLength(200)),
+    email: z.string().check(z.maxLength(600))
 });
 
 export const zAcceptInviteRequest = z.object({

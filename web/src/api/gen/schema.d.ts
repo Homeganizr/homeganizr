@@ -878,12 +878,12 @@ export interface components {
         Invites: components["schemas"]["Invite"][];
         CreateInviteRequest: {
             /**
-             * @description The person's name; surrounding spaces are removed. The same rule as a household's first member: 1 to 80 characters, with at least one visible one, and no control character. Otherwise refused with 422 and code invalid_name.
+             * @description The person's name; surrounding spaces are removed. The same rule as a household's first member: 1 to 80 characters, with at least one visible one, and no control character. Otherwise refused with 422 and code invalid_name. At most 200 characters as sent, so that spaces around a valid name never make a request invalid.
              * @example Kim
              */
             name: string;
             /**
-             * @description The address to send the invite to; stored trimmed and lower-case. One that is not an email address is refused with 422 and code invalid_email.
+             * @description The address to send the invite to; stored trimmed and lower-case. One that is not an email address, or is longer than 254 characters once trimmed, is refused with 422 and code invalid_email. At most 600 characters as sent.
              * @example kim@example.com
              */
             email: string;
