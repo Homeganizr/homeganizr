@@ -28,6 +28,10 @@ type Base = {
   scroll?: boolean;
   /** Busy while a request about it is awaited: the choice cannot change (aria-disabled, still focusable). */
   busy?: boolean;
+  /** The id of a note that says something about the group (for example what is missing); the group is described by it. */
+  describedBy?: string;
+  /** The group has something wrong with it: each key says so. */
+  invalid?: boolean;
 };
 
 export type SegmentedControlProps = Base &
@@ -41,7 +45,7 @@ export type SegmentedControlProps = Base &
  * Single choice is a radio group (arrow keys move the choice), multiple is a group of checkboxes.
  */
 export function SegmentedControl(props: SegmentedControlProps) {
-  const { legend, hideLegend, name, options, size = "md", fill, days, scroll, busy } = props;
+  const { legend, hideLegend, name, options, size = "md", fill, days, scroll, busy, describedBy, invalid } = props;
   const isOn = (v: string) => (props.multiple ? props.value.includes(v) : props.value === v);
 
   function toggle(v: string) {
@@ -64,6 +68,7 @@ export function SegmentedControl(props: SegmentedControlProps) {
             checked={isOn(o.value)}
             disabled={o.disabled}
             aria-disabled={busy || undefined}
+            aria-invalid={invalid || undefined}
             tabIndex={o.previewState ? -1 : undefined}
             onChange={() => toggle(o.value)}
           />
@@ -77,7 +82,7 @@ export function SegmentedControl(props: SegmentedControlProps) {
   );
 
   return (
-    <fieldset className={styles.group}>
+    <fieldset className={styles.group} aria-describedby={describedBy}>
       <legend className={hideLegend ? "sr-only" : styles.legend}>
         {hideLegend ? legend : <Label>{legend}</Label>}
       </legend>

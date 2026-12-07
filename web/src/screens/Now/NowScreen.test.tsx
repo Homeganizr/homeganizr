@@ -1101,6 +1101,17 @@ describe("tasks that repeat on the calendar", () => {
     expect(document.body.textContent).not.toMatch(/late|overdue|missed|expired|discarded|replaced|days? ago/i);
   });
 
+  test("a number never stands apart from its unit: a non-breaking space joins them", async () => {
+    await openCalendar();
+    for (const [title, line] of [
+      ["Bulk trash", "First Wednesday, every 3\u00a0months"],
+      ["Pay the water bill", "The 2nd, every 6\u00a0months"],
+      ["Vacuum the stairs", "Every 2\u00a0weeks"],
+    ] as const) {
+      expect(within(row(title)).getByText((_content, element) => element?.tagName === "P" && element.textContent === line)).toBeVisible();
+    }
+  });
+
   test("each pattern agrees with its number, and the weekdays follow the week from Monday", async () => {
     await openCalendar({
       today: "2026-12-02",
@@ -1115,7 +1126,7 @@ describe("tasks that repeat on the calendar", () => {
       still_open: [],
       any_time: [],
     });
-    const meta = (title: string) => within(row(title)).getByText(/every|Every/).textContent;
+    const meta = (title: string) => within(row(title)).getByText(/every|Every/).textContent!.replace(/\u00a0/g, " ");
     expect(["A", "B", "C", "D", "E", "F"].map(meta)).toEqual([
       "The 1st, every month",
       "The 23rd, every month",

@@ -19,7 +19,7 @@ test("a task becomes a draft and back, whatever its date", () => {
     title: "A",
     notes: "n",
     schedule: { kind: "oneOff", when: { mode: "deadline", date: "2026-12-20" } },
-    miss_policy: "stays_until_handled",
+    miss_policy: "staysUntilHandled",
     assignee_id: id("a", 1),
     room_id: id("b", 1),
   });
@@ -28,7 +28,7 @@ test("a task becomes a draft and back, whatever its date", () => {
 
 test("the body leaves out what is empty, and never cuts or cleans what was typed", () => {
   const draft = { ...newDraft(today), title: "  spaced title  ", notes: "   ", mode: "noDate" as const };
-  expect(inputOf(draft)).toEqual({ title: "  spaced title  ", schedule: { kind: "oneOff", when: { mode: "noDate" } }, miss_policy: "stays_until_handled" });
+  expect(inputOf(draft)).toEqual({ title: "  spaced title  ", schedule: { kind: "oneOff", when: { mode: "noDate" } }, miss_policy: "staysUntilHandled" });
   expect(inputOf({ ...draft, notes: " a\n\nb " })?.notes).toBe(" a\n\nb ");
 });
 
@@ -66,7 +66,7 @@ describe("a task that repeats after completion", () => {
       title: "Change AC filter",
       notes: "n",
       schedule: { kind: "afterCompletion", every: 2, unit: "weeks", firstDue: "2026-11-20", end: "2027-06-30" },
-      miss_policy: "stays_until_handled",
+      miss_policy: "staysUntilHandled",
       assignee_id: id("a", 1),
     });
   });
@@ -186,10 +186,10 @@ describe("a task that repeats on the calendar", () => {
       { pattern: "nthWeekday", every: 3, ordinal: "first", weekday: "wednesday" },
     ];
     for (const rule of rules) {
-      const stored = task(5, "Bulk", { schedule: { kind: "calendar", from: "2026-03-01", end: "2028-12-31", rule }, miss_policy: "stays_until_handled" });
+      const stored = task(5, "Bulk", { schedule: { kind: "calendar", from: "2026-03-01", end: "2028-12-31", rule }, miss_policy: "staysUntilHandled" });
       const draft = draftOf(stored, today);
       expect(draft).toMatchObject({ kind: "calendar", pattern: rule.pattern, calFrom: "2026-03-01", hasEnd: true, endDate: "2028-12-31" });
-      expect(inputOf(draft)).toEqual({ title: "Bulk", schedule: stored.schedule, miss_policy: "stays_until_handled" });
+      expect(inputOf(draft)).toEqual({ title: "Bulk", schedule: stored.schedule, miss_policy: "staysUntilHandled" });
     }
   });
 
@@ -205,28 +205,28 @@ describe("a task that repeats on the calendar", () => {
 
 describe("what happens if the day passes", () => {
   test("a new task follows the default of its kind until the member chooses", () => {
-    expect(defaultPolicyOf("oneOff")).toBe("stays_until_handled");
-    expect(defaultPolicyOf("afterCompletion")).toBe("stays_until_handled");
-    expect(defaultPolicyOf("calendar")).toBe("auto_discard");
+    expect(defaultPolicyOf("oneOff")).toBe("staysUntilHandled");
+    expect(defaultPolicyOf("afterCompletion")).toBe("staysUntilHandled");
+    expect(defaultPolicyOf("calendar")).toBe("autoDiscard");
     let draft = newDraft(today);
-    expect(draft.missPolicy).toBe("stays_until_handled");
+    expect(draft.missPolicy).toBe("staysUntilHandled");
     draft = withChange(draft, { kind: "calendar" });
-    expect(draft.missPolicy).toBe("auto_discard");
+    expect(draft.missPolicy).toBe("autoDiscard");
     draft = withChange(draft, { kind: "afterCompletion" });
-    expect(draft.missPolicy).toBe("stays_until_handled");
-    draft = withChange(draft, { missPolicy: "auto_discard" });
-    expect(draft).toMatchObject({ missPolicy: "auto_discard", policyTouched: true });
-    expect(withChange(draft, { kind: "oneOff" }).missPolicy).toBe("auto_discard");
-    expect(withChange(draft, { kind: "calendar" }).missPolicy).toBe("auto_discard");
+    expect(draft.missPolicy).toBe("staysUntilHandled");
+    draft = withChange(draft, { missPolicy: "autoDiscard" });
+    expect(draft).toMatchObject({ missPolicy: "autoDiscard", policyTouched: true });
+    expect(withChange(draft, { kind: "oneOff" }).missPolicy).toBe("autoDiscard");
+    expect(withChange(draft, { kind: "calendar" }).missPolicy).toBe("autoDiscard");
   });
 
   test("choosing the policy the kind already has is still a choice", () => {
-    const draft = withChange(withChange(newDraft(today), { kind: "calendar" }), { missPolicy: "auto_discard" });
-    expect(withChange(draft, { kind: "oneOff" }).missPolicy).toBe("auto_discard");
+    const draft = withChange(withChange(newDraft(today), { kind: "calendar" }), { missPolicy: "autoDiscard" });
+    expect(withChange(draft, { kind: "oneOff" }).missPolicy).toBe("autoDiscard");
   });
 
   test("an existing task shows its stored policy and changing its kind does not change it", () => {
-    for (const stored of ["auto_discard", "stays_until_handled"] as const) {
+    for (const stored of ["autoDiscard", "staysUntilHandled"] as const) {
       const draft = draftOf(task(6, "T", { miss_policy: stored }), today);
       expect(draft).toMatchObject({ missPolicy: stored, policyTouched: true });
       for (const kind of ["calendar", "afterCompletion", "oneOff"] as const) expect(withChange(draft, { kind }).missPolicy).toBe(stored);
@@ -234,14 +234,14 @@ describe("what happens if the day passes", () => {
   });
 
   test("it is asked for every kind but a one-off task with no date, which is sent as stays until handled", () => {
-    const draft = withChange(newDraft(today), { missPolicy: "auto_discard" });
+    const draft = withChange(newDraft(today), { missPolicy: "autoDiscard" });
     expect(policyShown(draft)).toBe(true);
     expect(policyShown({ ...draft, mode: "deadline" })).toBe(true);
     expect(policyShown({ ...draft, kind: "afterCompletion", mode: "noDate" })).toBe(true);
     expect(policyShown({ ...draft, kind: "calendar", mode: "noDate" })).toBe(true);
     expect(policyShown({ ...draft, mode: "noDate" })).toBe(false);
-    expect(policyOf(draft)).toBe("auto_discard");
-    expect(policyOf({ ...draft, mode: "noDate" })).toBe("stays_until_handled");
-    expect(inputOf({ ...draft, title: "x", mode: "noDate" })?.miss_policy).toBe("stays_until_handled");
+    expect(policyOf(draft)).toBe("autoDiscard");
+    expect(policyOf({ ...draft, mode: "noDate" })).toBe("staysUntilHandled");
+    expect(inputOf({ ...draft, title: "x", mode: "noDate" })?.miss_policy).toBe("staysUntilHandled");
   });
 });

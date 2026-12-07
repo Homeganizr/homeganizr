@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
-import { useQueryClient } from "@tanstack/react-query";
 import { ServerMessage } from "../../api/serverMessage";
 import { Button, ButtonLink } from "../../components/Button/Button";
 import { Chip } from "../../components/Chip/Chip";
@@ -13,12 +12,11 @@ import { TextInput } from "../../components/TextInput/TextInput";
 import { Toggle } from "../../components/Toggle/Toggle";
 import { Label } from "../../components/Type/Type";
 import { useFormat } from "../../i18n/format";
-import { useLanguage } from "../../i18n";
 import { useSingleShot } from "../../lib/useSingleShot";
-import { schedulePreviewQuery } from "../../schedule/queries";
+import { readSchedulePreview } from "../../schedule/queries";
 import type { HouseholdMember } from "../../members/queries";
 import type { Room } from "../../rooms/queries";
-import { refusalOf, useSaveTask } from "../../tasks/queries";
+import { refusalOf, useSaveTask, type Task } from "../../tasks/queries";
 import {
   everyMax,
   everyMin,
@@ -73,8 +71,6 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
   const save = useSaveTask(taskId);
   const once = useSingleShot();
   const form = useRef<HTMLFormElement>(null);
-  const queryClient = useQueryClient();
-  const language = useLanguage();
   const format = useFormat();
   const [typed, setDraft] = useState(initial);
   const [problems, setProblems] = useState<Problems>({});
@@ -150,13 +146,14 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
 
   /**
    * The day a saved task first shows on Now, when it is later than today. A calendar rule's first date is the server's
-   * to work out, so it is read from the preview of what was saved (the one the plain-words box already holds, or asked
-   * now); when that cannot be read, the editor goes back as for a task that is on Now today.
+   * to work out, so it is asked now, after the save, for the saved task (its own policy, the occurrence it kept): never
+   * from the plain-words box's cache, nor from a read that was on its way before the save. When it cannot be read, the
+   * editor goes back as for a task that is on Now today.
    */
-  async function laterDayOfSaved(saved: Parameters<typeof laterDayOf>[0]) {
-    if (saved.kind !== "calendar") return laterDayOf(saved, today);
+  async function laterDayOfSaved(saved: Task) {
+    if (saved.schedule.kind !== "calendar") return laterDayOf(saved.schedule, today);
     try {
-      const preview = await queryClient.ensureQueryData(schedulePreviewQuery(language, saved, taskId, policyOf(draft)));
+      const preview = await readSchedulePreview(saved.schedule, saved.id);
       const first = preview.nextDates[0];
       return first && first > today ? first : null;
     } catch {
@@ -200,7 +197,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
         const saved = await save(body);
         if (!mounted.current) return;
         // A task on a later day is not on Now yet, and nothing else shows it: the editor goes to Now, which says so, once.
-        const later = await laterDayOfSaved(saved.schedule);
+        const later = await laterDayOfSaved(saved);
         if (!mounted.current) return;
         void navigate(later ? "/now" : from, { state: later ? { saved: { date: later } } : null });
       } catch (error) {
@@ -312,8 +309,8 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
         ? t("screens.editor.countedFromHintWeeks")
         : t("screens.editor.countedFromHintMonths");
   const policyOptions: { value: MissPolicy; title: string; text: string }[] = [
-    { value: "auto_discard", title: t("screens.editor.policyAuto"), text: t("screens.editor.policyAutoText") },
-    { value: "stays_until_handled", title: t("screens.editor.policyStays"), text: t("screens.editor.policyStaysText") },
+    { value: "autoDiscard", title: t("screens.editor.policyAuto"), text: t("screens.editor.policyAutoText") },
+    { value: "staysUntilHandled", title: t("screens.editor.policyStays"), text: t("screens.editor.policyStaysText") },
   ];
   const personOptions = [{ value: "", label: t("chip.nobody") }, ...members.map((member) => ({ value: member.id, label: member.name }))];
 
@@ -377,7 +374,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
       {policyShown(draft) ? (
         <div className={styles.fact}>
           <Label>{t("screens.editor.policyPanel")}</Label>
-          <b>{draft.missPolicy === "auto_discard" ? t("screens.editor.factDrops") : t("screens.editor.factStays")}</b>
+          <b>{draft.missPolicy === "autoDiscard" ? t("screens.editor.factDrops") : t("screens.editor.factStays")}</b>
         </div>
       ) : null}
       <div className={styles.fact}>
@@ -491,7 +488,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
                 <div className={styles.field}>
                   {draft.pattern === "interval" ? (
                     <div className={styles.rule} role="group" aria-label={t("screens.editor.ruleLegend")}>
-                      <span>{draft.calUnit === "weeks" ? t("screens.editor.everyCalendarWeeks") : t("screens.editor.everyCalendar")}</span>
+                      <span>{draft.calUnit === "weeks" ? t("screens.editor.everyCalendarWeeks", { count: calCount }) : t("screens.editor.everyCalendar", { count: calCount })}</span>
                       {everyInput(t("screens.editor.everyLabel"))}
                       <Select
                         aria-label={t("screens.editor.unitLabel")}
@@ -515,20 +512,22 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
                         legend={t("screens.editor.weekdaysLegend")}
                         name="weekdays"
                         busy={saving}
+                        describedBy={problems.weekdays ? noteIds.weekdays : undefined}
+                        invalid={!!problems.weekdays}
                         value={draft.weekdays}
                         options={weekdays.map((day, index) => ({ value: day, label: format.weekdayKey(index), accessibleName: format.weekdayAt(index) }))}
                         onChange={(chosen) => change({ weekdays: chosen as Weekday[] })}
                       />
                       <EditorNote id={noteIds.weekdays} text={problems.weekdays} />
                       <div className={styles.rule} role="group" aria-label={t("screens.editor.ruleLegend")}>
-                        <span>{t("screens.editor.everyCalendarWeeks")}</span>
+                        <span>{t("screens.editor.everyCalendarWeeks", { count: calCount })}</span>
                         {everyInput(t("screens.editor.everyWeeksLabel"))}
                         <span>{t("screens.editor.unitWeeks", { count: calCount })}</span>
                       </div>
                     </>
                   ) : draft.pattern === "dayOfMonth" ? (
                     <div className={styles.rule} role="group" aria-label={t("screens.editor.ruleLegend")}>
-                      <span>{t("screens.editor.theWord")}</span>
+                      <span>{t("screens.editor.dayOfMonthLead")}</span>
                       <TextInput
                         id={ids.day}
                         type="number"
@@ -542,7 +541,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
                         {...about.day}
                         onChange={(event) => change({ day: event.target.value })}
                       />
-                      <span>{t("screens.editor.ofTheMonthEvery")}</span>
+                      <span>{t("screens.editor.ofTheMonthEvery", { count: calCount })}</span>
                       {everyInput(t("screens.editor.everyMonthsLabel"))}
                       <span>{t("screens.editor.unitMonths", { count: calCount })}</span>
                     </div>
@@ -573,7 +572,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
                           </option>
                         ))}
                       </Select>
-                      <span>{t("screens.editor.ofTheMonthEvery")}</span>
+                      <span>{t("screens.editor.ofTheMonthEvery", { count: calCount })}</span>
                       {everyInput(t("screens.editor.everyMonthsLabel"))}
                       <span>{t("screens.editor.unitMonths", { count: calCount })}</span>
                     </div>

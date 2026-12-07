@@ -68,7 +68,7 @@ export const everyMax = 999;
 export const isEvery = (value: string) => /^\d{1,3}$/.test(value) && Number(value) >= everyMin && Number(value) <= everyMax;
 
 /** What a task of this kind does when its day passes, until the member says otherwise. */
-export const defaultPolicyOf = (kind: Kind): MissPolicy => (kind === "calendar" ? "auto_discard" : "stays_until_handled");
+export const defaultPolicyOf = (kind: Kind): MissPolicy => (kind === "calendar" ? "autoDiscard" : "staysUntilHandled");
 
 /** Whether a day of the month is a whole number from 1 to 31. */
 export const isDayOfMonth = (value: string) => /^\d{1,2}$/.test(value) && Number(value) >= 1 && Number(value) <= 31;
@@ -220,7 +220,7 @@ export function laterDayOf(schedule: Schedule, today: string): string | null {
 export const policyShown = (draft: Draft) => !(draft.kind === "oneOff" && draft.mode === "noDate");
 
 /** The policy the task is saved with: the chosen one while it is shown, else the default of a task with no date. */
-export const policyOf = (draft: Draft): MissPolicy => (policyShown(draft) ? draft.missPolicy : "stays_until_handled");
+export const policyOf = (draft: Draft): MissPolicy => (policyShown(draft) ? draft.missPolicy : "staysUntilHandled");
 
 /**
  * The draft with a change applied. Until the member has chosen a policy, it follows the kind; once chosen (or when the

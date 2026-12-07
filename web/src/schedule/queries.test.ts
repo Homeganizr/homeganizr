@@ -77,24 +77,24 @@ test("tasks.changed while a preview is on its way reads only the preview on scre
 });
 
 test("the policy is named in the question and in its key, so that the dates are the ones that policy gives", async () => {
-  expect(scheduleKeys.preview("en", schedule, undefined, "auto_discard")).not.toEqual(scheduleKeys.preview("en", schedule));
-  expect(scheduleKeys.preview("en", schedule, undefined, "auto_discard")).not.toEqual(scheduleKeys.preview("en", schedule, undefined, "stays_until_handled"));
+  expect(scheduleKeys.preview("en", schedule, undefined, "autoDiscard")).not.toEqual(scheduleKeys.preview("en", schedule));
+  expect(scheduleKeys.preview("en", schedule, undefined, "autoDiscard")).not.toEqual(scheduleKeys.preview("en", schedule, undefined, "staysUntilHandled"));
   const taskId = "0198d000-0000-7000-8000-000000000007";
   const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => json(200, preview));
   const client = new QueryClient();
-  await client.fetchQuery(schedulePreviewQuery("en", schedule, undefined, "auto_discard"));
-  await client.fetchQuery(schedulePreviewQuery("en", schedule, taskId, "stays_until_handled"));
+  await client.fetchQuery(schedulePreviewQuery("en", schedule, undefined, "autoDiscard"));
+  await client.fetchQuery(schedulePreviewQuery("en", schedule, taskId, "staysUntilHandled"));
   const asked = fetchSpy.mock.calls.map((call) => new URL((call[0] as Request).url).search);
-  expect(asked).toEqual(["?missPolicy=auto_discard", `?taskId=${taskId}&missPolicy=stays_until_handled`]);
+  expect(asked).toEqual(["?missPolicy=autoDiscard", `?taskId=${taskId}&missPolicy=staysUntilHandled`]);
 });
 
 test("tasks.changed marks out of date the previews of a task being edited, whatever their policy, and leaves a new task's alone", async () => {
   const taskId = "0198d000-0000-7000-8000-000000000007";
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => json(200, preview));
   const client = new QueryClient();
-  await client.fetchQuery(schedulePreviewQuery("en", schedule, taskId, "auto_discard"));
-  await client.fetchQuery(schedulePreviewQuery("en", schedule, undefined, "auto_discard"));
+  await client.fetchQuery(schedulePreviewQuery("en", schedule, taskId, "autoDiscard"));
+  await client.fetchQuery(schedulePreviewQuery("en", schedule, undefined, "autoDiscard"));
   applyTasksChanged(client);
-  expect(client.getQueryState(scheduleKeys.preview("en", schedule, taskId, "auto_discard"))?.isInvalidated).toBe(true);
-  expect(client.getQueryState(scheduleKeys.preview("en", schedule, undefined, "auto_discard"))?.isInvalidated).toBe(false);
+  expect(client.getQueryState(scheduleKeys.preview("en", schedule, taskId, "autoDiscard"))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(scheduleKeys.preview("en", schedule, undefined, "autoDiscard"))?.isInvalidated).toBe(false);
 });

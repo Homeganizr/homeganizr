@@ -169,11 +169,11 @@ describe("a schedule that repeats after completion", () => {
     fetchSpy.mockResolvedValue(json(200, { sentence: "Every Monday.", nextDates: dates(3) }));
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <SchedulePlain schedule={schedule} missPolicy="stays_until_handled" />
+        <SchedulePlain schedule={schedule} missPolicy="staysUntilHandled" />
       </QueryClientProvider>,
     );
     await screen.findByText("Every Monday.");
-    expect(new URL(sentRequest(0).url).search).toBe("?missPolicy=stays_until_handled");
+    expect(new URL(sentRequest(0).url).search).toBe("?missPolicy=staysUntilHandled");
   });
 
   test("says what is missing, and sends nothing, while it waits", () => {

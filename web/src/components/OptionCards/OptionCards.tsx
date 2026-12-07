@@ -24,7 +24,7 @@ export type OptionCardsProps = {
 };
 
 /**
- * Cards to choose one thing from, each with a lamp, a title and a line of explanation (the mockup's `optcard`). A radio
+ * Cards to choose one thing from (`onChange` is also called when the chosen card is pressed again), each with a lamp, a title and a line of explanation (the mockup's `optcard`). A radio
  * group: arrow keys move the choice. The chosen card is latched down and lit.
  */
 export function OptionCards({ legend, name, options, value, onChange, busy }: OptionCardsProps) {
@@ -43,6 +43,11 @@ export function OptionCards({ legend, name, options, value, onChange, busy }: Op
               tabIndex={option.previewState ? -1 : undefined}
               onChange={() => {
                 if (!busy) onChange(option.value);
+              }}
+              // Pressing the card that is already chosen is a choice too: it changes nothing now, and the owner of the
+              // value can tell it was meant (onChange alone is silent for it).
+              onClick={() => {
+                if (!busy && option.value === value) onChange(option.value);
               }}
             />
             <span className={styles.face}>

@@ -21,6 +21,18 @@ export const scheduleKeys = {
 };
 
 /**
+ * One question to the server, outside the query cache: nothing cached or already on its way can answer it. For what
+ * must be read after something changed (the first date of a task that was just saved).
+ */
+export async function readSchedulePreview(schedule: Schedule, taskId?: string, missPolicy?: MissPolicy, signal?: AbortSignal) {
+  const query = { ...(taskId ? { taskId } : {}), ...(missPolicy ? { missPolicy } : {}) };
+  const res = await api.POST("/api/v1/schedule/preview", { body: schedule, signal, ...(taskId || missPolicy ? { params: { query } } : {}) });
+  if (res.data) return res.data;
+  if (res.error?.message) throw new ServerMessage(res.error.message, res.response.status);
+  throw new Error("no answer");
+}
+
+/**
  * The server's plain-language restatement of a schedule, with its next dates. A query, not a mutation: nothing is saved.
  * With `taskId` (a task being edited) the dates are the ones saving this schedule on that task would give. With
  * `missPolicy` they are the ones the task would have with that policy; left out, the server uses the task's own, or
@@ -30,13 +42,7 @@ export const schedulePreviewQuery = (language: Language, schedule: Schedule, tas
   queryOptions({
     queryKey: scheduleKeys.preview(language, schedule, taskId, missPolicy),
     retry: false,
-    queryFn: async () => {
-      const query = { ...(taskId ? { taskId } : {}), ...(missPolicy ? { missPolicy } : {}) };
-      const res = await api.POST("/api/v1/schedule/preview", { body: schedule, ...(taskId || missPolicy ? { params: { query } } : {}) });
-      if (res.data) return res.data;
-      if (res.error?.message) throw new ServerMessage(res.error.message, res.response.status);
-      throw new Error("no answer");
-    },
+    queryFn: ({ signal }) => readSchedulePreview(schedule, taskId, missPolicy, signal),
   });
 
 export function useSchedulePreview(schedule: Schedule, taskId?: string, missPolicy?: MissPolicy) {
