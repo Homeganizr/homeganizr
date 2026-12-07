@@ -42,9 +42,16 @@ type RollForwardLock interface {
 	// every transaction opened in fn runs on that connection, one after the
 	// other: a holder never needs a second connection, and between its
 	// transactions it is not idle in one. It is given back when fn returns.
-	// It must not be called inside a transaction.
+	// When that connection is lost, every transaction fn opens afterwards
+	// fails with ErrConnectionLost. It must not be called inside a
+	// transaction.
 	Hold(ctx context.Context, fn func(ctx context.Context) error) error
 }
+
+// ErrConnectionLost is a transaction inside RollForwardLock.Hold that failed
+// because the connection the holder runs on is gone: nothing more can be
+// done until Hold returns.
+var ErrConnectionLost = errors.New("the roll-forward lock's connection is gone")
 
 // RollForwardRepository finds the households whose tasks are due to be
 // brought up to date. It is the one question asked across households, and

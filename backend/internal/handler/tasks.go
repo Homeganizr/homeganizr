@@ -21,8 +21,8 @@ import (
 type Tasks interface {
 	GetNow(ctx context.Context) (service.Now, error)
 	Get(ctx context.Context, id uuid.UUID) (store.Task, error)
-	Create(ctx context.Context, in service.TaskInput) (store.Task, error)
-	Update(ctx context.Context, id uuid.UUID, in service.TaskInput) (store.Task, error)
+	Create(ctx context.Context, in service.TaskInput) (service.SavedTask, error)
+	Update(ctx context.Context, id uuid.UUID, in service.TaskInput) (service.SavedTask, error)
 	// Complete and Discard return the date of the next occurrence they set,
 	// or the zero date when nothing follows.
 	Complete(ctx context.Context, occurrenceID uuid.UUID) (schedule.Date, error)
@@ -51,6 +51,10 @@ const (
 
 func (h *Handler) GetNow(ctx context.Context, _ gen.GetNowRequestObject) (gen.GetNowResponseObject, error) {
 	now, err := h.tasks.GetNow(ctx)
+	if errors.Is(err, service.ErrTasksBusy) {
+		r := refusal{status: http.StatusServiceUnavailable, code: codeUnavailable, id: i18n.ErrorNowBusy}
+		return gen.GetNow503JSONResponse{NowBusyJSONResponse: gen.NowBusyJSONResponse(refuse(ctx, r))}, nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -84,11 +88,11 @@ func (h *Handler) CreateTask(ctx context.Context, req gen.CreateTaskRequestObjec
 	}
 	task, err := h.tasks.Create(ctx, in)
 	if err == nil {
-		out, err := taskToAPI(task)
+		out, err := taskToAPI(task.Task)
 		if err != nil {
 			return nil, err
 		}
-		return gen.CreateTask201JSONResponse(savedTaskToAPI(out, schedule.Date{})), nil
+		return gen.CreateTask201JSONResponse(savedTaskToAPI(out, task.ShowsOnNowFrom)), nil
 	}
 	var tooMany *service.TooManyError
 	if r, ok := taskRefusal(err); ok {
@@ -117,11 +121,11 @@ func (h *Handler) UpdateTask(ctx context.Context, req gen.UpdateTaskRequestObjec
 	}
 	task, err := h.tasks.Update(ctx, req.TaskId, in)
 	if err == nil {
-		out, err := taskToAPI(task)
+		out, err := taskToAPI(task.Task)
 		if err != nil {
 			return nil, err
 		}
-		return gen.UpdateTask200JSONResponse(savedTaskToAPI(out, schedule.Date{})), nil
+		return gen.UpdateTask200JSONResponse(savedTaskToAPI(out, task.ShowsOnNowFrom)), nil
 	}
 	var tooMany *service.TooManyError
 	if r, ok := taskRefusal(err); ok {
@@ -494,7 +498,7 @@ func taskToAPI(t store.Task) (gen.Task, error) {
 	if err != nil {
 		return gen.Task{}, err
 	}
-	out := gen.Task{Id: t.ID, Title: t.Title, Schedule: sch, MissPolicy: missPolicyToAPI(schedule.DefaultMissPolicy(t.Schedule.Kind)), AssigneeId: t.AssigneeID, RoomId: t.RoomID}
+	out := gen.Task{Id: t.ID, Title: t.Title, Schedule: sch, MissPolicy: missPolicyToAPI(t.Policy), AssigneeId: t.AssigneeID, RoomId: t.RoomID}
 	if t.Notes != "" {
 		notes := t.Notes
 		out.Notes = &notes

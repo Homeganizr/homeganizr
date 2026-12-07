@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -28,6 +29,7 @@ import (
 type stubTasks struct {
 	now  service.Now
 	task store.Task
+	from schedule.Date // the day Create and Update say the task shows on Now from
 	next schedule.Date // what Complete and Discard answer
 	err  error
 	got  *service.TaskInput
@@ -40,18 +42,18 @@ func (s stubTasks) Complete(context.Context, uuid.UUID) (schedule.Date, error) {
 }
 func (s stubTasks) Discard(context.Context, uuid.UUID) (schedule.Date, error) { return s.next, s.err }
 func (s stubTasks) Undo(context.Context, uuid.UUID) error                     { return s.err }
-func (s stubTasks) Create(_ context.Context, in service.TaskInput) (store.Task, error) {
+func (s stubTasks) Create(_ context.Context, in service.TaskInput) (service.SavedTask, error) {
 	if s.got != nil {
 		*s.got = in
 	}
-	return s.task, s.err
+	return service.SavedTask{Task: s.task, ShowsOnNowFrom: s.from}, s.err
 }
 
-func (s stubTasks) Update(_ context.Context, _ uuid.UUID, in service.TaskInput) (store.Task, error) {
+func (s stubTasks) Update(_ context.Context, _ uuid.UUID, in service.TaskInput) (service.SavedTask, error) {
 	if s.got != nil {
 		*s.got = in
 	}
-	return s.task, s.err
+	return service.SavedTask{Task: s.task, ShowsOnNowFrom: s.from}, s.err
 }
 
 type stubMembers struct {
@@ -131,6 +133,30 @@ func TestTaskAnswers(t *testing.T) {
 		assert.IsType(t, gen.UpdateTask200JSONResponse{}, resp)
 		assert.Equal(t, service.TaskInput{Title: "Bins", Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}, got)
 	})
+	t.Run("a saved task says from which day it shows on Now", func(t *testing.T) {
+		later := schedule.Date{Year: 2026, Month: 12, Day: 14}
+		body := &gen.TaskInput{Title: "Bins", Schedule: when(t, gen.OneOffNoDate{Mode: gen.NoDate})}
+		withDay := strings.TrimSuffix(wantTask, "}") + `,"shows_on_now_from":"2026-12-14"}`
+		for name, call := range map[string]func(stubTasks) (any, error){
+			"create": func(s stubTasks) (any, error) {
+				return tasksHandler(s).CreateTask(ctx, gen.CreateTaskRequestObject{Body: body})
+			},
+			"update": func(s stubTasks) (any, error) {
+				return tasksHandler(s).UpdateTask(ctx, gen.UpdateTaskRequestObject{TaskId: task.ID, Body: body})
+			},
+		} {
+			resp, err := call(stubTasks{task: task, from: later})
+			require.NoError(t, err)
+			raw, err := json.Marshal(resp)
+			require.NoError(t, err)
+			assert.JSONEq(t, withDay, string(raw), name)
+			resp, err = call(stubTasks{task: task})
+			require.NoError(t, err)
+			raw, err = json.Marshal(resp)
+			require.NoError(t, err)
+			assert.JSONEq(t, wantTask, string(raw), "%s: on Now today, nothing said", name)
+		}
+	})
 	t.Run("a repeating task", func(t *testing.T) {
 		monthly := schedule.Schedule{Kind: schedule.AfterCompletionKind, AfterCompletion: schedule.AfterCompletion{
 			Interval: schedule.Interval{Every: 2, Unit: schedule.Weeks}, FirstDue: schedule.Date{Year: 2026, Month: 12, Day: 9},
@@ -194,7 +220,7 @@ func TestTaskAnswers(t *testing.T) {
 
 				// A stored calendar task reads back in the contract's form,
 				// with its policy, on getTask and on Now.
-				cal := store.Task{ID: task.ID, Title: "Bins", Schedule: want}
+				cal := store.Task{ID: task.ID, Title: "Bins", Schedule: want, Policy: schedule.AutoDiscard}
 				resp, err := tasksHandler(stubTasks{task: cal}).GetTask(ctx, gen.GetTaskRequestObject{TaskId: task.ID})
 				require.NoError(t, err)
 				raw, err := json.Marshal(resp)
@@ -272,6 +298,9 @@ func TestTaskAnswers(t *testing.T) {
 	undo := func(h *handler.Handler) (any, error) {
 		return h.UndoOccurrence(ctx, gen.UndoOccurrenceRequestObject{OccurrenceId: occ})
 	}
+	getNow := func(h *handler.Handler) (any, error) {
+		return h.GetNow(ctx, gen.GetNowRequestObject{})
+	}
 	get := func(h *handler.Handler) (any, error) {
 		return h.GetTask(ctx, gen.GetTaskRequestObject{TaskId: task.ID})
 	}
@@ -297,6 +326,7 @@ func TestTaskAnswers(t *testing.T) {
 		"create busy":             {service.ErrTasksBusy, create, gen.CreateTask503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
 		"update busy":             {service.ErrTasksBusy, update, gen.UpdateTask503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
 		"undo busy":               {service.ErrTasksBusy, undo, gen.UndoOccurrence503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
+		"now busy":                {service.ErrTasksBusy, getNow, gen.GetNow503JSONResponse{}, "unavailable", i18n.ErrorNowBusy, ""},
 		"create schedule in past": {&schedule.ValidationError{Field: "oneOff.date", Reason: schedule.OneOffDatePast}, create, gen.CreateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidOneOffDatePast, "oneOff.date"},
 		"update schedule in past": {&schedule.ValidationError{Field: "oneOff.date", Reason: schedule.OneOffDatePast}, update, gen.UpdateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidOneOffDatePast, "oneOff.date"},
 		"create calendar kind":    {&schedule.ValidationError{Field: "kind", Reason: schedule.KindUnknown}, create, gen.CreateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidKindUnknown, "kind"},

@@ -666,6 +666,10 @@ other = "You already have 1000 tasks to do, the most a household can have. Nothi
 description = "Task editor: saving a task did not go through because other tasks of the household were being saved at the same moment. Nothing changed; trying again works."
 other = "Tasks are busy right now. Nothing was saved. Try again in a moment."
 
+[error.unavailable.now_busy]
+description = "Now: the list could not be read because another request was bringing the household's tasks up to date at the same moment. Nothing is wrong; trying again works."
+other = "The list is being brought up to date. Try again in a moment."
+
 [error.task_not_found.missing]
 description = "Task editor: the task being opened or saved does not exist in the household."
 other = "That task doesn't exist anymore."

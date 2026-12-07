@@ -148,6 +148,10 @@ type TasksConfig struct {
 	// UndoWindow is how long after an occurrence was completed or discarded
 	// it can be brought back.
 	UndoWindow time.Duration `mapstructure:"undo-window"`
+	// RollForwardInterval is how often each instance looks for households
+	// whose day has turned and brings their tasks up to date (it also does
+	// at start-up).
+	RollForwardInterval time.Duration `mapstructure:"roll-forward-interval"`
 }
 
 // InvitesConfig is how long an invite link lasts and how many invite emails
@@ -294,6 +298,7 @@ func (c Config) Validate() error {
 		"live.ping-interval":                   c.Live.PingInterval,
 		"live.session-check-interval":          c.Live.SessionCheckInterval,
 		"tasks.undo-window":                    c.Tasks.UndoWindow,
+		"tasks.roll-forward-interval":          c.Tasks.RollForwardInterval,
 		"invites.lifetime":                     c.Invites.Lifetime,
 	} {
 		if d <= 0 {
@@ -425,6 +430,7 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Int("tasks.write-rate-per-minute", 60, "changes to tasks (create, edit, complete, discard, undo) a member may make per minute, after a burst")
 	fs.Int("tasks.write-burst", 20, "changes to tasks a member may make at once")
 	fs.Duration("tasks.undo-window", 10*time.Second, "how long after a task was marked done or discarded it can be brought back with Undo")
+	fs.Duration("tasks.roll-forward-interval", time.Minute, "how often to bring up to date the tasks of households whose day has turned (also done at start-up)")
 	fs.Duration("invites.lifetime", 7*24*time.Hour, "how long an invite link works after it was sent or sent again")
 	fs.Int("invites.household-mail-limit", 20, "invite emails (new invites and sending again) one household may send per hour")
 	fs.Int("passwords.max-concurrent", 4, "password hashes computed at once (19 MiB each); others wait")

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -51,7 +52,7 @@ func appConfig(httpCfg config.HTTPConfig) config.Config {
 		Households: config.HouseholdsConfig{CreationOpen: true, CreationLimit: 50, CreationNetworkLimit: 500, CreationWindow: time.Hour},
 		Preview:    config.PreviewConfig{RatePerMinute: 600, Burst: 100},
 		Rooms:      config.RoomsConfig{WriteRatePerMinute: 6000, WriteBurst: 1000},
-		Tasks:      config.TasksConfig{WriteRatePerMinute: 6000, WriteBurst: 1000, UndoWindow: service.DefaultUndoWindow},
+		Tasks:      config.TasksConfig{WriteRatePerMinute: 6000, WriteBurst: 1000, UndoWindow: service.DefaultUndoWindow, RollForwardInterval: time.Minute},
 		Invites:    config.InvitesConfig{Lifetime: 7 * 24 * time.Hour, HouseholdMailLimit: 20},
 		Passwords:  config.PasswordsConfig{MaxConcurrent: 4, MaxWaiting: service.DefaultMaxWaiting, MaxPerAddress: service.DefaultMaxPerClient},
 		SignIn: config.SignInConfig{
@@ -74,6 +75,11 @@ type appStack struct {
 	admin *pgxpool.Pool
 	// sweeper is the sweep serve runs on a ticker; tests call it directly.
 	sweeper service.Sweeper
+	// rollForwarder is the roll-forward job serve runs on a ticker; tests
+	// call it directly (rollForward).
+	rollForwarder service.RollForwarder
+	// logger is the stack's logger, whose lines logs records.
+	logger *slog.Logger
 	// cookieName is the session cookie's name for the configuration.
 	cookieName string
 	// passwords is the app's hasher, whose queue a test may fill itself.
@@ -90,6 +96,10 @@ type appStack struct {
 	// is signed in with the session token, as an agent's will be once
 	// access tokens exist (over /mcp nobody is signed in yet).
 	agentMCP func(t *testing.T, token string) *httptest.Server
+	// otherInstance wires another instance of the app over the same
+	// database and clock, and returns its roll-forward job: what a second
+	// server would run.
+	otherInstance func(t *testing.T) service.RollForwarder
 }
 
 // asAgent is a carrier that finds the same session token in every request,
@@ -128,14 +138,20 @@ func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, in
 	adminURL, appURL := testdb.Migrated(t)
 	logger, rec := logtest.New(t)
 	ctx := observability.WithLogger(t.Context(), logger)
+	// Eight connections, unless the configuration names a size.
+	maxConns := int32(8)
+	if cfg.Database.MaxConns > 0 {
+		maxConns = int32(cfg.Database.MaxConns) //nolint:gosec // a test's small pool size
+	}
 	pool, err := postgres.NewPool(ctx, appURL, postgres.PoolConfig{
-		MaxConns: 8, MaxConnLifetime: time.Hour, StatementTimeout: 10 * time.Second, IdleInTransactionTimeout: 10 * time.Second,
+		MaxConns: maxConns, MaxConnLifetime: time.Hour, StatementTimeout: 10 * time.Second, IdleInTransactionTimeout: 10 * time.Second,
 	})
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 	require.NoError(t, postgres.CheckApplicationRole(ctx, pool), "the stack runs as the application role")
+	// Four connections: a test may hold two rows and still look around.
 	admin, err := postgres.NewPool(ctx, adminURL, postgres.PoolConfig{
-		MaxConns: 2, MaxConnLifetime: time.Hour, StatementTimeout: 10 * time.Second, IdleInTransactionTimeout: 10 * time.Second,
+		MaxConns: 4, MaxConnLifetime: time.Hour, StatementTimeout: 10 * time.Second, IdleInTransactionTimeout: 10 * time.Second,
 	})
 	require.NoError(t, err)
 	t.Cleanup(admin.Close)
@@ -179,16 +195,28 @@ func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, in
 		cookieName = api.InsecureSessionCookieName
 	}
 	return appStack{
-		stack:      stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients), metrics: m, pinger: p, logs: rec},
-		clock:      c,
-		admin:      admin,
-		sweeper:    a.sweeper,
-		cookieName: cookieName,
-		passwords:  a.passwords,
-		stopHub:    stopHub,
-		liveChecks: checks,
-		livePings:  pings,
-		mailbox:    mailbox,
+		stack:         stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients), metrics: m, pinger: p, logs: rec},
+		clock:         c,
+		admin:         admin,
+		sweeper:       a.sweeper,
+		rollForwarder: a.rollForwarder,
+		logger:        logger,
+		cookieName:    cookieName,
+		passwords:     a.passwords,
+		stopHub:       stopHub,
+		liveChecks:    checks,
+		livePings:     pings,
+		mailbox:       mailbox,
+		otherInstance: func(t *testing.T) service.RollForwarder {
+			t.Helper()
+			other, err := wireApp(ctx, wiring{
+				pool: pool, health: &pinger{}, cfg: cfg, reg: observability.NewMetrics().Registerer(), version: "t", now: c.Now, hashing: hashing,
+				liveChecks: eventstest.NewTicks().Ticker, livePings: eventstest.NewTicks().Ticker,
+				confirmationSender: mailbox, publicOrigin: "https://web.example.test",
+			})
+			require.NoError(t, err)
+			return other.rollForwarder
+		},
 		agentMCP: func(t *testing.T, token string) *httptest.Server {
 			t.Helper()
 			_, srv, err := newAPI(a.handler, observability.NewMetrics(), cfg.HTTP, logger, "t",

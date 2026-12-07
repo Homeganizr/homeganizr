@@ -293,6 +293,9 @@ func newTasksFixture(t *testing.T) (tasksFixture, context.Context) {
 		svc: &service.TaskService{
 			Tasks: repo, Occurrences: memOccurrences{repo}, Households: oneHousehold{timeZone: "Pacific/Auckland"},
 			Members: memMembers{repo}, Tx: lockedTx{&repo.mu}, Now: clock.Now, Events: pub, UndoWindow: service.DefaultUndoWindow,
+			// The roll-forward lock: nothing to hold across instances in one
+			// process.
+			RollForwardLock: inline{},
 		},
 		repo: repo, pub: pub, logs: logs, clock: clock, member: member,
 	}, ctx
@@ -318,7 +321,7 @@ func (f tasksFixture) create(t *testing.T, ctx context.Context, title string, s 
 	f.clock.Advance(time.Second)
 	task, err := f.svc.Create(ctx, service.TaskInput{Title: title, Schedule: s})
 	require.NoError(t, err)
-	return task
+	return task.Task
 }
 
 func titles(list []store.NowOccurrence) []string {

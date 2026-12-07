@@ -48,29 +48,33 @@ func (f *fakeTasks) Get(_ context.Context, id uuid.UUID) (store.Task, error) {
 	return t, nil
 }
 
-func (f *fakeTasks) Create(_ context.Context, in service.TaskInput) (store.Task, error) {
+func (f *fakeTasks) Create(_ context.Context, in service.TaskInput) (service.SavedTask, error) {
 	if in.Title == "" {
-		return store.Task{}, service.ErrTitleBlank
+		return service.SavedTask{}, service.ErrTitleBlank
 	}
 	if in.Schedule.Kind == schedule.CalendarKind && in.Schedule.Calendar.Every > 1 {
 		// What the engine would refuse, standing in for any refusal of the
 		// schedule.
-		return store.Task{}, &schedule.ValidationError{Field: "calendar.every", Reason: schedule.EveryOutOfRange}
+		return service.SavedTask{}, &schedule.ValidationError{Field: "calendar.every", Reason: schedule.EveryOutOfRange}
 	}
 	t := store.Task{ID: uuid.New(), Title: in.Title, Notes: in.Notes, Schedule: in.Schedule, AssigneeID: in.AssigneeID, RoomID: in.RoomID}
 	f.tasks[t.ID] = t
 	f.open[uuid.New()] = t.ID
-	return t, nil
+	saved := service.SavedTask{Task: t}
+	if in.Schedule.Kind == schedule.OneOffKind && in.Schedule.OneOff.Mode == schedule.ScheduledDay {
+		saved.ShowsOnNowFrom = in.Schedule.OneOff.Date // its day is ahead, in these tests
+	}
+	return saved, nil
 }
 
-func (f *fakeTasks) Update(_ context.Context, id uuid.UUID, in service.TaskInput) (store.Task, error) {
+func (f *fakeTasks) Update(_ context.Context, id uuid.UUID, in service.TaskInput) (service.SavedTask, error) {
 	t, ok := f.tasks[id]
 	if !ok {
-		return store.Task{}, service.ErrTaskNotFound
+		return service.SavedTask{}, service.ErrTaskNotFound
 	}
 	t.Title, t.Notes, t.Schedule = in.Title, in.Notes, in.Schedule
 	f.tasks[id] = t
-	return t, nil
+	return service.SavedTask{Task: t}, nil
 }
 
 // fakeNext is the next date the fake gives a repeating task.
@@ -188,6 +192,7 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 	require.False(t, res.IsError, "%+v", res.Content)
 	assert.Contains(t, string(text(res)), `"Water the ferns"`)
 	assert.NotContains(t, string(text(res)), `"notes"`, "a field left out is emptied")
+	assert.NotContains(t, string(text(res)), `"shows_on_now_from"`, "on Now today: nothing said")
 
 	res = call("get_now", map[string]any{})
 	require.False(t, res.IsError, "%+v", res.Content)
@@ -217,6 +222,19 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 	assert.JSONEq(t, `{"code":"cannot_undo","message":"That can't be undone anymore."}`, string(text(res)))
 	res = call("discard_occurrence", map[string]any{"occurrenceId": occ})
 	require.False(t, res.IsError, "%+v", res.Content)
+
+	// A task whose day is ahead says from which day it shows on Now.
+	res = call("create_task", map[string]any{"body": map[string]any{"title": "Post the letter",
+		"schedule": map[string]any{"kind": "oneOff", "when": map[string]any{"mode": "scheduledDay", "date": "2026-12-14"}}}})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.Contains(t, string(text(res)), `"shows_on_now_from":"2026-12-14"`)
+	var later struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal(text(res), &later))
+	res = call("get_task", map[string]any{"taskId": later.ID})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.NotContains(t, string(text(res)), `"shows_on_now_from"`, "reading a task says nothing of it")
 
 	// A task that repeats after completion: the agent is told the next date.
 	monthly := map[string]any{"kind": "afterCompletion", "every": 1, "unit": "months", "firstDue": "2026-12-06", "end": "2027-12-06"}

@@ -8,11 +8,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
@@ -340,11 +342,14 @@ func TestTheRollForwardLockIsBoundedAndPerHousehold(t *testing.T) {
 	require.NoError(t, short.Hold(tenant.With(t.Context(), b), func(context.Context) error { return nil }))
 	close(release)
 	require.NoError(t, <-done)
+	d.requireRollForwardFree(t, b) // checked once a's holder has ended: a failed check must not leave it waiting
+	d.requireRollForwardFree(t, a)
 	require.NoError(t, short.Hold(tenant.With(t.Context(), a), func(context.Context) error { return nil }), "free once the holder ends")
+	d.requireRollForwardFree(t, a)
 
 	failed := errors.New("the walk failed")
 	assert.ErrorIs(t, lock.Hold(tenant.With(t.Context(), a), func(context.Context) error { return failed }), failed)
-	require.NoError(t, short.Hold(tenant.With(t.Context(), a), func(context.Context) error { return nil }), "free once a failed holder ends")
+	d.requireRollForwardFree(t, a)
 
 	// A holder whose context ends while it holds the lock gives it back.
 	ctx, cancel := context.WithCancel(tenant.With(t.Context(), a))
@@ -353,7 +358,7 @@ func TestTheRollForwardLockIsBoundedAndPerHousehold(t *testing.T) {
 		return NewTransactor(d.app).Do(ctx, func(context.Context) error { return nil })
 	})
 	assert.ErrorIs(t, err, context.Canceled)
-	require.NoError(t, short.Hold(tenant.With(t.Context(), a), func(context.Context) error { return nil }), "free once a cancelled holder ends")
+	d.requireRollForwardFree(t, a)
 
 	// Neither inside a transaction nor inside another hold.
 	assert.ErrorIs(t, d.inHousehold(t, a, func(ctx context.Context) error {
@@ -415,6 +420,61 @@ func TestTheRollForwardLockUsesOneConnection(t *testing.T) {
 	require.Len(t, pids, 2)
 	assert.Equal(t, pids[0], pids[1], "one connection")
 	// The pool's one connection went back, without the lock.
+	d.requireRollForwardFree(t, a)
 	require.NoError(t, NewRollForwardLock(one).Hold(ctx, func(context.Context) error { return nil }))
+	d.requireRollForwardFree(t, a)
 	require.NoError(t, NewTransactor(one).Do(ctx, func(context.Context) error { return nil }))
+}
+
+// requireRollForwardFree checks, from a session of its own, that no session
+// holds the household's roll-forward lock. Asking from the holder's session
+// would prove nothing: an advisory lock is re-entrant, so the session that
+// still holds it gets it again.
+func (d tenancyDB) requireRollForwardFree(t *testing.T, household uuid.UUID) {
+	t.Helper()
+	conn, err := pgx.Connect(t.Context(), d.adminURL)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, conn.Close(t.Context())) }()
+	got, err := gen.New(conn).TryLockRollForward(t.Context(), household.String())
+	require.NoError(t, err)
+	require.True(t, got, "the roll-forward lock was given back")
+	freed, err := gen.New(conn).UnlockRollForward(t.Context(), household.String())
+	require.NoError(t, err)
+	require.True(t, freed)
+}
+
+// When the connection a holder runs on is lost, every transaction it opens
+// afterwards says so (store.ErrConnectionLost), and the lock is free: the
+// session that held it has ended.
+func TestALostRollForwardConnectionIsSaid(t *testing.T) {
+	d := newTenancyDB(t)
+	a, _ := d.household(t, "a@example.com")
+	ctx, cancel := context.WithTimeout(tenant.With(t.Context(), a), 10*time.Second)
+	defer cancel()
+	tx := NewTransactor(d.app)
+	err := NewRollForwardLock(d.app).Hold(ctx, func(ctx context.Context) error {
+		var pid int32
+		if err := tx.Do(ctx, func(ctx context.Context) error {
+			q, err := householdTx(ctx)
+			if err != nil {
+				return err
+			}
+			return q.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&pid)
+		}); err != nil {
+			return err
+		}
+		if _, err := d.admin.Exec(ctx, `SELECT pg_terminate_backend($1)`, pid); err != nil {
+			return err
+		}
+		for range 2 {
+			err := tx.Do(ctx, func(context.Context) error { return nil })
+			if !errors.Is(err, store.ErrConnectionLost) {
+				return fmt.Errorf("want the connection lost, got %v", err)
+			}
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	d.requireRollForwardFree(t, a)
+	require.NoError(t, tx.Do(ctx, func(context.Context) error { return nil }), "the pool carries on")
 }

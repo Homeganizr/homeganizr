@@ -52,8 +52,9 @@ const (
 )
 
 // TaskInput is a task's definition as a member gives it, to create a task
-// or to replace one. Every field is given: an empty one means none, except
-// Policy, whose zero value means the default of the schedule's kind.
+// or to replace one. Every field is given: an empty one means none. A zero
+// Policy is the default of the schedule's kind when creating, and the
+// task's own policy when editing.
 type TaskInput struct {
 	Title      string
 	Notes      string
@@ -95,26 +96,60 @@ type TaskService struct {
 	Limiter *MemberLimiter
 	// UndoWindow is how long after the action an undo is accepted.
 	UndoWindow time.Duration
+	// IdentityTx and RollForward find, across households, the households
+	// whose tasks are due to be brought up to date (RollForwardDue). Nil
+	// when the service is not given the job.
+	IdentityTx  Transactor
+	RollForward store.RollForwardRepository
+	// RollForwardLock lets one walk of a household run at a time across
+	// instances (see walk). Every transaction of a walk runs on the one
+	// connection it holds.
+	RollForwardLock store.RollForwardLock
+
+	walks walkLocks
 }
 
 // GetNow returns the household's open occurrences in the sections of Now.
 // An occurrence dated later than today is in none of them.
+//
+// What it answers is up to date on today: when a task the roll-forward job
+// has not reached yet is due (an auto-discard occurrence whose day has
+// passed, a calendar occurrence a newer date has replaced), the household is
+// walked first, by the same code as the job, and every open screen of the
+// household is told. Reading the open occurrences is all it costs when
+// nothing is due, which is almost always: the engine decides in memory, and
+// no lock is taken. A walk another caller is running is waited for (at most
+// a few seconds; past that ErrTasksBusy), not repeated. An occurrence still
+// due after the walk, because its task could not be brought up to date, is
+// left out of the answer and logged at Error: never shown stale.
 func (s *TaskService) GetNow(ctx context.Context) (Now, error) {
 	if _, ok := auth.From(ctx); !ok {
 		return Now{}, errNotSignedIn
 	}
 	var now Now
 	var open []store.NowOccurrence
-	err := s.Tx.Do(ctx, func(ctx context.Context) error {
+	for walks := 0; ; walks++ {
 		var err error
-		if now.Today, err = s.today(ctx, s.now()); err != nil {
-			return err
+		if now.Today, _, open, err = s.readOpen(ctx); err != nil {
+			return Now{}, err
 		}
-		open, err = s.Occurrences.ListOpen(ctx)
-		return err
-	})
-	if err != nil {
-		return Now{}, err
+		if !anyDue(open, now.Today) {
+			break
+		}
+		// A second walk finds something due only if the day turned during
+		// the first, or a task failed again; after it, what is still due is
+		// left out.
+		if walks == 2 {
+			open = s.leaveOutDue(ctx, open, now.Today)
+			break
+		}
+		w, err := s.walk(ctx)
+		if err != nil {
+			return Now{}, err
+		}
+		if w.failed > 0 {
+			walks = 1 // what failed now will fail again: one more read, then leave it out
+		}
 	}
 	now.DueToday, now.StillOpen, now.AnyTime = []store.NowOccurrence{}, []store.NowOccurrence{}, []store.NowOccurrence{}
 	for _, o := range open {
@@ -150,6 +185,31 @@ func (s *TaskService) GetNow(ctx context.Context) (Now, error) {
 	return now, nil
 }
 
+// anyDue reports whether a task among open is due to be brought up to date.
+func anyDue(open []store.NowOccurrence, today schedule.Date) bool {
+	for _, o := range open {
+		if isDue(o.Task, o.Due, today) {
+			return true
+		}
+	}
+	return false
+}
+
+// leaveOutDue returns open without the occurrences still due to be brought up
+// to date, logging each at Error: their tasks could not be.
+func (s *TaskService) leaveOutDue(ctx context.Context, open []store.NowOccurrence, today schedule.Date) []store.NowOccurrence {
+	kept := open[:0:0]
+	for _, o := range open {
+		if !isDue(o.Task, o.Due, today) {
+			kept = append(kept, o)
+			continue
+		}
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "occurrence left out of Now: its task could not be brought up to date",
+			slog.String(observability.KeyTaskID, o.Task.ID.String()), slog.String(observability.KeyOccurrenceID, o.ID.String()))
+	}
+	return kept
+}
+
 // byCreation orders by when the task was created, then by id (version 7
 // ids follow creation too).
 func byCreation(a, b store.NowOccurrence) int {
@@ -173,33 +233,56 @@ func (s *TaskService) Get(ctx context.Context, id uuid.UUID) (store.Task, error)
 	return task, err
 }
 
+// SavedTask is a task just created or edited, and the first day it will be
+// on Now when that is later than today: zero when the task is on Now today
+// (in any section) or has nothing open. It is worked out in the save's
+// transaction, from the occurrence the save opened or kept.
+type SavedTask struct {
+	store.Task
+	ShowsOnNowFrom schedule.Date
+}
+
+// showsOnNowFrom is SavedTask.ShowsOnNowFrom for task t whose open
+// occurrence is open (nil when none) on today: the occurrence's date when
+// Now does not show it yet, since a dated occurrence is on Now from its date.
+func showsOnNowFrom(t store.Task, open *schedule.Occurrence, today schedule.Date) schedule.Date {
+	if open == nil || schedule.NowSection(engineTask(t), open, today) != schedule.NotNow {
+		return schedule.Date{}
+	}
+	return open.Due
+}
+
 // Create creates a task and its open occurrence. It refuses a title or
 // notes that break their rules (ErrTitle*, ErrNotes*), a schedule the engine
 // refuses on today (*schedule.ValidationError: a date before today), a
 // member or room that is not the household's (ErrAssigneeNotFound,
 // ErrTaskRoomNotFound), and a household that has MaxOpenTasks open tasks
 // already (ErrTooManyTasks).
-func (s *TaskService) Create(ctx context.Context, in TaskInput) (store.Task, error) {
+func (s *TaskService) Create(ctx context.Context, in TaskInput) (SavedTask, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
-		return store.Task{}, errNotSignedIn
+		return SavedTask{}, errNotSignedIn
 	}
 	if err := s.allow(id.MemberID); err != nil {
-		return store.Task{}, err
+		return SavedTask{}, err
 	}
 	fields, err := cleanTask(in)
 	if err != nil {
-		return store.Task{}, err
+		return SavedTask{}, err
 	}
+	if fields.Policy == 0 {
+		fields.Policy = schedule.DefaultMissPolicy(fields.Schedule.Kind)
+	}
+	fields.Policy = policyFor(fields.Schedule, fields.Policy)
 	taskID, err := uuid.NewV7()
 	if err != nil {
-		return store.Task{}, fmt.Errorf("task id: %w", err)
+		return SavedTask{}, fmt.Errorf("task id: %w", err)
 	}
 	occurrenceID, err := uuid.NewV7()
 	if err != nil {
-		return store.Task{}, fmt.Errorf("occurrence id: %w", err)
+		return SavedTask{}, fmt.Errorf("occurrence id: %w", err)
 	}
-	var task store.Task
+	var task SavedTask
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		if err := s.lock(ctx); err != nil {
 			return err
@@ -214,25 +297,26 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (store.Task, err
 		if err != nil {
 			return err
 		}
-		res, err := schedule.Create(engineTask(store.Task{Schedule: fields.Schedule}), today)
+		res, err := schedule.Create(engineTask(store.Task{Schedule: fields.Schedule, Policy: fields.Policy}), today)
 		if err != nil {
 			return err
 		}
 		if err := s.checkRoom(ctx); err != nil {
 			return err
 		}
-		task, err = s.Tasks.Create(ctx, taskID, fields, now)
+		task.Task, err = s.Tasks.Create(ctx, taskID, fields, now)
 		if err != nil {
 			return taskReference(err)
 		}
 		if res.Open == nil { // Create always opens one
 			return errNothingOpened
 		}
+		task.ShowsOnNowFrom = showsOnNowFrom(task.Task, res.Open, today)
 		_, err = s.Occurrences.Open(ctx, occurrenceID, task.ID, res.Open.Due, now)
 		return err
 	})
 	if err != nil {
-		return store.Task{}, err
+		return SavedTask{}, err
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "task created",
 		slog.String(observability.KeyTaskID, task.ID.String()), slog.String(observability.KeyOccurrenceID, occurrenceID.String()))
@@ -240,40 +324,49 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (store.Task, err
 	return task, nil
 }
 
+// policyFor is the miss policy stored for a task with schedule sch given
+// policy p: p, except that a one-off task with no date always stays until
+// handled (it has no day to pass), whatever was sent.
+func policyFor(sch schedule.Schedule, p schedule.MissPolicy) schedule.MissPolicy {
+	if sch.Kind == schedule.OneOffKind && sch.OneOff.Mode == schedule.NoDate {
+		return schedule.StaysUntilHandled
+	}
+	return p
+}
+
 // errNothingOpened: the engine started a task without an occurrence, which
 // it never does.
 var errNothingOpened = errors.New("the scheduling engine opened no occurrence for a new task")
 
-// errUnstoredClosure: the engine asked to record an occurrence that was
-// never stored, which no schedule a task can have yet does (only a miss
-// policy of auto-discard, or a calendar rule, rolls through occurrences
-// that were never stored).
-var errUnstoredClosure = errors.New("the scheduling engine closed an occurrence that was never stored")
+// errUnstoredClosure: the engine asked to close the stored open occurrence
+// of a task that has none, which it never does.
+var errUnstoredClosure = errors.New("the scheduling engine closed an open occurrence the task does not have")
 
-// Update replaces a task's definition. A schedule equal to the stored one
-// is not checked again and leaves the occurrence alone. A different one
+// Update replaces a task's definition. The task is first brought up to date
+// on today, as the roll-forward job would. A schedule equal to the stored
+// one is not checked again and leaves the occurrence alone. A different one
 // follows Create's date rule; the open occurrence, if any, is closed as
-// superseded on today by the member, and a new one opens. Opening one where
-// none was open counts against MaxOpenTasks. A task that is not the
-// household's is ErrTaskNotFound; the other refusals are Create's.
-func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput) (store.Task, error) {
+// superseded on today by the member, and a new one opens (the engine's Edit,
+// with its one exception for the interval or end date of a task that repeats
+// after completion). A different miss policy applies at once to the open
+// occurrence. A zero Policy keeps the task's own. Opening one where none was
+// open counts against MaxOpenTasks. A task that is not the household's is
+// ErrTaskNotFound; the other refusals are Create's.
+func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput) (SavedTask, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
-		return store.Task{}, errNotSignedIn
+		return SavedTask{}, errNotSignedIn
 	}
 	if err := s.allow(id.MemberID); err != nil {
-		return store.Task{}, err
+		return SavedTask{}, err
 	}
 	fields, err := cleanTask(in)
 	if err != nil {
-		return store.Task{}, err
+		return SavedTask{}, err
 	}
-	newID, err := uuid.NewV7()
-	if err != nil {
-		return store.Task{}, fmt.Errorf("occurrence id: %w", err)
-	}
-	var task store.Task
+	var task SavedTask
 	var opened uuid.UUID
+	var rolled bool
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		// The household's lock, then the task's row: the one order every
 		// change takes them in.
@@ -295,55 +388,58 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 		if err != nil {
 			return err
 		}
-		var open *schedule.Occurrence
-		stored, err := s.Occurrences.GetOpen(ctx, taskID)
-		switch {
-		case err == nil:
-			open = &schedule.Occurrence{Due: stored.Due}
-		case !errors.Is(err, store.ErrNotFound):
+		// Brought up to date first, by nobody, as the job would have: what
+		// the edit then closes is the member's doing.
+		stored, err := s.openOf(ctx, taskID)
+		if err != nil {
 			return err
 		}
+		if stored, rolled, err = s.rollTask(ctx, old, stored, today, now); err != nil {
+			return err
+		}
+		var open *schedule.Occurrence
+		if stored != nil {
+			open = &schedule.Occurrence{Due: stored.Due}
+		}
+		if fields.Policy == 0 {
+			fields.Policy = old.Policy
+		}
+		fields.Policy = policyFor(fields.Schedule, fields.Policy)
 		updated := old
-		updated.Schedule = fields.Schedule
+		updated.Schedule, updated.Policy = fields.Schedule, fields.Policy
 		res, err := schedule.Edit(engineTask(old), open, engineTask(updated), today)
 		if err != nil {
 			return err
 		}
-		closedStored := false
-		for _, c := range res.Closed {
-			if !c.Existing {
-				return errUnstoredClosure
-			}
-			closedStored = true
-		}
-		replace := res.Open != nil && (open == nil || closedStored)
-		if replace && open == nil {
+		if open == nil && res.Open != nil {
 			// Something opens where nothing was open: the household gets
 			// one more open task.
 			if err := s.checkRoom(ctx); err != nil {
 				return err
 			}
 		}
-		task, err = s.Tasks.Update(ctx, taskID, fields, now)
+		task.Task, err = s.Tasks.Update(ctx, taskID, fields, now)
 		if err != nil {
 			return taskReference(err)
 		}
-		for _, c := range res.Closed {
-			member := id.MemberID
-			if err := s.Occurrences.Close(ctx, stored.ID, store.Action{State: c.State, On: c.On, By: &member, At: now}); err != nil {
-				return err
-			}
+		member := id.MemberID
+		next, err := s.record(ctx, taskID, stored, res, now, &member)
+		if err != nil {
+			return err
 		}
-		if replace {
-			if _, err := s.Occurrences.Open(ctx, newID, taskID, res.Open.Due, now); err != nil {
-				return err
+		if next != nil {
+			if stored == nil || next.ID != stored.ID {
+				opened = next.ID
 			}
-			opened = newID
+			task.ShowsOnNowFrom = showsOnNowFrom(task.Task, &schedule.Occurrence{Due: next.Due}, today)
 		}
 		return nil
 	})
 	if err != nil {
-		return store.Task{}, err
+		return SavedTask{}, err
+	}
+	if rolled {
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelDebug, "task brought up to date", slog.String(observability.KeyTaskID, taskID.String()))
 	}
 	attrs := []slog.Attr{slog.String(observability.KeyTaskID, task.ID.String())}
 	if opened != uuid.Nil {
@@ -491,8 +587,13 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 		if occ.State != schedule.Done && occ.State != schedule.Discarded {
 			return ErrCannotUndo
 		}
-		if s.now().Sub(occ.ActedAt) > s.UndoWindow {
+		now := s.now()
+		if now.Sub(occ.ActedAt) > s.UndoWindow {
 			return ErrCannotUndo
+		}
+		today, err := s.today(ctx, now)
+		if err != nil {
+			return err
 		}
 		// The next occurrence the action set, if it set one.
 		var next *store.Occurrence
@@ -500,6 +601,11 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 		case err == nil:
 			if n.State != schedule.Open {
 				return ErrCannotUndo // done, discarded or superseded since
+			}
+			if isDue(task, n.Due, today) {
+				// The day has turned on it: it has expired or been replaced,
+				// even if nothing has recorded it yet.
+				return ErrCannotUndo
 			}
 			next = &n
 		case !errors.Is(err, store.ErrNotFound):
@@ -554,6 +660,16 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 		if errors.Is(err, store.ErrOccurrenceNotOpen) || errors.Is(err, store.ErrOpenOccurrenceExists) {
 			return ErrCannotUndo
 		}
+		if err != nil {
+			return err
+		}
+		// Back as it was. If the day has turned since the action (an undo
+		// just after midnight), it is then brought up to date like any
+		// other task: an auto-discard occurrence of yesterday expires, a
+		// calendar occurrence a newer date has reached is replaced.
+		reopened := occ
+		reopened.State, reopened.ActedOn, reopened.ActedBy, reopened.ActedAt = schedule.Open, schedule.Date{}, nil, time.Time{}
+		_, _, err = s.rollTask(ctx, task, &reopened, today, now)
 		return err
 	})
 	if err != nil {
@@ -674,15 +790,19 @@ func (s *TaskService) now() time.Time { return s.Now().Truncate(time.Microsecond
 // change included, that the tasks changed, after the change is committed.
 // It carries nothing: a screen reads Now again.
 func (s *TaskService) publish(ctx context.Context, id auth.Identity) {
+	s.publishTo(ctx, id.HouseholdID)
+}
+
+// publishTo tells every open screen of the household that its tasks changed.
+func (s *TaskService) publishTo(ctx context.Context, household uuid.UUID) {
 	if s.Events != nil {
-		s.Events.Publish(ctx, events.ToHousehold(id.HouseholdID), events.Message{Type: events.TypeTasksChanged})
+		s.Events.Publish(ctx, events.ToHousehold(household), events.Message{Type: events.TypeTasksChanged})
 	}
 }
 
-// engineTask is what the scheduling engine needs of a task. The miss policy
-// is the default for the kind: no task chooses another yet.
+// engineTask is what the scheduling engine needs of a task.
 func engineTask(t store.Task) schedule.Task {
-	return schedule.Task{Schedule: t.Schedule, Policy: schedule.DefaultMissPolicy(t.Schedule.Kind)}
+	return schedule.Task{Schedule: t.Schedule, Policy: t.Policy}
 }
 
 // taskReference maps a member or room the household does not have.
@@ -699,20 +819,9 @@ func taskReference(err error) error {
 // cleanTask checks a task's title and notes and returns its fields ready to
 // store. The title follows the rule of room names (cleanLine), up to 120
 // characters; the notes keep their line breaks (cleanLines), up to 2000
-// characters, and blank notes are none. The engine checks the schedule
-// itself.
-//
-// For now a task's schedule is one-off or repeats after completion, and its
-// miss policy is its kind's default: tasks that repeat on the calendar and
-// another miss policy have no storage yet, so they are refused as an invalid
-// schedule.
+// characters, and blank notes are none. The engine checks the schedule and
+// the miss policy (a zero Policy is left for the caller to fill).
 func cleanTask(in TaskInput) (store.TaskFields, error) {
-	if in.Schedule.Kind == schedule.CalendarKind {
-		return store.TaskFields{}, &schedule.ValidationError{Field: "kind", Reason: schedule.KindUnknown}
-	}
-	if in.Policy != 0 && in.Policy != schedule.DefaultMissPolicy(in.Schedule.Kind) {
-		return store.TaskFields{}, &schedule.ValidationError{Field: "policy", Reason: schedule.PolicyUnknown}
-	}
 	title, problem := cleanLine(in.Title, maxTitleChars)
 	switch problem {
 	case lineBlank:
@@ -729,7 +838,7 @@ func cleanTask(in TaskInput) (store.TaskFields, error) {
 	case lineUnusable, lineBlank:
 		return store.TaskFields{}, ErrNotesUnusable
 	}
-	return store.TaskFields{Title: title, Notes: notes, Schedule: in.Schedule, AssigneeID: in.AssigneeID, RoomID: in.RoomID}, nil
+	return store.TaskFields{Title: title, Notes: notes, Schedule: in.Schedule, Policy: in.Policy, AssigneeID: in.AssigneeID, RoomID: in.RoomID}, nil
 }
 
 // MemberService lists the members of the signed-in member's household.

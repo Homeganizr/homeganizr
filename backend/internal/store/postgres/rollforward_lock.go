@@ -38,6 +38,15 @@ func NewRollForwardLock(db Acquirer) *RollForwardLock {
 	return &RollForwardLock{db: db, wait: rollForwardLockWait, poll: 20 * time.Millisecond}
 }
 
+// releaseWait bounds giving a connection back clean: the unlock at the end
+// of Hold and the rollback of a transaction that did not commit run even
+// when the caller's context has ended, but for at most this long. Past it
+// the connection is closed (pgx closes it when a query's context expires),
+// and the pool destroys it instead of keeping it: a database that stopped
+// answering cannot keep a connection out of the pool, and so cannot hang
+// the pool's Close at shutdown.
+const releaseWait = 5 * time.Second
+
 // rollForwardLockWait is how long a caller waits for another to finish
 // bringing the household's tasks up to date, as tasksLockWait.
 const rollForwardLockWait = 2 * time.Second
@@ -53,9 +62,10 @@ func pinnedConn(ctx context.Context) (*pgxpool.Conn, bool) {
 // Hold runs fn holding the context's household's roll-forward lock. It asks
 // for the lock without waiting in the database, again every poll, for at
 // most wait; past that it returns store.ErrTasksBusy. The lock is given back
-// when fn returns, whatever it returns. When that cannot be confirmed, or
-// asking for the lock failed, the connection is closed instead of going
-// back to the pool: ending the session gives back every lock it held.
+// when fn returns, whatever it returns, within releaseWait. When that
+// cannot be confirmed, or asking for the lock failed, the connection is
+// closed instead of going back to the pool: ending the session gives back
+// every lock it held.
 func (l *RollForwardLock) Hold(ctx context.Context, fn func(ctx context.Context) error) (err error) {
 	id, ok := tenant.From(ctx)
 	if !ok {
@@ -75,7 +85,8 @@ func (l *RollForwardLock) Hold(ctx context.Context, fn func(ctx context.Context)
 	key := id.String()
 	locked, clean := false, true
 	defer func() {
-		after := context.WithoutCancel(ctx)
+		after, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseWait)
+		defer cancel()
 		if locked {
 			freed, uerr := q.UnlockRollForward(after, key)
 			clean = clean && uerr == nil && freed

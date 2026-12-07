@@ -128,6 +128,14 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 		defer close(swept)
 		app.sweeper.Run(sweepCtx)
 	}()
+	// So does the job that brings tasks up to date as days turn: once now,
+	// then on its interval.
+	rollCtx, stopRoll := context.WithCancel(ctx)
+	rolled := make(chan struct{})
+	go func() {
+		defer close(rolled)
+		app.rollForwarder.Run(rollCtx)
+	}()
 	// The live hub too. A signal cancels ctx, so its connections are closed
 	// ("going away") while the servers drain: a hijacked connection is not
 	// in-flight work net/http waits for.
@@ -146,6 +154,12 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 		boundServer{name: serverAPI, srv: newServer(ctx, public, cfg.HTTP), ln: publicLn},
 		boundServer{name: serverMetrics, srv: newMetricsServer(ctx, metrics, cfg.HTTP), ln: metricsLn},
 	)
+	// The job publishes to the hub and reads the database: stopped first. A
+	// run in progress stops at its next query. A job that does not stop
+	// within the shutdown timeout is left behind (logged at Error), so that
+	// it cannot hang the process.
+	stopRoll()
+	waitForRollForward(ctx, log, rolled, cfg.HTTP.ShutdownTimeout)
 	// Connections still check their sessions in the database: closed before
 	// the pool.
 	stopMail()
@@ -174,10 +188,13 @@ const (
 // app is what serve builds from the configuration: the handler, how
 // requests are identified, and how their client address is found.
 type app struct {
-	handler       *handler.Handler
-	auth          apiAuth
-	clients       *clientaddr.Resolver
-	sweeper       service.Sweeper
+	handler *handler.Handler
+	auth    apiAuth
+	clients *clientaddr.Resolver
+	sweeper service.Sweeper
+	// rollForwarder brings tasks up to date as days turn; its Run must run
+	// beside the servers.
+	rollForwarder service.RollForwarder
 	confirmations *service.Confirmations
 	// passwords is the hasher and its queue.
 	passwords *service.Passwords
@@ -269,6 +286,16 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		},
 		func(r store.OccurrenceRepository) store.OccurrenceRepository {
 			return cache.NewOccurrenceRepository(r)
+		})
+	rollForward := wire(c, store.RollForwardRepository(postgres.NewRollForwardRepository()),
+		func(r store.RollForwardRepository, l querylog.QueryLog) store.RollForwardRepository {
+			return querylog.NewRollForwardRepository(r, l)
+		},
+		func(r store.RollForwardRepository, g prometheus.Registerer) store.RollForwardRepository {
+			return querymetrics.NewRollForwardRepository(r, g)
+		},
+		func(r store.RollForwardRepository) store.RollForwardRepository {
+			return cache.NewRollForwardRepository(r)
 		})
 	credentials := wire(c, store.CredentialRepository(postgres.NewCredentialRepository()),
 		func(r store.CredentialRepository, l querylog.QueryLog) store.CredentialRepository {
@@ -371,8 +398,10 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	}
 	taskService := &service.TaskService{
 		Tasks: tasks, Occurrences: occurrences, Households: households, Members: members, Tx: householdTx, Now: now, Events: hub,
-		Limiter:    service.NewMemberLimiter(cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst, now),
-		UndoWindow: cfg.Tasks.UndoWindow,
+		RollForwardLock: postgres.NewRollForwardLock(pool),
+		Limiter:         service.NewMemberLimiter(cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst, now),
+		UndoWindow:      cfg.Tasks.UndoWindow,
+		IdentityTx:      postgres.NewIdentityTransactor(pool), RollForward: rollForward,
 	}
 	memberService := &service.MemberService{Members: members, Tx: householdTx}
 	cookie := api.NewSessionCookie(cfg.Session.CookieSecure, service.SessionLifetime)
@@ -388,6 +417,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		auth:          apiAuth{authenticator: accounts, carriers: []api.Carrier{cookie}},
 		clients:       clientaddr.New(trusted),
 		sweeper:       service.Sweeper{Accounts: accounts, Interval: cfg.Sweep.Interval},
+		rollForwarder: service.RollForwarder{Tasks: taskService, Interval: cfg.Tasks.RollForwardInterval},
 		passwords:     passwords,
 		hub:           hub,
 	}, nil
@@ -442,4 +472,18 @@ func wire[R any](c chain, storage R, logged func(R, querylog.QueryLog) R, measur
 		repo = cached(repo)
 	}
 	return repo
+}
+
+// waitForRollForward waits until the roll-forward job has stopped (done is
+// closed), at most bound. Past it, it logs at Error and returns: shutdown
+// goes on without the job.
+func waitForRollForward(ctx context.Context, log *slog.Logger, done <-chan struct{}, bound time.Duration) {
+	timer := time.NewTimer(bound)
+	defer timer.Stop()
+	select {
+	case <-done:
+	case <-timer.C:
+		log.LogAttrs(ctx, slog.LevelError, "the roll-forward job did not stop in time: shutting down without it",
+			observability.Millis(observability.KeyTimeoutMS, bound))
+	}
 }
