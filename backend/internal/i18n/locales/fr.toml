@@ -12,6 +12,12 @@ other = "Une fois, le {{.Date}}."
 [schedule.once.by]
 other = "Une fois, au plus tard le {{.Date}}."
 
+[schedule.once.on_at]
+other = "Une fois, le {{.Date}} à {{.Time}}."
+
+[schedule.once.by_at]
+other = "Une fois, au plus tard le {{.Date}} à {{.Time}}."
+
 [schedule.once.whenever]
 other = "Une fois, quand on veut."
 
@@ -95,6 +101,9 @@ other = "Dans les mois plus courts, le dernier jour."
 
 [schedule.until]
 other = "Jusqu'au {{.Date}}."
+
+[schedule.at]
+other = "À {{.Time}}."
 
 # The editor's secondary line, under the schedule sentence.
 
@@ -405,7 +414,22 @@ other = "{{.First}}, {{.Rest}}"
 [list.end]
 other = "{{.First}} et {{.Rest}}"
 
+[time.h24]
+other = "{{.Hour2}}:{{.Minute}}"
+
+[time.h12.am]
+other = "{{.Hour}}:{{.Minute}} AM"
+
+[time.h12.pm]
+other = "{{.Hour}}:{{.Minute}} PM"
+
 # Error answers: the message of an API error response, or of an error result returned to an AI agent.
+
+[error.invalid_time_of_day.malformed]
+other = "Indique une heure au format HH:MM, de 00:00 à 23:59."
+
+[error.invalid_time_of_day.undated]
+other = "Une tâche sans date ne peut pas avoir d'heure. Choisis un jour ou une date limite, ou retire l'heure."
 
 [error.internal.unexpected]
 other = "erreur interne"
