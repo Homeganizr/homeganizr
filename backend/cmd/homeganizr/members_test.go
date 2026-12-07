@@ -548,7 +548,8 @@ func TestADroppedFirstInviteCanBeSentAgain(t *testing.T) {
 // An invite refused after its email was counted (here: another request
 // holds the household's members lock) gives the count back: the retry the
 // 503 asks for goes through instead of waiting out the address's minute, and
-// the household's hour is spent only on emails sent.
+// the household's hour is spent only on invites that pass every refusal,
+// even when the deployment-wide cooldown then drops the message.
 func TestARefusedInviteCostsNoMail(t *testing.T) {
 	httpCfg := testHTTPConfig()
 	httpCfg.RequestTimeout = 5 * time.Second // longer than the members lock's wait
