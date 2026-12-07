@@ -29,6 +29,27 @@ for (const viewport of [phone, computer]) {
   signedIn.describe(`one press, one request at ${viewport.width}px`, () => {
     signedIn.use({ viewport });
 
+    signedIn("a double click on the 24-hour key saves the time format once", async ({ page }) => {
+      await page.goto("/house");
+      const panel = page.getByRole("region", { name: "Time format" });
+      const radio = panel.getByRole("radio", { name: /^24-hour/ });
+      const key = panel.locator("label").filter({ has: page.getByRole("radio", { name: /^24-hour/ }) });
+      await expect(key).toBeVisible();
+      const hold = await holdRequests(page, "**/api/v1/me", "PATCH");
+      const sent = writes(page);
+      await key.dblclick();
+      await hold.caught;
+      await expect(radio).toHaveAttribute("aria-disabled", "true");
+      expect(await settled(page)).toBe(200);
+      expect(hold.held()).toBe(1);
+      const saved = page.waitForResponse((response) =>
+        new URL(response.url()).pathname === "/api/v1/me" && response.request().method() === "PATCH");
+      hold.release();
+      expect((await saved).status()).toBe(200);
+      await expect(radio).toBeChecked();
+      expect(sent.calls).toEqual(["PATCH /api/v1/me"]);
+    });
+
     signedIn("a double click on the check completes once", async ({ page, context }) => {
       await createTask(context.request, { title: "Papa check" });
       await createTask(context.request, { title: "Quebec companion" });

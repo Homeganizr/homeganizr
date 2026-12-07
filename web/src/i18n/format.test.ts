@@ -132,3 +132,11 @@ test.each(["en", "fr", "es"] as const)("keeps the exact HH:MM in %s on a 24-hour
   expect(formatTime(language, "08:00", "h24")).toBe("08:00");
   expect(formatTime(language, "20:00", "h24")).toBe("20:00");
 });
+
+test.each([
+  ["fr", "8:00\u00a0AM", "8:00\u00a0PM"],
+  ["es", "8:00\u00a0a.\u00a0m.", "8:00\u00a0p.\u00a0m."],
+] as const)("writes 12-hour times with non-breaking spaces in %s", (language, morning, evening) => {
+  expect(formatTime(language, "08:00", "h12")).toBe(morning);
+  expect(formatTime(language, "20:00", "h12")).toBe(evening);
+});

@@ -9,7 +9,7 @@
 .fieldLabel { font-weight: 700; font-size: 0.9375rem; }
 .rule { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 10px; font-weight: 700; }
 .timeRule { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
-.sub { display: grid; gap: 16px; padding-top: 18px; border-top: 2px dashed var(--border-line); }
+.sub { display: grid; gap: var(--space-4); padding-top: 18px; border-top: 2px dashed var(--border-line); }
 
 .note {
   margin: 0;

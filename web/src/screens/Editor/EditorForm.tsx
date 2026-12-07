@@ -643,32 +643,30 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
           )}
           {hasDay(draft) ? (
             <div className={styles.sub}>
-              <div className={styles.field}>
-                <div className={styles.timeRule}>
-                  <Toggle
-                    label={t("screens.editor.atSetTime")}
-                    aria-describedby={`${ids.time}-hint`}
-                    checked={draft.hasTime}
-                    aria-disabled={saving || undefined}
-                    onChange={(event) => change({ hasTime: event.target.checked })}
+              <div className={styles.timeRule}>
+                <Toggle
+                  label={t("screens.editor.atSetTime")}
+                  aria-describedby={`${ids.time}-hint`}
+                  checked={draft.hasTime}
+                  aria-disabled={saving || undefined}
+                  onChange={(event) => change({ hasTime: event.target.checked })}
+                />
+                {draft.hasTime ? (
+                  <TextInput
+                    id={ids.time}
+                    type="time"
+                    look="time"
+                    hideLabel
+                    label={t("screens.editor.timeOfDay")}
+                    value={draft.timeOfDay}
+                    {...busy}
+                    {...about.time}
+                    onChange={(event) => change({ timeOfDay: event.target.value })}
                   />
-                  {draft.hasTime ? (
-                    <TextInput
-                      id={ids.time}
-                      type="time"
-                      look="time"
-                      hideLabel
-                      label={t("screens.editor.timeOfDay")}
-                      value={draft.timeOfDay}
-                      {...busy}
-                      {...about.time}
-                      onChange={(event) => change({ timeOfDay: event.target.value })}
-                    />
-                  ) : null}
-                </div>
-                <p id={`${ids.time}-hint`} className={styles.policyHint}>{t("screens.editor.timeHint")}</p>
-                <EditorNote id={noteIds.time} text={problems.time} />
+                ) : null}
               </div>
+              <p id={`${ids.time}-hint`} className={styles.policyHint}>{t("screens.editor.timeHint")}</p>
+              <EditorNote id={noteIds.time} text={problems.time} />
             </div>
           ) : null}
           {draft.kind !== "oneOff" ? ending : null}

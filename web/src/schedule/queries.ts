@@ -13,7 +13,7 @@ export type MissPolicy = components["schemas"]["MissPolicy"];
 const PREVIEW = "schedule-preview";
 
 export const scheduleKeys = {
-  /** Language changes start a new question. Time format changes refresh previews through `follows`. */
+  /** Keep drafts apart by language and refresh them when the account's language or time format changes. */
   preview: (language: Language, schedule: Schedule, taskId?: string, missPolicy?: MissPolicy, timeOfDay?: string) =>
     memberKey("follows", PREVIEW, schedule, { language, taskId, missPolicy, timeOfDay }),
 };
@@ -27,7 +27,6 @@ export const scheduleKeys = {
 export const schedulePreviewQuery = (language: Language, schedule: Schedule, taskId?: string, missPolicy?: MissPolicy, timeOfDay?: string) =>
   queryOptions({
     queryKey: scheduleKeys.preview(language, schedule, taskId, missPolicy, timeOfDay),
-    meta: { languageInKey: true },
     retry: false,
     queryFn: async ({ signal }) => {
       return ensureOk(await api.POST("/api/v1/schedule/preview", { body: schedule, signal, params: { query: { taskId, missPolicy, timeOfDay } } }));

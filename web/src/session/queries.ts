@@ -34,7 +34,7 @@ export const sessionKeys = {
 export const sessionMutationKeys = {
   signOut: ["sign-out"] as const,
   saveLanguage: ["save-language"] as const,
-  saveTimeFormat: ["save-time-format"] as const,
+  saveTimeFormat: (memberId: string, epoch: number) => ["save-time-format", memberId, epoch] as const,
 };
 
 /**
@@ -184,8 +184,10 @@ function commit(queryClient: QueryClient, me: Me): Me {
   const previous = state.server ?? queryClient.getQueryData<Me | null>(sessionKeys.me);
   state.revision += 1;
   state.server = me;
-  if (previous?.member.id === me.member.id && previous.member.time_format !== me.member.time_format) {
-    void refetchFollowingQueries(queryClient, "timeFormat");
+  if (previous?.member.id === me.member.id && (
+    previous.member.language !== me.member.language || previous.member.time_format !== me.member.time_format
+  )) {
+    void refetchFollowingQueries(queryClient);
   }
   return reconcile(me);
 }
@@ -298,9 +300,9 @@ function applyPreferenceSave(queryClient: QueryClient, me: Me, context: Moment) 
   )) void queryClient.refetchQueries({ queryKey: sessionKeys.me });
 }
 
-export const saveTimeFormatMutation = (queryClient: QueryClient) =>
+const saveTimeFormatMutation = (queryClient: QueryClient, mutationKey: ReturnType<typeof sessionMutationKeys.saveTimeFormat>) =>
   mutationOptions({
-    mutationKey: sessionMutationKeys.saveTimeFormat,
+    mutationKey,
     networkMode: "always",
     retry: false,
     mutationFn: async (time_format: TimeFormat) => ensureOk(await api.PATCH("/api/v1/me", { body: { time_format }, keepalive: true })),
@@ -308,15 +310,25 @@ export const saveTimeFormatMutation = (queryClient: QueryClient) =>
     onSuccess: (me, _format, context) => applyPreferenceSave(queryClient, me, context),
   });
 
-export function useSaveTimeFormat() {
+export function useSaveTimeFormat(memberId: string) {
   const queryClient = useQueryClient();
+  const epoch = useSessionEpoch();
+  const mutationKey = sessionMutationKeys.saveTimeFormat(memberId, epoch);
+  const filters = { mutationKey, exact: true };
   const once = useSingleShot();
-  const mutation = useMutation(saveTimeFormatMutation(queryClient));
+  const mutation = useMutation(saveTimeFormatMutation(queryClient, mutationKey));
+  // The save belongs to this session even when the House panel unmounts.
+  const latest = useMutationState({ filters, select: ({ state }) => state }).at(-1);
   const choose = (value: TimeFormat) => void once(async () => {
-    if (queryClient.isMutating({ mutationKey: sessionMutationKeys.saveTimeFormat })) return;
+    if (queryClient.isMutating(filters)) return;
     await mutation.mutateAsync(value).catch(() => undefined);
   });
-  return { ...mutation, choose };
+  return {
+    isPending: latest?.status === "pending",
+    isError: latest?.status === "error",
+    error: latest?.error,
+    choose,
+  };
 }
 
 /**

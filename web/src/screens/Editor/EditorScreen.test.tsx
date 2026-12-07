@@ -1722,6 +1722,7 @@ test("the time switch starts off, validates an empty time, and sends a filled ti
   await user.type(screen.getByLabelText("Title"), "Take out the bins");
   timeToggle().focus();
   await user.keyboard(" ");
+  expect(timeToggle()).toHaveFocus();
   await user.tab();
   expect(timeField()).toHaveFocus();
   expect(timeField()).toHaveAttribute("type", "time");

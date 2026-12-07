@@ -12,7 +12,7 @@ export function TimeFormatPanel({ member }: { member: Me["member"] }) {
   const format = useFormat();
   const id = useId();
   const noteId = useId();
-  const save = useSaveTimeFormat();
+  const save = useSaveTimeFormat(member.id);
   const problem = save.error instanceof ServerMessage && isExpectedRefusal(save.error) ? save.error.message : t("timeFormat.failed");
 
   const options = [

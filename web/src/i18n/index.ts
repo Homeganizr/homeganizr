@@ -53,9 +53,8 @@ function followOtherTabs(event: StorageEvent) {
 }
 
 /**
- * Server-made text (error messages, the schedule sentence) arrives in the language the request asked for. A query that
- * has such text puts the language in its key, so a new language is a new question and needs no help. One whose key
- * cannot carry it says "follows" (see lib/queryKeys.ts) and is refetched here. Everything else is left alone.
+ * Entries marked "follows" are refetched when the browser language changes. The session also refetches them when
+ * the server's member preferences change, since an authenticated request uses the member's saved language.
  */
 export function refetchOnLanguageChange(queryClient: QueryClient) {
   const refetch = () => void refetchFollowingQueries(queryClient);
