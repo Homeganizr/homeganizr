@@ -193,7 +193,9 @@ func (h *Handler) RemoveMember(ctx context.Context, req gen.RemoveMemberRequestO
 			status: http.StatusConflict, code: codeOwnerCannotBeRemoved, id: i18n.ErrorOwnerCannotBeRemoved,
 		})), nil
 	case errors.Is(err, service.ErrTasksBusy):
-		return gen.RemoveMember503JSONResponse{TasksBusyJSONResponse: gen.TasksBusyJSONResponse(membersBusy(ctx))}, nil
+		return gen.RemoveMember503JSONResponse{TasksBusyJSONResponse: gen.TasksBusyJSONResponse(refuse(ctx, refusal{
+			status: http.StatusServiceUnavailable, code: codeUnavailable, id: i18n.ErrorTasksBusy,
+		}))}, nil
 	}
 	return nil, err
 }

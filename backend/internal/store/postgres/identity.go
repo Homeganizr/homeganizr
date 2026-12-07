@@ -241,6 +241,14 @@ func (r *RateLimitRepository) HitExisting(ctx context.Context, key []byte, now t
 	return store.RateWindow{Start: w.WindowStart, Hits: int(w.Hits)}, nil
 }
 
+func (r *RateLimitRepository) GiveBack(ctx context.Context, key []byte, start time.Time) error {
+	q, err := identityQueries(ctx)
+	if err != nil {
+		return err
+	}
+	return q.GiveBackRateLimit(ctx, gen.GiveBackRateLimitParams{Key: key, WindowStart: start})
+}
+
 func (r *RateLimitRepository) Count(ctx context.Context) (int64, error) {
 	q, err := identityQueries(ctx)
 	if err != nil {

@@ -18,12 +18,6 @@ func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, tokenHash []
 	return r.next.Claim(ctx, id, tokenHash, now)
 }
 
-// Count passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *InviteRepository) Count(ctx context.Context) (int, error) {
-	return r.next.Count(ctx)
-}
-
 // Create passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *InviteRepository) Create(ctx context.Context, n store.NewInvite) (store.Invite, error) {

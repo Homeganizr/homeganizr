@@ -93,6 +93,7 @@ var ownFormats = []string{
 	"invalid public-web-origin (HOMEGANIZR_PUBLIC_WEB_ORIGIN)",
 	"invalid schedule",
 	"invalid smtp.addr, smtp.from, smtp.mode or SMTP credentials: %w",
+	"invite email refused by a limit",
 	"invite emails cannot be accepted for delivery right now",
 	"invite id: %w",
 	"joining with an invite requires signing out",

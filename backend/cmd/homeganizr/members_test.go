@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -122,8 +124,12 @@ func TestInviteFromSendingToJoining(t *testing.T) {
 	m := s.mailbox.receive(t)
 	assert.Equal(t, "kim@example.com", m.To)
 	assert.NotEmpty(t, m.Subject)
-	assert.Contains(t, m.Text, "Kim <b>", "the plain text has the name as given; the HTML part escapes it")
-	assert.Contains(t, m.Text, "Ada")
+	// No text the owner typed: the owner is named by their sign-in address,
+	// Kim by no name at all.
+	assert.NotContains(t, m.Text, "Kim")
+	assert.NotContains(t, m.Text, "Ada")
+	assert.NotContains(t, m.Subject, "Ada")
+	assert.Contains(t, m.Text, "ada@example.com")
 	assert.Contains(t, m.Text, "7")
 	token := inviteToken(t, m)
 	assert.NotContains(t, m.Text, "Hello", "in the inviter's language, French")
@@ -481,6 +487,133 @@ func TestInviteMailIsLimited(t *testing.T) {
 	cara.invite(t, "Lou", "lou2@example.com")
 	noMail(t, s.mailbox)
 	assert.Len(t, cara.invites(t), 1)
+}
+
+// resend sends the invite again and returns the answer's invite.
+func (a membersAPI) resend(t *testing.T, id uuid.UUID) gen.Invite {
+	t.Helper()
+	rec := a.do(t, http.MethodPost, "/api/v1/invites/"+id.String()+"/resend", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var inv gen.Invite
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &inv), rec.Body.String())
+	return inv
+}
+
+// A "send again" that the deployment-wide cooldown drops never replaces the
+// link already in the person's inbox: another household mailing the same
+// address cannot cut an invite off.
+func TestADroppedResendKeepsTheLinkSent(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	bea := membersAPI{s, s.createHousehold(t, "bea@example.com", "en")}
+	inv := ada.invite(t, "Kim", "kim@example.com")
+	first := inviteToken(t, s.mailbox.receive(t))
+
+	// Another household mails Kim, which starts a fresh deployment-wide
+	// minute; Ada's own minute is over when she sends again inside it.
+	s.clock.Advance(65 * time.Second)
+	bea.invite(t, "Kim", "kim@example.com")
+	s.mailbox.receive(t)
+	s.clock.Advance(5 * time.Second)
+	again := ada.resend(t, inv.Id)
+	noMail(t, s.mailbox)
+	assert.Equal(t, inv.ExpiresAt, again.ExpiresAt, "nothing was renewed")
+	assert.Equal(t, gen.Invites{inv}, ada.invites(t))
+
+	// The first link still works.
+	_, me := s.join(t, first, testPassword)
+	assert.Equal(t, "Kim", me.Member.Name)
+	assert.Len(t, ada.members(t), 2)
+}
+
+// A first invite whose message the deployment-wide cooldown drops is kept,
+// and sending it again later mails a working link.
+func TestADroppedFirstInviteCanBeSentAgain(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	bea := membersAPI{s, s.createHousehold(t, "bea@example.com", "en")}
+	bea.invite(t, "Kim", "kim@example.com")
+	s.mailbox.receive(t)
+	inv := ada.invite(t, "Kim", "kim@example.com")
+	noMail(t, s.mailbox)
+	assert.Equal(t, gen.Invites{inv}, ada.invites(t))
+
+	s.clock.Advance(time.Minute)
+	again := ada.resend(t, inv.Id)
+	assert.True(t, again.ExpiresAt.After(inv.ExpiresAt), "a new link, lasting from now")
+	_, me := s.join(t, inviteToken(t, s.mailbox.receive(t)), testPassword)
+	assert.Equal(t, "Kim", me.Member.Name)
+}
+
+// An invite refused after its email was counted (here: another request
+// holds the household's members lock) gives the count back: the retry the
+// 503 asks for goes through instead of waiting out the address's minute, and
+// the household's hour is spent only on emails sent.
+func TestARefusedInviteCostsNoMail(t *testing.T) {
+	httpCfg := testHTTPConfig()
+	httpCfg.RequestTimeout = 5 * time.Second // longer than the members lock's wait
+	cfg := appConfig(httpCfg)
+	cfg.Invites.HouseholdMailLimit = 2
+	s := newAppStack(t, cfg)
+	cookie := s.createHousehold(t, "ada@example.com", "en")
+	ada := membersAPI{s, cookie}
+	household := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(cookie))).Household.Id
+
+	tx, err := s.admin.Begin(t.Context())
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	_, err = tx.Exec(t.Context(), `SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.members:' || $1::text, 0))`, household.String())
+	require.NoError(t, err)
+	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Kim", "kim@example.com")), http.StatusServiceUnavailable, "unavailable")
+	require.NoError(t, tx.Rollback(t.Context()))
+	noMail(t, s.mailbox)
+
+	ada.invite(t, "Kim", "kim@example.com")
+	s.mailbox.receive(t)
+	ada.invite(t, "Lou", "lou@example.com")
+	s.mailbox.receive(t)
+	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Max", "max@example.com")), http.StatusTooManyRequests, "too_many_requests")
+	noMail(t, s.mailbox)
+	assert.Len(t, ada.invites(t), 2)
+}
+
+// At the counters' ceiling, a household that may still mail an address (its
+// own counters have rows) is answered as usual even when nobody has a
+// deployment-wide counter for the address: the message is not sent, as past
+// the cooldown, and the link already sent keeps working. The answer never
+// depends on another household's mail.
+func TestInviteMailAtTheCounterCeiling(t *testing.T) {
+	cfg := appConfig(testHTTPConfig())
+	cfg.Counters.MaxRows = 50
+	s := newAppStack(t, cfg)
+	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	inv := ada.invite(t, "Kim", "kim@example.com")
+	first := inviteToken(t, s.mailbox.receive(t))
+
+	// The deployment-wide counter for Kim's address is gone (swept), and
+	// the table is full.
+	key := sha256.Sum256([]byte("homeganizr rate limit\x00invite_recipient\x00kim@example.com"))
+	tag, err := s.admin.Exec(t.Context(), `DELETE FROM rate_limits WHERE key = $1`, key[:])
+	require.NoError(t, err)
+	require.EqualValues(t, 1, tag.RowsAffected())
+	_, err = s.admin.Exec(t.Context(), `INSERT INTO rate_limits (key, window_start, hits)
+		SELECT sha256(convert_to('filler ' || i, 'UTF8')), $1, 1 FROM generate_series(1, $2::int) i`,
+		s.clock.Now(), 50-s.rows(t, "rate_limits"))
+	require.NoError(t, err)
+	require.Equal(t, 50, s.rows(t, "rate_limits"))
+
+	s.clock.Advance(time.Minute)
+	again := ada.resend(t, inv.Id)
+	noMail(t, s.mailbox)
+	assert.Equal(t, inv.ExpiresAt, again.ExpiresAt)
+
+	// Once the table has room again (joining needs counters of its own),
+	// the first link works.
+	_, err = s.admin.Exec(t.Context(), `DELETE FROM rate_limits
+		WHERE key IN (SELECT sha256(convert_to('filler ' || i, 'UTF8')) FROM generate_series(1, 50) i)`)
+	require.NoError(t, err)
+	s.clock.Advance(time.Minute)
+	s.join(t, first, testPassword)
 }
 
 // Removing a member ends their sessions and live connections, unassigns

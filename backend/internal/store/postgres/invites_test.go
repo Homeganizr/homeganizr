@@ -72,9 +72,6 @@ func TestInviteRepository(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, list, 2)
 		assert.Equal(t, []uuid.UUID{kim.ID, lee.ID}, []uuid.UUID{list[0].ID, list[1].ID}, "the oldest first")
-		n, err := invites.Count(ctx)
-		require.NoError(t, err)
-		assert.Equal(t, 2, n)
 
 		// Sending again replaces the token and the end.
 		later := at.Add(time.Hour)
@@ -217,9 +214,12 @@ func TestInviteTableRules(t *testing.T) {
 		_, err := d.admin.Exec(ctx, insert, args...)
 		assert.Equal(t, "23514", pgCode(err), name)
 	}
+	_, err := d.admin.Exec(ctx, `INSERT INTO invites (id, household_id, token_hash, email, name, created_at, sent_at, expires_at)
+		VALUES ($1, $2, $3, 'kim@example.com', 'Kim', $4, $5, $6)`, newID(), hh, inviteHash("5"), at, at.Add(-time.Second), at.Add(time.Hour))
+	assert.Equal(t, "23514", pgCode(err), "sent before it was created")
 	d.addInvite(t, hh, "kim@example.com", inviteHash("same"))
 	other, _ := d.household(t, "b@example.com")
-	_, err := d.admin.Exec(ctx, insert, newID(), other, inviteHash("same"), "lee@example.com", "Lee", at, at.Add(time.Hour))
+	_, err = d.admin.Exec(ctx, insert, newID(), other, inviteHash("same"), "lee@example.com", "Lee", at, at.Add(time.Hour))
 	assert.Equal(t, codeUniqueViolation, pgCode(err), "a token hash is unique across the deployment")
 
 	// The application role changes only what sending again changes.
@@ -266,8 +266,22 @@ func TestRemovingAMemberThroughTheRepository(t *testing.T) {
 	}))
 	members := NewMemberRepository()
 
+	// Nobody removes the owner: the database refuses it a second time,
+	// whatever the application asks (the DELETE matches no row).
+	err := d.inHousehold(t, hh, func(ctx context.Context) error { return members.Delete(ctx, owner) })
+	assert.ErrorIs(t, err, store.ErrNotFound)
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		tx, err := householdTx(ctx)
+		require.NoError(t, err)
+		tag, err := tx.Exec(ctx, `DELETE FROM members WHERE owner`)
+		require.NoError(t, err)
+		assert.Zero(t, tag.RowsAffected())
+		return nil
+	}))
+	assert.Equal(t, 1, count(t, t.Context(), d.admin, `SELECT count(*) FROM members WHERE id = $1`, owner))
+
 	// Another household cannot remove Kim, nor see that Kim exists.
-	err := d.inHousehold(t, other, func(ctx context.Context) error { return members.Delete(ctx, kim) })
+	err = d.inHousehold(t, other, func(ctx context.Context) error { return members.Delete(ctx, kim) })
 	assert.ErrorIs(t, err, store.ErrNotFound)
 
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
@@ -331,9 +345,9 @@ func TestRemovingAMemberWaitsForTheirCompletion(t *testing.T) {
 			return NewMemberRepository().Delete(ctx, kim)
 		})
 	}()
-	// The removal is now waiting for the task's row; the completion goes on
-	// and needs the member's row, which the removal has not taken.
-	time.Sleep(200 * time.Millisecond)
+	// Once the removal waits for the task's row, the completion goes on and
+	// needs the member's row, which the removal has not taken.
+	require.Eventually(t, func() bool { return lockWaiters(t, d) > 0 }, 5*time.Second, 5*time.Millisecond, "the removal waits for the task's row")
 	close(finish)
 	require.NoError(t, <-completed)
 	require.NoError(t, <-removed)

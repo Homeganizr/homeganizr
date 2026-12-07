@@ -805,12 +805,12 @@ other = "Ya tienes una sesión abierta. Cierra sesión y vuelve a abrir el mismo
 other = "Te han invitado a unirte a un hogar en Homeganizr"
 
 ["mail.invite.body"]
-one = "Hola {{.Name}},\n\n{{.Inviter}} te invita a unirte a su hogar en Homeganizr. Abre el enlace para elegir tu contraseña y unirte. El enlace funciona una sola vez y vence en {{.Count}} día.\n\nSi no esperabas este correo, puedes ignorarlo."
-many = "Hola {{.Name}},\n\n{{.Inviter}} te invita a unirte a su hogar en Homeganizr. Abre el enlace para elegir tu contraseña y unirte. El enlace funciona una sola vez y vence en {{.Count}} días.\n\nSi no esperabas este correo, puedes ignorarlo."
-other = "Hola {{.Name}},\n\n{{.Inviter}} te invita a unirte a su hogar en Homeganizr. Abre el enlace para elegir tu contraseña y unirte. El enlace funciona una sola vez y vence en {{.Count}} días.\n\nSi no esperabas este correo, puedes ignorarlo."
+one = "Hola,\n\n{{.Inviter}} te invita a unirte a su hogar en Homeganizr. Abre el enlace para elegir tu contraseña y unirte. El enlace funciona una sola vez y caduca en {{.Count}} día.\n\nSi no esperabas este correo, puedes ignorarlo."
+many = "Hola,\n\n{{.Inviter}} te invita a unirte a su hogar en Homeganizr. Abre el enlace para elegir tu contraseña y unirte. El enlace funciona una sola vez y caduca en {{.Count}} días.\n\nSi no esperabas este correo, puedes ignorarlo."
+other = "Hola,\n\n{{.Inviter}} te invita a unirte a su hogar en Homeganizr. Abre el enlace para elegir tu contraseña y unirte. El enlace funciona una sola vez y caduca en {{.Count}} días.\n\nSi no esperabas este correo, puedes ignorarlo."
 
 ["mail.invite.link"]
 other = "Únete al hogar"
 
 ["mail.invite_existing_account.body"]
-other = "Hola {{.Name}},\n\n{{.Inviter}} te invita a unirte a su hogar en Homeganizr. Esta dirección de correo ya tiene una cuenta de Homeganizr, y una cuenta pertenece a un solo hogar, así que no tienes nada que hacer. No ha cambiado nada.\n\nSi no esperabas este correo, puedes ignorarlo."
+other = "Hola,\n\n{{.Inviter}} te invita a unirte a su hogar en Homeganizr. Esta dirección de correo ya tiene una cuenta de Homeganizr, y una cuenta pertenece a un solo hogar, así que no tienes nada que hacer. No ha cambiado nada.\n\nSi no esperabas este correo, puedes ignorarlo."

@@ -23,8 +23,7 @@ func (s appStack) removeDuring(t *testing.T, household, member string, write fun
 	defer func() { _ = tx.Rollback(ctx) }()
 	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.tasks:' || $1::text, 0))`, household)
 	require.NoError(t, err)
-	_, err = tx.Exec(ctx, `SELECT t.id FROM tasks t WHERE t.household_id = $1
-		AND (t.assignee_id = $2 OR t.id IN (SELECT o.task_id FROM occurrences o WHERE o.household_id = $1 AND o.acted_by = $2))
+	_, err = tx.Exec(ctx, `SELECT t.id FROM tasks t WHERE t.household_id = $1 AND t.assignee_id = $2
 		ORDER BY t.id FOR UPDATE OF t`, household, member)
 	require.NoError(t, err)
 	tag, err := tx.Exec(ctx, `DELETE FROM members WHERE household_id = $1 AND id = $2`, household, member)
@@ -156,4 +155,92 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 		assert.Nil(t, sessionCookie(rec))
 		noRowNamesKim(t, r)
 	})
+}
+
+// The real removal (DELETE /api/v1/members/{id}) takes its locks in the order
+// every change to tasks follows. A transaction that holds what a task write
+// holds first (the household's tasks lock, as create, edit and undo take
+// it; or a task's row, as complete and discard take it) and then the
+// member's row, as every task write naming the member does last, is waited
+// for by the removal and never deadlocks with it.
+func TestTheRemovalWaitsForATaskWriteInProgress(t *testing.T) {
+	for name, hold := range map[string]string{
+		"the tasks lock": `SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.tasks:' || $1::text, 0))`,
+		"a task's row":   `SELECT id FROM tasks WHERE household_id = $1 AND assignee_id = $2 FOR UPDATE`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newAppStack(t, appConfig(testHTTPConfig()))
+			adaCookie := s.createHousehold(t, "ada@example.com", "en")
+			ada := tasksAPI{s, adaCookie}
+			kimCookie, kimMe := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
+			household, kimID := kimMe.Household.Id.String(), kimMe.Member.Id.String()
+			tasksAPI{s, kimCookie}.create(t, taskBody(t, "Kim's", "noDate", "", map[string]any{"assignee_id": kimID}))
+
+			ctx := t.Context()
+			tx, err := s.admin.Begin(ctx)
+			require.NoError(t, err)
+			defer func() { _ = tx.Rollback(ctx) }()
+			args := []any{household}
+			if name == "a task's row" {
+				args = append(args, kimID)
+			}
+			_, err = tx.Exec(ctx, hold, args...)
+			require.NoError(t, err)
+
+			answer := make(chan *httptest.ResponseRecorder, 1)
+			go func() { answer <- ada.do(t, http.MethodDelete, "/api/v1/members/"+kimID, "") }()
+			require.Eventually(t, func() bool {
+				var waiting int
+				err := s.admin.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+					WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`).Scan(&waiting)
+				return err == nil && waiting > 0
+			}, 5*time.Second, 5*time.Millisecond, "the removal waits")
+			// The write in progress now holds the member's row: the removal
+			// has not taken it yet.
+			var held string
+			require.NoError(t, tx.QueryRow(ctx, `SELECT id::text FROM members WHERE household_id = $1 AND id = $2 FOR KEY SHARE`, household, kimID).Scan(&held))
+			assert.Equal(t, kimID, held)
+			require.NoError(t, tx.Commit(ctx))
+			select {
+			case rec := <-answer:
+				require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+			case <-time.After(10 * time.Second):
+				t.Fatal("the removal did not finish after the write")
+			}
+			assert.Zero(t, s.rows(t, "sessions WHERE member_id = '"+kimID+"'"))
+		})
+	}
+}
+
+// The removal holds only the rows of the tasks given to the member: a task
+// they merely completed is not waited for, so a long write to it does not
+// hold the removal up.
+func TestTheRemovalLeavesTheTasksTheMemberOnlyActedOn(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	adaCookie := s.createHousehold(t, "ada@example.com", "en")
+	ada := tasksAPI{s, adaCookie}
+	kimCookie, kimMe := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
+	kim := tasksAPI{s, kimCookie}
+	task := ada.create(t, taskBody(t, "Bins", "noDate", "", nil))
+	var open string
+	for _, row := range ada.now(t).AnyTime {
+		if row.TaskID == task.ID {
+			open = row.OccurrenceID
+		}
+	}
+	require.Equal(t, http.StatusNoContent, kim.do(t, http.MethodPost, occurrencePath(open, "complete"), "").Code)
+
+	ctx := t.Context()
+	tx, err := s.admin.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, `SELECT id FROM tasks WHERE id = $1 FOR UPDATE`, task.ID)
+	require.NoError(t, err)
+
+	rec := ada.do(t, http.MethodDelete, "/api/v1/members/"+kimMe.Member.Id.String(), "")
+	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+	require.NoError(t, tx.Commit(ctx))
+	var actedBy *string
+	require.NoError(t, s.admin.QueryRow(ctx, `SELECT acted_by::text FROM occurrences WHERE id = $1`, open).Scan(&actedBy))
+	assert.Nil(t, actedBy, "what Kim did stays recorded, naming nobody")
 }

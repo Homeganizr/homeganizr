@@ -66,15 +66,6 @@ func (r *InviteRepository) Get(ctx context.Context, id uuid.UUID) (store.Invite,
 	return inviteFromRow(gen.ListInvitesRow(row)), nil
 }
 
-func (r *InviteRepository) Count(ctx context.Context) (int, error) {
-	q, household, err := householdQueries(ctx)
-	if err != nil {
-		return 0, err
-	}
-	n, err := q.CountInvites(ctx, household)
-	return int(n), err
-}
-
 func (r *InviteRepository) Renew(ctx context.Context, id uuid.UUID, tokenHash []byte, at, expiresAt time.Time) (store.Invite, error) {
 	q, household, err := householdQueries(ctx)
 	if err != nil {

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -37,33 +38,45 @@ func TestFreeColourIsTheFirstUntaken(t *testing.T) {
 }
 
 func TestInviteLifetimeInDays(t *testing.T) {
-	assert.Equal(t, 7, lifetimeDays(DefaultInviteLifetime))
+	assert.Equal(t, 7, lifetimeDays(7*24*time.Hour))
 	assert.Equal(t, 1, lifetimeDays(time.Hour), "never less than a day")
 	assert.Equal(t, 2, lifetimeDays(25*time.Hour), "rounded up")
 	assert.Equal(t, 3, lifetimeDays(72*time.Hour))
 }
 
+// The invite email carries no text the sender chose: the inviter is named by
+// their sign-in address, and the invited person by no name.
 func TestTheInviteEmail(t *testing.T) {
 	s := &MembershipService{mail: &Confirmations{origin: "https://web.example.test"}}
-	job := inviteDelivery{email: "kim@example.com", token: "tok", name: "Kim <b>", inviter: "Ada & co", language: "fr", days: 7}
+	job := inviteDelivery{email: "kim@example.com", token: "tok", inviter: "ada&co@example.com", language: "fr", days: 7}
 
 	free := s.message(job, false)
 	assert.Equal(t, "kim@example.com", free.To)
 	assert.Equal(t, "https://web.example.test/join#token=tok", free.Link, "the token travels in the fragment only")
 	assert.NotEmpty(t, free.LinkText)
-	assert.Contains(t, free.Text, "Kim <b>")
-	assert.Contains(t, free.Text, "Ada & co")
+	assert.Contains(t, free.Text, "ada&co@example.com")
 	assert.Contains(t, free.Text, "7")
-	assert.NotContains(t, free.Text, "Hello", "in the inviter's language")
+	assert.True(t, strings.HasPrefix(free.Text, "Bonjour,\n"), "a greeting without a name, in the inviter's language: %q", free.Text)
 
 	used := s.message(job, true)
 	assert.Empty(t, used.Link, "an address with an account is never sent a link")
 	assert.Empty(t, used.LinkText)
 	assert.NotContains(t, used.Text, "tok")
-	assert.Contains(t, used.Text, "Kim <b>")
+	assert.Contains(t, used.Text, "ada&co@example.com")
+	assert.True(t, strings.HasPrefix(used.Text, "Bonjour,\n"), used.Text)
 	assert.Equal(t, free.Subject, used.Subject, "the same subject either way")
 
-	en := s.message(inviteDelivery{email: "kim@example.com", token: "tok", name: "Kim", inviter: "Ada", language: "de", days: 1}, false)
-	require.Contains(t, en.Text, "Hello Kim", "a language the app lacks falls back to English")
+	for _, lang := range []string{"en", "fr", "es", "de"} {
+		for _, used := range []bool{false, true} {
+			m := s.message(inviteDelivery{email: "kim@example.com", token: "tok", inviter: "ada@example.com", language: lang, days: 3}, used)
+			assert.NotContains(t, m.Text, "<no value>", lang)
+			assert.NotContains(t, m.Text, "{{", lang)
+			assert.NotContains(t, m.Subject, "ada@example.com", "the subject names nobody")
+		}
+	}
+
+	en := s.message(inviteDelivery{email: "kim@example.com", token: "tok", inviter: "ada@example.com", language: "de", days: 1}, false)
+	require.True(t, strings.HasPrefix(en.Text, "Hello,\n\nada@example.com invited you to join their household on Homeganizr."),
+		"a language the app lacks falls back to English: %q", en.Text)
 	assert.Contains(t, en.Text, "1 day.", "the singular")
 }

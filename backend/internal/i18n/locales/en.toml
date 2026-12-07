@@ -1072,14 +1072,14 @@ description = "Subject of the invite email, sent in the owner's language to a pe
 other = "You're invited to join a household on Homeganizr"
 
 ["mail.invite.body"]
-description = "Body of the invite email, above the link. {{.Name}} is the name the owner gave the person, {{.Inviter}} the owner's name, {{.Count}} how many days the link lasts (7 by default). Blank lines separate paragraphs."
-one = "Hello {{.Name}},\n\n{{.Inviter}} invited you to join their household on Homeganizr. Open the link to choose a password and join. The link works once and expires in {{.Count}} day.\n\nIf you weren't expecting this email, you can ignore it."
-other = "Hello {{.Name}},\n\n{{.Inviter}} invited you to join their household on Homeganizr. Open the link to choose a password and join. The link works once and expires in {{.Count}} days.\n\nIf you weren't expecting this email, you can ignore it."
+description = "Body of the invite email, above the link. {{.Inviter}} is the owner's sign-in email address (the email never carries a name or any other text the owner typed), {{.Count}} how many days the link lasts (7 by default). Blank lines separate paragraphs."
+one = "Hello,\n\n{{.Inviter}} invited you to join their household on Homeganizr. Open the link to choose a password and join. The link works once and expires in {{.Count}} day.\n\nIf you weren't expecting this email, you can ignore it."
+other = "Hello,\n\n{{.Inviter}} invited you to join their household on Homeganizr. Open the link to choose a password and join. The link works once and expires in {{.Count}} days.\n\nIf you weren't expecting this email, you can ignore it."
 
 ["mail.invite.link"]
 description = "Invite email: the text of the link that opens the join screen."
 other = "Join the household"
 
 ["mail.invite_existing_account.body"]
-description = "Body of the email sent instead of an invite when the address already has a Homeganizr account (an account belongs to one household). It has no link. {{.Name}} is the name the owner gave the person, {{.Inviter}} the owner's name. Blank lines separate paragraphs."
-other = "Hello {{.Name}},\n\n{{.Inviter}} invited you to join their household on Homeganizr. This email address already has a Homeganizr account, and an account belongs to one household, so there is nothing to do. Nothing has changed.\n\nIf you weren't expecting this email, you can ignore it."
+description = "Body of the email sent instead of an invite when the address already has a Homeganizr account (an account belongs to one household). It has no link. {{.Inviter}} is the owner's sign-in email address (the email never carries a name or any other text the owner typed). Blank lines separate paragraphs."
+other = "Hello,\n\n{{.Inviter}} invited you to join their household on Homeganizr. This email address already has a Homeganizr account, and an account belongs to one household, so there is nothing to do. Nothing has changed.\n\nIf you weren't expecting this email, you can ignore it."

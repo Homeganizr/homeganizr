@@ -34,7 +34,7 @@ func (r *MemberRepository) Hold(ctx context.Context, id uuid.UUID) error {
 }
 
 // Delete removes the member (MemberRepository.Delete): the rows of the tasks
-// that name them first, then the member's row.
+// given to them first, then the member's row.
 func (r *MemberRepository) Delete(ctx context.Context, id uuid.UUID) error {
 	q, household, err := householdQueries(ctx)
 	if err != nil {

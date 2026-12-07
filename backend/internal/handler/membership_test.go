@@ -15,6 +15,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
@@ -187,6 +188,27 @@ func TestMembershipAnswers(t *testing.T) {
 				assert.NotEmpty(t, a.header.Get("Retry-After"))
 			}
 			assert.Empty(t, a.header.Values("Set-Cookie"))
+		})
+	}
+
+	// Each 503 says what was busy: the delivery queue, the people of the
+	// household, or its tasks (which a removal waits for).
+	for _, c := range []struct {
+		call string
+		err  error
+		msg  i18n.MessageID
+	}{
+		{"create", service.ErrInviteUnavailable, i18n.ErrorInviteDelivery},
+		{"create", service.ErrMembersBusy, i18n.ErrorMembersBusy},
+		{"resend", service.ErrInviteUnavailable, i18n.ErrorInviteDelivery},
+		{"accept", service.ErrMembersBusy, i18n.ErrorMembersBusy},
+		{"remove", service.ErrTasksBusy, i18n.ErrorTasksBusy},
+	} {
+		t.Run(c.call+" busy message "+c.err.Error(), func(t *testing.T) {
+			a := calls[c.call](t, stubMembership{err: c.err})
+			var e gen.Error
+			require.NoError(t, json.Unmarshal(a.body, &e), string(a.body))
+			assert.Equal(t, i18n.Render(i18n.English, c.msg, nil), e.Message)
 		})
 	}
 

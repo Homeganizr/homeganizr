@@ -50,9 +50,6 @@ type InviteRepository interface {
 	List(ctx context.Context) ([]Invite, error)
 	// Get returns the invite, or ErrNotFound for one of another household.
 	Get(ctx context.Context, id uuid.UUID) (Invite, error)
-	// Count returns how many invites the household has, expired ones
-	// included.
-	Count(ctx context.Context) (int, error)
 	// Renew gives the invite a new token and a new end: the previous link
 	// stops working. ErrNotFound for an invite of another household.
 	Renew(ctx context.Context, id uuid.UUID, tokenHash []byte, at, expiresAt time.Time) (Invite, error)

@@ -805,12 +805,12 @@ other = "Ta session est déjà ouverte. Déconnecte-toi et rouvre le même lien 
 other = "Invitation à rejoindre un foyer sur Homeganizr"
 
 ["mail.invite.body"]
-one = "Bonjour {{.Name}},\n\n{{.Inviter}} t'invite à rejoindre son foyer sur Homeganizr. Ouvre le lien pour choisir ton mot de passe et rejoindre le foyer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} jour.\n\nSi tu ne t'attendais pas à cet e-mail, tu peux l'ignorer."
-many = "Bonjour {{.Name}},\n\n{{.Inviter}} t'invite à rejoindre son foyer sur Homeganizr. Ouvre le lien pour choisir ton mot de passe et rejoindre le foyer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} jours.\n\nSi tu ne t'attendais pas à cet e-mail, tu peux l'ignorer."
-other = "Bonjour {{.Name}},\n\n{{.Inviter}} t'invite à rejoindre son foyer sur Homeganizr. Ouvre le lien pour choisir ton mot de passe et rejoindre le foyer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} jours.\n\nSi tu ne t'attendais pas à cet e-mail, tu peux l'ignorer."
+one = "Bonjour,\n\n{{.Inviter}} t'invite à rejoindre son foyer sur Homeganizr. Ouvre le lien pour choisir ton mot de passe et rejoindre le foyer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} jour.\n\nSi tu ne t'attendais pas à cet e-mail, tu peux l'ignorer."
+many = "Bonjour,\n\n{{.Inviter}} t'invite à rejoindre son foyer sur Homeganizr. Ouvre le lien pour choisir ton mot de passe et rejoindre le foyer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} jours.\n\nSi tu ne t'attendais pas à cet e-mail, tu peux l'ignorer."
+other = "Bonjour,\n\n{{.Inviter}} t'invite à rejoindre son foyer sur Homeganizr. Ouvre le lien pour choisir ton mot de passe et rejoindre le foyer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} jours.\n\nSi tu ne t'attendais pas à cet e-mail, tu peux l'ignorer."
 
 ["mail.invite.link"]
 other = "Rejoins le foyer"
 
 ["mail.invite_existing_account.body"]
-other = "Bonjour {{.Name}},\n\n{{.Inviter}} t'invite à rejoindre son foyer sur Homeganizr. Cette adresse e-mail est déjà associée à un compte Homeganizr, et un compte appartient à un seul foyer : tu n'as donc rien à faire. Rien n'a changé.\n\nSi tu ne t'attendais pas à cet e-mail, tu peux l'ignorer."
+other = "Bonjour,\n\n{{.Inviter}} t'invite à rejoindre son foyer sur Homeganizr. Cette adresse e-mail est déjà associée à un compte Homeganizr, et un compte appartient à un seul foyer : tu n'as donc rien à faire. Rien n'a changé.\n\nSi tu ne t'attendais pas à cet e-mail, tu peux l'ignorer."

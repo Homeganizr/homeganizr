@@ -348,12 +348,20 @@ func (s *AccountService) checkLimits(ctx context.Context, limit string, limits [
 }
 
 func (s *AccountService) hitConfirmationLimit(ctx context.Context, scope string, limit confirmationLimit, now time.Time, full bool, created *int64) (time.Duration, error) {
+	wait, _, err := s.hitLimit(ctx, scope, limit, now, full, created)
+	return wait, err
+}
+
+// hitLimit is hitConfirmationLimit that also returns the start of the window
+// the hit was counted in, so that it can be given back
+// (RateLimitRepository.GiveBack).
+func (s *AccountService) hitLimit(ctx context.Context, scope string, limit confirmationLimit, now time.Time, full bool, created *int64) (time.Duration, time.Time, error) {
 	var w store.RateWindow
 	var err error
 	if full {
 		w, err = s.RateLimits.HitExisting(ctx, limit.key, now, limit.window)
 		if errors.Is(err, store.ErrNotFound) {
-			return 0, &TooManyError{Limit: scope, RetryAfter: s.ceiling.retryAfter(now)}
+			return 0, time.Time{}, &TooManyError{Limit: scope, RetryAfter: s.ceiling.retryAfter(now)}
 		}
 	} else {
 		w, err = s.RateLimits.Hit(ctx, limit.key, now, limit.window)
@@ -361,8 +369,11 @@ func (s *AccountService) hitConfirmationLimit(ctx context.Context, scope string,
 			*created += 1
 		}
 	}
-	if err != nil || w.Hits <= limit.max {
-		return 0, err
+	if err != nil {
+		return 0, time.Time{}, err
 	}
-	return max(time.Second, w.Start.Add(limit.window).Sub(now)), nil
+	if w.Hits <= limit.max {
+		return 0, w.Start, nil
+	}
+	return max(time.Second, w.Start.Add(limit.window).Sub(now)), w.Start, nil
 }

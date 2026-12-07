@@ -78,9 +78,11 @@ type MemberRepository interface {
 	Hold(ctx context.Context, id uuid.UUID) error
 	// Delete removes the member, with their credentials and sessions; their
 	// tasks are left to nobody and the occurrences they acted on name
-	// nobody. It first holds the rows of those tasks, then the member's
-	// row: the caller holds the household's tasks lock (TaskRepository.Lock)
-	// before, so the locks follow the one order every change to tasks
-	// follows. It returns ErrNotFound for a member of another household.
+	// nobody. It first holds the rows of the tasks given to them, then the
+	// member's row: the caller holds the household's tasks lock
+	// (TaskRepository.Lock) before, so the locks follow the one order every
+	// change to tasks follows. It never deletes the household's owner (the
+	// database refuses it too). It returns ErrNotFound for a member of
+	// another household, and for the owner.
 	Delete(ctx context.Context, id uuid.UUID) error
 }

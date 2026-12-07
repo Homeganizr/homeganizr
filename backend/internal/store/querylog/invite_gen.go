@@ -32,13 +32,6 @@ func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, tokenHash []
 	return err
 }
 
-func (r *InviteRepository) Count(ctx context.Context) (int, error) {
-	start := time.Now()
-	r0, err := r.next.Count(ctx)
-	r.log.Observe(ctx, "invite", "Count", start, err)
-	return r0, err
-}
-
 func (r *InviteRepository) Create(ctx context.Context, n store.NewInvite) (store.Invite, error) {
 	start := time.Now()
 	r0, err := r.next.Create(ctx, n)
