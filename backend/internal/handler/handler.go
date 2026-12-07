@@ -27,6 +27,7 @@ type Handler struct {
 	rooms         Rooms
 	tasks         Tasks
 	members       Members
+	membership    Membership
 }
 
 var _ gen.StrictServerInterface = (*Handler)(nil)

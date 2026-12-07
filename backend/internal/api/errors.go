@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
@@ -71,6 +72,13 @@ func ResponseError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	if clientGone(ctx) {
 		writeClientGone(ctx, w, err)
+		return
+	}
+	if errors.Is(err, auth.ErrNotSignedIn) {
+		// The member was signed in when the request arrived and removed
+		// before it was done: the answer a request after the removal gets.
+		observability.Refused(ctx, http.StatusUnauthorized, codeNotSignedIn, "", i18n.Render(i18n.English, i18n.ErrorNotSignedIn, nil))
+		writeJSONError(w, http.StatusUnauthorized, codeNotSignedIn, i18n.RenderContext(ctx, i18n.ErrorNotSignedIn, nil))
 		return
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "handler failed", observability.Err(err))

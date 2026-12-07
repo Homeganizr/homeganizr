@@ -156,6 +156,10 @@ func EncodeLive(m events.Message) ([]byte, error) {
 		err = msg.FromWSRoomsChanged(gen.WSRoomsChanged{Type: gen.RoomsChanged})
 	case events.TypeTasksChanged:
 		err = msg.FromWSTasksChanged(gen.WSTasksChanged{Type: gen.TasksChanged})
+	case events.TypeMembersChanged:
+		err = msg.FromWSMembersChanged(gen.WSMembersChanged{Type: gen.MembersChanged})
+	case events.TypeInvitesChanged:
+		err = msg.FromWSInvitesChanged(gen.WSInvitesChanged{Type: gen.InvitesChanged})
 	case events.TypeSessionEnded:
 		err = msg.FromWSSessionEnded(gen.WSSessionEnded{Type: gen.SessionEnded})
 	default:

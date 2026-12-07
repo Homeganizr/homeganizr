@@ -1,0 +1,137 @@
+package postgres
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/homeganizr/homeganizr/backend/internal/store"
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
+)
+
+// invitesHouseholdEmailKey is the unique constraint on a household's invite
+// addresses (00008_invites.sql).
+const invitesHouseholdEmailKey = "invites_household_email_key"
+
+// InviteRepository stores invites. Its household methods take their queries
+// from the household transaction in the context (Transactor.Do); FindByToken
+// from the identity transaction (IdentityTransactor.Do).
+type InviteRepository struct{}
+
+func NewInviteRepository() *InviteRepository { return &InviteRepository{} }
+
+func (r *InviteRepository) Create(ctx context.Context, n store.NewInvite) (store.Invite, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return store.Invite{}, err
+	}
+	row, err := q.CreateInvite(ctx, gen.CreateInviteParams{
+		ID: n.ID, HouseholdID: household, TokenHash: n.TokenHash, Email: n.Email, Name: n.Name, At: n.At, ExpiresAt: n.ExpiresAt,
+	})
+	if uniqueViolation(err, invitesHouseholdEmailKey) {
+		return store.Invite{}, store.ErrAlreadyInvited
+	}
+	if err != nil {
+		return store.Invite{}, err
+	}
+	return inviteFromRow(gen.ListInvitesRow(row)), nil
+}
+
+func (r *InviteRepository) List(ctx context.Context) ([]store.Invite, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListInvites(ctx, household)
+	if err != nil {
+		return nil, err
+	}
+	invites := make([]store.Invite, len(rows))
+	for i, row := range rows {
+		invites[i] = inviteFromRow(row)
+	}
+	return invites, nil
+}
+
+func (r *InviteRepository) Get(ctx context.Context, id uuid.UUID) (store.Invite, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return store.Invite{}, err
+	}
+	row, err := q.GetInvite(ctx, gen.GetInviteParams{HouseholdID: household, ID: id})
+	if err != nil {
+		return store.Invite{}, notFound(err)
+	}
+	return inviteFromRow(gen.ListInvitesRow(row)), nil
+}
+
+func (r *InviteRepository) Count(ctx context.Context) (int, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n, err := q.CountInvites(ctx, household)
+	return int(n), err
+}
+
+func (r *InviteRepository) Renew(ctx context.Context, id uuid.UUID, tokenHash []byte, at, expiresAt time.Time) (store.Invite, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return store.Invite{}, err
+	}
+	row, err := q.RenewInvite(ctx, gen.RenewInviteParams{TokenHash: tokenHash, At: at, ExpiresAt: expiresAt, HouseholdID: household, ID: id})
+	if err != nil {
+		return store.Invite{}, notFound(err)
+	}
+	return inviteFromRow(gen.ListInvitesRow(row)), nil
+}
+
+func (r *InviteRepository) Delete(ctx context.Context, id uuid.UUID) error {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := q.DeleteInvite(ctx, gen.DeleteInviteParams{HouseholdID: household, ID: id})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
+func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, tokenHash []byte, now time.Time) error {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := q.ClaimInvite(ctx, gen.ClaimInviteParams{HouseholdID: household, ID: id, TokenHash: tokenHash, Now: now})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return store.ErrNotFound
+	}
+	return nil
+}
+
+func (r *InviteRepository) FindByToken(ctx context.Context, tokenHash []byte) (store.Invite, error) {
+	q, err := identityQueries(ctx)
+	if err != nil {
+		return store.Invite{}, err
+	}
+	row, err := q.FindInviteByToken(ctx, tokenHash)
+	if err != nil {
+		return store.Invite{}, notFound(err)
+	}
+	return inviteFromRow(gen.ListInvitesRow(row)), nil
+}
+
+func inviteFromRow(row gen.ListInvitesRow) store.Invite {
+	return store.Invite{
+		ID: row.ID, HouseholdID: row.HouseholdID, Name: row.Name, Email: row.Email,
+		CreatedAt: row.CreatedAt, SentAt: row.SentAt, ExpiresAt: row.ExpiresAt,
+	}
+}

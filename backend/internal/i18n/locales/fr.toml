@@ -770,3 +770,47 @@ other = "Un compte Homeganizr est déjà associé à cette adresse e-mail. Conne
 
 ["mail.existing_account.link"]
 other = "Connexion"
+
+["error.not_household_owner.refused"]
+other = "Seule la personne qui a créé le foyer peut faire ça."
+
+["error.member_not_found.missing"]
+other = "Cette personne ne fait plus partie de ton foyer."
+
+["error.owner_cannot_be_removed.self"]
+other = "Tu as créé ce foyer, tu ne peux donc pas te retirer."
+
+["error.unavailable.members_busy"]
+other = "Ton foyer est occupé en ce moment. Rien n'a changé. Réessaie dans un instant."
+
+["error.invite_not_found.missing"]
+other = "Cette invitation n'est plus en attente."
+
+["error.already_invited.waiting"]
+other = "Cette adresse est déjà invitée. Utilise Renvoyer sur l'invitation en attente."
+
+["error.household_full.limit"]
+other = "Un foyer compte au plus cinq personnes, invitations en attente comprises."
+
+["error.invite.delivery_unavailable"]
+other = "Impossible d'envoyer l'invitation pour le moment. Rien n'a changé. Attends un peu, puis réessaie."
+
+["error.invite.link_unusable"]
+other = "Ce lien est inutilisable. Demande à la personne qui t'a envoyé l'invitation de la renvoyer."
+
+["error.invite.already_signed_in"]
+other = "Ta session est déjà ouverte. Déconnecte-toi et rouvre le même lien pour rejoindre le foyer."
+
+["mail.invite.subject"]
+other = "Invitation à rejoindre un foyer sur Homeganizr"
+
+["mail.invite.body"]
+one = "Bonjour {{.Name}},\n\n{{.Inviter}} t'invite à rejoindre son foyer sur Homeganizr. Ouvre le lien pour choisir ton mot de passe et rejoindre le foyer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} jour.\n\nSi tu ne t'attendais pas à cet e-mail, tu peux l'ignorer."
+many = "Bonjour {{.Name}},\n\n{{.Inviter}} t'invite à rejoindre son foyer sur Homeganizr. Ouvre le lien pour choisir ton mot de passe et rejoindre le foyer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} jours.\n\nSi tu ne t'attendais pas à cet e-mail, tu peux l'ignorer."
+other = "Bonjour {{.Name}},\n\n{{.Inviter}} t'invite à rejoindre son foyer sur Homeganizr. Ouvre le lien pour choisir ton mot de passe et rejoindre le foyer. Le lien ne fonctionne qu'une fois et expire dans {{.Count}} jours.\n\nSi tu ne t'attendais pas à cet e-mail, tu peux l'ignorer."
+
+["mail.invite.link"]
+other = "Rejoins le foyer"
+
+["mail.invite_existing_account.body"]
+other = "Bonjour {{.Name}},\n\n{{.Inviter}} t'invite à rejoindre son foyer sur Homeganizr. Cette adresse e-mail est déjà associée à un compte Homeganizr, et un compte appartient à un seul foyer : tu n'as donc rien à faire. Rien n'a changé.\n\nSi tu ne t'attendais pas à cet e-mail, tu peux l'ignorer."

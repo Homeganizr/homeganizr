@@ -1,0 +1,594 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/coder/websocket"
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/mail"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
+)
+
+// membersAPI calls the member and invite operations as one signed-in member.
+type membersAPI struct {
+	s      appStack
+	cookie *http.Cookie
+}
+
+func (a membersAPI) do(t *testing.T, method, target, body string, headers ...string) *httptest.ResponseRecorder {
+	t.Helper()
+	return a.s.call(t, method, target, body, append([]string{"Cookie", cookieHeader(a.cookie)}, headers...)...)
+}
+
+func inviteBody(t *testing.T, name, email string) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]string{"name": name, "email": email})
+	require.NoError(t, err)
+	return string(b)
+}
+
+// invite invites name at email and returns the invite the API answers.
+func (a membersAPI) invite(t *testing.T, name, email string) gen.Invite {
+	t.Helper()
+	rec := a.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, name, email))
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	var inv gen.Invite
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &inv), rec.Body.String())
+	return inv
+}
+
+func (a membersAPI) invites(t *testing.T) gen.Invites {
+	t.Helper()
+	rec := a.do(t, http.MethodGet, "/api/v1/invites", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var out gen.Invites
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out), rec.Body.String())
+	return out
+}
+
+func (a membersAPI) members(t *testing.T) gen.Members {
+	t.Helper()
+	rec := a.do(t, http.MethodGet, "/api/v1/members", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var out gen.Members
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out), rec.Body.String())
+	return out
+}
+
+// inviteToken is the token of an invite email's link, which keeps it in the
+// fragment of the public web origin.
+func inviteToken(t *testing.T, m mail.Message) string {
+	t.Helper()
+	token, ok := strings.CutPrefix(m.Link, "https://web.example.test/join#token=")
+	require.True(t, ok, "the link is the join page of the public origin: %q", m.Link)
+	require.Len(t, token, 43)
+	return token
+}
+
+const acceptInvitePath = "/api/v1/invite-acceptances"
+
+// join accepts the invite of token with the password, and returns the new
+// member's cookie and Me.
+func (s appStack) join(t *testing.T, token, password string, headers ...string) (*http.Cookie, gen.Me) {
+	t.Helper()
+	rec := s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, token, password), headers...)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	c := sessionCookie(rec)
+	require.NotNil(t, c)
+	return c, decodeMe(t, rec)
+}
+
+// inviteMember invites email into the household of owner and joins through
+// the emailed link, returning the new member's cookie and Me.
+func (s appStack) inviteMember(t *testing.T, owner membersAPI, name, email string) (*http.Cookie, gen.Me) {
+	t.Helper()
+	owner.invite(t, name, email)
+	return s.join(t, inviteToken(t, s.mailbox.receive(t)), testPassword)
+}
+
+func noMail(t *testing.T, m capturedMail) {
+	t.Helper()
+	select {
+	case got := <-m:
+		t.Fatalf("unexpected email with subject %q", got.Subject)
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+// From the invite to the first sign-in of the new member, through the app as
+// serve wires it.
+func TestInviteFromSendingToJoining(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "fr")}
+
+	inv := owner.invite(t, "  Kim <b>  ", "  Kim@Example.com ")
+	assert.Equal(t, "Kim <b>", inv.Name)
+	assert.Equal(t, "kim@example.com", inv.Email)
+	assert.Equal(t, s.clock.Now().Add(7*24*time.Hour), inv.ExpiresAt.UTC())
+	assert.Equal(t, gen.Invites{inv}, owner.invites(t))
+
+	m := s.mailbox.receive(t)
+	assert.Equal(t, "kim@example.com", m.To)
+	assert.NotEmpty(t, m.Subject)
+	assert.Contains(t, m.Text, "Kim <b>", "the plain text has the name as given; the HTML part escapes it")
+	assert.Contains(t, m.Text, "Ada")
+	assert.Contains(t, m.Text, "7")
+	token := inviteToken(t, m)
+	assert.NotContains(t, m.Text, "Hello", "in the inviter's language, French")
+
+	// Stored: only the hash of the token.
+	var stored []byte
+	require.NoError(t, s.admin.QueryRow(t.Context(), "SELECT token_hash FROM invites").Scan(&stored))
+	assert.Len(t, stored, 32)
+	assert.NotContains(t, string(stored), token)
+
+	// A short password is refused and the link still works.
+	requireRefusal(t, s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, token, "short")), http.StatusUnprocessableEntity, "password_too_short")
+
+	cookie, me := s.join(t, token, testPassword, "Accept-Language", "es")
+	assert.Equal(t, "Kim <b>", me.Member.Name)
+	assert.Equal(t, "kim@example.com", me.Member.Email)
+	assert.Equal(t, gen.MemberColour("yellow"), me.Member.Colour, "the first colour after the owner's")
+	assert.Equal(t, gen.Language("es"), me.Member.Language, "the language of the browser that joined")
+	assert.False(t, me.Member.Owner)
+	assert.Equal(t, decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(owner.cookie))).Household, me.Household)
+	assert.Equal(t, me, decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(cookie))))
+
+	// The invite is used up: gone from the list, its link refused.
+	assert.Empty(t, owner.invites(t))
+	assert.Len(t, owner.members(t), 2)
+	requireRefusal(t, s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, token, testPassword)), http.StatusGone, "invite_link_unusable")
+
+	// They sign in with the invite's address and their password.
+	rec := s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "KIM@example.com", testPassword))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	// The new member is not the owner.
+	kim := membersAPI{s, cookie}
+	requireRefusal(t, kim.do(t, http.MethodGet, "/api/v1/invites", ""), http.StatusForbidden, "not_household_owner")
+
+	// Logged with ids only.
+	for _, msg := range []string{"member invited", "member joined"} {
+		lines := s.logs.Find(msg)
+		require.Len(t, lines, 1, msg)
+		assert.Equal(t, "INFO", lines[0].Level)
+		assert.NotEmpty(t, lines[0].Str(observability.KeyHouseholdID))
+	}
+	assert.NotEmpty(t, s.logs.Find("member invited")[0].Str(observability.KeyInviteID))
+	text := s.logs.Text()
+	for _, secret := range []string{"Kim <b>", "kim@example.com", token, cookie.Value} {
+		assert.NotContains(t, text, secret)
+	}
+}
+
+// Inviting an address that already has an account answers exactly as for a
+// free one; the email it gets has no link, and nothing can be joined with it.
+func TestInvitingAnAddressWithAnAccountLooksTheSame(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	s.createHousehold(t, "taken@example.com", "en")
+
+	free := owner.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Free", "free@example.com"))
+	taken := owner.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Taken", "taken@example.com"))
+	require.Equal(t, http.StatusCreated, free.Code)
+	require.Equal(t, free.Code, taken.Code)
+	free.Header().Del("X-Request-Id")
+	taken.Header().Del("X-Request-Id")
+	assert.Equal(t, free.Header(), taken.Header())
+	assert.Len(t, owner.invites(t), 2, "both are waiting, the same way")
+
+	byTo := map[string]mail.Message{}
+	for range 2 {
+		m := s.mailbox.receive(t)
+		byTo[m.To] = m
+	}
+	inviteToken(t, byTo["free@example.com"])
+	used := byTo["taken@example.com"]
+	assert.Empty(t, used.Link, "no link to an address that has an account")
+	assert.Empty(t, used.LinkText)
+	assert.NotEmpty(t, used.Text)
+
+	// Sending again still sends no link.
+	s.clock.Advance(time.Minute)
+	var takenID string
+	for _, inv := range owner.invites(t) {
+		if inv.Email == "taken@example.com" {
+			takenID = inv.Id.String()
+		}
+	}
+	rec := owner.do(t, http.MethodPost, "/api/v1/invites/"+takenID+"/resend", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Empty(t, s.mailbox.receive(t).Link)
+}
+
+// An address that got an account after it was invited can no longer join.
+func TestAnInviteWhoseAddressGotAnAccountIsRefused(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	owner.invite(t, "Kim", "kim@example.com")
+	token := inviteToken(t, s.mailbox.receive(t))
+	s.createHousehold(t, "kim@example.com", "en")
+
+	requireRefusal(t, s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, token, testPassword)), http.StatusGone, "invite_link_unusable")
+	assert.Len(t, owner.members(t), 1)
+	assert.Len(t, owner.invites(t), 1, "the invite is still there")
+}
+
+// Every unusable link gets one answer.
+func TestUnusableInviteLinksGetOneAnswer(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+
+	withdrawn := owner.invite(t, "W", "w@example.com")
+	withdrawnToken := inviteToken(t, s.mailbox.receive(t))
+	require.Equal(t, http.StatusNoContent, owner.do(t, http.MethodDelete, "/api/v1/invites/"+withdrawn.Id.String(), "").Code)
+	assert.Empty(t, owner.invites(t))
+
+	expiring := owner.invite(t, "E", "e@example.com")
+	expiredToken := inviteToken(t, s.mailbox.receive(t))
+	resent := owner.invite(t, "R", "r@example.com")
+	oldToken := inviteToken(t, s.mailbox.receive(t))
+	s.clock.Advance(2 * time.Minute)
+	rec := owner.do(t, http.MethodPost, "/api/v1/invites/"+resent.Id.String()+"/resend", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var renewed gen.Invite
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &renewed))
+	assert.Equal(t, s.clock.Now().Add(7*24*time.Hour), renewed.ExpiresAt.UTC(), "seven more days")
+	newToken := inviteToken(t, s.mailbox.receive(t))
+	s.clock.Advance(7*24*time.Hour - time.Minute)
+
+	var first gen.Error
+	for name, token := range map[string]string{
+		"unknown": strings.Repeat("A", 43), "garbled": "!!", "withdrawn": withdrawnToken,
+		"replaced": oldToken, "expired": expiredToken,
+	} {
+		e := requireRefusal(t, s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, token, testPassword)), http.StatusGone, "invite_link_unusable")
+		if first.Code == "" {
+			first = e
+		}
+		assert.Equal(t, first, e, name)
+	}
+	assert.Len(t, owner.invites(t), 2, "an expired invite stays until it is sent again or withdrawn")
+	assert.Equal(t, expiring.Id, owner.invites(t)[0].Id)
+
+	// The renewed link still works.
+	s.join(t, newToken, testPassword)
+}
+
+// A browser that is signed in cannot join: its session and the link stay
+// as they were.
+func TestJoiningWhileSignedInIsRefused(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	owner.invite(t, "Kim", "kim@example.com")
+	token := inviteToken(t, s.mailbox.receive(t))
+
+	rec := s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, token, testPassword), "Cookie", cookieHeader(owner.cookie))
+	requireRefusal(t, rec, http.StatusConflict, "invite_already_signed_in")
+	assert.Empty(t, rec.Header().Values("Set-Cookie"))
+	assert.Equal(t, http.StatusOK, owner.do(t, http.MethodGet, "/api/v1/me", "").Code, "still signed in")
+
+	// From another site: refused before anything.
+	requireRefusal(t, s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, token, testPassword), "Origin", "https://elsewhere.example"),
+		http.StatusForbidden, "cross_origin")
+
+	s.join(t, token, testPassword)
+}
+
+// Only the owner manages members and invites; another household's ids are
+// unknown ones.
+func TestMembersAndInvitesBelongToTheOwner(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	adaMe := decodeMe(t, ada.do(t, http.MethodGet, "/api/v1/me", ""))
+	kimCookie, kimMe := s.inviteMember(t, ada, "Kim", "kim@example.com")
+	kim := membersAPI{s, kimCookie}
+	inv := ada.invite(t, "Lou", "lou@example.com")
+	s.mailbox.receive(t)
+
+	bea := membersAPI{s, s.createHousehold(t, "bea@example.com", "en")}
+	beaInv := bea.invite(t, "Zed", "zed@example.com")
+	s.mailbox.receive(t)
+
+	// A member who is not the owner: 403.
+	for _, req := range [][3]string{
+		{http.MethodGet, "/api/v1/invites", ""},
+		{http.MethodPost, "/api/v1/invites", inviteBody(t, "X", "x@example.com")},
+		{http.MethodDelete, "/api/v1/invites/" + inv.Id.String(), ""},
+		{http.MethodPost, "/api/v1/invites/" + inv.Id.String() + "/resend", ""},
+		{http.MethodDelete, "/api/v1/members/" + adaMe.Member.Id.String(), ""},
+	} {
+		requireRefusal(t, kim.do(t, req[0], req[1], req[2]), http.StatusForbidden, "not_household_owner")
+	}
+
+	// Another household's ids: the answer for an id that does not exist.
+	for _, path := range []string{"/api/v1/invites/%s", "/api/v1/invites/%s/resend"} {
+		method := http.MethodDelete
+		if strings.HasSuffix(path, "resend") {
+			method = http.MethodPost
+		}
+		theirs := requireRefusal(t, ada.do(t, method, fmt.Sprintf(path, beaInv.Id), ""), http.StatusNotFound, "invite_not_found")
+		none := requireRefusal(t, ada.do(t, method, fmt.Sprintf(path, uuid.New()), ""), http.StatusNotFound, "invite_not_found")
+		assert.Equal(t, none, theirs)
+	}
+	beaMe := decodeMe(t, bea.do(t, http.MethodGet, "/api/v1/me", ""))
+	theirs := requireRefusal(t, ada.do(t, http.MethodDelete, "/api/v1/members/"+beaMe.Member.Id.String(), ""), http.StatusNotFound, "member_not_found")
+	none := requireRefusal(t, ada.do(t, http.MethodDelete, "/api/v1/members/"+uuid.NewString(), ""), http.StatusNotFound, "member_not_found")
+	assert.Equal(t, none, theirs)
+	assert.Equal(t, gen.Invites{beaInv}, bea.invites(t), "bea's invite is untouched")
+	assert.Equal(t, gen.Invites{inv}, ada.invites(t))
+
+	// The owner cannot remove themselves.
+	requireRefusal(t, ada.do(t, http.MethodDelete, "/api/v1/members/"+adaMe.Member.Id.String(), ""), http.StatusConflict, "owner_cannot_be_removed")
+	assert.Len(t, ada.members(t), 2)
+	assert.Equal(t, kimMe.Household.Id, adaMe.Household.Id)
+
+	// Signed out: nothing.
+	for _, req := range [][2]string{
+		{http.MethodGet, "/api/v1/invites"}, {http.MethodPost, "/api/v1/invites"},
+		{http.MethodDelete, "/api/v1/invites/" + inv.Id.String()}, {http.MethodPost, "/api/v1/invites/" + inv.Id.String() + "/resend"},
+		{http.MethodDelete, "/api/v1/members/" + kimMe.Member.Id.String()},
+	} {
+		assert.Equal(t, http.StatusUnauthorized, s.call(t, req[0], req[1], inviteBody(t, "X", "x@example.com")).Code, req[1])
+	}
+}
+
+// The ceiling and the duplicate address.
+func TestInviteRefusals(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	ada.invite(t, "Kim", "kim@example.com")
+	s.mailbox.receive(t)
+
+	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Kim again", "KIM@example.com")), http.StatusConflict, "already_invited")
+	// An address of the household itself is an address with an account:
+	// invited like any other, sent no link.
+	ada.invite(t, "Me", "ada@example.com")
+	assert.Empty(t, s.mailbox.receive(t).Link)
+	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, " ", "x@example.com")), http.StatusUnprocessableEntity, "invalid_name")
+	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "X", "not an address")), http.StatusUnprocessableEntity, "invalid_email")
+	for i := range 2 {
+		ada.invite(t, fmt.Sprintf("P%d", i), fmt.Sprintf("p%d@example.com", i))
+		s.mailbox.receive(t)
+	}
+	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Six", "six@example.com")), http.StatusConflict, "household_full")
+	noMail(t, s.mailbox)
+	assert.Len(t, ada.invites(t), 4)
+}
+
+// Concurrent invites never take the household past five people.
+func TestTheCeilingHoldsUnderConcurrentInvites(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	s.inviteMember(t, ada, "Kim", "kim@example.com")
+
+	const tries = 12
+	codes := make([]int, tries)
+	var wg sync.WaitGroup
+	for i := range tries {
+		wg.Go(func() {
+			rec := ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, fmt.Sprintf("P%d", i), fmt.Sprintf("p%d@example.com", i)))
+			codes[i] = rec.Code
+			if rec.Code == http.StatusConflict && decodeError(t, rec).Code != "household_full" {
+				codes[i] = -1
+			}
+		})
+	}
+	wg.Wait()
+	created := 0
+	for _, c := range codes {
+		switch c {
+		case http.StatusCreated:
+			created++
+		case http.StatusConflict:
+		default:
+			t.Errorf("unexpected answer %d", c)
+		}
+	}
+	assert.Equal(t, 3, created, "the owner, Kim and three invites")
+	assert.Equal(t, 3, s.rows(t, "invites"))
+	for range created {
+		s.mailbox.receive(t)
+	}
+	noMail(t, s.mailbox)
+}
+
+// Concurrent joins and invites never pass the ceiling either: a join takes
+// the place of its own invite.
+func TestJoiningKeepsTheCeiling(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	tokens := make([]string, 4)
+	for i := range tokens {
+		ada.invite(t, fmt.Sprintf("P%d", i), fmt.Sprintf("p%d@example.com", i))
+		tokens[i] = inviteToken(t, s.mailbox.receive(t))
+	}
+	var wg sync.WaitGroup
+	joined := make([]int, len(tokens))
+	for i, token := range tokens {
+		wg.Go(func() {
+			joined[i] = s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, token, testPassword)).Code
+		})
+	}
+	var refused atomic.Int32
+	for range 4 {
+		wg.Go(func() {
+			if ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Late", "late@example.com")).Code == http.StatusConflict {
+				refused.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	for _, c := range joined {
+		assert.Equal(t, http.StatusCreated, c)
+	}
+	assert.EqualValues(t, 4, refused.Load(), "the household was full all along")
+	assert.Equal(t, 5, s.rows(t, "members"))
+	assert.Zero(t, s.rows(t, "invites"))
+	colours := map[gen.MemberColour]bool{}
+	for _, m := range ada.members(t) {
+		colours[m.Colour] = true
+	}
+	assert.Len(t, colours, 5, "five distinct colours")
+}
+
+// The mail limits: one per recipient a minute and twenty a household an hour.
+func TestInviteMailIsLimited(t *testing.T) {
+	cfg := appConfig(testHTTPConfig())
+	cfg.Invites.HouseholdMailLimit = 3
+	s := newAppStack(t, cfg)
+	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	inv := ada.invite(t, "Kim", "kim@example.com")
+	s.mailbox.receive(t)
+
+	// Again within the minute: refused, with when to try again.
+	rec := ada.do(t, http.MethodPost, "/api/v1/invites/"+inv.Id.String()+"/resend", "")
+	require.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
+	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
+	noMail(t, s.mailbox)
+
+	s.clock.Advance(time.Minute)
+	require.Equal(t, http.StatusOK, ada.do(t, http.MethodPost, "/api/v1/invites/"+inv.Id.String()+"/resend", "").Code)
+	s.mailbox.receive(t)
+	ada.invite(t, "Lou", "lou@example.com")
+	s.mailbox.receive(t)
+
+	// The household's third email this hour was the last.
+	rec = ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Max", "max@example.com"))
+	require.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
+	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
+	assert.Len(t, ada.invites(t), 2, "nothing was created")
+
+	// Another household is not affected, and its invite to the same address
+	// within the minute answers the same, without sending a second email.
+	bea := membersAPI{s, s.createHousehold(t, "bea@example.com", "en")}
+	s.clock.Advance(time.Minute)
+	bea.invite(t, "Lou", "lou2@example.com")
+	s.mailbox.receive(t)
+	cara := membersAPI{s, s.createHousehold(t, "cara@example.com", "en")}
+	cara.invite(t, "Lou", "lou2@example.com")
+	noMail(t, s.mailbox)
+	assert.Len(t, cara.invites(t), 1)
+}
+
+// Removing a member ends their sessions and live connections, unassigns
+// their tasks and keeps the history.
+func TestRemovingAMember(t *testing.T) {
+	s := newLiveStack(t, liveConfig())
+	ada := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
+	kimCookie, kimMe := s.inviteMember(t, ada, "Kim", "kim@example.com")
+	kimPhone := s.signIn(t, "kim@example.com")
+	kim := tasksAPI{s.appStack, kimCookie}
+
+	assigned := kim.create(t, taskBody(t, "Kim's", "noDate", "", map[string]any{"assignee_id": kimMe.Member.Id}))
+	done := kim.create(t, taskBody(t, "Done", "noDate", "", nil))
+	var doneOcc string
+	for _, r := range kim.now(t).AnyTime {
+		if r.TaskID == done.ID {
+			doneOcc = r.OccurrenceID
+		}
+	}
+	require.Equal(t, http.StatusNoContent, kim.do(t, http.MethodPost, occurrencePath(doneOcc, "complete"), "").Code)
+
+	adaLive := s.open(t, ada.cookie)
+	kimLive := s.open(t, kimCookie)
+	kimPhoneLive := s.open(t, kimPhone)
+
+	require.Equal(t, http.StatusNoContent, ada.do(t, http.MethodDelete, "/api/v1/members/"+kimMe.Member.Id.String(), "").Code)
+
+	for _, l := range []*liveClient{kimLive, kimPhoneLive} {
+		assert.Equal(t, "session.ended", l.next(t).typ)
+		assert.Equal(t, websocket.StatusNormalClosure, l.closedWith(t))
+	}
+	got := []string{adaLive.next(t).typ, adaLive.next(t).typ}
+	assert.ElementsMatch(t, []string{"members.changed", "tasks.changed"}, got)
+
+	for _, c := range []*http.Cookie{kimCookie, kimPhone} {
+		assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(c)).Code)
+	}
+	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "kim@example.com", testPassword)).Code)
+	assert.Len(t, ada.members(t), 1)
+	assert.Zero(t, s.rows(t, "credentials")-1)
+
+	adaTasks := tasksAPI{s.appStack, ada.cookie}
+	rec := adaTasks.do(t, http.MethodGet, "/api/v1/tasks/"+assigned.ID, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var task taskView
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &task))
+	assert.Nil(t, task.AssigneeID, "the task stays, unassigned")
+	var states []string
+	rows, err := s.admin.Query(t.Context(), `SELECT state FROM occurrences WHERE task_id = $1`, done.ID)
+	require.NoError(t, err)
+	for rows.Next() {
+		var st string
+		require.NoError(t, rows.Scan(&st))
+		states = append(states, st)
+	}
+	require.NoError(t, rows.Err())
+	assert.Contains(t, states, "done", "the history is kept")
+
+	// Removing them again: unknown.
+	requireRefusal(t, ada.do(t, http.MethodDelete, "/api/v1/members/"+kimMe.Member.Id.String(), ""), http.StatusNotFound, "member_not_found")
+
+	// Their colour is free again.
+	s.clock.Advance(time.Minute)
+	_, again := s.inviteMember(t, ada, "Kim", "kim@example.com")
+	assert.Equal(t, gen.MemberColour("yellow"), again.Member.Colour)
+
+	lines := s.logs.Find("member removed")
+	require.Len(t, lines, 1)
+	assert.Equal(t, "INFO", lines[0].Level)
+	assert.Equal(t, kimMe.Member.Id.String(), lines[0].Str(observability.KeyMemberID))
+}
+
+// invites.changed reaches the owner only; members.changed the household.
+func TestLiveInviteAndMemberChanges(t *testing.T) {
+	s := newLiveStack(t, liveConfig())
+	ada := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
+	kimCookie, _ := s.inviteMember(t, ada, "Kim", "kim@example.com")
+	bea := s.createHousehold(t, "bea@example.com", "en")
+
+	adaLive := s.open(t, ada.cookie)
+	kimLive := s.open(t, kimCookie)
+	beaLive := s.open(t, bea)
+
+	inv := ada.invite(t, "Lou", "lou@example.com")
+	inviteToken(t, s.mailbox.receive(t))
+	assert.Equal(t, "invites.changed", adaLive.next(t).typ)
+	s.clock.Advance(time.Minute)
+	require.Equal(t, http.StatusOK, ada.do(t, http.MethodPost, "/api/v1/invites/"+inv.Id.String()+"/resend", "").Code)
+	token := inviteToken(t, s.mailbox.receive(t))
+	assert.Equal(t, "invites.changed", adaLive.next(t).typ)
+
+	s.join(t, token, testPassword)
+	got := []string{adaLive.next(t).typ, adaLive.next(t).typ}
+	assert.ElementsMatch(t, []string{"members.changed", "invites.changed"}, got)
+	assert.Equal(t, "members.changed", kimLive.next(t).typ, "the household hears of the new member, not of invites")
+
+	other := ada.invite(t, "Max", "max@example.com")
+	s.mailbox.receive(t)
+	assert.Equal(t, "invites.changed", adaLive.next(t).typ)
+	require.Equal(t, http.StatusNoContent, ada.do(t, http.MethodDelete, "/api/v1/invites/"+other.Id.String(), "").Code)
+	assert.Equal(t, "invites.changed", adaLive.next(t).typ)
+
+	// Kim and bea heard nothing else: their next message is their own.
+	for _, c := range []struct {
+		cookie *http.Cookie
+		live   *liveClient
+	}{{kimCookie, kimLive}, {bea, beaLive}} {
+		require.Equal(t, http.StatusOK, s.call(t, http.MethodPatch, "/api/v1/me", `{"language":"fr"}`, "Cookie", cookieHeader(c.cookie)).Code)
+		assert.Equal(t, "me.updated", c.live.next(t).typ)
+	}
+}

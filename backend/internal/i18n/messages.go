@@ -296,3 +296,22 @@ const (
 	MailExistingAccountBody    MessageID = "mail.existing_account.body"
 	MailExistingAccountLink    MessageID = "mail.existing_account.link"
 )
+
+// Members and invites.
+const (
+	ErrorNotHouseholdOwner    MessageID = "error.not_household_owner.refused"
+	ErrorMemberNotFound       MessageID = "error.member_not_found.missing"
+	ErrorOwnerCannotBeRemoved MessageID = "error.owner_cannot_be_removed.self"
+	ErrorMembersBusy          MessageID = "error.unavailable.members_busy"
+	ErrorInviteNotFound       MessageID = "error.invite_not_found.missing"
+	ErrorAlreadyInvited       MessageID = "error.already_invited.waiting"
+	ErrorHouseholdFull        MessageID = "error.household_full.limit"
+	ErrorInviteDelivery       MessageID = "error.invite.delivery_unavailable"
+	ErrorInviteLink           MessageID = "error.invite.link_unusable"
+	ErrorInviteSignedIn       MessageID = "error.invite.already_signed_in"
+
+	MailInviteSubject             MessageID = "mail.invite.subject"
+	MailInviteBody                MessageID = "mail.invite.body"
+	MailInviteLink                MessageID = "mail.invite.link"
+	MailInviteExistingAccountBody MessageID = "mail.invite_existing_account.body"
+)

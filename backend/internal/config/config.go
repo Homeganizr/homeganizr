@@ -47,6 +47,7 @@ type Config struct {
 	Preview         PreviewConfig    `mapstructure:"preview"`
 	Rooms           RoomsConfig      `mapstructure:"rooms"`
 	Tasks           TasksConfig      `mapstructure:"tasks"`
+	Invites         InvitesConfig    `mapstructure:"invites"`
 	Passwords       PasswordsConfig  `mapstructure:"passwords"`
 	SignIn          SignInConfig     `mapstructure:"sign-in"`
 	Counters        CountersConfig   `mapstructure:"counters"`
@@ -147,6 +148,17 @@ type TasksConfig struct {
 	// UndoWindow is how long after an occurrence was completed or discarded
 	// it can be brought back.
 	UndoWindow time.Duration `mapstructure:"undo-window"`
+}
+
+// InvitesConfig is how long an invite link lasts and how many invite emails
+// a household may send.
+type InvitesConfig struct {
+	// Lifetime is how long an invite's link works after it was sent (or sent
+	// again).
+	Lifetime time.Duration `mapstructure:"lifetime"`
+	// HouseholdMailLimit invite emails (new invites and sending again) one
+	// household may send per hour.
+	HouseholdMailLimit int `mapstructure:"household-mail-limit"`
 }
 
 // PasswordsConfig bounds password hashing.
@@ -282,6 +294,7 @@ func (c Config) Validate() error {
 		"live.ping-interval":                   c.Live.PingInterval,
 		"live.session-check-interval":          c.Live.SessionCheckInterval,
 		"tasks.undo-window":                    c.Tasks.UndoWindow,
+		"invites.lifetime":                     c.Invites.Lifetime,
 	} {
 		if d <= 0 {
 			errs = append(errs, fmt.Errorf("%s must be positive", name))
@@ -319,6 +332,7 @@ func (c Config) Validate() error {
 		"rooms.write-burst":                 c.Rooms.WriteBurst,
 		"tasks.write-rate-per-minute":       c.Tasks.WriteRatePerMinute,
 		"tasks.write-burst":                 c.Tasks.WriteBurst,
+		"invites.household-mail-limit":      c.Invites.HouseholdMailLimit,
 		"passwords.max-concurrent":          c.Passwords.MaxConcurrent,
 		"passwords.max-waiting":             c.Passwords.MaxWaiting,
 		"passwords.max-per-address":         c.Passwords.MaxPerAddress,
@@ -411,6 +425,8 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Int("tasks.write-rate-per-minute", 60, "changes to tasks (create, edit, complete, discard, undo) a member may make per minute, after a burst")
 	fs.Int("tasks.write-burst", 20, "changes to tasks a member may make at once")
 	fs.Duration("tasks.undo-window", 10*time.Second, "how long after a task was marked done or discarded it can be brought back with Undo")
+	fs.Duration("invites.lifetime", 7*24*time.Hour, "how long an invite link works after it was sent or sent again")
+	fs.Int("invites.household-mail-limit", 20, "invite emails (new invites and sending again) one household may send per hour")
 	fs.Int("passwords.max-concurrent", 4, "password hashes computed at once (19 MiB each); others wait")
 	fs.Int("passwords.max-waiting", 64, "sign-ins and household creations that may wait to hash beyond passwords.max-concurrent; more are refused at once")
 	fs.Int("passwords.max-per-address", 3, "sign-ins and household creations one network address may have hashing or waiting at once; more are refused at once")
