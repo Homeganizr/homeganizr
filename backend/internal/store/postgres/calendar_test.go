@@ -11,6 +11,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
+	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
 func weekday(w time.Weekday) *time.Weekday { return &w }
@@ -128,14 +129,23 @@ func TestCalendarTaskTableRules(t *testing.T) {
 	}
 	_, err := d.admin.Exec(t.Context(), `INSERT INTO tasks (id, household_id, title, schedule_kind, one_off_mode, calendar_every) VALUES ($1, $2, 't', 'one_off', 'no_date', 1)`, newID(), hh)
 	assert.Equal(t, "23514", pgCode(err), "no calendar columns on a one-off task")
+	oneOff := func(mode, date, policy any) error {
+		_, err := d.admin.Exec(t.Context(), `INSERT INTO tasks (id, household_id, title, schedule_kind, one_off_mode, one_off_date, miss_policy) VALUES ($1, $2, 't', 'one_off', $3, $4, $5)`,
+			newID(), hh, mode, date, policy)
+		return err
+	}
+	require.NoError(t, oneOff("scheduled_day", "2026-12-06", "auto_discard"), "a dated one-off may auto-discard")
+	require.NoError(t, oneOff("no_date", nil, "stays_until_handled"))
+	assert.Equal(t, "23514", pgCode(oneOff("no_date", nil, "auto_discard")), "an undated one-off always stays until handled")
 
 	task, _ := d.addTask(t, hh, store.TaskFields{Title: "t", Schedule: onDay})
-	expire := func(due, on string, by any) error {
+	expire := func(due any, on string, by any) error {
 		_, err := d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, due, acted_on, acted_at, acted_by) VALUES ($1, $2, $3, 'expired', $4, $5, $6, $7)`,
 			newID(), hh, task.ID, due, on, at, by)
 		return err
 	}
 	require.NoError(t, expire("2026-12-06", "2026-12-06", nil))
+	assert.Equal(t, "23514", pgCode(expire(nil, "2026-12-06", nil)), "an expired occurrence has a date")
 	assert.Equal(t, "23514", pgCode(expire("2026-12-06", "2026-12-07", nil)), "an expired occurrence is recorded on its own date")
 	assert.Equal(t, "23514", pgCode(expire("2026-12-06", "2026-12-06", member)), "nobody expires an occurrence")
 }
@@ -191,7 +201,20 @@ func TestMissedOccurrencesAreRecorded(t *testing.T) {
 		return occurrences.Record(ctx, task.ID, []store.ClosedOccurrence{{ID: newID(), Due: day(5), State: schedule.Expired, On: day(5)}}, at)
 	})
 	assert.Error(t, err, "another household's task is out of reach")
-	assert.Equal(t, 2, count(t, t.Context(), d.admin, `SELECT count(*) FROM occurrences WHERE task_id = $1 AND state <> 'open'`, task.ID))
+	err = d.inHousehold(t, hh, func(ctx context.Context) error {
+		return occurrences.Record(ctx, task.ID, []store.ClosedOccurrence{{ID: newID(), State: schedule.Superseded, On: day(5)}}, at)
+	})
+	assert.Error(t, err, "a missed occurrence has a date")
+	long := make([]store.ClosedOccurrence, store.MaxRecorded+1)
+	for i := range long {
+		long[i] = store.ClosedOccurrence{ID: newID(), Due: day(1), State: schedule.Superseded, On: day(2)}
+	}
+	err = d.inHousehold(t, hh, func(ctx context.Context) error { return occurrences.Record(ctx, task.ID, long, at) })
+	assert.Error(t, err, "more than a year's worth at once")
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		return occurrences.Record(ctx, task.ID, long[:store.MaxRecorded], at)
+	}), "up to the cap")
+	assert.Equal(t, 2+store.MaxRecorded, count(t, t.Context(), d.admin, `SELECT count(*) FROM occurrences WHERE task_id = $1 AND state <> 'open'`, task.ID))
 }
 
 // The job finds the households that are due by the database's clock, soonest
@@ -244,10 +267,73 @@ func TestTheHouseholdsToRollForward(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE households SET roll_forward_at = 'infinity' WHERE id = $1`, c)
+		tag, err := tx.Exec(ctx, `UPDATE households SET roll_forward_at = now() + interval '1 year' WHERE id = $1`, c)
 		require.NoError(t, err)
 		assert.Zero(t, tag.RowsAffected())
 		return nil
 	}))
 	assert.Equal(t, []uuid.UUID{b, c}, due())
+
+	// Inside a household transaction the function answers nothing, though
+	// households are due: only a transaction that names no household asks.
+	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
+		tx, err := householdTx(ctx)
+		if err != nil {
+			return err
+		}
+		assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM public.households_to_roll_forward()`))
+		return nil
+	}))
+
+	// The time is a real instant, and the app never writes it more than four
+	// days ahead: a far-future value heals at the next write.
+	_, err = d.admin.Exec(t.Context(), `UPDATE households SET roll_forward_at = 'infinity' WHERE id = $1`, c)
+	assert.Equal(t, "23514", pgCode(err), "never infinity")
+	require.NoError(t, d.inHousehold(t, c, func(ctx context.Context) error {
+		return households.SetRollForwardAt(ctx, time.Now().Add(400*24*time.Hour))
+	}))
+	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT roll_forward_at FROM households WHERE id = $1`, c).Scan(&stored))
+	assert.WithinDuration(t, time.Now().Add(96*time.Hour), stored, time.Minute, "cut to four days ahead")
+	_, err = d.admin.Exec(t.Context(), `UPDATE households SET roll_forward_at = now() + interval '1 year' WHERE id = $1`, c)
+	require.NoError(t, err)
+	next := time.Now().Add(20 * time.Hour)
+	require.NoError(t, d.inHousehold(t, c, func(ctx context.Context) error { return households.SetRollForwardAt(ctx, next) }))
+	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT roll_forward_at FROM households WHERE id = $1`, c).Scan(&stored))
+	assert.WithinDuration(t, time.Now().Add(96*time.Hour), stored, time.Minute, "a wrong far-future value is brought back")
+}
+
+// One caller at a time brings a household's tasks up to date: another waits
+// at most its bound, then is told the tasks are busy; another household is
+// not held up.
+func TestTheRollForwardLockIsBoundedAndPerHousehold(t *testing.T) {
+	d := newTenancyDB(t)
+	a, _ := d.household(t, "a@example.com")
+	b, _ := d.household(t, "b@example.com")
+	held, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- NewTransactor(d.app).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
+			if err := NewHouseholdRepository().LockRollForward(ctx); err != nil {
+				return err
+			}
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	select {
+	case <-held:
+	case err := <-done:
+		t.Fatalf("household a never got its lock: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("household a did not get its lock in time")
+	}
+	short := &HouseholdRepository{lockWait: 100 * time.Millisecond}
+	err := d.inHousehold(t, a, func(ctx context.Context) error { return short.LockRollForward(ctx) })
+	assert.ErrorIs(t, err, store.ErrTasksBusy)
+	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error { return NewTaskRepository().Lock(ctx) }),
+		"the tasks lock is another lock")
+	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error { return short.LockRollForward(ctx) }))
+	close(release)
+	require.NoError(t, <-done)
+	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error { return short.LockRollForward(ctx) }), "free once the holder ends")
 }

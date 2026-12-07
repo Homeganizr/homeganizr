@@ -11,8 +11,10 @@ import (
 )
 
 // ErrTasksBusy is returned by TaskRepository.Lock when the household's lock
-// on its open tasks could not be had within the bounded wait: other requests
-// of the household are adding open tasks. Nothing was changed; trying again
+// on its open tasks could not be had within the bounded wait (other requests
+// of the household are adding open tasks), and by
+// HouseholdRepository.LockRollForward when another caller kept the
+// household's roll-forward lock past it. Nothing was changed; trying again
 // later is right.
 var ErrTasksBusy = errors.New("the household's tasks are busy")
 
@@ -128,6 +130,11 @@ type ClosedOccurrence struct {
 	On    schedule.Date  // the day its state took effect
 }
 
+// MaxRecorded is the most occurrences one OccurrenceRepository.Record
+// stores: what the engine records for a task brought up to date after the
+// longest absence (a year of days), with one to spare.
+const MaxRecorded = schedule.RecordWindowDays + 1
+
 // NowOccurrence is an open occurrence with what Now shows of it: its task,
 // and the task's member and room when it has them.
 type NowOccurrence struct {
@@ -167,7 +174,7 @@ type OccurrenceRepository interface {
 	Latest(ctx context.Context, taskID uuid.UUID) (Occurrence, error)
 	// Record stores occurrences of the task that were never open in storage,
 	// in the state each ended in, by nobody, created at at (OpenOccurrence's
-	// clock).
+	// clock). Each has a date, and there are at most MaxRecorded.
 	Record(ctx context.Context, taskID uuid.UUID, closed []ClosedOccurrence, at time.Time) error
 	// Close records the action on the occurrence. It returns
 	// ErrOccurrenceNotOpen when the occurrence is not open (or not the

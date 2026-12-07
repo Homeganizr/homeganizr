@@ -38,6 +38,13 @@ func (r *HouseholdRepository) Get(ctx context.Context) (store.Household, error) 
 	return r0, err
 }
 
+func (r *HouseholdRepository) LockRollForward(ctx context.Context) error {
+	start := time.Now()
+	err := r.next.LockRollForward(ctx)
+	r.log.Observe(ctx, "household", "LockRollForward", start, err)
+	return err
+}
+
 func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time) error {
 	start := time.Now()
 	err := r.next.SetRollForwardAt(ctx, at)

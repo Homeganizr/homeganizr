@@ -45,6 +45,10 @@ func (h oneHousehold) SetRollForwardAt(context.Context, time.Time) error {
 	return errors.New("not in this test")
 }
 
+// LockRollForward has nothing to wait for: the tests hold the household in
+// one process.
+func (h oneHousehold) LockRollForward(context.Context) error { return nil }
+
 // inline runs fn without a database.
 type inline struct{}
 

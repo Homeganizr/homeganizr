@@ -170,8 +170,24 @@ func (q *Queries) ListMembers(ctx context.Context, householdID uuid.UUID) ([]Mem
 	return items, nil
 }
 
+const lockRollForward = `-- name: LockRollForward :exec
+SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.roll_forward:' || $1::text, 0))
+`
+
+// Lets one caller at a time bring the household's tasks up to date (the
+// roll-forward job, or Now), until the transaction ends; another waits for
+// it, then finds nothing left to do. Same pattern as LockTasks, under
+// another key. The holder takes task rows after it, one at a time, and no
+// one takes it while holding another lock.
+func (q *Queries) LockRollForward(ctx context.Context, dollar_1 string) error {
+	_, err := q.db.Exec(ctx, lockRollForward, dollar_1)
+	return err
+}
+
 const setRollForwardAt = `-- name: SetRollForwardAt :exec
-UPDATE households SET roll_forward_at = GREATEST(roll_forward_at, $1::timestamptz) WHERE id = $2
+UPDATE households
+SET roll_forward_at = LEAST(GREATEST(roll_forward_at, $1::timestamptz), statement_timestamp() + interval '4 days')
+WHERE id = $2
 `
 
 type SetRollForwardAtParams struct {
@@ -181,7 +197,10 @@ type SetRollForwardAtParams struct {
 
 // When the household's tasks are next to be brought up to date (00009). It
 // never moves back: two instances finishing the same household with clocks a
-// little apart leave the later time.
+// little apart leave the later time. It is never more than four days ahead
+// of the database's clock either (a day starts at most about 26 hours
+// ahead): a value written by a clock far ahead, or a wrong one, heals at the
+// next write instead of hiding the household from the job until then.
 func (q *Queries) SetRollForwardAt(ctx context.Context, arg SetRollForwardAtParams) error {
 	_, err := q.db.Exec(ctx, setRollForwardAt, arg.At, arg.ID)
 	return err

@@ -41,6 +41,12 @@ ALTER TABLE public.tasks
     ADD COLUMN miss_policy           text NOT NULL DEFAULT 'stays_until_handled'
         CONSTRAINT tasks_miss_policy_check CHECK (miss_policy IN ('auto_discard', 'stays_until_handled'));
 
+-- A one-off task with no date has no day to pass: it always stays until
+-- handled, and is stored so. Every task that existed before this migration
+-- stays until handled, so the check holds for each.
+ALTER TABLE public.tasks ADD CONSTRAINT tasks_undated_one_off_stays
+    CHECK (one_off_mode IS DISTINCT FROM 'no_date' OR miss_policy = 'stays_until_handled');
+
 ALTER TABLE public.tasks DROP CONSTRAINT tasks_schedule_kind_check;
 ALTER TABLE public.tasks ADD CONSTRAINT tasks_schedule_kind_check CHECK (schedule_kind IN ('one_off', 'after_completion', 'calendar'));
 
@@ -68,12 +74,13 @@ ALTER TABLE public.tasks ADD CONSTRAINT tasks_schedule_end_shape CHECK (
     OR (schedule_kind = 'calendar' AND schedule_end >= calendar_from)
 );
 
--- An occurrence expires at the end of its own day: the day recorded for it
--- is its date (so an expired occurrence always has one: an undated one-off
--- never expires). occurrences_expired_by_nobody (00006) already keeps it
--- from naming a member. No occurrence was expired before this migration, so
--- the check holds for every existing row.
-ALTER TABLE public.occurrences ADD CONSTRAINT occurrences_expired_on_its_day CHECK (state <> 'expired' OR acted_on = due);
+-- An occurrence expires at the end of its own day: it has a date (an
+-- undated one-off never expires), and the day recorded for it is that date.
+-- occurrences_expired_by_nobody (00006) already keeps it from naming a
+-- member. No occurrence was expired before this migration, so the check
+-- holds for every existing row.
+ALTER TABLE public.occurrences ADD CONSTRAINT occurrences_expired_on_its_day
+    CHECK (state <> 'expired' OR (due IS NOT NULL AND acted_on = due));
 
 -- When the household's tasks are next to be brought up to date: the start of
 -- its next day, in its time zone, as the app computes it (a day can start at
@@ -84,11 +91,16 @@ ALTER TABLE public.occurrences ADD CONSTRAINT occurrences_expired_on_its_day CHE
 -- two day changes nothing else is due. A new household is due at once (the
 -- default), and so is every household that existed before this migration,
 -- which costs one quick pass each. Nothing here is the household's content:
--- it is a time the app derives, and losing it loses nothing.
-ALTER TABLE public.households ADD COLUMN roll_forward_at timestamptz NOT NULL DEFAULT now();
+-- it is a time the app derives, and losing it loses nothing. It is a real
+-- instant, never infinity; the app never writes it more than four days
+-- ahead (SetRollForwardAt in the queries), so a wrong far-future value heals
+-- at the next write.
+ALTER TABLE public.households ADD COLUMN roll_forward_at timestamptz NOT NULL DEFAULT now()
+    CONSTRAINT households_roll_forward_at_finite CHECK (isfinite(roll_forward_at));
 
--- What the job reads: the households whose time has come, soonest first.
-CREATE INDEX households_roll_forward_at_idx ON public.households (roll_forward_at);
+-- What the job reads: the households whose time has come, soonest first,
+-- in the function's order (households of one time zone share an instant).
+CREATE INDEX households_roll_forward_at_idx ON public.households (roll_forward_at, id);
 
 -- The function below runs as the role that owns the tables (this one), which
 -- the forced row-level security does not exempt: this policy lets that role
@@ -105,7 +117,9 @@ CREATE POLICY households_roll_forward_read ON public.households FOR SELECT
 -- database's clock, which a caller cannot move forward: the function takes no
 -- argument, so it can never be asked for households that are not due yet. It
 -- fixes its own search path and names every object with its schema, so
--- nothing the caller planted can run inside it.
+-- nothing the caller planted can run inside it. Inside a household
+-- transaction (app.household_id set) it answers nothing, as the invites'
+-- presented lookup does: only a transaction that names no household may ask.
 -- +goose StatementBegin
 CREATE FUNCTION public.households_to_roll_forward() RETURNS SETOF uuid
     LANGUAGE sql
@@ -115,6 +129,7 @@ CREATE FUNCTION public.households_to_roll_forward() RETURNS SETOF uuid
 AS $$
     SELECT id FROM public.households
     WHERE roll_forward_at <= pg_catalog.statement_timestamp()
+        AND NULLIF(pg_catalog.current_setting('app.household_id', true), '') IS NULL
     ORDER BY roll_forward_at, id
     LIMIT 1000
 $$;
@@ -214,6 +229,7 @@ ALTER TABLE public.tasks ADD CONSTRAINT tasks_schedule_end_shape CHECK (
     OR (schedule_kind = 'after_completion' AND schedule_end >= after_completion_first_due)
 );
 ALTER TABLE public.tasks DROP CONSTRAINT tasks_calendar_shape;
+ALTER TABLE public.tasks DROP CONSTRAINT tasks_undated_one_off_stays;
 ALTER TABLE public.tasks
     DROP COLUMN miss_policy,
     DROP COLUMN calendar_from,

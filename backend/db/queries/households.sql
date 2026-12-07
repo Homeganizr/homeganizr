@@ -14,8 +14,21 @@ SELECT id, time_zone, created_at FROM households WHERE id = $1;
 -- name: SetRollForwardAt :exec
 -- When the household's tasks are next to be brought up to date (00009). It
 -- never moves back: two instances finishing the same household with clocks a
--- little apart leave the later time.
-UPDATE households SET roll_forward_at = GREATEST(roll_forward_at, @at::timestamptz) WHERE id = @id;
+-- little apart leave the later time. It is never more than four days ahead
+-- of the database's clock either (a day starts at most about 26 hours
+-- ahead): a value written by a clock far ahead, or a wrong one, heals at the
+-- next write instead of hiding the household from the job until then.
+UPDATE households
+SET roll_forward_at = LEAST(GREATEST(roll_forward_at, @at::timestamptz), statement_timestamp() + interval '4 days')
+WHERE id = @id;
+
+-- name: LockRollForward :exec
+-- Lets one caller at a time bring the household's tasks up to date (the
+-- roll-forward job, or Now), until the transaction ends; another waits for
+-- it, then finds nothing left to do. Same pattern as LockTasks, under
+-- another key. The holder takes task rows after it, one at a time, and no
+-- one takes it while holding another lock.
+SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.roll_forward:' || $1::text, 0));
 
 -- name: HouseholdsToRollForward :many
 -- Identity transaction, across households: through the owner's function,

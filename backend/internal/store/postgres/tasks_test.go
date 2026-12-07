@@ -545,10 +545,12 @@ func TestTaskTableRules(t *testing.T) {
 	assert.Equal(t, "23514", pgCode(insertOcc("open", "2026-12-06", at)), "an open occurrence has no action")
 	assert.Equal(t, "23514", pgCode(insertOcc("done", "infinity", at)), "the day of an action is a real day")
 	assert.Equal(t, "23514", pgCode(insertOcc("discarded", "-infinity", at)), "the day of an action is a real day")
-	require.NoError(t, insertOcc("expired", "2026-12-06", at), "nobody acts on an expired one")
-	_, err := d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, acted_by) VALUES ($1, $2, $3, 'open', $4)`, newID(), hh, task.ID, member)
+	_, err := d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, due, acted_on, acted_at) VALUES ($1, $2, $3, 'expired', '2026-12-06', '2026-12-06', $4)`,
+		newID(), hh, task.ID, at)
+	require.NoError(t, err, "nobody acts on an expired one")
+	_, err = d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, acted_by) VALUES ($1, $2, $3, 'open', $4)`, newID(), hh, task.ID, member)
 	assert.Equal(t, "23514", pgCode(err), "an open occurrence names nobody who acted")
-	_, err = d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, acted_on, acted_by, acted_at) VALUES ($1, $2, $3, 'expired', '2026-12-06', $4, $5)`,
+	_, err = d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, due, acted_on, acted_by, acted_at) VALUES ($1, $2, $3, 'expired', '2026-12-06', '2026-12-06', $4, $5)`,
 		newID(), hh, task.ID, member, at)
 	assert.Equal(t, "23514", pgCode(err), "an expired occurrence names nobody: the day passing expired it")
 	_, err = d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, acted_on, acted_by, acted_at) VALUES ($1, $2, $3, 'done', '2026-12-06', $4, $5)`,

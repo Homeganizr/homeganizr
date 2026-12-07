@@ -532,18 +532,18 @@ func (q *Queries) OpenOccurrence(ctx context.Context, arg OpenOccurrenceParams) 
 
 const recordClosedOccurrences = `-- name: RecordClosedOccurrences :exec
 INSERT INTO occurrences (id, household_id, task_id, state, due, acted_on, acted_at, created_at)
-SELECT unnest($1::uuid[]), $2::uuid, $3::uuid, unnest($4::text[]), unnest($5::date[]),
-    unnest($6::date[]), $7::timestamptz, $7::timestamptz
+SELECT m.id, $1::uuid, $2::uuid, m.state, m.due, m.acted_on, $3::timestamptz, $3::timestamptz
+FROM ROWS FROM (unnest($4::uuid[]), unnest($5::text[]), unnest($6::date[]), unnest($7::date[])) AS m (id, state, due, acted_on)
 `
 
 type RecordClosedOccurrencesParams struct {
-	Ids         []uuid.UUID
 	HouseholdID uuid.UUID
 	TaskID      uuid.UUID
+	At          time.Time
+	Ids         []uuid.UUID
 	States      []string
 	Dues        []pgtype.Date
 	ActedOns    []pgtype.Date
-	At          time.Time
 }
 
 // Stores occurrences that were never open in storage, directly in the state
@@ -553,15 +553,19 @@ type RecordClosedOccurrencesParams struct {
 // which is at most a year's worth for one task. created_at is the
 // application's clock, like OpenOccurrence's, so the occurrence opened after
 // them in the same transaction is still the task's latest.
+// The four arrays are read side by side, one row per position: ROWS FROM
+// with one unnest each is the multi-argument unnest spelled out (sqlc does
+// not know that form). The repository builds them from one list, so of one
+// length, and caps its length.
 func (q *Queries) RecordClosedOccurrences(ctx context.Context, arg RecordClosedOccurrencesParams) error {
 	_, err := q.db.Exec(ctx, recordClosedOccurrences,
-		arg.Ids,
 		arg.HouseholdID,
 		arg.TaskID,
+		arg.At,
+		arg.Ids,
 		arg.States,
 		arg.Dues,
 		arg.ActedOns,
-		arg.At,
 	)
 	return err
 }

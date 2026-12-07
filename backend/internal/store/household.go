@@ -26,9 +26,14 @@ type HouseholdRepository interface {
 	// Get returns the transaction's household.
 	Get(ctx context.Context) (Household, error)
 	// SetRollForwardAt records when the household's tasks are next to be
-	// brought up to date: the start of its next day. A time earlier than the
-	// one recorded is ignored.
+	// brought up to date: the start of its next day, or a little later after
+	// a visit failed. A time earlier than the one recorded is ignored, and
+	// one more than four days ahead of the database's clock is cut to that.
 	SetRollForwardAt(ctx context.Context, at time.Time) error
+	// LockRollForward makes the transaction the only one bringing the
+	// household's tasks up to date until it ends. It waits at most two
+	// seconds for another holder; past that it returns ErrTasksBusy.
+	LockRollForward(ctx context.Context) error
 }
 
 // RollForwardRepository finds the households whose tasks are due to be

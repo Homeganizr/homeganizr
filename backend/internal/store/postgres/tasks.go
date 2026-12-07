@@ -26,6 +26,14 @@ const (
 // form: one the engine would refuse.
 var errUnstorableSchedule = errors.New("the schedule or the miss policy has no stored form")
 
+// errTooManyRecorded is a batch of missed occurrences longer than
+// store.MaxRecorded, which the engine never produces.
+var errTooManyRecorded = errors.New("too many occurrences to record at once")
+
+// errUndatedRecord is a missed occurrence without its date or the day it
+// ended: only dated occurrences are missed.
+var errUndatedRecord = errors.New("a missed occurrence has no date")
+
 // errUnknownStoredValue is a value in a row that this version does not know.
 var errUnknownStoredValue = errors.New("unknown value in a stored row")
 
@@ -252,6 +260,9 @@ func (r *OccurrenceRepository) Record(ctx context.Context, taskID uuid.UUID, clo
 	if len(closed) == 0 {
 		return nil
 	}
+	if len(closed) > store.MaxRecorded {
+		return fmt.Errorf("%w: %d occurrences in one batch", errTooManyRecorded, len(closed))
+	}
 	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return err
@@ -264,6 +275,9 @@ func (r *OccurrenceRepository) Record(ctx context.Context, taskID uuid.UUID, clo
 	for i, c := range closed {
 		if c.State != schedule.Expired && c.State != schedule.Superseded {
 			return fmt.Errorf("%w: recording an occurrence nobody acted on as %s", schedule.ErrInvalidTransition, c.State)
+		}
+		if c.Due.IsZero() || c.On.IsZero() {
+			return errUndatedRecord
 		}
 		state, err := stateToColumn(c.State)
 		if err != nil {

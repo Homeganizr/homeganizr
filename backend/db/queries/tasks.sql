@@ -62,9 +62,13 @@ RETURNING *;
 -- which is at most a year's worth for one task. created_at is the
 -- application's clock, like OpenOccurrence's, so the occurrence opened after
 -- them in the same transaction is still the task's latest.
+-- The four arrays are read side by side, one row per position: ROWS FROM
+-- with one unnest each is the multi-argument unnest spelled out (sqlc does
+-- not know that form). The repository builds them from one list, so of one
+-- length, and caps its length.
 INSERT INTO occurrences (id, household_id, task_id, state, due, acted_on, acted_at, created_at)
-SELECT unnest(@ids::uuid[]), @household_id::uuid, @task_id::uuid, unnest(@states::text[]), unnest(@dues::date[]),
-    unnest(@acted_ons::date[]), @at::timestamptz, @at::timestamptz;
+SELECT m.id, @household_id::uuid, @task_id::uuid, m.state, m.due, m.acted_on, @at::timestamptz, @at::timestamptz
+FROM ROWS FROM (unnest(@ids::uuid[]), unnest(@states::text[]), unnest(@dues::date[]), unnest(@acted_ons::date[])) AS m (id, state, due, acted_on);
 
 -- name: GetOccurrence :one
 SELECT * FROM occurrences WHERE household_id = $1 AND id = $2;

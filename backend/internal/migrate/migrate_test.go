@@ -224,7 +224,7 @@ func TestDownRefusesWhileACalendarTaskOrAnotherPolicyExists(t *testing.T) {
 	}
 	refused("tasks that repeat on the calendar exist: remove them before migrating down")
 
-	_, err = db.ExecContext(ctx, `UPDATE tasks SET schedule_kind = 'one_off', one_off_mode = 'no_date', calendar_pattern = NULL,
+	_, err = db.ExecContext(ctx, `UPDATE tasks SET schedule_kind = 'one_off', one_off_mode = 'scheduled_day', one_off_date = '2026-12-09', calendar_pattern = NULL,
 		calendar_every = NULL, calendar_weekdays = NULL, calendar_from = NULL WHERE id = $1`, task)
 	require.NoError(t, err)
 	refused("tasks with the auto-discard miss policy exist: change them before migrating down")
