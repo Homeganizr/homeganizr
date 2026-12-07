@@ -11,8 +11,10 @@ import (
 )
 
 // ErrTasksBusy is returned by TaskRepository.Lock when the household's lock
-// on its open tasks could not be had within the bounded wait: other requests
-// of the household are adding open tasks. Nothing was changed; trying again
+// on its open tasks could not be had within the bounded wait (other requests
+// of the household are adding open tasks), and by
+// RollForwardLock.Hold when another caller kept the
+// household's roll-forward lock past it. Nothing was changed; trying again
 // later is right.
 var ErrTasksBusy = errors.New("the household's tasks are busy")
 
@@ -41,6 +43,8 @@ type Task struct {
 	// Notes is "" when the task has none.
 	Notes    string
 	Schedule schedule.Schedule
+	// Policy is what happens when an occurrence's day passes.
+	Policy schedule.MissPolicy
 	// AssigneeID is the member it is given to; nil for nobody.
 	AssigneeID *uuid.UUID
 	// RoomID is its room; nil for none.
@@ -50,12 +54,13 @@ type Task struct {
 }
 
 // TaskFields is a task's definition as it is written, to create a task or to
-// replace one: every field is written. One-off and repeats-after-completion
-// schedules are stored; a calendar schedule cannot be yet.
+// replace one: every field is written. A zero Policy writes the default of
+// the schedule's kind.
 type TaskFields struct {
 	Title      string
 	Notes      string // "" for none
 	Schedule   schedule.Schedule
+	Policy     schedule.MissPolicy
 	AssigneeID *uuid.UUID
 	RoomID     *uuid.UUID
 }
@@ -115,6 +120,21 @@ type Action struct {
 	At    time.Time
 }
 
+// ClosedOccurrence is an occurrence stored directly in the state it ended
+// in, never having been open in storage: one a task was brought up to date
+// past (an occurrence missed while nobody looked). Nobody acted on it.
+type ClosedOccurrence struct {
+	ID    uuid.UUID
+	Due   schedule.Date
+	State schedule.State // Expired or Superseded
+	On    schedule.Date  // the day its state took effect
+}
+
+// MaxRecorded is the most occurrences one OccurrenceRepository.Record
+// stores: what the engine records for a task brought up to date after the
+// longest absence (a year of days), with one to spare.
+const MaxRecorded = schedule.RecordWindowDays + 1
+
 // NowOccurrence is an open occurrence with what Now shows of it: its task,
 // and the task's member and room when it has them.
 type NowOccurrence struct {
@@ -152,6 +172,10 @@ type OccurrenceRepository interface {
 	// Latest returns the task's most recently created occurrence, or
 	// ErrNotFound when it has none.
 	Latest(ctx context.Context, taskID uuid.UUID) (Occurrence, error)
+	// Record stores occurrences of the task that were never open in storage,
+	// in the state each ended in, by nobody, created at at (OpenOccurrence's
+	// clock). Each has a date, and there are at most MaxRecorded.
+	Record(ctx context.Context, taskID uuid.UUID, closed []ClosedOccurrence, at time.Time) error
 	// Close records the action on the occurrence. It returns
 	// ErrOccurrenceNotOpen when the occurrence is not open (or not the
 	// household's).

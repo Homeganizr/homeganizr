@@ -25,7 +25,40 @@ type HouseholdRepository interface {
 	Create(ctx context.Context, timeZone string, createdAt time.Time) (Household, error)
 	// Get returns the transaction's household.
 	Get(ctx context.Context) (Household, error)
+	// SetRollForwardAt records when the household's tasks are next to be
+	// brought up to date: the start of its next day, or a little later after
+	// a visit failed. A time earlier than the one recorded is ignored, and
+	// one more than four days ahead of the database's clock is cut to that.
+	SetRollForwardAt(ctx context.Context, at time.Time) error
 }
+
+// RollForwardLock lets one caller at a time, across instances, bring a
+// household's tasks up to date.
+type RollForwardLock interface {
+	// Hold runs fn as the only holder of the context's household's
+	// roll-forward lock. It waits at most two seconds for another holder;
+	// past that it returns ErrTasksBusy and fn does not run. The lock is
+	// held on one database connection, taken for the length of Hold, and
+	// every transaction opened in fn runs on that connection, one after the
+	// other: a holder never needs a second connection, and between its
+	// transactions it is not idle in one. It is given back when fn returns.
+	// It must not be called inside a transaction.
+	Hold(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
+// RollForwardRepository finds the households whose tasks are due to be
+// brought up to date. It is the one question asked across households, and
+// runs in an identity transaction (which names no household): it answers
+// with ids only, and only of households due by the database's clock.
+type RollForwardRepository interface {
+	// Due returns the ids of at most RollForwardBatch households whose time
+	// to be brought up to date has come, soonest first.
+	Due(ctx context.Context) ([]uuid.UUID, error)
+}
+
+// RollForwardBatch is the most households RollForwardRepository.Due
+// returns at once.
+const RollForwardBatch = 1000
 
 // Member is a person of a household.
 type Member struct {

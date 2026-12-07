@@ -39,6 +39,30 @@ func (r *HouseholdRepository) Get(ctx context.Context) (store.Household, error) 
 	return store.Household{ID: h.ID, TimeZone: h.TimeZone, CreatedAt: h.CreatedAt}, nil
 }
 
+func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time) error {
+	q, id, err := householdQueries(ctx)
+	if err != nil {
+		return err
+	}
+	return q.SetRollForwardAt(ctx, gen.SetRollForwardAtParams{ID: id, At: at})
+}
+
+// RollForwardRepository finds the households whose tasks are due to be
+// brought up to date. It takes its queries from the identity transaction in
+// the context (IdentityTransactor.Do): it names no household, and asks the
+// owner's function, which answers with ids only.
+type RollForwardRepository struct{}
+
+func NewRollForwardRepository() *RollForwardRepository { return &RollForwardRepository{} }
+
+func (r *RollForwardRepository) Due(ctx context.Context) ([]uuid.UUID, error) {
+	q, err := identityQueries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return q.HouseholdsToRollForward(ctx)
+}
+
 // MemberRepository stores the members of the transaction's household.
 type MemberRepository struct{}
 

@@ -4,10 +4,45 @@
 -- row-level security enforces the same rule a second time.
 
 -- name: CreateHousehold :exec
-INSERT INTO households (id, time_zone, created_at) VALUES ($1, $2, $3);
+-- A new household's tasks are due to be brought up to date as soon as it
+-- exists, by the app's clock (00009).
+INSERT INTO households (id, time_zone, created_at, roll_forward_at) VALUES ($1, $2, $3, $3);
 
 -- name: GetHousehold :one
 SELECT id, time_zone, created_at FROM households WHERE id = $1;
+
+-- name: SetRollForwardAt :exec
+-- When the household's tasks are next to be brought up to date (00009). It
+-- never moves back: two instances finishing the same household with clocks a
+-- little apart leave the later time. It is never more than four days ahead
+-- of the database's clock either (a day starts at most about 26 hours
+-- ahead): a value written by a clock far ahead, or a wrong one, is bounded
+-- to four days ahead, so it cannot hide the household from the job for
+-- longer than that. It is not brought back nearer: the later time is kept.
+UPDATE households
+SET roll_forward_at = LEAST(GREATEST(roll_forward_at, @at::timestamptz), statement_timestamp() + interval '4 days')
+WHERE id = @id;
+
+-- name: TryLockRollForward :one
+-- Takes, for the session, the lock that lets one caller at a time bring the
+-- household's tasks up to date (the roll-forward job, or Now), if no other
+-- session holds it; false otherwise. Session-level, not transaction-level:
+-- the holder runs one transaction per task on the same connection, and is
+-- never idle in a transaction while it holds it. UnlockRollForward gives it
+-- back; a session that ends gives it back too. Not a household table: it
+-- needs no household transaction.
+SELECT pg_try_advisory_lock(hashtextextended('homeganizr.roll_forward:' || $1::text, 0));
+
+-- name: UnlockRollForward :one
+-- Gives back the session's roll-forward lock on the household; false when
+-- the session did not hold it.
+SELECT pg_advisory_unlock(hashtextextended('homeganizr.roll_forward:' || $1::text, 0));
+
+-- name: HouseholdsToRollForward :many
+-- Identity transaction, across households: through the owner's function,
+-- which gives only the ids of households that are due by the database's
+-- clock (00009), at most 1000.
+SELECT id::uuid AS id FROM public.households_to_roll_forward() AS id;
 
 -- name: CreateMember :exec
 INSERT INTO members (id, household_id, name, colour, language, owner, created_at, updated_at)

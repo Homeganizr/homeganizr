@@ -57,11 +57,15 @@ func (q *Queries) CountOpenOccurrences(ctx context.Context, householdID uuid.UUI
 const createTask = `-- name: CreateTask :one
 INSERT INTO tasks (id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date,
     after_completion_every, after_completion_unit, after_completion_first_due, schedule_end,
+    calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month,
+    calendar_ordinal, calendar_weekday, calendar_from, miss_policy,
     assignee_id, room_id, created_at, updated_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
     $8, $9, $10, $11,
-    $12, $13, $14, $14)
-RETURNING id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end
+    $12, $13, $14, $15, $16,
+    $17, $18, $19, $20,
+    $21, $22, $23, $23)
+RETURNING id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, miss_policy
 `
 
 type CreateTaskParams struct {
@@ -76,6 +80,15 @@ type CreateTaskParams struct {
 	AfterCompletionUnit     *string
 	AfterCompletionFirstDue pgtype.Date
 	ScheduleEnd             pgtype.Date
+	CalendarPattern         *string
+	CalendarEvery           *int32
+	CalendarUnit            *string
+	CalendarWeekdays        *int16
+	CalendarDayOfMonth      *int16
+	CalendarOrdinal         *int16
+	CalendarWeekday         *string
+	CalendarFrom            pgtype.Date
+	MissPolicy              string
 	AssigneeID              *uuid.UUID
 	RoomID                  *uuid.UUID
 	At                      time.Time
@@ -94,6 +107,15 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 		arg.AfterCompletionUnit,
 		arg.AfterCompletionFirstDue,
 		arg.ScheduleEnd,
+		arg.CalendarPattern,
+		arg.CalendarEvery,
+		arg.CalendarUnit,
+		arg.CalendarWeekdays,
+		arg.CalendarDayOfMonth,
+		arg.CalendarOrdinal,
+		arg.CalendarWeekday,
+		arg.CalendarFrom,
+		arg.MissPolicy,
 		arg.AssigneeID,
 		arg.RoomID,
 		arg.At,
@@ -115,6 +137,15 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 		&i.AfterCompletionUnit,
 		&i.AfterCompletionFirstDue,
 		&i.ScheduleEnd,
+		&i.CalendarPattern,
+		&i.CalendarEvery,
+		&i.CalendarUnit,
+		&i.CalendarWeekdays,
+		&i.CalendarDayOfMonth,
+		&i.CalendarOrdinal,
+		&i.CalendarWeekday,
+		&i.CalendarFrom,
+		&i.MissPolicy,
 	)
 	return i, err
 }
@@ -258,7 +289,7 @@ func (q *Queries) GetOpenOccurrence(ctx context.Context, arg GetOpenOccurrencePa
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end FROM tasks WHERE household_id = $1 AND id = $2
+SELECT id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, miss_policy FROM tasks WHERE household_id = $1 AND id = $2
 `
 
 type GetTaskParams struct {
@@ -285,12 +316,21 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) 
 		&i.AfterCompletionUnit,
 		&i.AfterCompletionFirstDue,
 		&i.ScheduleEnd,
+		&i.CalendarPattern,
+		&i.CalendarEvery,
+		&i.CalendarUnit,
+		&i.CalendarWeekdays,
+		&i.CalendarDayOfMonth,
+		&i.CalendarOrdinal,
+		&i.CalendarWeekday,
+		&i.CalendarFrom,
+		&i.MissPolicy,
 	)
 	return i, err
 }
 
 const getTaskForUpdate = `-- name: GetTaskForUpdate :one
-SELECT id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end FROM tasks WHERE household_id = $1 AND id = $2 FOR UPDATE
+SELECT id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, miss_policy FROM tasks WHERE household_id = $1 AND id = $2 FOR UPDATE
 `
 
 type GetTaskForUpdateParams struct {
@@ -319,6 +359,15 @@ func (q *Queries) GetTaskForUpdate(ctx context.Context, arg GetTaskForUpdatePara
 		&i.AfterCompletionUnit,
 		&i.AfterCompletionFirstDue,
 		&i.ScheduleEnd,
+		&i.CalendarPattern,
+		&i.CalendarEvery,
+		&i.CalendarUnit,
+		&i.CalendarWeekdays,
+		&i.CalendarDayOfMonth,
+		&i.CalendarOrdinal,
+		&i.CalendarWeekday,
+		&i.CalendarFrom,
+		&i.MissPolicy,
 	)
 	return i, err
 }
@@ -327,6 +376,8 @@ const listOpenOccurrences = `-- name: ListOpenOccurrences :many
 SELECT o.id AS occurrence_id, o.due,
     t.id AS task_id, t.title, t.schedule_kind, t.one_off_mode, t.one_off_date,
     t.after_completion_every, t.after_completion_unit, t.after_completion_first_due, t.schedule_end,
+    t.calendar_pattern, t.calendar_every, t.calendar_unit, t.calendar_weekdays, t.calendar_day_of_month,
+    t.calendar_ordinal, t.calendar_weekday, t.calendar_from, t.miss_policy,
     t.assignee_id, t.room_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
     m.name AS assignee_name, m.colour AS assignee_colour,
     r.name AS room_name
@@ -349,6 +400,15 @@ type ListOpenOccurrencesRow struct {
 	AfterCompletionUnit     *string
 	AfterCompletionFirstDue pgtype.Date
 	ScheduleEnd             pgtype.Date
+	CalendarPattern         *string
+	CalendarEvery           *int32
+	CalendarUnit            *string
+	CalendarWeekdays        *int16
+	CalendarDayOfMonth      *int16
+	CalendarOrdinal         *int16
+	CalendarWeekday         *string
+	CalendarFrom            pgtype.Date
+	MissPolicy              string
 	AssigneeID              *uuid.UUID
 	RoomID                  *uuid.UUID
 	TaskCreatedAt           time.Time
@@ -382,6 +442,15 @@ func (q *Queries) ListOpenOccurrences(ctx context.Context, householdID uuid.UUID
 			&i.AfterCompletionUnit,
 			&i.AfterCompletionFirstDue,
 			&i.ScheduleEnd,
+			&i.CalendarPattern,
+			&i.CalendarEvery,
+			&i.CalendarUnit,
+			&i.CalendarWeekdays,
+			&i.CalendarDayOfMonth,
+			&i.CalendarOrdinal,
+			&i.CalendarWeekday,
+			&i.CalendarFrom,
+			&i.MissPolicy,
 			&i.AssigneeID,
 			&i.RoomID,
 			&i.TaskCreatedAt,
@@ -461,6 +530,46 @@ func (q *Queries) OpenOccurrence(ctx context.Context, arg OpenOccurrenceParams) 
 	return i, err
 }
 
+const recordClosedOccurrences = `-- name: RecordClosedOccurrences :exec
+INSERT INTO occurrences (id, household_id, task_id, state, due, acted_on, acted_at, created_at)
+SELECT m.id, $1::uuid, $2::uuid, m.state, m.due, m.acted_on, $3::timestamptz, $3::timestamptz
+FROM ROWS FROM (unnest($4::uuid[]), unnest($5::text[]), unnest($6::date[]), unnest($7::date[])) AS m (id, state, due, acted_on)
+`
+
+type RecordClosedOccurrencesParams struct {
+	HouseholdID uuid.UUID
+	TaskID      uuid.UUID
+	At          time.Time
+	Ids         []uuid.UUID
+	States      []string
+	Dues        []pgtype.Date
+	ActedOns    []pgtype.Date
+}
+
+// Stores occurrences that were never open in storage, directly in the state
+// they ended in: those a task was brought up to date past (missed while
+// nobody looked, 00009). Nobody acted on them, so no member is named; each
+// carries the day its state took effect. One statement for the whole batch,
+// which is at most a year's worth for one task. created_at is the
+// application's clock, like OpenOccurrence's, so the occurrence opened after
+// them in the same transaction is still the task's latest.
+// The four arrays are read side by side, one row per position: ROWS FROM
+// with one unnest each is the multi-argument unnest spelled out (sqlc does
+// not know that form). The repository builds them from one list, so of one
+// length, and caps its length.
+func (q *Queries) RecordClosedOccurrences(ctx context.Context, arg RecordClosedOccurrencesParams) error {
+	_, err := q.db.Exec(ctx, recordClosedOccurrences,
+		arg.HouseholdID,
+		arg.TaskID,
+		arg.At,
+		arg.Ids,
+		arg.States,
+		arg.Dues,
+		arg.ActedOns,
+	)
+	return err
+}
+
 const reopenOccurrence = `-- name: ReopenOccurrence :execrows
 UPDATE occurrences SET state = 'open', acted_on = NULL, acted_by = NULL, acted_at = NULL
 WHERE household_id = $1 AND id = $2 AND state IN ('done', 'discarded')
@@ -485,9 +594,13 @@ const updateTask = `-- name: UpdateTask :one
 UPDATE tasks SET title = $1, notes = $2, schedule_kind = $3, one_off_mode = $4,
     one_off_date = $5, after_completion_every = $6,
     after_completion_unit = $7, after_completion_first_due = $8,
-    schedule_end = $9, assignee_id = $10, room_id = $11, updated_at = $12
-WHERE household_id = $13 AND id = $14
-RETURNING id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end
+    schedule_end = $9, calendar_pattern = $10, calendar_every = $11,
+    calendar_unit = $12, calendar_weekdays = $13,
+    calendar_day_of_month = $14, calendar_ordinal = $15,
+    calendar_weekday = $16, calendar_from = $17, miss_policy = $18,
+    assignee_id = $19, room_id = $20, updated_at = $21
+WHERE household_id = $22 AND id = $23
+RETURNING id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, miss_policy
 `
 
 type UpdateTaskParams struct {
@@ -500,6 +613,15 @@ type UpdateTaskParams struct {
 	AfterCompletionUnit     *string
 	AfterCompletionFirstDue pgtype.Date
 	ScheduleEnd             pgtype.Date
+	CalendarPattern         *string
+	CalendarEvery           *int32
+	CalendarUnit            *string
+	CalendarWeekdays        *int16
+	CalendarDayOfMonth      *int16
+	CalendarOrdinal         *int16
+	CalendarWeekday         *string
+	CalendarFrom            pgtype.Date
+	MissPolicy              string
 	AssigneeID              *uuid.UUID
 	RoomID                  *uuid.UUID
 	At                      time.Time
@@ -518,6 +640,15 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, e
 		arg.AfterCompletionUnit,
 		arg.AfterCompletionFirstDue,
 		arg.ScheduleEnd,
+		arg.CalendarPattern,
+		arg.CalendarEvery,
+		arg.CalendarUnit,
+		arg.CalendarWeekdays,
+		arg.CalendarDayOfMonth,
+		arg.CalendarOrdinal,
+		arg.CalendarWeekday,
+		arg.CalendarFrom,
+		arg.MissPolicy,
 		arg.AssigneeID,
 		arg.RoomID,
 		arg.At,
@@ -541,6 +672,15 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, e
 		&i.AfterCompletionUnit,
 		&i.AfterCompletionFirstDue,
 		&i.ScheduleEnd,
+		&i.CalendarPattern,
+		&i.CalendarEvery,
+		&i.CalendarUnit,
+		&i.CalendarWeekdays,
+		&i.CalendarDayOfMonth,
+		&i.CalendarOrdinal,
+		&i.CalendarWeekday,
+		&i.CalendarFrom,
+		&i.MissPolicy,
 	)
 	return i, err
 }

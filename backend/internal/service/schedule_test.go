@@ -41,10 +41,17 @@ func (h oneHousehold) Get(ctx context.Context) (store.Household, error) {
 	return store.Household{ID: id, TimeZone: h.timeZone}, nil
 }
 
+func (h oneHousehold) SetRollForwardAt(context.Context, time.Time) error {
+	return errors.New("not in this test")
+}
+
 // inline runs fn without a database.
 type inline struct{}
 
 func (inline) Do(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
+
+// Hold is the roll-forward lock of one process: nothing to wait for.
+func (inline) Hold(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) }
 
 // previewIn is a schedule service for a household in timeZone, and a context
 // signed in to it.

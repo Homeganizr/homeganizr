@@ -22,9 +22,17 @@ const (
 	occurrencesOneOpenKey = "occurrences_one_open_key"
 )
 
-// errUnstorableSchedule is a schedule this version cannot store: only
-// one-off and repeats-after-completion schedules have columns yet.
-var errUnstorableSchedule = errors.New("only one-off and repeats-after-completion schedules can be stored")
+// errUnstorableSchedule is a schedule or a miss policy that has no stored
+// form: one the engine would refuse.
+var errUnstorableSchedule = errors.New("the schedule or the miss policy has no stored form")
+
+// errTooManyRecorded is a batch of missed occurrences longer than
+// store.MaxRecorded, which the engine never produces.
+var errTooManyRecorded = errors.New("too many occurrences to record at once")
+
+// errUndatedRecord is a missed occurrence without its date or the day it
+// ended: only dated occurrences are missed.
+var errUndatedRecord = errors.New("a missed occurrence has no date")
 
 // errUnknownStoredValue is a value in a row that this version does not know.
 var errUnknownStoredValue = errors.New("unknown value in a stored row")
@@ -69,11 +77,18 @@ func (r *TaskRepository) Create(ctx context.Context, id uuid.UUID, f store.TaskF
 	if err != nil {
 		return store.Task{}, err
 	}
+	policy, err := policyToColumn(f.Policy, f.Schedule.Kind)
+	if err != nil {
+		return store.Task{}, err
+	}
+	c := cols.calendar
 	row, err := q.CreateTask(ctx, gen.CreateTaskParams{
 		ID: id, HouseholdID: household, Title: f.Title, Notes: optionalText(f.Notes),
 		ScheduleKind: cols.kind, OneOffMode: cols.mode, OneOffDate: cols.date,
 		AfterCompletionEvery: cols.every, AfterCompletionUnit: cols.unit, AfterCompletionFirstDue: cols.firstDue, ScheduleEnd: cols.end,
-		AssigneeID: f.AssigneeID, RoomID: f.RoomID, At: at,
+		CalendarPattern: c.pattern, CalendarEvery: c.every, CalendarUnit: c.unit, CalendarWeekdays: c.weekdays,
+		CalendarDayOfMonth: c.dayOfMonth, CalendarOrdinal: c.ordinal, CalendarWeekday: c.weekday, CalendarFrom: c.from,
+		MissPolicy: policy, AssigneeID: f.AssigneeID, RoomID: f.RoomID, At: at,
 	})
 	if err != nil {
 		return store.Task{}, taskReference(err)
@@ -114,11 +129,18 @@ func (r *TaskRepository) Update(ctx context.Context, id uuid.UUID, f store.TaskF
 	if err != nil {
 		return store.Task{}, err
 	}
+	policy, err := policyToColumn(f.Policy, f.Schedule.Kind)
+	if err != nil {
+		return store.Task{}, err
+	}
+	c := cols.calendar
 	row, err := q.UpdateTask(ctx, gen.UpdateTaskParams{
 		HouseholdID: household, ID: id, Title: f.Title, Notes: optionalText(f.Notes),
 		ScheduleKind: cols.kind, OneOffMode: cols.mode, OneOffDate: cols.date,
 		AfterCompletionEvery: cols.every, AfterCompletionUnit: cols.unit, AfterCompletionFirstDue: cols.firstDue, ScheduleEnd: cols.end,
-		AssigneeID: f.AssigneeID, RoomID: f.RoomID, At: at,
+		CalendarPattern: c.pattern, CalendarEvery: c.every, CalendarUnit: c.unit, CalendarWeekdays: c.weekdays,
+		CalendarDayOfMonth: c.dayOfMonth, CalendarOrdinal: c.ordinal, CalendarWeekday: c.weekday, CalendarFrom: c.from,
+		MissPolicy: policy, AssigneeID: f.AssigneeID, RoomID: f.RoomID, At: at,
 	})
 	if err != nil {
 		return store.Task{}, notFound(taskReference(err))
@@ -234,6 +256,38 @@ func (r *OccurrenceRepository) Latest(ctx context.Context, taskID uuid.UUID) (st
 	return occurrenceFromRow(row)
 }
 
+func (r *OccurrenceRepository) Record(ctx context.Context, taskID uuid.UUID, closed []store.ClosedOccurrence, at time.Time) error {
+	if len(closed) == 0 {
+		return nil
+	}
+	if len(closed) > store.MaxRecorded {
+		return fmt.Errorf("%w: %d occurrences in one batch", errTooManyRecorded, len(closed))
+	}
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return err
+	}
+	p := gen.RecordClosedOccurrencesParams{
+		HouseholdID: household, TaskID: taskID, At: at,
+		Ids: make([]uuid.UUID, len(closed)), States: make([]string, len(closed)),
+		Dues: make([]pgtype.Date, len(closed)), ActedOns: make([]pgtype.Date, len(closed)),
+	}
+	for i, c := range closed {
+		if c.State != schedule.Expired && c.State != schedule.Superseded {
+			return fmt.Errorf("%w: recording an occurrence nobody acted on as %s", schedule.ErrInvalidTransition, c.State)
+		}
+		if c.Due.IsZero() || c.On.IsZero() {
+			return errUndatedRecord
+		}
+		state, err := stateToColumn(c.State)
+		if err != nil {
+			return err
+		}
+		p.Ids[i], p.States[i], p.Dues[i], p.ActedOns[i] = c.ID, state, dateToPG(c.Due), dateToPG(c.On)
+	}
+	return q.RecordClosedOccurrences(ctx, p)
+}
+
 func (r *OccurrenceRepository) Close(ctx context.Context, id uuid.UUID, a store.Action) error {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
@@ -293,6 +347,9 @@ func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurre
 			ScheduleKind: row.ScheduleKind, OneOffMode: row.OneOffMode, OneOffDate: row.OneOffDate,
 			AfterCompletionEvery: row.AfterCompletionEvery, AfterCompletionUnit: row.AfterCompletionUnit,
 			AfterCompletionFirstDue: row.AfterCompletionFirstDue, ScheduleEnd: row.ScheduleEnd,
+			CalendarPattern: row.CalendarPattern, CalendarEvery: row.CalendarEvery, CalendarUnit: row.CalendarUnit,
+			CalendarWeekdays: row.CalendarWeekdays, CalendarDayOfMonth: row.CalendarDayOfMonth, CalendarOrdinal: row.CalendarOrdinal,
+			CalendarWeekday: row.CalendarWeekday, CalendarFrom: row.CalendarFrom, MissPolicy: row.MissPolicy,
 			AssigneeID: row.AssigneeID, RoomID: row.RoomID, CreatedAt: row.TaskCreatedAt, UpdatedAt: row.TaskUpdatedAt,
 		})
 		if err != nil {
@@ -324,16 +381,75 @@ type scheduleColumns struct {
 	unit     *string
 	firstDue pgtype.Date
 	end      pgtype.Date
+	calendar calendarColumns
+}
+
+// calendarColumns are a calendar rule's columns; all NULL for another kind.
+type calendarColumns struct {
+	pattern    *string
+	every      *int32
+	unit       *string
+	weekdays   *int16 // a set of bits, Monday the lowest
+	dayOfMonth *int16
+	ordinal    *int16 // 1 to 4, or -1 for the last
+	weekday    *string
+	from       pgtype.Date
 }
 
 // The stored values of schedule_kind, one_off_mode and after_completion_unit.
 const (
 	kindOneOff          = "one_off"
 	kindAfterCompletion = "after_completion"
+	kindCalendar        = "calendar"
 	modeScheduledDay    = "scheduled_day"
 	modeDeadline        = "deadline"
 	modeNoDate          = "no_date"
 )
+
+// patternColumns are the stored values of a calendar rule's pattern.
+var patternColumns = map[schedule.Pattern]string{
+	schedule.EveryInterval:  "interval",
+	schedule.ChosenWeekdays: "weekdays",
+	schedule.DayOfMonth:     "day_of_month",
+	schedule.NthWeekday:     "nth_weekday",
+}
+
+// weekdayColumns are the stored values of a weekday.
+var weekdayColumns = map[time.Weekday]string{
+	time.Monday: "monday", time.Tuesday: "tuesday", time.Wednesday: "wednesday", time.Thursday: "thursday",
+	time.Friday: "friday", time.Saturday: "saturday", time.Sunday: "sunday",
+}
+
+// policyColumns are the stored values of a miss policy.
+var policyColumns = map[schedule.MissPolicy]string{
+	schedule.AutoDiscard:       "auto_discard",
+	schedule.StaysUntilHandled: "stays_until_handled",
+}
+
+// policyToColumn is the stored value of a task's miss policy; the zero
+// policy is the default of the schedule's kind.
+func policyToColumn(p schedule.MissPolicy, kind schedule.Kind) (string, error) {
+	if p == 0 {
+		p = schedule.DefaultMissPolicy(kind)
+	}
+	if c, ok := policyColumns[p]; ok {
+		return c, nil
+	}
+	return "", errUnstorableSchedule
+}
+
+func policyFromColumn(c string) (schedule.MissPolicy, error) {
+	for p, v := range policyColumns {
+		if v == c {
+			return p, nil
+		}
+	}
+	return 0, errUnknownStoredValue
+}
+
+// weekdayBit is a weekday's bit in calendar_weekdays: Monday 1, Tuesday 2,
+// ... Sunday 64.
+func weekdayBit(w time.Weekday) int16 { return 1 << ((int(w) + 6) % 7) }
 
 // unitColumns are the stored values of an interval's unit.
 var unitColumns = map[schedule.Unit]string{
@@ -368,8 +484,131 @@ func scheduleToColumns(s schedule.Schedule) (scheduleColumns, error) {
 		return scheduleColumns{
 			kind: kindAfterCompletion, every: &every, unit: &unit, firstDue: dateToPG(a.FirstDue), end: dateToPG(a.End),
 		}, nil
+	case schedule.CalendarKind:
+		c, err := calendarToColumns(s.Calendar)
+		if err != nil {
+			return scheduleColumns{}, err
+		}
+		return scheduleColumns{kind: kindCalendar, calendar: c, end: dateToPG(s.Calendar.End)}, nil
 	}
 	return scheduleColumns{}, errUnstorableSchedule
+}
+
+// calendarToColumns is a valid calendar rule's columns. The engine has
+// checked the rule; what has no column is refused all the same.
+func calendarToColumns(c schedule.Calendar) (calendarColumns, error) {
+	pattern, ok := patternColumns[c.Pattern]
+	if !ok || c.Every < 1 || c.Every > schedule.MaxEvery || c.From.IsZero() {
+		return calendarColumns{}, errUnstorableSchedule
+	}
+	every := int32(c.Every) //nolint:gosec // G115: checked to be 1 to MaxEvery just above
+	out := calendarColumns{pattern: &pattern, every: &every, from: dateToPG(c.From)}
+	switch c.Pattern {
+	case schedule.EveryInterval:
+		unit, ok := unitColumns[c.Unit]
+		if !ok {
+			return calendarColumns{}, errUnstorableSchedule
+		}
+		out.unit = &unit
+	case schedule.ChosenWeekdays:
+		var set int16
+		for _, w := range c.Weekdays {
+			if _, ok := weekdayColumns[w]; !ok {
+				return calendarColumns{}, errUnstorableSchedule
+			}
+			set |= weekdayBit(w)
+		}
+		if set == 0 {
+			return calendarColumns{}, errUnstorableSchedule
+		}
+		out.weekdays = &set
+	case schedule.DayOfMonth:
+		if c.DayOfMonth < 1 || c.DayOfMonth > 31 {
+			return calendarColumns{}, errUnstorableSchedule
+		}
+		day := int16(c.DayOfMonth) //nolint:gosec // G115: checked to be 1 to 31 just above
+		out.dayOfMonth = &day
+	case schedule.NthWeekday:
+		if c.Weekday == nil || ((c.Ordinal < 1 || c.Ordinal > 4) && c.Ordinal != schedule.Last) {
+			return calendarColumns{}, errUnstorableSchedule
+		}
+		weekday, ok := weekdayColumns[*c.Weekday]
+		if !ok {
+			return calendarColumns{}, errUnstorableSchedule
+		}
+		ordinal := int16(c.Ordinal) //nolint:gosec // G115: checked to be -1 or 1 to 4 just above
+		out.ordinal, out.weekday = &ordinal, &weekday
+	}
+	return out, nil
+}
+
+// calendarFromColumns is the calendar rule of a task whose kind is calendar.
+// Chosen weekdays come back Monday first, whatever order they were chosen
+// in (the order is not part of the rule).
+func calendarFromColumns(c calendarColumns, end pgtype.Date) (schedule.Schedule, error) {
+	if c.pattern == nil || c.every == nil {
+		return schedule.Schedule{}, errUnknownStoredValue
+	}
+	var pattern schedule.Pattern
+	for p, v := range patternColumns {
+		if v == *c.pattern {
+			pattern = p
+		}
+	}
+	from, err := dateFromPG(c.from)
+	if err != nil {
+		return schedule.Schedule{}, err
+	}
+	until, err := dateFromPG(end)
+	if err != nil {
+		return schedule.Schedule{}, err
+	}
+	out := schedule.Calendar{Pattern: pattern, Every: int(*c.every), From: from, End: until}
+	switch pattern {
+	case schedule.EveryInterval:
+		if c.unit == nil {
+			return schedule.Schedule{}, errUnknownStoredValue
+		}
+		for u, v := range unitColumns {
+			if v == *c.unit {
+				out.Unit = u
+			}
+		}
+		if out.Unit == 0 {
+			return schedule.Schedule{}, errUnknownStoredValue
+		}
+	case schedule.ChosenWeekdays:
+		if c.weekdays == nil || *c.weekdays < 1 || *c.weekdays > 127 {
+			return schedule.Schedule{}, errUnknownStoredValue
+		}
+		for _, w := range []time.Weekday{time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday, time.Saturday, time.Sunday} {
+			if *c.weekdays&weekdayBit(w) != 0 {
+				out.Weekdays = append(out.Weekdays, w)
+			}
+		}
+	case schedule.DayOfMonth:
+		if c.dayOfMonth == nil {
+			return schedule.Schedule{}, errUnknownStoredValue
+		}
+		out.DayOfMonth = int(*c.dayOfMonth)
+	case schedule.NthWeekday:
+		if c.ordinal == nil || c.weekday == nil {
+			return schedule.Schedule{}, errUnknownStoredValue
+		}
+		out.Ordinal = int(*c.ordinal)
+		found := false
+		for w, v := range weekdayColumns {
+			if v == *c.weekday {
+				out.Weekday, found = &w, true
+			}
+		}
+		if !found {
+			return schedule.Schedule{}, errUnknownStoredValue
+		}
+	default:
+		return schedule.Schedule{}, errUnknownStoredValue
+	}
+	return schedule.Schedule{Kind: schedule.CalendarKind, Calendar: out}, nil
 }
 
 func scheduleFromColumns(c scheduleColumns) (schedule.Schedule, error) {
@@ -400,6 +639,8 @@ func scheduleFromColumns(c scheduleColumns) (schedule.Schedule, error) {
 		return schedule.Schedule{Kind: schedule.AfterCompletionKind, AfterCompletion: schedule.AfterCompletion{
 			Interval: schedule.Interval{Every: int(*c.every), Unit: unit}, FirstDue: first, End: end,
 		}}, nil
+	case kindCalendar:
+		return calendarFromColumns(c.calendar, c.end)
 	}
 	return schedule.Schedule{}, errUnknownStoredValue
 }
@@ -430,12 +671,20 @@ func taskFromRow(row gen.Task) (store.Task, error) {
 	s, err := scheduleFromColumns(scheduleColumns{
 		kind: row.ScheduleKind, mode: row.OneOffMode, date: row.OneOffDate,
 		every: row.AfterCompletionEvery, unit: row.AfterCompletionUnit, firstDue: row.AfterCompletionFirstDue, end: row.ScheduleEnd,
+		calendar: calendarColumns{
+			pattern: row.CalendarPattern, every: row.CalendarEvery, unit: row.CalendarUnit, weekdays: row.CalendarWeekdays,
+			dayOfMonth: row.CalendarDayOfMonth, ordinal: row.CalendarOrdinal, weekday: row.CalendarWeekday, from: row.CalendarFrom,
+		},
 	})
 	if err != nil {
 		return store.Task{}, err
 	}
+	policy, err := policyFromColumn(row.MissPolicy)
+	if err != nil {
+		return store.Task{}, err
+	}
 	t := store.Task{
-		ID: row.ID, HouseholdID: row.HouseholdID, Title: row.Title, Schedule: s,
+		ID: row.ID, HouseholdID: row.HouseholdID, Title: row.Title, Schedule: s, Policy: policy,
 		AssigneeID: row.AssigneeID, RoomID: row.RoomID, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 	if row.Notes != nil {

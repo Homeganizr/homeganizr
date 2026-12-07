@@ -31,6 +31,7 @@ var migrations = []string{
 	"00006_tasks.sql",
 	"00007_repeat_after_completion.sql",
 	"00008_invites.sql",
+	"00009_repeat_on_calendar.sql",
 }
 
 // cfg is the run configuration for the database at url, granting the
@@ -108,16 +109,19 @@ func TestUpDownUp(t *testing.T) {
 	assert.True(t, ownerKept())
 
 	// Applied again, the tasks' checks are back: every date column refuses
-	// infinity, and an expired occurrence names nobody.
+	// infinity, and an expired occurrence names nobody and is recorded on
+	// its own day.
 	var finite int
-	var expiredByNobody bool
+	var expiredByNobody, expiredOnItsDay bool
 	require.NoError(t, db.QueryRowContext(t.Context(), `
 		SELECT count(*) FILTER (WHERE pg_get_constraintdef(oid) LIKE '%isfinite%'),
-		       bool_or(conname = 'occurrences_expired_by_nobody')
+		       bool_or(conname = 'occurrences_expired_by_nobody'),
+		       bool_or(conname = 'occurrences_expired_on_its_day')
 		FROM pg_constraint
-		WHERE contype = 'c' AND conrelid IN ('public.tasks'::regclass, 'public.occurrences'::regclass)`).Scan(&finite, &expiredByNobody))
-	assert.Equal(t, 5, finite, "one_off_date, after_completion_first_due, schedule_end, due and acted_on")
+		WHERE contype = 'c' AND conrelid IN ('public.tasks'::regclass, 'public.occurrences'::regclass)`).Scan(&finite, &expiredByNobody, &expiredOnItsDay))
+	assert.Equal(t, 6, finite, "one_off_date, after_completion_first_due, schedule_end, calendar_from, due and acted_on")
 	assert.True(t, expiredByNobody)
+	assert.True(t, expiredOnItsDay)
 }
 
 // The migration that added tasks that repeat after completion refuses to run
@@ -177,6 +181,63 @@ func TestDownRefusesWhileARepeatingTaskExists(t *testing.T) {
 	var occurrences int
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM occurrences WHERE task_id = $1`, task).Scan(&occurrences))
 	assert.Equal(t, 2, occurrences, "every occurrence is kept")
+}
+
+// The migration that added tasks that repeat on the calendar and the miss
+// policy refuses to run down while a calendar task, or a task that
+// auto-discards, exists, with an error that names the cause and the remedy,
+// and changes nothing. Expired occurrences do not stop it: their state is
+// older than it.
+func TestDownRefusesWhileACalendarTaskOrAnotherPolicyExists(t *testing.T) {
+	url := testdb.New(t)
+	testdb.AppURL(t, url)
+	run(t, url, migrate.Up)
+	db, err := migrate.OpenDB(url, migrate.LockTimeout)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	ctx := t.Context()
+	const (
+		household = "0193a000-0000-7000-8000-000000000001"
+		task      = "0193a000-0000-7000-8000-000000000002"
+		expired   = "0193a000-0000-7000-8000-000000000003"
+	)
+	for _, sql := range []string{
+		`INSERT INTO households (id, time_zone) VALUES ('` + household + `', 'Europe/Paris')`,
+		`INSERT INTO tasks (id, household_id, title, schedule_kind, calendar_pattern, calendar_every, calendar_weekdays, calendar_from, miss_policy)
+		 VALUES ('` + task + `', '` + household + `', 'Bins', 'calendar', 'weekdays', 1, 9, '2026-12-01', 'auto_discard')`,
+		`INSERT INTO occurrences (id, household_id, task_id, state, due, acted_on, acted_at)
+		 VALUES ('` + expired + `', '` + household + `', '` + task + `', 'expired', '2026-12-03', '2026-12-03', now())`,
+	} {
+		_, err = db.ExecContext(ctx, sql)
+		require.NoError(t, err)
+	}
+	refused := func(want string) {
+		t.Helper()
+		ctx, rec := logtest.Context(t, ctx)
+		err := migrate.Run(ctx, cfg(url), migrate.Down, io.Discard)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), want)
+		assert.Empty(t, rec.Find("migration rolled back"))
+		var version int
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT max(version_id) FROM goose_db_version`).Scan(&version))
+		assert.Equal(t, 9, version, "the migration is still applied")
+	}
+	refused("tasks that repeat on the calendar exist: remove them before migrating down")
+
+	_, err = db.ExecContext(ctx, `UPDATE tasks SET schedule_kind = 'one_off', one_off_mode = 'scheduled_day', one_off_date = '2026-12-09', calendar_pattern = NULL,
+		calendar_every = NULL, calendar_weekdays = NULL, calendar_from = NULL WHERE id = $1`, task)
+	require.NoError(t, err)
+	refused("tasks with the auto-discard miss policy exist: change them before migrating down")
+	var policy string
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT miss_policy FROM tasks WHERE id = $1`, task).Scan(&policy))
+	assert.Equal(t, "auto_discard", policy, "nothing changed")
+
+	_, err = db.ExecContext(ctx, `UPDATE tasks SET miss_policy = 'stays_until_handled' WHERE id = $1`, task)
+	require.NoError(t, err)
+	assert.Equal(t, "00009_repeat_on_calendar.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
+	var state string
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT state FROM occurrences WHERE id = $1`, expired).Scan(&state))
+	assert.Equal(t, "expired", state, "the expired occurrence is kept")
 }
 
 // The migrations build statements from text and run them as the migration
@@ -307,6 +368,7 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"credentials SELECT(password_hash)",
 		"households INSERT",
 		"households SELECT",
+		"households UPDATE(roll_forward_at)",
 		"invites DELETE",
 		"invites INSERT(created_at)",
 		"invites INSERT(email)",
@@ -395,6 +457,15 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"tasks UPDATE(after_completion_first_due)",
 		"tasks UPDATE(after_completion_unit)",
 		"tasks UPDATE(assignee_id)",
+		"tasks UPDATE(calendar_day_of_month)",
+		"tasks UPDATE(calendar_every)",
+		"tasks UPDATE(calendar_from)",
+		"tasks UPDATE(calendar_ordinal)",
+		"tasks UPDATE(calendar_pattern)",
+		"tasks UPDATE(calendar_unit)",
+		"tasks UPDATE(calendar_weekday)",
+		"tasks UPDATE(calendar_weekdays)",
+		"tasks UPDATE(miss_policy)",
 		"tasks UPDATE(notes)",
 		"tasks UPDATE(one_off_date)",
 		"tasks UPDATE(one_off_mode)",
@@ -407,7 +478,7 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 
 	// Only the application role and the owner can execute the sweep functions
 	// (functions are callable by PUBLIC unless revoked).
-	for _, function := range []string{"sweep_expired_sessions()", "sweep_expired_household_confirmations()"} {
+	for _, function := range []string{"sweep_expired_sessions()", "sweep_expired_household_confirmations()", "households_to_roll_forward()"} {
 		t.Run(function, func(t *testing.T) {
 			frows, err := db.QueryContext(t.Context(), `
 				SELECT COALESCE(r.rolname, 'PUBLIC')

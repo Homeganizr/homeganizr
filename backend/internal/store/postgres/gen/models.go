@@ -26,9 +26,10 @@ type Credential struct {
 }
 
 type Household struct {
-	ID        uuid.UUID
-	TimeZone  string
-	CreatedAt time.Time
+	ID            uuid.UUID
+	TimeZone      string
+	CreatedAt     time.Time
+	RollForwardAt time.Time
 }
 
 type Invite struct {
@@ -128,4 +129,13 @@ type Task struct {
 	AfterCompletionUnit     *string
 	AfterCompletionFirstDue pgtype.Date
 	ScheduleEnd             pgtype.Date
+	CalendarPattern         *string
+	CalendarEvery           *int32
+	CalendarUnit            *string
+	CalendarWeekdays        *int16
+	CalendarDayOfMonth      *int16
+	CalendarOrdinal         *int16
+	CalendarWeekday         *string
+	CalendarFrom            pgtype.Date
+	MissPolicy              string
 }
