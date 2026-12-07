@@ -52,6 +52,7 @@ type Occurrence struct {
 	ActedBy     *uuid.UUID
 	ActedAt     *time.Time
 	CreatedAt   time.Time
+	FollowsID   *uuid.UUID
 }
 
 type PendingHouseholdConfirmation struct {
@@ -101,15 +102,19 @@ type SignInThrottle struct {
 }
 
 type Task struct {
-	ID           uuid.UUID
-	HouseholdID  uuid.UUID
-	Title        string
-	Notes        *string
-	ScheduleKind string
-	OneOffMode   *string
-	OneOffDate   pgtype.Date
-	AssigneeID   *uuid.UUID
-	RoomID       *uuid.UUID
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID                      uuid.UUID
+	HouseholdID             uuid.UUID
+	Title                   string
+	Notes                   *string
+	ScheduleKind            string
+	OneOffMode              *string
+	OneOffDate              pgtype.Date
+	AssigneeID              *uuid.UUID
+	RoomID                  *uuid.UUID
+	CreatedAt               time.Time
+	UpdatedAt               time.Time
+	AfterCompletionEvery    *int32
+	AfterCompletionUnit     *string
+	AfterCompletionFirstDue pgtype.Date
+	ScheduleEnd             pgtype.Date
 }

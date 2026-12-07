@@ -29,6 +29,7 @@ var migrations = []string{
 	"00004_rooms.sql",
 	"00005_pending_household_confirmations.sql",
 	"00006_tasks.sql",
+	"00007_repeat_after_completion.sql",
 }
 
 // cfg is the run configuration for the database at url, granting the
@@ -102,7 +103,7 @@ func TestUpDownUp(t *testing.T) {
 		       bool_or(conname = 'occurrences_expired_by_nobody')
 		FROM pg_constraint
 		WHERE contype = 'c' AND conrelid IN ('public.tasks'::regclass, 'public.occurrences'::regclass)`).Scan(&finite, &expiredByNobody))
-	assert.Equal(t, 3, finite, "one_off_date, due and acted_on")
+	assert.Equal(t, 5, finite, "one_off_date, after_completion_first_due, schedule_end, due and acted_on")
 	assert.True(t, expiredByNobody)
 }
 
@@ -238,6 +239,7 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"members SELECT",
 		"members UPDATE(language)",
 		"members UPDATE(updated_at)",
+		"occurrences DELETE",
 		"occurrences INSERT",
 		"occurrences SELECT",
 		"occurrences UPDATE(acted_at)",
@@ -296,11 +298,15 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"sign_in_throttles UPDATE(updated_at)",
 		"tasks INSERT",
 		"tasks SELECT",
+		"tasks UPDATE(after_completion_every)",
+		"tasks UPDATE(after_completion_first_due)",
+		"tasks UPDATE(after_completion_unit)",
 		"tasks UPDATE(assignee_id)",
 		"tasks UPDATE(notes)",
 		"tasks UPDATE(one_off_date)",
 		"tasks UPDATE(one_off_mode)",
 		"tasks UPDATE(room_id)",
+		"tasks UPDATE(schedule_end)",
 		"tasks UPDATE(schedule_kind)",
 		"tasks UPDATE(title)",
 		"tasks UPDATE(updated_at)",

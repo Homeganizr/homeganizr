@@ -15,8 +15,12 @@ SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.tasks:' || $1::text, 0
 SELECT count(*)::int FROM occurrences WHERE household_id = $1 AND state = 'open';
 
 -- name: CreateTask :one
-INSERT INTO tasks (id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at)
-VALUES (@id, @household_id, @title, @notes, @schedule_kind, @one_off_mode, @one_off_date, @assignee_id, @room_id, @at, @at)
+INSERT INTO tasks (id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date,
+    after_completion_every, after_completion_unit, after_completion_first_due, schedule_end,
+    assignee_id, room_id, created_at, updated_at)
+VALUES (@id, @household_id, @title, @notes, @schedule_kind, @one_off_mode, @one_off_date,
+    @after_completion_every, @after_completion_unit, @after_completion_first_due, @schedule_end,
+    @assignee_id, @room_id, @at, @at)
 RETURNING *;
 
 -- name: GetTask :one
@@ -29,13 +33,17 @@ SELECT * FROM tasks WHERE household_id = $1 AND id = $2 FOR UPDATE;
 
 -- name: UpdateTask :one
 UPDATE tasks SET title = @title, notes = @notes, schedule_kind = @schedule_kind, one_off_mode = @one_off_mode,
-    one_off_date = @one_off_date, assignee_id = @assignee_id, room_id = @room_id, updated_at = @at
+    one_off_date = @one_off_date, after_completion_every = @after_completion_every,
+    after_completion_unit = @after_completion_unit, after_completion_first_due = @after_completion_first_due,
+    schedule_end = @schedule_end, assignee_id = @assignee_id, room_id = @room_id, updated_at = @at
 WHERE household_id = @household_id AND id = @id
 RETURNING *;
 
 -- name: OpenOccurrence :one
-INSERT INTO occurrences (id, household_id, task_id, state, due, created_at)
-VALUES (@id, @household_id, @task_id, 'open', @due, @at)
+-- follows_id names the occurrence whose completion or discard set this one
+-- (00007); NULL for a task's first occurrence and one an edit opens.
+INSERT INTO occurrences (id, household_id, task_id, state, due, follows_id, created_at)
+VALUES (@id, @household_id, @task_id, 'open', @due, @follows_id, @at)
 RETURNING *;
 
 -- name: GetOccurrence :one
@@ -44,8 +52,21 @@ SELECT * FROM occurrences WHERE household_id = $1 AND id = $2;
 -- name: GetOpenOccurrence :one
 SELECT * FROM occurrences WHERE household_id = $1 AND task_id = $2 AND state = 'open';
 
+-- name: GetFollowingOccurrence :one
+-- The occurrence that the completion or discard of $2 set, whatever its
+-- state now: at most one (occurrences_follows_key).
+SELECT * FROM occurrences WHERE household_id = $1 AND follows_id = $2;
+
+-- name: DeleteFollowingOccurrence :execrows
+-- Takes back the occurrence an action set, when that action is undone. Only
+-- an open one that follows another is ever removed (the same rule as the
+-- policy occurrences_delete_only_open_next); 0 rows means it was not.
+DELETE FROM occurrences
+WHERE household_id = @household_id AND id = @id AND state = 'open' AND follows_id IS NOT NULL;
+
 -- name: GetLatestOccurrence :one
--- The task's most recent occurrence: the only one an undo may bring back.
+-- The task's most recent occurrence: the one an undo brings back, unless it
+-- is the next occurrence the undone action set (then the one before).
 -- created_at is stamped by the application's clock (OpenOccurrence's @at),
 -- and version 7 ids come from the same clock: the order is right as long as
 -- the instances' clocks agree and do not step back.
@@ -70,6 +91,7 @@ WHERE household_id = @household_id AND id = @id AND state IN ('done', 'discarded
 -- them, and they are the largest column.
 SELECT o.id AS occurrence_id, o.due,
     t.id AS task_id, t.title, t.schedule_kind, t.one_off_mode, t.one_off_date,
+    t.after_completion_every, t.after_completion_unit, t.after_completion_first_due, t.schedule_end,
     t.assignee_id, t.room_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
     m.name AS assignee_name, m.colour AS assignee_colour,
     r.name AS room_name
