@@ -22,17 +22,20 @@ const x = entry(1, "X");
 const d = entry(2, "D", { date: "2026-12-11", schedule: deadline });
 const dRow = upcomingEntry(2, "D", { deadline: true, schedule: deadline });
 const y = upcomingEntry(3, "Y");
+/** D's task edited on another device to have no date: its occurrence is replaced by a new one, on Now only. */
+const dUndated = entry(4, "D undated", { task_id: d.task_id });
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const noContent = () => new Response(null, { status: 204 });
 
 /** The server: whether D is open; the completion and the undo answered at once or held; Now's reads answered, held or failing. */
 function fakeServer() {
-  const server = { open: true, holdComplete: false, holdUndo: false, nowReads: "answer" as "answer" | "hold" | "fail" };
+  const server = { open: true, replaced: false, holdComplete: false, holdUndo: false, nowReads: "answer" as "answer" | "hold" | "fail" };
   const posts: string[] = [];
   const held: { complete?: () => void; undo?: () => void; now: (() => void)[] } = { now: [] };
-  const nowAnswer = (): Now => ({ ...emptyNow(), any_time: server.open ? [x, d] : [x] });
-  const upcomingAnswer = () => upcoming([...(server.open ? [{ date: "2026-12-11", entries: [dRow] }] : []), { date: "2026-12-12", entries: [y] }]);
+  const nowAnswer = (): Now => ({ ...emptyNow(), any_time: server.replaced ? [x, dUndated] : server.open ? [x, d] : [x] });
+  const upcomingAnswer = () =>
+    upcoming([...(server.open && !server.replaced ? [{ date: "2026-12-11", entries: [dRow] }] : []), { date: "2026-12-12", entries: [y] }]);
   const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const request = input as Request;
     const path = new URL(request.url).pathname;
@@ -107,8 +110,10 @@ function UpcomingProbe() {
   useReport(() => void (probes.upcoming = { window, busy, ready: !!view.data }));
   return null;
 }
-function Screen({ name }: { name: "now" | "upcoming" }) {
-  return name === "now" ? <NowProbe /> : <UpcomingProbe />;
+/** A screen, or "house": one that reads neither list. */
+type ScreenName = "now" | "upcoming" | "house";
+function Screen({ name }: { name: ScreenName }) {
+  return name === "now" ? <NowProbe /> : name === "upcoming" ? <UpcomingProbe /> : null;
 }
 
 /** Each row: its title, `*` while it waits out its undo window, `~` while it is busy (shown, its controls doing nothing). */
@@ -145,9 +150,9 @@ async function mount(first: "now" | "upcoming") {
   delete probes.now;
   delete probes.upcoming;
   const view = render(<Screen name={first} />, { wrapper });
-  const go = async (name: "now" | "upcoming") => {
-    if (name === "now") delete probes.upcoming;
-    else delete probes.now;
+  const go = async (name: ScreenName) => {
+    if (name !== "upcoming") delete probes.upcoming;
+    if (name !== "now") delete probes.now;
     view.rerender(<Screen name={name} />);
     await flush();
   };
@@ -291,6 +296,51 @@ describe("acted on from Now, seen on Upcoming", () => {
     await flush();
     expect(shownUpcoming()).toBe("D Y");
     expect(t.posts).toHaveLength(2);
+    await t.atRest("upcoming");
+  });
+});
+
+describe("what an undo takes back", () => {
+  test("Undo held of a one-off: a replacement of its occurrence made by an edit elsewhere stays on Now, and after a failed refresh", async () => {
+    const t = await mount("now");
+    await t.go("upcoming");
+    act(() => probes.upcoming!.window.complete(upcomingD(), "2026-12-11"));
+    await flush(); // answered: a one-off, nothing follows it
+    t.server.holdUndo = true;
+    act(() => probes.upcoming!.window.undo(dRow.occurrence_id!));
+    await flush();
+    // The server has reopened D, and another device makes the task undated: its occurrence is replaced.
+    t.server.replaced = true;
+    await t.go("now");
+    expect(shownNow()).toBe("X D undated");
+    t.server.nowReads = "fail";
+    t.answerUndo();
+    await wait(10_000); // the undo is answered; every read after it fails
+    expect(t.client.getQueryState(taskKeys.now)?.status).toBe("error");
+    expect(shownNow()).toBe("X D undated");
+    expect([t.completes(), t.undos()]).toEqual([1, 1]);
+    t.server.nowReads = "answer";
+    await t.atRest("now");
+  });
+});
+
+describe("an intent is not kept once nothing could show it", () => {
+  test("acted on from Upcoming without visiting Now, the screen left while the answer is held: the answer retires the intent", async () => {
+    const t = await mount("upcoming");
+    t.server.holdComplete = true;
+    act(() => probes.upcoming!.window.complete(upcomingD(), "2026-12-11"));
+    await flush();
+    await t.go("house"); // Upcoming's snapshot is dropped as the screen is left; Now's was never read
+    expect(t.client.getQueryData(taskKeys.upcoming)).toBeUndefined();
+    expect(intentsOf(t.client).size).toBe(1);
+    t.answerComplete();
+    await flush();
+    expect(t.client.getQueryData(taskKeys.now)).toBeUndefined();
+    expect(t.client.getQueryData(taskKeys.upcoming)).toBeUndefined();
+    expect(intentsOf(t.client).size).toBe(0);
+    expect(t.completes()).toBe(1);
+    await t.go("upcoming");
+    expect(shownUpcoming()).toBe("Y");
     await t.atRest("upcoming");
   });
 });

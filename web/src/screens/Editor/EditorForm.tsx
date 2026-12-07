@@ -15,7 +15,6 @@ import { useFormat } from "../../i18n/format";
 import { useSingleShot } from "../../lib/useSingleShot";
 import type { HouseholdMember } from "../../members/queries";
 import type { Room } from "../../rooms/queries";
-import { fromUpcoming } from "../../tasks/backTarget";
 import { refusalOf, useSaveTask } from "../../tasks/queries";
 import {
   everyMax,
@@ -60,13 +59,15 @@ export type EditorFormProps = {
   today: string;
   /** Where Cancel goes, and where a save returns to (Now instead, for a task saved for a later day). */
   from: string;
+  /** Opened from Upcoming: a save returns there, even for a later day. */
+  fromUpcoming: boolean;
 };
 
 /**
  * The editor of a task, one-off or repeating (after completion or on the calendar): what, when, what if the day passes, who and where. Its fields belong to the form until it is saved. One press, one
  * request: Enter twice, or Enter then a click, sends one save.
  */
-export function EditorForm({ taskId, initial, members, rooms, today, from }: EditorFormProps) {
+export function EditorForm({ taskId, initial, members, rooms, today, from, fromUpcoming }: EditorFormProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const save = useSaveTask(taskId);
@@ -190,7 +191,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
         // A task on a later day is not on Now yet, and nothing else shows it: the editor goes to Now, which says so,
         // once. The server says which day, in its answer to the save: nothing else is asked. Opened from Upcoming, it
         // returns there instead: that is where such a task shows.
-        const later = fromUpcoming(from) ? undefined : saved.shows_on_now_from;
+        const later = fromUpcoming ? undefined : saved.shows_on_now_from;
         void navigate(later ? "/now" : from, { state: later ? { saved: { date: later } } : null });
       } catch (error) {
         if (!mounted.current) return;

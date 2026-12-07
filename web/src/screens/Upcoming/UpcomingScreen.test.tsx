@@ -425,6 +425,53 @@ describe("acting early", () => {
     });
   });
 
+  describe("two rows of one task on one date (repeats weekly after completion, done a week early)", () => {
+    // Today is Wednesday 2 December: done today, the next one is a week from today, Wednesday 9 December, the same date.
+    const weekly = { kind: "afterCompletion", every: 1, unit: "weeks", firstDue: "2026-12-09" } as const;
+    const first = upcomingEntry(5, "Clean the oven", { schedule: weekly });
+    const following = upcomingEntry(15, "Clean the oven", { task_id: first.task_id, schedule: weekly });
+    const onTheNinth = (entries: (typeof first)[]) => upcoming([{ date: "2026-12-09", entries }]);
+    const rowIds = () => [...document.querySelectorAll<HTMLElement>("[data-row-id]")].map((el) => el.dataset.rowId);
+    const handlers = (s: State) => ({
+      [completePath(first)]: () => {
+        s.upcoming = onTheNinth([following]);
+        return json(200, { next_date: "2026-12-09" });
+      },
+      [`POST /api/v1/occurrences/${following.occurrence_id}/discard`]: () => {
+        s.upcoming = onTheNinth([]);
+        return json(200, { next_date: "2026-12-09" });
+      },
+    });
+
+    test("both waiting out their windows: each row has its own name, and Discard's Undo takes focus in its own row", async () => {
+      await open(onTheNinth([first]), handlers);
+      await screen.findByText("Wednesday");
+      act(() => check("Clean the oven").click());
+      await waitFor(() => expect(checks("Clean the oven")).toHaveLength(1)); // the next one, beside the waiting row
+      act(() => discard("Clean the oven").click());
+      await waitFor(() => expect(screen.getByRole("button", { name: "Undo discard: Clean the oven" })).toBeVisible());
+      expect(screen.getByRole("button", { name: "Undo done: Clean the oven" })).toBeVisible();
+      const ids = rowIds();
+      expect(ids).toHaveLength(2);
+      expect(new Set(ids).size).toBe(2);
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Undo discard: Clean the oven" }));
+    });
+
+    test("focus on the next one stays on it when the first row's window ends", async () => {
+      await open(onTheNinth([first]), handlers);
+      await screen.findByText("Wednesday");
+      act(() => check("Clean the oven").click());
+      await waitFor(() => expect(checks("Clean the oven")).toHaveLength(1));
+      const next = checks("Clean the oven")[0]!;
+      const title = within(next.closest("li")!).getByRole("link", { name: "Clean the oven" });
+      act(() => title.focus());
+      await advance(6500); // the first row's window ends, and it folds away
+      await waitFor(() => expect(screen.getAllByRole("link", { name: "Clean the oven" })).toHaveLength(1));
+      expect(title.isConnected).toBe(true);
+      expect(document.activeElement).toBe(title);
+    });
+  });
+
   test("too late to undo: a plain note, and the list is what the server says", async () => {
     const { user } = await open(sample, (s) => ({
       [completePath(lights)]: () => {
@@ -624,7 +671,7 @@ describe("the editor", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Upcoming" })).toBeVisible();
   });
 
-  test.each(["/upcoming", "/upcoming/", "/Upcoming", "/upcoming?from=calendar"])(
+  test.each(["/upcoming", "/upcoming/", "/Upcoming", "/upcoming?from=calendar", "/%75pcoming?view=all", "/UP%43OMING/"])(
     "Add task from %s returns there after saving a task for a later day, with no word about Now",
     async (path) => {
       const { user } = await open(sample, { "POST /api/v1/tasks": () => json(201, later("2026-12-12")), "POST /api/v1/schedule/preview": preview }, sam, path);
@@ -636,6 +683,13 @@ describe("the editor", () => {
       expect(screen.queryByText(/It will show on Now/)).toBeNull();
     },
   );
+
+  test("an encoded spelling of Upcoming, which the router opens, is gone back to as it was written, search included", async () => {
+    const path = "/%75pcoming?view=all";
+    const { user } = await open(sample, { "POST /api/v1/schedule/preview": preview }, sam, path);
+    await user.click(screen.getAllByRole("link", { name: "Add task" })[0]!);
+    expect(await screen.findByRole("link", { name: "Cancel" })).toHaveAttribute("href", path);
+  });
 });
 
 describe("no blame", () => {

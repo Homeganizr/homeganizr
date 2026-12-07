@@ -7,7 +7,7 @@ import { useSingleShot } from "../../lib/useSingleShot";
 import { useMembers } from "../../members/queries";
 import { useRooms } from "../../rooms/queries";
 import { PageHead } from "../../shell/PageHead";
-import { backTarget } from "../../tasks/backTarget";
+import { backTarget, openedFromUpcoming } from "../../tasks/backTarget";
 import { useNow, useTask } from "../../tasks/queries";
 import { draftOf, newDraft } from "../../tasks/taskDraft";
 import { EditorForm } from "./EditorForm";
@@ -26,7 +26,9 @@ export function EditorScreen() {
   const { taskId } = useParams();
   // An address that cannot name a task (not an id at all) is a task that is not here: nothing is asked.
   const malformed = taskId !== undefined && !taskIdPattern.test(taskId);
-  const from = backTarget(useLocation().state);
+  const { state } = useLocation();
+  const from = backTarget(state);
+  const upcoming = openedFromUpcoming(state);
   const now = useNow();
   const members = useMembers();
   const rooms = useRooms();
@@ -88,6 +90,7 @@ export function EditorScreen() {
           rooms={rooms.data}
           today={now.data.today}
           from={from}
+          fromUpcoming={upcoming}
         />
       ) : (
         <p className={styles.hint}>{t("screens.editor.loading")}</p>

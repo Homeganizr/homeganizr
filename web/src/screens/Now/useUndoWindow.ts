@@ -264,7 +264,8 @@ export function useUndoWindow<E extends WindowEntry, G extends string>(
       });
       callbacks.current.onBack(id, row.entry.title);
       // The row is back at once; the undo follows the request that made the row, so the server never sees them out of order.
-      void writes.undo(row.entry as never, row.group, row.order, surface); // a refusal is told through onRefused, below
+      // It names the occurrence the action opened, when the answer has said, so that the undo takes back that one only.
+      void writes.undo(row.entry as never, row.group, row.order, surface, row.nextDate); // a refusal is told through onRefused, below
     },
     [writes, setRows, surface],
   );

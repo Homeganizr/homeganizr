@@ -233,6 +233,12 @@ type Intent = {
   inFlight: number;
   /** How many reads had started when the last write about it settled; null until one has. */
   after: number | null;
+  /**
+   * The date of the occurrence the complete or discard opened after it, as the server's answer named it; absent until
+   * that answer, and when nothing followed (a one-off task, a series at its end). An undo takes back that occurrence and
+   * no other.
+   */
+  next?: string;
 };
 
 /** The intents of this window, one store per query client and session (not per screen: a write outlives its screen). */
@@ -330,15 +336,23 @@ function change(queryClient: QueryClient, state: Writes, id: string, patch: (int
 const counts = (intent: Intent, now: object) => intent.inFlight > 0 || intent.after === null || (readNumber.get(now) ?? 0) <= intent.after;
 
 /**
- * For each task with an occurrence that an intent that counts wants open (an undo, or a refused action), that occurrence:
- * a task has one open occurrence, so any other one of it a snapshot shows is the one that followed the action being
- * undone, which the undo takes back.
+ * For each task with an occurrence that an intent that counts wants open after its action was carried out (an undo),
+ * the occurrence the action opened after it, as the server's answer named it: its task and its date. Only that one is
+ * taken back while the undo applies; an occurrence the action did not create (a replacement made by an edit elsewhere,
+ * say) is left as the snapshot shows it, and nothing is taken back after an action that opened nothing.
  */
-function keptOpen(live: [string, Intent][]): Map<string, string> {
-  return new Map(live.filter(([, intent]) => intent.want === "open").map(([id, intent]) => [intent.entry.task_id, id]));
+type Followers = Map<string, { id: string; date: string }>;
+function followersOf(live: [string, Intent][]): Followers {
+  return new Map(
+    live.flatMap(([id, intent]): [string, { id: string; date: string }][] =>
+      intent.want === "open" && intent.next !== undefined ? [[intent.entry.task_id, { id, date: intent.next }]] : [],
+    ),
+  );
 }
-const isFollower = (open: Map<string, string>, entry: { task_id: string; occurrence_id?: string }) =>
-  entry.occurrence_id !== undefined && open.has(entry.task_id) && open.get(entry.task_id) !== entry.occurrence_id;
+const isFollower = (followers: Followers, entry: { task_id: string; occurrence_id?: string }, date: string | undefined) => {
+  const follower = followers.get(entry.task_id);
+  return follower !== undefined && entry.occurrence_id !== undefined && entry.occurrence_id !== follower.id && date === follower.date;
+};
 
 /** The snapshot with the intents that still count laid over it. */
 export function withIntents(now: Now, intents: ReadonlyMap<string, Intent>): Now {
@@ -346,10 +360,10 @@ export function withIntents(now: Now, intents: ReadonlyMap<string, Intent>): Now
   if (live.length === 0) return now;
   const out: Now = { ...now };
   const inServer = new Set(nowSections.flatMap((section) => now[section].map((entry) => entry.occurrence_id)));
-  const open = keptOpen(live);
+  const followers = followersOf(live);
   for (const section of nowSections) {
     const list = now[section].filter(
-      (entry) => !isFollower(open, entry) && (intents.get(entry.occurrence_id)?.want !== "gone" || !counts(intents.get(entry.occurrence_id)!, now)),
+      (entry) => !isFollower(followers, entry, entry.date) && (intents.get(entry.occurrence_id)?.want !== "gone" || !counts(intents.get(entry.occurrence_id)!, now)),
     );
     const back = live
       .filter(([id, intent]) => intent.want === "open" && intent.surface === "now" && intent.group === section && !inServer.has(id))
@@ -362,7 +376,7 @@ export function withIntents(now: Now, intents: ReadonlyMap<string, Intent>): Now
 /**
  * The snapshot of Upcoming with the intents that still count laid over it: an entry being completed or discarded is
  * gone, and one brought back by an undo, acted on from Upcoming, is laid back on its date where it was, among the rows
- * named as the screen names them (`upcomingKey`). The occurrence that followed it is taken back with it, so that a task
+ * named as the screen names them (`upcomingKey`). The occurrence its action opened is taken back with it, so that a task
  * never has two rows that can be acted on: for a calendar task its date stays on the calendar as a plain projection;
  * for a task that repeats after completion its date depended on that completion, and it leaves.
  */
@@ -373,14 +387,14 @@ export function withUpcomingIntents(snapshot: Upcoming, intents: ReadonlyMap<str
   const gone = new Set(live.filter(([, intent]) => intent.want === "gone").map(([id]) => id));
   const inServer = new Set(upcoming.days.flatMap((day) => day.entries.map((entry) => entry.occurrence_id)));
   const back = live.filter(([id, intent]) => intent.want === "open" && intent.surface === "upcoming" && !inServer.has(id));
-  const open = keptOpen(live);
+  const followers = followersOf(live);
   const dates = new Set([...upcoming.days.map((day) => day.date), ...back.map(([, intent]) => intent.group)]);
   const days = [...dates]
     .sort()
     .map((date): UpcomingDay => {
       const entries = (upcoming.days.find((day) => day.date === date)?.entries ?? []).flatMap((entry): UpcomingEntry[] => {
         if (entry.occurrence_id && gone.has(entry.occurrence_id)) return [];
-        if (!isFollower(open, entry)) return [entry];
+        if (!isFollower(followers, entry, date)) return [entry];
         if (entry.schedule.kind !== "calendar") return [];
         const projection: UpcomingEntry = { ...entry, actionable: false };
         delete projection.occurrence_id;
@@ -439,9 +453,14 @@ function enqueue(
     .then((outcome): Outcome => {
       if (!alive()) return { kind: "ended" }; // the session this belonged to is over: nothing of it reaches the next
       const want = outcome.kind === "refused" ? onRefused(outcome.error) : null;
-      change(queryClient, state, id, (intent) => ({ inFlight: intent.inFlight - 1, after: readsStarted, ...(want ? { want } : {}) }));
+      const next = outcome.kind === "ok" && outcome.nextDate ? { next: outcome.nextDate } : {};
+      change(queryClient, state, id, (intent) => ({ inFlight: intent.inFlight - 1, after: readsStarted, ...(want ? { want } : {}), ...next }));
       void invalidateNow(queryClient);
       void invalidateUpcoming(queryClient);
+      // The snapshots that needed it may have been dropped while it was on its way (Upcoming's, its screen left): with
+      // none kept, nothing else would retire it. A read still on its way was cancelled just above, so whatever lands
+      // next started after this.
+      prune(queryClient);
       if (outcome.kind === "refused") state.refused.forEach((tell) => tell(id, outcome.error));
       return outcome;
     });
@@ -488,16 +507,20 @@ export function occurrenceWrites(queryClient: QueryClient) {
     /**
      * Undoes the last action on it: the entry is back on Now at once (where it was shown: `section`, `order`), and the
      * undo is sent once that action is answered. A refused action leaves no row to undo, so an action already
-     * forgotten (see `prune`) was carried out.
+     * forgotten (see `prune`) was carried out. `next` is the date of the occurrence that action opened, when its answer
+     * has named it: the intent may have been forgotten since, and only that occurrence is taken back.
      */
-    undo(entry: NowEntry | ActionableEntry, group: string, order: readonly string[], surface: Surface = "now"): Promise<Outcome> {
+    undo(entry: NowEntry | ActionableEntry, group: string, order: readonly string[], surface: Surface = "now", next?: string): Promise<Outcome> {
       const state = writesOf(queryClient);
       const id = entry.occurrence_id;
       const intent = state.intents.get(id);
-      state.intents = new Map(state.intents).set(
-        id,
-        intent ? { ...intent, want: "open", inFlight: intent.inFlight + 1 } : { entry, surface, group, order, want: "open", inFlight: 1, after: null },
-      );
+      const follower = next ?? intent?.next;
+      state.intents = new Map(state.intents).set(id, {
+        ...(intent ?? { entry, surface, group, order, after: null }),
+        want: "open",
+        inFlight: (intent?.inFlight ?? 0) + 1,
+        ...(follower !== undefined ? { next: follower } : {}),
+      });
       notify(queryClient);
       return enqueue(
         queryClient,

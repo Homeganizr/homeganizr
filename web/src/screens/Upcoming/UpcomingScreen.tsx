@@ -1,6 +1,6 @@
-import { useId, useMemo, useRef } from "react";
+import { useEffect, useId, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation } from "react-router";
+import { useEditorLinkState } from "../../tasks/backTarget";
 import { Button } from "../../components/Button/Button";
 import { Chip } from "../../components/Chip/Chip";
 import { EmptyState } from "../../components/EmptyState/EmptyState";
@@ -17,6 +17,7 @@ import { useScheduleWords } from "../../tasks/useScheduleWords";
 import { useFocusRescue } from "../Now/useFocusRescue";
 import { useReadFailure, useRowFeedback } from "../Now/useRowFeedback";
 import { useUndoWindow, type Item, type Note } from "../Now/useUndoWindow";
+import { useRowNames } from "./rowNames";
 import { UpcomingCalendar } from "./UpcomingCalendar";
 import styles from "./UpcomingScreen.module.css";
 
@@ -26,18 +27,10 @@ const noGroups: readonly string[] = [];
 const isActionable = (entry: UpcomingEntry): entry is ActionableEntry => entry.actionable && entry.occurrence_id !== undefined;
 
 /**
- * A row is its task on its date, whether it is the open occurrence or a projection: a projection that becomes the open
- * one (the one before it was done) or turns back into a projection (that was undone) stays the same row, and keeps the
- * keyboard's focus. The one exception is a row waiting out its undo window on the date where the next one of its task
- * already is (a task that repeats after completion, done a week early every week): the waiting row keeps the task's
- * name, and the next one is named by its occurrence beside it.
+ * The row's name in the page (`data-row-id`): its name on its date (see `nameRows`: a row keeps it while it is the same
+ * thing on screen, and no two rows shown at once share it), with its date, since a task is on several dates.
  */
-const rowKeyOf = (entry: UpcomingEntry, pending: boolean, waitingTasks: ReadonlySet<string>) =>
-  pending || !waitingTasks.has(entry.task_id) ? entry.task_id : `${entry.task_id}:${upcomingKey(entry)}`;
-/** The row's name in the page (`data-row-id`): its key, with its date, since a task is on several dates. */
 const rowIdOf = (date: string, key: string) => `${date}/${key}`;
-/** Where the undo window finds a row waiting out its window, to focus its Undo. */
-const pendingRowId = (entry: UpcomingEntry, date: string) => rowIdOf(date, entry.task_id);
 
 const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -50,7 +43,6 @@ export function UpcomingScreen() {
   const { t } = useTranslation();
   const format = useFormat();
   const words = useScheduleWords();
-  const location = useLocation();
   const upcoming = useUpcoming();
   const timeFormat = useMe().data?.member.time_format;
   const { region, note, setNote, announce, add, clear, announcedRef } = useRowFeedback<Note>();
@@ -67,6 +59,9 @@ export function UpcomingScreen() {
   const data = upcoming.data;
   const today = data?.today;
   const lists = useMemo(() => (data ? Object.fromEntries(data.days.map((day) => [day.date, day.entries])) : undefined), [data]);
+  const named = useRef<(date: string, occurrenceId: string) => string | undefined>(() => undefined);
+  // Where the undo window finds a row waiting out its window, to focus its Undo: the name its occurrence was drawn with.
+  const pendingRowId = (entry: ActionableEntry, date: string) => rowIdOf(date, named.current(date, entry.occurrence_id) ?? entry.task_id);
   const rows = useUndoWindow<UpcomingEntry, string>(lists, noGroups, upcomingKey, "upcoming", {
     onActed: (id, kind, title) =>
       announce(id, kind === "done" ? t("screens.now.doneAnnounce", { title }) : t("screens.now.discardedAnnounce", { title })),
@@ -82,8 +77,12 @@ export function UpcomingScreen() {
     },
     onNote: setNote,
   }, pendingRowId);
+  const { names, occurrenceName } = useRowNames(rows.items);
+  useEffect(() => {
+    named.current = occurrenceName;
+  });
 
-  const from = location.pathname + location.search;
+  const editorLink = useEditorLinkState();
   // Only the dates with something on them, the earliest first: a pending row keeps its date listed while its window runs.
   const dates = Object.keys(rows.items)
     .filter((date) => rows.items[date]!.length > 0)
@@ -114,8 +113,7 @@ export function UpcomingScreen() {
     return entry.deadline ? t("screens.upcoming.metaDeadline") : t("screens.upcoming.metaOneOff");
   }
 
-  function row(date: string, { entry, pending }: Item<UpcomingEntry>, waitingTasks: ReadonlySet<string>) {
-    const key = rowKeyOf(entry, !!pending, waitingTasks);
+  function row(date: string, { entry, pending }: Item<UpcomingEntry>, key: string) {
     const actionable = isActionable(entry) ? entry : null;
     const id = actionable?.occurrence_id;
     return (
@@ -126,7 +124,7 @@ export function UpcomingScreen() {
         title={entry.title}
         time={entry.time_of_day && timeFormat ? { value: entry.time_of_day, label: format.time(entry.time_of_day, timeFormat) } : undefined}
         href={`/tasks/${entry.task_id}`}
-        linkState={{ from }}
+        linkState={editorLink}
         meta={metaOf(entry)}
         chips={
           entry.assignee || entry.room ? (
@@ -169,7 +167,7 @@ export function UpcomingScreen() {
     const tomorrow = date === addDays(today, 1);
     const away = awayWords(date);
     const items = rows.items[date]!;
-    const waitingTasks = new Set(items.filter((item) => item.pending).map((item) => item.entry.task_id));
+    const keys = names[date]!;
     return (
       <section key={date} className={styles.group} aria-labelledby={`${headingId(date)} ${subId(date)}`}>
         <div className={[styles.head, tomorrow && styles.soon].filter(Boolean).join(" ")}>
@@ -187,7 +185,7 @@ export function UpcomingScreen() {
             </Label>
           </span>
         </div>
-        <ul className={styles.list}>{items.map((item) => row(date, item, waitingTasks))}</ul>
+        <ul className={styles.list}>{items.map((item, i) => row(date, item, keys[i]!))}</ul>
       </section>
     );
   }

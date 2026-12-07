@@ -9,7 +9,7 @@ import { TaskCard } from "../../components/TaskCard/TaskCard";
 import { UndoRow } from "../../components/UndoRow/UndoRow";
 import { useFormat } from "../../i18n/format";
 import { PageHead } from "../../shell/PageHead";
-import { savedFor } from "../../tasks/backTarget";
+import { savedFor, useEditorLinkState } from "../../tasks/backTarget";
 import { useScheduleWords, type AfterCompletion, type Calendar } from "../../tasks/useScheduleWords";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { useMe } from "../../session/queries";
@@ -79,7 +79,7 @@ export function NowScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved]);
 
-  const from = location.pathname + location.search;
+  const editorLink = useEditorLinkState();
 
   /** The schedule in words, with "Since Sat 28 Nov · " before it for a task still open from an earlier day. */
   function repeatMetaOf(section: NowSection, schedule: AfterCompletion, day: string | undefined) {
@@ -108,7 +108,7 @@ export function NowScreen() {
         title={entry.title}
         time={entry.time_of_day && timeFormat ? { value: entry.time_of_day, label: format.time(entry.time_of_day, timeFormat) } : undefined}
         href={`/tasks/${entry.task_id}`}
-        linkState={{ from }}
+        linkState={editorLink}
         meta={metaOf(section, entry)}
         chips={
           entry.assignee || entry.room ? (
