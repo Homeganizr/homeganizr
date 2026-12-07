@@ -157,6 +157,60 @@ func TestBodyLimitOnThePublicRouter(t *testing.T) {
 	assert.JSONEq(t, `{"code":"payload_too_large","message":"the request body is too large"}`, rec.Body.String())
 }
 
+func TestMCPOrdinaryBodyLimitOnThePublicRouter(t *testing.T) {
+	const (
+		limit        = sdk.DefaultMaxRequestBodyBytes
+		parseError   = `{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"parse error"}}`
+		invalidError = `{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"invalid request"}}`
+		tooLarge     = `{"code":"payload_too_large","message":"the request body is too large"}`
+	)
+	for _, tc := range []struct {
+		name, prefix, suffix string
+		size, status         int
+		response             string
+	}{
+		{"malformed at limit", `{"jsonrpc":"2.0","method":"`, "", limit, http.StatusBadRequest, parseError},
+		{"malformed over limit", `{"jsonrpc":"2.0","method":"`, "", limit + 1, http.StatusRequestEntityTooLarge, tooLarge},
+		{"invalid envelope at limit", "", `{"id":1,"method":"ping"}`, limit, http.StatusBadRequest, invalidError},
+		{"invalid envelope over limit", "", `{"id":1,"method":"ping"}`, limit + 1, http.StatusRequestEntityTooLarge, tooLarge},
+		{"blank at limit", "", "", limit, http.StatusBadRequest, parseError},
+		{"blank over limit", "", "", limit + 1, http.StatusRequestEntityTooLarge, tooLarge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := tc.prefix + strings.Repeat(" ", tc.size-len(tc.prefix)-len(tc.suffix)) + tc.suffix
+			for _, framing := range []string{"content length", "chunked"} {
+				t.Run(framing, func(t *testing.T) {
+					cfg := testHTTPConfig()
+					cfg.MaxBodyBytes = 2 * limit
+					s := newStack(t, cfg)
+					ts := httptest.NewServer(s.public)
+					defer ts.Close()
+
+					req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, ts.URL+"/mcp", strings.NewReader(body))
+					require.NoError(t, err)
+					if framing == "chunked" {
+						req.ContentLength = -1
+					}
+					req.Header.Set("Content-Type", "application/json")
+					req.Header.Set("Accept", "application/json, text/event-stream")
+					res, err := ts.Client().Do(req)
+					require.NoError(t, err)
+					defer func() { _ = res.Body.Close() }()
+					answer, err := io.ReadAll(res.Body)
+					require.NoError(t, err)
+					assert.Equal(t, tc.status, res.StatusCode)
+					assert.JSONEq(t, tc.response, string(answer))
+					assert.Zero(t, s.pinger.calls())
+					if tc.status == http.StatusRequestEntityTooLarge {
+						require.Len(t, s.logs.AtLevel("WARN"), 1)
+						assert.Equal(t, observability.RuleBodyTooLarge, s.logs.One("request refused").Str(observability.KeyRule))
+					}
+				})
+			}
+		})
+	}
+}
+
 // Requests refused after routing (body limit, validation) are recorded under
 // their route; only paths that match nothing are "unmatched".
 func TestRefusedRequestsKeepTheirRouteLabel(t *testing.T) {

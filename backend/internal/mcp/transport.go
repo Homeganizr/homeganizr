@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
@@ -41,13 +42,18 @@ func refuseBatches(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		body := &batchProbe{ReadCloser: r.Body, reader: bufio.NewReader(r.Body)}
+		// Bound the probe too: otherwise a whitespace-only body could be
+		// drained here before the SDK gets a chance to enforce its limit.
+		limitedBody := http.MaxBytesReader(w, r.Body, sdk.DefaultMaxRequestBodyBytes)
+		body := &batchProbe{ReadCloser: limitedBody, reader: bufio.NewReader(limitedBody)}
 		if body.isBatch() {
 			ctx := r.Context()
 			observability.Refused(ctx, http.StatusBadRequest, "batch", "", i18n.Render(i18n.English, i18n.ErrorInvalidRequestBatch, nil))
 			writeErrorResponse(w, http.StatusBadRequest, "invalid_request", i18n.RenderContext(ctx, i18n.ErrorInvalidRequestBatch, nil))
 			return
 		}
+		// The source is already bounded, including bytes buffered while probing.
+		// The SDK decides when to read and maps MaxBytesError to 413.
 		r.Body = body
 		next.ServeHTTP(w, r)
 	})
@@ -55,17 +61,19 @@ func refuseBatches(next http.Handler) http.Handler {
 
 type batchProbe struct {
 	io.ReadCloser
-	reader *bufio.Reader
-	err    error
+	reader  *bufio.Reader
+	skipped int64
+	err     error
 }
 
 func (b *batchProbe) isBatch() bool {
-	for sawSpace := false; ; sawSpace = true {
+	for {
 		c, err := b.reader.ReadByte()
 		if err != nil {
-			if err == io.EOF && sawSpace {
+			if err == io.EOF && b.skipped > 0 {
 				// Preserve the distinction between a blank and an empty body.
 				b.reader.Reset(strings.NewReader(" "))
+				b.skipped--
 			} else {
 				b.err = err // replay read failures, including the body limit
 			}
@@ -73,6 +81,7 @@ func (b *batchProbe) isBatch() bool {
 		}
 		switch c {
 		case ' ', '\t', '\n', '\r':
+			b.skipped++
 			continue
 		case '[':
 			return true
