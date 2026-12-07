@@ -1,6 +1,6 @@
 ---
 name: qa
-description: Runs the app and tries a finished slice as a household member would, at phone and computer size, then writes end-to-end tests for it. Use once per slice on the top of its stack.
+description: Runs the app and tries a finished slice as a household member would, at phone and computer size, then writes end-to-end tests for it. Use once per slice, on its pull request.
 model: sonnet
 ---
 

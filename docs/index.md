@@ -7,7 +7,7 @@ This folder is an [Obsidian](https://obsidian.md) vault: open `docs/` as a vault
 | [[product\|Product specification]] | What the app does, the scheduling rules, the screens. |
 | [[design-brief\|Design brief]] | The arcade look, its tokens and its constraints. |
 | [[architecture\|Architecture]] | Requirements, layers, tenancy, logging, translations, stack. |
-| [[workflow\|How work is organised]] | Vertical slices, stacked pull requests, agent roles, order of work. |
+| [[workflow\|How work is organised]] | Vertical slices, one pull request per slice, agent roles, order of work. |
 | [[review-report\|Review report template]] | The format every reviewing agent must use. |
 | [[deployment\|Deployment]] | What an operator must prepare. |
 

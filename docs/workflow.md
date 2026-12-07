@@ -1,6 +1,6 @@
 # Homeganizr — how work is organised
 
-Status: process set by the owner on 2026-12-05. The issues, the `v0.1.0` milestone and the project board (https://github.com/orgs/Homeganizr/projects/1) exist, and `gh stack` is installed (`gh extension install github/gh-stack`).
+Status: process set by the owner on 2026-12-05. The issues, the `v0.1.0` milestone and the project board (https://github.com/orgs/Homeganizr/projects/1) exist, and one pull request per slice replaced stacks on 2026-12-07.
 
 Everything is tracked with GitHub's own tools, in `Homeganizr/homeganizr`.
 
@@ -30,21 +30,24 @@ A feature is not done until a person can see it and try it in the app. Work is n
 
 Logging and translations come first because both touch every file: the later they are added, the more there is to rework.
 
-## Pull requests and stacks
+## Pull requests
 
 - Nothing lands on `main` except through a pull request.
-- A slice is delivered as a **stack** of small pull requests, each reviewable on its own and each leaving the build green. The usual order:
+- **A slice is delivered as one pull request** (owner's decision, 2026-12-07). Its commits are in the order the work builds on itself, so the pull request can be read commit by commit:
   1. the contract (`api/openapi.yaml`) and everything generated from it;
   2. the database migration and queries;
   3. the backend: repository, service, handler;
   4. the screen;
-  5. end-to-end tests.
-- The stack is managed with GitHub's stacked pull requests (`gh stack`).
+  5. end-to-end tests;
+  6. the docs.
+- Slices were first delivered as stacks of five small pull requests. That was dropped: the owner tries and merges a slice as a whole, and keeping every layer green and rebased on its own cost more rework than the smaller diffs saved.
+- Fixes that answer a review are added as new commits, not folded into earlier ones, so a reviewer can see what changed since the last round.
+- Foundation items and bug fixes stay small: one issue, one pull request. Several unrelated ones are separate pull requests, not one.
 - Issue and pull request numbers are never written into files, commit messages, descriptions or comments (owner's rule, 2026-12-05): numbers change, as they did when the repository was recreated. Refer to work by its title.
 - The one exception, also the owner's rule (2026-12-05): every pull request description ends with a `Fixes #<number>` line naming its issue. That line closes the issue and moves it on the board when the pull request merges; linking through GitHub's linked-issues field alone left issues out of step. No other number appears in the description.
 - Every pull request says how to try the change, and includes a screenshot or recording when it touches the UI.
-- **A stack is handed over green** (owner's rule, 2026-12-07). The orchestrating thread makes sure the `ci` check has passed on the latest commit of every pull request in the stack, and the browser tests on the top one, before it says the stack is ready. A run still going, cancelled or skipped does not count. A check that cannot be made green is the first thing the thread reports.
-- The owner merges. Agents never merge, unless the owner tells a thread to merge its own stack. Then the thread merges bottom to top, each layer green before the next, and afterwards checks that the `ci` and `e2e` runs on `main` pass; a red `main` after its merge is that thread's next task.
+- **A pull request is handed over green** (owner's rule, 2026-12-07). The orchestrating thread makes sure the `ci` check and the browser tests have passed on the pull request's latest commit before it says it is ready. A run still going, cancelled or skipped does not count. A check that cannot be made green is the first thing the thread reports.
+- The owner merges. Agents never merge, unless the owner tells a thread to merge its own pull request. Then the thread merges it once it is green, and afterwards checks that the `ci` and `e2e` runs on `main` pass; a red `main` after its merge is that thread's next task.
 
 ## Agents
 
@@ -62,7 +65,7 @@ The orchestrator hands each piece of work to a role. Role definitions are in `.c
 | `qa` | Runs the app, tries the slice as a member would, writes end-to-end tests | Sonnet (Codex on trial, see below) |
 | `design-reviewer` | Screenshots the built screen in a browser and compares it with the mockup | Sonnet |
 | `translator` | Fills in missing French and Spanish text after each change, looking at the screen each text appears on | Sonnet |
-| `integrator` | Git and GitHub mechanics: commits, stacks, pull request descriptions, pre-push checks, issue and board upkeep | Sonnet |
+| `integrator` | Git and GitHub mechanics: commits, pull requests and their descriptions, pre-push checks, issue and board upkeep | Sonnet |
 | `docs-checker` | Compares code with the docs and reports mismatches to the orchestrator | Haiku |
 
 Rules:
@@ -87,13 +90,13 @@ Rules:
 
 - The orchestrator does not read the individual reports; it works from the summarizer's short summary. This keeps the orchestrator's attention for decisions. The full evidence is in the posted comment for anyone who needs it.
 - Report files are working files, kept outside the repository and not committed.
-- **At most three review rounds per pull request** (owner's rule, 2026-12-06). A round is one set of reviewers plus the fixes that answer it. Each pull request in a stack has its own count. After a pull request's third round no further review of it is launched: small leftovers are fixed without another review, and it goes to the owner.
-- **Sizable findings that cannot be fixed now become GitHub issues** (same rule). In any round, a finding that is large, belongs to a later slice, or would need its own design is not squeezed into the current stack: the integrator opens an issue for it, labelled and on the board, and the consolidated comment names it by title. Nothing is deferred by leaving it in a comment.
+- **At most three review rounds per pull request** (owner's rule, 2026-12-06). A round is one set of reviewers plus the fixes that answer it. A slice is one pull request, so that is three rounds for the slice. After a pull request's third round no further review of it is launched: small leftovers are fixed without another review, and it goes to the owner.
+- **Sizable findings that cannot be fixed now become GitHub issues** (same rule). In any round, a finding that is large, belongs to a later slice, or would need its own design is not squeezed into the current pull request: the integrator opens an issue for it, labelled and on the board, and the consolidated comment names it by title. Nothing is deferred by leaving it in a comment.
 - A must-fix that is still open after the third round is not deferred quietly: the orchestrator puts it to the owner, who decides between one more fix and an issue.
 - The first reviews, on the skeleton and the scheduling engine, were posted as four individual reports and predate this rule.
-- Which reviews a pull request gets depends on what it touches: Go → backend review; `web/` → frontend review, and design review if a screen changed; migrations or SQL → database review; auth, tenancy, tokens, MCP or anything reading request input → security review. QA runs once per slice, on the top of the stack. QA records a video of the app being used only once, when every round of review and fixes is finished and the pull requests are ready for the owner to look at; never during the rounds, since the screens may still change (owner's rule, 2026-12-05). The video is shown to the owner and is never committed or uploaded. The translator runs after any change that adds or alters text a person reads, before QA.
+- Which reviews a pull request gets depends on what it touches: Go → backend review; `web/` → frontend review, and design review if a screen changed; migrations or SQL → database review; auth, tenancy, tokens, MCP or anything reading request input → security review. QA runs once per slice, on its pull request. QA records a video of the app being used only once, when every round of review and fixes is finished and the pull request is ready for the owner to look at; never during the rounds, since the screens may still change (owner's rule, 2026-12-05). The video is shown to the owner and is never committed or uploaded. The translator runs after any change that adds or alters text a person reads, before QA.
 - The orchestrator does no hands-on work (owner's rule, 2026-12-05): it chooses, briefs and coordinates agents. Code, configuration, git and GitHub mechanics all go to a role.
-- The orchestrator owns product decisions and all documentation, and updates the docs in the same stack as the change.
+- The orchestrator owns product decisions and all documentation, and updates the docs in the same pull request as the change.
 - The orchestrator picks a stronger model for a hard piece of work, and never a top-tier model for a subagent, on any provider: no Fable or Mythos on Claude, no Astra on Codex. Orchestrating threads themselves run on Fable (owner's choice, 2026-12-06).
 - **Some roles run on Codex, to spare Claude usage** (owner's decision, 2026-12-06). Frontend review runs on Codex `gpt-6.2-sol` at medium effort. QA runs on the same model as a one-time trial on the "Live updates over WebSocket" slice; until the owner decides from that trial, QA stays on Sonnet elsewhere. Everything else stays on Claude. The owner's Codex plan is small: one Codex task at a time, medium effort, never Astra.
 - A Codex agent does not load `.claude/agents/`. Its brief names the role file to read and follow (for example `.claude/agents/frontend-reviewer.md`), along with `AGENTS.md` and, for a reviewer, `docs/review-report.md`. It writes its report file like any reviewer and the `review-summarizer` consolidates it.

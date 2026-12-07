@@ -51,7 +51,7 @@ The `docs/` folder is an Obsidian vault and plain Markdown; start at [docs/index
 - [Design brief](docs/design-brief.md) — the retro neon direction and its constraints.
 - [Architecture](docs/architecture.md) — requirements, layers, tenancy, real-time events and open decisions.
 - [Deployment](docs/deployment.md) — what an operator must prepare, starting with the two database users.
-- [How work is organised](docs/workflow.md) — vertical slices, stacked pull requests, agent roles.
+- [How work is organised](docs/workflow.md) — vertical slices, one pull request per slice, agent roles.
 - [Review report template](docs/review-report.md) — the format every reviewing agent must use.
 - [Rules for agents](AGENTS.md) — what any agent working here must follow.
 
