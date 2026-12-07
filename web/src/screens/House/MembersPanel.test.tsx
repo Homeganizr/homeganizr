@@ -511,9 +511,7 @@ describe("review round 2", () => {
     await user.click(addKey());
     expect(await within(panel()).findByText("lou@example.com")).toBeVisible();
     wait.release();
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
+    await waitFor(() => expect(within(panel()).getByRole("button", { name: "Send again to Kim" })).not.toHaveAttribute("aria-disabled"));
     expect(within(panel()).queryByText(/Wait a little/)).toBeNull();
   });
 });

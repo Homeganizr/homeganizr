@@ -217,3 +217,33 @@ test("a session found later by the session read explains itself instead of openi
   expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
   expect(server.requests).not.toContain(endpoint);
 });
+
+test("a session found by a passive read while Join is pending stays on the conflict screen when the 409 comes", async () => {
+  const user = userEvent.setup();
+  let signedInElsewhere = false;
+  let release: () => void = () => undefined;
+  const wait = new Promise<void>((resolve) => (release = resolve));
+  server = mockSession(null, {
+    "GET /api/v1/me": () => (signedInElsewhere ? json(200, sam) : json(401, { code: "not_signed_in", message: "Sign in first." })),
+    [endpoint]: async () => {
+      await wait;
+      return json(409, { code: "invite_already_signed_in", message: "Server words." });
+    },
+  });
+  const { client } = renderApp(link);
+  await user.type(await screen.findByLabelText("Password"), password);
+  await user.click(join());
+  await waitFor(() => expect(server.requests).toContain(endpoint));
+  signedInElsewhere = true;
+  await act(() => client.refetchQueries({ queryKey: sessionKeys.me }));
+  expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
+  // Let the query observers deliver the session to the screen (they batch their notices on a timer).
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(screen.queryByRole("heading", { name: "Now" })).not.toBeInTheDocument();
+  release();
+  expect(await screen.findByText("You're already signed in. Sign out and reopen the same link to join.")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Now" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Open signed-in account" })).toBeVisible();
+});

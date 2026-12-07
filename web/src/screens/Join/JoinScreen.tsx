@@ -19,6 +19,7 @@ function readToken(hash: string) {
 }
 
 export type JoinLinks = Map<string, string>;
+type Phase = "idle" | "working" | "entered";
 type JoinHistoryState = { joinEntry?: string };
 
 /**
@@ -42,9 +43,10 @@ export function JoinScreen({ links, setLinks }: { links: JoinLinks; setLinks: Di
     void navigate({ pathname, search }, { replace: true, state: { ...state, joinEntry } });
   }, [hash, location, navigate, pathname, search, setLinks, state]);
 
-  // A session is sent on to Now only when this screen's own action made it (Join worked, or the person asked to open
-  // the account they are signed in to). One found any other way, however late, is told (JoinSignedIn), not skipped.
-  const [entering, setEntering] = useState(false);
+  // A session is sent on to Now only when this screen's own action confirmed it ("entered": Join was accepted, or the
+  // person asked to open the account and the read found it). One found any other way, however late and even while an
+  // action is "working", is told (JoinSignedIn or the conflict note), not skipped.
+  const [phase, setPhase] = useState<Phase>("idle");
   const me = useMe();
 
   // Clean the address before mounting the auth gate, which may itself redirect an already signed-in member.
@@ -52,27 +54,27 @@ export function JoinScreen({ links, setLinks }: { links: JoinLinks; setLinks: Di
   const entry = (state as JoinHistoryState | null)?.joinEntry;
   const token = entry === undefined ? undefined : links.get(entry);
   if (me.data === undefined) return <SessionStatus />;
-  if (me.data && !entering && token) return <JoinSignedIn />;
-  return (
-    <RedirectIfMember>
-      {entry !== undefined && token ? (
-        <JoinForm
-          key={entry}
-          token={token}
-          setEntering={setEntering}
-          forgetLink={() =>
-            setLinks((current) => {
-              const remaining = new Map(current);
-              remaining.delete(entry);
-              return remaining;
-            })
-          }
-        />
-      ) : (
-        <JoinUnusable />
-      )}
-    </RedirectIfMember>
-  );
+  if (me.data && phase === "idle" && token) return <JoinSignedIn />;
+  const form =
+    entry !== undefined && token ? (
+      <JoinForm
+        key={entry}
+        token={token}
+        setPhase={setPhase}
+        forgetLink={() =>
+          setLinks((current) => {
+            const remaining = new Map(current);
+            remaining.delete(entry);
+            return remaining;
+          })
+        }
+      />
+    ) : (
+      <JoinUnusable />
+    );
+  // While an action is working the form stays, whoever is signed in: only "entered" lets the gate redirect (and a
+  // session with no usable link to tell about). The form is not wrapped otherwise, so it is not remounted on the way.
+  return phase === "entered" || (phase === "idle" && me.data) ? <RedirectIfMember>{form}</RedirectIfMember> : form;
 }
 
 /**
@@ -115,7 +117,7 @@ type Note = { field?: "password" } & (
   | { kind: "server"; message: string }
 );
 
-function JoinForm({ token, setEntering, forgetLink }: { token: string; setEntering: (entering: boolean) => void; forgetLink: () => void }) {
+function JoinForm({ token, setPhase, forgetLink }: { token: string; setPhase: (phase: Phase) => void; forgetLink: () => void }) {
   const { t } = useTranslation();
   const passwordField = useRef<HTMLInputElement>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -128,13 +130,14 @@ function JoinForm({ token, setEntering, forgetLink }: { token: string; setEnteri
   const conflict = note?.kind === "conflict";
 
   function openAccount() {
-    // RedirectIfMember opens the account once the session query knows who is signed in.
-    setEntering(true);
+    setPhase("working");
     void once(async () => {
       const refreshed = await me.refetch();
-      if (refreshed.isSuccess && refreshed.data === null) {
-        setEntering(false);
-        clear();
+      // Only this read's own success lets RedirectIfMember open the account.
+      if (refreshed.isSuccess && refreshed.data) setPhase("entered");
+      else {
+        setPhase("idle");
+        if (refreshed.isSuccess) clear();
       }
     });
   }
@@ -153,14 +156,14 @@ function JoinForm({ token, setEntering, forgetLink }: { token: string; setEnteri
     void once(async () => {
       clear();
       setShowPassword(false);
-      setEntering(true);
+      setPhase("working");
       try {
         // null: the server cannot use the link. Either way the link is not needed any more: the person is in, or told.
         const joined = await join.submit({ token, password });
-        if (joined === null) setEntering(false);
+        setPhase(joined === null ? "idle" : "entered");
         if (joined !== undefined) forgetLink();
       } catch (error) {
-        setEntering(false);
+        setPhase("idle");
         field.value = "";
         if (error instanceof ServerMessage && error.status === 409) {
           show({ kind: "conflict" });
