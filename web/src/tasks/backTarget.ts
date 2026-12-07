@@ -1,3 +1,5 @@
+import { matchPath } from "react-router";
+
 /**
  * Where the editor was opened from, and what it leaves for the screen it returns to. Both travel in the router's
  * location state, so a reload or a link opened by hand simply has none.
@@ -13,8 +15,17 @@ export function backTarget(state: unknown): string {
   return typeof from === "string" && from.startsWith("/") && !from.startsWith("//") && !from.startsWith("/tasks/") ? from : nowPath;
 }
 
-/** Whether the editor was opened from Upcoming, where a task saved for a later day shows. */
-export const fromUpcoming = (from: string) => from === "/upcoming" || from.startsWith("/upcoming?");
+/** The route of Upcoming (`App.tsx` declares it with this pattern). */
+export const upcomingRoute = "/upcoming";
+
+/**
+ * Whether the editor was opened from Upcoming, where a task saved for a later day shows. The path is matched by the
+ * router's own rules for that route (any case, a trailing slash), whatever search or hash follows it.
+ */
+export function fromUpcoming(from: string): boolean {
+  const { pathname } = new URL(from, "http://app.invalid");
+  return matchPath({ path: upcomingRoute, caseSensitive: false, end: true }, pathname) !== null;
+}
 
 /** The day a saved task will show on Now, when it is not on Now yet, said to the screen the editor returns to. */
 export function savedFor(state: unknown): string | null {

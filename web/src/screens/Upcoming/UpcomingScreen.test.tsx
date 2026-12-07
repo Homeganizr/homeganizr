@@ -62,6 +62,14 @@ async function open(data: Upcoming = sample, extra: Handlers | ((state: State) =
 }
 const row = (title: string, at = 0) => screen.getAllByRole("link", { name: title })[at]!.closest("li") as HTMLElement;
 const day = (name: string) => screen.getByRole("region", { name });
+/** The visible text of the date headings, in the order of the list (the calendar's own heading is not one of them). */
+const dateHeadings = () =>
+  screen
+    .getAllByRole("region")
+    .map((region) => region.querySelector("h2")?.textContent)
+    .filter(Boolean);
+/** The rows of a task whose check can be pressed (a row waiting out its undo window has its check ticked): a task has one open occurrence, so never more than one. */
+const checks = (title: string) => screen.queryAllByRole("checkbox", { name: `Done early: ${title}`, checked: false });
 const check = (title: string) => screen.getByRole("checkbox", { name: `Done early: ${title}` });
 const discard = (title: string) => screen.getByRole("button", { name: `Discard: ${title}` });
 
@@ -69,8 +77,7 @@ describe("the dates", () => {
   test("it shows the eyebrow, the dates with something on them in the server's order, and a closing line", async () => {
     await open();
     expect(await screen.findByText("From Thursday 3 December 2026")).toBeVisible();
-    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(headings.slice(0, 7)).toEqual(["Tomorrow", "Saturday", "Monday", "Friday", "Monday", "Saturday", "Wednesday"]);
+    expect(dateHeadings()).toEqual(["Tomorrow", "Saturday", "Monday", "Friday", "Monday", "Saturday", "Wednesday"]);
     expect(screen.getByText("That is everything planned to 6 January 2027.")).toBeVisible();
   });
 
@@ -96,6 +103,16 @@ describe("the dates", () => {
     await screen.findByText("Tomorrow");
     expect(screen.getByRole("region", { name: "Tomorrow Thursday 3 December" })).toBeVisible();
     expect(screen.getByRole("region", { name: "Saturday 5 December · this week" })).toBeVisible();
+  });
+
+  test("each date heading's own name has its date, so two Saturdays or two Mondays differ", async () => {
+    await open();
+    await screen.findByText("Tomorrow");
+    expect(screen.getByRole("heading", { level: 2, name: "Tomorrow Thursday 3 December" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Saturday 5 December · this week" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Saturday 19 December · in two weeks" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Monday 7 December · next week" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 2, name: "Monday 14 December · in two weeks" })).toBeVisible();
   });
 
   test("the tile gives the weekday and day number but is hidden from a reader", async () => {
@@ -304,7 +321,108 @@ describe("acting early", () => {
     await user.click(within(row("Put up the lights")).getByRole("button", { name: "Undo discard: Put up the lights" }));
     await waitFor(() => expect(count(undoPath(lights))).toBe(1));
     expect(within(row("Put up the lights")).getByRole("checkbox", { name: "Done early: Put up the lights" })).toBeVisible();
-    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent).slice(0, 3)).toEqual(["Tomorrow", "Saturday", "Monday"]);
+    expect(dateHeadings().slice(0, 3)).toEqual(["Tomorrow", "Saturday", "Monday"]);
+  });
+
+  test("Undo held: the restored row is laid back between the projections it sat between, in the server's order", async () => {
+    const early = projection(21, "Feed the cat", { time_of_day: "08:00", schedule: { kind: "calendar", from: "2026-12-01", rule: { pattern: "interval", every: 1, unit: "days" } } });
+    const middle = upcomingEntry(22, "Water the fern", { time_of_day: "09:00" });
+    const late = projection(23, "Wind the clock", { time_of_day: "10:00", schedule: { kind: "calendar", from: "2026-12-01", rule: { pattern: "interval", every: 1, unit: "days" } } });
+    const data = upcoming([{ date: "2026-12-03", entries: [early, middle, late] }]);
+    const answer = held(noContent);
+    const { user } = await open(data, (s) => ({
+      [completePath(middle)]: () => {
+        s.upcoming = upcoming([{ date: "2026-12-03", entries: [early, late] }]);
+        return noContent();
+      },
+      [undoPath(middle)]: () => {
+        s.upcoming = structuredClone(data);
+        return answer.handler();
+      },
+    }));
+    await screen.findByText("Tomorrow");
+    const reads = count("GET /api/v1/upcoming");
+    act(() => check("Water the fern").click());
+    await waitFor(() => expect(count("GET /api/v1/upcoming")).toBeGreaterThan(reads)); // the read after the answer, without it
+    await user.click(within(row("Water the fern")).getByRole("button", { name: "Undo done: Water the fern" }));
+    await waitFor(() => expect(count(undoPath(middle))).toBe(1));
+    const titles = () => within(day("Tomorrow Thursday 3 December")).getAllByRole("link").map((link) => link.textContent);
+    expect(titles()).toEqual(["Feed the cat", "Water the fern", "Wind the clock"]);
+    answer.release();
+    await waitFor(() => expect(count("GET /api/v1/upcoming")).toBeGreaterThan(reads + 1));
+    expect(titles()).toEqual(["Feed the cat", "Water the fern", "Wind the clock"]);
+  });
+
+  describe("Undo of an early completion takes back the occurrence that followed", () => {
+    const every2 = vacuum.schedule;
+    const later = projection(1, "Vacuum the stairs", { task_id: vacuum.task_id, time_of_day: "12:30", schedule: every2 });
+    const next = upcomingEntry(11, "Vacuum the stairs", { task_id: vacuum.task_id, time_of_day: "12:30", schedule: every2 });
+
+    test("a calendar task: while the undo is held, and once it is answered with the next read failing, one row can be acted on", async () => {
+      const before = upcoming([
+        { date: "2026-12-03", entries: [vacuum] },
+        { date: "2026-12-17", entries: [later] },
+      ]);
+      const answer = held(noContent);
+      let failReads = false;
+      const { user } = await open(before, (s) => ({
+        "GET /api/v1/upcoming": () => (failReads ? refusal(503, "unavailable", "Busy.") : json(200, s.upcoming)),
+        [completePath(vacuum)]: () => {
+          s.upcoming = upcoming([{ date: "2026-12-17", entries: [next] }]);
+          return json(200, { next_date: "2026-12-17" });
+        },
+        [undoPath(vacuum)]: () => {
+          s.upcoming = structuredClone(before);
+          failReads = true;
+          return answer.handler();
+        },
+      }));
+      await screen.findByText("Tomorrow");
+      act(() => check("Vacuum the stairs").click());
+      // the fresh read made the following date the open one; the first row waits out its window
+      await waitFor(() => expect(within(row("Vacuum the stairs", 1)).getByRole("checkbox")).toBeVisible());
+      expect(checks("Vacuum the stairs")).toHaveLength(1);
+      await user.click(within(row("Vacuum the stairs")).getByRole("button", { name: "Undo done: Vacuum the stairs" }));
+      await waitFor(() => expect(count(undoPath(vacuum))).toBe(1));
+      expect(checks("Vacuum the stairs")).toHaveLength(1);
+      expect(within(row("Vacuum the stairs")).getByRole("checkbox")).toBeVisible(); // the first date, back
+      expect(within(row("Vacuum the stairs", 1)).queryByRole("checkbox")).toBeNull(); // the following date, a projection again
+      expect(within(row("Vacuum the stairs", 1)).queryByRole("button")).toBeNull();
+      answer.release();
+      await advance(10_000); // the undo is answered; every read after it fails
+      expect(checks("Vacuum the stairs")).toHaveLength(1);
+      expect(within(row("Vacuum the stairs", 1)).queryByRole("checkbox")).toBeNull();
+    });
+
+    test("a task that repeats after completion: the next one leaves while the undo is held", async () => {
+      const weekly = { kind: "afterCompletion", every: 1, unit: "weeks", firstDue: "2026-12-19" } as const;
+      const first = upcomingEntry(5, "Clean the oven", { schedule: weekly });
+      const following = upcomingEntry(15, "Clean the oven", { task_id: first.task_id, schedule: weekly });
+      const before = upcoming([{ date: "2026-12-19", entries: [first] }]);
+      const answer = held(noContent);
+      const { user } = await open(before, (s) => ({
+        [completePath(first)]: () => {
+          s.upcoming = upcoming([{ date: "2026-12-09", entries: [following] }]);
+          return json(200, { next_date: "2026-12-09" });
+        },
+        [undoPath(first)]: () => {
+          s.upcoming = structuredClone(before);
+          return answer.handler();
+        },
+      }));
+      await screen.findByText("Saturday");
+      act(() => check("Clean the oven").click());
+      await waitFor(() => expect(screen.getAllByRole("link", { name: "Clean the oven" })).toHaveLength(2));
+      await user.click(screen.getByRole("button", { name: "Undo done: Clean the oven" }));
+      await waitFor(() => expect(count(undoPath(first))).toBe(1));
+      expect(screen.getAllByRole("link", { name: "Clean the oven" })).toHaveLength(1);
+      expect(checks("Clean the oven")).toHaveLength(1);
+      expect(screen.queryByRole("region", { name: /^Wednesday 9 December/ })).toBeNull();
+      answer.release();
+      await advance(100);
+      await waitFor(() => expect(screen.getByRole("region", { name: /^Saturday 19 December/ })).toBeVisible());
+      expect(checks("Clean the oven")).toHaveLength(1);
+    });
   });
 
   test("too late to undo: a plain note, and the list is what the server says", async () => {
@@ -375,9 +493,73 @@ describe("live", () => {
     act(() => socket.receive({ type: "rooms.changed" }));
     expect(await screen.findByText("Galley")).toBeVisible();
   });
+
+  describe("a row keeps its place, and the keyboard its focus", () => {
+    const later = projection(1, "Vacuum the stairs", { task_id: vacuum.task_id, time_of_day: "12:30", schedule: vacuum.schedule });
+    const next = upcomingEntry(11, "Vacuum the stairs", { task_id: vacuum.task_id, time_of_day: "12:30", schedule: vacuum.schedule });
+    const twoDates = upcoming([
+      { date: "2026-12-03", entries: [vacuum] },
+      { date: "2026-12-17", entries: [later] },
+    ]);
+    const nextOnly = upcoming([{ date: "2026-12-17", entries: [next] }]);
+    async function liveRead(state: State, data: Upcoming) {
+      const socket = FakeWebSocket.all[0]!;
+      act(() => socket.open());
+      state.upcoming = data;
+      const reads = count("GET /api/v1/upcoming");
+      act(() => socket.receive({ type: "tasks.changed" }));
+      await waitFor(() => expect(count("GET /api/v1/upcoming")).toBeGreaterThan(reads));
+    }
+
+    test("a projection that becomes the open occurrence is the same row: focus stays on its title", async () => {
+      const { state } = await open(twoDates);
+      await screen.findByText("Tomorrow");
+      const title = within(row("Vacuum the stairs", 1)).getByRole("link");
+      act(() => title.focus());
+      await liveRead(state, nextOnly); // done in another window
+      await waitFor(() => expect(check("Vacuum the stairs")).toBeVisible());
+      expect(title.isConnected).toBe(true);
+      expect(document.activeElement).toBe(title);
+    });
+
+    test("an open occurrence that becomes a projection again (an undo elsewhere) keeps focus in its row, on its title", async () => {
+      const { state } = await open(nextOnly);
+      await screen.findByText("Thursday");
+      const title = screen.getByRole("link", { name: "Vacuum the stairs" });
+      act(() => check("Vacuum the stairs").focus());
+      await liveRead(state, twoDates);
+      await waitFor(() => expect(screen.getAllByRole("link", { name: "Vacuum the stairs" })).toHaveLength(2));
+      expect(within(row("Vacuum the stairs", 1)).queryByRole("checkbox")).toBeNull();
+      expect(title.isConnected).toBe(true);
+      expect(document.activeElement).toBe(title);
+    });
+
+    test("a focused row that leaves gives focus to its neighbour, as on Now, a projection included", async () => {
+      const both = upcoming([
+        { date: "2026-12-05", entries: [lights, boiler] },
+        { date: "2026-12-14", entries: [salt, projection(8, "Descale the kettle")] },
+      ]);
+      const { state } = await open(both);
+      await screen.findByText("Saturday");
+      act(() => check("Put up the lights").focus());
+      await liveRead(state, upcoming([{ date: "2026-12-05", entries: [boiler] }, { date: "2026-12-14", entries: [salt, projection(8, "Descale the kettle")] }]));
+      await waitFor(() => expect(screen.queryByRole("link", { name: "Put up the lights" })).toBeNull());
+      expect(document.activeElement).toBe(check("Book the boiler service"));
+      act(() => screen.getByRole("link", { name: "Top up the softener salt" }).focus());
+      await liveRead(state, upcoming([{ date: "2026-12-05", entries: [boiler] }, { date: "2026-12-14", entries: [projection(8, "Descale the kettle")] }]));
+      await waitFor(() => expect(screen.queryByRole("link", { name: "Top up the softener salt" })).toBeNull());
+      expect(document.activeElement).toBe(screen.getByRole("link", { name: "Descale the kettle" }));
+    });
+  });
 });
 
 describe("the calendar", () => {
+  test("its title is a heading of the same level as the dates, under the page's", async () => {
+    await open();
+    const calendar = await screen.findByRole("navigation", { name: "Calendar" });
+    expect(within(calendar).getByRole("heading", { level: 2, name: "Calendar" })).toBeInTheDocument();
+  });
+
   test("it covers whole weeks, Monday to Sunday, from the week of today to the week of the last day, with a range and no month title", async () => {
     await open();
     const calendar = await screen.findByRole("navigation", { name: "Calendar" });
@@ -414,6 +596,8 @@ describe("the calendar", () => {
     expect(document.activeElement!.tagName).toBe("H2");
     expect(document.activeElement).toHaveTextContent("Monday");
     expect(day("Monday 14 December · in two weeks").contains(document.activeElement)).toBe(true);
+    // what a reader hears on arriving: the day and its date, not "Monday" alone
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Monday 14 December · in two weeks" }));
     expect(scroll).toHaveBeenCalledWith(expect.objectContaining({ block: "start", behavior: "smooth" }));
   });
 
@@ -440,15 +624,18 @@ describe("the editor", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "Upcoming" })).toBeVisible();
   });
 
-  test("Add task from Upcoming returns to Upcoming after saving a task for a later day, with no word about Now", async () => {
-    const { user } = await open(sample, { "POST /api/v1/tasks": () => json(201, later("2026-12-12")), "POST /api/v1/schedule/preview": preview });
-    await user.click(screen.getAllByRole("link", { name: "Add task" })[0]!);
-    fireEvent.change(await screen.findByLabelText("Scheduled day"), { target: { value: "2026-12-12" } });
-    await user.type(screen.getByLabelText("Title"), "Sweep");
-    await user.click(screen.getByRole("button", { name: "Add task" }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Upcoming" })).toBeVisible();
-    expect(screen.queryByText(/It will show on Now/)).toBeNull();
-  });
+  test.each(["/upcoming", "/upcoming/", "/Upcoming", "/upcoming?from=calendar"])(
+    "Add task from %s returns there after saving a task for a later day, with no word about Now",
+    async (path) => {
+      const { user } = await open(sample, { "POST /api/v1/tasks": () => json(201, later("2026-12-12")), "POST /api/v1/schedule/preview": preview }, sam, path);
+      await user.click(screen.getAllByRole("link", { name: "Add task" })[0]!);
+      fireEvent.change(await screen.findByLabelText("Scheduled day"), { target: { value: "2026-12-12" } });
+      await user.type(screen.getByLabelText("Title"), "Sweep");
+      await user.click(screen.getByRole("button", { name: "Add task" }));
+      expect(await screen.findByRole("heading", { level: 1, name: "Upcoming" })).toBeVisible();
+      expect(screen.queryByText(/It will show on Now/)).toBeNull();
+    },
+  );
 });
 
 describe("no blame", () => {

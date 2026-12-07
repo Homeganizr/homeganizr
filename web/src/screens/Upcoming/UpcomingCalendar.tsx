@@ -79,7 +79,8 @@ export function UpcomingCalendar({ today, to, planned, onJump }: UpcomingCalenda
   return (
     <nav className={styles.cal} aria-labelledby={titleId}>
       <div className={styles.head}>
-        <Heading look="h3" id={titleId}>
+        {/* A peer of the date headings (level 2, under the page's own), drawn at the size of a card's title. */}
+        <Heading look="h3" as="h2" id={titleId}>
           {t("screens.upcoming.calendarTitle")}
         </Heading>
         <Label>{t("screens.upcoming.calendarRange", { from: format.dayMonthShort(first), to: format.dayMonthShort(addDays(first, weeks * 7 - 1)) })}</Label>

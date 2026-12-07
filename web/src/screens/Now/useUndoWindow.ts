@@ -40,7 +40,7 @@ function leaveMs() {
 }
 const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const rowOf = (id: string) => document.querySelector<HTMLElement>(`[data-row-id="${id}"]`);
+const rowOf = (id: string) => document.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(id)}"]`);
 
 const noRows: Record<string, PendingRow<never>> = {};
 
@@ -89,6 +89,8 @@ export function useUndoWindow<E extends WindowEntry, G extends string>(
     onLeft: (id: string) => void;
     onNote: (note: Note | null) => void;
   },
+  /** The `data-row-id` of a row waiting out its window, to focus its Undo: its occurrence unless the screen names rows otherwise. */
+  pendingRowIdOf: (entry: E & { occurrence_id: string }, group: G) => string = (entry) => entry.occurrence_id,
 ): UndoWindow<E, G> {
   const writes = useOccurrenceWrites();
   const epoch = useSessionEpoch();
@@ -99,6 +101,7 @@ export function useUndoWindow<E extends WindowEntry, G extends string>(
   const focusAfter = useRef<(() => HTMLElement | null) | null>(null);
   const callbacks = useRef(say);
   const keyNow = useRef(keyOf);
+  const pendingRowIdNow = useRef(pendingRowIdOf);
   const rowsNow = useRef(rows);
   const epochNow = useRef(epoch);
   const setRows = useCallback(
@@ -127,6 +130,7 @@ export function useUndoWindow<E extends WindowEntry, G extends string>(
   useEffect(() => {
     callbacks.current = say;
     keyNow.current = keyOf;
+    pendingRowIdNow.current = pendingRowIdOf;
     rowsNow.current = rows;
     itemsNow.current = items;
   });
@@ -227,7 +231,10 @@ export function useUndoWindow<E extends WindowEntry, G extends string>(
       setRows((rows) => ({ ...rows, [id]: { entry, group, order, kind, leaving: false } }));
       callbacks.current.onActed(id, kind, entry.title);
       // The Discard key has just gone: put focus on its replacement.
-      if (action === "discard") focusAfter.current = () => rowOf(id)?.querySelector<HTMLElement>("[data-undo]") ?? null;
+      if (action === "discard") {
+        const rowId = pendingRowIdNow.current(entry, group);
+        focusAfter.current = () => rowOf(rowId)?.querySelector<HTMLElement>("[data-undo]") ?? null;
+      }
       // A refusal is told through onRefused, below. The answer of a repeating task names its next date: it joins the row,
       // and what the reader was told, if the row is still waiting out its window (not undone, not gone).
       void writes.act(action, entry as never, group, order, surface).then((outcome) => {

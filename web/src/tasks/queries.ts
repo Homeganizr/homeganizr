@@ -10,11 +10,53 @@ import { invalidateSchedulePreviewsOfTasks } from "../schedule/queries";
 
 export type Now = components["schemas"]["Now"];
 export type NowEntry = components["schemas"]["NowEntry"];
+/** What GET /upcoming answers: each task once, and the days, whose entries refer to the tasks by id. */
 export type Upcoming = components["schemas"]["Upcoming"];
-export type UpcomingDay = components["schemas"]["UpcomingDay"];
-export type UpcomingEntry = components["schemas"]["UpcomingEntry"];
+export type UpcomingTask = components["schemas"]["UpcomingTask"];
+type UpcomingEntryRef = components["schemas"]["UpcomingEntry"];
+/** One task on one date of Upcoming, joined to its task in the browser: what a row shows. */
+export type UpcomingEntry = UpcomingEntryRef & Omit<UpcomingTask, "id">;
+export type UpcomingDay = { date: string; entries: UpcomingEntry[] };
+/** Upcoming as the screen reads it: the server's days and order, each entry joined to its task. */
+export type UpcomingView = Omit<Upcoming, "tasks" | "days"> & { days: UpcomingDay[] };
 /** An entry of Upcoming that is its task's open occurrence: the one that can be completed, discarded or undone. */
 export type ActionableEntry = UpcomingEntry & { occurrence_id: string };
+
+/**
+ * What names an entry in the order of its date, on the screen and in the intents alike: its occurrence, or for a
+ * projection its task (a task is on a date once, but for a row in its undo window beside the one that followed it).
+ */
+export const upcomingKey = (entry: UpcomingEntryRef) => entry.occurrence_id ?? entry.task_id;
+
+/** Each snapshot is joined once (a snapshot is never changed), so that every read of it gives the same rows. */
+const joined = new WeakMap<Upcoming, UpcomingView>();
+export function joinUpcoming(upcoming: Upcoming): UpcomingView {
+  const known = joined.get(upcoming);
+  if (known) return known;
+  const tasks = new Map(upcoming.tasks.map((task) => [task.id, task]));
+  const view: UpcomingView = {
+    today: upcoming.today,
+    from: upcoming.from,
+    to: upcoming.to,
+    days: upcoming.days
+      .map((day) => ({
+        date: day.date,
+        entries: day.entries.flatMap((entry): UpcomingEntry[] => {
+          const task = tasks.get(entry.task_id);
+          // The contract says it is always there; a row without its title cannot be drawn.
+          if (!task) return [];
+          const row: UpcomingEntry = { ...entry, title: task.title, schedule: task.schedule };
+          if (task.time_of_day !== undefined) row.time_of_day = task.time_of_day;
+          if (task.assignee !== undefined) row.assignee = task.assignee;
+          if (task.room !== undefined) row.room = task.room;
+          return [row];
+        }),
+      }))
+      .filter((day) => day.entries.length > 0),
+  };
+  joined.set(upcoming, view);
+  return view;
+}
 export type Task = components["schemas"]["Task"];
 /** What saving answers: the task, and the day it first shows on Now when that is a later day. */
 export type SavedTask = components["schemas"]["SavedTask"];
@@ -93,7 +135,7 @@ export function useUpcoming() {
     (listener) => subscribe(queryClient, listener),
     () => intentsOf(queryClient),
   );
-  const select = useCallback((upcoming: Upcoming) => withUpcomingIntents(upcoming, intents), [intents]);
+  const select = useCallback((upcoming: Upcoming): UpcomingView => withUpcomingIntents(upcoming, intents), [intents]);
   return useQuery({ ...upcomingQuery(), select });
 }
 
@@ -219,14 +261,25 @@ function subscribe(queryClient: QueryClient, listener: () => void) {
 const notify = (queryClient: QueryClient) => listeners.get(queryClient)?.forEach((listener) => listener());
 
 /**
- * An intent that has stopped counting is forgotten, with its chain of writes, as soon as a read that started after its
- * last write has landed: what it said is now in the snapshot, and nothing waits on it any more.
+ * An intent that has stopped counting is forgotten, with its chain of writes, once every snapshot this window keeps that
+ * could show its occurrence (Now's, and Upcoming's while its screen is open) comes from a read that started after its
+ * last write: what it said is in each of them, and nothing waits on it any more. One fresh snapshot is not enough: Now's
+ * stays in the cache while the member is on Upcoming, and its next read may be held or fail; shown again without the
+ * intent, it would bring back a row already handled, with its controls live.
  */
 const pruning = new WeakSet<QueryClient>();
-function prune(queryClient: QueryClient, number: number) {
+const shownHashes = () => [nowHash, upcomingHash];
+function prune(queryClient: QueryClient) {
   const state = writes.get(queryClient);
   if (!state || state.epoch !== sessionEpoch(queryClient)) return;
-  const done = [...state.intents].filter(([, intent]) => intent.inFlight === 0 && intent.after !== null && intent.after < number).map(([id]) => id);
+  const cache = queryClient.getQueryCache();
+  const kept = shownHashes().flatMap((hash) => {
+    const data = cache.get(hash)?.state.data;
+    return data === undefined ? [] : [readNumber.get(data as object) ?? 0];
+  });
+  const done = [...state.intents]
+    .filter(([, intent]) => intent.inFlight === 0 && intent.after !== null && kept.every((number) => number > intent.after!))
+    .map(([id]) => id);
   if (done.length === 0) return;
   const intents = new Map(state.intents);
   for (const id of done) {
@@ -240,9 +293,9 @@ function watchReads(queryClient: QueryClient) {
   if (pruning.has(queryClient)) return;
   pruning.add(queryClient);
   queryClient.getQueryCache().subscribe((event) => {
-    if (event.type !== "updated" || event.action.type !== "success" || (event.query.queryHash !== nowHash && event.query.queryHash !== upcomingHash)) return;
-    const number = readNumber.get(event.query.state.data as object);
-    if (number !== undefined) prune(queryClient, number);
+    if (!shownHashes().includes(event.query.queryHash)) return;
+    // A snapshot replaced by a read, or one dropped (Upcoming's, when its screen is left): either may be the last that needed an intent.
+    if ((event.type === "updated" && event.action.type === "success") || event.type === "removed") prune(queryClient);
   });
 }
 const nowHash = hashKey(taskKeys.now);
@@ -276,14 +329,28 @@ function change(queryClient: QueryClient, state: Writes, id: string, patch: (int
 /** Whether an intent still counts over this snapshot. */
 const counts = (intent: Intent, now: object) => intent.inFlight > 0 || intent.after === null || (readNumber.get(now) ?? 0) <= intent.after;
 
+/**
+ * For each task with an occurrence that an intent that counts wants open (an undo, or a refused action), that occurrence:
+ * a task has one open occurrence, so any other one of it a snapshot shows is the one that followed the action being
+ * undone, which the undo takes back.
+ */
+function keptOpen(live: [string, Intent][]): Map<string, string> {
+  return new Map(live.filter(([, intent]) => intent.want === "open").map(([id, intent]) => [intent.entry.task_id, id]));
+}
+const isFollower = (open: Map<string, string>, entry: { task_id: string; occurrence_id?: string }) =>
+  entry.occurrence_id !== undefined && open.has(entry.task_id) && open.get(entry.task_id) !== entry.occurrence_id;
+
 /** The snapshot with the intents that still count laid over it. */
 export function withIntents(now: Now, intents: ReadonlyMap<string, Intent>): Now {
   const live = [...intents].filter(([, intent]) => counts(intent, now));
   if (live.length === 0) return now;
   const out: Now = { ...now };
   const inServer = new Set(nowSections.flatMap((section) => now[section].map((entry) => entry.occurrence_id)));
+  const open = keptOpen(live);
   for (const section of nowSections) {
-    const list = now[section].filter((entry) => intents.get(entry.occurrence_id)?.want !== "gone" || !counts(intents.get(entry.occurrence_id)!, now));
+    const list = now[section].filter(
+      (entry) => !isFollower(open, entry) && (intents.get(entry.occurrence_id)?.want !== "gone" || !counts(intents.get(entry.occurrence_id)!, now)),
+    );
     const back = live
       .filter(([id, intent]) => intent.want === "open" && intent.surface === "now" && intent.group === section && !inServer.has(id))
       .map(([id, intent]) => ({ id, item: intent.entry as NowEntry, order: intent.order }));
@@ -294,21 +361,33 @@ export function withIntents(now: Now, intents: ReadonlyMap<string, Intent>): Now
 
 /**
  * The snapshot of Upcoming with the intents that still count laid over it: an entry being completed or discarded is
- * gone, and one brought back by an undo, acted on from Upcoming, is laid back on its date where it was.
+ * gone, and one brought back by an undo, acted on from Upcoming, is laid back on its date where it was, among the rows
+ * named as the screen names them (`upcomingKey`). The occurrence that followed it is taken back with it, so that a task
+ * never has two rows that can be acted on: for a calendar task its date stays on the calendar as a plain projection;
+ * for a task that repeats after completion its date depended on that completion, and it leaves.
  */
-export function withUpcomingIntents(upcoming: Upcoming, intents: ReadonlyMap<string, Intent>): Upcoming {
-  const live = [...intents].filter(([, intent]) => counts(intent, upcoming));
+export function withUpcomingIntents(snapshot: Upcoming, intents: ReadonlyMap<string, Intent>): UpcomingView {
+  const upcoming = joinUpcoming(snapshot);
+  const live = [...intents].filter(([, intent]) => counts(intent, snapshot));
   if (live.length === 0) return upcoming;
   const gone = new Set(live.filter(([, intent]) => intent.want === "gone").map(([id]) => id));
   const inServer = new Set(upcoming.days.flatMap((day) => day.entries.map((entry) => entry.occurrence_id)));
   const back = live.filter(([id, intent]) => intent.want === "open" && intent.surface === "upcoming" && !inServer.has(id));
+  const open = keptOpen(live);
   const dates = new Set([...upcoming.days.map((day) => day.date), ...back.map(([, intent]) => intent.group)]);
   const days = [...dates]
     .sort()
     .map((date): UpcomingDay => {
-      const entries = (upcoming.days.find((day) => day.date === date)?.entries ?? []).filter((entry) => !entry.occurrence_id || !gone.has(entry.occurrence_id));
+      const entries = (upcoming.days.find((day) => day.date === date)?.entries ?? []).flatMap((entry): UpcomingEntry[] => {
+        if (entry.occurrence_id && gone.has(entry.occurrence_id)) return [];
+        if (!isFollower(open, entry)) return [entry];
+        if (entry.schedule.kind !== "calendar") return [];
+        const projection: UpcomingEntry = { ...entry, actionable: false };
+        delete projection.occurrence_id;
+        return [projection];
+      });
       const mine = back.filter(([, intent]) => intent.group === date).map(([id, intent]) => ({ id, item: intent.entry as ActionableEntry, order: intent.order }));
-      return { date, entries: mine.length ? laidIn<UpcomingEntry>(entries, (entry) => entry.occurrence_id ?? "", mine) : entries };
+      return { date, entries: mine.length ? laidIn<UpcomingEntry>(entries, upcomingKey, mine) : entries };
     })
     .filter((day) => day.entries.length > 0);
   return { ...upcoming, days };

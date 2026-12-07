@@ -1,6 +1,6 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { entry, emptyNow, id } from "../test/tasks";
-import { applyTasksChanged, intentsOf, laidIn, nowQuery, occurrenceWrites, refusalOf, taskKeys, withIntents, type Now } from "./queries";
+import { entry, emptyNow, id, kitchen, projection, upcoming, upcomingEntry } from "../test/tasks";
+import { applyTasksChanged, intentsOf, joinUpcoming, laidIn, nowQuery, occurrenceWrites, refusalOf, taskKeys, withIntents, type Now } from "./queries";
 import { json, mockServer } from "../test/server";
 import { ServerMessage } from "../api/serverMessage";
 
@@ -116,4 +116,20 @@ test("an intent is forgotten once a read that started after its last write has l
   } finally {
     mock.restore();
   }
+});
+
+test("Upcoming's entries are joined to their tasks in the browser, in the server's order, each snapshot once", () => {
+  const wire = upcoming([
+    { date: "2026-12-03", entries: [upcomingEntry(1, "One", { time_of_day: "08:00", room: kitchen }), projection(2, "Two")] },
+    { date: "2026-12-10", entries: [projection(1, "One", { time_of_day: "08:00", room: kitchen })] },
+  ]);
+  expect(wire.tasks).toHaveLength(2); // each task once
+  const view = joinUpcoming(wire);
+  expect(view.days.map((day) => [day.date, day.entries.map((one) => [one.title, one.actionable, one.time_of_day ?? null, one.room?.name ?? null])])).toEqual([
+    ["2026-12-03", [["One", true, "08:00", "Kitchen"], ["Two", false, null, null]]],
+    ["2026-12-10", [["One", false, "08:00", "Kitchen"]]],
+  ]);
+  expect(joinUpcoming(wire)).toBe(view);
+  // an entry whose task is missing cannot be drawn, and a date left with nothing is not listed
+  expect(joinUpcoming({ ...wire, tasks: wire.tasks.filter((task) => task.title === "Two") }).days.map((day) => day.date)).toEqual(["2026-12-03"]);
 });

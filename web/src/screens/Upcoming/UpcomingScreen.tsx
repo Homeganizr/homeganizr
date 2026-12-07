@@ -12,7 +12,7 @@ import { addDays, dayOfMonth, weeksAfter } from "../../lib/days";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { useMe } from "../../session/queries";
 import { PageHead } from "../../shell/PageHead";
-import { useBusyOccurrences, useUpcoming, type ActionableEntry, type UpcomingEntry } from "../../tasks/queries";
+import { upcomingKey, useBusyOccurrences, useUpcoming, type ActionableEntry, type UpcomingEntry } from "../../tasks/queries";
 import { useScheduleWords } from "../../tasks/useScheduleWords";
 import { useFocusRescue } from "../Now/useFocusRescue";
 import { useReadFailure, useRowFeedback } from "../Now/useRowFeedback";
@@ -23,9 +23,21 @@ import styles from "./UpcomingScreen.module.css";
 const calendarPath = "M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z";
 const noGroups: readonly string[] = [];
 
-/** What names an entry in the order of its date: its occurrence, or for a projection its task (a task is once on a date). */
-const keyOfEntry = (entry: UpcomingEntry) => entry.occurrence_id ?? entry.task_id;
 const isActionable = (entry: UpcomingEntry): entry is ActionableEntry => entry.actionable && entry.occurrence_id !== undefined;
+
+/**
+ * A row is its task on its date, whether it is the open occurrence or a projection: a projection that becomes the open
+ * one (the one before it was done) or turns back into a projection (that was undone) stays the same row, and keeps the
+ * keyboard's focus. The one exception is a row waiting out its undo window on the date where the next one of its task
+ * already is (a task that repeats after completion, done a week early every week): the waiting row keeps the task's
+ * name, and the next one is named by its occurrence beside it.
+ */
+const rowKeyOf = (entry: UpcomingEntry, pending: boolean, waitingTasks: ReadonlySet<string>) =>
+  pending || !waitingTasks.has(entry.task_id) ? entry.task_id : `${entry.task_id}:${upcomingKey(entry)}`;
+/** The row's name in the page (`data-row-id`): its key, with its date, since a task is on several dates. */
+const rowIdOf = (date: string, key: string) => `${date}/${key}`;
+/** Where the undo window finds a row waiting out its window, to focus its Undo. */
+const pendingRowId = (entry: UpcomingEntry, date: string) => rowIdOf(date, entry.task_id);
 
 const reducedMotion = () => typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -55,7 +67,7 @@ export function UpcomingScreen() {
   const data = upcoming.data;
   const today = data?.today;
   const lists = useMemo(() => (data ? Object.fromEntries(data.days.map((day) => [day.date, day.entries])) : undefined), [data]);
-  const rows = useUndoWindow<UpcomingEntry, string>(lists, noGroups, keyOfEntry, "upcoming", {
+  const rows = useUndoWindow<UpcomingEntry, string>(lists, noGroups, upcomingKey, "upcoming", {
     onActed: (id, kind, title) =>
       announce(id, kind === "done" ? t("screens.now.doneAnnounce", { title }) : t("screens.now.discardedAnnounce", { title })),
     onNext: (id, nextDate) => {
@@ -69,7 +81,7 @@ export function UpcomingScreen() {
       clear();
     },
     onNote: setNote,
-  });
+  }, pendingRowId);
 
   const from = location.pathname + location.search;
   // Only the dates with something on them, the earliest first: a pending row keeps its date listed while its window runs.
@@ -102,14 +114,14 @@ export function UpcomingScreen() {
     return entry.deadline ? t("screens.upcoming.metaDeadline") : t("screens.upcoming.metaOneOff");
   }
 
-  function row(date: string, { entry, pending }: Item<UpcomingEntry>) {
-    const key = keyOfEntry(entry);
+  function row(date: string, { entry, pending }: Item<UpcomingEntry>, waitingTasks: ReadonlySet<string>) {
+    const key = rowKeyOf(entry, !!pending, waitingTasks);
     const actionable = isActionable(entry) ? entry : null;
     const id = actionable?.occurrence_id;
     return (
       <TaskCard
         key={key}
-        rowId={id}
+        rowId={rowIdOf(date, key)}
         compact
         title={entry.title}
         time={entry.time_of_day && timeFormat ? { value: entry.time_of_day, label: format.time(entry.time_of_day, timeFormat) } : undefined}
@@ -156,6 +168,8 @@ export function UpcomingScreen() {
     if (!today) return null;
     const tomorrow = date === addDays(today, 1);
     const away = awayWords(date);
+    const items = rows.items[date]!;
+    const waitingTasks = new Set(items.filter((item) => item.pending).map((item) => item.entry.task_id));
     return (
       <section key={date} className={styles.group} aria-labelledby={`${headingId(date)} ${subId(date)}`}>
         <div className={[styles.head, tomorrow && styles.soon].filter(Boolean).join(" ")}>
@@ -164,7 +178,8 @@ export function UpcomingScreen() {
             <span className={styles.num}>{dayOfMonth(date)}</span>
           </span>
           <span>
-            <Heading look="h3" as="h2" id={headingId(date)} className={styles.title} tabIndex={-1}>
+            {/* Named by its date too: "Saturday" alone would not tell two Saturdays apart, when jumped to or listed. */}
+            <Heading look="h3" as="h2" id={headingId(date)} aria-labelledby={`${headingId(date)} ${subId(date)}`} className={styles.title} tabIndex={-1}>
               {tomorrow ? t("screens.upcoming.tomorrow") : format.weekdayOfDay(date)}
             </Heading>
             <Label id={subId(date)} className={styles.sub}>
@@ -172,7 +187,7 @@ export function UpcomingScreen() {
             </Label>
           </span>
         </div>
-        <ul className={styles.list}>{rows.items[date]!.map((item) => row(date, item))}</ul>
+        <ul className={styles.list}>{items.map((item) => row(date, item, waitingTasks))}</ul>
       </section>
     );
   }

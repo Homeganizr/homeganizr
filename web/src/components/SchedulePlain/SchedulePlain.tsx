@@ -8,12 +8,6 @@ import styles from "./SchedulePlain.module.css";
 
 export type { Schedule };
 
-/** "2026-12-02" as that day in the local calendar, so no time zone shifts it. */
-function toDate(day: string) {
-  const [year, month, date] = day.split("-").map(Number);
-  return new Date(year, month - 1, date);
-}
-
 export type SchedulePlainProps = {
   schedule: Schedule;
   /** The task being edited, so that the dates are the ones saving would give. */
@@ -70,7 +64,7 @@ export function SchedulePlain({ schedule, taskId, missPolicy, timeOfDay, childre
           <ol className={styles.list}>
             {data.nextDates.map((day) => (
               <li key={day} className={styles.item}>
-                <time dateTime={day}>{format.longDate(toDate(day))}</time>
+                <time dateTime={day}>{format.longDay(day)}</time>
               </li>
             ))}
           </ol>

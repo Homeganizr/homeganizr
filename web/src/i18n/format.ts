@@ -58,23 +58,32 @@ const weekday: Intl.DateTimeFormatOptions = { weekday: "long" };
 const monthsLong: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" };
 const monthsShort: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
 
+/**
+ * Which clock a Date is read on. "local" is a moment on the device, read in the device's time zone. "utc" is a calendar
+ * day (see `calendarDay`): its midnight in UTC, read in UTC, so that no time zone shifts it, not even one that skipped
+ * that day.
+ */
+export type Zone = "local" | "utc";
+
 const dateFormats = new Map<string, Intl.DateTimeFormat>();
-function dateFormat(language: Language, name: string, options: Intl.DateTimeFormatOptions) {
-  const key = `${language}:${name}`;
+function dateFormat(language: Language, name: string, options: Intl.DateTimeFormatOptions, zone: Zone = "local") {
+  const key = `${language}:${name}:${zone}`;
   let format = dateFormats.get(key);
   if (!format) {
-    format = new Intl.DateTimeFormat(dateLayouts[language].locale, options);
+    format = new Intl.DateTimeFormat(dateLayouts[language].locale, zone === "utc" ? { ...options, timeZone: "UTC" } : options);
     dateFormats.set(key, format);
   }
   return format;
 }
 
-function dateParts(language: Language, name: string, options: Intl.DateTimeFormatOptions, date: Date): DateParts {
+const yearIn = (date: Date, zone: Zone) => (zone === "utc" ? date.getUTCFullYear() : date.getFullYear());
+
+function dateParts(language: Language, name: string, options: Intl.DateTimeFormatOptions, date: Date, zone: Zone): DateParts {
   const found: Record<string, string> = {};
-  for (const part of dateFormat(language, name, options).formatToParts(date)) found[part.type] = part.value;
+  for (const part of dateFormat(language, name, options, zone).formatToParts(date)) found[part.type] = part.value;
   return {
     weekday: found.weekday ?? "",
-    day: dateLayouts[language].day(date.getDate()),
+    day: dateLayouts[language].day(zone === "utc" ? date.getUTCDate() : date.getDate()),
     month: found.month ?? "",
     year: found.year ?? "",
   };
@@ -83,41 +92,42 @@ function dateParts(language: Language, name: string, options: Intl.DateTimeForma
 const numberFormats = new Map<Language, Intl.NumberFormat>();
 
 /** "Wednesday 2 December 2026" */
-export const formatLongDate = (language: Language, date: Date) =>
-  dateLayouts[language].long(dateParts(language, "long", namesLong, date));
+export const formatLongDate = (language: Language, date: Date, zone: Zone = "local") =>
+  dateLayouts[language].long(dateParts(language, "long", namesLong, date, zone));
 /**
  * "Wed 2 Dec"; with its year ("Fri 1 Jan 2027") when `thisYear` is given and the date is in another year, so that a
  * date is never mistaken for the same day of the current year.
  */
-export function formatShortDate(language: Language, date: Date, thisYear?: number) {
-  const parts = dateParts(language, "short", namesShort, date);
-  return thisYear !== undefined && date.getFullYear() !== thisYear ? dateLayouts[language].shortWithYear(parts) : dateLayouts[language].short(parts);
+export function formatShortDate(language: Language, date: Date, thisYear?: number, zone: Zone = "local") {
+  const parts = dateParts(language, "short", namesShort, date, zone);
+  return thisYear !== undefined && yearIn(date, zone) !== thisYear ? dateLayouts[language].shortWithYear(parts) : dateLayouts[language].short(parts);
 }
 /** "2 December", with its year ("1 January 2027") when `thisYear` is given and the date is in another year. */
-export function formatDayMonth(language: Language, date: Date, thisYear?: number) {
-  const parts = dateParts(language, "dayMonth", monthsLong, date);
-  return thisYear !== undefined && date.getFullYear() !== thisYear ? dateLayouts[language].dayMonthYear(parts) : dateLayouts[language].dayMonth(parts);
+export function formatDayMonth(language: Language, date: Date, thisYear?: number, zone: Zone = "local") {
+  const parts = dateParts(language, "dayMonth", monthsLong, date, zone);
+  return thisYear !== undefined && yearIn(date, zone) !== thisYear ? dateLayouts[language].dayMonthYear(parts) : dateLayouts[language].dayMonth(parts);
 }
 /** "Wednesday 2 December", the weekday before the day and month. */
-export const formatWeekdayDayMonth = (language: Language, date: Date, thisYear?: number) => `${formatWeekday(language, date)} ${formatDayMonth(language, date, thisYear)}`;
+export const formatWeekdayDayMonth = (language: Language, date: Date, thisYear?: number, zone: Zone = "local") =>
+  `${formatWeekday(language, date, zone)} ${formatDayMonth(language, date, thisYear, zone)}`;
 /** "2 Dec": a day and a short month, for a small label. */
-export const formatDayMonthShort = (language: Language, date: Date) => {
-  const parts = dateParts(language, "dayMonthShort", monthsShort, date);
+export const formatDayMonthShort = (language: Language, date: Date, zone: Zone = "local") => {
+  const parts = dateParts(language, "dayMonthShort", monthsShort, date, zone);
   return `${parts.day} ${parts.month.replace(/\./g, "")}`;
 };
 /** "Dec": the month alone, short. */
-export const formatMonthShort = (language: Language, date: Date) => dateParts(language, "dayMonthShort", monthsShort, date).month.replace(/\./g, "");
+export const formatMonthShort = (language: Language, date: Date, zone: Zone = "local") => dateParts(language, "dayMonthShort", monthsShort, date, zone).month.replace(/\./g, "");
 /** "Wed" (no stop after it), for the tile of a date. */
-export const formatWeekdayShort = (language: Language, date: Date) => dateParts(language, "short", namesShort, date).weekday.replace(/\./g, "");
+export const formatWeekdayShort = (language: Language, date: Date, zone: Zone = "local") => dateParts(language, "short", namesShort, date, zone).weekday.replace(/\./g, "");
 /** "Wednesday" */
-export const formatWeekday = (language: Language, date: Date) => dateFormat(language, "weekday", weekday).format(date);
-/** The seven weekdays, Monday first, as the dates of one week (the first of January 2024 was a Monday). */
-const weekOf = (index: number) => new Date(2024, 0, 1 + index);
+export const formatWeekday = (language: Language, date: Date, zone: Zone = "local") => dateFormat(language, "weekday", weekday, zone).format(date);
+/** The seven weekdays, Monday first, as the calendar days of one week (the first of January 2024 was a Monday). */
+const weekOf = (index: number) => new Date(Date.UTC(2024, 0, 1 + index));
 /** "Wednesday" for the third day of the week (0 is Monday). */
-export const formatWeekdayAt = (language: Language, index: number) => formatWeekday(language, weekOf(index));
+export const formatWeekdayAt = (language: Language, index: number) => formatWeekday(language, weekOf(index), "utc");
 /** "Wed", cut to two letters ("We"), for a small key: the seven stay different in each language. */
 export function formatWeekdayKey(language: Language, index: number) {
-  const short = dateFormat(language, "weekdayShort", { weekday: "short" }).format(weekOf(index));
+  const short = dateFormat(language, "weekdayShort", { weekday: "short" }, "utc").format(weekOf(index));
   return Array.from(short.replace(/\./g, "")).slice(0, 2).join("");
 }
 /** "Monday and Thursday": names joined as the language joins a list. */
@@ -131,12 +141,13 @@ export function upperFirst(language: Language, text: string) {
 export const formatDayOrdinal = (language: Language, day: number) => dateLayouts[language].dayOrdinal(day);
 
 /**
- * A calendar day as the server writes it ("2026-12-12") as that day in the local calendar, so that no time zone shifts
- * it. The formatters above take it.
+ * A calendar day as the server writes it ("2026-12-12"), as its midnight in UTC: the formatters above read it with the
+ * zone "utc", so that it is that day wherever the device is. A local midnight would not do: a zone that skipped the day
+ * (Samoa skipped 30 December 2011) has none, and the date would move to the next day.
  */
-export function parseDay(day: string): Date {
+export function calendarDay(day: string): Date {
   const [year, month, date] = day.split("-").map(Number);
-  return new Date(year!, month! - 1, date!);
+  return new Date(Date.UTC(year!, month! - 1, date!));
 }
 /** "1,234.5" */
 export function formatNumber(language: Language, value: number) {
@@ -160,6 +171,8 @@ export function formatTime(language: Language, time: string, timeFormat: TimeFor
   return hour24 < 12 ? t("time.am", { hour, minute }) : t("time.pm", { hour, minute });
 }
 
+const yearOfDay = (day: string) => Number(day.slice(0, 4));
+
 /** The formatters bound to the current language; components using it re-render when the language changes. */
 export function useFormat() {
   const language = useLanguage();
@@ -167,18 +180,21 @@ export function useFormat() {
     () => ({
       longDate: (date: Date) => formatLongDate(language, date),
       shortDate: (date: Date) => formatShortDate(language, date),
-      /** The same, for a day as the server writes it ("2026-12-12"). */
-      longDay: (day: string) => formatLongDate(language, parseDay(day)),
+      /**
+       * The same, for a day as the server writes it ("2026-12-12"): every formatter of a day below reads it as a calendar
+       * day, the same wherever the device is.
+       */
+      longDay: (day: string) => formatLongDate(language, calendarDay(day), "utc"),
       /** With its year when it is not in the year of `today` (the household's day, as the server writes it). */
-      shortDay: (day: string, today?: string) => formatShortDate(language, parseDay(day), today ? parseDay(today).getFullYear() : undefined),
+      shortDay: (day: string, today?: string) => formatShortDate(language, calendarDay(day), today ? yearOfDay(today) : undefined, "utc"),
       /** "2 December", with its year when it is not in the year of `today`. */
-      dayMonth: (day: string, today?: string) => formatDayMonth(language, parseDay(day), today ? parseDay(today).getFullYear() : undefined),
+      dayMonth: (day: string, today?: string) => formatDayMonth(language, calendarDay(day), today ? yearOfDay(today) : undefined, "utc"),
       /** "Wednesday 2 December", with its year when it is not in the year of `today`. */
-      weekdayDayMonth: (day: string, today?: string) => formatWeekdayDayMonth(language, parseDay(day), today ? parseDay(today).getFullYear() : undefined),
-      dayMonthShort: (day: string) => formatDayMonthShort(language, parseDay(day)),
-      monthShort: (day: string) => formatMonthShort(language, parseDay(day)),
-      weekdayShort: (day: string) => formatWeekdayShort(language, parseDay(day)),
-      weekdayOfDay: (day: string) => formatWeekday(language, parseDay(day)),
+      weekdayDayMonth: (day: string, today?: string) => formatWeekdayDayMonth(language, calendarDay(day), today ? yearOfDay(today) : undefined, "utc"),
+      dayMonthShort: (day: string) => formatDayMonthShort(language, calendarDay(day), "utc"),
+      monthShort: (day: string) => formatMonthShort(language, calendarDay(day), "utc"),
+      weekdayShort: (day: string) => formatWeekdayShort(language, calendarDay(day), "utc"),
+      weekdayOfDay: (day: string) => formatWeekday(language, calendarDay(day), "utc"),
       weekday: (date: Date) => formatWeekday(language, date),
       /** A weekday by its place in the week, Monday first (0 to 6). */
       weekdayAt: (index: number) => formatWeekdayAt(language, index),

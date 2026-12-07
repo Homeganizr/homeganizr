@@ -1,5 +1,5 @@
 import { createInstance } from "i18next";
-import { formatDayMonth, formatDayMonthShort, formatMonthShort, formatWeekdayDayMonth, formatWeekdayShort, formatDayOrdinal, formatList, formatLongDate, formatNumber, formatShortDate, formatTime, formatWeekday, formatWeekdayAt, formatWeekdayKey, parseDay, upperFirst } from "./format";
+import { formatDayMonth, formatDayMonthShort, formatMonthShort, formatWeekdayDayMonth, formatWeekdayShort, formatDayOrdinal, formatList, formatLongDate, formatNumber, formatShortDate, formatTime, formatWeekday, formatWeekdayAt, formatWeekdayKey, calendarDay, upperFirst } from "./format";
 
 const wednesday = new Date(2026, 11, 2);
 const first = new Date(2026, 2, 1); // a Sunday, the 1st
@@ -71,14 +71,6 @@ describe("plural keys", () => {
     expect(t("seconds", { count: 1.5 })).toBe("1.5 seconde");
     expect(t("seconds", { count: 6 })).toBe("6 secondes");
     expect(t("seconds", { count: 1_000_000 })).toBe("1000000 de secondes");
-  });
-});
-
-describe("a day as the server writes it", () => {
-  test("is that day in the local calendar, whatever the time zone", () => {
-    expect(parseDay("2026-12-12").getTime()).toBe(saturday.getTime());
-    expect(formatShortDate("en", parseDay("2026-12-02"))).toBe("Wed 2 Dec");
-    expect(formatShortDate("fr", parseDay("2026-03-01"))).toMatch(/^dim\.? 1er mars?\.?$/);
   });
 });
 
@@ -159,5 +151,30 @@ describe("the day and month, without a weekday", () => {
     expect(formatMonthShort("en", wed)).toBe("Dec");
     expect(formatWeekdayShort("fr", wed)).toBe("mer");
     expect(formatWeekdayShort("en", wed)).toBe("Wed");
+  });
+});
+
+/** Last in the file: the local formatters keep the zone they were made in, and these tests change the device's. */
+describe("a day as the server writes it, on a device far from UTC", () => {
+  const zoneBefore = process.env.TZ;
+  afterEach(() => {
+    process.env.TZ = zoneBefore;
+  });
+
+  test("is that calendar day, read in UTC", () => {
+    expect(calendarDay("2026-12-12").getTime()).toBe(Date.UTC(2026, 11, 12));
+    expect(formatShortDate("en", calendarDay("2026-12-02"), undefined, "utc")).toBe("Wed 2 Dec");
+    expect(formatShortDate("fr", calendarDay("2026-03-01"), undefined, "utc")).toMatch(/^dim\.? 1er mars?\.?$/);
+  });
+
+  test.each(["Pacific/Apia", "Pacific/Kiritimati", "Pacific/Pago_Pago", "Etc/GMT+12"])("is the same day on a device in %s, even one the zone skipped", (zone) => {
+    process.env.TZ = zone;
+    // Samoa went from 29 to 31 December 2011: there was no local 30 December
+    expect(formatLongDate("en", calendarDay("2011-12-30"), "utc")).toBe("Friday 30 December 2011");
+    expect(formatWeekdayDayMonth("en", calendarDay("2011-12-30"), 2011, "utc")).toBe("Friday 30 December");
+    expect(formatShortDate("en", calendarDay("2012-01-01"), 2011, "utc")).toBe("Sun 1 Jan 2012");
+    expect(formatDayMonthShort("en", calendarDay("2026-12-02"), "utc")).toBe("2 Dec");
+    expect(formatWeekdayShort("en", calendarDay("2026-12-02"), "utc")).toBe("Wed");
+    expect(formatMonthShort("en", calendarDay("2027-01-01"), "utc")).toBe("Jan");
   });
 });
