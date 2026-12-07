@@ -516,6 +516,7 @@ Translating is a role of its own (`translator`, see [[workflow#Agents]]): after 
 
 ## HTTP server rules
 
+- The public HTTP router sets `Cache-Control: no-store` on responses for `/api` and paths under `/api/`, including refusals and errors.
 - Every request gets a server-generated request id; an incoming `X-Request-Id` is ignored.
 - The server sets read, write and idle timeouts, a header size limit (64 KiB), a body size limit (1 MiB) and a per-request deadline (15 s). All are configuration (`http.*`).
 - In-flight requests are allowed to finish on shutdown, up to the shutdown timeout.
