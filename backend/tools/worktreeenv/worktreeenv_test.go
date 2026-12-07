@@ -39,7 +39,7 @@ func envOf(t *testing.T, text string) map[string]string {
 	e := map[string]string{
 		nameKey:                           v[nameKey],
 		"HOMEGANIZR_ADDR":                 ":" + v["BACKEND_PORT"],
-		"HOMEGANIZR_METRICS_ADDR":         "127.0.0.1:" + v["METRICS_PORT"],
+		metricsAddrKey:                    v[metricsAddrKey],
 		"HOMEGANIZR_VALKEY_URL":           "redis://localhost:" + v["VALKEY_PORT"] + "/0",
 		"HOMEGANIZR_BACKEND_URL":          "http://localhost:" + v["BACKEND_PORT"],
 		"HOMEGANIZR_DATABASE_URL":         "postgres://u:p@localhost:" + v["POSTGRES_PORT"] + "/db",
@@ -140,6 +140,45 @@ func TestEnsureIdempotent(t *testing.T) {
 	assert.Equal(t, once, twice, "valid block kept even if its ports are now busy (they are ours)")
 	assert.Empty(t, disabled2)
 	assert.False(t, generated2)
+}
+
+func TestEnsureWritesMetricsAddressForCleanup(t *testing.T) {
+	const top = "/x/a"
+	legacy := renderBlock(top, baseBlock)
+	for _, tc := range []struct {
+		name string
+		text string
+		kept bool
+	}{
+		{name: "new worktree", text: metricsAddrKey + "=127.0.0.1:9090\n"},
+		{name: "legacy block", text: legacy, kept: true},
+		{name: "stale block address", text: strings.Replace(legacy, endMarker, metricsAddrKey+"=127.0.0.1:9090\n"+endMarker, 1), kept: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out, _, generated, err := ensure(top, tc.text, nil, func(p int) bool {
+				return tc.kept && p >= baseBlock && p < baseBlock+blockSize
+			})
+			require.NoError(t, err)
+			assert.Equal(t, !tc.kept, generated)
+
+			_, vars, _ := parseBlock(out)
+			if tc.kept {
+				_, previous, _ := parseBlock(legacy)
+				for _, k := range portNames {
+					assert.Equal(t, previous[k], vars[k], k)
+				}
+			}
+			assert.Equal(t, "127.0.0.1:"+vars["METRICS_PORT"], vars[metricsAddrKey])
+			env := envOf(t, out)
+			_, err = cleanArgs(top, out, envFor(top, env))
+			require.NoError(t, err)
+
+			env[metricsAddrKey] = "127.0.0.1:9090"
+			args, err := cleanArgs(top, out, envFor(top, env))
+			require.ErrorContains(t, err, metricsAddrKey)
+			assert.Nil(t, args)
+		})
+	}
 }
 
 func TestEnsureBlockOwnsEverything(t *testing.T) {
