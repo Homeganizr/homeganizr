@@ -642,7 +642,7 @@ func TestRemovingAMember(t *testing.T) {
 			doneOcc = r.OccurrenceID
 		}
 	}
-	require.Equal(t, http.StatusNoContent, kim.do(t, http.MethodPost, occurrencePath(doneOcc, "complete"), "").Code)
+	require.Equal(t, http.StatusOK, kim.do(t, http.MethodPost, occurrencePath(doneOcc, "complete"), "").Code)
 
 	adaLive := s.open(t, ada.cookie)
 	kimLive := s.open(t, kimCookie)

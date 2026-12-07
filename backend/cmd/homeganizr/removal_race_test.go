@@ -102,7 +102,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 
 	t.Run("the removed member's undo", func(t *testing.T) {
 		r := setUp(t)
-		require.Equal(t, http.StatusNoContent, r.kim.do(t, http.MethodPost, occurrencePath(r.open, "complete"), "").Code)
+		require.Equal(t, http.StatusOK, r.kim.do(t, http.MethodPost, occurrencePath(r.open, "complete"), "").Code)
 		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
 			return r.kim.do(t, http.MethodPost, occurrencePath(r.open, "undo"), "")
 		})
@@ -228,7 +228,7 @@ func TestTheRemovalLeavesTheTasksTheMemberOnlyActedOn(t *testing.T) {
 			open = row.OccurrenceID
 		}
 	}
-	require.Equal(t, http.StatusNoContent, kim.do(t, http.MethodPost, occurrencePath(open, "complete"), "").Code)
+	require.Equal(t, http.StatusOK, kim.do(t, http.MethodPost, occurrencePath(open, "complete"), "").Code)
 
 	ctx := t.Context()
 	tx, err := s.admin.Begin(ctx)
