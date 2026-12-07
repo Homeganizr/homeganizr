@@ -743,7 +743,7 @@ export interface components {
         MemberColour: "magenta" | "yellow" | "lime" | "violet" | "sky";
         HouseholdSignup: {
             /**
-             * @description The person's name; surrounding spaces are removed. A name that is only spaces, or that holds control characters, is refused with 422 and code invalid_name.
+             * @description The person's name; surrounding spaces are removed. A name with no visible character or with control characters is refused with 422 and code invalid_name.
              * @example Sam
              */
             name: string;

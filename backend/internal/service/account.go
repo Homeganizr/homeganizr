@@ -232,7 +232,7 @@ func (s *AccountService) validateHousehold(in NewHousehold) (store.PendingConfir
 }
 
 // cleanPersonName is a person's name as it is stored: trimmed, 1 to 80
-// characters with at least one visible one and no control character. The
+// characters with at least one visible base and no control character. The
 // same rule for a household's first member and an invited one.
 func cleanPersonName(raw string) (string, error) {
 	name := strings.TrimSpace(raw)
@@ -242,8 +242,10 @@ func cleanPersonName(raw string) (string, error) {
 	if strings.ContainsFunc(name, unusableInName) {
 		return "", ErrNameUnusable
 	}
-	if !strings.ContainsFunc(name, visibleInName) {
-		// Only zero-width or other invisible characters: as blank as spaces.
+	if !strings.ContainsFunc(name, func(r rune) bool {
+		// Marks and private-use characters can accompany a visible base.
+		return visibleInName(r) && !unicode.In(r, unicode.M, unicode.Co)
+	}) {
 		return "", ErrInvalidName
 	}
 	return name, nil

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
@@ -260,6 +261,39 @@ func TestHouseholdSignupValidation(t *testing.T) {
 
 	// Ten characters are enough, counted as characters and not bytes.
 	s.completeSignup(t, "Bea", "bea@example.com", "éééééééééé", "America/New_York", "en")
+}
+
+func TestSignupAndInvitesRequireAVisibleNameBase(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	const ownerName = "Jose\u0301"
+	created := s.completeSignup(t, ownerName, "owner@example.com", testPassword, "Europe/Paris", "es")
+	assert.Equal(t, ownerName, decodeMe(t, created).Member.Name)
+	owner := membersAPI{s, sessionCookie(created)}
+
+	for _, tt := range []struct{ label, name string }{
+		{"nonspacing marks", "\u0301\u0308"},
+		{"spacing mark", "\u093e"},
+		{"enclosing mark", "\u20dd"},
+		{"private use", "\ue000\U000f0000\U00100000"},
+		{"mixed with existing invisible characters", " \u0301\ue000\u200b\u3164 "},
+	} {
+		t.Run(tt.label, func(t *testing.T) {
+			signup := s.call(t, http.MethodPost, requestConfirmationPath,
+				householdBody(t, tt.name, "new@example.com", testPassword, "Europe/Paris"), "Accept-Language", "fr")
+			err := requireRefusal(t, signup, http.StatusUnprocessableEntity, "invalid_name")
+			assert.Equal(t, i18n.Render(i18n.French, i18n.ErrorInvalidNameBlank, nil), err.Message)
+
+			invite := owner.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, tt.name, "new@example.com"))
+			err = requireRefusal(t, invite, http.StatusUnprocessableEntity, "invalid_name")
+			assert.Equal(t, i18n.Render(i18n.Spanish, i18n.ErrorInvalidNameBlank, nil), err.Message)
+		})
+	}
+	assert.Empty(t, owner.invites(t))
+	noMail(t, s.mailbox)
+
+	const inviteName = "👩\u200d👧"
+	_, joined := s.inviteMember(t, owner, inviteName, "new@example.com")
+	assert.Equal(t, inviteName, joined.Member.Name)
 }
 
 func TestHouseholdCreationCanBeClosed(t *testing.T) {
