@@ -23,6 +23,7 @@ import (
 
 // newPublicHandler builds the public router: the API pipeline, and the MCP
 // endpoint. /metrics is deliberately not here; see newMetricsServer.
+// API requests get Cache-Control before any middleware can answer them.
 //
 // Every request gets, in this order: a server-generated request id; request
 // logging and metrics (one line per request, at Debug for the health check so
@@ -51,6 +52,7 @@ func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *o
 	r.NotFound(api.NotFound)
 	r.MethodNotAllowed(api.MethodNotAllowed)
 	r.Use(
+		api.NoStore,
 		observability.RequestID,
 		i18n.Middleware,
 		metrics.Middleware(logger, healthRoute),

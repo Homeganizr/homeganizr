@@ -21,8 +21,8 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
-	"github.com/homeganizr/homeganizr/backend/internal/store/querylog"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/store/querylog"
 )
 
 type pinger struct {
@@ -96,6 +96,31 @@ func (s stack) scrape(t *testing.T) string {
 		ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", nil))
 	require.Equal(t, http.StatusOK, rec.Code)
 	return rec.Body.String()
+}
+
+func TestPublicAPICacheControl(t *testing.T) {
+	s := newStack(t, testHTTPConfig())
+	for _, tt := range []struct {
+		name, method, path, body string
+		status                   int
+		cacheControl             string
+	}{
+		{name: "success", method: http.MethodGet, path: healthRoute, status: http.StatusOK, cacheControl: "no-store"},
+		{name: "unauthorized", method: http.MethodGet, path: "/api/v1/me", status: http.StatusUnauthorized, cacheControl: "no-store"},
+		{name: "body limit", method: http.MethodPost, path: "/api/v1/session", body: strings.Repeat("x", 2048), status: http.StatusRequestEntityTooLarge, cacheControl: "no-store"},
+		{name: "unknown API route", method: http.MethodGet, path: "/api/v1/missing", status: http.StatusNotFound, cacheControl: "no-store"},
+		{name: "wrong method", method: http.MethodPost, path: healthRoute, status: http.StatusMethodNotAllowed, cacheControl: "no-store"},
+		{name: "namespace root", method: http.MethodGet, path: "/api", status: http.StatusNotFound, cacheControl: "no-store"},
+		{name: "MCP body limit", method: http.MethodPost, path: "/mcp", body: strings.Repeat("x", 2048), status: http.StatusRequestEntityTooLarge},
+		{name: "outside API", method: http.MethodGet, path: "/api-assets/app.js", status: http.StatusNotFound},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			res := s.do(t, tt.method, tt.path, tt.body).Result()
+			t.Cleanup(func() { _ = res.Body.Close() })
+			assert.Equal(t, tt.status, res.StatusCode)
+			assert.Equal(t, tt.cacheControl, res.Header.Get("Cache-Control"))
+		})
+	}
 }
 
 func TestMetricsAreNotOnThePublicRouter(t *testing.T) {
