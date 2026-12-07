@@ -165,6 +165,11 @@ version = "2.9.0"
 backend = "go:github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen"
 specifiers = ["2.9.0"]
 
+[[tools."go:golang.org/x/vuln/cmd/govulncheck"]]
+version = "1.10.0"
+backend = "go:golang.org/x/vuln/cmd/govulncheck"
+specifiers = ["1.10.0"]
+
 [[tools.node]]
 version = "26.14.0"
 backend = "core:node"

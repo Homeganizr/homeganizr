@@ -131,3 +131,4 @@ jobs:
       - run: mise run build
       - run: mise run check-generated
       - run: mise run secrets
+      - run: mise run govulncheck
