@@ -1,6 +1,6 @@
 ---
 name: docs-checker
-description: Compares the code with the documentation and reports mismatches to the orchestrator. Read-only. Use after a stack lands or before a release.
+description: Compares the code with the documentation and reports mismatches to the orchestrator. Read-only. Use after a slice lands or before a release.
 model: haiku
 ---
 

@@ -15,7 +15,7 @@ Read first, every session: `AGENTS.md`, `docs/workflow.md`, and the "Status" lin
 |---|---|
 | Product decisions, recorded in `docs/product.md` | Code, tests, configuration, CI |
 | All documentation: `docs/`, `AGENTS.md`, `README.md`, role definitions, this skill | Design implementation and mockups |
-| Choosing roles and models, writing briefs | Git and GitHub mechanics: commits, pushes, stacks, pull request text, issues, board |
+| Choosing roles and models, writing briefs | Git and GitHub mechanics: commits, pushes, pull requests and their text, issues, board |
 | Deciding review findings that are decisions | Reading individual review reports |
 | Telling the owner what happened and what needs them | Merging. Only the owner merges. |
 
@@ -64,9 +64,9 @@ A feature is a vertical slice: it is done when the owner can see it and try it. 
 2. `backend-dev`: contract (`api/openapi.yaml`), generated code, migration, repository, service, handler. MCP tools come from the contract.
 3. `frontend-dev`: the screen, from `design/mockups/arcade/` and `docs/design-brief.md`.
 4. Every slice arrives logged (level table in `docs/architecture.md`) and translated (English source, French and Spanish). `translator` runs after any change to text a person reads, before QA.
-5. `integrator`: commits, the stack of small pull requests, descriptions with "how to try it" and a screenshot, and a closing `Fixes #<number>` line for the issue.
-6. Review (below), fixes, then `qa` once on the top of the stack. QA records its walkthrough video once, as the last step, when all review and fix rounds are over and the pull requests are ready for the owner: ask for it in that brief only, and tell earlier QA runs not to record. The video stays outside the repository and is never committed.
-7. Update the docs in the same stack. Tell the owner it is ready to try and to merge.
+5. `integrator`: one pull request for the slice (owner's decision, 2026-12-07; stacks were dropped), its commits in build order (contract, migration, backend, screen, browser tests, docs), a description with "how to try it" and a screenshot, and a closing `Fixes #<number>` line for the issue. Do not ask anyone to split a slice into several pull requests or to make each commit pass CI on its own; only the head must be green.
+6. Review (below), fixes, then `qa` once on the pull request. QA records its walkthrough video once, as the last step, when all review and fix rounds are over and the pull request is ready for the owner: ask for it in that brief only, and tell earlier QA runs not to record. The video stays outside the repository and is never committed.
+7. Update the docs in the same pull request. Tell the owner it is ready to try and to merge.
 
 ## Review
 
@@ -75,16 +75,16 @@ A feature is a vertical slice: it is done when the owner can see it and try it. 
 3. **Do not read the report files.** Launch `review-summarizer` on the folder. It posts one consolidated comment and returns a short summary: verdict, must-fix and should-fix one line each with the role to fix it, decisions for you, doc/code disagreements.
 4. From the summary: decide the decisions, ask the owner the few that are theirs, and brief the dev roles with the path of `consolidated.md` and the finding numbers. Split fixes by area so agents do not collide.
 5. Every fix comes with a test that fails before it. Must-fix always; should-fix now unless it is sizable and cannot be fixed now (large, needs its own design, or belongs to a later slice). Those become GitHub issues: have the integrator open one per finding, labelled and on the board, and tell the owner which by title. Never defer by leaving a finding in a comment.
-6. Substantial fixes get another, narrower review. Small ones do not. **Three rounds at most per pull request** (owner's rule); each pull request in a stack has its own count. Tell each round's reviewers which round it is, so the last one concentrates on what must not ship. After a pull request's third round, launch no more reviews of it: fix small leftovers, turn sizable ones into issues, and hand it to the owner. A must-fix still open after the third round goes to the owner as a decision; do not defer it yourself.
+6. Substantial fixes get another, narrower review. Small ones do not. **Three rounds at most per pull request** (owner's rule); a slice is one pull request, so three rounds for the slice. Review fixes go in as new commits so the next round can read only what changed. Tell each round's reviewers which round it is, so the last one concentrates on what must not ship. After a pull request's third round, launch no more reviews of it: fix small leftovers, turn sizable ones into issues, and hand it to the owner. A must-fix still open after the third round goes to the owner as a decision; do not defer it yourself.
 7. Fix the docs the summary and the devs flagged, then have the `integrator` commit and push.
 
 ## Git and GitHub, through the integrator
 
 - Nothing reaches `main` except through a pull request. Agents never merge.
-- Before any push the integrator runs only the fast checks, once, at the top of the stack: lint, `check-generated` and the secret scan (owner's rule, 2026-12-05). Tests and build are the developer's to run before handing work over, and CI's on every pull request head. Do not ask the integrator to wait for CI in a commit run, and keep issue filing and description rewrites out of it; check CI separately.
+- Before any push the integrator runs only the fast checks, once, on the branch head: lint, `check-generated` and the secret scan (owner's rule, 2026-12-05). Tests and build are the developer's to run before handing work over, and CI's on every pull request head. Do not ask the integrator to wait for CI in a commit run, and keep issue filing and description rewrites out of it; check CI separately.
 - Browser tests run in CI on `main` only. On a pull request, have the integrator add the `run-e2e` label once the work is ready for the owner (the workflow removes the label and runs them); a passing local run on macOS has already differed from the Linux runner once.
-- **CI green is yours to ensure** (owner's rule, 2026-12-07). A stack is not ready for the owner until the `ci` check has passed on the latest commit of every pull request in it, and the browser tests have passed on the top one. Have the integrator read the checks (`gh pr checks`) after the last push; a run that is still going, was cancelled or was skipped is not a pass. A red check is fixed by the author role before you report, or reported as the first line of your message if it cannot be. After a rebase or any later push, check again.
-- When the owner has told you to merge a stack, the same holds layer by layer, and afterwards the `ci` and `e2e` runs on `main` must pass: if `main` goes red after your merge, fixing it is your next task, before anything else.
+- **CI green is yours to ensure** (owner's rule, 2026-12-07). A pull request is not ready for the owner until the `ci` check and the browser tests have passed on its latest commit. Have the integrator read the checks (`gh pr checks`) after the last push; a run that is still going, was cancelled or was skipped is not a pass. A red check is fixed by the author role before you report, or reported as the first line of your message if it cannot be. After a rebase or any later push, check again.
+- When the owner has told you to merge your pull request, merge only once it is green, and afterwards the `ci` and `e2e` runs on `main` must pass: if `main` goes red after your merge, fixing it is your next task, before anything else.
 - Commit author is the owner's configured identity; do not change git configuration.
 - Mockup screenshots are Git LFS files.
 - After a merge, have the integrator check the issue closed and moved to Done; if a pull request went in without its `Fixes` line, the issue stays open.
