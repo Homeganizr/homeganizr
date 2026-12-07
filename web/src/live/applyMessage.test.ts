@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { memberKey } from "../lib/queryKeys";
 import { sam, type Me } from "../test/server";
+import { memberKeys } from "../members/queries";
 import { roomKeys } from "../rooms/queries";
 import { sessionKeys } from "../session/queries";
 import { taskKeys } from "../tasks/queries";
@@ -88,4 +89,39 @@ test("rooms.changed marks Now out of date too, since a renamed or removed room s
   client.setQueryData(taskKeys.now, { today: "2026-12-02", due_today: [], still_open: [], any_time: [] });
   applyMessage(client, { type: "rooms.changed" } as WSMessage, connection);
   expect(client.getQueryState(taskKeys.now)?.isInvalidated).toBe(true);
+});
+
+test("members.changed carries nothing: it marks the members entry out of date and writes nothing, again and again", () => {
+  const { client, connection } = setup();
+  const members = [{ id: "0198a000-0000-7000-8000-000000000001", name: "Sam", colour: "yellow" }];
+  client.setQueryData(memberKeys.list, members);
+  client.setQueryData(memberKeys.invites, []);
+  const message = { type: "members.changed" } as WSMessage;
+  applyMessage(client, message, connection);
+  applyMessage(client, message, connection);
+  expect(client.getQueryData(memberKeys.list)).toEqual(members);
+  expect(client.getQueryState(memberKeys.list)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(memberKeys.invites)?.isInvalidated).toBe(false);
+});
+
+test("invites.changed carries nothing: it marks the invites entry out of date and leaves the members alone", () => {
+  const { client, connection } = setup();
+  const invites = [{ id: "0198c000-0000-7000-8000-000000000021", name: "Kim", email: "kim@example.com", expires_at: "2099-01-10T12:00:00Z" }];
+  client.setQueryData(memberKeys.list, []);
+  client.setQueryData(memberKeys.invites, invites);
+  const message = { type: "invites.changed" } as WSMessage;
+  applyMessage(client, message, connection);
+  applyMessage(client, message, connection);
+  expect(client.getQueryData(memberKeys.invites)).toEqual(invites);
+  expect(client.getQueryState(memberKeys.invites)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(memberKeys.list)?.isInvalidated).toBe(false);
+});
+
+test("invites.changed with no invites entry (a member who is not the owner) starts no request", () => {
+  const { client, connection } = setup();
+  const fetch = vi.spyOn(globalThis, "fetch");
+  applyMessage(client, { type: "invites.changed" } as WSMessage, connection);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(client.getQueryCache().find({ queryKey: memberKeys.invites })).toBeUndefined();
+  fetch.mockRestore();
 });

@@ -265,6 +265,119 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/members/{memberId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a member of the household, as listMembers gives it. */
+                memberId: components["parameters"]["MemberId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a member
+         * @description Removes a member from the household. Only the household's owner may do it, and the owner cannot remove themselves. It cannot be undone. The member's sign-in stops working at once: their sessions end and every live connection of theirs receives session.ended. Their tasks keep going, given to nobody; the record of what they did is kept, naming nobody. Their email is free again. Every connection of the household receives members.changed and tasks.changed.
+         */
+        delete: operations["removeMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the waiting invites
+         * @description Returns the household's invites that are still waiting to be used, the oldest first: the name and email the owner gave, and when the link stops working (an invite whose link has run out stays listed until it is sent again or withdrawn). Only the household's owner may use it.
+         */
+        get: operations["listInvites"];
+        put?: never;
+        /**
+         * Invite a member
+         * @description Invites a person to join the household: an email is sent to the address with a link that works once and lasts 7 days. The answer is the same whether or not the address already has an account; an address that has one is sent a short message without a link instead, and such an invite can never be used. Only the household's owner may do it. A household holds at most five people, members and waiting invites together. One address is sent at most one invite message a minute, and one household 20 invite messages an hour. The owner's connections receive invites.changed.
+         */
+        post: operations["createInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites/{inviteId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a waiting invite of the household, as listInvites gives it. */
+                inviteId: components["parameters"]["InviteId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw an invite
+         * @description Removes a waiting invite at once; its link stops working. Only the household's owner may do it. The owner's connections receive invites.changed.
+         */
+        delete: operations["withdrawInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites/{inviteId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a waiting invite of the household, as listInvites gives it. */
+                inviteId: components["parameters"]["InviteId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send an invite again
+         * @description Sends a waiting invite again with a fresh link, which lasts 7 days from now; the earlier link stops working. The same rules as a new invite decide what the email says. Only the household's owner may do it. The limits on invite messages apply. The owner's connections receive invites.changed.
+         */
+        post: operations["resendInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invite-acceptances": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join a household with an invite link
+         * @description Public. Opening the invite link only renders the join screen; the person explicitly submits this POST with the opaque token from the link and the password they choose. The token is passed only in the request body. On success the invite is used up and the person becomes a member of the household (the name the owner gave, the first free colour marker, the request's language from Accept-Language), signed in, with the invite's address as their sign-in email. An unknown, used, withdrawn, replaced or expired link, and a link whose address has meanwhile got an account, all get the same answer. A valid session cookie prevents joining and leaves the session and the link untouched: sign out and reopen the link. Browser requests from another site or origin are refused before anything is changed. Attempts are limited per network address, per IPv6 network block and per link. Every connection of the household receives members.changed, and the owner's receive invites.changed.
+         */
+        post: operations["acceptInvite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/now": {
         parameters: {
             query?: never;
@@ -412,7 +525,7 @@ export interface components {
             version: string;
         };
         /** @description A message the server pushes over the live connection (openLive), told apart by its type. The browser never sends one. */
-        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"] | components["schemas"]["WSRoomsChanged"] | components["schemas"]["WSTasksChanged"];
+        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"] | components["schemas"]["WSRoomsChanged"] | components["schemas"]["WSTasksChanged"] | components["schemas"]["WSMembersChanged"] | components["schemas"]["WSInvitesChanged"];
         /** @description Sent to the connection that just opened, as its first message. Carries the server's version, so the app can tell whether a new version is out. */
         WSHello: {
             /**
@@ -458,6 +571,22 @@ export interface components {
              * @enum {string}
              */
             type: "tasks.changed";
+        };
+        /** @description Sent to every connection of the household when its members changed (a person joined with an invite, or a member was removed), the one that caused it included. A signal only, carrying nothing: the browser reads the members again with listMembers. */
+        WSMembersChanged: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "members.changed";
+        };
+        /** @description Sent to every connection of the household's owner when the waiting invites changed (one was added, sent again, withdrawn or used to join). A signal only, carrying nothing: the browser reads the invites again with listInvites. */
+        WSInvitesChanged: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "invites.changed";
         };
         /** @description When a task happens. Exactly one kind: once, repeating a set time after it was last done, or fixed to the calendar. */
         Schedule: components["schemas"]["OneOffSchedule"] | components["schemas"]["AfterCompletionSchedule"] | components["schemas"]["CalendarSchedule"];
@@ -725,6 +854,52 @@ export interface components {
              */
             next_date?: string;
         };
+        /** @description A waiting invite, as its owner sees it. Nothing says whether the address has an account. */
+        Invite: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description The name the owner gave, which the person gets when they join.
+             * @example Kim
+             */
+            name: string;
+            /**
+             * @description The address the invite was sent to, as stored (lower-case).
+             * @example kim@example.com
+             */
+            email: string;
+            /**
+             * Format: date-time
+             * @description When the link stops working. Once it has passed, the invite stays until it is sent again or withdrawn.
+             */
+            expires_at: string;
+        };
+        /** @description The household's waiting invites, the oldest first. Members and waiting invites together are at most five, and a household always has its owner. */
+        Invites: components["schemas"]["Invite"][];
+        CreateInviteRequest: {
+            /**
+             * @description The person's name; surrounding spaces are removed. The same rule as a household's first member: 1 to 80 characters, with at least one visible one, and no control character. Otherwise refused with 422 and code invalid_name.
+             * @example Kim
+             */
+            name: string;
+            /**
+             * @description The address to send the invite to; stored trimmed and lower-case. One that is not an email address is refused with 422 and code invalid_email.
+             * @example kim@example.com
+             */
+            email: string;
+        };
+        AcceptInviteRequest: {
+            /**
+             * Format: password
+             * @description Opaque single-use token from the invite link.
+             */
+            token: string;
+            /**
+             * Format: password
+             * @description The password the new member chooses: at least 10 characters, counted as characters and not bytes, with no other rule. A shorter one is refused with 422 and code password_too_short.
+             */
+            password: string;
+        };
         /** @description What the household has to do now. Only open occurrences: nothing that was done, discarded or replaced. */
         Now: {
             /**
@@ -924,6 +1099,42 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description Only the household's owner may do this (code not_household_owner). */
+        NotHouseholdOwner: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description There is no such waiting invite in the household (code invite_not_found): it was used or withdrawn meanwhile. An invite of another household gets the same answer. */
+        InviteNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Invite emails cannot be accepted for delivery right now, or other requests are adding people to the household and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again shortly. */
+        InviteUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Other requests are adding people to the household, and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again. */
+        MembersBusy: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description Too many requests in a short time (code too_many_requests). Each operation says what its limit counts. The Retry-After header says how many seconds to wait. */
         TooManyRequests: {
             headers: {
@@ -942,6 +1153,10 @@ export interface components {
         TaskId: string;
         /** @description The id of an occurrence of the household, as Now gives it (occurrence_id). */
         OccurrenceId: string;
+        /** @description The id of a member of the household, as listMembers gives it. */
+        MemberId: string;
+        /** @description The id of a waiting invite of the household, as listInvites gives it. */
+        InviteId: string;
     };
     requestBodies: never;
     headers: {
@@ -1589,6 +1804,276 @@ export interface operations {
                 };
             };
             401: components["responses"]["NotSignedIn"];
+        };
+    };
+    removeMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a member of the household, as listMembers gives it. */
+                memberId: components["parameters"]["MemberId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            403: components["responses"]["NotHouseholdOwner"];
+            /** @description There is no such member in the household (code member_not_found). A member of another household gets the same answer. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The owner cannot remove themselves (code owner_cannot_be_removed). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            503: components["responses"]["TasksBusy"];
+        };
+    };
+    listInvites: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The waiting invites, the oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invites"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            403: components["responses"]["NotHouseholdOwner"];
+        };
+    };
+    createInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description The invite was stored and its email handed to delivery. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invite"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            403: components["responses"]["NotHouseholdOwner"];
+            /** @description The address already has a waiting invite in this household (code already_invited: send that one again instead), or the household already holds five people, members and waiting invites together (code household_full). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request fits the contract but the name cannot be used (code invalid_name) or the email is not an email address (code invalid_email). The message is translated. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["InviteUnavailable"];
+        };
+    };
+    withdrawInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a waiting invite of the household, as listInvites gives it. */
+                inviteId: components["parameters"]["InviteId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invite is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            403: components["responses"]["NotHouseholdOwner"];
+            404: components["responses"]["InviteNotFound"];
+        };
+    };
+    resendInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a waiting invite of the household, as listInvites gives it. */
+                inviteId: components["parameters"]["InviteId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The invite, with its new end. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Invite"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            403: components["responses"]["NotHouseholdOwner"];
+            404: components["responses"]["InviteNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["InviteUnavailable"];
+        };
+    };
+    acceptInvite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description The person is now a member and is signed in. */
+            201: {
+                headers: {
+                    "Set-Cookie": components["headers"]["SessionCookie"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description The request does not match the contract (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The browser says the request comes from another site or origin (code cross_origin). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The browser is already signed in (code invite_already_signed_in). The existing session and the link remain usable. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The link cannot be used (code invite_link_unusable): unknown, used, withdrawn, replaced or expired, or its address has got an account meanwhile. One translated message for every reason. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The password is shorter than 10 characters (code password_too_short). The link stays usable. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["MembersBusy"];
         };
     };
     getNow: {

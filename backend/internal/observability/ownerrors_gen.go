@@ -103,6 +103,7 @@ var ownFormats = []string{
 	"look up the application role: %w",
 	"mcp: no API handler",
 	"member id: %w",
+	"membership: not built yet",
 	"metrics.addr must not be empty",
 	"migrate.app-role must be a plain PostgreSQL role name: lower-case letters, digits and underscores, at most 63, not starting with a digit",
 	"migrate.database-url is required (flag --migrate.database-url or HOMEGANIZR_MIGRATE_DATABASE_URL): the migration role's connection",

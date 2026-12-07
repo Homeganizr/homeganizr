@@ -37,6 +37,20 @@ export const zWsTasksChanged = z.object({
 });
 
 /**
+ * Sent to every connection of the household when its members changed (a person joined with an invite, or a member was removed), the one that caused it included. A signal only, carrying nothing: the browser reads the members again with listMembers.
+ */
+export const zWsMembersChanged = z.object({
+    type: z.enum(['members.changed'])
+});
+
+/**
+ * Sent to every connection of the household's owner when the waiting invites changed (one was added, sent again, withdrawn or used to join). A signal only, carrying nothing: the browser reads the invites again with listInvites.
+ */
+export const zWsInvitesChanged = z.object({
+    type: z.enum(['invites.changed'])
+});
+
+/**
  * Done on this day.
  */
 export const zOneOffOnDay = z.object({
@@ -278,7 +292,9 @@ export const zWsMessage = z.discriminatedUnion('type', [
     z.extend(zWsMeUpdated, { type: z.literal('me.updated') }),
     z.extend(zWsSessionEnded, { type: z.literal('session.ended') }),
     z.extend(zWsRoomsChanged, { type: z.literal('rooms.changed') }),
-    z.extend(zWsTasksChanged, { type: z.literal('tasks.changed') })
+    z.extend(zWsTasksChanged, { type: z.literal('tasks.changed') }),
+    z.extend(zWsMembersChanged, { type: z.literal('members.changed') }),
+    z.extend(zWsInvitesChanged, { type: z.literal('invites.changed') })
 ]);
 
 /**
@@ -330,6 +346,31 @@ export const zMembers = z.array(zHouseholdMember).check(z.maxLength(5));
  */
 export const zOccurrenceActed = z.object({
     next_date: z.optional(z.iso.date())
+});
+
+/**
+ * A waiting invite, as its owner sees it. Nothing says whether the address has an account.
+ */
+export const zInvite = z.object({
+    id: z.uuid(),
+    name: z.string(),
+    email: z.string(),
+    expires_at: z.iso.datetime()
+});
+
+/**
+ * The household's waiting invites, the oldest first. Members and waiting invites together are at most five, and a household always has its owner.
+ */
+export const zInvites = z.array(zInvite).check(z.maxLength(4));
+
+export const zCreateInviteRequest = z.object({
+    name: z.string().check(z.minLength(1), z.maxLength(80)),
+    email: z.string().check(z.maxLength(254))
+});
+
+export const zAcceptInviteRequest = z.object({
+    token: z.string().check(z.minLength(1), z.maxLength(256)),
+    password: z.string().check(z.minLength(1), z.maxLength(256))
 });
 
 /**
@@ -407,6 +448,16 @@ export const zTaskId = z.uuid();
  * The id of an occurrence of the household, as Now gives it (occurrence_id).
  */
 export const zOccurrenceId = z.uuid();
+
+/**
+ * The id of a member of the household, as listMembers gives it.
+ */
+export const zMemberId = z.uuid();
+
+/**
+ * The id of a waiting invite of the household, as listInvites gives it.
+ */
+export const zInviteId = z.uuid();
 
 /**
  * The service is healthy.
@@ -505,6 +556,52 @@ export const zReorderRoomsResponse = zRooms;
  * The members, the oldest first.
  */
 export const zListMembersResponse = zMembers;
+
+export const zRemoveMemberPath = z.object({
+    memberId: z.uuid()
+});
+
+/**
+ * The member is gone.
+ */
+export const zRemoveMemberResponse = z.void();
+
+/**
+ * The waiting invites, the oldest first.
+ */
+export const zListInvitesResponse = zInvites;
+
+export const zCreateInviteBody = zCreateInviteRequest;
+
+/**
+ * The invite was stored and its email handed to delivery.
+ */
+export const zCreateInviteResponse = zInvite;
+
+export const zWithdrawInvitePath = z.object({
+    inviteId: z.uuid()
+});
+
+/**
+ * The invite is gone.
+ */
+export const zWithdrawInviteResponse = z.void();
+
+export const zResendInvitePath = z.object({
+    inviteId: z.uuid()
+});
+
+/**
+ * The invite, with its new end.
+ */
+export const zResendInviteResponse = zInvite;
+
+export const zAcceptInviteBody = zAcceptInviteRequest;
+
+/**
+ * The person is now a member and is signed in.
+ */
+export const zAcceptInviteResponse = zMe;
 
 /**
  * The household's day and the three lists, each in order.
