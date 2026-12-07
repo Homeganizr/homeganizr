@@ -544,7 +544,7 @@ describe("saving a task that repeats after completion", () => {
     await user.type(screen.getByLabelText("Title"), "Change AC filter");
     await user.click(screen.getByRole("switch", { name: "Ends on a date" }));
     await user.click(screen.getByRole("button", { name: "Add task" }));
-    expect(await screen.findByText("Pick the day it ends, or switch the end off.")).toBeVisible();
+    await waitFor(() => expect(screen.getByLabelText("End date")).toHaveAccessibleDescription("Pick the day it ends, or switch the end off."));
     expect(screen.getByLabelText("End date")).toHaveFocus();
     expect(count("POST /api/v1/tasks")).toBe(0);
     // Following its advice: the date is gone, and so is the note.
@@ -573,6 +573,30 @@ describe("saving a task that repeats after completion", () => {
     expect(await screen.findByText("The end date is before the first due date.")).toBeVisible();
     expect(screen.getByLabelText("End date")).toHaveFocus();
     expect(screen.getByLabelText("End date")).toHaveAccessibleDescription(expect.stringContaining("The end date is before the first due date."));
+  });
+
+  test("a server note goes as soon as the field it sits on changes; the two dates answer for each other", async () => {
+    const { user } = await openRepeating({ "POST /api/v1/tasks": () => refusal(422, "invalid_schedule", "The end date is before the first due date.") });
+    await user.type(screen.getByLabelText("Title"), "Change AC filter");
+    fireEvent.change(screen.getByLabelText("First due"), { target: { value: "2026-12-20" } });
+    await user.click(screen.getByRole("switch", { name: "Ends on a date" }));
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-12-10" } });
+    await user.click(screen.getByRole("button", { name: "Add task" }));
+    expect(await screen.findByText("The end date is before the first due date.")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-12-30" } });
+    expect(screen.queryByText("The end date is before the first due date.")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Add task" }));
+    expect(await screen.findByText("The end date is before the first due date.")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("First due"), { target: { value: "2026-12-05" } });
+    expect(screen.queryByText("The end date is before the first due date.")).toBeNull();
+  });
+
+  test("with the end on and no end date, the plain words ask for the end date", async () => {
+    const { user } = await openRepeating();
+    await screen.findByText("Every month after it's done.");
+    await user.click(screen.getByRole("switch", { name: "Ends on a date" }));
+    expect(within(screen.getByRole("complementary")).getByText("Pick the day it ends, or switch the end off.")).toBeVisible();
+    expect(screen.queryByText("Fill in how often to see it in plain words.")).toBeNull();
   });
 
   test("Enter twice sends one request", async () => {

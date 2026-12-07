@@ -77,7 +77,19 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
   // While a save is on its way the form is busy: the request carries what is on screen, and nothing typed is lost.
   const savingNow = useRef(false);
   const change = (patch: Partial<Draft>) => {
-    if (!savingNow.current) setDraft((was) => ({ ...was, ...patch }));
+    if (savingNow.current) return;
+    setDraft((was) => ({ ...was, ...patch }));
+    // A note belongs to what was typed: changing the field it sits on takes it away. The first due date and the end date
+    // are read together by the server, so a note on one goes when either changes.
+    const gone = new Set<Field>();
+    if ("title" in patch) gone.add("title");
+    if ("notes" in patch) gone.add("notes");
+    if ("date" in patch || "mode" in patch) gone.add("date");
+    if ("every" in patch || "unit" in patch) gone.add("every");
+    if ("firstDue" in patch || "endDate" in patch) (["firstDue", "end"] as const).forEach((field) => gone.add(field));
+    if ("assigneeId" in patch) gone.add("person");
+    if ("roomId" in patch) gone.add("room");
+    if (gone.size > 0) setProblems((was) => (Object.keys(was).some((field) => gone.has(field as Field)) ? Object.fromEntries(Object.entries(was).filter(([field]) => !gone.has(field as Field))) : was));
   };
   // The answer belongs to this editor: once the member has left it, the answer moves nobody and fills nothing.
   const mounted = useRef(true);
@@ -433,7 +445,9 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
               {facts}
             </SchedulePlain>
           ) : (
-            <p className={styles.hint}>{draft.kind === "oneOff" ? t("screens.editor.pickDay") : t("screens.editor.pickRule")}</p>
+            <p className={styles.hint}>
+              {draft.kind === "oneOff" ? t("screens.editor.pickDay") : problemOf(draft) === "end" ? t("screens.editor.noteEnd") : t("screens.editor.pickRule")}
+            </p>
           )}
         </div>
         <EditorNote id={noteIds.save} text={problems.save} />

@@ -1,5 +1,5 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import { memberKey, publicKey, refetchFollowingQueries, removeMemberQueries, sessionKey } from "./queryKeys";
+import { invalidateEntries, memberKey, publicKey, refetchFollowingQueries, removeMemberQueries, sessionKey } from "./queryKeys";
 
 test("the builders put who it belongs to and the language dependence first, then the name and parameters", () => {
   expect(publicKey("fr", "health")).toEqual(["public", "fr", "health"]);
@@ -47,4 +47,16 @@ test("a language change refetches the entries that follow the language, and only
   await refetchFollowingQueries(client);
   expect(calls).toEqual({ follows: 2, any: 1, keyed: 1, me: 1 });
   watchers.forEach((unsubscribe) => unsubscribe());
+});
+
+test("a read cancelled by invalidateEntries on an entry nobody watches is left idle, so the entry expires", async () => {
+  const client = new QueryClient();
+  const queryKey = memberKey("any", "schedule-preview", { draft: 1 });
+  const watcher = new QueryObserver(client, { queryKey, queryFn: () => new Promise<string>(() => {}), gcTime: 1000 });
+  const unsubscribe = watcher.subscribe(() => {});
+  await vi.waitFor(() => expect(client.getQueryState(queryKey)?.fetchStatus).toBe("fetching"));
+  unsubscribe();
+  await invalidateEntries(client, { queryKey });
+  expect(client.getQueryState(queryKey)?.fetchStatus).toBe("idle");
+  await vi.waitFor(() => expect(client.getQueryState(queryKey)).toBeUndefined(), { timeout: 3000 });
 });
