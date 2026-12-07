@@ -93,8 +93,9 @@ ALTER TABLE public.occurrences ADD CONSTRAINT occurrences_expired_on_its_day
 -- which costs one quick pass each. Nothing here is the household's content:
 -- it is a time the app derives, and losing it loses nothing. It is a real
 -- instant, never infinity; the app never writes it more than four days
--- ahead (SetRollForwardAt in the queries), so a wrong far-future value heals
--- at the next write.
+-- ahead (SetRollForwardAt in the queries), so a wrong far-future value
+-- written by the app is bounded to four days ahead: it is not brought back
+-- nearer by a later write.
 ALTER TABLE public.households ADD COLUMN roll_forward_at timestamptz NOT NULL DEFAULT now()
     CONSTRAINT households_roll_forward_at_finite CHECK (isfinite(roll_forward_at));
 

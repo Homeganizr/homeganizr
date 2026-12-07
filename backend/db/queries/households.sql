@@ -16,19 +16,27 @@ SELECT id, time_zone, created_at FROM households WHERE id = $1;
 -- never moves back: two instances finishing the same household with clocks a
 -- little apart leave the later time. It is never more than four days ahead
 -- of the database's clock either (a day starts at most about 26 hours
--- ahead): a value written by a clock far ahead, or a wrong one, heals at the
--- next write instead of hiding the household from the job until then.
+-- ahead): a value written by a clock far ahead, or a wrong one, is bounded
+-- to four days ahead, so it cannot hide the household from the job for
+-- longer than that. It is not brought back nearer: the later time is kept.
 UPDATE households
 SET roll_forward_at = LEAST(GREATEST(roll_forward_at, @at::timestamptz), statement_timestamp() + interval '4 days')
 WHERE id = @id;
 
--- name: LockRollForward :exec
--- Lets one caller at a time bring the household's tasks up to date (the
--- roll-forward job, or Now), until the transaction ends; another waits for
--- it, then finds nothing left to do. Same pattern as LockTasks, under
--- another key. The holder takes task rows after it, one at a time, and no
--- one takes it while holding another lock.
-SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.roll_forward:' || $1::text, 0));
+-- name: TryLockRollForward :one
+-- Takes, for the session, the lock that lets one caller at a time bring the
+-- household's tasks up to date (the roll-forward job, or Now), if no other
+-- session holds it; false otherwise. Session-level, not transaction-level:
+-- the holder runs one transaction per task on the same connection, and is
+-- never idle in a transaction while it holds it. UnlockRollForward gives it
+-- back; a session that ends gives it back too. Not a household table: it
+-- needs no household transaction.
+SELECT pg_try_advisory_lock(hashtextextended('homeganizr.roll_forward:' || $1::text, 0));
+
+-- name: UnlockRollForward :one
+-- Gives back the session's roll-forward lock on the household; false when
+-- the session did not hold it.
+SELECT pg_advisory_unlock(hashtextextended('homeganizr.roll_forward:' || $1::text, 0));
 
 -- name: HouseholdsToRollForward :many
 -- Identity transaction, across households: through the owner's function,

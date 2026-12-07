@@ -12,14 +12,9 @@ import (
 
 // HouseholdRepository stores households. It takes its queries from the
 // household transaction in the context (Transactor.Do).
-type HouseholdRepository struct {
-	// lockWait is how long LockRollForward waits for the household's lock.
-	lockWait time.Duration
-}
+type HouseholdRepository struct{}
 
-func NewHouseholdRepository() *HouseholdRepository {
-	return &HouseholdRepository{lockWait: rollForwardLockWait}
-}
+func NewHouseholdRepository() *HouseholdRepository { return &HouseholdRepository{} }
 
 func (r *HouseholdRepository) Create(ctx context.Context, timeZone string, createdAt time.Time) (store.Household, error) {
 	q, id, err := householdQueries(ctx)
@@ -50,18 +45,6 @@ func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time
 		return err
 	}
 	return q.SetRollForwardAt(ctx, gen.SetRollForwardAtParams{ID: id, At: at})
-}
-
-// rollForwardLockWait is how long a caller waits for another to finish
-// bringing the household's tasks up to date, as tasksLockWait.
-const rollForwardLockWait = 2 * time.Second
-
-func (r *HouseholdRepository) LockRollForward(ctx context.Context) error {
-	q, id, err := householdQueries(ctx)
-	if err != nil {
-		return err
-	}
-	return boundedLock(ctx, q, r.lockWait, store.ErrTasksBusy, func() error { return q.LockRollForward(ctx, id.String()) })
 }
 
 // RollForwardRepository finds the households whose tasks are due to be

@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -304,17 +306,16 @@ func TestTheHouseholdsToRollForward(t *testing.T) {
 
 // One caller at a time brings a household's tasks up to date: another waits
 // at most its bound, then is told the tasks are busy; another household is
-// not held up.
+// not held up, and neither is the tasks lock. The lock is given back when
+// the holder ends, whether it failed or not.
 func TestTheRollForwardLockIsBoundedAndPerHousehold(t *testing.T) {
 	d := newTenancyDB(t)
 	a, _ := d.household(t, "a@example.com")
 	b, _ := d.household(t, "b@example.com")
+	lock := NewRollForwardLock(d.app)
 	held, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	go func() {
-		done <- NewTransactor(d.app).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
-			if err := NewHouseholdRepository().LockRollForward(ctx); err != nil {
-				return err
-			}
+		done <- lock.Hold(tenant.With(t.Context(), a), func(context.Context) error {
 			close(held)
 			<-release
 			return nil
@@ -327,13 +328,93 @@ func TestTheRollForwardLockIsBoundedAndPerHousehold(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("household a did not get its lock in time")
 	}
-	short := &HouseholdRepository{lockWait: 100 * time.Millisecond}
-	err := d.inHousehold(t, a, func(ctx context.Context) error { return short.LockRollForward(ctx) })
+	short := &RollForwardLock{db: d.app, wait: 100 * time.Millisecond, poll: 10 * time.Millisecond}
+	ran := false
+	start := time.Now()
+	err := short.Hold(tenant.With(t.Context(), a), func(context.Context) error { ran = true; return nil })
 	assert.ErrorIs(t, err, store.ErrTasksBusy)
+	assert.False(t, ran, "busy: nothing runs")
+	assert.Less(t, time.Since(start), 2*time.Second, "waited about its bound")
 	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error { return NewTaskRepository().Lock(ctx) }),
 		"the tasks lock is another lock")
-	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error { return short.LockRollForward(ctx) }))
+	require.NoError(t, short.Hold(tenant.With(t.Context(), b), func(context.Context) error { return nil }))
 	close(release)
 	require.NoError(t, <-done)
-	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error { return short.LockRollForward(ctx) }), "free once the holder ends")
+	require.NoError(t, short.Hold(tenant.With(t.Context(), a), func(context.Context) error { return nil }), "free once the holder ends")
+
+	failed := errors.New("the walk failed")
+	assert.ErrorIs(t, lock.Hold(tenant.With(t.Context(), a), func(context.Context) error { return failed }), failed)
+	require.NoError(t, short.Hold(tenant.With(t.Context(), a), func(context.Context) error { return nil }), "free once a failed holder ends")
+
+	// A holder whose context ends while it holds the lock gives it back.
+	ctx, cancel := context.WithCancel(tenant.With(t.Context(), a))
+	err = lock.Hold(ctx, func(ctx context.Context) error {
+		cancel()
+		return NewTransactor(d.app).Do(ctx, func(context.Context) error { return nil })
+	})
+	assert.ErrorIs(t, err, context.Canceled)
+	require.NoError(t, short.Hold(tenant.With(t.Context(), a), func(context.Context) error { return nil }), "free once a cancelled holder ends")
+
+	// Neither inside a transaction nor inside another hold.
+	assert.ErrorIs(t, d.inHousehold(t, a, func(ctx context.Context) error {
+		return lock.Hold(ctx, func(context.Context) error { return nil })
+	}), ErrNestedTransaction)
+	assert.ErrorIs(t, lock.Hold(tenant.With(t.Context(), a), func(ctx context.Context) error {
+		return lock.Hold(ctx, func(context.Context) error { return nil })
+	}), errNestedHold)
+	assert.ErrorIs(t, lock.Hold(t.Context(), func(context.Context) error { return nil }), ErrNoTenant)
+}
+
+// A holder runs all its transactions on the connection that holds the lock,
+// one after the other: with a pool of one connection it never waits for a
+// second, and between its transactions it is not idle in one, so it can
+// hold the lock longer than the idle-in-transaction timeout.
+func TestTheRollForwardLockUsesOneConnection(t *testing.T) {
+	d := newTenancyDB(t)
+	a, _ := d.household(t, "a@example.com")
+	cfg := testPoolCfg
+	cfg.MaxConns, cfg.IdleInTransactionTimeout = 1, 300*time.Millisecond
+	one, err := NewPool(t.Context(), d.appURL, cfg)
+	require.NoError(t, err)
+	t.Cleanup(one.Close)
+	ctx, cancel := context.WithTimeout(tenant.With(t.Context(), a), 10*time.Second)
+	defer cancel()
+	var pids []int32
+	pid := func(ctx context.Context) error {
+		tx, err := householdTx(ctx)
+		if err != nil {
+			return err
+		}
+		var p int32
+		if err := tx.QueryRow(ctx, `SELECT pg_backend_pid()`).Scan(&p); err != nil {
+			return err
+		}
+		pids = append(pids, p)
+		return nil
+	}
+	err = NewRollForwardLock(one).Hold(ctx, func(ctx context.Context) error {
+		if err := NewTransactor(one).Do(ctx, pid); err != nil {
+			return err
+		}
+		if err := NewIdentityTransactor(one).Do(ctx, func(context.Context) error { return nil }); err != nil {
+			return err
+		}
+		time.Sleep(600 * time.Millisecond) // twice the idle-in-transaction timeout
+		if err := NewTransactor(one).Do(ctx, pid); err != nil {
+			return err
+		}
+		// Still held: another session cannot have it.
+		other := &RollForwardLock{db: d.app, wait: 50 * time.Millisecond, poll: 10 * time.Millisecond}
+		err := other.Hold(tenant.With(t.Context(), a), func(context.Context) error { return nil }) //nolint:contextcheck // another session, as another instance's
+		if !errors.Is(err, store.ErrTasksBusy) {
+			return fmt.Errorf("another session got the lock: %v", err)
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	require.Len(t, pids, 2)
+	assert.Equal(t, pids[0], pids[1], "one connection")
+	// The pool's one connection went back, without the lock.
+	require.NoError(t, NewRollForwardLock(one).Hold(ctx, func(context.Context) error { return nil }))
+	require.NoError(t, NewTransactor(one).Do(ctx, func(context.Context) error { return nil }))
 }

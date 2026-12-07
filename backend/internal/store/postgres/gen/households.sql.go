@@ -170,20 +170,6 @@ func (q *Queries) ListMembers(ctx context.Context, householdID uuid.UUID) ([]Mem
 	return items, nil
 }
 
-const lockRollForward = `-- name: LockRollForward :exec
-SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.roll_forward:' || $1::text, 0))
-`
-
-// Lets one caller at a time bring the household's tasks up to date (the
-// roll-forward job, or Now), until the transaction ends; another waits for
-// it, then finds nothing left to do. Same pattern as LockTasks, under
-// another key. The holder takes task rows after it, one at a time, and no
-// one takes it while holding another lock.
-func (q *Queries) LockRollForward(ctx context.Context, dollar_1 string) error {
-	_, err := q.db.Exec(ctx, lockRollForward, dollar_1)
-	return err
-}
-
 const setRollForwardAt = `-- name: SetRollForwardAt :exec
 UPDATE households
 SET roll_forward_at = LEAST(GREATEST(roll_forward_at, $1::timestamptz), statement_timestamp() + interval '4 days')
@@ -199,11 +185,43 @@ type SetRollForwardAtParams struct {
 // never moves back: two instances finishing the same household with clocks a
 // little apart leave the later time. It is never more than four days ahead
 // of the database's clock either (a day starts at most about 26 hours
-// ahead): a value written by a clock far ahead, or a wrong one, heals at the
-// next write instead of hiding the household from the job until then.
+// ahead): a value written by a clock far ahead, or a wrong one, is bounded
+// to four days ahead, so it cannot hide the household from the job for
+// longer than that. It is not brought back nearer: the later time is kept.
 func (q *Queries) SetRollForwardAt(ctx context.Context, arg SetRollForwardAtParams) error {
 	_, err := q.db.Exec(ctx, setRollForwardAt, arg.At, arg.ID)
 	return err
+}
+
+const tryLockRollForward = `-- name: TryLockRollForward :one
+SELECT pg_try_advisory_lock(hashtextextended('homeganizr.roll_forward:' || $1::text, 0))
+`
+
+// Takes, for the session, the lock that lets one caller at a time bring the
+// household's tasks up to date (the roll-forward job, or Now), if no other
+// session holds it; false otherwise. Session-level, not transaction-level:
+// the holder runs one transaction per task on the same connection, and is
+// never idle in a transaction while it holds it. UnlockRollForward gives it
+// back; a session that ends gives it back too. Not a household table: it
+// needs no household transaction.
+func (q *Queries) TryLockRollForward(ctx context.Context, dollar_1 string) (bool, error) {
+	row := q.db.QueryRow(ctx, tryLockRollForward, dollar_1)
+	var pg_try_advisory_lock bool
+	err := row.Scan(&pg_try_advisory_lock)
+	return pg_try_advisory_lock, err
+}
+
+const unlockRollForward = `-- name: UnlockRollForward :one
+SELECT pg_advisory_unlock(hashtextextended('homeganizr.roll_forward:' || $1::text, 0))
+`
+
+// Gives back the session's roll-forward lock on the household; false when
+// the session did not hold it.
+func (q *Queries) UnlockRollForward(ctx context.Context, dollar_1 string) (bool, error) {
+	row := q.db.QueryRow(ctx, unlockRollForward, dollar_1)
+	var pg_advisory_unlock bool
+	err := row.Scan(&pg_advisory_unlock)
+	return pg_advisory_unlock, err
 }
 
 const updateMemberLanguage = `-- name: UpdateMemberLanguage :one

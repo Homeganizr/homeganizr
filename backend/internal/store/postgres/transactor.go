@@ -131,6 +131,9 @@ func run(ctx context.Context, db Beginner, household uuid.UUID, confirmationHash
 	if _, open := ctx.Value(txKey{}).(*txScope); open {
 		return ErrNestedTransaction
 	}
+	if conn, held := pinnedConn(ctx); held {
+		db = conn // inside RollForwardLock.Hold: its connection, not another
+	}
 	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)

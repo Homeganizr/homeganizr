@@ -13,7 +13,7 @@ import (
 // ErrTasksBusy is returned by TaskRepository.Lock when the household's lock
 // on its open tasks could not be had within the bounded wait (other requests
 // of the household are adding open tasks), and by
-// HouseholdRepository.LockRollForward when another caller kept the
+// RollForwardLock.Hold when another caller kept the
 // household's roll-forward lock past it. Nothing was changed; trying again
 // later is right.
 var ErrTasksBusy = errors.New("the household's tasks are busy")
