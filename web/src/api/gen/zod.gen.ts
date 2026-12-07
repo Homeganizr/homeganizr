@@ -218,7 +218,7 @@ export const zSchedulePreview = z.object({
 /**
  * A time within a day, in the household's time zone, written HH:MM on a 24-hour clock with two digits each, from 00:00 to 23:59 (no seconds), whatever the member's time format. It is the time the member gave, kept as given on every day, including the days the clocks change.
  */
-export const zTimeOfDay = z.string().check(z.maxLength(32));
+export const zTimeOfDay = z.string().check(z.maxLength(5), z.regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/));
 
 /**
  * How times of day are written for a member. h12: on a 12-hour clock ("8:00 AM" in English). h24: on a 24-hour clock ("08:00").
@@ -451,7 +451,7 @@ export const zTaskTitle = z.string().check(z.minLength(1), z.maxLength(600));
 export const zTaskNotes = z.string().check(z.maxLength(4000));
 
 /**
- * A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day, assignee_id and room_id left out are empty: no notes, no time, nobody, no room. miss_policy left out is the default of the schedule's kind when creating, and keeps its stored value when editing. A field a later version adds keeps its stored value when an edit leaves it out.
+ * A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day, assignee_id and room_id left out are empty: no notes, no time, nobody, no room. miss_policy left out is the default of the schedule's kind when creating, and keeps its stored value when editing. Only miss_policy keeps its stored value when an edit leaves it out.
  */
 export const zTaskInput = z.object({
     title: zTaskTitle,

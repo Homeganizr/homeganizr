@@ -1137,16 +1137,14 @@ paths:
       summary: Edit a task
       description: >-
         Replaces a task's definition with the one sent. The fields listed in
-        TaskInput are the ones this version knows: each is given again, and
-        one of them left out is emptied (no notes, no time of day, nobody, no
-        room); leaving time_of_day out is how a task's time is removed. A
-        field a later version adds is left unchanged when a request leaves it
-        out, so an older client never resets it; miss_policy is such a field,
-        and keeps its stored value when left out. The last save wins. Changing
-        only the title, notes, time of day, member or room leaves the task
-        where it is on Now (a new time only moves it within its day's order,
-        even one already past today). Changing the miss policy applies at once to the occurrence on
-        Now: it keeps its date, and from then on follows the new policy.
+        TaskInput describe what to send. Leaving out notes, time_of_day,
+        assignee_id or room_id removes that value. Only miss_policy keeps its
+        stored value when left out. The last save wins. Changing only the
+        title, notes, time of day, member or room leaves the task where it is
+        on Now. A new time only moves it within its day's order. Any time of
+        day is accepted, regardless of the current hour. Changing the miss
+        policy applies at once to the occurrence on Now: it keeps its date,
+        and from then on follows the new policy.
         Changing when it happens (including from one-off to repeating or back)
         replaces what is on Now and starts the schedule anew as for a new task,
         so its date must be today or later; a schedule sent unchanged is not
@@ -1524,10 +1522,8 @@ components:
         control character other than a line break or an invisible character,
         or only invisible characters, see TaskNotes),
         invalid_schedule (a date before today, in the household's time zone,
-        an end date before the first due date or the counted-from date, a
-        calendar rule with no date between today and its end date, and in
-        this version a calendar schedule or a miss policy other than the
-        default of the schedule's kind),
+        an end date before the first due date or the counted-from date,
+        or a calendar rule with no date between today and its end date),
         invalid_time_of_day (time_of_day is not a time written HH:MM from
         00:00 to 23:59, or is given to a one-off task with no date),
         member_not_found (assignee_id is not a member of the household) or
@@ -1983,7 +1979,8 @@ components:
         seconds), whatever the member's time format. It is the time the
         member gave, kept as given on every day, including the days the
         clocks change.
-      maxLength: 32
+      maxLength: 5
+      pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
       example: "08:00"
     TimeFormat:
       type: string
@@ -2459,8 +2456,8 @@ components:
         below, notes, time_of_day, assignee_id and room_id left out are
         empty: no notes, no time, nobody, no room. miss_policy left out is the
         default of the schedule's kind when creating, and keeps its stored
-        value when editing. A field a later version adds keeps its stored
-        value when an edit leaves it out.
+        value when editing. Only miss_policy keeps its stored value when an
+        edit leaves it out.
       additionalProperties: false
       required: [title, schedule]
       properties:
@@ -2482,10 +2479,10 @@ components:
             changes nothing else (not which list it is in, not when it leaves
             the list, not its dates). Leave it out for no time; when editing,
             leaving it out removes the task's time. Changing only the time is
-            not a change of schedule: what is on Now is kept, and a time
-            already past today is accepted. One that is not a time written
-            this way, or given to a one-off task with no date, is refused with
-            422 and code invalid_time_of_day.
+            not a change of schedule: what is on Now is kept. Any time of
+            day is accepted, regardless of the current hour. A time written
+            in another format or given to a one-off task with no date is
+            refused with 422 and code invalid_time_of_day.
         miss_policy:
           allOf:
             - $ref: "#/components/schemas/MissPolicy"
