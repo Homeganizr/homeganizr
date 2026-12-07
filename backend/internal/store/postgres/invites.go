@@ -54,6 +54,18 @@ func (r *InviteRepository) List(ctx context.Context) ([]store.Invite, error) {
 	return invites, nil
 }
 
+func (r *InviteRepository) Headcount(ctx context.Context, email string) (store.Headcount, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return store.Headcount{}, err
+	}
+	row, err := q.CountHouseholdPeople(ctx, gen.CountHouseholdPeopleParams{HouseholdID: household, Email: email})
+	if err != nil {
+		return store.Headcount{}, err
+	}
+	return store.Headcount{People: int(row.People), Invited: row.Invited}, nil
+}
+
 func (r *InviteRepository) Get(ctx context.Context, id uuid.UUID) (store.Invite, error) {
 	q, household, err := householdQueries(ctx)
 	if err != nil {

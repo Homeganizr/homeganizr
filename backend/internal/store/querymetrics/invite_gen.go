@@ -61,6 +61,13 @@ func (r *InviteRepository) Get(ctx context.Context, id uuid.UUID) (store.Invite,
 	return r0, err
 }
 
+func (r *InviteRepository) Headcount(ctx context.Context, email string) (store.Headcount, error) {
+	start := time.Now()
+	r0, err := r.next.Headcount(ctx, email)
+	r.c.observe("invite", "Headcount", start, err)
+	return r0, err
+}
+
 func (r *InviteRepository) List(ctx context.Context) ([]store.Invite, error) {
 	start := time.Now()
 	r0, err := r.next.List(ctx)

@@ -40,6 +40,34 @@ func (q *Queries) ClaimInvite(ctx context.Context, arg ClaimInviteParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const countHouseholdPeople = `-- name: CountHouseholdPeople :one
+SELECT
+    (SELECT count(*) FROM members WHERE members.household_id = $1)
+    + (SELECT count(*) FROM invites WHERE invites.household_id = $1) AS people,
+    EXISTS (SELECT 1 FROM invites WHERE invites.household_id = $1 AND invites.email = $2) AS invited
+`
+
+type CountHouseholdPeopleParams struct {
+	HouseholdID uuid.UUID
+	Email       string
+}
+
+type CountHouseholdPeopleRow struct {
+	People  int32
+	Invited bool
+}
+
+// The room an invite needs: the household's members and invites (expired
+// ones included), and whether @email has an invite. One statement, so one
+// snapshot: a join committing meanwhile (an invite becoming a member) is
+// counted whole or not at all, never as one person fewer.
+func (q *Queries) CountHouseholdPeople(ctx context.Context, arg CountHouseholdPeopleParams) (CountHouseholdPeopleRow, error) {
+	row := q.db.QueryRow(ctx, countHouseholdPeople, arg.HouseholdID, arg.Email)
+	var i CountHouseholdPeopleRow
+	err := row.Scan(&i.People, &i.Invited)
+	return i, err
+}
+
 const createInvite = `-- name: CreateInvite :one
 
 INSERT INTO invites (id, household_id, token_hash, email, name, created_at, sent_at, expires_at)

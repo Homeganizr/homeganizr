@@ -37,6 +37,14 @@ type NewInvite struct {
 	ExpiresAt time.Time
 }
 
+// Headcount is a household's people as the ceiling counts them: its
+// members and its invites, expired ones included; and whether one address
+// has an invite.
+type Headcount struct {
+	People  int
+	Invited bool
+}
+
 // InviteRepository stores invites. Every method but FindByToken works in a
 // household transaction, on the transaction's household only; FindByToken
 // works in an identity transaction presenting the token's hash
@@ -48,6 +56,10 @@ type InviteRepository interface {
 	// List returns the household's invites, the oldest first, expired ones
 	// included.
 	List(ctx context.Context) ([]Invite, error)
+	// Headcount counts the household's members and invites, and whether
+	// email has an invite, in one snapshot: a join committing meanwhile (an
+	// invite becoming a member) is counted whole or not at all.
+	Headcount(ctx context.Context, email string) (Headcount, error)
 	// Get returns the invite, or ErrNotFound for one of another household.
 	Get(ctx context.Context, id uuid.UUID) (Invite, error)
 	// Renew gives the invite a new token and a new end: the previous link

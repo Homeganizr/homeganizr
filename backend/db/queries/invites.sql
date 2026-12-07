@@ -15,6 +15,16 @@ FROM invites
 WHERE household_id = $1
 ORDER BY created_at, id;
 
+-- name: CountHouseholdPeople :one
+-- The room an invite needs: the household's members and invites (expired
+-- ones included), and whether @email has an invite. One statement, so one
+-- snapshot: a join committing meanwhile (an invite becoming a member) is
+-- counted whole or not at all, never as one person fewer.
+SELECT
+    (SELECT count(*) FROM members WHERE members.household_id = @household_id)
+    + (SELECT count(*) FROM invites WHERE invites.household_id = @household_id) AS people,
+    EXISTS (SELECT 1 FROM invites WHERE invites.household_id = @household_id AND invites.email = @email) AS invited;
+
 -- name: GetInvite :one
 SELECT id, household_id, email, name, created_at, sent_at, expires_at
 FROM invites

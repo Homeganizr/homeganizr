@@ -9,12 +9,12 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -430,25 +430,29 @@ func TestJoiningKeepsTheCeiling(t *testing.T) {
 		tokens[i] = inviteToken(t, s.mailbox.receive(t))
 	}
 	var wg sync.WaitGroup
-	joined := make([]int, len(tokens))
+	joined := make([]*httptest.ResponseRecorder, len(tokens))
 	for i, token := range tokens {
 		wg.Go(func() {
-			joined[i] = s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, token, testPassword)).Code
+			joined[i] = s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, token, testPassword))
 		})
 	}
-	var refused atomic.Int32
-	for range 4 {
+	late := make([]*httptest.ResponseRecorder, 4)
+	for i := range late {
 		wg.Go(func() {
-			if ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Late", "late@example.com")).Code == http.StatusConflict {
-				refused.Add(1)
-			}
+			late[i] = ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Late", "late@example.com"))
 		})
 	}
 	wg.Wait()
-	for _, c := range joined {
-		assert.Equal(t, http.StatusCreated, c)
+	for _, rec := range joined {
+		assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	}
-	assert.EqualValues(t, 4, refused.Load(), "the household was full all along")
+	// Each join turns an invite into a member: the household was full all
+	// along, so every late invite is refused as full, before any limit.
+	for _, rec := range late {
+		if assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String()) {
+			assert.Equal(t, "household_full", decodeError(t, rec).Code)
+		}
+	}
 	assert.Equal(t, 5, s.rows(t, "members"))
 	assert.Zero(t, s.rows(t, "invites"))
 	colours := map[gen.MemberColour]bool{}
@@ -456,6 +460,63 @@ func TestJoiningKeepsTheCeiling(t *testing.T) {
 		colours[m.Colour] = true
 	}
 	assert.Len(t, colours, 5, "five distinct colours")
+}
+
+// The room an invite needs is counted in one snapshot: a join that commits
+// while the household is being counted (an invite becoming a member) is
+// seen whole or not at all, so a full household is never counted as having
+// room. Here the count waits on the invites table while a join commits, and
+// another request holds the members lock: an invite that wrongly passed the
+// first count would spend the household's mail and wait for that lock.
+func TestAJoinDuringTheCountLeavesTheHouseholdFull(t *testing.T) {
+	httpCfg := testHTTPConfig()
+	httpCfg.RequestTimeout = 5 * time.Second // longer than the members lock's wait
+	s := newAppStack(t, appConfig(httpCfg))
+	cookie := s.createHousehold(t, "ada@example.com", "en")
+	ada := membersAPI{s, cookie}
+	household := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(cookie))).Household.Id
+	for i := range 4 {
+		ada.invite(t, fmt.Sprintf("P%d", i), fmt.Sprintf("p%d@example.com", i))
+		s.mailbox.receive(t)
+	}
+	ctx := t.Context()
+	rollback := func(tx pgx.Tx) { _ = tx.Rollback(context.WithoutCancel(ctx)) }
+
+	busy, err := s.admin.Begin(ctx)
+	require.NoError(t, err)
+	defer rollback(busy)
+	_, err = busy.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.members:' || $1::text, 0))`, household.String())
+	require.NoError(t, err)
+	join, err := s.admin.Begin(ctx)
+	require.NoError(t, err)
+	defer rollback(join)
+	_, err = join.Exec(ctx, `LOCK TABLE invites IN ACCESS EXCLUSIVE MODE`)
+	require.NoError(t, err)
+
+	answer := make(chan *httptest.ResponseRecorder, 1)
+	go func() { answer <- ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Late", "late@example.com")) }()
+	require.Eventually(t, func() bool {
+		var waiting int
+		// From the join's own transaction: the stack's admin pool has no
+		// third connection, and pg_locks shows the live locks anyway.
+		require.NoError(t, join.QueryRow(ctx, `SELECT count(*) FROM pg_locks
+			WHERE NOT granted AND relation = 'invites'::regclass`).Scan(&waiting))
+		return waiting > 0
+	}, 5*time.Second, 5*time.Millisecond, "the count waits for the invites table")
+
+	// P0 joins: their invite becomes a member, in one commit.
+	_, err = join.Exec(ctx, `DELETE FROM invites WHERE household_id = $1 AND email = 'p0@example.com'`, household)
+	require.NoError(t, err)
+	_, err = join.Exec(ctx, `INSERT INTO members (id, household_id, name, colour, language)
+		VALUES (gen_random_uuid(), $1, 'P0', 'sky', 'en')`, household)
+	require.NoError(t, err)
+	require.NoError(t, join.Commit(ctx))
+
+	requireRefusal(t, <-answer, http.StatusConflict, "household_full")
+	rollback(busy)
+	noMail(t, s.mailbox)
+	assert.Equal(t, 2, s.rows(t, "members"))
+	assert.Equal(t, 3, s.rows(t, "invites"))
 }
 
 // The mail limits: one per recipient a minute and twenty a household an hour.

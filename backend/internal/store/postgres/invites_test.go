@@ -100,6 +100,42 @@ func TestInviteRepository(t *testing.T) {
 	assert.Equal(t, "kim@example.com", found.Email)
 }
 
+// Headcount counts the household's members and invites, expired ones
+// included, and nothing of another household.
+func TestTheHeadcount(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, _ := d.household(t, "owner@example.com")
+	other, _ := d.household(t, "other@example.com")
+	d.addInvite(t, other, "lee@example.com", inviteHash("other lee"))
+	headcount := func(email string) store.Headcount {
+		t.Helper()
+		var c store.Headcount
+		require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+			var err error
+			c, err = NewInviteRepository().Headcount(ctx, email)
+			return err
+		}))
+		return c
+	}
+
+	assert.Equal(t, store.Headcount{People: 1}, headcount("lee@example.com"), "the owner alone")
+	d.addInvite(t, hh, "kim@example.com", inviteHash("kim"))
+	_, err := d.admin.Exec(t.Context(), `INSERT INTO invites (id, household_id, token_hash, email, name, created_at, sent_at, expires_at)
+		VALUES ($1, $2, $3, 'old@example.com', 'Old', $4, $4, $5)`, newID(), hh, inviteHash("old"), at.Add(-30*24*time.Hour), at.Add(-23*24*time.Hour))
+	require.NoError(t, err)
+	assert.Equal(t, store.Headcount{People: 3}, headcount("lee@example.com"), "an expired invite still counts")
+	assert.Equal(t, store.Headcount{People: 3, Invited: true}, headcount("kim@example.com"))
+	assert.Equal(t, store.Headcount{People: 3, Invited: true}, headcount("old@example.com"))
+
+	_, err = NewInviteRepository().Headcount(t.Context(), "kim@example.com")
+	require.ErrorIs(t, err, ErrNoTransaction)
+	err = d.inIdentity(t, func(ctx context.Context) error {
+		_, err := NewInviteRepository().Headcount(ctx, "kim@example.com")
+		return err
+	})
+	assert.ErrorIs(t, err, ErrNotHouseholdTransaction)
+}
+
 func TestAnInviteIsClaimedOnceWhileItLasts(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, _ := d.household(t, "owner@example.com")

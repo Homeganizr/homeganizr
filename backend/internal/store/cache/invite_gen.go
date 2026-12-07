@@ -42,6 +42,12 @@ func (r *InviteRepository) Get(ctx context.Context, id uuid.UUID) (store.Invite,
 	return r.next.Get(ctx, id)
 }
 
+// Headcount passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *InviteRepository) Headcount(ctx context.Context, email string) (store.Headcount, error) {
+	return r.next.Headcount(ctx, email)
+}
+
 // List passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *InviteRepository) List(ctx context.Context) ([]store.Invite, error) {

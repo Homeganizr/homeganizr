@@ -226,20 +226,19 @@ func (s *MembershipService) Invite(ctx context.Context, name, email string) (sto
 
 // room refuses an invite the household has no room for (ErrHouseholdFull),
 // or one for an address that already has a waiting invite
-// (ErrAlreadyInvited). Inside a household transaction.
+// (ErrAlreadyInvited). Inside a household transaction. The count is one
+// snapshot (InviteRepository.Headcount): outside the members lock, a join
+// committing between a count of members and a count of invites would
+// otherwise show a full household as having room.
 func (s *MembershipService) room(ctx context.Context, email string) error {
-	members, err := s.accounts.Members.List(ctx)
+	count, err := s.invites.Headcount(ctx, email)
 	if err != nil {
 		return err
 	}
-	invites, err := s.invites.List(ctx)
-	if err != nil {
-		return err
-	}
-	if slices.ContainsFunc(invites, func(i store.Invite) bool { return i.Email == email }) {
+	if count.Invited {
 		return ErrAlreadyInvited
 	}
-	if len(members)+len(invites) >= MaxHouseholdPeople {
+	if count.People >= MaxHouseholdPeople {
 		return ErrHouseholdFull
 	}
 	return nil
