@@ -108,7 +108,7 @@ The repository is public, under the MIT licence.
 | Secret scanning and push protection | On. GitHub blocks a push that contains a recognised secret. |
 | Browser tests | The `e2e` workflow runs the Playwright specs on every push to `main`. On a pull request they run only on request: add the label `run-e2e`; the workflow removes the label and runs the tests once. Add it again to run them again. (Owner's rule, 2026-12-05.) |
 | Dependabot alerts | On. Automatic security updates are off. |
-| CI | The `ci` workflow runs lint, tests, build, the generated-code check and the secret scan once per pull request update and on every push to `main`; a newer push cancels the run before it. It starts a PostgreSQL service, runs the migrations up, down and up again, and runs the database tests against it. The Go test results appear in the job summary, and the JUnit report is kept as an artifact. In CI (`CI=true`) a database test that cannot reach PostgreSQL fails; locally, without Docker, it is skipped. |
+| CI | The `ci` workflow runs lint, tests, build, the generated-code check, the secret scan and the [[architecture#Local tooling\|Go vulnerability check]] once per pull request update and on every push to `main`. A newer push cancels the previous run. It starts a PostgreSQL service, runs the migrations up, down and up again, and runs the database tests against it. The Go test results appear in the job summary, and the JUnit report is kept as an artifact. In CI (`CI=true`) a database test that cannot reach PostgreSQL fails; locally, without Docker, it is skipped. |
 
 ## Not set up yet
 
