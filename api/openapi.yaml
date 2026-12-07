@@ -1248,9 +1248,11 @@ paths:
       description: >-
         Marks an open occurrence (an entry of Now) as done, today. It leaves
         Now at once. For a task that repeats after completion, the next
-        occurrence is set at the same time, one interval after today, and its
-        date is returned as next_date; nothing follows when that date would
-        fall after the task's end date, and nothing follows a one-off task. It
+        occurrence is set at the same time, one interval after today. For a
+        task that repeats on the calendar, the following calendar date is set,
+        and doing it does not move that date. Either way the date is returned
+        as next_date; nothing follows when it would fall after the task's end
+        date, and nothing follows a one-off task. It
         can be undone for a short time (10 seconds by default), which also
         takes the next occurrence back. Any signed-in member may do it. Every
         connection of the household receives a tasks.changed message. Limited
@@ -1289,9 +1291,11 @@ paths:
         Takes an open occurrence (an entry of Now) off Now without doing it.
         Nothing about it is shown afterwards. For a task that repeats after
         completion, the next occurrence is set at the same time, one interval
-        after today, and its date is returned as next_date; nothing follows
-        when that date would fall after the task's end date, and nothing
-        follows a one-off task. It can be undone for a short time (10 seconds
+        after today. For a task that repeats on the calendar, the following
+        calendar date is set, and discarding it does not move that date.
+        Either way the date is returned as next_date; nothing follows when it
+        would fall after the task's end date, and nothing follows a one-off
+        task. It can be undone for a short time (10 seconds
         by default), which also takes the next occurrence back. Any signed-in
         member may do it. Every connection of the household receives a
         tasks.changed message. Limited per member (every change to tasks counts
@@ -2288,9 +2292,11 @@ components:
           format: date
           description: >-
             The date of the next occurrence this action set, for a task that
-            repeats after completion. Absent for a one-off task, and when
-            nothing follows because the next date would fall after the task's
-            end date.
+            repeats after completion (one interval after the day of the
+            action) or on the calendar (the following calendar date, which the
+            action never moves). Absent for a one-off task, and when nothing
+            follows because the next date would fall after the task's end
+            date.
     Invite:
       type: object
       description: >-
