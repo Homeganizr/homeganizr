@@ -77,11 +77,16 @@ func (h *Handler) GetUpcoming(ctx context.Context, _ gen.GetUpcomingRequestObjec
 	if err != nil {
 		return nil, err
 	}
+	tasks, sent := upcomingTasksToAPI(ctx, up.Tasks)
 	days := make([]gen.UpcomingDay, 0, len(up.Days))
 	for _, d := range up.Days {
-		days = append(days, gen.UpcomingDay{Date: dateToAPI(d.Date), Entries: upcomingEntriesToAPI(ctx, d.Entries)})
+		entries := upcomingEntriesToAPI(d.Entries, sent)
+		if len(entries) == 0 {
+			continue // every task of the day was left out
+		}
+		days = append(days, gen.UpcomingDay{Date: dateToAPI(d.Date), Entries: entries})
 	}
-	return gen.GetUpcoming200JSONResponse{Today: dateToAPI(up.Today), From: dateToAPI(up.From), To: dateToAPI(up.To), Days: days}, nil
+	return gen.GetUpcoming200JSONResponse{Today: dateToAPI(up.Today), From: dateToAPI(up.From), To: dateToAPI(up.To), Tasks: tasks, Days: days}, nil
 }
 
 func (h *Handler) GetTask(ctx context.Context, req gen.GetTaskRequestObject) (gen.GetTaskResponseObject, error) {
@@ -585,34 +590,48 @@ func timeOfDayToAPI(t schedule.TimeOfDay) *gen.TimeOfDay {
 	return &v
 }
 
-// upcomingEntriesToAPI is a day's entries in their order; never nil. An entry
-// whose schedule the contract cannot carry is left out and logged as an
-// error, as for Now.
-func upcomingEntriesToAPI(ctx context.Context, list []service.UpcomingEntry) []gen.UpcomingEntry {
-	out := make([]gen.UpcomingEntry, 0, len(list))
-	for _, u := range list {
-		o := u.Occurrence
+// upcomingTasksToAPI is the tasks of Upcoming, each converted once; never
+// nil. A task whose schedule the contract cannot carry is left out, with all
+// its entries, and logged once as an error with its id, as for Now. The set
+// holds the ids of the tasks that are in the answer.
+func upcomingTasksToAPI(ctx context.Context, list []store.NowOccurrence) ([]gen.UpcomingTask, map[uuid.UUID]struct{}) {
+	out := make([]gen.UpcomingTask, 0, len(list))
+	sent := make(map[uuid.UUID]struct{}, len(list))
+	for _, o := range list {
 		sch, err := taskScheduleToAPI(o.Task.Schedule)
 		if err != nil {
-			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "entry left out of Upcoming: its schedule cannot be sent",
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "task left out of Upcoming: its schedule cannot be sent",
 				slog.String(observability.KeyTaskID, o.Task.ID.String()), observability.Err(err))
 			continue
 		}
-		e := gen.UpcomingEntry{
-			TaskId: o.Task.ID, Title: o.Task.Title, Schedule: sch, TimeOfDay: timeOfDayToAPI(o.Task.TimeOfDay),
-			Actionable: u.Actionable, Deadline: u.Deadline,
-		}
-		if u.Actionable {
-			id := o.ID
-			e.OccurrenceId = &id
-		}
+		t := gen.UpcomingTask{Id: o.Task.ID, Title: o.Task.Title, Schedule: sch, TimeOfDay: timeOfDayToAPI(o.Task.TimeOfDay)}
 		if o.Assignee != nil {
 			m := memberToAPI(*o.Assignee)
-			e.Assignee = &m
+			t.Assignee = &m
 		}
 		if o.Room != nil {
 			r := roomToAPI(*o.Room)
-			e.Room = &r
+			t.Room = &r
+		}
+		out = append(out, t)
+		sent[o.Task.ID] = struct{}{}
+	}
+	return out, sent
+}
+
+// upcomingEntriesToAPI is a day's entries in their order, without those of a
+// task that is not in sent; never nil.
+func upcomingEntriesToAPI(list []service.UpcomingEntry, sent map[uuid.UUID]struct{}) []gen.UpcomingEntry {
+	out := make([]gen.UpcomingEntry, 0, len(list))
+	for _, u := range list {
+		o := u.Occurrence
+		if _, ok := sent[o.Task.ID]; !ok {
+			continue
+		}
+		e := gen.UpcomingEntry{TaskId: o.Task.ID, Actionable: u.Actionable, Deadline: u.Deadline}
+		if u.Actionable {
+			id := o.ID
+			e.OccurrenceId = &id
 		}
 		out = append(out, e)
 	}

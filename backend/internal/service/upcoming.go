@@ -19,6 +19,11 @@ type Upcoming struct {
 	Today schedule.Date
 	// From and To are the first and last day of the window, both included.
 	From, To schedule.Date
+	// Tasks are the tasks that have an entry in the window, each once, the
+	// oldest first: the one place a task's title, schedule, time of day,
+	// assignee and room are given. Occurrence.ID and Due are those of its
+	// open occurrence, not of any entry.
+	Tasks []store.NowOccurrence
 	// Days are the dates with something planned, the earliest first.
 	Days []UpcomingDay
 }
@@ -60,7 +65,7 @@ func (s *TaskService) GetUpcoming(ctx context.Context) (Upcoming, error) {
 	if err != nil {
 		return Upcoming{}, err
 	}
-	up := Upcoming{Today: today, From: today.AddDays(1), To: today.AddDays(UpcomingDays), Days: []UpcomingDay{}}
+	up := Upcoming{Today: today, From: today.AddDays(1), To: today.AddDays(UpcomingDays), Tasks: []store.NowOccurrence{}, Days: []UpcomingDay{}}
 	var entries []UpcomingEntry
 	for _, o := range open {
 		task := engineTask(o.Task)
@@ -69,6 +74,9 @@ func (s *TaskService) GetUpcoming(ctx context.Context) (Upcoming, error) {
 			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "task left out of Upcoming: its dates cannot be worked out",
 				slog.String(observability.KeyTaskID, o.Task.ID.String()), observability.Err(err))
 			continue
+		}
+		if len(dates) > 0 {
+			up.Tasks = append(up.Tasks, o)
 		}
 		deadline := task.Schedule.Kind == schedule.OneOffKind && task.Schedule.OneOff.Mode == schedule.Deadline
 		for _, d := range dates {
@@ -82,6 +90,7 @@ func (s *TaskService) GetUpcoming(ctx context.Context) (Upcoming, error) {
 			entries = append(entries, e)
 		}
 	}
+	slices.SortFunc(up.Tasks, byCreation)
 	// The order Now uses: the date, then the moment each is due, then the
 	// older task.
 	order := newDueOrder(loc)

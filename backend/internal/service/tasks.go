@@ -263,7 +263,7 @@ func (s *TaskService) leaveOutDue(ctx context.Context, open []store.NowOccurrenc
 			kept = append(kept, o)
 			continue
 		}
-		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "occurrence left out of Now: its task could not be brought up to date",
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "occurrence left out: its task could not be brought up to date",
 			slog.String(observability.KeyTaskID, o.Task.ID.String()), slog.String(observability.KeyOccurrenceID, o.ID.String()))
 	}
 	return kept

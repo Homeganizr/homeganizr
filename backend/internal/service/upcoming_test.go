@@ -9,8 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
 // The fixture's day is Sunday 6 December 2026 in Auckland: the window is
@@ -348,4 +350,77 @@ func TestActingEarlyOnAFutureOccurrence(t *testing.T) {
 			assert.Equal(t, map[schedule.Date][]string{day(20): {"letter"}, day(21): {"form"}}, rowsOf(f.upcoming(t, ctx)))
 		})
 	}
+}
+
+// A task is in Upcoming's tasks once, with its entries referring to it, and
+// only when it has an entry; the oldest first.
+func TestUpcomingListsEachTaskOnce(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	f.create(t, ctx, "first", weekly(time.Thursday))
+	f.create(t, ctx, "second", onDay(9))
+	f.create(t, ctx, "no entry", noDate())
+	f.createWith(t, ctx, service.TaskInput{Title: "too far", Schedule: schedule.Schedule{
+		Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: jan(11)}}})
+
+	up := f.upcoming(t, ctx)
+	require.Len(t, up.Tasks, 2, "a task with nothing in the window is not here")
+	assert.Equal(t, "first", up.Tasks[0].Task.Title)
+	assert.Equal(t, "second", up.Tasks[1].Task.Title)
+	count := map[string]int{}
+	for _, d := range up.Days {
+		for _, e := range d.Entries {
+			count[e.Occurrence.Task.Title]++
+		}
+	}
+	assert.Equal(t, map[string]int{"first": 5, "second": 1}, count, "the weekly task is on five dates and in tasks once")
+}
+
+// A stored task the engine refuses to project is left out of Upcoming, with
+// every row it would have had, and logged once at Error with its id; the rest
+// of the household is there.
+func TestUpcomingLeavesOutATaskTheEngineRefuses(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	bad := f.create(t, ctx, "bad", daily())
+	f.create(t, ctx, "good", weekly(time.Thursday))
+	stored := f.repo.tasks[bad.ID]
+	stored.Schedule.Calendar.Every = 0 // what no engine can project
+	f.repo.tasks[bad.ID] = stored
+
+	up := f.upcoming(t, ctx)
+	require.Len(t, up.Tasks, 1)
+	assert.Equal(t, "good", up.Tasks[0].Task.Title)
+	for _, d := range up.Days {
+		for _, e := range d.Entries {
+			assert.Equal(t, "good", e.Occurrence.Task.Title, "no row of the bad task, projections included")
+		}
+	}
+	assert.NotEmpty(t, up.Days)
+	line := f.logs.One("task left out of Upcoming: its dates cannot be worked out")
+	assert.Equal(t, "ERROR", line.Level)
+	assert.Equal(t, bad.ID.String(), line.Str(observability.KeyTaskID))
+}
+
+// A task that could not be brought up to date is left out of Upcoming as it
+// is of Now, projections included, and logged.
+func TestUpcomingLeavesOutATaskThatCouldNotBeBroughtUpToDate(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	b := f.withBoard()
+	hh := mustHousehold(t, ctx)
+	tasks := []store.Task{f.create(t, ctx, "a", daily()), f.create(t, ctx, "b", daily())}
+	f.clock.Advance(24 * time.Hour) // Monday 7th
+	b.next[hh] = f.clock.Now().Add(-time.Minute)
+	f.svc.Tasks = failingTask{f.repo, tasks[1].ID}
+	require.Equal(t, 1, f.runJob(t, ctx).Failed)
+
+	up := f.upcoming(t, ctx)
+	require.Len(t, up.Tasks, 1)
+	assert.Equal(t, "a", up.Tasks[0].Task.Title)
+	for _, d := range up.Days {
+		for _, e := range d.Entries {
+			assert.Equal(t, "a", e.Occurrence.Task.Title, "nothing of b, not even a projection")
+		}
+	}
+	left := f.logs.One("occurrence left out: its task could not be brought up to date")
+	assert.Equal(t, "ERROR", left.Level)
+	assert.Equal(t, tasks[1].ID.String(), left.Str(observability.KeyTaskID))
 }

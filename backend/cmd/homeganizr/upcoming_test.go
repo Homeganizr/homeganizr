@@ -13,15 +13,18 @@ type upcomingView struct {
 	Today string `json:"today"`
 	From  string `json:"from"`
 	To    string `json:"to"`
-	Days  []struct {
+	Tasks []struct {
+		ID        string  `json:"id"`
+		Title     string  `json:"title"`
+		TimeOfDay *string `json:"time_of_day"`
+	} `json:"tasks"`
+	Days []struct {
 		Date    string `json:"date"`
 		Entries []struct {
-			OccurrenceID string  `json:"occurrence_id"`
-			Actionable   bool    `json:"actionable"`
-			Deadline     bool    `json:"deadline"`
-			TaskID       string  `json:"task_id"`
-			Title        string  `json:"title"`
-			TimeOfDay    *string `json:"time_of_day"`
+			OccurrenceID string `json:"occurrence_id"`
+			Actionable   bool   `json:"actionable"`
+			Deadline     bool   `json:"deadline"`
+			TaskID       string `json:"task_id"`
 		} `json:"entries"`
 	} `json:"days"`
 }
@@ -35,12 +38,22 @@ func (a tasksAPI) upcoming(t *testing.T) upcomingView {
 	return u
 }
 
+// title is the title of the task an entry refers to.
+func (u upcomingView) title(taskID string) string {
+	for _, task := range u.Tasks {
+		if task.ID == taskID {
+			return task.Title
+		}
+	}
+	return ""
+}
+
 // rows are the titles by date, a row that cannot be acted on marked "~".
 func (u upcomingView) rows() map[string][]string {
 	out := map[string][]string{}
 	for _, d := range u.Days {
 		for _, e := range d.Entries {
-			title := e.Title
+			title := u.title(e.TaskID)
 			if !e.Actionable {
 				title = "~" + title
 			}
@@ -97,8 +110,14 @@ func TestUpcomingFromCreationToActingEarly(t *testing.T) {
 	}
 	form := up.Days[1].Entries[0]
 	assert.True(t, form.Deadline)
-	require.NotNil(t, form.TimeOfDay)
-	assert.Equal(t, "08:30", *form.TimeOfDay)
+	assert.Equal(t, "form", up.title(form.TaskID))
+	for _, task := range up.Tasks {
+		if task.ID == form.TaskID {
+			require.NotNil(t, task.TimeOfDay)
+			assert.Equal(t, "08:30", *task.TimeOfDay)
+		}
+	}
+	assert.Len(t, up.Tasks, 5, "each task once, however many dates it is on: tomorrow, last day, form, filter, bins")
 	assert.NotEmpty(t, form.OccurrenceID)
 	assert.NotContains(t, api.do(t, http.MethodGet, "/api/v1/upcoming", "").Body.String(), `"~`)
 
@@ -136,7 +155,7 @@ func TestUpcomingFromCreationToActingEarly(t *testing.T) {
 
 	// A one-off completed early leaves.
 	tomorrow := api.upcoming(t).Days[0].Entries[0]
-	require.Equal(t, "tomorrow", tomorrow.Title)
+	require.Equal(t, "tomorrow", api.upcoming(t).title(tomorrow.TaskID))
 	require.Equal(t, http.StatusOK, api.do(t, http.MethodPost, occurrencePath(tomorrow.OccurrenceID, "complete"), "").Code)
 	assert.NotContains(t, api.upcoming(t).rows(), "2026-12-06")
 }

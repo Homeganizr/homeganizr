@@ -704,7 +704,7 @@ description = "Task editor: saving a task did not go through because other tasks
 other = "Tasks are busy right now. Nothing was saved. Try again in a moment."
 
 [error.unavailable.now_busy]
-description = "Now: the list could not be read because another request was bringing the household's tasks up to date at the same moment. Nothing is wrong; trying again works."
+description = "Now and Upcoming: the list could not be read because another request was bringing the household's tasks up to date at the same moment. Nothing is wrong; trying again works."
 other = "The list is being brought up to date. Try again in a moment."
 
 [error.task_not_found.missing]

@@ -218,7 +218,7 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 
 	res = call("get_upcoming", map[string]any{})
 	require.False(t, res.IsError, "%+v", res.Content)
-	assert.JSONEq(t, `{"today":"2026-12-06","from":"2026-12-07","to":"2027-01-10","days":[]}`, string(text(res)))
+	assert.JSONEq(t, `{"today":"2026-12-06","from":"2026-12-07","to":"2027-01-10","tasks":[],"days":[]}`, string(text(res)))
 
 	res = call("complete_occurrence", map[string]any{"occurrenceId": occ})
 	require.False(t, res.IsError, "%+v", res.Content)
