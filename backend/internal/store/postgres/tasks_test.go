@@ -747,7 +747,7 @@ func TestRepeatingTasksAreStored(t *testing.T) {
 		assert.Equal(t, monthly, got.Schedule)
 
 		_, err = tasks.Create(ctx, newID(), store.TaskFields{Title: "x", Schedule: schedule.Schedule{Kind: schedule.CalendarKind}}, at)
-		assert.ErrorIs(t, err, errUnstorableSchedule, "a calendar schedule cannot be stored yet")
+		assert.ErrorIs(t, err, errUnstorableSchedule, "a calendar schedule without its rule cannot be stored")
 		return nil
 	}))
 }

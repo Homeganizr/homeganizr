@@ -22,3 +22,9 @@ func (r *HouseholdRepository) Create(ctx context.Context, timeZone string, creat
 func (r *HouseholdRepository) Get(ctx context.Context) (store.Household, error) {
 	return r.next.Get(ctx)
 }
+
+// SetRollForwardAt passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time) error {
+	return r.next.SetRollForwardAt(ctx, at)
+}

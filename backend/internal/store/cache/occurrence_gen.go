@@ -67,6 +67,12 @@ func (r *OccurrenceRepository) OpenNext(ctx context.Context, id uuid.UUID, taskI
 	return r.next.OpenNext(ctx, id, taskID, follows, due, at)
 }
 
+// Record passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *OccurrenceRepository) Record(ctx context.Context, taskID uuid.UUID, closed []store.ClosedOccurrence, at time.Time) error {
+	return r.next.Record(ctx, taskID, closed, at)
+}
+
 // Reopen passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *OccurrenceRepository) Reopen(ctx context.Context, id uuid.UUID) error {

@@ -25,7 +25,25 @@ type HouseholdRepository interface {
 	Create(ctx context.Context, timeZone string, createdAt time.Time) (Household, error)
 	// Get returns the transaction's household.
 	Get(ctx context.Context) (Household, error)
+	// SetRollForwardAt records when the household's tasks are next to be
+	// brought up to date: the start of its next day. A time earlier than the
+	// one recorded is ignored.
+	SetRollForwardAt(ctx context.Context, at time.Time) error
 }
+
+// RollForwardRepository finds the households whose tasks are due to be
+// brought up to date. It is the one question asked across households, and
+// runs in an identity transaction (which names no household): it answers
+// with ids only, and only of households due by the database's clock.
+type RollForwardRepository interface {
+	// Due returns the ids of at most RollForwardBatch households whose time
+	// to be brought up to date has come, soonest first.
+	Due(ctx context.Context) ([]uuid.UUID, error)
+}
+
+// RollForwardBatch is the most households RollForwardRepository.Due
+// returns at once.
+const RollForwardBatch = 1000
 
 // Member is a person of a household.
 type Member struct {

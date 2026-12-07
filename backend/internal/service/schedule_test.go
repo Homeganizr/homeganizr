@@ -41,6 +41,10 @@ func (h oneHousehold) Get(ctx context.Context) (store.Household, error) {
 	return store.Household{ID: id, TimeZone: h.timeZone}, nil
 }
 
+func (h oneHousehold) SetRollForwardAt(context.Context, time.Time) error {
+	return errors.New("not in this test")
+}
+
 // inline runs fn without a database.
 type inline struct{}
 

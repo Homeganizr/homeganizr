@@ -18,6 +18,15 @@ func NewHouseholdRepository(next store.HouseholdRepository) *HouseholdRepository
 	return &HouseholdRepository{next: next}
 }
 
+// RollForwardRepository wraps a store.RollForwardRepository.
+type RollForwardRepository struct {
+	next store.RollForwardRepository
+}
+
+func NewRollForwardRepository(next store.RollForwardRepository) *RollForwardRepository {
+	return &RollForwardRepository{next: next}
+}
+
 // MemberRepository wraps a store.MemberRepository.
 type MemberRepository struct {
 	next store.MemberRepository

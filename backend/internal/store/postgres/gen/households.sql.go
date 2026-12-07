@@ -14,7 +14,7 @@ import (
 
 const createHousehold = `-- name: CreateHousehold :exec
 
-INSERT INTO households (id, time_zone, created_at) VALUES ($1, $2, $3)
+INSERT INTO households (id, time_zone, created_at, roll_forward_at) VALUES ($1, $2, $3, $3)
 `
 
 type CreateHouseholdParams struct {
@@ -27,6 +27,8 @@ type CreateHouseholdParams struct {
 // transaction. Each one names the household itself (the repository passes
 // the transaction's household, never a value from a service), and
 // row-level security enforces the same rule a second time.
+// A new household's tasks are due to be brought up to date as soon as it
+// exists, by the app's clock (00009).
 func (q *Queries) CreateHousehold(ctx context.Context, arg CreateHouseholdParams) error {
 	_, err := q.db.Exec(ctx, createHousehold, arg.ID, arg.TimeZone, arg.CreatedAt)
 	return err
@@ -64,9 +66,15 @@ const getHousehold = `-- name: GetHousehold :one
 SELECT id, time_zone, created_at FROM households WHERE id = $1
 `
 
-func (q *Queries) GetHousehold(ctx context.Context, id uuid.UUID) (Household, error) {
+type GetHouseholdRow struct {
+	ID        uuid.UUID
+	TimeZone  string
+	CreatedAt time.Time
+}
+
+func (q *Queries) GetHousehold(ctx context.Context, id uuid.UUID) (GetHouseholdRow, error) {
 	row := q.db.QueryRow(ctx, getHousehold, id)
-	var i Household
+	var i GetHouseholdRow
 	err := row.Scan(&i.ID, &i.TimeZone, &i.CreatedAt)
 	return i, err
 }
@@ -96,6 +104,33 @@ func (q *Queries) GetMember(ctx context.Context, arg GetMemberParams) (Member, e
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const householdsToRollForward = `-- name: HouseholdsToRollForward :many
+SELECT id::uuid AS id FROM public.households_to_roll_forward() AS id
+`
+
+// Identity transaction, across households: through the owner's function,
+// which gives only the ids of households that are due by the database's
+// clock (00009), at most 1000.
+func (q *Queries) HouseholdsToRollForward(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, householdsToRollForward)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listMembers = `-- name: ListMembers :many
@@ -133,6 +168,23 @@ func (q *Queries) ListMembers(ctx context.Context, householdID uuid.UUID) ([]Mem
 		return nil, err
 	}
 	return items, nil
+}
+
+const setRollForwardAt = `-- name: SetRollForwardAt :exec
+UPDATE households SET roll_forward_at = GREATEST(roll_forward_at, $1::timestamptz) WHERE id = $2
+`
+
+type SetRollForwardAtParams struct {
+	At time.Time
+	ID uuid.UUID
+}
+
+// When the household's tasks are next to be brought up to date (00009). It
+// never moves back: two instances finishing the same household with clocks a
+// little apart leave the later time.
+func (q *Queries) SetRollForwardAt(ctx context.Context, arg SetRollForwardAtParams) error {
+	_, err := q.db.Exec(ctx, setRollForwardAt, arg.At, arg.ID)
+	return err
 }
 
 const updateMemberLanguage = `-- name: UpdateMemberLanguage :one

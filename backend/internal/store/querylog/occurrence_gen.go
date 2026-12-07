@@ -89,6 +89,13 @@ func (r *OccurrenceRepository) OpenNext(ctx context.Context, id uuid.UUID, taskI
 	return r0, err
 }
 
+func (r *OccurrenceRepository) Record(ctx context.Context, taskID uuid.UUID, closed []store.ClosedOccurrence, at time.Time) error {
+	start := time.Now()
+	err := r.next.Record(ctx, taskID, closed, at)
+	r.log.Observe(ctx, "occurrence", "Record", start, err)
+	return err
+}
+
 func (r *OccurrenceRepository) Reopen(ctx context.Context, id uuid.UUID) error {
 	start := time.Now()
 	err := r.next.Reopen(ctx, id)
