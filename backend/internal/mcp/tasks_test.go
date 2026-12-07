@@ -1,0 +1,196 @@
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/google/uuid"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/api"
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
+	"github.com/homeganizr/homeganizr/backend/internal/handler"
+	"github.com/homeganizr/homeganizr/backend/internal/logtest"
+	"github.com/homeganizr/homeganizr/backend/internal/schedule"
+	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
+)
+
+// fakeTasks is a household's tasks in memory, behind the task service's
+// interface; it refuses what the service would.
+type fakeTasks struct {
+	tasks map[uuid.UUID]store.Task
+	// open is each open occurrence's task; done each closed one's.
+	open, done map[uuid.UUID]uuid.UUID
+}
+
+func newFakeTasks() *fakeTasks {
+	return &fakeTasks{tasks: map[uuid.UUID]store.Task{}, open: map[uuid.UUID]uuid.UUID{}, done: map[uuid.UUID]uuid.UUID{}}
+}
+
+func (f *fakeTasks) GetNow(context.Context) (service.Now, error) {
+	now := service.Now{Today: schedule.Date{Year: 2026, Month: 12, Day: 6}, DueToday: []store.NowOccurrence{}, StillOpen: []store.NowOccurrence{}}
+	for occ, task := range f.open {
+		now.AnyTime = append(now.AnyTime, store.NowOccurrence{ID: occ, Task: f.tasks[task]})
+	}
+	return now, nil
+}
+
+func (f *fakeTasks) Get(_ context.Context, id uuid.UUID) (store.Task, error) {
+	t, ok := f.tasks[id]
+	if !ok {
+		return store.Task{}, service.ErrTaskNotFound
+	}
+	return t, nil
+}
+
+func (f *fakeTasks) Create(_ context.Context, in service.TaskInput) (store.Task, error) {
+	if in.Title == "" {
+		return store.Task{}, service.ErrTitleBlank
+	}
+	t := store.Task{ID: uuid.New(), Title: in.Title, Notes: in.Notes, Schedule: in.Schedule, AssigneeID: in.AssigneeID, RoomID: in.RoomID}
+	f.tasks[t.ID] = t
+	f.open[uuid.New()] = t.ID
+	return t, nil
+}
+
+func (f *fakeTasks) Update(_ context.Context, id uuid.UUID, in service.TaskInput) (store.Task, error) {
+	t, ok := f.tasks[id]
+	if !ok {
+		return store.Task{}, service.ErrTaskNotFound
+	}
+	t.Title, t.Notes, t.Schedule = in.Title, in.Notes, in.Schedule
+	f.tasks[id] = t
+	return t, nil
+}
+
+func (f *fakeTasks) Complete(_ context.Context, occ uuid.UUID) error {
+	task, ok := f.open[occ]
+	if !ok {
+		if _, closed := f.done[occ]; closed {
+			return service.ErrOccurrenceNotOpen
+		}
+		return service.ErrOccurrenceNotFound
+	}
+	delete(f.open, occ)
+	f.done[occ] = task
+	return nil
+}
+
+func (f *fakeTasks) Discard(ctx context.Context, occ uuid.UUID) error { return f.Complete(ctx, occ) }
+
+func (f *fakeTasks) Undo(_ context.Context, occ uuid.UUID) error {
+	task, ok := f.done[occ]
+	if !ok {
+		return service.ErrCannotUndo
+	}
+	delete(f.done, occ)
+	f.open[occ] = task
+	return nil
+}
+
+type fakeMembers struct{ members []store.Member }
+
+func (f fakeMembers) List(context.Context) ([]store.Member, error) { return f.members, nil }
+
+// The task tools call the same service as the HTTP operations, as the
+// member the request is identified as.
+func TestTaskToolsCallTheTaskService(t *testing.T) {
+	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), Language: "en"}
+	sam := store.Member{ID: id.MemberID, Name: "Sam", Colour: "lime"}
+	h, err := api.NewHandler(handler.New(stubHealth{}, nil, nil, nil).WithTasks(newFakeTasks()).WithMembers(fakeMembers{[]store.Member{sam}}), api.PipelineConfig{
+		MaxBodyBytes: 1 << 20, Authenticator: oneMember{id: id}, Carriers: []api.Carrier{everyRequest{}},
+	})
+	require.NoError(t, err)
+	srv, err := New(Config{API: h, Logger: logtest.Discard()})
+	require.NoError(t, err)
+	ts := httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+	session, err := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "0"}, nil).
+		Connect(t.Context(), &sdk.StreamableClientTransport{Endpoint: ts.URL}, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = session.Close() })
+
+	call := func(name string, args map[string]any) *sdk.CallToolResult {
+		t.Helper()
+		res, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: name, Arguments: args})
+		require.NoError(t, err)
+		return res
+	}
+	text := func(res *sdk.CallToolResult) []byte {
+		t.Helper()
+		require.NotEmpty(t, res.Content)
+		c, ok := res.Content[0].(*sdk.TextContent)
+		require.True(t, ok)
+		return []byte(c.Text)
+	}
+	whenever := map[string]any{"kind": "oneOff", "when": map[string]any{"mode": "noDate"}}
+
+	res := call("list_members", map[string]any{})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.JSONEq(t, `[{"id":"`+sam.ID.String()+`","name":"Sam","colour":"lime"}]`, string(text(res)))
+
+	res = call("create_task", map[string]any{"body": map[string]any{"title": "Water the plants", "notes": "Twice", "schedule": whenever}})
+	require.False(t, res.IsError, "%+v", res.Content)
+	var task struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+		Notes string `json:"notes"`
+	}
+	require.NoError(t, json.Unmarshal(text(res), &task))
+	assert.Equal(t, "Water the plants", task.Title)
+	assert.Equal(t, "Twice", task.Notes)
+
+	res = call("get_task", map[string]any{"taskId": task.ID})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.Contains(t, string(text(res)), `"Water the plants"`)
+
+	res = call("update_task", map[string]any{"taskId": task.ID, "body": map[string]any{"title": "Water the ferns", "schedule": whenever}})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.Contains(t, string(text(res)), `"Water the ferns"`)
+	assert.NotContains(t, string(text(res)), `"notes"`, "a field left out is emptied")
+
+	res = call("get_now", map[string]any{})
+	require.False(t, res.IsError, "%+v", res.Content)
+	var now struct {
+		Today   string `json:"today"`
+		AnyTime []struct {
+			OccurrenceID string `json:"occurrence_id"`
+			TaskID       string `json:"task_id"`
+		} `json:"any_time"`
+	}
+	require.NoError(t, json.Unmarshal(text(res), &now))
+	assert.Equal(t, "2026-12-06", now.Today)
+	require.Len(t, now.AnyTime, 1)
+	assert.Equal(t, task.ID, now.AnyTime[0].TaskID)
+	occ := now.AnyTime[0].OccurrenceID
+
+	res = call("complete_occurrence", map[string]any{"occurrenceId": occ})
+	require.False(t, res.IsError, "%+v", res.Content)
+	res = call("complete_occurrence", map[string]any{"occurrenceId": occ})
+	assert.True(t, res.IsError)
+	assert.Contains(t, string(text(res)), `"occurrence_not_open"`)
+	res = call("undo_occurrence", map[string]any{"occurrenceId": occ})
+	require.False(t, res.IsError, "%+v", res.Content)
+	res = call("undo_occurrence", map[string]any{"occurrenceId": occ})
+	assert.True(t, res.IsError)
+	assert.JSONEq(t, `{"code":"cannot_undo","message":"That can't be undone anymore."}`, string(text(res)))
+	res = call("discard_occurrence", map[string]any{"occurrenceId": occ})
+	require.False(t, res.IsError, "%+v", res.Content)
+
+	// Refusals are error results with the contract's code.
+	res = call("get_task", map[string]any{"taskId": uuid.NewString()})
+	assert.True(t, res.IsError)
+	assert.Contains(t, string(text(res)), `"task_not_found"`)
+	res = call("discard_occurrence", map[string]any{"occurrenceId": uuid.NewString()})
+	assert.True(t, res.IsError)
+	assert.Contains(t, string(text(res)), `"occurrence_not_found"`)
+	res = call("create_task", map[string]any{"body": map[string]any{"title": "x", "schedule": map[string]any{"kind": "oneOff", "when": map[string]any{"mode": "someday"}}}})
+	assert.True(t, res.IsError, "the contract refuses an unknown mode, over MCP as over HTTP")
+	res = call("create_task", map[string]any{"body": map[string]any{"title": "x", "schedule": whenever, "colour": "red"}})
+	assert.True(t, res.IsError, "an unknown property is refused, as over HTTP")
+}

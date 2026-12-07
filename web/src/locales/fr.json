@@ -27,7 +27,27 @@
   "screens": {
     "now": {
       "title": "À faire",
-      "sub": "Les tâches du jour dans la maison, et celles qui restent en attente."
+      "sub": "Les tâches du jour dans la maison, et celles qui restent en attente.",
+      "todaySection": "Aujourd'hui",
+      "openSection": "En attente",
+      "openNote": "Des jours précédents",
+      "anySection": "À tout moment",
+      "anyNote": "Pas de jour fixe",
+      "emptyTitle": "Rien de prévu aujourd'hui",
+      "emptyText": "La maison peut se débrouiller seule un moment.",
+      "metaToday": "Une fois",
+      "metaSince": "Depuis le {{date}} · une fois",
+      "metaBy": "Au plus tard le {{date}} · une fois",
+      "metaWhenever": "Quand on veut · une fois",
+      "loading": "Chargement des tâches…",
+      "loadFailed": "Impossible de charger l'écran À faire.",
+      "retry": "Réessayer",
+      "savedLater": "Enregistrée. Elle apparaîtra dans À faire le {{date}}.",
+      "tooLate": "Ça ne peut plus être annulé.",
+      "noteFailed": "Ça n'a pas marché. Réessaie dans un instant.",
+      "doneAnnounce": "{{title}} terminée. Tu peux annuler pendant quelques secondes.",
+      "discardedAnnounce": "{{title}} écartée. Tu peux annuler pendant quelques secondes.",
+      "backAnnounce": "{{title}} est de retour dans la liste."
     },
     "upcoming": {
       "title": "À venir",
@@ -46,7 +66,35 @@
     "editor": {
       "back": "Retour",
       "newTitle": "Nouvelle tâche",
-      "editTitle": "Modifier la tâche"
+      "titleLabel": "Titre",
+      "titlePlaceholder": "Qu'y a-t-il à faire ?",
+      "notesLabel": "Notes (facultatif)",
+      "whatPanel": "Quoi",
+      "whenPanel": "Quand",
+      "whoPanel": "Qui et où",
+      "dateChoice": "Date",
+      "onDay": "Un jour",
+      "byDeadline": "Date limite",
+      "noDate": "Sans date",
+      "scheduledDay": "Jour prévu",
+      "deadline": "Date limite",
+      "person": "Personne",
+      "room": "Pièce",
+      "addKey": "Ajouter",
+      "saveKey": "Enregistrer",
+      "cancelKey": "Annuler",
+      "factPerson": "Personne",
+      "factRoom": "Pièce",
+      "pickDay": "Choisis un jour pour le voir en clair.",
+      "loading": "Chargement de la tâche…",
+      "loadFailed": "Impossible de charger la tâche.",
+      "retry": "Réessayer",
+      "gone": "Cette tâche n'existe plus.",
+      "goneAction": "Retour à À faire",
+      "noteTitle": "Une tâche a besoin d'un titre avec au moins un caractère visible.",
+      "noteDate": "Choisis un jour, ou choisis Sans date.",
+      "noteFailed": "Ça n'a pas marché. Réessaie dans un instant.",
+      "editTask": "Modifier la tâche"
     },
     "signIn": {
       "title": "Connexion",
@@ -141,7 +189,9 @@
     "done": "Terminée",
     "discarded": "Écartée",
     "leaves": "Quitte la liste dans quelques secondes",
-    "undo": "Annuler"
+    "undo": "Annuler",
+    "nameDone": "Annuler : {{title}} terminée",
+    "nameDiscarded": "Annuler : {{title}} écartée"
   },
   "sheet": {
     "title": "Feuille de composants · direction arcade",
@@ -308,10 +358,6 @@
       "garden": "Jardin",
       "kitchen": "Cuisine"
     },
-    "newVersion": {
-      "title": "Nouvelle version",
-      "note": "Affichée en haut de la page quand le serveur fait tourner une version plus récente que la fenêtre ouverte. Elle reste jusqu'à ce qu'on appuie sur la touche Actualiser, qui recharge la page une seule fois. Rien ne se recharge tout seul : ce qu'on est en train de saisir n'est pas perdu."
-    },
     "undo": {
       "title": "Fenêtre d'annulation",
       "note_one": "Terminer ou écarter ne demande jamais confirmation. La ligne reste en place pendant {{count}} seconde avec une touche Annuler, une fine barre se vide le long de son bord inférieur, puis la ligne se replie. Les lignes écartées passent en pointillés et se font discrètes. Avec le mouvement réduit, la barre n'est pas affichée.",
@@ -323,6 +369,10 @@
       "garden": "Jardin",
       "caption": "Ci-dessus : terminée, bientôt retirée · écartée, bientôt retirée",
       "note_many": "Terminer ou écarter ne demande jamais confirmation. La ligne reste en place pendant {{count}} de secondes avec une touche Annuler, une fine barre se vide le long de son bord inférieur, puis la ligne se replie. Les lignes écartées passent en pointillés et se font discrètes. Avec le mouvement réduit, la barre n'est pas affichée."
+    },
+    "newVersion": {
+      "title": "Nouvelle version",
+      "note": "Affichée en haut de la page quand le serveur fait tourner une version plus récente que la fenêtre ouverte. Elle reste jusqu'à ce qu'on appuie sur la touche Actualiser, qui recharge la page une seule fois. Rien ne se recharge tout seul : ce qu'on est en train de saisir n'est pas perdu."
     },
     "empty": {
       "title": "État vide",

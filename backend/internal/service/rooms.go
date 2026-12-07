@@ -5,10 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"golang.org/x/text/cases"
@@ -44,6 +41,11 @@ const (
 // signed-in member's household. Any member may do any of it.
 type RoomService struct {
 	Rooms store.RoomRepository
+	// Tasks is the household's lock on its tasks. Removing a room empties
+	// the room of its tasks, which writes their rows, so it takes that lock
+	// first, in the order every task change takes it (see TaskService.lock).
+	// Nil takes none.
+	Tasks TasksLock
 	// Tx scopes the work to the context's tenant (the household transactor).
 	Tx  Transactor
 	Now func() time.Time
@@ -53,6 +55,12 @@ type RoomService struct {
 	// Limiter limits the writes of one member (every operation but List).
 	// Nil limits nothing.
 	Limiter *MemberLimiter
+}
+
+// TasksLock is the household's lock on its tasks (store.TaskRepository's
+// Lock).
+type TasksLock interface {
+	Lock(ctx context.Context) error
 }
 
 // allow takes one write from the member's bucket.
@@ -185,8 +193,9 @@ func (s *RoomService) Rename(ctx context.Context, roomID uuid.UUID, name string)
 	return room, nil
 }
 
-// Delete removes a room. A room that is not the household's is
-// ErrRoomNotFound.
+// Delete removes a room; its tasks are left without a room. A room that is
+// not the household's is ErrRoomNotFound. Waiting too long for the rooms'
+// or the tasks' lock is ErrRoomsBusy.
 func (s *RoomService) Delete(ctx context.Context, roomID uuid.UUID) error {
 	id, ok := auth.From(ctx)
 	if !ok {
@@ -198,6 +207,17 @@ func (s *RoomService) Delete(ctx context.Context, roomID uuid.UUID) error {
 	err := s.Tx.Do(ctx, func(ctx context.Context) error {
 		if err := s.lock(ctx); err != nil {
 			return err
+		}
+		// Before the room's row: a task change holds the tasks' lock, then
+		// its task's row, then the room's row it names; removing the room
+		// holds the room's row, then its tasks' rows. Taking the tasks' lock
+		// first keeps the two from waiting on each other.
+		if s.Tasks != nil {
+			if err := s.Tasks.Lock(ctx); errors.Is(err, store.ErrTasksBusy) {
+				return ErrRoomsBusy
+			} else if err != nil {
+				return err
+			}
 		}
 		if err := s.Rooms.Delete(ctx, roomID); errors.Is(err, store.ErrNotFound) {
 			return ErrRoomNotFound
@@ -283,35 +303,11 @@ func sameRooms(current []store.Room, order []uuid.UUID) bool {
 	return len(have) == 0
 }
 
-// unifySpaces turns every Unicode space separator (category Zs: no-break,
-// thin, ideographic space and the like) into an ordinary space, collapses
-// each run of spaces into one, and trims the ends, so that names that only
-// differ by how their spaces are written are the same name. Tabs and other
-// controls are left alone: they are refused later.
-func unifySpaces(s string) string {
-	var b strings.Builder
-	space := false
-	for _, r := range s {
-		if unicode.Is(unicode.Zs, r) {
-			space = true
-			continue
-		}
-		if space && b.Len() > 0 {
-			b.WriteByte(' ')
-		}
-		space = false
-		b.WriteRune(r)
-	}
-	return strings.TrimSpace(b.String())
-}
-
 // cleanRoomName returns a room name ready to store, and its key. The name
-// is normalised (Unicode NFC), every space separator becomes one ordinary
-// space (runs collapse) and the ends are trimmed, then must be 1 to 40 characters
-// with at least one visible one, and hold no control character, line or
-// paragraph separator, or invisible character (see unusableInRoomName; only
-// the joiners emoji and some scripts need, and a variation selector right
-// after a character, are allowed).
+// follows the rule of every one-line text members type (cleanLine): it is
+// normalised, its spaces unified and trimmed, then must be 1 to 40
+// characters with at least one visible one, and hold no control character,
+// line or paragraph separator, or invisible character.
 //
 // The key is what the household's uniqueness rule compares, and does not
 // depend on the database's locale. It is built in this order: the name is
@@ -324,17 +320,14 @@ func unifySpaces(s string) string {
 // and so are "Kitchen" and "Kit" + ZWNJ + "chen". Anything that computes the
 // key again must follow the same order.
 func cleanRoomName(name string) (clean, key string, err error) {
-	name = unifySpaces(norm.NFC.String(name))
-	n := utf8.RuneCountInString(name)
-	switch {
-	case n == 0:
+	name, problem := cleanLine(name, maxRoomNameChars)
+	switch problem {
+	case lineBlank:
 		return "", "", ErrRoomNameBlank
-	case n > maxRoomNameChars:
+	case lineTooLong:
 		return "", "", ErrRoomNameTooLong
-	case strings.ContainsFunc(name, unusableInRoomName), misplacedSelector(name):
+	case lineUnusable:
 		return "", "", ErrRoomNameUnusable
-	case !strings.ContainsFunc(name, visibleInName):
-		return "", "", ErrRoomNameBlank
 	}
 	// A new caser each time: a cases.Caser keeps state and is not safe to share.
 	key = norm.NFC.String(cases.Fold().String(stripIgnorable(name)))
@@ -342,38 +335,4 @@ func cleanRoomName(name string) (clean, key string, err error) {
 		return "", "", ErrRoomNameBlank
 	}
 	return name, key, nil
-}
-
-// misplacedSelector reports whether name has a variation selector that is
-// not U+FE0E or U+FE0F placed directly after a character that is visible
-// itself (so not at the start, not after another selector or a joiner). With
-// at most one per character the selectors cannot carry hidden text.
-func misplacedSelector(name string) bool {
-	prev := rune(-1)
-	for _, r := range name {
-		if isVariationSelector(r) && (!isEmojiSelector(r) || prev < 0 || !visibleInName(prev)) {
-			return true
-		}
-		prev = r
-	}
-	return false
-}
-
-// unusableInRoomName is stricter than a member's name: names of rooms are
-// also read by agents, so text people cannot see must not hide in them, and
-// two rooms must not look the same while being different. Not allowed: what
-// a member's name refuses, every formatting character (soft hyphen,
-// zero-width space, word joiner, tag characters...), every other
-// default-ignorable code point (Hangul fillers, the combining grapheme
-// joiner, Khmer inherent vowels, Mongolian and other variation selectors),
-// the blank Braille pattern, and the line and paragraph separators. Two
-// exceptions: the zero-width joiner and non-joiner (emoji sequences,
-// Persian), and U+FE0E and U+FE0F, whose place misplacedSelector checks.
-func unusableInRoomName(r rune) bool {
-	switch r {
-	case '\u200C', '\u200D', '\uFE0E', '\uFE0F':
-		return false
-	}
-	return unusableInName(r) || unicode.Is(unicode.Cf, r) || unicode.Is(unicode.Zl, r) || unicode.Is(unicode.Zp, r) ||
-		isDefaultIgnorable(r) || r == '\u2800'
 }

@@ -27,7 +27,27 @@
   "screens": {
     "now": {
       "title": "Now",
-      "sub": "Today's jobs around the house, plus anything still open."
+      "sub": "Today's jobs around the house, plus anything still open.",
+      "todaySection": "Today",
+      "openSection": "Still open",
+      "openNote": "From earlier days",
+      "anySection": "Any time",
+      "anyNote": "No fixed day",
+      "emptyTitle": "Nothing planned for today",
+      "emptyText": "The house can look after itself for a bit.",
+      "metaToday": "One-off",
+      "metaSince": "Since {{date}} · one-off",
+      "metaBy": "By {{date}} · one-off",
+      "metaWhenever": "Whenever · one-off",
+      "loading": "Loading what is on Now…",
+      "loadFailed": "Now could not be loaded.",
+      "retry": "Try again",
+      "savedLater": "Saved. It will show on Now on {{date}}.",
+      "tooLate": "It is too late to undo that now.",
+      "noteFailed": "That did not work. Try again in a moment.",
+      "doneAnnounce": "{{title}} marked done. Undo is available for a few seconds.",
+      "discardedAnnounce": "{{title}} discarded. Undo is available for a few seconds.",
+      "backAnnounce": "{{title}} is back on the list."
     },
     "upcoming": {
       "title": "Upcoming",
@@ -46,7 +66,35 @@
     "editor": {
       "back": "Back",
       "newTitle": "New task",
-      "editTitle": "Task editor"
+      "titleLabel": "Title",
+      "titlePlaceholder": "What needs doing?",
+      "notesLabel": "Notes (optional)",
+      "whatPanel": "What",
+      "whenPanel": "When",
+      "whoPanel": "Who and where",
+      "dateChoice": "Date",
+      "onDay": "On a day",
+      "byDeadline": "By a deadline",
+      "noDate": "No date",
+      "scheduledDay": "Scheduled day",
+      "deadline": "Deadline",
+      "person": "Person",
+      "room": "Room",
+      "addKey": "Add task",
+      "saveKey": "Save task",
+      "cancelKey": "Cancel",
+      "factPerson": "Person",
+      "factRoom": "Room",
+      "pickDay": "Pick a day to see it in plain words.",
+      "loading": "Loading the task…",
+      "loadFailed": "The task could not be loaded.",
+      "retry": "Try again",
+      "gone": "This task isn't here any more.",
+      "goneAction": "Back to Now",
+      "noteTitle": "A task needs a title with at least one visible character.",
+      "noteDate": "Pick a day for it, or choose No date.",
+      "noteFailed": "That did not work. Try again in a moment.",
+      "editTask": "Edit task"
     },
     "signIn": {
       "title": "Sign in",
@@ -141,7 +189,9 @@
     "done": "Done",
     "discarded": "Discarded",
     "leaves": "Leaves the list in a few seconds",
-    "undo": "Undo"
+    "undo": "Undo",
+    "nameDone": "Undo done: {{title}}",
+    "nameDiscarded": "Undo discard: {{title}}"
   },
   "sheet": {
     "title": "Component sheet · direction arcade",

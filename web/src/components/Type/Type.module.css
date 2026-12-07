@@ -7,6 +7,11 @@
   color: var(--text-strong);
   text-shadow: 3px 3px 0 var(--action-face), 6px 6px 0 var(--state-slab);
 }
+/* A heading of one long word (a task's title) breaks inside its box, never past it. */
+.mega,
+.h1,
+.h2,
+.h3 { overflow-wrap: anywhere; }
 .h1 { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-h1); line-height: 1.05; }
 .h2 { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-h2); line-height: 1.15; }
 .h3 { font-family: var(--font-display); font-weight: 400; font-size: var(--fs-h3); line-height: 1.2; }

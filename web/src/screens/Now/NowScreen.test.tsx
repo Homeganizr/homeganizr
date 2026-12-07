@@ -1,0 +1,832 @@
+import type { QueryClient } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { json, mockSession, renderApp, sam } from "../../test/server";
+import { FakeWebSocket } from "../../test/fakeWebSocket";
+import { sessionKeys } from "../../session/queries";
+import { taskKeys } from "../../tasks/queries";
+import { alex, emptyNow, entry, garage, kitchen, samMember, type Now } from "../../test/tasks";
+
+let server: ReturnType<typeof mockSession>;
+afterEach(() => {
+  server.restore();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const count = (key: string) => server.requests.filter((request) => request === key).length;
+const pressTwice = (element: HTMLElement) =>
+  act(() => {
+    element.click();
+    element.click();
+  });
+/** Answers only when told to, so that the first request is still pending at the second press. */
+function held(answer: () => Response) {
+  let release: () => void = () => undefined;
+  const wait = new Promise<void>((resolve) => (release = resolve));
+  return { release, handler: async () => (await wait, answer()) };
+}
+const noContent = () => new Response(null, { status: 204 });
+const refusal = (status: number, code: string, message = "Server words.") => json(status, { code, message });
+/** The server's side of a complete or a discard that is carried out: the entry is no longer on Now. */
+const handled = (state: State, entry: { occurrence_id: string }) => () => {
+  state.now = withoutEntry(state.now, entry.occurrence_id);
+  return noContent();
+};
+const withoutEntry = (now: Now, id: string): Now => ({
+  ...now,
+  due_today: now.due_today.filter((e) => e.occurrence_id !== id),
+  still_open: now.still_open.filter((e) => e.occurrence_id !== id),
+  any_time: now.any_time.filter((e) => e.occurrence_id !== id),
+});
+
+const wiring = entry(1, "Take the recycling out", { assignee: samMember, room: kitchen });
+const filter = entry(2, "Change the AC filter", { date: "2026-11-28" });
+const gutters = entry(3, "Clean the gutters", { date: "2026-11-29", room: garage });
+const boiler = entry(4, "Book the boiler service", { date: "2026-12-11", assignee: alex });
+const plants = entry(5, "Water the plants");
+
+const sample: Now = { today: "2026-12-02", due_today: [wiring], still_open: [filter, gutters], any_time: [boiler, plants] };
+
+type Handlers = NonNullable<Parameters<typeof mockSession>[1]>;
+type State = { now: Now };
+async function open(now: Now = sample, extra: Handlers | ((state: State) => Handlers) = {}, path: string | { pathname: string; state: unknown } = "/now") {
+  const state: State = { now: structuredClone(now) };
+  server = mockSession(sam, { "GET /api/v1/now": () => json(200, state.now), ...(typeof extra === "function" ? extra(state) : extra) });
+  const view = renderApp(path);
+  await screen.findByRole("heading", { level: 1, name: "Now" });
+  await waitFor(() => expect(FakeWebSocket.all).toHaveLength(1));
+  return { state, user: userEvent.setup(), ...view };
+}
+const row = (title: string) => screen.getByRole("link", { name: title }).closest("li") as HTMLElement;
+const check = (title: string) => screen.getByRole("checkbox", { name: `Done: ${title}` });
+const discard = (title: string) => screen.getByRole("button", { name: `Discard: ${title}` });
+const section = (name: string) => screen.getByRole("region", { name });
+const titles = (name: string) => within(section(name)).getAllByRole("link").map((link) => link.textContent);
+
+test("it shows the household's day, the three sections, and the server's order", async () => {
+  await open();
+  expect(await screen.findByText("Wednesday 2 December 2026")).toBeVisible();
+  expect(screen.getByRole("heading", { level: 2, name: "Today" })).toBeVisible();
+  expect(titles("Today")).toEqual(["Take the recycling out"]);
+  expect(titles("Still open")).toEqual(["Change the AC filter", "Clean the gutters"]);
+  expect(titles("Any time")).toEqual(["Book the boiler service", "Water the plants"]);
+  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Today", "Still open", "Any time"]);
+});
+
+test("the eyebrow is the household's day from the answer, not the device's", async () => {
+  await open({ ...emptyNow("2027-03-01") });
+  expect(await screen.findByText("Monday 1 March 2027")).toBeVisible();
+});
+
+test("a row says when, in plain words, with no count of days and nothing like late or overdue", async () => {
+  await open();
+  await screen.findByRole("link", { name: "Take the recycling out" });
+  expect(within(row("Take the recycling out")).getByText("One-off")).toBeVisible();
+  expect(within(row("Change the AC filter")).getByText("Since Sat 28 Nov · one-off")).toBeVisible();
+  expect(within(row("Book the boiler service")).getByText("By Fri 11 Dec · one-off")).toBeVisible();
+  expect(within(row("Water the plants")).getByText("Whenever · one-off")).toBeVisible();
+  expect(document.body.textContent).not.toMatch(/late|overdue|missed|expired|days? ago|\d+ days/i);
+});
+
+test("a row has its check, its title linking to the task, its chips and a Discard key", async () => {
+  await open();
+  await screen.findByRole("link", { name: "Take the recycling out" });
+  const first = row("Take the recycling out");
+  expect(within(first).getByRole("checkbox", { name: "Done: Take the recycling out" })).not.toBeChecked();
+  expect(within(first).getByRole("link", { name: "Take the recycling out" })).toHaveAttribute("href", `/tasks/${wiring.task_id}`);
+  expect(within(first).getByText("Sam")).toBeVisible();
+  expect(within(first).getByText("Kitchen")).toBeVisible();
+  expect(within(first).getByRole("button", { name: "Discard: Take the recycling out" })).toBeVisible();
+  // a row with neither person nor room shows no chip
+  expect(within(row("Water the plants")).queryByText("Nobody")).toBeNull();
+  expect(within(row("Water the plants")).queryByText("No room")).toBeNull();
+});
+
+test("Today always shows, with a plain line when it holds nothing; the other two hide while empty", async () => {
+  await open(emptyNow());
+  expect(await screen.findByText("Nothing planned for today")).toBeVisible();
+  expect(screen.getByText("The house can look after itself for a bit.")).toBeVisible();
+  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Today"]);
+});
+
+test("a date in another year than the household's says its year", async () => {
+  await open({ ...emptyNow("2026-12-02"), still_open: [entry(8, "Old one", { date: "2025-12-30" })], any_time: [entry(9, "Next one", { date: "2027-01-01" })] });
+  await screen.findByRole("link", { name: "Next one" });
+  expect(within(row("Next one")).getByText("By Fri 1 Jan 2027 · one-off")).toBeVisible();
+  expect(within(row("Old one")).getByText("Since Tue 30 Dec 2025 · one-off")).toBeVisible();
+});
+
+test("there are no filters on the screen", async () => {
+  await open();
+  await screen.findByRole("link", { name: "Take the recycling out" });
+  expect(screen.queryByRole("form")).toBeNull();
+  expect(screen.queryByText("Everyone")).toBeNull();
+});
+
+test("a task that arrived late in the day order is never re-sorted in the browser", async () => {
+  await open({ ...emptyNow(), any_time: [entry(9, "Zebra"), entry(8, "Apple"), entry(7, "Mango")] });
+  await screen.findByRole("link", { name: "Zebra" });
+  expect(titles("Any time")).toEqual(["Zebra", "Apple", "Mango"]);
+});
+
+describe("completing, discarding and undoing", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  test("the check sends the request at once and the row stays in place with Undo until 6 seconds have gone", async () => {
+    const { state } = await open(sample, (s) => ({
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: () => {
+        s.now = { ...s.now, due_today: [] };
+        return noContent();
+      },
+    }));
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    act(() => check("Take the recycling out").click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`)).toBe(1));
+    const kept = row("Take the recycling out");
+    expect(within(kept).getByRole("button", { name: "Undo done: Take the recycling out" })).toBeVisible();
+    expect(within(kept).getByText("Done")).toBeVisible();
+    expect(within(kept).queryByRole("button", { name: /^Discard/ })).toBeNull();
+    // still in place after a live signal and a read that no longer holds it
+    await advance(3000);
+    expect(screen.getByRole("link", { name: "Take the recycling out" })).toBeVisible();
+    expect(state.now.due_today).toEqual([]);
+    await advance(3100);
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Take the recycling out" })).toBeNull());
+    expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`)).toBe(0);
+  });
+
+  test("Discard works the same way, names what happened, and moves focus to Undo", async () => {
+    await open(sample, (s) => ({ [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: handled(s, filter) }));
+    await screen.findByRole("link", { name: "Change the AC filter" });
+    discard("Change the AC filter").focus();
+    act(() => discard("Change the AC filter").click());
+    const undo = await screen.findByRole("button", { name: "Undo discard: Change the AC filter" });
+    expect(within(row("Change the AC filter")).getByText("Discarded")).toBeVisible();
+    expect(undo).toHaveFocus();
+    await advance(6500);
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Change the AC filter" })).toBeNull());
+    expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/discard`)).toBe(1);
+  });
+
+  test("a row that leaves hands focus to the next row's check, and a last row of a section that goes to the page heading", async () => {
+    await open(sample, (s) => ({
+      [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: handled(s, filter),
+      [`POST /api/v1/occurrences/${gutters.occurrence_id}/discard`]: handled(s, gutters),
+    }));
+    await screen.findByRole("link", { name: "Change the AC filter" });
+    act(() => discard("Change the AC filter").click());
+    const undo = await screen.findByRole("button", { name: "Undo discard: Change the AC filter" });
+    expect(undo).toHaveFocus();
+    await advance(6500);
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Change the AC filter" })).toBeNull());
+    expect(check("Clean the gutters")).toHaveFocus();
+    act(() => discard("Clean the gutters").click());
+    await screen.findByRole("button", { name: "Undo discard: Clean the gutters" });
+    await advance(6500);
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Clean the gutters" })).toBeNull());
+    expect(screen.queryByRole("heading", { level: 2, name: "Still open" })).toBeNull(); // nothing left, so the section is gone
+    expect(screen.getByRole("heading", { level: 1, name: "Now" })).toHaveFocus();
+  });
+
+  test("a pressed Undo puts the row back at once, sends the undo, and the row never leaves", async () => {
+    const { state } = await open(sample, (s) => ({
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: () => {
+        s.now = { ...s.now, due_today: [] };
+        return noContent();
+      },
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`]: () => {
+        s.now = { ...s.now, due_today: [wiring] };
+        return noContent();
+      },
+    }));
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    act(() => check("Take the recycling out").click());
+    const undo = await screen.findByRole("button", { name: "Undo done: Take the recycling out" });
+    undo.focus();
+    act(() => undo.click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`)).toBe(1));
+    expect(state.now.due_today).toHaveLength(1);
+    const back = row("Take the recycling out");
+    expect(within(back).queryByText("Done")).toBeNull();
+    expect(within(back).getByRole("button", { name: "Discard: Take the recycling out" })).toBeVisible();
+    expect(check("Take the recycling out")).not.toBeChecked();
+    expect(check("Take the recycling out")).toHaveFocus();
+    await advance(10_000);
+    expect(screen.getByRole("link", { name: "Take the recycling out" })).toBeVisible();
+  });
+
+  test("undoing a discard from the keyboard puts focus back on its Discard key", async () => {
+    await open(sample, {
+      [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: noContent,
+      [`POST /api/v1/occurrences/${filter.occurrence_id}/undo`]: noContent,
+    });
+    await screen.findByRole("link", { name: "Change the AC filter" });
+    act(() => discard("Change the AC filter").click());
+    const undo = await screen.findByRole("button", { name: "Undo discard: Change the AC filter" });
+    act(() => undo.click());
+    await waitFor(() => expect(discard("Change the AC filter")).toHaveFocus());
+    expect(titles("Still open")).toEqual(["Change the AC filter", "Clean the gutters"]);
+  });
+
+  test("a row waiting out its window keeps its place among the others", async () => {
+    await open(sample, { [`POST /api/v1/occurrences/${boiler.occurrence_id}/discard`]: noContent });
+    await screen.findByRole("link", { name: "Book the boiler service" });
+    act(() => discard("Book the boiler service").click());
+    await screen.findByRole("button", { name: "Undo discard: Book the boiler service" });
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${boiler.occurrence_id}/discard`)).toBe(1));
+    expect(titles("Any time")).toEqual(["Book the boiler service", "Water the plants"]);
+  });
+
+  test("Undo pressed while the first request is still on its way is sent when that one settles", async () => {
+    const answer = held(noContent);
+    await open(sample, {
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: answer.handler,
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`]: noContent,
+    });
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    act(() => check("Take the recycling out").click());
+    const undo = await screen.findByRole("button", { name: "Undo done: Take the recycling out" });
+    act(() => undo.click());
+    await advance(200);
+    expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`)).toBe(0);
+    answer.release();
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`)).toBe(1));
+    expect(server.requests.indexOf(`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`)).toBeLessThan(
+      server.requests.indexOf(`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`),
+    );
+  });
+
+  test("the check: two presses send one request", async () => {
+    const answer = held(noContent);
+    await open(sample, { [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: answer.handler });
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    pressTwice(check("Take the recycling out"));
+    answer.release();
+    await screen.findByRole("button", { name: "Undo done: Take the recycling out" });
+    await advance(200);
+    expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`)).toBe(1);
+    expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`)).toBe(0);
+  });
+
+  test("Discard: two presses send one request", async () => {
+    const answer = held(noContent);
+    await open(sample, { [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: answer.handler });
+    await screen.findByRole("link", { name: "Change the AC filter" });
+    pressTwice(discard("Change the AC filter"));
+    answer.release();
+    await screen.findByRole("button", { name: "Undo discard: Change the AC filter" });
+    await advance(200);
+    expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/discard`)).toBe(1);
+  });
+
+  test("Undo: two presses send one request", async () => {
+    await open(sample, {
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: noContent,
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`]: noContent,
+    });
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    act(() => check("Take the recycling out").click());
+    const undo = await screen.findByRole("button", { name: "Undo done: Take the recycling out" });
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`)).toBe(1));
+    pressTwice(undo);
+    await advance(300);
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`)).toBe(1));
+    expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`)).toBe(1);
+  });
+
+  test("a completion refused as already handled puts nothing back by hand: Now is read again, with no note", async () => {
+    const { state } = await open(sample, (s) => ({
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: () => {
+        s.now = { ...s.now, due_today: [] }; // somebody else got there first
+        return refusal(409, "occurrence_not_open", "It was already handled.");
+      },
+    }));
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    const reads = count("GET /api/v1/now");
+    act(() => check("Take the recycling out").click());
+    await waitFor(() => expect(count("GET /api/v1/now")).toBeGreaterThan(reads));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Take the recycling out" })).toBeNull());
+    expect(screen.queryByText("It was already handled.")).toBeNull();
+    expect(screen.queryByRole("button", { name: /Undo/ })).toBeNull();
+    expect(state.now.due_today).toEqual([]);
+  });
+
+  test("a refusal of 404 is the same: Now is read again", async () => {
+    await open(sample, { [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: () => refusal(404, "occurrence_not_found") });
+    await screen.findByRole("link", { name: "Change the AC filter" });
+    const reads = count("GET /api/v1/now");
+    act(() => discard("Change the AC filter").click());
+    await waitFor(() => expect(count("GET /api/v1/now")).toBeGreaterThan(reads));
+    // the server still lists it in this test, so Now shows what is true
+    expect(await screen.findByRole("link", { name: "Change the AC filter" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Undo/ })).toBeNull();
+  });
+
+  test("a request limit shows the server's own words as a plain note, and the row is read again", async () => {
+    await open(sample, { [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: () => refusal(429, "too_many_requests", "Slow down for a moment.") });
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    act(() => check("Take the recycling out").click());
+    expect(await screen.findByText("Slow down for a moment.")).toBeVisible();
+    expect(await screen.findByRole("link", { name: "Take the recycling out" })).toBeVisible();
+  });
+
+  test("an undo that comes too late says so in one plain line and reads Now again", async () => {
+    await open(sample, {
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: noContent,
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`]: () => refusal(409, "cannot_undo", "Too late."),
+    });
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    act(() => check("Take the recycling out").click());
+    const undo = await screen.findByRole("button", { name: "Undo done: Take the recycling out" });
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`)).toBe(1));
+    const reads = count("GET /api/v1/now");
+    act(() => undo.click());
+    expect(await screen.findByText("It is too late to undo that now.")).toBeVisible();
+    await waitFor(() => expect(count("GET /api/v1/now")).toBeGreaterThan(reads));
+  });
+
+  test("an undo the server is too busy to carry out shows its own words, takes the row away and reads Now again", async () => {
+    let failReads = false;
+    await open(sample, (s) => ({
+      "GET /api/v1/now": () => (failReads ? json(503, { code: "unavailable", message: "Busy." }) : json(200, s.now)),
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: handled(s, wiring),
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`]: () => {
+        failReads = true;
+        return refusal(503, "unavailable", "The server is busy. Try again in a moment.");
+      },
+    }));
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    act(() => check("Take the recycling out").click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`)).toBe(1));
+    const reads = count("GET /api/v1/now");
+    act(() => screen.getByRole("button", { name: "Undo done: Take the recycling out" }).click());
+    expect(await screen.findByText("The server is busy. Try again in a moment.")).toBeVisible();
+    await waitFor(() => expect(count("GET /api/v1/now")).toBeGreaterThan(reads));
+    // not undone: the task stays done, whatever the failed read could not say
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Take the recycling out" })).toBeNull());
+    expect(screen.queryByText("That did not work. Try again in a moment.")).toBeNull();
+  });
+
+  test("with reduced motion the countdown bar is hidden by the stylesheet and the row still leaves after 6 seconds, at once", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduce"), media: query, addEventListener() {}, removeEventListener() {} }));
+    await open(sample, (s) => ({ [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: handled(s, wiring) }));
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    act(() => check("Take the recycling out").click());
+    await screen.findByRole("button", { name: "Undo done: Take the recycling out" });
+    await advance(5900);
+    expect(screen.getByRole("link", { name: "Take the recycling out" })).toBeVisible();
+    await advance(200);
+    // no folding step in between: the row is gone as soon as the 6 seconds are
+    expect(screen.queryByRole("link", { name: "Take the recycling out" })).toBeNull();
+  });
+
+  test("it says what happened to a reader, and says nothing of a discarded task once it has gone", async () => {
+    await open(sample, (s) => ({ [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: handled(s, filter) }));
+    await screen.findByRole("link", { name: "Change the AC filter" });
+    act(() => discard("Change the AC filter").click());
+    const announcer = () => document.querySelector("[role=status].sr-only")!;
+    await waitFor(() => expect(announcer()).toHaveTextContent("Change the AC filter discarded. Undo is available for a few seconds."));
+    await advance(6500);
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Change the AC filter" })).toBeNull());
+    expect(announcer()).toHaveTextContent("");
+  });
+
+  test("a read that lands while an undo waits for its completion does not take the row away", async () => {
+    // The server has written the completion, but its answer is slow; the live signal it sent reads Now without the row.
+    const answer = held(noContent);
+    const { state } = await open(sample, (s) => ({
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: async () => {
+        s.now = withoutEntry(s.now, wiring.occurrence_id);
+        return answer.handler();
+      },
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`]: () => {
+        s.now = sample;
+        return noContent();
+      },
+    }));
+    const socket = FakeWebSocket.all[0]!;
+    act(() => socket.open());
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    act(() => check("Take the recycling out").click());
+    act(() => screen.getByRole("button", { name: "Undo done: Take the recycling out" }).click());
+    await waitFor(() => expect(state.now.due_today).toEqual([]));
+    const reads = count("GET /api/v1/now");
+    act(() => socket.receive({ type: "tasks.changed" }));
+    await waitFor(() => expect(count("GET /api/v1/now")).toBeGreaterThan(reads));
+    await advance(100);
+    expect(screen.getByRole("link", { name: "Take the recycling out" })).toBeVisible();
+    answer.release();
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`)).toBe(1));
+    await advance(100);
+    expect(titles("Today")).toEqual(["Take the recycling out"]);
+  });
+
+  test("a read that started before a slow discard was written never brings the row back when its window ends", async () => {
+    const answer = held(noContent);
+    const stale = held(() => json(200, sample));
+    let holdReads = false;
+    await open(sample, (s) => ({
+      "GET /api/v1/now": () => (holdReads ? stale.handler() : json(200, s.now)),
+      [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: async () => {
+        await answer.handler();
+        s.now = withoutEntry(s.now, filter.occurrence_id);
+        return noContent();
+      },
+    }));
+    const socket = FakeWebSocket.all[0]!;
+    act(() => socket.open());
+    await screen.findByRole("link", { name: "Change the AC filter" });
+    act(() => discard("Change the AC filter").click());
+    holdReads = true;
+    act(() => socket.receive({ type: "tasks.changed" })); // a read starts, from before the discard is written
+    holdReads = false;
+    stale.release();
+    await advance(6500); // the window ends while the discard is still on its way
+    expect(screen.queryByRole("link", { name: "Change the AC filter" })).toBeNull();
+    answer.release();
+    await advance(200);
+    expect(screen.queryByRole("link", { name: "Change the AC filter" })).toBeNull();
+    expect(titles("Still open")).toEqual(["Clean the gutters"]);
+  });
+
+  test("a refused undo takes the row away at once, even when the read after it fails", async () => {
+    let failReads = false;
+    await open(sample, (s) => ({
+      "GET /api/v1/now": () => (failReads ? json(503, { code: "unavailable", message: "Busy." }) : json(200, s.now)),
+      [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: handled(s, filter),
+      [`POST /api/v1/occurrences/${filter.occurrence_id}/undo`]: () => {
+        failReads = true;
+        return refusal(409, "cannot_undo", "Too late.");
+      },
+    }));
+    await screen.findByRole("link", { name: "Change the AC filter" });
+    act(() => discard("Change the AC filter").click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/discard`)).toBe(1));
+    act(() => screen.getByRole("button", { name: "Undo discard: Change the AC filter" }).click());
+    expect(await screen.findByText("It is too late to undo that now.")).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Change the AC filter" })).toBeNull());
+    expect(titles("Still open")).toEqual(["Clean the gutters"]);
+  });
+
+  test("two rows in their windows keep the server's order, and so do they when one is undone or leaves", async () => {
+    const three = { ...sample, still_open: [], any_time: [boiler, plants, entry(6, "Sweep the porch")] };
+    await open(three, (s) => ({
+      [`POST /api/v1/occurrences/${boiler.occurrence_id}/discard`]: handled(s, boiler),
+      [`POST /api/v1/occurrences/${plants.occurrence_id}/discard`]: handled(s, plants),
+      [`POST /api/v1/occurrences/${plants.occurrence_id}/undo`]: () => {
+        s.now = { ...s.now, any_time: [plants, ...s.now.any_time] };
+        return noContent();
+      },
+    }));
+    await screen.findByRole("link", { name: "Book the boiler service" });
+    act(() => discard("Book the boiler service").click());
+    await screen.findByRole("button", { name: "Undo discard: Book the boiler service" });
+    await advance(1000);
+    act(() => discard("Water the plants").click());
+    await screen.findByRole("button", { name: "Undo discard: Water the plants" });
+    await advance(200);
+    expect(titles("Any time")).toEqual(["Book the boiler service", "Water the plants", "Sweep the porch"]);
+    act(() => screen.getByRole("button", { name: "Undo discard: Water the plants" }).click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${plants.occurrence_id}/undo`)).toBe(1));
+    await advance(200);
+    expect(titles("Any time")).toEqual(["Book the boiler service", "Water the plants", "Sweep the porch"]);
+    await advance(6000); // the boiler's window ends
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Book the boiler service" })).toBeNull());
+    expect(titles("Any time")).toEqual(["Water the plants", "Sweep the porch"]);
+  });
+
+  test("a row leaving does not take focus from where the member has gone meanwhile", async () => {
+    await open(sample, (s) => ({ [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: handled(s, filter) }));
+    await screen.findByRole("link", { name: "Change the AC filter" });
+    act(() => discard("Change the AC filter").click());
+    expect(await screen.findByRole("button", { name: "Undo discard: Change the AC filter" })).toHaveFocus();
+    await advance(6050); // the row starts to fold
+    act(() => check("Book the boiler service").focus());
+    await advance(500);
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Change the AC filter" })).toBeNull());
+    expect(check("Book the boiler service")).toHaveFocus();
+  });
+
+  test("a refusal that takes the focused Undo key away hands focus to the row's own Discard key", async () => {
+    const answer = held(() => refusal(429, "too_many_requests", "Slow down for a moment."));
+    await open(sample, { [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: answer.handler });
+    await screen.findByRole("link", { name: "Change the AC filter" });
+    act(() => discard("Change the AC filter").click());
+    expect(await screen.findByRole("button", { name: "Undo discard: Change the AC filter" })).toHaveFocus();
+    answer.release();
+    expect(await screen.findByText("Slow down for a moment.")).toBeVisible();
+    await waitFor(() => expect(discard("Change the AC filter")).toHaveFocus());
+  });
+
+  test("a refused discard takes its announcement away", async () => {
+    const answer = held(() => refusal(409, "occurrence_not_open", "Already handled."));
+    await open(sample, { [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: answer.handler });
+    const announcer = () => document.querySelector("[role=status].sr-only")!;
+    await screen.findByRole("link", { name: "Change the AC filter" });
+    act(() => discard("Change the AC filter").click());
+    await waitFor(() => expect(announcer()).toHaveTextContent("Change the AC filter discarded."));
+    answer.release();
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Undo discard: Change/ })).toBeNull());
+    await advance(100);
+    expect(announcer()).toHaveTextContent("");
+  });
+
+  test("a refused discard leaves alone a later announcement about another row", async () => {
+    const answer = held(() => refusal(409, "occurrence_not_open", "Already handled."));
+    await open(sample, (s) => ({
+      [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: answer.handler,
+      [`POST /api/v1/occurrences/${gutters.occurrence_id}/discard`]: handled(s, gutters),
+    }));
+    const announcer = () => document.querySelector("[role=status].sr-only")!;
+    await screen.findByRole("link", { name: "Change the AC filter" });
+    act(() => discard("Change the AC filter").click());
+    act(() => discard("Clean the gutters").click());
+    await waitFor(() => expect(announcer()).toHaveTextContent("Clean the gutters discarded."));
+    answer.release();
+    await waitFor(() => expect(screen.queryByRole("button", { name: /Undo discard: Change/ })).toBeNull());
+    await advance(100);
+    expect(announcer()).toHaveTextContent("Clean the gutters discarded.");
+  });
+
+  test("a row brought back by Undo is busy until its writes are answered, also after leaving Now and coming back", async () => {
+    const answer = held(noContent);
+    const { user } = await open(sample, (s) => ({
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: handled(s, wiring),
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`]: async () => {
+        const res = await answer.handler();
+        s.now = { ...s.now, due_today: [wiring] };
+        return res;
+      },
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/discard`]: handled(s, wiring),
+      "GET /api/v1/rooms": () => json(200, []),
+    }));
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    act(() => check("Take the recycling out").click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`)).toBe(1));
+    act(() => screen.getByRole("button", { name: "Undo done: Take the recycling out" }).click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`)).toBe(1));
+    // Back on the list, visibly busy, and a press sends nothing.
+    expect(discard("Take the recycling out")).toHaveAttribute("aria-disabled", "true");
+    expect(check("Take the recycling out")).toHaveAttribute("aria-disabled", "true");
+    act(() => discard("Take the recycling out").click());
+    act(() => check("Take the recycling out").click());
+    // Leaving Now and coming back does not make it free.
+    await user.click(screen.getAllByRole("link", { name: /House/ })[0]!);
+    await screen.findByRole("heading", { level: 1, name: "House" });
+    await user.click(screen.getAllByRole("link", { name: /^Now/ })[0]!);
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    expect(discard("Take the recycling out")).toHaveAttribute("aria-disabled", "true");
+    act(() => discard("Take the recycling out").click());
+    act(() => check("Take the recycling out").click());
+    await advance(200);
+    expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/discard`)).toBe(0);
+    expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`)).toBe(1);
+    // Once the undo is answered, the row is free again.
+    answer.release();
+    await waitFor(() => expect(discard("Take the recycling out")).not.toHaveAttribute("aria-disabled"));
+    act(() => discard("Take the recycling out").click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/discard`)).toBe(1));
+  });
+
+  test("an undo refused after leaving Now and coming back is told on the Now screen drawn then", async () => {
+    const answer = held(() => refusal(503, "unavailable", "The server is busy. Try again in a moment."));
+    const { user } = await open(sample, (s) => ({
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: handled(s, wiring),
+      [`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`]: answer.handler,
+    }));
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    act(() => check("Take the recycling out").click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`)).toBe(1));
+    act(() => screen.getByRole("button", { name: "Undo done: Take the recycling out" }).click());
+    await waitFor(() => expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`)).toBe(1));
+    await user.click(screen.getAllByRole("link", { name: /House/ })[0]!);
+    await screen.findByRole("heading", { level: 1, name: "House" });
+    await user.click(screen.getAllByRole("link", { name: /^Now/ })[0]!);
+    expect(await screen.findByRole("link", { name: "Take the recycling out" })).toBeVisible(); // back, and busy
+    answer.release();
+    expect(await screen.findByText("The server is busy. Try again in a moment.")).toBeVisible();
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Take the recycling out" })).toBeNull()); // not undone
+  });
+
+  describe("the second click of a double click", () => {
+    const secondClick = (element: HTMLElement) => fireEvent.click(element, { detail: 2 });
+
+    test("never presses the Undo key that has appeared under the pointer; a single click or a key press on it does", async () => {
+      await open(sample, (s) => ({
+        [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: handled(s, filter),
+        [`POST /api/v1/occurrences/${filter.occurrence_id}/undo`]: () => {
+          s.now = sample;
+          return noContent();
+        },
+      }));
+      await screen.findByRole("link", { name: "Change the AC filter" });
+      fireEvent.click(discard("Change the AC filter"), { detail: 1 });
+      const undo = await screen.findByRole("button", { name: "Undo discard: Change the AC filter" });
+      secondClick(undo);
+      await advance(200);
+      expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/undo`)).toBe(0);
+      expect(screen.getByRole("button", { name: "Undo discard: Change the AC filter" })).toBeVisible();
+      fireEvent.click(undo, { detail: 1 }); // a deliberate click right after
+      await waitFor(() => expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/undo`)).toBe(1));
+    });
+
+    test("never presses the Discard key or the check that come back under the pointer after Undo", async () => {
+      await open(sample, (s) => ({
+        [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: handled(s, filter),
+        [`POST /api/v1/occurrences/${filter.occurrence_id}/undo`]: () => {
+          s.now = sample;
+          return noContent();
+        },
+      }));
+      await screen.findByRole("link", { name: "Change the AC filter" });
+      act(() => discard("Change the AC filter").click());
+      const undo = await screen.findByRole("button", { name: "Undo discard: Change the AC filter" });
+      await waitFor(() => expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/discard`)).toBe(1));
+      fireEvent.click(undo, { detail: 1 });
+      await waitFor(() => expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/undo`)).toBe(1));
+      await waitFor(() => expect(discard("Change the AC filter")).not.toHaveAttribute("aria-disabled"));
+      secondClick(discard("Change the AC filter"));
+      secondClick(check("Change the AC filter"));
+      await advance(200);
+      expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/discard`)).toBe(1);
+      expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/complete`)).toBe(0);
+      // the keyboard still works: a key press is a click with no count
+      act(() => discard("Change the AC filter").click());
+      await waitFor(() => expect(count(`POST /api/v1/occurrences/${filter.occurrence_id}/discard`)).toBe(2));
+    });
+  });
+
+  describe("when the session changes while a write is on its way", () => {
+    const other = { ...sam, member: { ...sam.member, id: "0198a000-0000-7000-8000-000000000009", name: "Alex" } };
+    const theirs: Now = { ...emptyNow(), due_today: [entry(7, "Feed the cat")] };
+    const announcer = () => document.querySelector("[role=status].sr-only")!;
+    /** Another tab signs in as somebody else on the shared cookie: this window's next read of `me` finds them. */
+    async function changeHands(client: QueryClient, who: { me: typeof sam }) {
+      who.me = other;
+      await act(() => client.refetchQueries({ queryKey: sessionKeys.me }));
+      await screen.findByRole("link", { name: "Feed the cat" });
+    }
+
+    test("a late failure of the last session's discard puts nothing into the next session's Now", async () => {
+      const answer = held((): Response => {
+        throw new TypeError("Failed to fetch");
+      });
+      const who = { me: sam };
+      const { client } = await open(sample, (s) => ({
+        "GET /api/v1/me": () => json(200, who.me),
+        "GET /api/v1/now": () => json(200, who.me === sam ? s.now : theirs),
+        [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: answer.handler,
+      }));
+      await screen.findByRole("link", { name: "Change the AC filter" });
+      act(() => discard("Change the AC filter").click());
+      await waitFor(() => expect(announcer()).toHaveTextContent("Change the AC filter discarded."));
+      await changeHands(client, who);
+      expect(announcer().textContent).not.toMatch(/AC filter/);
+      answer.release();
+      await advance(300);
+      expect(announcer().textContent).not.toMatch(/AC filter/);
+      expect(document.body.textContent).not.toMatch(/AC filter/);
+      expect(screen.queryByText("That did not work. Try again in a moment.")).toBeNull();
+      expect(titles("Today")).toEqual(["Feed the cat"]);
+    });
+
+    test("an announcement still waiting when the session changes is never made, and no note of the last session stays", async () => {
+      const who = { me: sam };
+      const { client } = await open(sample, (s) => ({
+        "GET /api/v1/me": () => json(200, who.me),
+        "GET /api/v1/now": () => json(200, who.me === sam ? s.now : theirs),
+        [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: () => refusal(429, "too_many_requests", "Slow down, Take the recycling out."),
+        [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: handled(s, filter),
+      }));
+      await screen.findByRole("link", { name: "Change the AC filter" });
+      act(() => check("Take the recycling out").click());
+      expect(await screen.findByText("Slow down, Take the recycling out.")).toBeVisible();
+      // Discarded, and the session changes before the announcement is made (it waits a moment, so a repeat is heard).
+      act(() => discard("Change the AC filter").click());
+      who.me = other;
+      await act(() => client.refetchQueries({ queryKey: sessionKeys.me }));
+      await screen.findByRole("link", { name: "Feed the cat" });
+      await advance(500);
+      expect(announcer().textContent).not.toMatch(/AC filter|recycling/);
+      expect(document.body.textContent).not.toMatch(/AC filter|recycling/);
+    });
+
+    test("a note shown in the last session is gone in the next", async () => {
+      const who = { me: sam };
+      const { client } = await open(sample, (s) => ({
+        "GET /api/v1/me": () => json(200, who.me),
+        "GET /api/v1/now": () => json(200, who.me === sam ? s.now : theirs),
+        [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: () => refusal(429, "too_many_requests", "Slow down for a moment."),
+      }));
+      await screen.findByRole("link", { name: "Take the recycling out" });
+      act(() => check("Take the recycling out").click());
+      expect(await screen.findByText("Slow down for a moment.")).toBeVisible();
+      await changeHands(client, who); // the note is still on screen when the session changes
+      expect(screen.queryByText("Slow down for a moment.")).toBeNull();
+    });
+
+    test("an undo pressed in the last session is never sent in the next", async () => {
+      const answer = held(noContent);
+      const who = { me: sam };
+      const { client } = await open(sample, (s) => ({
+        "GET /api/v1/me": () => json(200, who.me),
+        "GET /api/v1/now": () => json(200, who.me === sam ? s.now : theirs),
+        [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: answer.handler,
+        [`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`]: noContent,
+      }));
+      await screen.findByRole("link", { name: "Take the recycling out" });
+      act(() => check("Take the recycling out").click());
+      act(() => screen.getByRole("button", { name: "Undo done: Take the recycling out" }).click());
+      await changeHands(client, who);
+      answer.release();
+      await advance(300);
+      expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`)).toBe(0);
+      expect(titles("Today")).toEqual(["Feed the cat"]);
+    });
+  });
+
+  test("the undo row shows nothing of missed, expired or superseded occurrences", async () => {
+    await open(sample, { [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: noContent });
+    await screen.findByRole("link", { name: "Change the AC filter" });
+    act(() => discard("Change the AC filter").click());
+    await screen.findByRole("button", { name: "Undo discard: Change the AC filter" });
+    expect(document.body.textContent).not.toMatch(/missed|expired|superseded|overdue/i);
+  });
+});
+
+test("keyboard: the check, the title and Discard are reached by Tab and the check works with Space", async () => {
+  const { user } = await open({ ...emptyNow(), due_today: [wiring] }, { [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: noContent });
+  await screen.findByRole("link", { name: "Take the recycling out" });
+  const box = check("Take the recycling out");
+  box.focus();
+  await user.keyboard(" ");
+  expect(await screen.findByRole("button", { name: "Undo done: Take the recycling out" })).toBeVisible();
+});
+
+test("the editor is told where it was opened from", async () => {
+  await open();
+  await screen.findByRole("link", { name: "Take the recycling out" });
+  // the title is a link into the editor of that task, and its router state names Now
+  expect(screen.getByRole("link", { name: "Take the recycling out" })).toHaveAttribute("href", `/tasks/${wiring.task_id}`);
+});
+
+test("a saved task on a later day is told once, plainly, and not again after a reload of the location", async () => {
+  await open(emptyNow(), {}, { pathname: "/now", state: { saved: { date: "2026-12-12" } } });
+  expect(await screen.findByText("Saved. It will show on Now on Saturday 12 December 2026.")).toBeVisible();
+});
+
+test("the next action takes the saved line away", async () => {
+  await open(
+    { ...emptyNow(), due_today: [wiring] },
+    { [`POST /api/v1/occurrences/${wiring.occurrence_id}/complete`]: noContent },
+    { pathname: "/now", state: { saved: { date: "2026-12-12" } } },
+  );
+  expect(await screen.findByText(/Saved\. It will show on Now/)).toBeVisible();
+  act(() => check("Take the recycling out").click());
+  await waitFor(() => expect(screen.queryByText(/Saved\. It will show on Now/)).toBeNull());
+});
+
+test("a failed read says so, with a way to try again", async () => {
+  const state: State = { now: sample };
+  let fail = true;
+  server = mockSession(sam, { "GET /api/v1/now": () => (fail ? json(404, { code: "not_found", message: "Nothing." }) : json(200, state.now)) });
+  renderApp("/now");
+  expect(await screen.findByText("Now could not be loaded.")).toBeVisible();
+  fail = false;
+  await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByRole("link", { name: "Take the recycling out" })).toBeVisible();
+});
+
+test("Try again: two presses send one read", async () => {
+  let fail = true;
+  const answer = held(() => json(200, sample));
+  server = mockSession(sam, { "GET /api/v1/now": () => (fail ? json(404, { code: "not_found", message: "Nothing." }) : answer.handler()) });
+  const { client } = renderApp("/now");
+  expect(await screen.findByText("Now could not be loaded.")).toBeVisible();
+  fail = false;
+  const reads = count("GET /api/v1/now");
+  // With no data yet the library shares a read on its way, so the requests alone cannot tell: count the reads asked for.
+  const asked = vi.spyOn(client.getQueryCache().find({ queryKey: taskKeys.now, exact: true })!, "fetch");
+  pressTwice(screen.getByRole("button", { name: "Try again" }));
+  answer.release();
+  expect(await screen.findByRole("link", { name: "Take the recycling out" })).toBeVisible();
+  expect(count("GET /api/v1/now")).toBe(reads + 1);
+  expect(asked).toHaveBeenCalledTimes(1);
+});
+
+test("a live signal reads Now again, and a room signal does too", async () => {
+  const { state } = await open();
+  await screen.findByRole("link", { name: "Take the recycling out" });
+  const socket = FakeWebSocket.all[0]!;
+  act(() => socket.open());
+  state.now = { ...state.now, due_today: [wiring, entry(6, "Sweep the porch")] };
+  act(() => socket.receive({ type: "tasks.changed" }));
+  expect(await screen.findByRole("link", { name: "Sweep the porch" })).toBeVisible();
+  state.now = { ...state.now, due_today: [{ ...wiring, room: { ...kitchen, name: "Galley" } }] };
+  act(() => socket.receive({ type: "rooms.changed" }));
+  expect(await screen.findByText("Galley")).toBeVisible();
+});

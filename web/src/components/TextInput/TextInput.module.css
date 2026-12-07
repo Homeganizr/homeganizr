@@ -29,7 +29,8 @@
   cursor: not-allowed;
 }
 .num { width: 76px; text-align: center; font-weight: 700; }
-.date { width: auto; min-width: 170px; }
+/* It fills its field, as in the mockup, where the input is the field's own grid item. */
+.date { min-width: 170px; }
 .title { font-size: 1.125rem; font-weight: 700; }
 
 /* An input with a small key beside it (Show/Hide on a password) */

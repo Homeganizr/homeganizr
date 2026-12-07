@@ -23,6 +23,7 @@
   margin-right: 10px;
   background: var(--state-lit);
 }
+.extra { margin-top: 16px; padding-top: 14px; border-top: 2px dashed var(--border-line); }
 @media (min-width: 1000px) {
   .sentence { font-size: 1.375rem; }
 }

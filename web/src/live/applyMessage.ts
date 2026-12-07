@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { components } from "../api/gen/schema";
 import { applyRoomsChanged } from "../rooms/queries";
 import { applyMeUpdated, endSession } from "../session/queries";
+import { applyTasksChanged, invalidateNow } from "../tasks/queries";
 import { setServerVersion } from "./version";
 
 export type WSMessage = components["schemas"]["WSMessage"];
@@ -24,7 +25,12 @@ export function applyMessage(queryClient: QueryClient, message: WSMessage, conne
     case "me.updated":
       return applyMeUpdated(queryClient, message.me);
     case "rooms.changed":
-      return applyRoomsChanged(queryClient);
+      applyRoomsChanged(queryClient);
+      // A room renamed or removed shows on its tasks, so Now is read again too.
+      void invalidateNow(queryClient);
+      return;
+    case "tasks.changed":
+      return applyTasksChanged(queryClient);
     case "session.ended":
       connection.stop();
       return endSession(queryClient);

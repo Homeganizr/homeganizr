@@ -54,7 +54,7 @@ The owner wants to offer a few colour variants eventually: same shapes, depth an
 - No blame styling: a task past its date gets no red alarm, warning icon or counter. See [[product#Principles]], principle 1.
 - Text must stay readable: neon is for accents, borders and glow, body text keeps strong contrast on the dark surface.
 - Motion respects the "reduce motion" system setting: animations are removed, but a pressed control still shows its pressed position instantly, because the press is feedback. The undo bar's countdown is hidden.
-- Every control is usable by keyboard and has a visible focus state.
+- Every control is usable by keyboard and has a visible focus state. A control that is busy (its request is on its way) keeps focus and shows it is busy, and does nothing until the answer arrives.
 - Keyboard order follows what is seen: a skip link to the content first, then the top of the screen, the content, and on phone the bottom bar last.
 - Changing screen sets the page title and moves focus to the screen's heading.
 - The large display heading is for the main screens; inner screens such as the task editor use the plain heading.
@@ -85,4 +85,7 @@ Known gaps in the arcade mockups:
 - Rooms can be reordered (see [[product#Rooms]]); the mockup has no control for it. The square mark at the start of a room row is the handle: it is dragged with a pointer, and is a key that takes focus and moves the row with the arrow keys. It is built from the existing tokens, with the same pressed-key feel as the other controls. It shows a grip glyph (a small grid of dots) so that it reads as something to drag. The mockup also lacks the note under a refused name and the look of a row being dragged; the build is the reference for these until the mockup is brought up to date. Two wordings differ on purpose: the dialog asks "Remove Attic?" without an article, which translates cleanly, and until the Members panel exists the screen is one column at computer size.
 - Dates in the mockups are English, day first ("Sun 29 Nov"); the app arranges dates per language. Translated labels are longer than English ones: a layout must hold French and Spanish text at 320px without clipping.
 - The pixel font has no "º" or "ª"; screen text does not use them.
-- The schedule box on the component sheet lists the next dates plainly; the mockup's weekday tag and lit "today" come with the task editor.
+- Now and the task editor are built for one-off tasks only ([[product#One-off tasks on Now]]), so the build shows less than the mockups: Now has no filters yet, and the editor has no schedule-type cards, no "If the day passes" panel, no "Done before" and no "Pause or delete"; its panels are numbered 01 What, 02 When, 03 Who and where. Each arrives with its own slice.
+- In the editor mockup the save keys come before the "Who and where" panel in keyboard order; the build puts them last, matching what is seen, as the constraint above asks. The build is right.
+- The mockups have no look for three plain lines the build shows: "Saved. It will show on Now on" a date (on Now, after saving a task for a later day), the too-late-to-undo line, and the editor's "This task isn't here any more." They use the existing note style.
+- The schedule box on the component sheet lists the next dates plainly; the mockup's weekday tag and lit "today" are not built yet, in the task editor either; they are their own issue, "Task editor: next dates with weekday tag and today highlight, debounced preview".

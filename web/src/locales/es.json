@@ -27,7 +27,27 @@
   "screens": {
     "now": {
       "title": "Ahora",
-      "sub": "Las tareas de hoy en casa y las que siguen pendientes."
+      "sub": "Las tareas de hoy en casa y las que siguen pendientes.",
+      "todaySection": "Hoy",
+      "openSection": "Pendientes",
+      "openNote": "De días anteriores",
+      "anySection": "En cualquier momento",
+      "anyNote": "Sin día fijo",
+      "emptyTitle": "Nada previsto para hoy",
+      "emptyText": "La casa puede cuidarse sola un rato.",
+      "metaToday": "Una vez",
+      "metaSince": "Desde el {{date}} · una vez",
+      "metaBy": "A más tardar el {{date}} · una vez",
+      "metaWhenever": "Cuando sea · una vez",
+      "loading": "Cargando las tareas…",
+      "loadFailed": "No se pudo cargar Ahora.",
+      "retry": "Reintentar",
+      "savedLater": "Guardada. Aparecerá en Ahora el {{date}}.",
+      "tooLate": "Ya no se puede deshacer.",
+      "noteFailed": "No ha funcionado. Inténtalo de nuevo en un momento.",
+      "doneAnnounce": "{{title}} hecha. Puedes deshacerlo durante unos segundos.",
+      "discardedAnnounce": "{{title}} descartada. Puedes deshacerlo durante unos segundos.",
+      "backAnnounce": "{{title}} ha vuelto a la lista."
     },
     "upcoming": {
       "title": "Próximas",
@@ -46,7 +66,35 @@
     "editor": {
       "back": "Atrás",
       "newTitle": "Nueva tarea",
-      "editTitle": "Editar tarea"
+      "titleLabel": "Título",
+      "titlePlaceholder": "¿Qué hay que hacer?",
+      "notesLabel": "Notas (opcional)",
+      "whatPanel": "Qué",
+      "whenPanel": "Cuándo",
+      "whoPanel": "Quién y dónde",
+      "dateChoice": "Fecha",
+      "onDay": "Un día",
+      "byDeadline": "Fecha límite",
+      "noDate": "Sin fecha",
+      "scheduledDay": "Día previsto",
+      "deadline": "Fecha límite",
+      "person": "Persona",
+      "room": "Zona",
+      "addKey": "Añadir",
+      "saveKey": "Guardar",
+      "cancelKey": "Cancelar",
+      "factPerson": "Persona",
+      "factRoom": "Zona",
+      "pickDay": "Elige un día para verlo en palabras sencillas.",
+      "loading": "Cargando la tarea…",
+      "loadFailed": "No se pudo cargar la tarea.",
+      "retry": "Reintentar",
+      "gone": "Esta tarea ya no existe.",
+      "goneAction": "Volver a Ahora",
+      "noteTitle": "Una tarea necesita un título con al menos un carácter visible.",
+      "noteDate": "Elige un día o elige Sin fecha.",
+      "noteFailed": "No ha funcionado. Inténtalo de nuevo en un momento.",
+      "editTask": "Editar tarea"
     },
     "signIn": {
       "title": "Iniciar sesión",
@@ -141,7 +189,9 @@
     "done": "Hecha",
     "discarded": "Descartada",
     "leaves": "Sale en unos segundos",
-    "undo": "Deshacer"
+    "undo": "Deshacer",
+    "nameDone": "Deshacer: {{title}} hecha",
+    "nameDiscarded": "Deshacer: {{title}} descartada"
   },
   "sheet": {
     "title": "Hoja de componentes · dirección arcade",
@@ -308,10 +358,6 @@
       "garden": "Jardín",
       "kitchen": "Cocina"
     },
-    "newVersion": {
-      "title": "Versión nueva",
-      "note": "Se muestra en la parte superior de la página cuando el servidor ejecuta una versión más reciente que la ventana abierta. Se queda hasta que se pulsa la tecla Actualizar, que recarga la página una sola vez. Nada se recarga solo, así que lo que se esté escribiendo no se pierde."
-    },
     "undo": {
       "title": "Ventana para deshacer",
       "note_one": "Completar o descartar nunca pide confirmación. La fila se queda donde está durante {{count}} segundo con una tecla Deshacer, una barra fina se vacía a lo largo de su borde inferior y después la fila se pliega. Las filas descartadas pasan a línea discontinua y se vuelven discretas. Con movimiento reducido, la barra no se muestra.",
@@ -323,6 +369,10 @@
       "garden": "Jardín",
       "caption": "Arriba: hecha, en espera · descartada, en espera",
       "note_many": "Completar o descartar nunca pide confirmación. La fila se queda donde está durante {{count}} de segundos con una tecla Deshacer, una barra fina se vacía a lo largo de su borde inferior y después la fila se pliega. Las filas descartadas pasan a línea discontinua y se vuelven discretas. Con movimiento reducido, la barra no se muestra."
+    },
+    "newVersion": {
+      "title": "Versión nueva",
+      "note": "Se muestra en la parte superior de la página cuando el servidor ejecuta una versión más reciente que la ventana abierta. Se queda hasta que se pulsa la tecla Actualizar, que recarga la página una sola vez. Nada se recarga solo, así que lo que se esté escribiendo no se pierde."
     },
     "empty": {
       "title": "Estado vacío",

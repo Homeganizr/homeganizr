@@ -587,7 +587,7 @@ description = "Create-household screen: the person running this server has switc
 other = "New households can't be created on this server. Ask the person who runs it."
 
 [error.too_many_requests.wait]
-description = "A request refused for a short while because too many came at once: creating households from one network, the task editor's schedule preview while typing fast, adding, renaming, moving or removing rooms very fast, or opening one more live connection (the one that keeps screens up to date) when the member already has many open, for example in many tabs. The app does not show it for the live connection."
+description = "A request refused for a short while because too many came at once: creating households from one network, the task editor's schedule preview while typing fast, adding, renaming, moving or removing rooms very fast, saving, completing, discarding or undoing tasks very fast, or opening one more live connection (the one that keeps screens up to date) when the member already has many open, for example in many tabs. The app does not show it for the live connection."
 other = "That's a lot at once. Wait a moment and try again."
 
 [error.invalid_name.blank]
@@ -629,6 +629,58 @@ other = "The rooms just changed, so your order wasn't saved. Have another look a
 [error.room_not_found.missing]
 description = "House screen: the room being renamed or removed no longer exists, for example another member removed it a moment ago."
 other = "That room doesn't exist anymore."
+
+[error.invalid_title.blank]
+description = "Task editor: the task's title is empty or only spaces."
+other = "Give the task a title."
+
+[error.invalid_title.too_long]
+description = "Task editor: the task's title is longer than 120 characters (counted once the spaces around it are removed)."
+other = "A task's title can't be longer than 120 characters."
+
+[error.invalid_title.characters]
+description = "Task editor: the task's title holds invisible control characters (such as a line break or a tab), usually pasted by accident."
+other = "That title has invisible characters that can't be used. Type it again."
+
+[error.invalid_notes.too_long]
+description = "Task editor: the task's notes are longer than 2000 characters (counted once the spaces and blank lines around them are removed)."
+other = "Notes can't be longer than 2000 characters."
+
+[error.invalid_notes.characters]
+description = "Task editor: the task's notes hold invisible control characters other than line breaks (such as a tab), usually pasted by accident."
+other = "The notes have invisible characters that can't be used, such as tabs. Type them again."
+
+[error.member_not_found.task_assignee]
+description = "Task editor: the person chosen for the task is not a member of the household, for example they were removed a moment ago."
+other = "That person isn't in your household anymore. Choose someone else, or nobody."
+
+[error.room_not_found.task_room]
+description = "Task editor: the room chosen for the task no longer exists, for example another member removed it a moment ago."
+other = "That room doesn't exist anymore. Choose another one, or no room."
+
+[error.too_many_tasks.limit]
+description = "Task editor: the household already has 1000 tasks with something still to do, the most it can have, so the task was not saved."
+other = "You already have 1000 tasks to do, the most a household can have. Nothing was saved."
+
+[error.unavailable.tasks_busy]
+description = "Task editor: saving a task did not go through because other tasks of the household were being saved at the same moment. Nothing changed; trying again works."
+other = "Tasks are busy right now. Nothing was saved. Try again in a moment."
+
+[error.task_not_found.missing]
+description = "Task editor: the task being opened or saved does not exist in the household."
+other = "That task doesn't exist anymore."
+
+[error.occurrence_not_found.missing]
+description = "Now screen: the task being marked done or taken off the list, or brought back with Undo, does not exist in the household."
+other = "That task isn't on your list anymore."
+
+[error.occurrence_not_open.stale]
+description = "Now screen: the task being marked done or taken off the list had already changed (handled or given a new date a moment before, by anyone). Nothing was done; the list is refreshed. Says nothing about who did what."
+other = "That task just changed, so nothing was done. Here's the list as it is now."
+
+[error.cannot_undo.too_late]
+description = "Now screen: Undo was pressed too late (more than a few seconds after marking a task done or taking it off the list), or the task changed in the meantime. Nothing changed; the list is refreshed."
+other = "That can't be undone anymore."
 
 [error.invalid_email.shape]
 description = "Create-household and sign-in screens: the email does not look like an email address (no @, spaces in it, or invisible control characters)."

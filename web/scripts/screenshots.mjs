@@ -40,7 +40,7 @@ const memberRoutes = {
   upcoming: "/upcoming",
   tasks: "/tasks",
   house: "/house",
-  editor: "/tasks/new",
+  editor: "/tasks/new", // skipped in the loop: shot below as editor-new and editor-edit
 };
 const out = process.env.SCREENSHOT_DIR ?? fileURLToPath(new URL("../screenshots/", import.meta.url));
 mkdirSync(out, { recursive: true });
@@ -150,7 +150,38 @@ try {
       await page.getByRole("button", { name: confirmation.submit, exact: true }).click();
       await page.waitForURL(base + "/now");
     }
-    for (const [name, path] of Object.entries(memberRoutes)) await shoot(name, path);
+    // Something to look at: rooms and one-off tasks of each kind, made through the API of the signed-in member.
+    // (A task "still open" needs a day in the past, which the API refuses, so that section is not shown here.)
+    const api = context.request;
+    const post = async (path, data) => {
+      const answer = await api.post(base + path, { data });
+      if (!answer.ok()) throw new Error(`could not prepare the screenshots data (${path}, ${answer.status()})`);
+      return answer.json();
+    };
+    const { member } = await (await api.get(base + "/api/v1/me")).json();
+    const { today } = await (await api.get(base + "/api/v1/now")).json();
+    const inDays = (days) => {
+      const day = new Date(`${today}T00:00:00Z`);
+      day.setUTCDate(day.getUTCDate() + days);
+      return day.toISOString().slice(0, 10);
+    };
+    const kitchen = await post("/api/v1/rooms", { name: "Kitchen" });
+    const garage = await post("/api/v1/rooms", { name: "Garage" });
+    const oneOff = (title, when, more = {}) => post("/api/v1/tasks", { title, schedule: { kind: "oneOff", when }, ...more });
+    const recycling = await oneOff("Take the recycling out", { mode: "scheduledDay", date: today }, { assignee_id: member.id, room_id: kitchen.id, notes: "Blue bin, before 7." });
+    await oneOff("Test the smoke detectors", { mode: "scheduledDay", date: today });
+    await oneOff("Book the boiler service", { mode: "deadline", date: inDays(9) }, { assignee_id: member.id });
+    await oneOff("Water the plants", { mode: "noDate" }, { room_id: garage.id });
+    for (const [name, path] of Object.entries(memberRoutes)) {
+      if (name === "editor") continue;
+      await shoot(name, path);
+    }
+    // Now, with one row inside its undo window
+    await page.goto(base + "/now");
+    await page.getByRole("checkbox", { name: en.taskCard.doneLabel.replace("{{title}}", "Test the smoke detectors") }).check({ force: true });
+    await shoot("now-undo");
+    await shoot("editor-new", "/tasks/new");
+    await shoot("editor-edit", `/tasks/${recycling.id}`);
     await context.close();
   }
 } finally {

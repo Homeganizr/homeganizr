@@ -25,6 +25,8 @@ type Handler struct {
 	live          Live
 	confirmations *service.Confirmations
 	rooms         Rooms
+	tasks         Tasks
+	members       Members
 }
 
 var _ gen.StrictServerInterface = (*Handler)(nil)

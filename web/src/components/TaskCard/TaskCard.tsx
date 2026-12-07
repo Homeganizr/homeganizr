@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { Button } from "../Button/Button";
 import { Checkbox } from "../Checkbox/Checkbox";
+import { secondClick } from "../../lib/secondClick";
 import styles from "./TaskCard.module.css";
 
 export type TaskCardStatus = "open" | "done" | "done-pending" | "discarded-pending";
@@ -24,6 +25,17 @@ export type TaskCardProps = {
   /** The undo row, shown in the pending states. */
   undo?: ReactNode;
   compact?: boolean;
+  /** What the router should remember when the title is followed (where the editor comes back to). */
+  linkState?: unknown;
+  /** Names the row in the page (`data-row-id`, with `data-pending` saying "done" or "discarded" while it waits), so that a screen can find it to move focus. */
+  rowId?: string;
+  /** The row folds away: its height, padding and opacity run down. Not used with reduced motion (the row just goes). */
+  leaving?: boolean;
+  /**
+   * A request about it is awaited: the check and Discard are busy (aria-disabled, still focusable) and do nothing when
+   * pressed.
+   */
+  busy?: boolean;
 };
 
 /**
@@ -41,6 +53,10 @@ export function TaskCard({
   onDiscard,
   undo,
   compact,
+  linkState,
+  rowId,
+  leaving,
+  busy,
 }: TaskCardProps) {
   const { t } = useTranslation();
   const isDone = status === "done" || status === "done-pending";
@@ -50,24 +66,40 @@ export function TaskCard({
     (status === "done-pending" || status === "discarded-pending") && styles.pending,
     status === "discarded-pending" && styles.discarded,
     compact && styles.compact,
+    leaving && styles.leaving,
   ]
     .filter(Boolean)
     .join(" ");
 
+  const row = useRef<HTMLLIElement>(null);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!leaving || !el) return;
+    // The height is pinned first so that it can run down to nothing.
+    el.style.height = `${el.offsetHeight}px`;
+    void el.offsetHeight;
+    el.style.height = "0px";
+    el.style.paddingTop = el.style.paddingBottom = "0px";
+    el.style.borderWidth = "0px";
+  }, [leaving]);
+
   return (
-    <li className={cls}>
+    <li className={cls} ref={row} data-row-id={rowId} data-pending={status === "done-pending" ? "done" : status === "discarded-pending" ? "discarded" : undefined}>
       <span className={styles.check}>
         <Checkbox
           label={t("taskCard.doneLabel", { title })}
           checked={checked ?? isDone}
-          onChange={(e) => onCheckedChange?.(e.target.checked)}
+          onChange={(e) => {
+            if (!busy && !secondClick(e.nativeEvent)) onCheckedChange?.(e.target.checked);
+          }}
           readOnly={!onCheckedChange}
+          aria-disabled={busy || undefined}
           tabIndex={status.endsWith("pending") ? -1 : undefined}
         />
       </span>
       <div>
         {href ? (
-          <Link className={styles.title} to={href}>
+          <Link className={styles.title} to={href} state={linkState}>
             {title}
           </Link>
         ) : (
@@ -83,7 +115,11 @@ export function TaskCard({
                 size="sm"
                 className={styles.discard}
                 aria-label={t("taskCard.discardLabel", { title })}
-                onClick={onDiscard}
+                data-discard=""
+                aria-disabled={busy || undefined}
+                onClick={(e) => {
+                  if (!busy && !secondClick(e.nativeEvent)) onDiscard();
+                }}
               >
                 {t("taskCard.discard")}
               </Button>

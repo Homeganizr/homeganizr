@@ -46,6 +46,7 @@ type Config struct {
 	Households      HouseholdsConfig `mapstructure:"households"`
 	Preview         PreviewConfig    `mapstructure:"preview"`
 	Rooms           RoomsConfig      `mapstructure:"rooms"`
+	Tasks           TasksConfig      `mapstructure:"tasks"`
 	Passwords       PasswordsConfig  `mapstructure:"passwords"`
 	SignIn          SignInConfig     `mapstructure:"sign-in"`
 	Counters        CountersConfig   `mapstructure:"counters"`
@@ -135,6 +136,17 @@ type RoomsConfig struct {
 	// WriteRatePerMinute changes a minute, after a WriteBurst at once.
 	WriteRatePerMinute int `mapstructure:"write-rate-per-minute"`
 	WriteBurst         int `mapstructure:"write-burst"`
+}
+
+// TasksConfig limits the changes to tasks (create, edit, complete, discard,
+// undo), per member, and says how long an undo is accepted.
+type TasksConfig struct {
+	// WriteRatePerMinute changes a minute, after a WriteBurst at once.
+	WriteRatePerMinute int `mapstructure:"write-rate-per-minute"`
+	WriteBurst         int `mapstructure:"write-burst"`
+	// UndoWindow is how long after an occurrence was completed or discarded
+	// it can be brought back.
+	UndoWindow time.Duration `mapstructure:"undo-window"`
 }
 
 // PasswordsConfig bounds password hashing.
@@ -269,6 +281,7 @@ func (c Config) Validate() error {
 		"sweep.interval":                       c.Sweep.Interval,
 		"live.ping-interval":                   c.Live.PingInterval,
 		"live.session-check-interval":          c.Live.SessionCheckInterval,
+		"tasks.undo-window":                    c.Tasks.UndoWindow,
 	} {
 		if d <= 0 {
 			errs = append(errs, fmt.Errorf("%s must be positive", name))
@@ -304,6 +317,8 @@ func (c Config) Validate() error {
 		"preview.burst":                     c.Preview.Burst,
 		"rooms.write-rate-per-minute":       c.Rooms.WriteRatePerMinute,
 		"rooms.write-burst":                 c.Rooms.WriteBurst,
+		"tasks.write-rate-per-minute":       c.Tasks.WriteRatePerMinute,
+		"tasks.write-burst":                 c.Tasks.WriteBurst,
 		"passwords.max-concurrent":          c.Passwords.MaxConcurrent,
 		"passwords.max-waiting":             c.Passwords.MaxWaiting,
 		"passwords.max-per-address":         c.Passwords.MaxPerAddress,
@@ -393,6 +408,9 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Int("preview.burst", 20, "schedule previews a member may ask for at once")
 	fs.Int("rooms.write-rate-per-minute", 60, "changes to rooms (add, rename, move, remove) a member may make per minute, after a burst")
 	fs.Int("rooms.write-burst", 20, "changes to rooms a member may make at once")
+	fs.Int("tasks.write-rate-per-minute", 60, "changes to tasks (create, edit, complete, discard, undo) a member may make per minute, after a burst")
+	fs.Int("tasks.write-burst", 20, "changes to tasks a member may make at once")
+	fs.Duration("tasks.undo-window", 10*time.Second, "how long after a task was marked done or discarded it can be brought back with Undo")
 	fs.Int("passwords.max-concurrent", 4, "password hashes computed at once (19 MiB each); others wait")
 	fs.Int("passwords.max-waiting", 64, "sign-ins and household creations that may wait to hash beyond passwords.max-concurrent; more are refused at once")
 	fs.Int("passwords.max-per-address", 3, "sign-ins and household creations one network address may have hashing or waiting at once; more are refused at once")

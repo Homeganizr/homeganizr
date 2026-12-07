@@ -3,6 +3,7 @@ import { memberKey } from "../lib/queryKeys";
 import { sam, type Me } from "../test/server";
 import { roomKeys } from "../rooms/queries";
 import { sessionKeys } from "../session/queries";
+import { taskKeys } from "../tasks/queries";
 import { applyMessage, type WSMessage } from "./applyMessage";
 import { setServerVersion } from "./version";
 
@@ -64,4 +65,27 @@ test("rooms.changed carries no list: it marks the rooms entry out of date and wr
   expect(client.getQueryData(roomKeys.list)).toEqual([kitchen]);
   expect(client.getQueryState(roomKeys.list)?.isInvalidated).toBe(true);
   expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
+});
+
+test("tasks.changed carries nothing: it marks Now and the open tasks out of date and writes nothing, again and again", () => {
+  const { client, connection } = setup();
+  const now = { today: "2026-12-02", due_today: [], still_open: [], any_time: [] };
+  const task = { id: "0198d000-0000-7000-8000-000000000001", title: "Sweep" };
+  client.setQueryData(taskKeys.now, now);
+  client.setQueryData(taskKeys.one(task.id), task);
+  const message = { type: "tasks.changed" } as WSMessage;
+  applyMessage(client, message, connection);
+  applyMessage(client, message, connection);
+  expect(client.getQueryData(taskKeys.now)).toEqual(now);
+  expect(client.getQueryData(taskKeys.one(task.id))).toEqual(task);
+  expect(client.getQueryState(taskKeys.now)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(taskKeys.one(task.id))?.isInvalidated).toBe(true);
+  expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
+});
+
+test("rooms.changed marks Now out of date too, since a renamed or removed room shows on its tasks", () => {
+  const { client, connection } = setup();
+  client.setQueryData(taskKeys.now, { today: "2026-12-02", due_today: [], still_open: [], any_time: [] });
+  applyMessage(client, { type: "rooms.changed" } as WSMessage, connection);
+  expect(client.getQueryState(taskKeys.now)?.isInvalidated).toBe(true);
 });

@@ -1,5 +1,5 @@
 import { createInstance } from "i18next";
-import { formatLongDate, formatNumber, formatShortDate, formatWeekday } from "./format";
+import { formatLongDate, formatNumber, formatShortDate, formatWeekday, parseDay } from "./format";
 
 const wednesday = new Date(2026, 11, 2);
 const first = new Date(2026, 2, 1); // a Sunday, the 1st
@@ -27,6 +27,13 @@ describe("formatters follow the language", () => {
     expect(formatShortDate("fr", first)).toBe("dim. 1er mars");
     expect(formatShortDate("es", wednesday)).toBe("mié 2 dic");
     expect(formatShortDate("es", first)).toBe("dom 1 mar");
+  });
+  test("short date says its year when it is not in the current year, in every language", () => {
+    expect(formatShortDate("en", wednesday, 2026)).toBe("Wed 2 Dec");
+    expect(formatShortDate("en", new Date(2027, 0, 1), 2026)).toBe("Fri 1 Jan 2027");
+    expect(formatShortDate("en", new Date(2025, 11, 30), 2026)).toBe("Tue 30 Dec 2025");
+    expect(formatShortDate("fr", new Date(2027, 0, 1), 2026)).toBe("ven. 1er janv. 2027");
+    expect(formatShortDate("es", new Date(2027, 0, 1), 2026)).toBe("vie 1 ene 2027");
   });
   test("weekday", () => {
     expect(formatWeekday("en", wednesday)).toBe("Wednesday");
@@ -64,5 +71,13 @@ describe("plural keys", () => {
     expect(t("seconds", { count: 1.5 })).toBe("1.5 seconde");
     expect(t("seconds", { count: 6 })).toBe("6 secondes");
     expect(t("seconds", { count: 1_000_000 })).toBe("1000000 de secondes");
+  });
+});
+
+describe("a day as the server writes it", () => {
+  test("is that day in the local calendar, whatever the time zone", () => {
+    expect(parseDay("2026-12-12").getTime()).toBe(saturday.getTime());
+    expect(formatShortDate("en", parseDay("2026-12-02"))).toBe("Wed 2 Dec");
+    expect(formatShortDate("fr", parseDay("2026-03-01"))).toMatch(/^dim\.? 1er mars?\.?$/);
   });
 });

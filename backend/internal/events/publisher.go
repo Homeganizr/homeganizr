@@ -24,10 +24,14 @@ const (
 	// TypeRoomsChanged goes to the whole household when its rooms changed;
 	// it has no payload: a screen reads the list again.
 	TypeRoomsChanged MessageType = "rooms.changed"
+	// TypeTasksChanged goes to the whole household when its tasks or what is
+	// on Now changed; it has no payload: a screen reads Now (and an open
+	// task) again.
+	TypeTasksChanged MessageType = "tasks.changed"
 )
 
 // messageTypes is every MessageType, for the metric's labels.
-var messageTypes = []MessageType{TypeHello, TypeMeUpdated, TypeSessionEnded, TypeRoomsChanged}
+var messageTypes = []MessageType{TypeHello, TypeMeUpdated, TypeSessionEnded, TypeRoomsChanged, TypeTasksChanged}
 
 // Message is what is pushed: its type and the changed resource, as the
 // service holds it. The edge encodes it into the contract's shape (Encoder).

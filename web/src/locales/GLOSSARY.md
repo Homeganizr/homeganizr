@@ -55,6 +55,16 @@ One table for the web catalogues (`web/src/locales/*.json`) and the backend ones
 | schedule | planification | programación | in the invalid-schedule messages and the component sheet; the sentence itself says "à partir du…", "cada…" |
 | due | à faire / prévue | prevista / toca | never "en retard", "vencida"; no word that implies lateness |
 | still open | en attente | pendientes | no blame; agrees with what it labels (tâches, tareas). In the undo caption the row waiting to leave is "bientôt retirée" / "en espera", so the two meanings do not meet |
+| one-off (task that happens once) | une fois | una vez | said as the schedule sentence says it ("Une fois, le …" / "Una vez, el …"); the Now row note is "Une fois" / "Una vez", with the date before it: "Depuis le … · une fois", "Au plus tard le … · une fois", "Quand on veut · une fois" / "Desde el … · una vez", "A más tardar el … · una vez", "Cuando sea · una vez" |
+| Today (section of Now) | Aujourd'hui | Hoy | |
+| Any time (section of Now) / No fixed day | À tout moment / Pas de jour fixe | En cualquier momento / Sin día fijo | the tasks with a deadline or no date; "Quand on veut" / "Cuando sea" is the same idea said in a row, as in the schedule sentence |
+| Scheduled day / Deadline | Jour prévu / Date limite | Día previsto / Fecha límite | editor field labels; the date choice reads "Un jour" / "Date limite" / "Sans date" and "Un día" / "Fecha límite" / "Sin fecha" (three keys side by side) |
+| No date | Sans date | Sin fecha | |
+| Who and where (editor panel) | Qui et où | Quién y dónde | panels What / When: Quoi / Quand, Qué / Cuándo |
+| Person / Room (editor fields) | Personne / Pièce | Persona / Zona | |
+| Add task (editor key) | Ajouter | Añadir | short, like Save: the key shares its row with Cancel at 320 px |
+| Undo naming a state (accessible name) | Annuler : {title} terminée / écartée | Deshacer: {title} hecha / descartada | the state agrees with the task |
+| Too late to undo | Ça ne peut plus être annulé. | Ya no se puede deshacer. | says only that it cannot be done, never "trop tard" as a reproach |
 | From earlier days | Des jours précédents | De días anteriores | |
 | request (API) | requête | solicitud | |
 | request body | corps de la requête | cuerpo de la solicitud | |

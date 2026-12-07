@@ -98,6 +98,43 @@ func (q *Queries) GetMember(ctx context.Context, arg GetMemberParams) (Member, e
 	return i, err
 }
 
+const listMembers = `-- name: ListMembers :many
+SELECT id, household_id, name, colour, language, owner, created_at, updated_at
+FROM members
+WHERE household_id = $1
+ORDER BY created_at, id
+`
+
+// The oldest first.
+func (q *Queries) ListMembers(ctx context.Context, householdID uuid.UUID) ([]Member, error) {
+	rows, err := q.db.Query(ctx, listMembers, householdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Member
+	for rows.Next() {
+		var i Member
+		if err := rows.Scan(
+			&i.ID,
+			&i.HouseholdID,
+			&i.Name,
+			&i.Colour,
+			&i.Language,
+			&i.Owner,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const updateMemberLanguage = `-- name: UpdateMemberLanguage :one
 UPDATE members SET language = $3, updated_at = $4
 WHERE household_id = $1 AND id = $2

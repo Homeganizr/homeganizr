@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, rooms, live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
+Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, rooms, one-off tasks on Now (create, edit, complete, discard, undo), live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -114,7 +114,7 @@ Defaults: calendar tasks default to auto-discard; all other tasks default to sta
 - **Editing with nothing open.** A schedule change starts the new schedule even when the task had nothing on the list: a finished one-off given a new date comes back, and a series past its end date given a later end date restarts.
 - **Editing a paused task.** Its schedule can be changed; it stays paused. Pausing and resuming are their own actions, not part of an edit.
 - **Reordering the chosen weekdays** is not a schedule change.
-- **Acting too late.** Completing or discarding an occurrence that has meanwhile expired or been replaced is refused, and the screen refreshes to show the current state. The request says which occurrence the member saw (its date), so a replacement they never saw is not completed in its place.
+- **Acting too late.** Completing or discarding an occurrence that has meanwhile expired or been replaced is refused, and the screen refreshes to show the current state. The request says which occurrence the member saw, so a replacement they never saw is not completed in its place. (As built: every occurrence has its own identity and the request names it, which says more than its date would.)
 - **Previewing a paused task.** The editor of a paused task previews the dates it would have if it were resumed today. The task stays paused.
 - **Resuming a calendar task before its counted-from date** gives the first rule date on or after both the resume day and the counted-from date.
 - **Dates recorded for a state change:** done and discarded carry the day of the action; expired carries the occurrence's own date; superseded carries the date of the occurrence that replaced it, or the day of the edit.
@@ -126,7 +126,7 @@ Defaults: calendar tasks default to auto-discard; all other tasks default to sta
 |---|---|---|
 | Open | Creation | Yes |
 | Done | A member | Yes, briefly, as confirmation and in the task's own history of completions |
-| Discarded | A member | No |
+| Discarded | A member | No, beyond the 6 seconds of Undo in the window where it was done |
 | Expired | Auto-discard | No |
 | Superseded | A newer occurrence replacing an open one, or an edit of the task's schedule | No |
 
@@ -147,6 +147,91 @@ stateDiagram-v2
     Superseded --> [*]
 ```
 
+The 6 seconds are what the member sees. The server allows a little longer, for a slow connection: see [[#Completing, discarding and undoing]].
+
+## One-off tasks on Now
+
+The first tasks that exist in the app are one-off tasks ([[#One-off]]): a member creates one in the task editor, sees it on Now, and completes or discards it there ([[#Completing and discarding]]). What follows is how that is built. The points marked "orchestrator's decision" were decided on 2026-12-06 while the owner was away and are open to the owner's correction; the others follow from the rules above.
+
+### Where a task shows on Now
+
+| The one-off task has | Before its date | On its date | After its date |
+|---|---|---|---|
+| A scheduled day | Not on Now (it will be on Upcoming, when that screen exists) | Today | Still open, with "Since" and its date |
+| A deadline | Any time, with "By" and its date | Today | Still open, with "Since" and its date |
+| No date | Any time, with "Whenever" | | |
+
+```mermaid
+flowchart LR
+    Created[Task created] --> Kind{Its date}
+    Kind -- no date --> Any[Any time]
+    Kind -- deadline ahead --> Any
+    Kind -- scheduled day ahead --> Later[Not on Now yet]
+    Kind -- today --> Today[Today]
+    Any -- deadline day arrives --> Today
+    Later -- its day arrives --> Today
+    Today -- the day passes --> Open[Still open]
+```
+
+- "Today" is today in the household's time zone, decided by the server. The date at the top of Now is the household's day, not the device's.
+- **A scheduled day in the future** (orchestrator's decision). The task is saved and is not on Now until its day. Until the Upcoming screen exists nothing shows it, so after saving the editor goes to Now, whatever screen it was opened from, and one plain line there says so: "Saved. It will show on Now on" and the date.
+- **Order inside a section** (orchestrator's decision). Today: in the order the tasks were created, oldest first. Still open: the earliest date first. Any time: tasks with a deadline first, the nearest deadline first, then tasks with no date, oldest first.
+- **Empty sections** (from the mockup). Today always shows, with a plain line when nothing is planned. Still open and Any time are hidden while they hold nothing.
+- **The line under a title** (orchestrator's decision, from the mockup's wording). Today: "One-off". Still open: "Since" and the date, then "one-off". Any time: "By" and the date, or "Whenever", then "one-off". A date outside the current year shows its year. No count of days, no word such as "late" or "overdue" ([[#Principles]], principle 1).
+- **The filters** on the mockup (who, room) belong to their own slice and are not on the screen yet.
+- **A new day** (orchestrator's decision). An open Now screen is read again when the window comes back to the front and after any reconnection. It does not yet turn over by itself at midnight while it stays in front; that is its own issue, "Now turns over to the new day by itself at midnight".
+
+### The editor, for a one-off task
+
+- It asks for a title, optional notes, the date (on a day, by a deadline, no date), and optionally a person and a room. A new task starts as "on a day", today, with nobody and no room.
+- **Title** (orchestrator's decision): 1 to 120 characters once the spaces around it are removed, with at least one visible character, and no invisible or control characters, by the same rule as a room's name ([[#Rooms]]), every kind of space stored as one ordinary space included. Two tasks may have the same title.
+- **Notes** (orchestrator's decision): optional, up to 2000 characters, line breaks kept. Invisible and control characters other than line breaks are refused, and notes that hold only invisible characters are refused, not taken as empty.
+- **Only one-off for now.** The choice between one-off and the two repeating kinds is not shown until a repeating kind exists. The miss policy is not shown either: a one-off task stays until handled, which is its default ([[#Miss policy]]); the choice arrives with auto-discard (orchestrator's decision).
+- **In plain words.** The editor restates the schedule ("Once, on Saturday 12 December 2026.") with the sentence the server writes, as the mockup does.
+- **Person** offers "Nobody" and each member of the household; **room** offers "No room" and the household's rooms in the household's order. Both start empty and both can be emptied again.
+- **Editing.** The title of a task on Now opens the editor on it. Changing its title, notes, person or room leaves it where it is on Now. Changing its date is a schedule change and follows [[#Scheduling details (decided)]]: the new date must be today or later, the entry on the list is replaced silently, and a date left unchanged is never checked again, so a task from an earlier day can still be renamed.
+- **Two people editing the same task** (orchestrator's decision): the last save wins. What is being typed in an open editor is never replaced by a change made elsewhere.
+- **Not in the editor yet:** deleting, "Done before" and pausing. Deleting comes with All tasks. A one-off task cannot be paused ([[#Pausing]]).
+- After saving or cancelling, the editor returns to the screen it was opened from (with the one exception of a task saved for a later day, above). While a save is on its way the form cannot be changed.
+- A person or a room removed by someone else while the editor is open falls back, visibly, to "Nobody" or "No room".
+- **Plain notes, at the field concerned.** An empty title, or "on a day" or "by a deadline" with no day chosen, gets a note when the form is submitted, without anything being sent. A date in the past, a person or a room that has just been removed, and the limits below get the server's note. A task that no longer exists shows "This task isn't here any more." with a way back to Now.
+
+### Completing, discarding and undoing
+
+- The row of a completed or discarded task stays in place for 6 seconds with **Undo**, in the window where it was done. On every other open screen of the household it simply leaves the list, and comes back if the action is undone (orchestrator's decision: nothing is said elsewhere about what was discarded, and a completion is confirmed to the person who made it).
+- The action is saved at once, not after the 6 seconds: reloading, or leaving the screen, during those seconds keeps it, and the chance to undo is gone.
+- **Undo is refused once it is too late.** The server accepts an undo up to 10 seconds after the action (orchestrator's decision: the 6 seconds shown, plus room for a slow connection). After that the answer is a refusal and the screen shows the current state. Any member, or their agent, can undo within that time. Two rarer refusals, both orchestrator's decisions after the first reviews: an undo is refused when the task's date was changed in between (only the task's latest entry can come back), and when bringing the task back would take the household past its limit ([[#Limits]]).
+- **Acting on something that changed meanwhile** (completed or discarded elsewhere a moment before, or its date edited): the action is refused and the screen is read again, as [[#Scheduling details (decided)]] says under "Acting too late". Nothing is said about who did what.
+- **When the server cannot answer** (it is busy, or the connection failed), a plain note says so in the server's words and the list is read again; the task is shown as the server has it.
+
+```mermaid
+sequenceDiagram
+    actor A as Member, window A
+    participant S as Server
+    actor B as Another open window
+    A->>S: complete (or discard)
+    S-->>A: saved
+    S-->>B: the list changed
+    Note over A: row stays 6 seconds with Undo
+    Note over B: row leaves at once
+    opt Undo pressed in time
+        A->>S: undo
+        S-->>A: open again
+        S-->>B: the list changed
+        Note over B: row is back
+    end
+```
+
+### Limits
+
+- **How many.** A household can have up to 1000 tasks with something still to do (orchestrator's decision: a ceiling nobody should meet, so the list cannot be flooded). One more is refused with a plain note.
+- **How fast.** A member can make about 60 changes to tasks a minute, as for rooms, counting each task created or edited and each completion, discard and undo; beyond that a change is refused for a moment with a plain note.
+
+### Live, and agents
+
+- A task created, edited, completed, discarded or brought back by anyone in the household, or by their agent, appears on every open Now screen without a reload ([[#Live updates]]). A room renamed or removed shows on its tasks at once too.
+- Everything above is available through MCP like any other operation ([[#Agent access]]): what is on Now, creating and editing a task, completing, discarding and undoing, and the list of members. An agent sees only what the app shows: what is on Now, task definitions and members; nothing discarded or replaced.
+
 ## People and rooms
 
 - Each member signs in with their own account. All members see all tasks in the household.
@@ -161,7 +246,7 @@ stateDiagram-v2
 
 Rooms are managed on the House screen (see [[#Screens in v1]]), by any member (owner's decisions, 2026-12-06, unless marked otherwise).
 
-- **Name.** 1 to 40 characters once the spaces around it are removed, with at least one visible character. Nothing invisible can make two rooms differ: characters that cannot be seen or that show as a blank (control characters, invisible formatting marks, line breaks, blank fillers) are refused; the few invisible marks that real names need, the joiners inside emoji families or Persian words, are kept but never make a name count as a different one; and every kind of space is stored as one ordinary space, so "Living  room" with two spaces, or with a non-breaking space, is "Living room". Emoji are fine. Letters of different alphabets that happen to look alike (a Latin K and a Cyrillic К) are different letters and are not unified (orchestrator's decision: out of scope for v1). "Ignoring case" covers accents and other alphabets: "Écurie" and "écurie" are the same name. The field does not cut a long name while it is typed: a name over 40 characters gets a plain note when it is submitted. Two rooms of one household cannot have the same name, ignoring case: "kitchen" is refused while "Kitchen" exists, with a plain note under the field. The same rules apply to a rename.
+- **Name.** 1 to 40 characters once the spaces around it are removed, with at least one visible character. Nothing invisible can make two rooms differ: characters that cannot be seen or that show as a blank (control characters, invisible formatting marks, line breaks, blank fillers) are refused; the few invisible marks that real names need, the joiners inside emoji families or Persian words, are kept when they stand between two visible characters (or right after an emoji's own selector), one at a time, but never make a name count as a different one; and every kind of space is stored as one ordinary space, so "Living  room" with two spaces, or with a non-breaking space, is "Living room". Emoji are fine. Letters of different alphabets that happen to look alike (a Latin K and a Cyrillic К) are different letters and are not unified (orchestrator's decision: out of scope for v1). "Ignoring case" covers accents and other alphabets: "Écurie" and "écurie" are the same name. The field does not cut a long name while it is typed: a name over 40 characters gets a plain note when it is submitted. Two rooms of one household cannot have the same name, ignoring case: "kitchen" is refused while "Kitchen" exists, with a plain note under the field. The same rules apply to a rename.
 - **Order.** A new room goes last. A member can move a room by dragging it, or with the keyboard from the same handle (orchestrator's decision: nothing in the app is reachable by pointer only). The order belongs to the household: everyone sees the same one, and it is the order the room filter and the task editor will offer.
 - **Removing** asks for confirmation, naming the room. Its tasks keep going, without a room; nothing else about them changes. Removing cannot be undone, but a room is only a name: adding it again is the way back, and the tasks it had are not put back in it.
 - **How fast.** A member can make about 60 changes to the rooms a minute (orchestrator's decision, from the security review); beyond that a change is refused for a moment with a plain note. Nobody arranging rooms by hand should meet it: moving a room with a held key counts as one change.
@@ -203,8 +288,9 @@ How the confirmation request becomes a signed-in household is in [[architecture#
 
 What a member sees stays current without reloading: a change made by someone else in the household, or by the same member on another device, appears on its own (owner's decisions, 2026-12-06).
 
-- **Every later feature arrives live**, the way it arrives logged and translated: rooms, members and tasks each bring their own updates. What exists today is the connection itself, the three behaviours below, and rooms.
+- **Every later feature arrives live**, the way it arrives logged and translated: rooms, members and tasks each bring their own updates. What exists today is the connection itself, the three behaviours below, rooms and one-off tasks.
 - **Rooms follow.** A room added, renamed, moved or removed by anyone in the household appears on every open House screen ([[#Rooms]]). Something being typed there, a new name for instance, is not lost when the list changes.
+- **Tasks follow.** A change to a task, or to what is on Now, by anyone in the household appears on every open Now screen ([[#One-off tasks on Now]]).
 - **Language follows.** A member signed in on several devices who changes their language on one sees the others switch without a reload.
 - **A session that ends, ends everywhere it is open.** When a member signs out, or their session runs out, every open window on that session shows the sign-in screen at once, not at the next click. Signing out still ends that device's session only. The window where the member pressed "Sign out" starts afresh: the next sign-in there opens Now. Any other window whose session ended (signed out from another window, or run out) remembers where the member was, and signing in again there brings them back to it (orchestrator's decision, 2026-12-06, the same as for any session that ends on its own).
 - **New version.** When the server has been updated while a window stayed open, a small note says "A new version is ready." with a "Refresh" key. The app never refreshes on its own, so nothing being typed is lost. The note stays until the member refreshes.
@@ -220,10 +306,10 @@ How this is built, with the messages sent and a diagram of the path of a change,
 |---|---|
 | Sign in | Member login. |
 | Create and confirm a household | Request a confirmation email and finish household creation with the link and the chosen password. |
-| Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. |
+| Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. Built for one-off tasks: see [[#One-off tasks on Now]]. |
 | Upcoming | What is coming from tomorrow on, grouped by date. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
 | All tasks | Every task definition, with its schedule in words and its next date ("On the list now" when an occurrence is open). Search by name; sort by next date or by name. Paused tasks in their own section. |
-| Task editor | Create and edit a task: title, notes, schedule, miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. |
+| Task editor | Create and edit a task: title, notes, schedule, miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built as far as a one-off task needs: see [[#The editor, for a one-off task]]. |
 | House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language here. The sections come in that order: rooms, members, language. Rooms and language are built; members come with their own slice. |
 
 Phone and computer layouts carry equal weight.

@@ -74,6 +74,22 @@ func (r *MemberRepository) Get(ctx context.Context, id uuid.UUID) (store.Member,
 	return memberFromRow(m), nil
 }
 
+func (r *MemberRepository) List(ctx context.Context) ([]store.Member, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListMembers(ctx, household)
+	if err != nil {
+		return nil, err
+	}
+	members := make([]store.Member, len(rows))
+	for i, m := range rows {
+		members[i] = memberFromRow(gen.Member(m))
+	}
+	return members, nil
+}
+
 func (r *MemberRepository) UpdateLanguage(ctx context.Context, id uuid.UUID, language string, at time.Time) (store.Member, error) {
 	q, household, err := householdQueries(ctx)
 	if err != nil {

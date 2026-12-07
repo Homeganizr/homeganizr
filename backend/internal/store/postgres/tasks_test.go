@@ -1,0 +1,535 @@
+package postgres
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/schedule"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
+	"github.com/homeganizr/homeganizr/backend/internal/tenant"
+)
+
+func newID() uuid.UUID { return uuid.Must(uuid.NewV7()) }
+
+var (
+	tomorrow = schedule.Date{Year: 2026, Month: time.December, Day: 6}
+	noDate   = schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}
+	onDay    = schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: tomorrow}}
+	deadline = schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.Deadline, Date: tomorrow}}
+)
+
+// addTask creates a task of hh with its open occurrence, as the service
+// does, and returns both.
+func (d tenancyDB) addTask(t *testing.T, hh uuid.UUID, f store.TaskFields) (store.Task, store.Occurrence) {
+	t.Helper()
+	var task store.Task
+	var occ store.Occurrence
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		tasks := NewTaskRepository()
+		if err := tasks.Lock(ctx); err != nil {
+			return err
+		}
+		var err error
+		if task, err = tasks.Create(ctx, newID(), f, at); err != nil {
+			return err
+		}
+		occ, err = NewOccurrenceRepository().Open(ctx, newID(), task.ID, f.Schedule.OneOff.Date, at)
+		return err
+	}))
+	return task, occ
+}
+
+// addMember adds a member to hh, through the application role.
+func (d tenancyDB) addMember(t *testing.T, hh uuid.UUID, name, colour string) uuid.UUID {
+	t.Helper()
+	id := newID()
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		_, err := NewMemberRepository().Create(ctx, store.NewMember{ID: id, Name: name, Colour: colour, Language: "en", CreatedAt: time.Now().Add(time.Minute)})
+		return err
+	}))
+	return id
+}
+
+func TestTaskAndOccurrenceRepositories(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, member := d.household(t, "a@example.com")
+	room := d.addRoom(t, hh, "Kitchen")
+	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
+
+	for _, s := range []schedule.Schedule{noDate, onDay, deadline} {
+		task, occ := d.addTask(t, hh, store.TaskFields{Title: "Bins", Notes: "Blue\nGreen", Schedule: s, AssigneeID: &member, RoomID: &room.ID})
+		require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+			got, err := tasks.Get(ctx, task.ID)
+			require.NoError(t, err)
+			assert.Equal(t, task, got)
+			assert.Equal(t, s, got.Schedule, "the schedule reads back as written")
+			assert.Equal(t, "Blue\nGreen", got.Notes)
+			assert.Equal(t, hh, got.HouseholdID)
+			assert.Equal(t, &member, got.AssigneeID)
+			assert.Equal(t, &room.ID, got.RoomID)
+
+			o, err := occurrences.Get(ctx, occ.ID)
+			require.NoError(t, err)
+			assert.Equal(t, occ, o)
+			assert.Equal(t, schedule.Open, o.State)
+			assert.Equal(t, s.OneOff.Date, o.Due)
+			assert.True(t, o.ActedOn.IsZero())
+			assert.Nil(t, o.ActedBy)
+			open, err := occurrences.GetOpen(ctx, task.ID)
+			require.NoError(t, err)
+			assert.Equal(t, occ, open)
+			return nil
+		}))
+	}
+
+	// Notes left empty are stored as none; an update replaces every field.
+	task, occ := d.addTask(t, hh, store.TaskFields{Title: "Plain", Schedule: noDate})
+	assert.Empty(t, task.Notes)
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		locked, err := tasks.GetForUpdate(ctx, task.ID)
+		require.NoError(t, err)
+		assert.Equal(t, task, locked)
+		updated, err := tasks.Update(ctx, task.ID, store.TaskFields{Title: "Renamed", Notes: "n", Schedule: deadline, RoomID: &room.ID}, at.Add(time.Hour))
+		require.NoError(t, err)
+		assert.Equal(t, "Renamed", updated.Title)
+		assert.Equal(t, deadline, updated.Schedule)
+		assert.True(t, at.Add(time.Hour).Equal(updated.UpdatedAt))
+		assert.True(t, at.Equal(updated.CreatedAt))
+		updated, err = tasks.Update(ctx, task.ID, store.TaskFields{Title: "Renamed", Schedule: noDate}, at.Add(2*time.Hour))
+		require.NoError(t, err)
+		assert.Empty(t, updated.Notes)
+		assert.Nil(t, updated.RoomID)
+
+		n, err := tasks.CountOpen(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, 4, n)
+
+		// Close, then bring back.
+		acted := at.Add(3 * time.Hour)
+		require.NoError(t, occurrences.Close(ctx, occ.ID, store.Action{State: schedule.Done, On: tomorrow, By: &member, At: acted}))
+		closed, err := occurrences.Get(ctx, occ.ID)
+		require.NoError(t, err)
+		assert.Equal(t, schedule.Done, closed.State)
+		assert.Equal(t, tomorrow, closed.ActedOn)
+		assert.Equal(t, &member, closed.ActedBy)
+		assert.True(t, acted.Equal(closed.ActedAt))
+		assert.ErrorIs(t, occurrences.Close(ctx, occ.ID, store.Action{State: schedule.Discarded, On: tomorrow, By: &member, At: acted}),
+			store.ErrOccurrenceNotOpen, "only an open occurrence changes state")
+		_, err = occurrences.GetOpen(ctx, task.ID)
+		require.ErrorIs(t, err, store.ErrNotFound)
+		n, err = tasks.CountOpen(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, 3, n)
+
+		require.NoError(t, occurrences.Reopen(ctx, occ.ID))
+		back, err := occurrences.Get(ctx, occ.ID)
+		require.NoError(t, err)
+		assert.Equal(t, occ.ID, back.ID)
+		assert.Equal(t, schedule.Open, back.State)
+		assert.True(t, back.ActedOn.IsZero(), "the recorded action is cleared")
+		assert.Nil(t, back.ActedBy)
+		assert.True(t, back.ActedAt.IsZero())
+		assert.ErrorIs(t, occurrences.Reopen(ctx, occ.ID), store.ErrOccurrenceNotOpen, "an open occurrence is not brought back")
+
+		// The latest occurrence is the one created last.
+		latest, err := occurrences.Latest(ctx, task.ID)
+		require.NoError(t, err)
+		assert.Equal(t, occ.ID, latest.ID, "the only one")
+		require.NoError(t, occurrences.Close(ctx, occ.ID, store.Action{State: schedule.Done, On: tomorrow, By: &member, At: acted}))
+		next, err := occurrences.Open(ctx, newID(), task.ID, schedule.Date{}, at.Add(4*time.Hour))
+		require.NoError(t, err)
+		latest, err = occurrences.Latest(ctx, task.ID)
+		require.NoError(t, err)
+		assert.Equal(t, next.ID, latest.ID)
+		_, err = occurrences.Latest(ctx, newID())
+		assert.ErrorIs(t, err, store.ErrNotFound)
+		require.NoError(t, occurrences.Close(ctx, next.ID, store.Action{State: schedule.Done, On: tomorrow, By: &member, At: acted}))
+		require.NoError(t, occurrences.Reopen(ctx, occ.ID))
+
+		// A superseded one cannot be brought back.
+		require.NoError(t, occurrences.Close(ctx, occ.ID, store.Action{State: schedule.Superseded, On: tomorrow, By: &member, At: acted}))
+		assert.ErrorIs(t, occurrences.Reopen(ctx, occ.ID), store.ErrOccurrenceNotOpen)
+		return nil
+	}))
+
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		list, err := occurrences.ListOpen(ctx)
+		require.NoError(t, err)
+		assert.Len(t, list, 3)
+		for _, o := range list {
+			assert.Equal(t, "Bins", o.Task.Title)
+			assert.Empty(t, o.Task.Notes, "Now does not read the notes")
+			require.NotNil(t, o.Assignee)
+			assert.Equal(t, store.Member{ID: member, HouseholdID: hh, Name: "Sam", Colour: "magenta"}, *o.Assignee)
+			require.NotNil(t, o.Room)
+			assert.Equal(t, store.Room{ID: room.ID, HouseholdID: hh, Name: "Kitchen"}, *o.Room)
+		}
+		return nil
+	}))
+}
+
+func TestATaskHasAtMostOneOpenOccurrence(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, member := d.household(t, "a@example.com")
+	task, occ := d.addTask(t, hh, store.TaskFields{Title: "t", Schedule: noDate})
+	occurrences := NewOccurrenceRepository()
+
+	err := d.inHousehold(t, hh, func(ctx context.Context) error {
+		_, err := occurrences.Open(ctx, newID(), task.ID, schedule.Date{}, at)
+		return err
+	})
+	assert.ErrorIs(t, err, store.ErrOpenOccurrenceExists)
+
+	// Done, then a new one opened: the done one cannot come back beside it.
+	var second store.Occurrence
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		if err := occurrences.Close(ctx, occ.ID, store.Action{State: schedule.Done, On: tomorrow, By: &member, At: at}); err != nil {
+			return err
+		}
+		var err error
+		second, err = occurrences.Open(ctx, newID(), task.ID, tomorrow, at)
+		return err
+	}))
+	err = d.inHousehold(t, hh, func(ctx context.Context) error { return occurrences.Reopen(ctx, occ.ID) })
+	assert.ErrorIs(t, err, store.ErrOpenOccurrenceExists)
+
+	// The rule holds for a writer that skips the repository.
+	_, err = d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state) VALUES ($1, $2, $3, 'open')`, newID(), hh, task.ID)
+	assert.Equal(t, codeUniqueViolation, pgCode(err))
+	assert.NotEqual(t, occ.ID, second.ID)
+}
+
+// Another household's task, occurrence, member and room answer exactly as
+// unknown ids do.
+func TestOneHouseholdCannotReachAnothersTasks(t *testing.T) {
+	d := newTenancyDB(t)
+	a, memberA := d.household(t, "a@example.com")
+	b, memberB := d.household(t, "b@example.com")
+	roomA := d.addRoom(t, a, "Kitchen")
+	taskA, occA := d.addTask(t, a, store.TaskFields{Title: "a's", Schedule: noDate, AssigneeID: &memberA, RoomID: &roomA.ID})
+	taskB, occB := d.addTask(t, b, store.TaskFields{Title: "b's", Schedule: noDate})
+	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
+
+	unknown := newID()
+	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
+		for _, id := range []uuid.UUID{taskA.ID, unknown} {
+			_, err := tasks.Get(ctx, id)
+			assert.ErrorIs(t, err, store.ErrNotFound)
+			_, err = tasks.GetForUpdate(ctx, id)
+			assert.ErrorIs(t, err, store.ErrNotFound)
+			_, err = tasks.Update(ctx, id, store.TaskFields{Title: "stolen", Schedule: noDate}, at)
+			assert.ErrorIs(t, err, store.ErrNotFound)
+			_, err = occurrences.GetOpen(ctx, id)
+			assert.ErrorIs(t, err, store.ErrNotFound)
+		}
+		for _, id := range []uuid.UUID{occA.ID, unknown} {
+			_, err := occurrences.Get(ctx, id)
+			assert.ErrorIs(t, err, store.ErrNotFound)
+			assert.ErrorIs(t, occurrences.Close(ctx, id, store.Action{State: schedule.Done, On: tomorrow, By: &memberB, At: at}), store.ErrOccurrenceNotOpen)
+			assert.ErrorIs(t, occurrences.Reopen(ctx, id), store.ErrOccurrenceNotOpen)
+		}
+		list, err := occurrences.ListOpen(ctx)
+		require.NoError(t, err)
+		require.Len(t, list, 1)
+		assert.Equal(t, occB.ID, list[0].ID)
+		n, err := tasks.CountOpen(ctx)
+		require.NoError(t, err)
+		assert.Equal(t, 1, n)
+		return nil
+	}))
+
+	// A's member and room, named by b, are unknown to b: the database refuses
+	// them as it refuses an id nobody has.
+	for _, f := range []store.TaskFields{
+		{Title: "t", Schedule: noDate, AssigneeID: &memberA},
+		{Title: "t", Schedule: noDate, AssigneeID: &unknown},
+	} {
+		err := d.inHousehold(t, b, func(ctx context.Context) error { _, err := tasks.Create(ctx, newID(), f, at); return err })
+		assert.ErrorIs(t, err, store.ErrMemberNotFound)
+		err = d.inHousehold(t, b, func(ctx context.Context) error { _, err := tasks.Update(ctx, taskB.ID, f, at); return err })
+		assert.ErrorIs(t, err, store.ErrMemberNotFound)
+	}
+	for _, f := range []store.TaskFields{
+		{Title: "t", Schedule: noDate, RoomID: &roomA.ID},
+		{Title: "t", Schedule: noDate, RoomID: &unknown},
+	} {
+		err := d.inHousehold(t, b, func(ctx context.Context) error { _, err := tasks.Create(ctx, newID(), f, at); return err })
+		assert.ErrorIs(t, err, store.ErrRoomNotFound)
+		err = d.inHousehold(t, b, func(ctx context.Context) error { _, err := tasks.Update(ctx, taskB.ID, f, at); return err })
+		assert.ErrorIs(t, err, store.ErrRoomNotFound)
+	}
+	// An occurrence of b cannot be opened on a's task, nor closed by a's member.
+	err := d.inHousehold(t, b, func(ctx context.Context) error {
+		_, err := occurrences.Open(ctx, newID(), taskA.ID, schedule.Date{}, at)
+		return err
+	})
+	assert.Equal(t, "23503", pgCode(err), "the task is not b's")
+	err = d.inHousehold(t, b, func(ctx context.Context) error {
+		return occurrences.Close(ctx, occB.ID, store.Action{State: schedule.Done, On: tomorrow, By: &memberA, At: at})
+	})
+	assert.Equal(t, "23503", pgCode(err), "the member is not b's")
+
+	// a's rows are untouched.
+	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
+		got, err := tasks.Get(ctx, taskA.ID)
+		require.NoError(t, err)
+		assert.Equal(t, "a's", got.Title)
+		o, err := occurrences.Get(ctx, occA.ID)
+		require.NoError(t, err)
+		assert.Equal(t, schedule.Open, o.State)
+		return nil
+	}))
+}
+
+func TestTasksAreHiddenWithoutATenant(t *testing.T) {
+	d := newTenancyDB(t)
+	a, _ := d.household(t, "a@example.com")
+	task, _ := d.addTask(t, a, store.TaskFields{Title: "t", Schedule: noDate})
+
+	for _, table := range []string{"tasks", "occurrences"} {
+		var n int
+		require.NoError(t, d.app.QueryRow(t.Context(), `SELECT count(*) FROM `+table).Scan(&n))
+		assert.Zero(t, n, table)
+		var enabled, forced bool
+		require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = $1`, table).Scan(&enabled, &forced))
+		assert.True(t, enabled, table)
+		assert.True(t, forced, table)
+	}
+	_, err := d.app.Exec(t.Context(), `INSERT INTO tasks (id, household_id, title, schedule_kind, one_off_mode) VALUES ($1, $2, 'x', 'one_off', 'no_date')`, newID(), a)
+	assert.Equal(t, insufficientPrivilege, pgCode(err))
+	_, err = d.app.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state) VALUES ($1, $2, $3, 'done')`, newID(), a, task.ID)
+	assert.Equal(t, insufficientPrivilege, pgCode(err))
+	tag, err := d.app.Exec(t.Context(), `UPDATE occurrences SET state = 'done', acted_on = '2026-12-05', acted_at = now()`)
+	require.NoError(t, err)
+	assert.Zero(t, tag.RowsAffected())
+
+	// The application role cannot delete tasks or occurrences.
+	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
+		tx, err := householdTx(ctx)
+		require.NoError(t, err)
+		for _, table := range []string{"tasks", "occurrences"} {
+			_, err = tx.Exec(ctx, `SAVEPOINT s`)
+			require.NoError(t, err)
+			_, err = tx.Exec(ctx, `DELETE FROM `+table)
+			assert.Equal(t, insufficientPrivilege, pgCode(err), table)
+			_, err = tx.Exec(ctx, `ROLLBACK TO SAVEPOINT s`)
+			require.NoError(t, err)
+		}
+		return nil
+	}))
+}
+
+func TestRemovingARoomLeavesItsTasksWithoutARoom(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, member := d.household(t, "a@example.com")
+	kitchen := d.addRoom(t, hh, "Kitchen")
+	hall := d.addRoom(t, hh, "Hall")
+	inKitchen, _ := d.addTask(t, hh, store.TaskFields{Title: "k", Schedule: noDate, AssigneeID: &member, RoomID: &kitchen.ID})
+	inHall, _ := d.addTask(t, hh, store.TaskFields{Title: "h", Schedule: noDate, RoomID: &hall.ID})
+
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return NewRoomRepository().Delete(ctx, kitchen.ID) }))
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		got, err := NewTaskRepository().Get(ctx, inKitchen.ID)
+		require.NoError(t, err)
+		assert.Nil(t, got.RoomID, "the room is emptied")
+		assert.Equal(t, hh, got.HouseholdID, "nothing else changes")
+		assert.Equal(t, &member, got.AssigneeID)
+		assert.Equal(t, "k", got.Title)
+		got, err = NewTaskRepository().Get(ctx, inHall.ID)
+		require.NoError(t, err)
+		assert.Equal(t, &hall.ID, got.RoomID, "another room's tasks keep it")
+		return nil
+	}))
+}
+
+// The app cannot remove members yet; the database already empties what
+// named one.
+func TestRemovingAMemberLeavesTheirTasksUnassigned(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, owner := d.household(t, "a@example.com")
+	kim := d.addMember(t, hh, "Kim", "lime")
+	task, occ := d.addTask(t, hh, store.TaskFields{Title: "t", Schedule: noDate, AssigneeID: &kim})
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		return NewOccurrenceRepository().Close(ctx, occ.ID, store.Action{State: schedule.Done, On: tomorrow, By: &kim, At: at})
+	}))
+
+	_, err := d.admin.Exec(t.Context(), `DELETE FROM members WHERE id = $1`, kim)
+	require.NoError(t, err)
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		got, err := NewTaskRepository().Get(ctx, task.ID)
+		require.NoError(t, err)
+		assert.Nil(t, got.AssigneeID)
+		o, err := NewOccurrenceRepository().Get(ctx, occ.ID)
+		require.NoError(t, err)
+		assert.Nil(t, o.ActedBy)
+		assert.Equal(t, schedule.Done, o.State, "the record stays")
+		members, err := NewMemberRepository().List(ctx)
+		require.NoError(t, err)
+		require.Len(t, members, 1)
+		assert.Equal(t, owner, members[0].ID)
+		return nil
+	}))
+}
+
+func TestMembersAreListedOldestFirst(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, owner := d.household(t, "a@example.com")
+	other, _ := d.household(t, "b@example.com")
+	kim := d.addMember(t, hh, "Kim", "lime")
+	d.addMember(t, other, "Lee", "sky")
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		members, err := NewMemberRepository().List(ctx)
+		require.NoError(t, err)
+		require.Len(t, members, 2, "only the household's own")
+		assert.Equal(t, owner, members[0].ID)
+		assert.Equal(t, kim, members[1].ID)
+		assert.Equal(t, "Kim", members[1].Name)
+		assert.Equal(t, "lime", members[1].Colour)
+		return nil
+	}))
+}
+
+func TestTaskTableRules(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, member := d.household(t, "a@example.com")
+	task, _ := d.addTask(t, hh, store.TaskFields{Title: "t", Schedule: noDate})
+	insertTask := func(title string, notes *string, mode, date any) error {
+		_, err := d.admin.Exec(t.Context(), `INSERT INTO tasks (id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date) VALUES ($1, $2, $3, $4, 'one_off', $5, $6)`,
+			newID(), hh, title, notes, mode, date)
+		return err
+	}
+	empty := ""
+	long := strings.Repeat("n", 2001)
+	assert.Equal(t, "23514", pgCode(insertTask("", nil, "no_date", nil)), "a title has at least one character")
+	assert.Equal(t, "23514", pgCode(insertTask(strings.Repeat("x", 121), nil, "no_date", nil)), "a title is at most 120 characters")
+	assert.Equal(t, "23514", pgCode(insertTask("t", &empty, "no_date", nil)), "no notes is NULL, never empty")
+	assert.Equal(t, "23514", pgCode(insertTask("t", &long, "no_date", nil)), "notes are at most 2000 characters")
+	assert.Equal(t, "23514", pgCode(insertTask("t", nil, "no_date", "2026-12-06")), "no date has no date")
+	assert.Equal(t, "23514", pgCode(insertTask("t", nil, "deadline", nil)), "a deadline has a date")
+	assert.Equal(t, "23514", pgCode(insertTask("t", nil, "scheduled_day", nil)), "a scheduled day has a date")
+	assert.Equal(t, "23514", pgCode(insertTask("t", nil, nil, nil)), "a one-off task has a mode")
+	assert.Equal(t, "23514", pgCode(insertTask("t", nil, "sometime", nil)), "a known mode")
+	assert.Equal(t, "23514", pgCode(insertTask("t", nil, "deadline", "infinity")), "a date is a real day")
+	assert.Equal(t, "23514", pgCode(insertTask("t", nil, "scheduled_day", "-infinity")), "a date is a real day")
+	require.NoError(t, insertTask(strings.Repeat("x", 120), &[]string{strings.Repeat("n", 2000)}[0], "scheduled_day", "2026-12-06"))
+
+	insertOcc := func(state string, actedOn, actedAt any) error {
+		_, err := d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, acted_on, acted_by, acted_at) VALUES ($1, $2, $3, $4, $5, NULL, $6)`,
+			newID(), hh, task.ID, state, actedOn, actedAt)
+		return err
+	}
+	assert.Equal(t, "23514", pgCode(insertOcc("lost", "2026-12-06", at)), "a known state")
+	assert.Equal(t, "23514", pgCode(insertOcc("done", nil, at)), "a state change has its day")
+	assert.Equal(t, "23514", pgCode(insertOcc("done", "2026-12-06", nil)), "a state change has its time")
+	assert.Equal(t, "23514", pgCode(insertOcc("open", "2026-12-06", at)), "an open occurrence has no action")
+	assert.Equal(t, "23514", pgCode(insertOcc("done", "infinity", at)), "the day of an action is a real day")
+	assert.Equal(t, "23514", pgCode(insertOcc("discarded", "-infinity", at)), "the day of an action is a real day")
+	require.NoError(t, insertOcc("expired", "2026-12-06", at), "nobody acts on an expired one")
+	_, err := d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, acted_by) VALUES ($1, $2, $3, 'open', $4)`, newID(), hh, task.ID, member)
+	assert.Equal(t, "23514", pgCode(err), "an open occurrence names nobody who acted")
+	_, err = d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, acted_on, acted_by, acted_at) VALUES ($1, $2, $3, 'expired', '2026-12-06', $4, $5)`,
+		newID(), hh, task.ID, member, at)
+	assert.Equal(t, "23514", pgCode(err), "an expired occurrence names nobody: the day passing expired it")
+	_, err = d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, acted_on, acted_by, acted_at) VALUES ($1, $2, $3, 'done', '2026-12-06', $4, $5)`,
+		newID(), hh, task.ID, member, at)
+	require.NoError(t, err, "a done occurrence names who did it")
+	for _, due := range []string{"infinity", "-infinity"} {
+		_, err = d.admin.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, due) VALUES ($1, $2, $3, 'expired', $4)`, newID(), hh, task.ID, due)
+		assert.Equal(t, "23514", pgCode(err), "an occurrence's date is a real day: "+due)
+	}
+}
+
+// Two transactions close the same occurrence at once: exactly one does.
+func TestRacingClosesChangeTheOccurrenceOnce(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, member := d.household(t, "a@example.com")
+	_, occ := d.addTask(t, hh, store.TaskFields{Title: "t", Schedule: noDate})
+	const n = 8
+	errs := make(chan error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		state := schedule.Done
+		if i%2 == 1 {
+			state = schedule.Discarded
+		}
+		wg.Go(func() {
+			errs <- d.inHousehold(t, hh, func(ctx context.Context) error {
+				return NewOccurrenceRepository().Close(ctx, occ.ID, store.Action{State: state, On: tomorrow, By: &member, At: at})
+			})
+		})
+	}
+	wg.Wait()
+	close(errs)
+	ok := 0
+	for err := range errs {
+		if err == nil {
+			ok++
+			continue
+		}
+		assert.ErrorIs(t, err, store.ErrOccurrenceNotOpen)
+	}
+	assert.Equal(t, 1, ok)
+}
+
+// The household's lock on its open tasks is bounded: a request that cannot
+// have it in time is told the tasks are busy, and another household is not
+// held up.
+func TestTheTaskLockIsBoundedAndPerHousehold(t *testing.T) {
+	d := newTenancyDB(t)
+	a, _ := d.household(t, "a@example.com")
+	b, _ := d.household(t, "b@example.com")
+	held := make(chan struct{})
+	release := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		done <- NewTransactor(d.app).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
+			if err := NewTaskRepository().Lock(ctx); err != nil {
+				return err
+			}
+			close(held)
+			<-release
+			return nil
+		})
+	}()
+	select {
+	case <-held:
+	case err := <-done:
+		t.Fatalf("household a never got its lock: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("household a did not get its lock in time")
+	}
+	short := &TaskRepository{lockWait: 100 * time.Millisecond}
+	err := d.inHousehold(t, a, func(ctx context.Context) error { return short.Lock(ctx) })
+	assert.ErrorIs(t, err, store.ErrTasksBusy)
+	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
+		if err := short.Lock(ctx); err != nil {
+			return err
+		}
+		// The bound is put back once the lock is held.
+		tx, err := householdTx(ctx)
+		require.NoError(t, err)
+		var timeout string
+		require.NoError(t, tx.QueryRow(ctx, `SELECT current_setting('lock_timeout')`).Scan(&timeout))
+		assert.Equal(t, "0", timeout)
+		return nil
+	}))
+	close(release)
+	require.NoError(t, <-done)
+}
+
+func TestTaskRepositoriesRefuseOutsideAHouseholdTransaction(t *testing.T) {
+	d := newTenancyDB(t)
+	_, err := NewTaskRepository().Get(t.Context(), newID())
+	assert.ErrorIs(t, err, ErrNoTransaction)
+	_, err = NewOccurrenceRepository().ListOpen(t.Context())
+	assert.ErrorIs(t, err, ErrNoTransaction)
+	err = d.inIdentity(t, func(ctx context.Context) error { return NewTaskRepository().Lock(ctx) })
+	assert.ErrorIs(t, err, ErrNotHouseholdTransaction)
+}

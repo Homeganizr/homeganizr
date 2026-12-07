@@ -1,0 +1,24 @@
+/* Today on the left, what is still open and what has no day on the right (computer). */
+.board { display: grid; gap: var(--space-6); }
+.sect { min-width: 0; }
+.sect + .sect { margin-top: var(--space-6); }
+.list { display: grid; gap: 10px; }
+.sect h2:focus { outline: none; }
+.rest { min-width: 0; }
+
+/* A plain line: information, never an alarm (the same look as the notes on House). */
+.note {
+  margin: 0 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--border-key);
+  border-left: 6px solid var(--state-lit);
+  border-radius: var(--radius-sm);
+  background: var(--surface-well);
+  color: var(--text-strong);
+}
+.notes { min-height: 0; }
+.hint { color: var(--text-dim); }
+
+@media (min-width: 1000px) {
+  .board { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 44px; align-items: start; }
+}

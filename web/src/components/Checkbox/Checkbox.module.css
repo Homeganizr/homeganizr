@@ -39,7 +39,7 @@
   opacity: 0;
 }
 @media (hover: hover) {
-  .input:hover:not(:disabled):not(:checked):not(:active) + .box {
+  .input:hover:not(:disabled):not([aria-disabled="true"]):not(:checked):not(:active) + .box {
     transform: translate(-1px, -1px);
     box-shadow: calc(var(--depth-sm) + 1px) calc(var(--depth-sm) + 1px) 0 0 var(--state-slab);
   }
@@ -48,7 +48,7 @@
   transform: translate(-1px, -1px);
   box-shadow: calc(var(--depth-sm) + 1px) calc(var(--depth-sm) + 1px) 0 0 var(--state-slab);
 }
-.input:active:not(:disabled) + .box,
+.input:active:not(:disabled):not([aria-disabled="true"]) + .box,
 .check[data-preview="pressed"] .box {
   transform: translate(var(--depth-sm), var(--depth-sm));
   box-shadow: 0 0 0 0 var(--state-slab);
@@ -65,8 +65,11 @@
   outline: 3px solid var(--focus-ring);
   outline-offset: 3px;
 }
-.input:disabled { cursor: not-allowed; }
-.input:disabled + .box {
+/* disabled, or busy while a request about it is awaited (aria-disabled, still focusable) */
+.input:disabled,
+.input[aria-disabled="true"] { cursor: not-allowed; }
+.input:disabled + .box,
+.input[aria-disabled="true"] + .box {
   border-color: var(--border-line);
   background: var(--surface-card);
   box-shadow: none;

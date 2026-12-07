@@ -1,10 +1,15 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { mockSession, renderApp, sam } from "./test/server";
+import { json, mockSession, renderApp, sam } from "./test/server";
 
 let server: ReturnType<typeof mockSession>;
 beforeEach(() => {
-  server = mockSession(sam);
+  // The editor offers the household's members and rooms; a task that is not there answers 404.
+  server = mockSession(sam, {
+    "GET /api/v1/members": () => json(200, []),
+    "GET /api/v1/tasks/abc": () => json(404, { code: "task_not_found", message: "No such task." }),
+    "POST /api/v1/schedule/preview": () => json(200, { sentence: "Once.", note: "", nextDates: [] }),
+  });
 });
 afterEach(() => server.restore());
 
@@ -20,7 +25,7 @@ test.each([
   ["/tasks", "All tasks"],
   ["/house", "House"],
   ["/tasks/new", "New task"],
-  ["/tasks/abc", "Task editor"],
+  ["/tasks/abc", "Edit task"],
 ])("%s shows its heading", async (path, heading) => {
   await renderAt(path);
   expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
@@ -66,23 +71,25 @@ test("a skip link comes first and moves focus to the main content", async () => 
 test("tab order on the phone: logo, House, the page, then the navigation keys", async () => {
   const user = userEvent.setup();
   await renderAt("/tasks/new");
+  await screen.findByLabelText("Title");
   const order: string[] = [];
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 30; i++) {
     await user.tab();
     order.push(document.activeElement?.textContent?.trim() ?? "");
   }
   const at = (text: string) => order.findIndex((t) => t.includes(text));
   expect(at("House")).toBeGreaterThan(-1);
   expect(at("Back")).toBeGreaterThan(at("House"));
-  expect(at("Now")).toBeGreaterThan(at("Back"));
+  expect(at("Add task")).toBeGreaterThan(at("Back")); // the form, in the order it is seen
+  expect(at("Now")).toBeGreaterThan(at("Add task"));
 });
 
 test("the shell asks the server only who is signed in", async () => {
-  await renderAt("/now");
+  await renderAt("/upcoming");
   expect(server.requests).toEqual(["GET /api/v1/me"]);
 });
 
 test("the editor uses the plain page title with a Back key", async () => {
   await renderAt("/tasks/new");
-  expect(screen.getByRole("link", { name: /Back/ })).toHaveAttribute("href", "/tasks");
+  expect(screen.getByRole("link", { name: /Back/ })).toHaveAttribute("href", "/now"); // opened from nowhere in particular
 });
