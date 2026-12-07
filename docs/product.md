@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, rooms, one-off tasks on Now (create, edit, complete, discard, undo), tasks that repeat after completion, live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
+Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, rooms, members and invites, one-off tasks on Now (create, edit, complete, discard, undo), tasks that repeat after completion, live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -307,12 +307,45 @@ flowchart LR
     Confirm -- remove --> Gone[Room gone, its tasks keep going without a room]
 ```
 
+### Members and invites
+
+Members are managed on the House screen (see [[#Screens in v1]]), in its Members panel. Every point here was decided on 2026-12-06 while the owner was away, by the orchestrators, and is **open to the owner's correction**; those marked "main orchestrator" were given to this slice, the others were decided while building it.
+
+- **Who sees what** (main orchestrator). Every member sees the list of members: a colour marker and a name each, oldest first, with "You" on their own row. Only the household's owner sees the rest: the invites still waiting, the form to add a member, and the key to remove one. The owner cannot remove themselves. Emails of members are shown to nobody; the owner sees the address of an invite that is still waiting, since they typed it.
+- **Adding a member.** The owner gives a name (the same rule as the name on the create-household screen: 1 to 80 characters, at least one visible) and an email. The app sends an invite to that address and the person shows in the owner's list as "Invited", with the address and the day the link stops working. Nobody chooses a colour: the new member gets the first free one when they join (main orchestrator).
+- **The invite email** (main orchestrator) is written in the owner's current language, since the app does not know the new person's yet. It names the owner, so the person knows who is asking, and carries one link. No copy of the link is shown in the app: the link only ever travels by email.
+- **Joining.** The link opens a screen that asks for a password ([[#Joining and signing in]], "Passwords") and nothing else; the screen follows the browser's language, and that becomes the new member's language. Setting the password creates the member, signs them in and opens Now. It also confirms the address, since the link was sent there: no second message is sent (main orchestrator). If that browser is already signed in to an account, nothing is changed and the screen offers to open that account so the person can sign out; the link stays usable, as for [[#Joining and signing in|confirming a household]].
+- **The link** (main orchestrator) works once and lasts 7 days. A link that is unknown, used, withdrawn, replaced or too old gets one plain screen, the same for all of these: it can't be used, ask the person who invited you to send it again.
+- **Sending again and withdrawing** (main orchestrator). On a waiting invite the owner has two keys. "Send again" sends a fresh link and gives it 7 more days; the earlier link stops working. "Withdraw" removes the invite at once, without a confirmation; its link stops working. An invite whose link has run out stays in the owner's list, marked plainly ("The link has run out."), until it is sent again or withdrawn.
+- **An email that already has an account** (main orchestrator). An email belongs to one member across the whole deployment, and nobody belongs to two households ([[#Out of scope for v1]]). The owner sees exactly what they see for any other invite: the person is listed as "Invited", and nothing ever says the address has an account. No member is created. That address receives a short message instead of a link: the owner invited them, this email already has a Homeganizr account, an account belongs to one household, so there is nothing to do and nothing has changed. This holds for every such address, an address of the owner's own household included. If the address gets an account of its own after the invite was sent, the link can't be used any more.
+- **Inviting the same address twice** in one household is refused with a plain note, "Already invited", pointing at "Send again"; that is the owner's own list, so it reveals nothing.
+- **How many.** A household holds up to five people, members and waiting invites together, because each has one of the five colour markers ([[design-brief#Chosen direction: arcade]]). One more is refused with a plain note. Raising it needs more markers and is the owner's to decide.
+- **How often mail is sent** (main orchestrator: sending is limited). One address is sent at most one invite message a minute, and one household can send 20 invite messages an hour; beyond that the owner gets the plain wait note. Tries at opening a link are limited like tries at confirming a household.
+- **Removing a member** (main orchestrator) asks for confirmation, naming them. It cannot be undone. Their sign-in stops working and every window they have open shows the sign-in screen at once ([[#Live updates]]). Their tasks keep going, assigned to nobody. Nothing they did is shown differently, and nothing about past work is listed ([[#Principles]], principle 1). Their email is free again: they can be invited again, as a new member.
+- **Live.** A member who joins or is removed appears on, or leaves, every open House screen and the task editor's person choice without a reload; the owner's list of waiting invites follows too.
+- **Agents.** Agents can list the members, as before. Inviting, sending again, withdrawing and removing are not offered through MCP: they decide who can sign in and they send mail to addresses outside the household, like signing in and creating a household, which are not offered either. Open to the owner's correction once [[#Agent access]] is built.
+- **Not in this slice:** changing a member's name or colour, a marker saying who the owner is, household settings ("Owner view on House: owner marker and settings"), and forgotten passwords ("Forgotten password: reset link by email").
+
+```mermaid
+stateDiagram-v2
+    [*] --> Waiting: the owner adds a name and an email
+    Waiting --> Waiting: send again (fresh link, 7 more days)
+    Waiting --> RunOut: 7 days pass
+    RunOut --> Waiting: send again
+    Waiting --> Joined: the person opens the link and sets a password
+    Waiting --> [*]: withdrawn
+    RunOut --> [*]: withdrawn
+    Joined --> [*]: a member of the household
+```
+
+How this is built is in [[architecture#Members and invites]].
+
 ### Joining and signing in
 
 - Members sign in with an email and a password.
 - The first person creates the household and becomes its first member.
 - **Creating a household** (owner's decisions, 2026-12-05). The screen asks for the person's name (1 to 80 characters, with at least one visible character), an email and a password, nothing else. The household's time zone is taken from the browser and shown as one line the person can change; the line names the city only ("Paris"), the picker lists full zone names. The picker normally uses current names ("Kyiv", "Kolkata"). If the server does not recognise a browser-derived current name, the picker also offers the name the browser reported so the person can choose it and submit again. The language already chosen on the device becomes the member's language; on this screen it is shown as a line under the time zone, "Language: English", with the same "Change" key. On a phone the arcade stage is reduced to the logo so the whole form fits on one screen. A household has no name of its own. The first member gets a colour marker automatically.
-- **Creating is not joining** (owner's decision, 2026-12-05). Nobody creates an account in order to join a household: joining is by invite link only. The create-household screen says so clearly, before the form, so that someone who came to join sees they are on the wrong screen and what to do: ask someone in the household to add them. Open, for the House slice: what happens when an invite is sent to an email that already has an account of its own.
+- **Creating is not joining** (owner's decision, 2026-12-05). Nobody creates an account in order to join a household: joining is by invite link only. The create-household screen says so clearly, before the form, so that someone who came to join sees they are on the wrong screen and what to do: ask someone in the household to add them. What happens when an invite is sent to an email that already has an account is in [[#Members and invites]].
 - **Who may create one.** Anyone who reaches the app can create a household, unless the operator has closed it with a setting. When it is closed, the sign-in screen does not offer it and the server refuses it. Creation is limited per network address, and per block of addresses for IPv6, so it cannot be flooded.
 - **An email belongs to one member** across the whole deployment. The app gives the same check-your-inbox answer whether the address is free or already belongs to a member. If it already belongs to a member, the email points them to sign-in.
 - **Confirming the email.** After sending the form, the person opens the link from their inbox and enters the password they chose on the create-household screen. The link lasts 24 hours and can complete creation once. The web app and backend require a signed-in member for household access. The new household and its first session are created only when the link and password are accepted. If the browser already has a signed-in session, the person can sign out and reopen the same link.
@@ -321,8 +354,8 @@ flowchart LR
 - **Staying signed in.** There is no "stay signed in" choice. A member stays signed in on a device for 30 days after its last use; a use pushes the end back, recorded at most about once an hour. "Sign out" ends it at once, on that device only.
 - **Wrong email or password** shows one plain note, the same whether the email exists or not: "That email and password don't go together. Check them and try again."
 - **Too many wrong tries** (owner chose "slow down, never lock"; details set by the orchestrator after the security review, 2026-12-05). Wrong tries are counted for one email from one network address together, so a stranger guessing at someone's email does not hold that person up on their own connection. After 5 wrong tries in a row, further tries are refused for 1 minute; once that pause is over, each further wrong try starts the next pause, doubled: 2, 4, 8, then 15 minutes at most. A right password, or an hour without a wrong try, starts the count again. Separately, 20 wrong tries from one network address, whatever the emails, pause that address, and 50 wrong tries for one email in an hour from anywhere pause that email. The note is plain: "Too many tries. Wait a little and try again." The same wait note is the answer in three rarer cases: 200 wrong tries in an hour from one IPv6 network block pause that block; when the counters themselves are full, a sign-in from a network or for an email not seen in the last hour is told how long to wait for the next clean-up, up to an hour; and when too many sign-ins arrive at once, the extra ones are told to wait. An account is never locked for good. What remains, stated plainly: someone who keeps sending wrong passwords for one email from many network addresses can keep that email from signing in on a new device for as long as they keep going. Devices already signed in keep working. Remembering trusted devices would remove this; it is not in v1.
-- **Invites.** The owner adds a member by name and email. The app will send a single-use invite to that address when invites are built. The new member sets their password through the link. Redeeming it confirms the address it was sent to.
-- **Forgotten passwords.** The app will send a single-use reset link to the member's email when password reset is built.
+- **Invites.** The owner adds a member by name and email. The app sends a single-use invite to that address. The new member sets their password through the link. Redeeming it confirms the address it was sent to. The rules are in [[#Members and invites]].
+- **Forgotten passwords.** The app will send a single-use reset link to the member's email when password reset is built. It is its own issue, "Forgotten password: reset link by email".
 
 How the confirmation request becomes a signed-in household is in [[architecture#Household email confirmation]].
 
@@ -352,7 +385,8 @@ How this is built, with the messages sent and a diagram of the path of a change,
 | Upcoming | What is coming from tomorrow on, grouped by date. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
 | All tasks | Every task definition, with its schedule in words and its next date ("On the list now" when an occurrence is open). Search by name; sort by next date or by name. Paused tasks in their own section. |
 | Task editor | Create and edit a task: title, notes, schedule, miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for one-off tasks ([[#The editor, for a one-off task]]) and for tasks that repeat after completion ([[#Tasks that repeat after completion]]). |
-| House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language here. The sections come in that order: rooms, members, language. Rooms and language are built; members come with their own slice. |
+| House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language here. The sections come in that order: rooms, members, language. All three are built; members and invites follow [[#Members and invites]]. |
+| Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |
 
 Phone and computer layouts carry equal weight.
 
