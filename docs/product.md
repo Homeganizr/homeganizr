@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, rooms, members and invites, one-off tasks on Now (create, edit, complete, discard, undo), tasks that repeat after completion, live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
+Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, rooms, members and invites, one-off tasks on Now (create, edit, complete, discard, undo), tasks that repeat after completion, tasks that repeat on the calendar with the miss policy and auto-discard, live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -186,7 +186,7 @@ flowchart LR
 - It asks for a title, optional notes, the date (on a day, by a deadline, no date), and optionally a person and a room. A new task starts as "on a day", today, with nobody and no room.
 - **Title** (orchestrator's decision): 1 to 120 characters once the spaces around it are removed, with at least one visible character, and no invisible or control characters, by the same rule as a room's name ([[#Rooms]]), every kind of space stored as one ordinary space included. Two tasks may have the same title.
 - **Notes** (orchestrator's decision): optional, up to 2000 characters, line breaks kept. Invisible and control characters other than line breaks are refused, and notes that hold only invisible characters are refused, not taken as empty.
-- **The kinds offered.** The choice of kind shows only the kinds that are built: one-off and, since [[#Tasks that repeat after completion]], that one. The miss policy is not shown either: a one-off task stays until handled, which is its default ([[#Miss policy]]); the choice arrives with auto-discard (orchestrator's decision).
+- **The kinds offered.** The choice of kind shows only the kinds that are built. All three are: one-off, [[#Tasks that repeat after completion]] and [[#Tasks that repeat on the calendar, and auto-discard]]. The miss policy is chosen under "If the day passes", described in that last section; a one-off task starts on stays until handled, its default ([[#Miss policy]]).
 - **In plain words.** The editor restates the schedule ("Once, on Saturday 12 December 2026.") with the sentence the server writes, as the mockup does.
 - **Person** offers "Nobody" and each member of the household; **room** offers "No room" and the household's rooms in the household's order. Both start empty and both can be emptied again.
 - **Editing.** The title of a task on Now opens the editor on it. Changing its title, notes, person or room leaves it where it is on Now. Changing its date is a schedule change and follows [[#Scheduling details (decided)]]: the new date must be today or later, the entry on the list is replaced silently, and a date left unchanged is never checked again, so a task from an earlier day can still be renamed.
@@ -251,10 +251,10 @@ flowchart LR
 
 ### In the editor
 
-- **The kind of task.** The "When" panel opens with a choice of two cards, as on the mockup: "One-off" and "Repeats after completion". The third card, for tasks that repeat on the calendar, is not shown until that kind exists (orchestrator's decision, the same rule as before: only what is built is offered). A new task still starts as one-off.
+- **The kind of task.** The "When" panel opens with a choice of cards, as on the mockup: "One-off", "Repeats after completion" and, since [[#Tasks that repeat on the calendar, and auto-discard]], "Repeats on the calendar". A new task still starts as one-off.
 - **The rule.** "Every" N, a unit (days, weeks, months, years), "after it's done"; N is 1 to 999. A **first due** date, which starts as today and must be today or later. Choosing this kind for a new task starts it at every 1 month.
 - **Ends on a date.** A switch, off at first; when on, a date. The rules for end dates are in [[#Scheduling details (decided)]]: inclusive, not before the first due date, not in the past.
-- **If the day passes** is still not shown (orchestrator's decision): a task of this kind stays until handled, its default ([[#Miss policy]]). The choice arrives with auto-discard.
+- **If the day passes.** A task of this kind starts on stays until handled, its default ([[#Miss policy]]); the member can choose auto-discard ([[#If the day passes]]).
 - **In plain words.** The sentence and its note come from the server, as for a one-off task. Under the dates, one line says what they assume: "If each one is done on its day. Done early or late, the rest move with it." When an end date leaves fewer than three dates, that line is replaced by "Then it ends.", as on the mockup.
 - **The dates shown for a task that already exists** (orchestrator's decision) are the ones saving would give, not the ones a new task would get: a task whose first due date has passed is never told its date is in the past unless that date was changed ([[#Scheduling details (decided)]], "Editing dates"). This holds for one-off tasks too. For a task that is on Now, the list starts with the date it has there.
 - **Changing the kind** of an existing task, in either direction, is a schedule change like any other. Changing only the interval or the end date keeps what is on the list, as the owner decided ([[#Scheduling details (decided)]]).
@@ -273,6 +273,58 @@ flowchart LR
 - **Undo takes the next one back too.** Undoing, in the same time as for any task ([[#Completing, discarding and undoing]]), puts the task back as it was and removes the next one, which leaves no trace: it was never anybody's to do (orchestrator's decision: it is removed, not kept under a hidden state). An undo is refused, with the usual "too late" answer, when the next one is no longer there to take back: completed, discarded, or replaced by an edit of the schedule. An edit of only the interval or the end date keeps the next one, so an undo still works after it.
 - **How many.** A repeating task that has not ended always has something to do, today or later, so it always counts towards the household's 1000 ([[#Limits]]). Completing, discarding and undoing never change that count while the series runs, so none of them is refused for it. The one exception is undoing the action that ended a series: it brings a task back, and is refused at the limit like any other undo.
 - **Live, and agents.** As for one-off tasks: every open Now screen follows, and everything is available through MCP. An agent that completes or discards an occurrence is told the next date, as the row tells the member.
+
+## Tasks that repeat on the calendar, and auto-discard
+
+The third kind of task: [[#Repeats on the calendar]]. A member creates "Bulk trash, first Wednesday every 3 months"; it shows on Now on that Wednesday, and if nobody does it, it is gone the next morning and the following date is unchanged. With this kind comes the choice of [[#Miss policy]] for every task. The rules are above ([[#Schedules]], [[#Miss policy]], [[#Scheduling details (decided)]]); what follows is how the screens carry them. Everything said for the two earlier kinds holds here unless this section says otherwise. The points marked "orchestrator's decision" were decided on 2026-12-07 and are open to the owner's correction.
+
+### In the editor
+
+- **The rule.** A choice of four: every so many days, weeks, months or years; chosen weekdays, every N weeks; a day of the month, every N months; an Nth weekday of the month, every N months. N is 1 to 999. Choosing this kind for a new task starts it at every 1 week (orchestrator's decision). Chosen weekdays start with none chosen and the day of the month at 1.
+- **Counted from** a date, which starts as today and may be in the past: it only selects the cycle ([[#Scheduling details (decided)]]). A line under it says so, as on the mockup.
+- **Ends on a date**, as for the other repeating kind.
+- **In plain words.** The sentence, its note ("Fixed to the calendar: doing it early or late never moves the next one.") and the next three dates come from the server. Two more lines exist because a calendar rule cannot be understood without them: while no weekday is chosen, "Pick at least one weekday." and "Pick a weekday to see the dates."; and when the rule has no date before its end, "No dates left before it ends." The weekday tag beside each date, the lit "today" and the calmer refresh while typing are not here: they are their own issue, "Task editor: next dates with weekday tag and today highlight, debounced preview".
+- **Saved for a later day.** A calendar task whose first date is after today behaves like the others: the editor goes to Now and says "Saved. It will show on Now on" and the date.
+
+### If the day passes
+
+- The editor shows the choice between **Auto-discard** and **Stays until handled** for every kind of task (owner's decision, 2026-12-07), with one exception: a one-off task with no date, which has no day that could pass. Such a task stays until handled.
+- A new task follows its kind's default ([[#Miss policy]]) until the member touches the choice; after that it stays as chosen, even if the kind is changed. An existing task shows what it was saved with, and changing its kind never changes its policy silently. Tasks that existed before this choice did keep staying until handled.
+- The plain-words box says which applies, as on the mockup: "If the day passes: Drops off" or "Stays".
+- Switching a task to auto-discard when its day has already passed takes it off the list at once, as [[#Scheduling details (decided)]] says. Nothing warns about it (owner's decision, 2026-12-07): a warning would have to speak of the miss.
+
+### On Now
+
+- A calendar task is on Now from its date: **Today** on the day, **Still open** afterwards if it stays until handled, and nowhere before. It is never under Any time.
+- **The line under a title** (from the mockup). "Every 2 weeks", "Monday and Thursday, every week", "The 2nd, every 6 months", "First Wednesday, every 3 months". Still open: "Since" and the date, then the same words.
+- Completing or discarding it, on its day or before, shows "Next one on" and the date during the 6 seconds of Undo, and Undo takes the next one back, exactly as in [[#Tasks that repeat after completion]]. The next date is the calendar's: doing it early or late never moves it.
+
+### When a day ends
+
+```mermaid
+sequenceDiagram
+    participant C as The household's midnight
+    participant S as Server
+    actor N as An open Now screen
+    C->>S: the day has turned
+    alt auto-discard, not done
+        S->>S: close it (expired), set the next one if the task repeats
+    else stays until handled, calendar, next date arrived
+        S->>S: close the older one (superseded), open the new one
+    else stays until handled, otherwise
+        S->>S: nothing: it stays
+    end
+    S-->>N: the list changed
+    Note over N: the row is gone, or replaced. Nothing is said.
+```
+
+- The day is the household's day ([[#Schedules]]): midnight in the household's time zone, whatever the daylight-saving change that night.
+- The server brings a household up to date within about a minute of its midnight (owner's decision, 2026-12-07), and open Now screens follow through [[#Live updates]]. Whenever Now is read, by a screen or an agent, it is brought up to date first, so a task whose day has passed is never shown even if the server was late or was not running.
+- What follows an auto-discarded occurrence is the rule's: the next calendar date for a calendar task, one interval after the missed date for a task that repeats after completion, nothing for a one-off task.
+- **Nothing shows it** ([[#Principles]], principle 1). No message, no mark, no count, on any screen or to an agent. The row leaves as it would if someone had discarded it elsewhere.
+- **Acting at midnight.** Completing or discarding a row that has just expired or been replaced is refused and the screen is read again ("Acting too late", [[#Scheduling details (decided)]]).
+- **Undo across midnight** (orchestrator's decision, from what the scheduling rules give). An undo pressed in time is accepted even if midnight fell in between; the task comes back and is then treated like any other task of the new day: under auto-discard it is gone, with today's occurrence in its place if the rule has one. An undo is refused, with the usual "too late" answer, when the next occurrence it would take back has itself been overtaken by the new day.
+- **There is no way to move the clock** to try this (owner's decision, 2026-12-07): no setting shifts the server's time. The behaviour around midnight and daylight-saving changes is proved by tests that hand the time to the code.
 
 ## People and rooms
 
@@ -382,10 +434,10 @@ How this is built, with the messages sent and a diagram of the path of a change,
 |---|---|
 | Sign in | Member login. |
 | Create and confirm a household | Request a confirmation email and finish household creation with the link and the chosen password. |
-| Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. Built for one-off tasks ([[#One-off tasks on Now]]) and for tasks that repeat after completion ([[#Tasks that repeat after completion]]). |
+| Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. Built for all three kinds of task ([[#One-off tasks on Now]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]). |
 | Upcoming | What is coming from tomorrow on, grouped by date. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
 | All tasks | Every task definition, with its schedule in words and its next date ("On the list now" when an occurrence is open). Search by name; sort by next date or by name. Paused tasks in their own section. |
-| Task editor | Create and edit a task: title, notes, schedule, miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for one-off tasks ([[#The editor, for a one-off task]]) and for tasks that repeat after completion ([[#Tasks that repeat after completion]]). |
+| Task editor | Create and edit a task: title, notes, schedule, miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]); pause, delete and "Done before" are not in it yet. |
 | House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language here. The sections come in that order: rooms, members, language. All three are built; members and invites follow [[#Members and invites]]. |
 | Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |
 
