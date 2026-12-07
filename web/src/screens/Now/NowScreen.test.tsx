@@ -958,6 +958,20 @@ describe("tasks that repeat after completion", () => {
       expect(announcer()).not.toHaveTextContent(/Undo is available/);
     });
 
+    test("Undo pressed after the six seconds, before the fold is drawn, sends nothing", async () => {
+      await open_(now, { [completePath(monthly)]: () => json(200, { next_date: "2026-12-30" }), [undoPath(monthly)]: () => noContent() });
+      act(() => check("Change the AC filter monthly").click());
+      const undo = await screen.findByRole("button", { name: "Undo done: Change the AC filter monthly" });
+      await within(row("Change the AC filter monthly")).findByText("Next one on Wed 30 Dec.");
+      // The timer fires and the press follows in the same turn, before React has committed the fold.
+      act(() => {
+        vi.advanceTimersByTime(6100);
+        undo.click();
+      });
+      await advance(1000);
+      expect(count(undoPath(monthly))).toBe(0);
+    });
+
     test("Undo takes the line away with the row, sends the undo once, and the row is back as it was", async () => {
       const { state } = await open_(now, (s) => ({
         [completePath(monthly)]: () => {
@@ -1014,6 +1028,35 @@ describe("tasks that repeat after completion", () => {
       await advance(6500);
       await waitFor(() => expect(screen.queryByRole("link", { name: "Change the AC filter monthly" })).toBeNull());
       expect(screen.queryByText(/Next one/)).toBeNull();
+    });
+  });
+
+  describe.each([
+    ["fr", "La prochaine, le dim. 20 déc.", "terminée. Tu peux annuler pendant quelques secondes. La prochaine, le dim. 20 déc."],
+    ["es", "La siguiente, el dom 20 dic", "hecha. Puedes deshacerlo durante unos segundos. La siguiente, el dom 20 dic"],
+  ] as const)("the next date in %s", (language, line, announced) => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+    test("is one sentence ending as the date does, in the row and in what the reader is told", async () => {
+      server = mockSession({ ...sam, member: { ...sam.member, language } }, {
+        "GET /api/v1/now": () => json(200, { ...now, due_today: [monthly] }),
+        [completePath(monthly)]: () => json(200, { next_date: "2026-12-20" }),
+      });
+      renderApp("/now");
+      await waitFor(() => expect(FakeWebSocket.all).toHaveLength(1));
+      await screen.findByRole("link", { name: monthly.title });
+      const box = within(row(monthly.title)).getByRole("checkbox");
+      act(() => box.click());
+      const text = await waitFor(() => {
+        const found = screen.getByText(line, { exact: true });
+        return found.textContent;
+      });
+      expect(text).toBe(line);
+      expect(text).not.toMatch(/\.\.|\s\.$/);
+      await waitFor(() => expect(announcer().textContent).toContain(announced));
+      expect(announcer().textContent).toMatch(new RegExp(`${announced.replace(/[.]/g, "\\.")}$`));
+      expect(announcer().textContent).not.toContain("..");
     });
   });
 

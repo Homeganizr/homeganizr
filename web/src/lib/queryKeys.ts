@@ -73,7 +73,9 @@ export function invalidateEntries(queryClient: QueryClient, filters: QueryFilter
   if (reading.length === 0) return queryClient.invalidateQueries(filters);
   return (async () => {
     await Promise.all(reading.map((entry) => entry.cancel({ silent: true })));
-    await queryClient.invalidateQueries({ ...filters, refetchType: "all" });
+    // Only the entries someone is watching are read again; the rest are marked out of date and read when next shown. Reading
+    // every cached entry would send one request per entry nobody sees (a draft preview per typed change, say).
+    await queryClient.invalidateQueries(filters);
   })();
 }
 

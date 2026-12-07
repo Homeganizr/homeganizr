@@ -242,7 +242,7 @@ export function useUndoWindow(
     (id: string) => {
       const row = rowsNow.current[id];
       const track = tracks.current.get(id);
-      if (!row || !track || track.undoing || row.leaving) return; // one press, one request
+      if (!row || !track || track.undoing || track.closed || row.leaving) return; // the window may have closed before the fold is drawn; one press, one request
       track.undoing = true;
       clearTimeout(track.timer);
       callbacks.current.onNote(null);
