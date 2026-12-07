@@ -13,6 +13,9 @@ export function backTarget(state: unknown): string {
   return typeof from === "string" && from.startsWith("/") && !from.startsWith("//") && !from.startsWith("/tasks/") ? from : nowPath;
 }
 
+/** Whether the editor was opened from Upcoming, where a task saved for a later day shows. */
+export const fromUpcoming = (from: string) => from === "/upcoming" || from.startsWith("/upcoming?");
+
 /** The day a saved task will show on Now, when it is not on Now yet, said to the screen the editor returns to. */
 export function savedFor(state: unknown): string | null {
   const saved = typeof state === "object" && state !== null && "saved" in state ? (state as ReturnState).saved : undefined;

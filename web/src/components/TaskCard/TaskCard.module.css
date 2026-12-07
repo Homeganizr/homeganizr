@@ -64,6 +64,8 @@
 
 .compact { gap: 12px; padding: 12px; }
 .compact .foot { margin-top: 8px; }
+/* No check on a row that can only be read: the room it would take stays, so the titles line up (the check is 36px wide). */
+.plain .check { width: 36px; }
 
 /* Leaving: the row folds away (see TaskCard; the screen does not use it with reduced motion). */
 .leaving {

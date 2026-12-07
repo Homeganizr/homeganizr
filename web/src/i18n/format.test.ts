@@ -1,5 +1,5 @@
 import { createInstance } from "i18next";
-import { formatDayOrdinal, formatList, formatLongDate, formatNumber, formatShortDate, formatTime, formatWeekday, formatWeekdayAt, formatWeekdayKey, parseDay, upperFirst } from "./format";
+import { formatDayMonth, formatDayMonthShort, formatMonthShort, formatWeekdayDayMonth, formatWeekdayShort, formatDayOrdinal, formatList, formatLongDate, formatNumber, formatShortDate, formatTime, formatWeekday, formatWeekdayAt, formatWeekdayKey, parseDay, upperFirst } from "./format";
 
 const wednesday = new Date(2026, 11, 2);
 const first = new Date(2026, 2, 1); // a Sunday, the 1st
@@ -139,4 +139,25 @@ test.each([
 ] as const)("writes 12-hour times with non-breaking spaces in %s", (language, morning, evening) => {
   expect(formatTime(language, "08:00", "h12")).toBe(morning);
   expect(formatTime(language, "20:00", "h12")).toBe(evening);
+});
+
+describe("the day and month, without a weekday", () => {
+  const first = new Date(2027, 0, 1);
+  const wed = new Date(2026, 11, 2);
+  test("each language writes it its own way, with the year only when it is another year", () => {
+    expect(formatDayMonth("en", wed)).toBe("2 December");
+    expect(formatDayMonth("fr", first)).toBe("1er janvier");
+    expect(formatDayMonth("es", wed)).toBe("2 de diciembre");
+    expect(formatDayMonth("en", first, 2026)).toBe("1 January 2027");
+    expect(formatDayMonth("es", first, 2026)).toBe("1 de enero de 2027");
+    expect(formatDayMonth("en", wed, 2026)).toBe("2 December");
+    expect(formatWeekdayDayMonth("en", wed)).toBe("Wednesday 2 December");
+    expect(formatWeekdayDayMonth("es", wed)).toBe("miércoles 2 de diciembre");
+  });
+  test("the short forms carry no stop", () => {
+    expect(formatDayMonthShort("fr", wed)).toBe("2 déc");
+    expect(formatMonthShort("en", wed)).toBe("Dec");
+    expect(formatWeekdayShort("fr", wed)).toBe("mer");
+    expect(formatWeekdayShort("en", wed)).toBe("Wed");
+  });
 });

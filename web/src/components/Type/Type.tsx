@@ -11,6 +11,8 @@ export type HeadingProps = {
   tint?: Tint;
   id?: string;
   className?: string;
+  /** -1 makes the heading something a script can move focus to (a jump to a date), and no stop in the tab order. */
+  tabIndex?: number;
   children: ReactNode;
 };
 

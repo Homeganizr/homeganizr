@@ -1,26 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ServerMessage } from "../../api/serverMessage";
 import { useSessionEpoch } from "../../session/queries";
-import {
-  laidIn,
-  nowSections,
-  refusalOf,
-  useOccurrenceWrites,
-  type Now,
-  type NowEntry,
-  type NowSection,
-  type OccurrenceAction,
-} from "../../tasks/queries";
+import { laidIn, refusalOf, useOccurrenceWrites, type OccurrenceAction, type Surface } from "../../tasks/queries";
+
+/** What the window needs of an entry: its title and, when it can be acted on, its occurrence. */
+export type WindowEntry = { occurrence_id?: string; title: string };
 
 export type Kind = "done" | "discarded";
 
 /**
- * A row inside its undo window: this window's own, never read from the server. `order` is the ids of its section as
- * they were shown when the member acted, so that the row stays where it was whatever the lists say meanwhile.
+ * A row inside its undo window: this window's own, never read from the server. `order` is the keys of its group (a section
+ * of Now, a date of Upcoming) as they were shown when the member acted, so that the row stays where it was whatever the
+ * lists say meanwhile.
  */
-export type PendingRow = {
-  entry: NowEntry;
-  section: NowSection;
+export type PendingRow<E extends WindowEntry = WindowEntry> = {
+  entry: E;
+  group: string;
   order: readonly string[];
   kind: Kind;
   leaving: boolean;
@@ -29,7 +24,7 @@ export type PendingRow = {
 };
 
 /** What the row list shows: the server's entry, or the entry waiting out its undo window. */
-export type Item = { entry: NowEntry; pending?: PendingRow };
+export type Item<E extends WindowEntry = WindowEntry> = { entry: E; pending?: PendingRow<E> };
 
 /** A plain note the screen shows, said once, until the next action. */
 export type Note = { kind: "message"; text: string } | { kind: "tooLate" } | { kind: "failed" };
@@ -47,7 +42,7 @@ const reducedMotion = () => typeof window.matchMedia === "function" && window.ma
 
 const rowOf = (id: string) => document.querySelector<HTMLElement>(`[data-row-id="${id}"]`);
 
-const noRows: Record<string, PendingRow> = {};
+const noRows: Record<string, PendingRow<never>> = {};
 
 type Track = {
   undoing: boolean;
@@ -57,11 +52,11 @@ type Track = {
   leaveTimer?: ReturnType<typeof setTimeout>;
 };
 
-export type UndoWindow = {
-  /** The three lists, with the rows in their undo window laid in the places they were. */
-  items: Record<NowSection, Item[]>;
-  complete: (entry: NowEntry, section: NowSection) => void;
-  discard: (entry: NowEntry, section: NowSection) => void;
+export type UndoWindow<E extends WindowEntry, G extends string> = {
+  /** The lists, with the rows in their undo window laid in the places they were. */
+  items: Record<G, Item<E>[]>;
+  complete: (entry: E & { occurrence_id: string }, group: G) => void;
+  discard: (entry: E & { occurrence_id: string }, group: G) => void;
   undo: (id: string) => void;
 };
 
@@ -78,8 +73,13 @@ export type UndoWindow = {
  * arrives before the screen has been drawn again, and kept across screens, so that leaving Now and coming back cannot
  * queue a second action. Undo is guarded by its row: the row leaves the window in the same breath as the press.
  */
-export function useUndoWindow(
-  now: Now | undefined,
+export function useUndoWindow<E extends WindowEntry, G extends string>(
+  lists: Record<G, readonly E[]> | undefined,
+  /** The groups that always exist, with nothing in them if the lists lack them (the sections of Now). */
+  groups: readonly G[],
+  /** What names an entry in the order of its group: its occurrence, or for a projection something of its own. */
+  keyOf: (entry: E) => string,
+  surface: Surface,
   say: {
     onActed: (id: string, kind: Kind, title: string) => void;
     /** The server's answer to a complete or a discard of a repeating task named the next date, while the row still waits out its window. */
@@ -89,41 +89,44 @@ export function useUndoWindow(
     onLeft: (id: string) => void;
     onNote: (note: Note | null) => void;
   },
-): UndoWindow {
+): UndoWindow<E, G> {
   const writes = useOccurrenceWrites();
   const epoch = useSessionEpoch();
-  const [state, setState] = useState<{ epoch: number; rows: Record<string, PendingRow> }>({ epoch, rows: {} });
+  const [state, setState] = useState<{ epoch: number; rows: Record<string, PendingRow<E>> }>({ epoch, rows: {} });
   // A new session starts with an empty window: nothing of the last one is shown.
-  const rows = state.epoch === epoch ? state.rows : noRows;
+  const rows: Record<string, PendingRow<E>> = state.epoch === epoch ? state.rows : noRows;
   const tracks = useRef(new Map<string, Track>());
   const focusAfter = useRef<(() => HTMLElement | null) | null>(null);
   const callbacks = useRef(say);
+  const keyNow = useRef(keyOf);
   const rowsNow = useRef(rows);
   const epochNow = useRef(epoch);
   const setRows = useCallback(
-    (next: (rows: Record<string, PendingRow>) => Record<string, PendingRow>) =>
+    (next: (rows: Record<string, PendingRow<E>>) => Record<string, PendingRow<E>>) =>
       setState((was) => {
-        const base = was.epoch === epochNow.current ? was.rows : noRows;
+        const base: Record<string, PendingRow<E>> = was.epoch === epochNow.current ? was.rows : noRows;
         const rows = next(base);
         return rows === base && was.epoch === epochNow.current ? was : { epoch: epochNow.current, rows };
       }),
     [],
   );
   const items = useMemo(() => {
-    const out = {} as Record<NowSection, Item[]>;
+    const out = {} as Record<G, Item<E>[]>;
     const pending = Object.entries(rows);
-    for (const section of nowSections) {
-      const list: Item[] = (now?.[section] ?? []).filter((entry) => !(entry.occurrence_id in rows)).map((entry) => ({ entry }));
+    const names = new Set<string>([...groups, ...Object.keys(lists ?? {}), ...pending.map(([, row]) => row.group)]);
+    for (const group of names as Set<G>) {
+      const list: Item<E>[] = (lists?.[group] ?? []).filter((entry) => !(keyOf(entry) in rows)).map((entry) => ({ entry }));
       const mine = pending
-        .filter(([, row]) => row.section === section)
+        .filter(([, row]) => row.group === group)
         .map(([id, row]) => ({ id, item: { entry: row.entry, pending: row }, order: row.order }));
-      out[section] = mine.length ? laidIn(list, (item) => item.entry.occurrence_id, mine) : list;
+      out[group] = mine.length ? laidIn(list, (item) => keyOf(item.entry), mine) : list;
     }
     return out;
-  }, [now, rows]);
+  }, [lists, groups, keyOf, rows]);
   const itemsNow = useRef(items);
   useEffect(() => {
     callbacks.current = say;
+    keyNow.current = keyOf;
     rowsNow.current = rows;
     itemsNow.current = items;
   });
@@ -210,24 +213,24 @@ export function useUndoWindow(
   );
 
   const start = useCallback(
-    (action: OccurrenceAction, entry: NowEntry, section: NowSection) => {
+    (action: OccurrenceAction, entry: E & { occurrence_id: string }, group: G) => {
       const id = entry.occurrence_id;
       // One press, one request: busy while a write about it is waiting or on its way in this session (whatever screen
       // sent it), or while its row waits out its window.
       if (writes.isBusy(id) || id in rowsNow.current) return;
       callbacks.current.onNote(null);
-      const order = itemsNow.current[section].map((item) => item.entry.occurrence_id);
+      const order = (itemsNow.current[group] ?? []).map((item) => keyNow.current(item.entry));
       const kind: Kind = action === "complete" ? "done" : "discarded";
       const track: Track = { undoing: false, closed: false };
       tracks.current.set(id, track);
       track.timer = setTimeout(() => leave(id), undoMs());
-      setRows((rows) => ({ ...rows, [id]: { entry, section, order, kind, leaving: false } }));
+      setRows((rows) => ({ ...rows, [id]: { entry, group, order, kind, leaving: false } }));
       callbacks.current.onActed(id, kind, entry.title);
       // The Discard key has just gone: put focus on its replacement.
       if (action === "discard") focusAfter.current = () => rowOf(id)?.querySelector<HTMLElement>("[data-undo]") ?? null;
       // A refusal is told through onRefused, below. The answer of a repeating task names its next date: it joins the row,
       // and what the reader was told, if the row is still waiting out its window (not undone, not gone).
-      void writes.act(action, entry, section, order).then((outcome) => {
+      void writes.act(action, entry as never, group, order, surface).then((outcome) => {
         if (outcome.kind !== "ok" || !outcome.nextDate) return;
         const nextDate = outcome.nextDate;
         if (tracks.current.get(id) !== track || track.undoing || track.closed) return;
@@ -235,7 +238,7 @@ export function useUndoWindow(
         callbacks.current.onNext(id, nextDate);
       });
     },
-    [writes, leave, setRows],
+    [writes, leave, setRows, surface],
   );
 
   const undo = useCallback(
@@ -254,15 +257,15 @@ export function useUndoWindow(
       });
       callbacks.current.onBack(id, row.entry.title);
       // The row is back at once; the undo follows the request that made the row, so the server never sees them out of order.
-      void writes.undo(row.entry, row.section, row.order); // a refusal is told through onRefused, below
+      void writes.undo(row.entry as never, row.group, row.order, surface); // a refusal is told through onRefused, below
     },
-    [writes, setRows],
+    [writes, setRows, surface],
   );
 
   return {
     items,
-    complete: (entry, section) => start("complete", entry, section),
-    discard: (entry, section) => start("discard", entry, section),
+    complete: (entry, group) => start("complete", entry, group),
+    discard: (entry, group) => start("discard", entry, group),
     undo,
   };
 }

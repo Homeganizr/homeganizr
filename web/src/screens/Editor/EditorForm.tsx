@@ -15,6 +15,7 @@ import { useFormat } from "../../i18n/format";
 import { useSingleShot } from "../../lib/useSingleShot";
 import type { HouseholdMember } from "../../members/queries";
 import type { Room } from "../../rooms/queries";
+import { fromUpcoming } from "../../tasks/backTarget";
 import { refusalOf, useSaveTask } from "../../tasks/queries";
 import {
   everyMax,
@@ -187,8 +188,9 @@ export function EditorForm({ taskId, initial, members, rooms, today, from }: Edi
         const saved = await save(body);
         if (!mounted.current) return;
         // A task on a later day is not on Now yet, and nothing else shows it: the editor goes to Now, which says so,
-        // once. The server says which day, in its answer to the save: nothing else is asked.
-        const later = saved.shows_on_now_from;
+        // once. The server says which day, in its answer to the save: nothing else is asked. Opened from Upcoming, it
+        // returns there instead: that is where such a task shows.
+        const later = fromUpcoming(from) ? undefined : saved.shows_on_now_from;
         void navigate(later ? "/now" : from, { state: later ? { saved: { date: later } } : null });
       } catch (error) {
         if (!mounted.current) return;

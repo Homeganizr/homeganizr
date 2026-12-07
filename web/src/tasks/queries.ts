@@ -10,6 +10,11 @@ import { invalidateSchedulePreviewsOfTasks } from "../schedule/queries";
 
 export type Now = components["schemas"]["Now"];
 export type NowEntry = components["schemas"]["NowEntry"];
+export type Upcoming = components["schemas"]["Upcoming"];
+export type UpcomingDay = components["schemas"]["UpcomingDay"];
+export type UpcomingEntry = components["schemas"]["UpcomingEntry"];
+/** An entry of Upcoming that is its task's open occurrence: the one that can be completed, discarded or undone. */
+export type ActionableEntry = UpcomingEntry & { occurrence_id: string };
 export type Task = components["schemas"]["Task"];
 /** What saving answers: the task, and the day it first shows on Now when that is a later day. */
 export type SavedTask = components["schemas"]["SavedTask"];
@@ -25,6 +30,8 @@ export const taskKeys = {
    * depend on the language ("any").
    */
   now: memberKey("any", "now"),
+  /** What is coming up: typed text and dates only, like Now. */
+  upcoming: memberKey("any", "upcoming"),
   /** Every task entry: the prefix of `one`, to find them all. */
   tasks: memberKey("any", "task"),
   /** One task, as the editor reads it. */
@@ -45,7 +52,7 @@ function retryUnlessRefused(failures: number, error: unknown) {
  * sharing for this: a read that returns the same lists still stores its own snapshot.
  */
 let readsStarted = 0;
-const readNumber = new WeakMap<Now, number>();
+const readNumber = new WeakMap<object, number>();
 
 export const nowQuery = () =>
   queryOptions({
@@ -61,6 +68,34 @@ export const nowQuery = () =>
     staleTime: 0,
     retry: retryUnlessRefused,
   });
+
+export const upcomingQuery = () =>
+  queryOptions({
+    queryKey: taskKeys.upcoming,
+    queryFn: async ({ signal }): Promise<Upcoming> => {
+      const number = (readsStarted += 1);
+      const upcoming = ensureOk(await api.GET("/api/v1/upcoming", { signal }));
+      readNumber.set(upcoming, number);
+      return upcoming;
+    },
+    structuralSharing: false,
+    staleTime: 0,
+    // Not kept once the screen is left: a snapshot shown again later could predate what this window did meanwhile.
+    gcTime: 0,
+    retry: retryUnlessRefused,
+  });
+
+/** What is coming up: the server's snapshot, with what this window has asked for laid over it, as for Now. */
+export function useUpcoming() {
+  const queryClient = useQueryClient();
+  useSessionEpoch();
+  const intents = useSyncExternalStore(
+    (listener) => subscribe(queryClient, listener),
+    () => intentsOf(queryClient),
+  );
+  const select = useCallback((upcoming: Upcoming) => withUpcomingIntents(upcoming, intents), [intents]);
+  return useQuery({ ...upcomingQuery(), select });
+}
 
 /**
  * What is on Now: the server's snapshot, as GET /now returned it, with what this window has asked for laid over it
@@ -97,10 +132,12 @@ export const taskQuery = (taskId: string | undefined) =>
 export const useTask = (taskId: string | undefined) => useQuery(taskQuery(taskId));
 
 export const invalidateNow = (queryClient: QueryClient) => invalidateEntries(queryClient, { queryKey: taskKeys.now, exact: true });
+export const invalidateUpcoming = (queryClient: QueryClient) => invalidateEntries(queryClient, { queryKey: taskKeys.upcoming, exact: true });
 
-/** The live message `tasks.changed` carries nothing: Now and the open tasks are read again. */
+/** The live message `tasks.changed` carries nothing: Now, Upcoming and the open tasks are read again. */
 export function applyTasksChanged(queryClient: QueryClient) {
   void invalidateNow(queryClient);
+  void invalidateUpcoming(queryClient);
   void invalidateEntries(queryClient, { queryKey: taskKeys.tasks })
   void invalidateSchedulePreviewsOfTasks(queryClient);
 }
@@ -125,6 +162,9 @@ export function laidIn<T>(list: T[], idOf: (item: T) => string, extra: { id: str
 
 export type OccurrenceAction = "complete" | "discard";
 
+/** The screens that list occurrences. */
+export type Surface = "now" | "upcoming";
+
 /**
  * What this window has asked the server to do with one occurrence, laid over every snapshot of Now while it is newer
  * than the snapshot (the rooms' order follows the same rule, see `web/src/rooms/queries.ts`):
@@ -140,8 +180,11 @@ export type OccurrenceAction = "complete" | "discard";
  */
 type Intent = {
   /** The entry as it was shown, and where: to lay it back when the snapshot lacks it. */
-  entry: NowEntry;
-  section: NowSection;
+  entry: NowEntry | ActionableEntry;
+  /** The screen it was acted on from: it is only laid back on that one. */
+  surface: Surface;
+  /** Where on that screen: a section of Now, or a date of Upcoming. */
+  group: string;
   order: readonly string[];
   want: "gone" | "open";
   /** Writes about it waiting or on their way. */
@@ -197,12 +240,13 @@ function watchReads(queryClient: QueryClient) {
   if (pruning.has(queryClient)) return;
   pruning.add(queryClient);
   queryClient.getQueryCache().subscribe((event) => {
-    if (event.type !== "updated" || event.action.type !== "success" || event.query.queryHash !== nowHash) return;
-    const number = readNumber.get(event.query.state.data as Now);
+    if (event.type !== "updated" || event.action.type !== "success" || (event.query.queryHash !== nowHash && event.query.queryHash !== upcomingHash)) return;
+    const number = readNumber.get(event.query.state.data as object);
     if (number !== undefined) prune(queryClient, number);
   });
 }
 const nowHash = hashKey(taskKeys.now);
+const upcomingHash = hashKey(taskKeys.upcoming);
 
 function writesOf(queryClient: QueryClient): Writes {
   watchReads(queryClient);
@@ -230,7 +274,7 @@ function change(queryClient: QueryClient, state: Writes, id: string, patch: (int
 }
 
 /** Whether an intent still counts over this snapshot. */
-const counts = (intent: Intent, now: Now) => intent.inFlight > 0 || intent.after === null || (readNumber.get(now) ?? 0) <= intent.after;
+const counts = (intent: Intent, now: object) => intent.inFlight > 0 || intent.after === null || (readNumber.get(now) ?? 0) <= intent.after;
 
 /** The snapshot with the intents that still count laid over it. */
 export function withIntents(now: Now, intents: ReadonlyMap<string, Intent>): Now {
@@ -241,11 +285,33 @@ export function withIntents(now: Now, intents: ReadonlyMap<string, Intent>): Now
   for (const section of nowSections) {
     const list = now[section].filter((entry) => intents.get(entry.occurrence_id)?.want !== "gone" || !counts(intents.get(entry.occurrence_id)!, now));
     const back = live
-      .filter(([id, intent]) => intent.want === "open" && intent.section === section && !inServer.has(id))
-      .map(([id, intent]) => ({ id, item: intent.entry, order: intent.order }));
+      .filter(([id, intent]) => intent.want === "open" && intent.surface === "now" && intent.group === section && !inServer.has(id))
+      .map(([id, intent]) => ({ id, item: intent.entry as NowEntry, order: intent.order }));
     out[section] = back.length ? laidIn(list, (entry) => entry.occurrence_id, back) : list;
   }
   return out;
+}
+
+/**
+ * The snapshot of Upcoming with the intents that still count laid over it: an entry being completed or discarded is
+ * gone, and one brought back by an undo, acted on from Upcoming, is laid back on its date where it was.
+ */
+export function withUpcomingIntents(upcoming: Upcoming, intents: ReadonlyMap<string, Intent>): Upcoming {
+  const live = [...intents].filter(([, intent]) => counts(intent, upcoming));
+  if (live.length === 0) return upcoming;
+  const gone = new Set(live.filter(([, intent]) => intent.want === "gone").map(([id]) => id));
+  const inServer = new Set(upcoming.days.flatMap((day) => day.entries.map((entry) => entry.occurrence_id)));
+  const back = live.filter(([id, intent]) => intent.want === "open" && intent.surface === "upcoming" && !inServer.has(id));
+  const dates = new Set([...upcoming.days.map((day) => day.date), ...back.map(([, intent]) => intent.group)]);
+  const days = [...dates]
+    .sort()
+    .map((date): UpcomingDay => {
+      const entries = (upcoming.days.find((day) => day.date === date)?.entries ?? []).filter((entry) => !entry.occurrence_id || !gone.has(entry.occurrence_id));
+      const mine = back.filter(([, intent]) => intent.group === date).map(([id, intent]) => ({ id, item: intent.entry as ActionableEntry, order: intent.order }));
+      return { date, entries: mine.length ? laidIn<UpcomingEntry>(entries, (entry) => entry.occurrence_id ?? "", mine) : entries };
+    })
+    .filter((day) => day.entries.length > 0);
+  return { ...upcoming, days };
 }
 
 /** How a write ended, for the screen: carried out, refused (with why), not sent (the write it followed was refused), or its session is over. */
@@ -296,6 +362,7 @@ function enqueue(
       const want = outcome.kind === "refused" ? onRefused(outcome.error) : null;
       change(queryClient, state, id, (intent) => ({ inFlight: intent.inFlight - 1, after: readsStarted, ...(want ? { want } : {}) }));
       void invalidateNow(queryClient);
+      void invalidateUpcoming(queryClient);
       if (outcome.kind === "refused") state.refused.forEach((tell) => tell(id, outcome.error));
       return outcome;
     });
@@ -325,11 +392,11 @@ export function occurrenceWrites(queryClient: QueryClient) {
       return () => void refused.delete(tell);
     },
     /** Completes or discards: the entry leaves Now at once. `order` is the ids of its section as shown, to lay it back in place. */
-    act(action: OccurrenceAction, entry: NowEntry, section: NowSection, order: readonly string[]): Promise<Outcome> {
+    act(action: OccurrenceAction, entry: NowEntry | ActionableEntry, group: string, order: readonly string[], surface: Surface = "now"): Promise<Outcome> {
       const state = writesOf(queryClient);
       const id = entry.occurrence_id;
       const inFlight = state.intents.get(id)?.inFlight ?? 0;
-      state.intents = new Map(state.intents).set(id, { entry, section, order, want: "gone", inFlight: inFlight + 1, after: null });
+      state.intents = new Map(state.intents).set(id, { entry, surface, group, order, want: "gone", inFlight: inFlight + 1, after: null });
       notify(queryClient);
       return enqueue(
         queryClient,
@@ -344,13 +411,13 @@ export function occurrenceWrites(queryClient: QueryClient) {
      * undo is sent once that action is answered. A refused action leaves no row to undo, so an action already
      * forgotten (see `prune`) was carried out.
      */
-    undo(entry: NowEntry, section: NowSection, order: readonly string[]): Promise<Outcome> {
+    undo(entry: NowEntry | ActionableEntry, group: string, order: readonly string[], surface: Surface = "now"): Promise<Outcome> {
       const state = writesOf(queryClient);
       const id = entry.occurrence_id;
       const intent = state.intents.get(id);
       state.intents = new Map(state.intents).set(
         id,
-        intent ? { ...intent, want: "open", inFlight: intent.inFlight + 1 } : { entry, section, order, want: "open", inFlight: 1, after: null },
+        intent ? { ...intent, want: "open", inFlight: intent.inFlight + 1 } : { entry, surface, group, order, want: "open", inFlight: 1, after: null },
       );
       notify(queryClient);
       return enqueue(
@@ -435,6 +502,7 @@ export function useSaveTask(taskId: string | undefined) {
     onSuccess: (_task, _body, context) => {
       if (context.epoch !== sessionEpoch(queryClient)) return; // a session's late answer touches nothing of the next
       void invalidateNow(queryClient);
+      void invalidateUpcoming(queryClient);
       if (taskId) void invalidateEntries(queryClient, { queryKey: taskKeys.one(taskId), exact: true });
     },
     networkMode: "always",

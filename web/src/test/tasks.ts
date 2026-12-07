@@ -23,3 +23,17 @@ export const emptyNow = (today = "2026-12-02"): Now => ({ today, due_today: [], 
 export function task(n: number, title: string, over: Partial<Task> = {}): Task {
   return { id: id("d", n), title, schedule: { kind: "oneOff", when: { mode: "noDate" } }, miss_policy: "staysUntilHandled", ...over };
 }
+
+export type Upcoming = Schemas["Upcoming"];
+export type UpcomingEntry = Schemas["UpcomingEntry"];
+
+/** The task's open occurrence on Upcoming: it can be completed or discarded early. */
+export function upcomingEntry(n: number, title: string, over: Partial<UpcomingEntry> = {}): UpcomingEntry {
+  return { occurrence_id: id("c", n), actionable: true, deadline: false, task_id: id("d", n), title, schedule: { kind: "oneOff", when: { mode: "noDate" } }, ...over };
+}
+/** A later date of a calendar task: it has no occurrence and cannot be acted on. */
+export function projection(n: number, title: string, over: Partial<UpcomingEntry> = {}): UpcomingEntry {
+  return { actionable: false, deadline: false, task_id: id("d", n), title, schedule: { kind: "oneOff", when: { mode: "noDate" } }, ...over };
+}
+/** The window that starts the day after `today` and ends 35 days after it. */
+export const upcoming = (days: Upcoming["days"], today = "2026-12-02", from = "2026-12-03", to = "2027-01-06"): Upcoming => ({ today, from, to, days });

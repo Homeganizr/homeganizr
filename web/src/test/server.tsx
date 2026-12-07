@@ -171,6 +171,8 @@ export function mockSession(me: Me | null, extra: Record<string, Handler> = {}, 
     "GET /api/v1/invites": () => json(200, []),
     // Signing in lands on Now: nothing is planned unless a test says what is.
     "GET /api/v1/now": () => json(200, { today: "2026-12-02", due_today: [], still_open: [], any_time: [] } satisfies Schemas["Now"]),
+    // Upcoming likewise: nothing is planned unless a test says what is.
+    "GET /api/v1/upcoming": () => json(200, { today: "2026-12-02", from: "2026-12-03", to: "2027-01-06", days: [] } satisfies Schemas["Upcoming"]),
     ...extra,
   });
 }

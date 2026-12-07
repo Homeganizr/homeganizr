@@ -39,6 +39,13 @@ export type TaskCardProps = {
    * pressed.
    */
   busy?: boolean;
+  /**
+   * A row that can only be read (a projection of a later date): no check and no Discard, and nothing in their place but
+   * the room they take, so that its title lines up with the rows that have them.
+   */
+  plain?: boolean;
+  /** Names the check when "Done: title" is not the right word ("Done early: title"). */
+  checkLabel?: string;
 };
 
 /**
@@ -61,6 +68,8 @@ export function TaskCard({
   rowId,
   leaving,
   busy,
+  plain,
+  checkLabel,
 }: TaskCardProps) {
   const { t } = useTranslation();
   const isDone = status === "done" || status === "done-pending";
@@ -70,6 +79,7 @@ export function TaskCard({
     (status === "done-pending" || status === "discarded-pending") && styles.pending,
     status === "discarded-pending" && styles.discarded,
     compact && styles.compact,
+    plain && styles.plain,
     leaving && styles.leaving,
   ]
     .filter(Boolean)
@@ -90,8 +100,8 @@ export function TaskCard({
   return (
     <li className={cls} ref={row} data-row-id={rowId} data-pending={status === "done-pending" ? "done" : status === "discarded-pending" ? "discarded" : undefined}>
       <span className={styles.check}>
-        <Checkbox
-          label={t("taskCard.doneLabel", { title })}
+        {plain ? null : <Checkbox
+          label={checkLabel ?? t("taskCard.doneLabel", { title })}
           checked={checked ?? isDone}
           onChange={(e) => {
             if (!busy && !secondClick(e.nativeEvent)) onCheckedChange?.(e.target.checked);
@@ -99,7 +109,7 @@ export function TaskCard({
           readOnly={!onCheckedChange}
           aria-disabled={busy || undefined}
           tabIndex={status.endsWith("pending") ? -1 : undefined}
-        />
+        />}
       </span>
       <div>
         {time ? (
