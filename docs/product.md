@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, rooms, one-off tasks on Now (create, edit, complete, discard, undo), live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
+Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, rooms, one-off tasks on Now (create, edit, complete, discard, undo), tasks that repeat after completion, live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -130,7 +130,7 @@ Defaults: calendar tasks default to auto-discard; all other tasks default to sta
 | Expired | Auto-discard | No |
 | Superseded | A newer occurrence replacing an open one, or an edit of the task's schedule | No |
 
-All states are kept in the database with their timestamp and the member who acted. Only open and done are ever displayed.
+All states are kept in the database with their timestamp and the member who acted. Only open and done are ever displayed. One thing is not kept: the next occurrence of a repeating task that an undo takes back ([[#Tasks that repeat after completion]]); it was open for a few seconds and was never anybody's to do, so it is removed and appears in no state.
 
 ```mermaid
 stateDiagram-v2
@@ -186,7 +186,7 @@ flowchart LR
 - It asks for a title, optional notes, the date (on a day, by a deadline, no date), and optionally a person and a room. A new task starts as "on a day", today, with nobody and no room.
 - **Title** (orchestrator's decision): 1 to 120 characters once the spaces around it are removed, with at least one visible character, and no invisible or control characters, by the same rule as a room's name ([[#Rooms]]), every kind of space stored as one ordinary space included. Two tasks may have the same title.
 - **Notes** (orchestrator's decision): optional, up to 2000 characters, line breaks kept. Invisible and control characters other than line breaks are refused, and notes that hold only invisible characters are refused, not taken as empty.
-- **Only one-off for now.** The choice between one-off and the two repeating kinds is not shown until a repeating kind exists. The miss policy is not shown either: a one-off task stays until handled, which is its default ([[#Miss policy]]); the choice arrives with auto-discard (orchestrator's decision).
+- **The kinds offered.** The choice of kind shows only the kinds that are built: one-off and, since [[#Tasks that repeat after completion]], that one. The miss policy is not shown either: a one-off task stays until handled, which is its default ([[#Miss policy]]); the choice arrives with auto-discard (orchestrator's decision).
 - **In plain words.** The editor restates the schedule ("Once, on Saturday 12 December 2026.") with the sentence the server writes, as the mockup does.
 - **Person** offers "Nobody" and each member of the household; **room** offers "No room" and the household's rooms in the household's order. Both start empty and both can be emptied again.
 - **Editing.** The title of a task on Now opens the editor on it. Changing its title, notes, person or room leaves it where it is on Now. Changing its date is a schedule change and follows [[#Scheduling details (decided)]]: the new date must be today or later, the entry on the list is replaced silently, and a date left unchanged is never checked again, so a task from an earlier day can still be renamed.
@@ -231,6 +231,48 @@ sequenceDiagram
 
 - A task created, edited, completed, discarded or brought back by anyone in the household, or by their agent, appears on every open Now screen without a reload ([[#Live updates]]). A room renamed or removed shows on its tasks at once too.
 - Everything above is available through MCP like any other operation ([[#Agent access]]): what is on Now, creating and editing a task, completing, discarding and undoing, and the list of members. An agent sees only what the app shows: what is on Now, task definitions and members; nothing discarded or replaced.
+
+## Tasks that repeat after completion
+
+The second kind of task in the app: [[#Repeats after completion]]. A member creates "Change the AC filter, every month", completes it, and the next one is set one month from that day. The scheduling rules are above ([[#Schedules]], [[#Scheduling details (decided)]]); what follows is how the screens carry them. Everything said for one-off tasks ([[#One-off tasks on Now]]) holds here unless this section says otherwise. The points marked "orchestrator's decision" were decided on 2026-12-06 while the owner was away and are open to the owner's correction.
+
+```mermaid
+flowchart LR
+    Created[Task created, first due date] --> Wait[Not on Now yet]
+    Created -- first due today --> Today[Today]
+    Wait -- its day arrives --> Today
+    Today -- the day passes --> Open[Still open]
+    Today -- completed or discarded --> Next[Next one set: that day plus the interval]
+    Open -- completed or discarded --> Next
+    Next -- Undo, in time --> Back[Back where it was, the next one taken away]
+    Next --> Wait
+    Next -- it would fall after the end date --> Ended[Nothing follows]
+```
+
+### In the editor
+
+- **The kind of task.** The "When" panel opens with a choice of two cards, as on the mockup: "One-off" and "Repeats after completion". The third card, for tasks that repeat on the calendar, is not shown until that kind exists (orchestrator's decision, the same rule as before: only what is built is offered). A new task still starts as one-off.
+- **The rule.** "Every" N, a unit (days, weeks, months, years), "after it's done"; N is 1 to 999. A **first due** date, which starts as today and must be today or later. Choosing this kind for a new task starts it at every 1 month.
+- **Ends on a date.** A switch, off at first; when on, a date. The rules for end dates are in [[#Scheduling details (decided)]]: inclusive, not before the first due date, not in the past.
+- **If the day passes** is still not shown (orchestrator's decision): a task of this kind stays until handled, its default ([[#Miss policy]]). The choice arrives with auto-discard.
+- **In plain words.** The sentence and its note come from the server, as for a one-off task. Under the dates, one line says what they assume: "If each one is done on its day. Done early or late, the rest move with it." When an end date leaves fewer than three dates, that line is replaced by "Then it ends.", as on the mockup.
+- **The dates shown for a task that already exists** (orchestrator's decision) are the ones saving would give, not the ones a new task would get: a task whose first due date has passed is never told its date is in the past unless that date was changed ([[#Scheduling details (decided)]], "Editing dates"). This holds for one-off tasks too. For a task that is on Now, the list starts with the date it has there.
+- **Changing the kind** of an existing task, in either direction, is a schedule change like any other. Changing only the interval or the end date keeps what is on the list, as the owner decided ([[#Scheduling details (decided)]]).
+- **Not in the editor yet:** "Done before", pausing and deleting. "Done before" has its own issue, "Task editor: Done before"; pausing and deleting come with All tasks.
+
+### On Now
+
+- A task of this kind is on Now from its date: **Today** on the day, **Still open** afterwards, and nowhere before (it will be on Upcoming, when that screen exists). It is never under Any time.
+- **The line under a title** (from the mockup). Today: "Every month after it's done", "Every 2 weeks after it's done". Still open: "Since" and the date, then the same words. Nothing counts the days.
+- **A first due date in the future** behaves like a one-off task saved for a later day: the editor goes to Now and the line "Saved. It will show on Now on" and the date says so.
+
+### Completing, discarding and undoing
+
+- Completing or discarding sets the next one at once: one interval after that day ([[#Repeats after completion]]). Done very early, the next one can be earlier than the one just completed.
+- **The row says when the next one is** (orchestrator's decision). During the 6 seconds of Undo, the row of a repeating task adds "Next one on" and the date, after a completion and after a discard alike. Until Upcoming and All tasks exist this is the only place the next date shows, and it is what makes the repetition visible. When nothing follows, because the next date would fall after the end date, the row says nothing more.
+- **Undo takes the next one back too.** Undoing, in the same time as for any task ([[#Completing, discarding and undoing]]), puts the task back as it was and removes the next one, which leaves no trace: it was never anybody's to do (orchestrator's decision: it is removed, not kept under a hidden state). An undo is refused, with the usual "too late" answer, when the next one is no longer there to take back: completed, discarded, or replaced by an edit of the schedule. An edit of only the interval or the end date keeps the next one, so an undo still works after it.
+- **How many.** A repeating task that has not ended always has something to do, today or later, so it always counts towards the household's 1000 ([[#Limits]]). Completing, discarding and undoing never change that count while the series runs, so none of them is refused for it. The one exception is undoing the action that ended a series: it brings a task back, and is refused at the limit like any other undo.
+- **Live, and agents.** As for one-off tasks: every open Now screen follows, and everything is available through MCP. An agent that completes or discards an occurrence is told the next date, as the row tells the member.
 
 ## People and rooms
 
@@ -306,10 +348,10 @@ How this is built, with the messages sent and a diagram of the path of a change,
 |---|---|
 | Sign in | Member login. |
 | Create and confirm a household | Request a confirmation email and finish household creation with the link and the chosen password. |
-| Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. Built for one-off tasks: see [[#One-off tasks on Now]]. |
+| Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. Built for one-off tasks ([[#One-off tasks on Now]]) and for tasks that repeat after completion ([[#Tasks that repeat after completion]]). |
 | Upcoming | What is coming from tomorrow on, grouped by date. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
 | All tasks | Every task definition, with its schedule in words and its next date ("On the list now" when an occurrence is open). Search by name; sort by next date or by name. Paused tasks in their own section. |
-| Task editor | Create and edit a task: title, notes, schedule, miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built as far as a one-off task needs: see [[#The editor, for a one-off task]]. |
+| Task editor | Create and edit a task: title, notes, schedule, miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for one-off tasks ([[#The editor, for a one-off task]]) and for tasks that repeat after completion ([[#Tasks that repeat after completion]]). |
 | House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language here. The sections come in that order: rooms, members, language. Rooms and language are built; members come with their own slice. |
 
 Phone and computer layouts carry equal weight.
