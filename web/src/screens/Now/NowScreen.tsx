@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useLanguage } from "../../i18n";
 import { useLocation, useNavigate } from "react-router";
 import { ServerMessage } from "../../api/serverMessage";
 import { Button } from "../../components/Button/Button";
@@ -53,6 +54,19 @@ export function NowScreen() {
   const area = useRef<HTMLDivElement>(null);
   useFocusRescue(area);
   const retry = useSingleShot();
+  // The server's words for a failed read are in the language of the request: after a change of language they are
+  // not shown (ours stand in), and the read is made again to get them in the new one.
+  const language = useLanguage();
+  const [languageChangedAt, setLanguageChangedAt] = useState(0);
+  const lastLanguage = useRef(language);
+  const failed = now.isError;
+  const refetchNow = now.refetch;
+  useEffect(() => {
+    if (lastLanguage.current === language) return;
+    lastLanguage.current = language;
+    setLanguageChangedAt(Date.now());
+    if (failed) void refetchNow();
+  }, [language, failed, refetchNow]);
 
   // What the reader was last told, and about which row: it goes with that row, and only with it.
   const announced = useRef<string | null>(null);
@@ -227,7 +241,7 @@ export function NowScreen() {
   const anySection = section("any_time", anyId, t("screens.now.anySection"), t("screens.now.anyNote"), false);
 
   // The server's own words for a read it refused (it is in our language); a failure it did not explain has ours.
-  const readMessage = now.isError && now.error instanceof ServerMessage ? now.error.message : null;
+  const readMessage = now.isError && now.error instanceof ServerMessage && now.errorUpdatedAt >= languageChangedAt ? now.error.message : null;
   const tryAgain = (
     <Button size="sm" onClick={() => void retry(async () => void (await now.refetch()))}>
       {t("screens.now.retry")}
@@ -261,9 +275,9 @@ export function NowScreen() {
           <EmptyState title={readMessage ?? t("screens.now.loadFailed")} action={tryAgain} />
         ) : null}
         {/* A refresh the server refused (while the list is being brought up to date): the list stays, and the reason is said. */}
-        {now.isError && now.data && readMessage ? (
+        {now.isError && now.data ? (
           <div className={styles.note} role="status">
-            <p>{readMessage}</p>
+            <p>{readMessage ?? t("screens.now.loadFailed")}</p>
             {tryAgain}
           </div>
         ) : null}

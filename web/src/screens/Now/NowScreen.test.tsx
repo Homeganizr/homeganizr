@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { json, mockSession, renderApp, sam } from "../../test/server";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
+import { i18n } from "../../i18n";
 import { sessionKeys } from "../../session/queries";
 import { taskKeys } from "../../tasks/queries";
 import { alex, emptyNow, entry, garage, kitchen, samMember, type Now, type NowEntry } from "../../test/tasks";
@@ -835,7 +836,48 @@ describe("a read the server refuses while the list is being brought up to date",
     expect(screen.getByRole("link", { name: "Take the recycling out" })).toBeVisible();
   });
 
-  test("Try again presses twice, one read", async () => {
+    test("a refused refresh with rows shown and no server words says ours, with Try again", async () => {
+    let refuse = false;
+    server = mockSession(sam, { "GET /api/v1/now": () => (refuse ? new Response("<html>Bad gateway</html>", { status: 502 }) : json(200, sample)) });
+    renderApp("/now");
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    const socket = await waitFor(() => {
+      expect(FakeWebSocket.all).toHaveLength(1);
+      return FakeWebSocket.all[0]!;
+    });
+    act(() => socket.open());
+    refuse = true;
+    act(() => socket.receive({ type: "tasks.changed" }));
+    expect(await screen.findByText("Now could not be loaded.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Take the recycling out" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
+  test.each([403, 404])("a %i is never read again, with the server's words or without", async (status) => {
+    server = mockSession(sam, { "GET /api/v1/now": () => new Response("<html>No</html>", { status }) });
+    renderApp("/now");
+    expect(await screen.findByText("Now could not be loaded.")).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(count("GET /api/v1/now")).toBe(1);
+  });
+
+  test("the server's words of a failed read do not outlive a change of language: the read is made again", async () => {
+    server = mockSession(sam, {
+      "GET /api/v1/now": (request) =>
+        request.headers.get("Accept-Language")?.startsWith("fr")
+          ? refusal(404, "not_found", "La liste est en cours de mise à jour.")
+          : refusal(404, "not_found", "The list is being brought up to date."),
+    });
+    renderApp("/now");
+    expect(await screen.findByText("The list is being brought up to date.")).toBeVisible();
+    await act(async () => {
+      await i18n.changeLanguage("fr");
+    });
+    expect(screen.queryByText("The list is being brought up to date.")).toBeNull();
+    expect(await screen.findByText("La liste est en cours de mise à jour.")).toBeVisible();
+  });
+
+test("Try again presses twice, one read", async () => {
     let refuse = true;
     const answer = held(() => json(200, sample));
     server = mockSession(sam, { "GET /api/v1/now": () => (refuse ? busy() : answer.handler()) });

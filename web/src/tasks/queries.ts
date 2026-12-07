@@ -33,7 +33,9 @@ export const taskKeys = {
 
 /** A refusal the server made on purpose (a 4xx) will not change by asking again. */
 function retryUnlessRefused(failures: number, error: unknown) {
-  if (error instanceof ServerMessage && error.status >= 400 && error.status < 500) return false;
+  // The status is on every error that came from an answer, with the server's words or without (a gateway's page).
+  const status = typeof error === "object" && error !== null && "status" in error && typeof error.status === "number" ? error.status : 0;
+  if (status >= 400 && status < 500) return false;
   return failures < 2;
 }
 
