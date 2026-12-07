@@ -667,7 +667,7 @@ other = "No se pueden crear hogares nuevos en este servidor. Pregunta a quien lo
 other = "Demasiadas solicitudes a la vez. Espera un momento e inténtalo de nuevo."
 
 [error.invalid_name.blank]
-other = "Tu nombre no puede ser solo espacios."
+other = "Tu nombre debe tener al menos un carácter visible."
 
 [error.invalid_name.room_blank]
 other = "El nombre de una zona no puede ser solo espacios."

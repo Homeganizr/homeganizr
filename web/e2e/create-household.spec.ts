@@ -10,7 +10,7 @@ const zoneButton = (page: import("@playwright/test").Page) => page.getByRole("bu
 const languageButton = (page: import("@playwright/test").Page) => page.getByRole("button", { name: /^(Change|Done with) language$/ });
 
 // The server's own note (the screen shows what the server says, in the member's language) for a name with nothing to read.
-const blankNameNote = "Your name can't be only spaces.";
+const blankNameNote = "Your name needs at least one visible character.";
 
 test.describe("creating a household", () => {
   test.use({ viewport: phone });

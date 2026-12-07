@@ -506,7 +506,7 @@ test("the server refuses a password the screen accepted: its note, and focus on 
 });
 
 test.each([
-  ["invalid_name", "Your name", "Names can't be only spaces."],
+  ["invalid_name", "Your name", "Your name needs at least one visible character."],
   ["invalid_email", "Email", "That email doesn't look like an email address."],
 ])("the server refuses what the screen accepted, %s: its note, and focus on the field", async (code, label, message) => {
   const user = userEvent.setup();

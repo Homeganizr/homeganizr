@@ -591,8 +591,8 @@ description = "A request refused for a short while because too many came at once
 other = "That's a lot at once. Wait a moment and try again."
 
 [error.invalid_name.blank]
-description = "Create-household screen: the name is only spaces."
-other = "Your name can't be only spaces."
+description = "Signup and invitations: the person's name has no visible character. Spaces, combining marks, and private-use characters do not count on their own."
+other = "Your name needs at least one visible character."
 
 [error.invalid_name.characters]
 description = "Create-household screen: the name holds invisible control characters (such as a line break, or a character that reverses the direction of the text), usually pasted by accident."
