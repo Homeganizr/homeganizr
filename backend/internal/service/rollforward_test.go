@@ -86,12 +86,37 @@ func TestTheMissPolicyLeftOut(t *testing.T) {
 	auto := f.createWith(t, ctx, service.TaskInput{Title: "Milk", Schedule: onDay(9), Policy: schedule.AutoDiscard})
 	assert.Equal(t, schedule.AutoDiscard, auto.Policy)
 
-	got, err := f.svc.Update(ctx, cal.ID, service.TaskInput{Title: "Bins", Schedule: noDate()})
+	got, err := f.svc.Update(ctx, cal.ID, service.TaskInput{Title: "Bins", Schedule: onDay(9)})
 	require.NoError(t, err)
 	assert.Equal(t, schedule.AutoDiscard, got.Policy, "kept, though a one-off's default is the other")
 	got, err = f.svc.Update(ctx, once.ID, service.TaskInput{Title: "Call", Schedule: weekly(time.Friday)})
 	require.NoError(t, err)
 	assert.Equal(t, schedule.StaysUntilHandled, got.Policy, "kept, though a calendar task's default is the other")
+}
+
+// A one-off task with no date always stays until handled: it is stored so
+// whatever is sent, without a refusal, on creation and on every edit that
+// leaves it without a date. Given a date later, it takes the policy sent, or
+// the one stored.
+func TestAOneOffTaskWithNoDateAlwaysStaysUntilHandled(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	task := f.createWith(t, ctx, service.TaskInput{Title: "Call", Schedule: noDate(), Policy: schedule.AutoDiscard})
+	assert.Equal(t, schedule.StaysUntilHandled, task.Policy, "what is stored is what is answered")
+	assert.Equal(t, schedule.StaysUntilHandled, f.repo.tasks[task.ID].Policy)
+
+	dated := f.createWith(t, ctx, service.TaskInput{Title: "Milk", Schedule: onDay(9), Policy: schedule.AutoDiscard})
+	got, err := f.svc.Update(ctx, dated.ID, service.TaskInput{Title: "Milk", Schedule: noDate()})
+	require.NoError(t, err)
+	assert.Equal(t, schedule.StaysUntilHandled, got.Policy, "its date taken away, it stays until handled")
+	got, err = f.svc.Update(ctx, dated.ID, service.TaskInput{Title: "Milk", Schedule: noDate(), Policy: schedule.AutoDiscard})
+	require.NoError(t, err)
+	assert.Equal(t, schedule.StaysUntilHandled, got.Policy, "however often auto-discard is sent")
+	got, err = f.svc.Update(ctx, dated.ID, service.TaskInput{Title: "Milk", Schedule: onDay(9)})
+	require.NoError(t, err)
+	assert.Equal(t, schedule.StaysUntilHandled, got.Policy, "given a date, the stored policy")
+	got, err = f.svc.Update(ctx, dated.ID, service.TaskInput{Title: "Milk", Schedule: onDay(10), Policy: schedule.AutoDiscard})
+	require.NoError(t, err)
+	assert.Equal(t, schedule.AutoDiscard, got.Policy, "given a date, the policy sent")
 }
 
 // A change of policy applies at once: an occurrence left on the list past

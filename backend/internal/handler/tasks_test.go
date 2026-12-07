@@ -272,6 +272,9 @@ func TestTaskAnswers(t *testing.T) {
 	undo := func(h *handler.Handler) (any, error) {
 		return h.UndoOccurrence(ctx, gen.UndoOccurrenceRequestObject{OccurrenceId: occ})
 	}
+	getNow := func(h *handler.Handler) (any, error) {
+		return h.GetNow(ctx, gen.GetNowRequestObject{})
+	}
 	get := func(h *handler.Handler) (any, error) {
 		return h.GetTask(ctx, gen.GetTaskRequestObject{TaskId: task.ID})
 	}
@@ -297,6 +300,7 @@ func TestTaskAnswers(t *testing.T) {
 		"create busy":             {service.ErrTasksBusy, create, gen.CreateTask503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
 		"update busy":             {service.ErrTasksBusy, update, gen.UpdateTask503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
 		"undo busy":               {service.ErrTasksBusy, undo, gen.UndoOccurrence503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
+		"now busy":                {service.ErrTasksBusy, getNow, gen.GetNow503JSONResponse{}, "unavailable", i18n.ErrorTasksBusy, ""},
 		"create schedule in past": {&schedule.ValidationError{Field: "oneOff.date", Reason: schedule.OneOffDatePast}, create, gen.CreateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidOneOffDatePast, "oneOff.date"},
 		"update schedule in past": {&schedule.ValidationError{Field: "oneOff.date", Reason: schedule.OneOffDatePast}, update, gen.UpdateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidOneOffDatePast, "oneOff.date"},
 		"create calendar kind":    {&schedule.ValidationError{Field: "kind", Reason: schedule.KindUnknown}, create, gen.CreateTask422JSONResponse{}, "invalid_schedule", i18n.ScheduleInvalidKindUnknown, "kind"},

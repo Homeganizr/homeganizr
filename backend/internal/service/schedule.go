@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"time"
 
@@ -196,10 +195,6 @@ func (s *ScheduleService) today(ctx context.Context) (schedule.Date, error) {
 // householdToday is the date at now in the household's time zone: what
 // "today" is for it.
 func householdToday(h store.Household, now time.Time) (schedule.Date, error) {
-	loc, err := time.LoadLocation(h.TimeZone)
-	if err != nil {
-		return schedule.Date{}, fmt.Errorf("load the household's time zone: %w", err)
-	}
-	t := now.In(loc)
-	return schedule.Date{Year: t.Year(), Month: t.Month(), Day: t.Day()}, nil
+	today, _, err := householdDay(h, now)
+	return today, err
 }

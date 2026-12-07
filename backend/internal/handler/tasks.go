@@ -51,6 +51,10 @@ const (
 
 func (h *Handler) GetNow(ctx context.Context, _ gen.GetNowRequestObject) (gen.GetNowResponseObject, error) {
 	now, err := h.tasks.GetNow(ctx)
+	if errors.Is(err, service.ErrTasksBusy) {
+		r, _ := taskRefusal(err)
+		return gen.GetNow503JSONResponse{TasksBusyJSONResponse: gen.TasksBusyJSONResponse(refuse(ctx, r))}, nil
+	}
 	if err != nil {
 		return nil, err
 	}

@@ -96,6 +96,10 @@ type appStack struct {
 	// is signed in with the session token, as an agent's will be once
 	// access tokens exist (over /mcp nobody is signed in yet).
 	agentMCP func(t *testing.T, token string) *httptest.Server
+	// otherInstance wires another instance of the app over the same
+	// database and clock, and returns its roll-forward job: what a second
+	// server would run.
+	otherInstance func(t *testing.T) service.RollForwarder
 }
 
 // asAgent is a carrier that finds the same session token in every request,
@@ -140,8 +144,9 @@ func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, in
 	require.NoError(t, err)
 	t.Cleanup(pool.Close)
 	require.NoError(t, postgres.CheckApplicationRole(ctx, pool), "the stack runs as the application role")
+	// Four connections: a test may hold two rows and still look around.
 	admin, err := postgres.NewPool(ctx, adminURL, postgres.PoolConfig{
-		MaxConns: 2, MaxConnLifetime: time.Hour, StatementTimeout: 10 * time.Second, IdleInTransactionTimeout: 10 * time.Second,
+		MaxConns: 4, MaxConnLifetime: time.Hour, StatementTimeout: 10 * time.Second, IdleInTransactionTimeout: 10 * time.Second,
 	})
 	require.NoError(t, err)
 	t.Cleanup(admin.Close)
@@ -197,6 +202,16 @@ func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, in
 		liveChecks:    checks,
 		livePings:     pings,
 		mailbox:       mailbox,
+		otherInstance: func(t *testing.T) service.RollForwarder {
+			t.Helper()
+			other, err := wireApp(ctx, wiring{
+				pool: pool, health: &pinger{}, cfg: cfg, reg: observability.NewMetrics().Registerer(), version: "t", now: c.Now, hashing: hashing,
+				liveChecks: eventstest.NewTicks().Ticker, livePings: eventstest.NewTicks().Ticker,
+				confirmationSender: mailbox, publicOrigin: "https://web.example.test",
+			})
+			require.NoError(t, err)
+			return other.rollForwarder
+		},
 		agentMCP: func(t *testing.T, token string) *httptest.Server {
 			t.Helper()
 			_, srv, err := newAPI(a.handler, observability.NewMetrics(), cfg.HTTP, logger, "t",

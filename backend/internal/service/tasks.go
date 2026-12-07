@@ -101,41 +101,54 @@ type TaskService struct {
 	// when the service is not given the job.
 	IdentityTx  Transactor
 	RollForward store.RollForwardRepository
+	// WalkTx is the transactor whose transaction holds the household's
+	// roll-forward lock while a walk runs its own transactions beside it
+	// (see walk); Tx when nil, as in production.
+	WalkTx Transactor
+
+	walks walkLocks
 }
 
 // GetNow returns the household's open occurrences in the sections of Now.
 // An occurrence dated later than today is in none of them.
 //
-// What it answers is up to date on today: a task the roll-forward job has not
-// reached yet (an auto-discard occurrence whose day has passed, a calendar
-// occurrence a newer date has replaced) is brought up to date first, by the
-// same code as the job, and every open screen of the household is told.
-// Reading the open occurrences is all it costs when nothing is due, which is
-// almost always: the engine decides in memory.
+// What it answers is up to date on today: when a task the roll-forward job
+// has not reached yet is due (an auto-discard occurrence whose day has
+// passed, a calendar occurrence a newer date has replaced), the household is
+// walked first, by the same code as the job, and every open screen of the
+// household is told. Reading the open occurrences is all it costs when
+// nothing is due, which is almost always: the engine decides in memory, and
+// no lock is taken. A walk another caller is running is waited for (at most
+// a few seconds; past that ErrTasksBusy), not repeated. An occurrence still
+// due after the walk, because its task could not be brought up to date, is
+// left out of the answer and logged at Error: never shown stale.
 func (s *TaskService) GetNow(ctx context.Context) (Now, error) {
-	id, ok := auth.From(ctx)
-	if !ok {
+	if _, ok := auth.From(ctx); !ok {
 		return Now{}, errNotSignedIn
 	}
 	var now Now
 	var open []store.NowOccurrence
-	for attempt := 0; ; attempt++ {
+	for walks := 0; ; walks++ {
 		var err error
 		if now.Today, _, open, err = s.readOpen(ctx); err != nil {
 			return Now{}, err
 		}
-		// Twice at most: a second pass finds something due only if the day
-		// turned in between.
-		due := dueTasks(open, now.Today)
-		if len(due) == 0 || attempt == 2 {
+		if !anyDue(open, now.Today) {
 			break
 		}
-		changed, err := s.rollTasks(ctx, due)
-		if changed > 0 {
-			s.publishTo(ctx, id.HouseholdID)
+		// A second walk finds something due only if the day turned during
+		// the first, or a task failed again; after it, what is still due is
+		// left out.
+		if walks == 2 {
+			open = s.leaveOutDue(ctx, open, now.Today)
+			break
 		}
+		w, err := s.walk(ctx)
 		if err != nil {
 			return Now{}, err
+		}
+		if w.failed > 0 {
+			walks = 1 // what failed now will fail again: one more read, then leave it out
 		}
 	}
 	now.DueToday, now.StillOpen, now.AnyTime = []store.NowOccurrence{}, []store.NowOccurrence{}, []store.NowOccurrence{}
@@ -170,6 +183,31 @@ func (s *TaskService) GetNow(ctx context.Context) (Now, error) {
 		return byCreation(a, b)
 	})
 	return now, nil
+}
+
+// anyDue reports whether a task among open is due to be brought up to date.
+func anyDue(open []store.NowOccurrence, today schedule.Date) bool {
+	for _, o := range open {
+		if isDue(o.Task, o.Due, today) {
+			return true
+		}
+	}
+	return false
+}
+
+// leaveOutDue returns open without the occurrences still due to be brought up
+// to date, logging each at Error: their tasks could not be.
+func (s *TaskService) leaveOutDue(ctx context.Context, open []store.NowOccurrence, today schedule.Date) []store.NowOccurrence {
+	kept := open[:0:0]
+	for _, o := range open {
+		if !isDue(o.Task, o.Due, today) {
+			kept = append(kept, o)
+			continue
+		}
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "occurrence left out of Now: its task could not be brought up to date",
+			slog.String(observability.KeyTaskID, o.Task.ID.String()), slog.String(observability.KeyOccurrenceID, o.ID.String()))
+	}
+	return kept
 }
 
 // byCreation orders by when the task was created, then by id (version 7
@@ -216,6 +254,7 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (store.Task, err
 	if fields.Policy == 0 {
 		fields.Policy = schedule.DefaultMissPolicy(fields.Schedule.Kind)
 	}
+	fields.Policy = policyFor(fields.Schedule, fields.Policy)
 	taskID, err := uuid.NewV7()
 	if err != nil {
 		return store.Task{}, fmt.Errorf("task id: %w", err)
@@ -263,6 +302,16 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (store.Task, err
 		slog.String(observability.KeyTaskID, task.ID.String()), slog.String(observability.KeyOccurrenceID, occurrenceID.String()))
 	s.publish(ctx, id)
 	return task, nil
+}
+
+// policyFor is the miss policy stored for a task with schedule sch given
+// policy p: p, except that a one-off task with no date always stays until
+// handled (it has no day to pass), whatever was sent.
+func policyFor(sch schedule.Schedule, p schedule.MissPolicy) schedule.MissPolicy {
+	if sch.Kind == schedule.OneOffKind && sch.OneOff.Mode == schedule.NoDate {
+		return schedule.StaysUntilHandled
+	}
+	return p
 }
 
 // errNothingOpened: the engine started a task without an occurrence, which
@@ -335,6 +384,7 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 		if fields.Policy == 0 {
 			fields.Policy = old.Policy
 		}
+		fields.Policy = policyFor(fields.Schedule, fields.Policy)
 		updated := old
 		updated.Schedule, updated.Policy = fields.Schedule, fields.Policy
 		res, err := schedule.Edit(engineTask(old), open, engineTask(updated), today)

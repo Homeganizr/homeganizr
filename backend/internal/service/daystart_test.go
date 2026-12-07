@@ -30,6 +30,9 @@ func TestADayStartsAtItsFirstMoment(t *testing.T) {
 		{"Pacific/Kiritimati", schedule.Date{Year: 2026, Month: time.December, Day: 6}, time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)},
 		{"Pacific/Pago_Pago", schedule.Date{Year: 2026, Month: time.December, Day: 6}, time.Date(2026, 12, 6, 11, 0, 0, 0, time.UTC)},
 		{"Asia/Kathmandu", schedule.Date{Year: 2026, Month: time.December, Day: 6}, time.Date(2026, 12, 5, 18, 15, 0, 0, time.UTC)},
+		{"Asia/Amman", schedule.Date{Year: 2021, Month: time.October, Day: 29}, time.Date(2021, 10, 28, 21, 0, 0, 0, time.UTC)}, // back from 01:00 to 00:00: midnight twice
+		{"Asia/Amman", schedule.Date{Year: 2021, Month: time.February, Day: 26}, time.Date(2021, 2, 25, 22, 0, 0, 0, time.UTC)}, // midnight is skipped: 01:00 EEST
+		{"America/Asuncion", schedule.Date{Year: 2021, Month: time.October, Day: 3}, time.Date(2021, 10, 3, 4, 0, 0, 0, time.UTC)}, // midnight is skipped
 	} {
 		loc, err := time.LoadLocation(c.zone)
 		require.NoError(t, err)
@@ -37,5 +40,42 @@ func TestADayStartsAtItsFirstMoment(t *testing.T) {
 		assert.True(t, c.want.Equal(got), "%s %s: got %s, want %s", c.zone, c.day, got.UTC(), c.want)
 		assert.Equal(t, c.day, dateIn(got, loc), "%s %s is on its day", c.zone, c.day)
 		assert.Equal(t, c.day.AddDays(-1), dateIn(got.Add(-time.Nanosecond), loc), "%s %s: the moment before is the day before", c.zone, c.day)
+	}
+}
+
+// Every day in zones whose clocks move at or around midnight, from 1995 to
+// 2030, starts at the first moment on it, and the same answer comes every
+// time it is asked.
+func TestEveryDayStartsAtItsFirstMomentInAwkwardZones(t *testing.T) {
+	zones := []string{
+		"Asia/Amman", "Asia/Gaza", "Africa/Cairo", "America/Havana", "America/Santiago",
+		"Australia/Lord_Howe", "Pacific/Chatham", "Asia/Kathmandu", "Asia/Tehran", "Asia/Beirut",
+		"Asia/Damascus", "America/Asuncion", "Europe/Paris", "America/New_York", "Pacific/Apia",
+		"America/Sao_Paulo", "Atlantic/Azores", "America/Godthab",
+	}
+	for _, zone := range zones {
+		loc, err := time.LoadLocation(zone)
+		require.NoError(t, err)
+		d := schedule.Date{Year: 1995, Month: time.January, Day: 1}
+		end := schedule.Date{Year: 2031, Month: time.January, Day: 1}
+		for ; d.Before(end); d = d.AddDays(1) {
+			got := dayStart(d, loc)
+			if dateIn(got, loc) == d.AddDays(1) && dateIn(got.Add(-time.Nanosecond), loc) == d.AddDays(-1) {
+				// A day the zone skipped whole starts with the next one.
+				assert.True(t, got.Equal(dayStart(d.AddDays(1), loc)), "%s %s", zone, d)
+				continue
+			}
+			if dateIn(got, loc) != d {
+				t.Fatalf("%s %s: %s is on %s", zone, d, got.UTC(), dateIn(got, loc))
+			}
+			if !got.Equal(dayStart(d, loc)) {
+				t.Fatalf("%s %s: two answers", zone, d)
+			}
+			for q := 1; q <= 120; q++ { // no earlier moment on d, to the quarter hour
+				if before := got.Add(-time.Duration(q) * 15 * time.Minute); dateIn(before, loc) == d {
+					t.Fatalf("%s %s: %s is earlier and on the day, %s is not first", zone, d, before.UTC(), got.UTC())
+				}
+			}
+		}
 	}
 }

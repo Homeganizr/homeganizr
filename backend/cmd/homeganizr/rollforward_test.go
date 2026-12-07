@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,7 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
 // Tasks brought up to date as days turn ("rolled forward"), through the app
@@ -27,17 +30,72 @@ func (c *clock) set(t time.Time) {
 }
 
 // rollForward runs the roll-forward job once, as its ticker does.
+func (s appStack) rollForward(t *testing.T) {
+	t.Helper()
+	s.markDue(t)
+	s.rollForwarder.RunOnce(observability.WithLogger(t.Context(), s.logger))
+}
+
+// markDue makes the households whose time has come by the app's clock due
+// by the database's too.
 //
 // The job finds the households to visit by the database's clock, which the
 // tests cannot move; the app's clock, which they do move, decides what the
-// visit changes. Before the job runs, the households whose time has come by
-// the app's clock are made due by the database's too, as they would be if
-// both clocks agreed.
-func (s appStack) rollForward(t *testing.T) {
+// visit changes. A household the app's clock has reached but the database's
+// has not is made due a moment ago, as it would be if both clocks agreed.
+// (When the app's clock is behind the database's, every visited household
+// is due by the database's clock already: the job then visits them all.)
+func (s appStack) markDue(t *testing.T) {
 	t.Helper()
-	_, err := s.admin.Exec(t.Context(), `UPDATE households SET roll_forward_at = '-infinity' WHERE roll_forward_at <= $1 AND roll_forward_at > now()`, s.clock.Now())
+	_, err := s.admin.Exec(t.Context(), `UPDATE households SET roll_forward_at = now() - interval '1 millisecond' WHERE roll_forward_at <= $1 AND roll_forward_at > now()`, s.clock.Now())
 	require.NoError(t, err)
-	s.rollForwarder.RunOnce(observability.WithLogger(t.Context(), s.logger))
+}
+
+// databaseNow is the database's clock.
+func (s appStack) databaseNow(t *testing.T) time.Time {
+	t.Helper()
+	var now time.Time
+	require.NoError(t, s.admin.QueryRow(t.Context(), `SELECT now()`).Scan(&now))
+	return now
+}
+
+// holdTask takes the task's row as another transaction would, until the
+// returned release.
+func (s appStack) holdTask(t *testing.T, task string) (release func()) {
+	t.Helper()
+	tx, err := s.admin.Begin(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = tx.Rollback(context.Background()) })
+	_, err = tx.Exec(t.Context(), `SELECT 1 FROM tasks WHERE id = $1 FOR UPDATE`, task)
+	require.NoError(t, err)
+	return func() { require.NoError(t, tx.Commit(t.Context())) }
+}
+
+// waitForLockWaiters waits until n sessions wait for a lock, well within
+// the two seconds anything waits for one before giving up.
+func (s appStack) waitForLockWaiters(t *testing.T, n int) {
+	t.Helper()
+	deadline := time.Now().Add(1500 * time.Millisecond)
+	for {
+		var waiting int
+		require.NoError(t, s.admin.QueryRow(t.Context(),
+			`SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting))
+		if waiting >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d sessions wait for a lock, want %d", waiting, n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// lastRun is the summary of the job's last run.
+func (s appStack) lastRun(t *testing.T) logtest.Line {
+	t.Helper()
+	runs := s.logs.Find("tasks rolled forward")
+	require.NotEmpty(t, runs)
+	return runs[len(runs)-1]
 }
 
 // signIn signs the member in again (after a jump of the clock beyond their
@@ -220,11 +278,20 @@ func (h dailyHousehold) check(t *testing.T, s appStack, msg string) {
 
 // At one instant, households in different zones are on different days, and
 // each turns at its own midnight: just before it nothing changes, just after
-// it yesterday's occurrence has expired and today's is open.
+// it yesterday's occurrence has expired and today's is open. The job visits
+// a household only when its day has turned.
 func TestTheDayTurnsAtEachHouseholdsMidnight(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
-	// The clock: 2026-12-05 09:00 UTC. In Kiritimati (UTC+14) it is 23:00 on
-	// the 5th, in Pago Pago (UTC-11) 22:00 on the 4th.
+	// The clock: 09:00 UTC on the first day it is still ahead of the
+	// database's clock, so that only the households whose day has turned by
+	// the app's clock are due. In Kiritimati (UTC+14) it is then 23:00 on
+	// that day, in Pago Pago (UTC-11) 22:00 on the day before.
+	db := s.databaseNow(t).UTC()
+	start := time.Date(db.Year(), db.Month(), db.Day(), 9, 0, 0, 0, time.UTC)
+	if !start.After(db) {
+		start = start.AddDate(0, 0, 1)
+	}
+	s.clock.set(start)
 	var hs []dailyHousehold
 	for i, zone := range []string{"Pacific/Kiritimati", "Pacific/Pago_Pago", "Asia/Kathmandu", "Asia/Kolkata", "Europe/Paris"} {
 		hs = append(hs, s.dailyHousehold(t, fmt.Sprintf("h%d@example.com", i), zone))
@@ -235,33 +302,38 @@ func TestTheDayTurnsAtEachHouseholdsMidnight(t *testing.T) {
 		require.NoError(t, err)
 		turns = append(turns, time.Date(d.Year(), d.Month(), d.Day()+1, 0, 0, 0, 0, h.loc))
 	}
-	// The same instant on both sides of midnight: 2026-12-06 10:30 UTC is
-	// 00:30 on the 7th in Kiritimati and 23:30 on the 5th in Pago Pago.
-	same := time.Date(2026, 12, 6, 10, 30, 0, 0, time.UTC)
-	turns = append(turns, same, time.Date(2026, 12, 6, 11, 0, 0, 0, time.UTC))
+	// The same instant on both sides of midnight: 10:30 UTC the next day is
+	// 00:30 two days on in Kiritimati and 23:30 the day before in Pago Pago.
+	same := start.Add(25*time.Hour + 30*time.Minute)
+	turns = append(turns, same, start.Add(26*time.Hour))
 	slices.SortFunc(turns, func(a, b time.Time) int { return a.Compare(b) })
 
 	s.rollForward(t)
+	assert.InDelta(t, len(hs), s.lastRun(t).Attrs["households"], 0, "each new household is visited once")
 	for _, h := range hs {
 		h.check(t, s, "at creation")
 	}
+	prev := start
 	for _, turn := range turns {
 		for _, at := range []time.Time{turn.Add(-time.Second), turn} {
 			s.clock.set(at)
 			s.rollForward(t)
+			turned := 0
 			for _, h := range hs {
 				h.check(t, s, "after the job")
+				if localDate(at, h.loc) != localDate(prev, h.loc) {
+					turned++
+				}
 			}
+			assert.InDelta(t, turned, s.lastRun(t).Attrs["households"], 0, "at %s only the households whose day turned are visited", at)
+			prev = at
 		}
 	}
-	s.clock.set(same)
-	assert.Equal(t, "2026-12-07", localDate(same, hs[0].loc))
-	assert.Equal(t, "2026-12-05", localDate(same, hs[1].loc))
+	assert.Equal(t, start.AddDate(0, 0, 2).Format(time.DateOnly), localDate(same, hs[0].loc))
+	assert.Equal(t, start.Format(time.DateOnly), localDate(same, hs[1].loc))
 
 	assert.NotContains(t, s.logs.Text(), "Feed the cat", "no title in the log")
-	summary := s.logs.Find("tasks rolled forward")
-	require.NotEmpty(t, summary)
-	last := summary[len(summary)-1]
+	last := s.lastRun(t)
 	assert.Contains(t, last.Attrs, "duration_ms")
 	assert.Contains(t, last.Attrs, "households")
 	assert.Contains(t, last.Attrs, "tasks")
@@ -287,7 +359,7 @@ func TestTheDayTurnsOnceAcrossDaylightSavingChanges(t *testing.T) {
 	n := 0
 	for _, w := range windows {
 		// Earlier windows' households are left out of the job from here on.
-		_, err := s.admin.Exec(t.Context(), `UPDATE households SET roll_forward_at = 'infinity'`)
+		_, err := s.admin.Exec(t.Context(), `UPDATE households SET roll_forward_at = now() + interval '100 years'`)
 		require.NoError(t, err)
 		var hs []dailyHousehold
 		var turns []time.Time
@@ -339,12 +411,12 @@ func TestALongAbsenceIsCaughtUpInOneStep(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")} // Europe/Paris, today 2026-12-05
 	cal := api.create(t, calendarBody(t, "Calendar, auto", "2026-12-01", nil, "", ""))
-	calStays := api.create(t, calendarBody(t, "Calendar, stays", "2026-12-01", nil, "stays_until_handled", ""))
-	afterAuto := api.create(t, withPolicy(t, repeatingBody(t, "After, auto", 1, "days", "2026-12-05", ""), "auto_discard"))
+	calStays := api.create(t, calendarBody(t, "Calendar, stays", "2026-12-01", nil, "staysUntilHandled", ""))
+	afterAuto := api.create(t, withPolicy(t, repeatingBody(t, "After, auto", 1, "days", "2026-12-05", ""), "autoDiscard"))
 	afterStays := api.create(t, repeatingBody(t, "After, stays", 1, "days", "2026-12-05", ""))
-	onceAuto := api.create(t, taskBody(t, "Once, auto", "scheduledDay", "2026-12-05", map[string]any{"miss_policy": "auto_discard"}))
-	byAuto := api.create(t, taskBody(t, "By, auto", "deadline", "2026-12-05", map[string]any{"miss_policy": "auto_discard"}))
-	whenever := api.create(t, taskBody(t, "Whenever, auto", "noDate", "", map[string]any{"miss_policy": "auto_discard"}))
+	onceAuto := api.create(t, taskBody(t, "Once, auto", "scheduledDay", "2026-12-05", map[string]any{"miss_policy": "autoDiscard"}))
+	byAuto := api.create(t, taskBody(t, "By, auto", "deadline", "2026-12-05", map[string]any{"miss_policy": "autoDiscard"}))
+	whenever := api.create(t, taskBody(t, "Whenever, auto", "noDate", "", map[string]any{"miss_policy": "autoDiscard"}))
 	onceStays := api.create(t, taskBody(t, "Once, stays", "scheduledDay", "2026-12-05", nil))
 
 	// A year and a half later: 2028-06-01 in Paris.
@@ -406,7 +478,7 @@ func TestACalendarTaskThatStaysIsReplacedByItsNextDate(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")} // Saturday 2026-12-05 in Paris
 	task := api.create(t, calendarBody(t, "Bins", "2026-12-01",
-		map[string]any{"pattern": "weekdays", "every": 1, "weekdays": []string{"monday"}}, "stays_until_handled", "2026-12-21"))
+		map[string]any{"pattern": "weekdays", "every": 1, "weekdays": []string{"monday"}}, "staysUntilHandled", "2026-12-21"))
 	assert.Equal(t, "2026-12-07", openRow(s.occurrenceRows(t, task.ID)).Due)
 
 	s.clock.set(time.Date(2026, 12, 13, 22, 59, 59, 0, time.UTC)) // Sunday 23:59:59 in Paris
@@ -437,7 +509,7 @@ func TestACalendarTaskThatStaysIsReplacedByItsNextDate(t *testing.T) {
 func TestAfterCompletionWithAutoDiscardCountsFromTheMissedDate(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	task := api.create(t, withPolicy(t, repeatingBody(t, "Water the plants", 3, "days", "2026-12-05", ""), "auto_discard"))
+	task := api.create(t, withPolicy(t, repeatingBody(t, "Water the plants", 3, "days", "2026-12-05", ""), "autoDiscard"))
 
 	s.clock.set(time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC))
 	s.rollForward(t)
@@ -466,9 +538,9 @@ func TestAfterCompletionWithAutoDiscardCountsFromTheMissedDate(t *testing.T) {
 func TestAOneOffTaskThatAutoDiscardsExpiresAtTheEndOfItsDay(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	on := api.create(t, taskBody(t, "On the 6th", "scheduledDay", "2026-12-06", map[string]any{"miss_policy": "auto_discard"}))
-	by := api.create(t, taskBody(t, "By the 6th", "deadline", "2026-12-06", map[string]any{"miss_policy": "auto_discard"}))
-	api.create(t, taskBody(t, "Whenever", "noDate", "", map[string]any{"miss_policy": "auto_discard"}))
+	on := api.create(t, taskBody(t, "On the 6th", "scheduledDay", "2026-12-06", map[string]any{"miss_policy": "autoDiscard"}))
+	by := api.create(t, taskBody(t, "By the 6th", "deadline", "2026-12-06", map[string]any{"miss_policy": "autoDiscard"}))
+	api.create(t, taskBody(t, "Whenever", "noDate", "", map[string]any{"miss_policy": "autoDiscard"}))
 
 	s.clock.set(time.Date(2026, 12, 6, 22, 59, 59, 0, time.UTC)) // 23:59:59 on the 6th in Paris
 	now := api.now(t)
@@ -493,7 +565,8 @@ func TestAOneOffTaskThatAutoDiscardsExpiresAtTheEndOfItsDay(t *testing.T) {
 }
 
 // Several instances running the job at once, and the job racing a
-// completion, an undo and an edit: each change happens once, and the task
+// completion, an undo and an edit, each held up on the same task's row
+// until all of them wait for it: each change happens once, and the task
 // ends with one open occurrence.
 func TestTheJobRacingItselfAndMembers(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
@@ -502,12 +575,22 @@ func TestTheJobRacingItselfAndMembers(t *testing.T) {
 	for i := range 12 {
 		tasks = append(tasks, api.create(t, calendarBody(t, fmt.Sprintf("Task %d", i), "2026-12-01", nil, "", "")))
 	}
-	// Four days later: each task has three missed days and today's.
+	run := func(job service.RollForwarder) { job.RunOnce(observability.WithLogger(t.Context(), s.logger)) }
+
+	// Four days later: each task has three missed days and today's. Four
+	// instances find the household due; one walks it and is held up on a
+	// task's row, the others wait for the household.
 	s.clock.set(time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC))
+	s.markDue(t)
+	release := s.holdTask(t, tasks[0].ID)
 	var wg sync.WaitGroup
-	for range 4 {
-		wg.Go(func() { s.rollForward(t) })
+	wg.Go(func() { run(s.rollForwarder) })
+	for range 3 {
+		other := s.otherInstance(t)
+		wg.Go(func() { run(other) })
 	}
+	s.waitForLockWaiters(t, 4)
+	release()
 	wg.Wait()
 	for _, task := range tasks {
 		rows := s.occurrenceRows(t, task.ID)
@@ -516,44 +599,62 @@ func TestTheJobRacingItselfAndMembers(t *testing.T) {
 		assert.Len(t, rows, 5)
 	}
 	assert.Empty(t, s.logs.Find("bringing a household's tasks up to date failed"))
+	assert.Empty(t, s.logs.Find("household passed over: another is bringing it up to date"), "none waited too long")
+
+	// race runs the job and a member's request together, each held up on a
+	// task's row until both wait: the request on the first row, the job on
+	// the last (the same row, or one the job walks before it would reach
+	// the first's). The first is let go, the request finishes, then the
+	// rest: the request lands in the middle of the job's walk. It returns
+	// the request's status.
+	race := func(method, target, body string, rows ...string) int {
+		t.Helper()
+		s.markDue(t)
+		var releases []func()
+		for _, row := range rows {
+			releases = append(releases, s.holdTask(t, row))
+		}
+		var code int
+		answered := make(chan struct{})
+		wg.Go(func() { run(s.rollForwarder) })
+		wg.Go(func() { defer close(answered); code = api.do(t, method, target, body).Code })
+		s.waitForLockWaiters(t, 2)
+		releases[0]()
+		<-answered
+		for _, release := range releases[1:] {
+			release()
+		}
+		wg.Wait()
+		return code
+	}
 
 	// The job against a completion of a stale occurrence: whichever comes
 	// first, the completion is too late and the day is recorded once.
 	stale := openRow(s.occurrenceRows(t, tasks[0].ID)).ID
 	s.clock.set(time.Date(2026, 12, 10, 9, 0, 0, 0, time.UTC))
-	var code int
-	wg.Go(func() { s.rollForward(t) })
-	wg.Go(func() { code = api.do(t, http.MethodPost, occurrencePath(stale, "complete"), "").Code })
-	wg.Wait()
-	assert.Equal(t, http.StatusConflict, code)
+	assert.Equal(t, http.StatusConflict, race(http.MethodPost, occurrencePath(stale, "complete"), "", tasks[0].ID))
 	rows := s.occurrenceRows(t, tasks[0].ID)
 	assert.Equal(t, 5, countState(rows, "expired"))
 	assert.Equal(t, "2026-12-10", openRow(rows).Due)
 
-	// The job against an edit of a stale task (its title, and its policy).
+	// The job against an edit of a stale task (its title).
 	s.clock.set(time.Date(2026, 12, 11, 9, 0, 0, 0, time.UTC))
-	wg.Go(func() { s.rollForward(t) })
-	wg.Go(func() {
-		code = api.do(t, http.MethodPut, "/api/v1/tasks/"+tasks[1].ID, calendarBody(t, "Renamed", "2026-12-01", nil, "", "")).Code
-	})
-	wg.Wait()
-	assert.Equal(t, http.StatusOK, code)
+	assert.Equal(t, http.StatusOK, race(http.MethodPut, "/api/v1/tasks/"+tasks[1].ID, calendarBody(t, "Renamed", "2026-12-01", nil, "", ""), tasks[1].ID))
 	rows = s.occurrenceRows(t, tasks[1].ID)
 	assert.Equal(t, 6, countState(rows, "expired"))
 	assert.Equal(t, "2026-12-11", openRow(rows).Due)
 	assert.Equal(t, 1, countState(rows, "open"))
 
-	// The job against an undo whose window straddles midnight.
+	// The job against an undo whose window straddles midnight: the job has
+	// nothing to do for that task (its occurrence is today's), so it is held
+	// up on another task while the undo lands.
 	s.clock.set(time.Date(2026, 12, 11, 22, 59, 58, 0, time.UTC)) // 23:59:58 on the 11th in Paris
 	occ := openRow(s.occurrenceRows(t, tasks[2].ID)).ID
 	rec := api.do(t, http.MethodPost, occurrencePath(occ, "complete"), "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, `{"next_date":"2026-12-12"}`, rec.Body.String())
 	s.clock.set(time.Date(2026, 12, 11, 23, 0, 2, 0, time.UTC)) // 00:00:02 on the 12th
-	wg.Go(func() { s.rollForward(t) })
-	wg.Go(func() { code = api.do(t, http.MethodPost, occurrencePath(occ, "undo"), "").Code })
-	wg.Wait()
-	assert.Equal(t, http.StatusNoContent, code)
+	assert.Equal(t, http.StatusNoContent, race(http.MethodPost, occurrencePath(occ, "undo"), "", tasks[2].ID, tasks[3].ID))
 	rows = s.occurrenceRows(t, tasks[2].ID)
 	assert.Equal(t, 1, countState(rows, "open"))
 	assert.Equal(t, "2026-12-12", openRow(rows).Due)
@@ -561,6 +662,7 @@ func TestTheJobRacingItselfAndMembers(t *testing.T) {
 	assert.Equal(t, occRow{ID: occ, State: "expired", Due: "2026-12-11", ActedOn: "2026-12-11"}, rows[slices.IndexFunc(rows, func(r occRow) bool { return r.ID == occ })],
 		"brought back after its day had ended, it expired as it would have")
 	assert.Empty(t, s.logs.Find("handler failed"), "no request failed")
+	assert.Empty(t, s.logs.Find("bringing a household's tasks up to date failed"))
 }
 
 // The ceiling of 1000 tasks with something to do stays right as the job
@@ -576,7 +678,7 @@ func TestTheCeilingStaysRightThroughTheJob(t *testing.T) {
 		INSERT INTO occurrences (id, household_id, task_id, state) SELECT gen_random_uuid(), household_id, id, 'open' FROM t`, api.householdID(t))
 	require.NoError(t, err)
 	api.create(t, calendarBody(t, "Daily", "2026-12-01", nil, "", ""))
-	api.create(t, taskBody(t, "Today only", "scheduledDay", "2026-12-05", map[string]any{"miss_policy": "auto_discard"}))
+	api.create(t, taskBody(t, "Today only", "scheduledDay", "2026-12-05", map[string]any{"miss_policy": "autoDiscard"}))
 	requireRefusal(t, api.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "One more", "noDate", "", nil)), http.StatusConflict, "too_many_tasks")
 
 	s.clock.set(time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC))
@@ -598,7 +700,7 @@ func TestCalendarTasksFromCreationToUndo(t *testing.T) {
 	task := api.create(t, calendarBody(t, "Bins", "2026-12-01", weekly, "", ""))
 	rec := api.do(t, http.MethodGet, "/api/v1/tasks/"+task.ID, "")
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Contains(t, rec.Body.String(), `"miss_policy":"auto_discard"`, "a calendar task's default")
+	assert.Contains(t, rec.Body.String(), `"miss_policy":"autoDiscard"`, "a calendar task's default")
 	assert.Contains(t, rec.Body.String(), `"weekdays":["monday","thursday"]`)
 
 	occ := openRow(s.occurrenceRows(t, task.ID)).ID
@@ -609,13 +711,13 @@ func TestCalendarTasksFromCreationToUndo(t *testing.T) {
 	assert.Equal(t, occRow{ID: occ, State: "open", Due: "2026-12-07"}, openRow(s.occurrenceRows(t, task.ID)))
 
 	// Stays until handled, then left on the list past its day.
-	rec = api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, calendarBody(t, "Bins", "2026-12-01", weekly, "stays_until_handled", ""))
+	rec = api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, calendarBody(t, "Bins", "2026-12-01", weekly, "staysUntilHandled", ""))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, occ, openRow(s.occurrenceRows(t, task.ID)).ID, "a policy change keeps the occurrence")
 	s.clock.set(time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)) // Tuesday
 	assert.Equal(t, []string{"Bins"}, titles(api.now(t).StillOpen))
 	// The preview of switching back shows what saving would give.
-	rec = api.do(t, http.MethodPost, "/api/v1/schedule/preview?taskId="+task.ID+"&missPolicy=auto_discard",
+	rec = api.do(t, http.MethodPost, "/api/v1/schedule/preview?taskId="+task.ID+"&missPolicy=autoDiscard",
 		`{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"weekdays","every":1,"weekdays":["monday","thursday"]}}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"nextDates":["2026-12-10","2026-12-14","2026-12-17"]`)
@@ -624,7 +726,7 @@ func TestCalendarTasksFromCreationToUndo(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"nextDates":["2026-12-07","2026-12-10","2026-12-14"]`, "left out, the task's own policy")
 	// Switching to auto-discard: it disappears at once.
-	rec = api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, calendarBody(t, "Bins", "2026-12-01", weekly, "auto_discard", ""))
+	rec = api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, calendarBody(t, "Bins", "2026-12-01", weekly, "autoDiscard", ""))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	rows := s.occurrenceRows(t, task.ID)
 	assert.Equal(t, "expired", rows[slices.IndexFunc(rows, func(r occRow) bool { return r.ID == occ })].State)

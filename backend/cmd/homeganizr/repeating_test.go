@@ -111,17 +111,28 @@ func TestRepeatingTasksFromCreationToUndo(t *testing.T) {
 	assert.JSONEq(t, `{}`, rec.Body.String(), "nothing follows a one-off task")
 
 	// A task's miss policy is its kind's default unless it says another;
-	// left out of an edit, the stored one is kept. A policy the contract
+	// left out of an edit, the stored one is kept. A one-off with no date
+	// always stays until handled, whatever is sent. A policy the contract
 	// does not know breaks the contract.
 	rec = api.do(t, http.MethodGet, "/api/v1/tasks/"+task.ID, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"miss_policy":"staysUntilHandled"`)
 	rec = api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, `{"title":"Change the filter","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"autoDiscard"}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"miss_policy":"staysUntilHandled"`, "no date: it stays until handled")
+	dated := `{"title":"Change the filter","schedule":{"kind":"oneOff","when":{"mode":"scheduledDay","date":"2026-12-31"}}`
+	rec = api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, dated+`,"miss_policy":"autoDiscard"}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"miss_policy":"autoDiscard"`)
-	rec = api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, `{"title":"Change the filter","schedule":{"kind":"oneOff","when":{"mode":"noDate"}}}`)
+	rec = api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, dated+`}`)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), `"miss_policy":"autoDiscard"`, "left out of an edit, the policy is kept")
+	rec = api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, `{"title":"Change the filter","schedule":{"kind":"oneOff","when":{"mode":"noDate"}}}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"miss_policy":"staysUntilHandled"`, "made dateless, it stays until handled")
+	rec = api.do(t, http.MethodPost, "/api/v1/tasks", `{"title":"y","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"autoDiscard"}`)
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"miss_policy":"staysUntilHandled"`, "created with no date, it stays until handled")
 	rec = api.do(t, http.MethodPost, "/api/v1/tasks", `{"title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"sometimes"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 
