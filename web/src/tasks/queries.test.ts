@@ -51,13 +51,13 @@ test("with no intent, Now is the snapshot itself", () => {
 
 test("an intent counts while a write is on its way, and over a snapshot read before the last write settled", () => {
   const snapshot = now();
-  const intent = { entry: one, surface: "now" as const, group: "due_today", order: [one.occurrence_id], want: "gone" as const, after: null };
+  const intent = { entry: one, surface: "now" as const, group: "due_today", order: [one.occurrence_id], want: "gone" as const, after: null, answered: false };
   expect(ids(withIntents(snapshot, new Map([[one.occurrence_id, { ...intent, inFlight: 1 }]])).due_today)).toEqual([]);
   // settled when 3 reads had started: a snapshot with no number (set by hand) is older, and the intent counts
   expect(ids(withIntents(snapshot, new Map([[one.occurrence_id, { ...intent, inFlight: 0, after: 3 }]])).due_today)).toEqual([]);
   // an intent to bring an entry back lays it in its place when the snapshot lacks it
   const without: Now = { ...snapshot, still_open: [], any_time: [three] };
-  const back = { entry: two, surface: "now" as const, group: "any_time", order: [two.occurrence_id, three.occurrence_id], want: "open" as const, inFlight: 1, after: null };
+  const back = { entry: two, surface: "now" as const, group: "any_time", order: [two.occurrence_id, three.occurrence_id], want: "open" as const, inFlight: 1, after: null, answered: true };
   expect(ids(withIntents(without, new Map([[two.occurrence_id, back]])).any_time)).toEqual([two.occurrence_id, three.occurrence_id]);
 });
 

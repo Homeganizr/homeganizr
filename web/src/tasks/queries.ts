@@ -239,6 +239,8 @@ type Intent = {
    * no other.
    */
   next?: string;
+  /** Whether the action it records has been answered, so that `next` is known (absent or not). */
+  answered: boolean;
 };
 
 /** The intents of this window, one store per query client and session (not per screen: a write outlives its screen). */
@@ -354,6 +356,16 @@ const isFollower = (followers: Followers, entry: { task_id: string; occurrence_i
   return follower !== undefined && entry.occurrence_id !== undefined && entry.occurrence_id !== follower.id && date === follower.date;
 };
 
+/**
+ * Whether an occurrence brought back by an undo can be laid back on the screen it was acted on from. Not when what is
+ * shown already has another occurrence of its task that can be acted on, once its action has been answered: the one
+ * that action opened is taken back already (`isFollower`), so that one is unrelated (a replacement made by an edit
+ * elsewhere, say), and it stays alone, so that a task never shows two rows that can be acted on. Before that answer the
+ * occurrence it opened cannot be told apart, and the row is laid back as before.
+ */
+const canLayBack = (id: string, intent: Intent, shown: readonly { task_id: string; occurrence_id?: string }[]) =>
+  !intent.answered || !shown.some((entry) => entry.task_id === intent.entry.task_id && entry.occurrence_id !== undefined && entry.occurrence_id !== id);
+
 /** The snapshot with the intents that still count laid over it. */
 export function withIntents(now: Now, intents: ReadonlyMap<string, Intent>): Now {
   const live = [...intents].filter(([, intent]) => counts(intent, now));
@@ -361,12 +373,19 @@ export function withIntents(now: Now, intents: ReadonlyMap<string, Intent>): Now
   const out: Now = { ...now };
   const inServer = new Set(nowSections.flatMap((section) => now[section].map((entry) => entry.occurrence_id)));
   const followers = followersOf(live);
+  const lists = Object.fromEntries(
+    nowSections.map((section) => [
+      section,
+      now[section].filter(
+        (entry) => !isFollower(followers, entry, entry.date) && (intents.get(entry.occurrence_id)?.want !== "gone" || !counts(intents.get(entry.occurrence_id)!, now)),
+      ),
+    ]),
+  ) as Record<NowSection, NowEntry[]>;
+  const shown = nowSections.flatMap((section) => lists[section]);
   for (const section of nowSections) {
-    const list = now[section].filter(
-      (entry) => !isFollower(followers, entry, entry.date) && (intents.get(entry.occurrence_id)?.want !== "gone" || !counts(intents.get(entry.occurrence_id)!, now)),
-    );
+    const list = lists[section];
     const back = live
-      .filter(([id, intent]) => intent.want === "open" && intent.surface === "now" && intent.group === section && !inServer.has(id))
+      .filter(([id, intent]) => intent.want === "open" && intent.surface === "now" && intent.group === section && !inServer.has(id) && canLayBack(id, intent, shown))
       .map(([id, intent]) => ({ id, item: intent.entry as NowEntry, order: intent.order }));
     out[section] = back.length ? laidIn(list, (entry) => entry.occurrence_id, back) : list;
   }
@@ -386,20 +405,25 @@ export function withUpcomingIntents(snapshot: Upcoming, intents: ReadonlyMap<str
   if (live.length === 0) return upcoming;
   const gone = new Set(live.filter(([, intent]) => intent.want === "gone").map(([id]) => id));
   const inServer = new Set(upcoming.days.flatMap((day) => day.entries.map((entry) => entry.occurrence_id)));
-  const back = live.filter(([id, intent]) => intent.want === "open" && intent.surface === "upcoming" && !inServer.has(id));
   const followers = followersOf(live);
+  const shownDays = upcoming.days.map((day) => ({
+    date: day.date,
+    entries: day.entries.flatMap((entry): UpcomingEntry[] => {
+      if (entry.occurrence_id && gone.has(entry.occurrence_id)) return [];
+      if (!isFollower(followers, entry, day.date)) return [entry];
+      if (entry.schedule.kind !== "calendar") return [];
+      const projection: UpcomingEntry = { ...entry, actionable: false };
+      delete projection.occurrence_id;
+      return [projection];
+    }),
+  }));
+  const shown = shownDays.flatMap((day) => day.entries);
+  const back = live.filter(([id, intent]) => intent.want === "open" && intent.surface === "upcoming" && !inServer.has(id) && canLayBack(id, intent, shown));
   const dates = new Set([...upcoming.days.map((day) => day.date), ...back.map(([, intent]) => intent.group)]);
   const days = [...dates]
     .sort()
     .map((date): UpcomingDay => {
-      const entries = (upcoming.days.find((day) => day.date === date)?.entries ?? []).flatMap((entry): UpcomingEntry[] => {
-        if (entry.occurrence_id && gone.has(entry.occurrence_id)) return [];
-        if (!isFollower(followers, entry, date)) return [entry];
-        if (entry.schedule.kind !== "calendar") return [];
-        const projection: UpcomingEntry = { ...entry, actionable: false };
-        delete projection.occurrence_id;
-        return [projection];
-      });
+      const entries = shownDays.find((day) => day.date === date)?.entries ?? [];
       const mine = back.filter(([, intent]) => intent.group === date).map(([id, intent]) => ({ id, item: intent.entry as ActionableEntry, order: intent.order }));
       return { date, entries: mine.length ? laidIn<UpcomingEntry>(entries, upcomingKey, mine) : entries };
     })
@@ -454,7 +478,7 @@ function enqueue(
       if (!alive()) return { kind: "ended" }; // the session this belonged to is over: nothing of it reaches the next
       const want = outcome.kind === "refused" ? onRefused(outcome.error) : null;
       const next = outcome.kind === "ok" && outcome.nextDate ? { next: outcome.nextDate } : {};
-      change(queryClient, state, id, (intent) => ({ inFlight: intent.inFlight - 1, after: readsStarted, ...(want ? { want } : {}), ...next }));
+      change(queryClient, state, id, (intent) => ({ inFlight: intent.inFlight - 1, after: readsStarted, answered: true, ...(want ? { want } : {}), ...next }));
       void invalidateNow(queryClient);
       void invalidateUpcoming(queryClient);
       // The snapshots that needed it may have been dropped while it was on its way (Upcoming's, its screen left): with
@@ -494,7 +518,7 @@ export function occurrenceWrites(queryClient: QueryClient) {
       const state = writesOf(queryClient);
       const id = entry.occurrence_id;
       const inFlight = state.intents.get(id)?.inFlight ?? 0;
-      state.intents = new Map(state.intents).set(id, { entry, surface, group, order, want: "gone", inFlight: inFlight + 1, after: null });
+      state.intents = new Map(state.intents).set(id, { entry, surface, group, order, want: "gone", inFlight: inFlight + 1, after: null, answered: false });
       notify(queryClient);
       return enqueue(
         queryClient,
@@ -516,7 +540,8 @@ export function occurrenceWrites(queryClient: QueryClient) {
       const intent = state.intents.get(id);
       const follower = next ?? intent?.next;
       state.intents = new Map(state.intents).set(id, {
-        ...(intent ?? { entry, surface, group, order, after: null }),
+        // No intent left: the action was answered, and carried out, before it was forgotten.
+        ...(intent ?? { entry, surface, group, order, after: null, answered: true }),
         want: "open",
         inFlight: (intent?.inFlight ?? 0) + 1,
         ...(follower !== undefined ? { next: follower } : {}),

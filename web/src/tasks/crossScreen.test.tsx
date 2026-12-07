@@ -24,18 +24,33 @@ const dRow = upcomingEntry(2, "D", { deadline: true, schedule: deadline });
 const y = upcomingEntry(3, "Y");
 /** D's task edited on another device to have no date: its occurrence is replaced by a new one, on Now only. */
 const dUndated = entry(4, "D undated", { task_id: d.task_id });
+/** D's task edited on another device to have its deadline on Tuesday 14 December: a new occurrence, on both screens. */
+const dMoved = entry(5, "D moved", { task_id: d.task_id, date: "2026-12-14", schedule: { kind: "oneOff", when: { mode: "deadline", date: "2026-12-14" } } });
+const dMovedRow = upcomingEntry(5, "D", { task_id: d.task_id, deadline: true, schedule: { kind: "oneOff", when: { mode: "deadline", date: "2026-12-14" } } });
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 const noContent = () => new Response(null, { status: 204 });
 
 /** The server: whether D is open; the completion and the undo answered at once or held; Now's reads answered, held or failing. */
 function fakeServer() {
-  const server = { open: true, replaced: false, holdComplete: false, holdUndo: false, nowReads: "answer" as "answer" | "hold" | "fail" };
+  const server = {
+    open: true,
+    replaced: false,
+    moved: false,
+    holdComplete: false,
+    holdUndo: false,
+    nowReads: "answer" as "answer" | "hold" | "fail",
+    upcomingReads: "answer" as "answer" | "fail",
+  };
   const posts: string[] = [];
   const held: { complete?: () => void; undo?: () => void; now: (() => void)[] } = { now: [] };
-  const nowAnswer = (): Now => ({ ...emptyNow(), any_time: server.replaced ? [x, dUndated] : server.open ? [x, d] : [x] });
+  const nowAnswer = (): Now => ({ ...emptyNow(), any_time: server.moved ? [x, dMoved] : server.replaced ? [x, dUndated] : server.open ? [x, d] : [x] });
   const upcomingAnswer = () =>
-    upcoming([...(server.open && !server.replaced ? [{ date: "2026-12-11", entries: [dRow] }] : []), { date: "2026-12-12", entries: [y] }]);
+    upcoming([
+      ...(server.open && !server.replaced && !server.moved ? [{ date: "2026-12-11", entries: [dRow] }] : []),
+      { date: "2026-12-12", entries: [y] },
+      ...(server.moved ? [{ date: "2026-12-14", entries: [dMovedRow] }] : []),
+    ]);
   const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const request = input as Request;
     const path = new URL(request.url).pathname;
@@ -46,7 +61,10 @@ function fakeServer() {
         if (server.nowReads === "hold") return void held.now.push(() => resolve(json(200, then)));
         return resolve(json(200, then));
       }
-      if (path === "/api/v1/upcoming") return resolve(json(200, upcomingAnswer()));
+      if (path === "/api/v1/upcoming") {
+        if (server.upcomingReads === "fail") return resolve(json(503, { code: "unavailable", message: "Busy." }));
+        return resolve(json(200, upcomingAnswer()));
+      }
       posts.push(path);
       if (path.endsWith("/complete")) {
         const done = () => {
@@ -321,6 +339,53 @@ describe("what an undo takes back", () => {
     expect([t.completes(), t.undos()]).toEqual([1, 1]);
     t.server.nowReads = "answer";
     await t.atRest("now");
+  });
+
+  test("Undo held of a one-off on Now: a replacement made by an edit elsewhere stays alone on Now, and after a failed refresh", async () => {
+    const t = await mount("now");
+    act(() => probes.now!.window.complete(d, "any_time"));
+    await flush(); // answered: a one-off, nothing follows it
+    t.server.holdUndo = true;
+    act(() => probes.now!.window.undo(d.occurrence_id));
+    await flush();
+    expect(shownNow()).toBe("X D~");
+    // The server has reopened D, and another device makes the task undated: its occurrence is replaced.
+    t.server.replaced = true;
+    await act(() => t.client.refetchQueries({ queryKey: taskKeys.now }));
+    await flush();
+    expect(shownNow()).toBe("X D undated");
+    t.server.nowReads = "fail";
+    t.answerUndo();
+    await wait(10_000); // the undo is answered; every read after it fails
+    expect(t.client.getQueryState(taskKeys.now)?.status).toBe("error");
+    expect(shownNow()).toBe("X D undated");
+    expect([t.completes(), t.undos()]).toEqual([1, 1]);
+    t.server.nowReads = "answer";
+    await t.atRest("now");
+  });
+
+  test("Undo held of a one-off on Upcoming: its deadline moved by an edit elsewhere, the new day's row stays alone, and after a failed refresh", async () => {
+    const t = await mount("upcoming");
+    act(() => probes.upcoming!.window.complete(upcomingD(), "2026-12-11"));
+    await flush(); // answered: a one-off, nothing follows it
+    t.server.holdUndo = true;
+    act(() => probes.upcoming!.window.undo(dRow.occurrence_id!));
+    await flush();
+    expect(shownUpcoming()).toBe("D~ Y");
+    // The server has reopened D, and another device moves its deadline to the 14th: its occurrence is replaced.
+    t.server.moved = true;
+    await act(() => t.client.refetchQueries({ queryKey: taskKeys.upcoming }));
+    await flush();
+    expect(shownUpcoming()).toBe("Y D");
+    expect(probes.upcoming!.window.items["2026-12-14"]![0]!.entry.occurrence_id).toBe(dMovedRow.occurrence_id);
+    t.server.upcomingReads = "fail";
+    t.answerUndo();
+    await wait(10_000); // the undo is answered; every read after it fails
+    expect(t.client.getQueryState(taskKeys.upcoming)?.status).toBe("error");
+    expect(shownUpcoming()).toBe("Y D");
+    expect([t.completes(), t.undos()]).toEqual([1, 1]);
+    t.server.upcomingReads = "answer";
+    await t.atRest("upcoming");
   });
 });
 
