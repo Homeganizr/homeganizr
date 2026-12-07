@@ -3,9 +3,10 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { json, mockSession, renderApp, sam } from "../../test/server";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
+import { i18n } from "../../i18n";
 import { sessionKeys } from "../../session/queries";
 import { taskKeys } from "../../tasks/queries";
-import { alex, emptyNow, entry, garage, kitchen, samMember, type Now } from "../../test/tasks";
+import { alex, emptyNow, entry, garage, kitchen, samMember, type Now, type NowEntry } from "../../test/tasks";
 
 let server: ReturnType<typeof mockSession>;
 afterEach(() => {
@@ -795,10 +796,107 @@ test("a failed read says so, with a way to try again", async () => {
   let fail = true;
   server = mockSession(sam, { "GET /api/v1/now": () => (fail ? json(404, { code: "not_found", message: "Nothing." }) : json(200, state.now)) });
   renderApp("/now");
-  expect(await screen.findByText("Now could not be loaded.")).toBeVisible();
+  expect(await screen.findByText("Nothing.")).toBeVisible(); // the server's own words for a read it refused
   fail = false;
   await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
   expect(await screen.findByRole("link", { name: "Take the recycling out" })).toBeVisible();
+});
+
+describe("a read the server refuses while the list is being brought up to date", () => {
+  const busy = () => refusal(503, "unavailable", "The list is being brought up to date. Try again in a moment.");
+
+  test("with no list yet, Now says the server's words and reads again twice at most, then waits for Try again", async () => {
+    server = mockSession(sam, { "GET /api/v1/now": busy });
+    renderApp("/now");
+    expect(await screen.findByText("The list is being brought up to date. Try again in a moment.")).toBeVisible();
+    expect(screen.queryByText("Now could not be loaded.")).toBeNull();
+    expect(count("GET /api/v1/now")).toBe(3); // the read and two more, and no more
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(count("GET /api/v1/now")).toBe(3);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
+  test("with a list already shown, a refused refresh keeps the list and says the server's words, with Try again", async () => {
+    let refuse = false;
+    server = mockSession(sam, { "GET /api/v1/now": () => (refuse ? busy() : json(200, sample)) });
+    renderApp("/now");
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    const socket = await waitFor(() => {
+      expect(FakeWebSocket.all).toHaveLength(1);
+      return FakeWebSocket.all[0]!;
+    });
+    act(() => socket.open());
+    refuse = true;
+    act(() => socket.receive({ type: "tasks.changed" }));
+    expect(await screen.findByText("The list is being brought up to date. Try again in a moment.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Take the recycling out" })).toBeVisible();
+    refuse = false;
+    await userEvent.setup().click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByText("The list is being brought up to date. Try again in a moment.")).toBeNull());
+    expect(screen.getByRole("link", { name: "Take the recycling out" })).toBeVisible();
+  });
+
+    test("a refused refresh with rows shown and no server words says ours, with Try again", async () => {
+    let refuse = false;
+    server = mockSession(sam, { "GET /api/v1/now": () => (refuse ? new Response("<html>Bad gateway</html>", { status: 502 }) : json(200, sample)) });
+    renderApp("/now");
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    const socket = await waitFor(() => {
+      expect(FakeWebSocket.all).toHaveLength(1);
+      return FakeWebSocket.all[0]!;
+    });
+    act(() => socket.open());
+    refuse = true;
+    act(() => socket.receive({ type: "tasks.changed" }));
+    expect(await screen.findByText("Now could not be loaded.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Take the recycling out" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
+  test.each([403, 404])("a %i is never read again, with the server's words or without", async (status) => {
+    server = mockSession(sam, { "GET /api/v1/now": () => new Response("<html>No</html>", { status }) });
+    renderApp("/now");
+    expect(await screen.findByText("Now could not be loaded.")).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(count("GET /api/v1/now")).toBe(1);
+  });
+
+  test("the server's words of a failed read do not outlive a change of language: the read is made again", async () => {
+    server = mockSession(sam, {
+      "GET /api/v1/now": (request) =>
+        request.headers.get("Accept-Language")?.startsWith("fr")
+          ? refusal(404, "not_found", "La liste est en cours de mise à jour.")
+          : refusal(404, "not_found", "The list is being brought up to date."),
+    });
+    renderApp("/now");
+    expect(await screen.findByText("The list is being brought up to date.")).toBeVisible();
+    await act(async () => {
+      await i18n.changeLanguage("fr");
+    });
+    expect(screen.queryByText("The list is being brought up to date.")).toBeNull();
+    expect(await screen.findByText("La liste est en cours de mise à jour.")).toBeVisible();
+  });
+
+test("Try again presses twice, one read", async () => {
+    let refuse = true;
+    const answer = held(() => json(200, sample));
+    server = mockSession(sam, { "GET /api/v1/now": () => (refuse ? busy() : answer.handler()) });
+    renderApp("/now");
+    await screen.findByText("The list is being brought up to date. Try again in a moment.");
+    refuse = false;
+    const reads = count("GET /api/v1/now");
+    pressTwice(screen.getByRole("button", { name: "Try again" }));
+    answer.release();
+    expect(await screen.findByRole("link", { name: "Take the recycling out" })).toBeVisible();
+    expect(count("GET /api/v1/now")).toBe(reads + 1);
+  });
+});
+
+test("a read that failed without the server's words says ours", async () => {
+  server = mockSession(sam, { "GET /api/v1/now": () => new Response("<html>Bad gateway</html>", { status: 502 }) });
+  renderApp("/now");
+  expect(await screen.findByText("Now could not be loaded.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
 test("Try again: two presses send one read", async () => {
@@ -806,7 +904,7 @@ test("Try again: two presses send one read", async () => {
   const answer = held(() => json(200, sample));
   server = mockSession(sam, { "GET /api/v1/now": () => (fail ? json(404, { code: "not_found", message: "Nothing." }) : answer.handler()) });
   const { client } = renderApp("/now");
-  expect(await screen.findByText("Now could not be loaded.")).toBeVisible();
+  expect(await screen.findByText("Nothing.")).toBeVisible(); // the server's own words for a read it refused
   fail = false;
   const reads = count("GET /api/v1/now");
   // With no data yet the library shares a read on its way, so the requests alone cannot tell: count the reads asked for.
@@ -1067,4 +1165,140 @@ describe("tasks that repeat after completion", () => {
       return view;
     });
   }
+});
+
+describe("tasks that repeat on the calendar", () => {
+  type Rule = Extract<NowEntry["schedule"], { kind: "calendar" }>["rule"];
+  const onCalendar = (n: number, title: string, rule: Rule, over: Partial<NowEntry> = {}) =>
+    entry(n, title, { schedule: { kind: "calendar", from: "2026-03-01", rule }, date: "2026-12-02", ...over });
+  const bulk = onCalendar(30, "Bulk trash", { pattern: "nthWeekday", every: 3, ordinal: "first", weekday: "wednesday" });
+  const bills = onCalendar(31, "Pay the water bill", { pattern: "dayOfMonth", every: 6, day: 2 });
+  const gym = onCalendar(32, "Gym bag", { pattern: "weekdays", every: 1, weekdays: ["thursday", "monday"] });
+  const vacuum = onCalendar(33, "Vacuum the stairs", { pattern: "interval", every: 2, unit: "weeks" });
+  const bins = onCalendar(34, "Bins out", { pattern: "interval", every: 1, unit: "days" }, { date: "2026-11-28" });
+  const now: Now = { today: "2026-12-02", due_today: [bulk, bills, gym, vacuum], still_open: [bins], any_time: [] };
+  const completePath = (e: { occurrence_id: string }) => `POST /api/v1/occurrences/${e.occurrence_id}/complete`;
+  const discardPath = (e: { occurrence_id: string }) => `POST /api/v1/occurrences/${e.occurrence_id}/discard`;
+  const undoPath = (e: { occurrence_id: string }) => `POST /api/v1/occurrences/${e.occurrence_id}/undo`;
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  async function openCalendar(shown: Now = now, extra: Handlers | ((state: State) => Handlers) = {}) {
+    const view = await open(shown, extra);
+    await screen.findAllByRole("link");
+    return view;
+  }
+
+  test("the line under the title is the rule in plain words, and since when once it is still open", async () => {
+    await openCalendar();
+    expect(within(row("Bulk trash")).getByText("First Wednesday, every 3 months")).toBeVisible();
+    expect(within(row("Pay the water bill")).getByText("The 2nd, every 6 months")).toBeVisible();
+    expect(within(row("Gym bag")).getByText("Monday and Thursday, every week")).toBeVisible();
+    expect(within(row("Vacuum the stairs")).getByText("Every 2 weeks")).toBeVisible();
+    expect(within(row("Bins out")).getByText("Since Sat 28 Nov · every day")).toBeVisible();
+    expect(screen.queryByRole("heading", { level: 2, name: "Any time" })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/late|overdue|missed|expired|discarded|replaced|days? ago/i);
+  });
+
+  test("a number never stands apart from its unit: a non-breaking space joins them", async () => {
+    await openCalendar();
+    for (const [title, line] of [
+      ["Bulk trash", "First Wednesday, every 3\u00a0months"],
+      ["Pay the water bill", "The 2nd, every 6\u00a0months"],
+      ["Vacuum the stairs", "Every 2\u00a0weeks"],
+    ] as const) {
+      expect(within(row(title)).getByText((_content, element) => element?.tagName === "P" && element.textContent === line)).toBeVisible();
+    }
+  });
+
+  test("each pattern agrees with its number, and the weekdays follow the week from Monday", async () => {
+    await openCalendar({
+      today: "2026-12-02",
+      due_today: [
+        onCalendar(40, "A", { pattern: "dayOfMonth", every: 1, day: 1 }),
+        onCalendar(41, "B", { pattern: "dayOfMonth", every: 1, day: 23 }),
+        onCalendar(42, "C", { pattern: "dayOfMonth", every: 1, day: 12 }),
+        onCalendar(43, "D", { pattern: "nthWeekday", every: 1, ordinal: "last", weekday: "friday" }),
+        onCalendar(44, "E", { pattern: "weekdays", every: 3, weekdays: ["sunday", "monday", "wednesday"] }),
+        onCalendar(45, "F", { pattern: "interval", every: 1, unit: "years" }),
+      ],
+      still_open: [],
+      any_time: [],
+    });
+    const meta = (title: string) => within(row(title)).getByText(/every|Every/).textContent!.replace(/\u00a0/g, " ");
+    expect(["A", "B", "C", "D", "E", "F"].map(meta)).toEqual([
+      "The 1st, every month",
+      "The 23rd, every month",
+      "The 12th, every month",
+      "Last Friday, every month",
+      "Monday, Wednesday, and Sunday, every 3 weeks",
+      "Every year",
+    ]);
+  });
+
+  describe.each([
+    ["fr", "Le premier mercredi, tous les 3 mois", "Le 2, tous les 6 mois", "Lundi et jeudi, chaque semaine", "Depuis le sam. 28 nov. · chaque jour"],
+    ["es", "El primer miércoles, cada 3 meses", "El día 2, cada 6 meses", "Lunes y jueves, cada semana", "Desde el sáb 28 nov · cada día"],
+  ] as const)("in %s", (language, bulkLine, billsLine, gymLine, sinceLine) => {
+    test("the line is a whole sentence of the language, and a task still open says since when", async () => {
+      server = mockSession({ ...sam, member: { ...sam.member, language } }, { "GET /api/v1/now": () => json(200, now) });
+      renderApp("/now");
+      await screen.findByRole("link", { name: "Bulk trash" });
+      expect(within(row("Bulk trash")).getByText(bulkLine)).toBeVisible();
+      expect(within(row("Pay the water bill")).getByText(billsLine)).toBeVisible();
+      expect(within(row("Gym bag")).getByText(gymLine)).toBeVisible();
+      expect(within(row("Bins out")).getByText(sinceLine)).toBeVisible();
+    });
+  });
+
+  describe("the undo window", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+    });
+
+    test("completing or discarding early says the date of the next one, as for any repeating task", async () => {
+      await openCalendar(now, {
+        [completePath(bulk)]: () => json(200, { next_date: "2027-03-03" }),
+        [discardPath(gym)]: () => json(200, { next_date: "2026-12-07" }),
+      });
+      act(() => check("Bulk trash").click());
+      expect(await within(row("Bulk trash")).findByText("Next one on Wed 3 Mar 2027.")).toBeVisible();
+      act(() => discard("Gym bag").click());
+      expect(await within(row("Gym bag")).findByText("Next one on Mon 7 Dec.")).toBeVisible();
+    });
+
+    test("Undo puts the row back as it was, with its line, and sends the undo once", async () => {
+      await openCalendar(now, (s) => ({
+        [completePath(bulk)]: () => {
+          s.now = { ...s.now, due_today: s.now.due_today.filter((e) => e.occurrence_id !== bulk.occurrence_id) };
+          return json(200, { next_date: "2027-03-03" });
+        },
+        [undoPath(bulk)]: () => {
+          s.now = { ...s.now, due_today: [bulk, ...s.now.due_today] };
+          return noContent();
+        },
+      }));
+      act(() => check("Bulk trash").click());
+      const kept = row("Bulk trash");
+      await within(kept).findByText("Next one on Wed 3 Mar 2027.");
+      act(() => within(kept).getByRole("button", { name: "Undo done: Bulk trash" }).click());
+      await waitFor(() => expect(count(undoPath(bulk))).toBe(1));
+      expect(screen.queryByText(/Next one/)).toBeNull();
+      expect(within(row("Bulk trash")).getByText("First Wednesday, every 3 months")).toBeVisible();
+      await advance(500);
+      expect(count(undoPath(bulk))).toBe(1);
+    });
+  });
+
+  test("a task whose day has passed and that drops off simply leaves the list when Now is read again, saying nothing", async () => {
+    const { state } = await openCalendar();
+    expect(row("Bins out")).toBeVisible();
+    const socket = FakeWebSocket.all[0]!;
+    act(() => socket.open());
+    state.now = { ...state.now, still_open: [] };
+    act(() => socket.receive({ type: "tasks.changed" }));
+    await waitFor(() => expect(screen.queryByRole("link", { name: "Bins out" })).toBeNull());
+    expect(screen.queryByRole("heading", { level: 2, name: "Still open" })).toBeNull();
+    for (const region of screen.getAllByRole("status")) expect(region).toHaveTextContent(/^$/);
+    expect(document.body.textContent).not.toMatch(/Bins out/);
+  });
 });

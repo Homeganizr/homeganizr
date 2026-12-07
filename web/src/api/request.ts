@@ -6,7 +6,7 @@ export function serverError(error: unknown, status: number): Error {
     const code = "code" in error && typeof error.code === "string" ? error.code : undefined;
     return new ServerMessage(error.message, status, code); // already in our language: the request sent Accept-Language
   }
-  return new Error(`unexpected answer (${status})`);
+  return Object.assign(new Error(`unexpected answer (${status})`), { status });
 }
 
 /** The body of an answer, or the error it carried. */

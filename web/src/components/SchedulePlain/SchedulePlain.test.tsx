@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { i18n, refetchOnLanguageChange, setLanguage } from "../../i18n";
-import { SchedulePlain, type Schedule } from "./SchedulePlain";
+import { SchedulePlain, SchedulePlainWaiting, type Schedule } from "./SchedulePlain";
 
 const schedule: Schedule = { kind: "calendar", from: "2026-12-05", rule: { pattern: "weekdays", every: 1, weekdays: ["monday", "thursday"] } };
 
@@ -49,7 +49,7 @@ test("shows the sentence, the note and the next dates, formatted", async () => {
 
 test("leaves out the note and the dates when there are none", async () => {
   fetchSpy.mockResolvedValue(json(200, { sentence: "Whenever.", nextDates: [] }));
-  show();
+  show(new QueryClient(), { kind: "oneOff", when: { mode: "noDate" } });
   expect(await screen.findByText("Whenever.")).toBeInTheDocument();
   expect(screen.queryByText("Next dates")).not.toBeInTheDocument();
 });
@@ -144,12 +144,43 @@ describe("a schedule that repeats after completion", () => {
     expect(screen.queryByText(/If each one is done/)).not.toBeInTheDocument();
   });
 
-  test("a calendar schedule says neither", async () => {
-    fetchSpy.mockResolvedValue(json(200, { sentence: "Every Monday.", nextDates: dates(2) }));
+  test("a calendar schedule never says what a repeat after completion assumes", async () => {
+    fetchSpy.mockResolvedValue(json(200, { sentence: "Every Monday.", nextDates: dates(3) }));
     show();
     expect(await screen.findByText("Every Monday.")).toBeInTheDocument();
     expect(screen.queryByText("Then it ends.")).not.toBeInTheDocument();
     expect(screen.queryByText(/If each one is done/)).not.toBeInTheDocument();
+  });
+
+  test("a calendar schedule with fewer than three dates left says it then ends", async () => {
+    fetchSpy.mockResolvedValue(json(200, { sentence: "Every Monday, until March.", nextDates: dates(2) }));
+    show();
+    expect(await screen.findByText("Then it ends.")).toBeInTheDocument();
+  });
+
+  test("a calendar schedule with no date left says so", async () => {
+    fetchSpy.mockResolvedValue(json(200, { sentence: "Every Monday.", nextDates: [] }));
+    show();
+    expect(await screen.findByText("No dates left before it ends.")).toBeInTheDocument();
+    expect(screen.queryByText("Then it ends.")).not.toBeInTheDocument();
+  });
+
+  test("names the miss policy in the request, so that the dates take it into account", async () => {
+    fetchSpy.mockResolvedValue(json(200, { sentence: "Every Monday.", nextDates: dates(3) }));
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SchedulePlain schedule={schedule} missPolicy="staysUntilHandled" />
+      </QueryClientProvider>,
+    );
+    await screen.findByText("Every Monday.");
+    expect(new URL(sentRequest(0).url).search).toBe("?missPolicy=staysUntilHandled");
+  });
+
+  test("says what is missing, and sends nothing, while it waits", () => {
+    render(<SchedulePlainWaiting sentence="Pick at least one weekday." dates="Pick a weekday to see the dates." />);
+    expect(screen.getByText("Pick at least one weekday.")).toBeInTheDocument();
+    expect(screen.getByText("Pick a weekday to see the dates.")).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   test("names the task being edited in the request", async () => {

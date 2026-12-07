@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useLanguage } from "../../i18n";
 import { useLocation, useNavigate } from "react-router";
+import { ServerMessage } from "../../api/serverMessage";
 import { Button } from "../../components/Button/Button";
 import { Chip } from "../../components/Chip/Chip";
 import { EmptyState } from "../../components/EmptyState/EmptyState";
@@ -10,6 +12,7 @@ import { UndoRow } from "../../components/UndoRow/UndoRow";
 import { useFormat } from "../../i18n/format";
 import { PageHead } from "../../shell/PageHead";
 import { savedFor } from "../../tasks/backTarget";
+import { weekdays } from "../../tasks/taskDraft";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { useSessionEpoch } from "../../session/queries";
 import { useBusyOccurrences, useNow, type NowEntry, type NowSection } from "../../tasks/queries";
@@ -19,6 +22,7 @@ import { useUndoWindow, type Item, type Note } from "./useUndoWindow";
 import styles from "./NowScreen.module.css";
 
 type AfterCompletion = Extract<NowEntry["schedule"], { kind: "afterCompletion" }>;
+type Calendar = Extract<NowEntry["schedule"], { kind: "calendar" }>;
 
 const housePath = "M8 1l7 6h-2v8H9v-4H7v4H3V7H1z";
 
@@ -50,6 +54,19 @@ export function NowScreen() {
   const area = useRef<HTMLDivElement>(null);
   useFocusRescue(area);
   const retry = useSingleShot();
+  // The server's words for a failed read are in the language of the request: after a change of language they are
+  // not shown (ours stand in), and the read is made again to get them in the new one.
+  const language = useLanguage();
+  const [languageChangedAt, setLanguageChangedAt] = useState(0);
+  const lastLanguage = useRef(language);
+  const failed = now.isError;
+  const refetchNow = now.refetch;
+  useEffect(() => {
+    if (lastLanguage.current === language) return;
+    lastLanguage.current = language;
+    setLanguageChangedAt(Date.now());
+    if (failed) void refetchNow();
+  }, [language, failed, refetchNow]);
 
   // What the reader was last told, and about which row: it goes with that row, and only with it.
   const announced = useRef<string | null>(null);
@@ -112,7 +129,45 @@ export function NowScreen() {
           : t("screens.now.metaEveryYears", { count });
   }
 
+  /** "every 3 months", "the 2nd, every 6 months": the rule of a calendar task, as a whole message per pattern. */
+  function ruleOf({ rule }: Calendar) {
+    const count = rule.every;
+    if (rule.pattern === "interval") {
+      return rule.unit === "days"
+        ? t("screens.now.metaCalEveryDays", { count })
+        : rule.unit === "weeks"
+          ? t("screens.now.metaCalEveryWeeks", { count })
+          : rule.unit === "months"
+            ? t("screens.now.metaCalEveryMonths", { count })
+            : t("screens.now.metaCalEveryYears", { count });
+    }
+    if (rule.pattern === "weekdays") {
+      const names = weekdays.filter((day) => rule.weekdays.includes(day)).map((day) => format.weekdayAt(weekdays.indexOf(day)));
+      return t("screens.now.metaCalWeekdays", { count, weekdays: format.list(names) });
+    }
+    if (rule.pattern === "dayOfMonth") return t("screens.now.metaCalDay", { count, day: format.dayOrdinal(rule.day) });
+    const nth =
+      rule.ordinal === "first"
+        ? t("calendar.ordinalFirst")
+        : rule.ordinal === "second"
+          ? t("calendar.ordinalSecond")
+          : rule.ordinal === "third"
+            ? t("calendar.ordinalThird")
+            : rule.ordinal === "fourth"
+              ? t("calendar.ordinalFourth")
+              : t("calendar.ordinalLast");
+    return t("screens.now.metaCalNth", { count, nth, weekday: format.weekdayAt(weekdays.indexOf(rule.weekday)) });
+  }
+
+  /** The rule with its first letter capital ("Every 2 weeks"), and in a task still open, after "Since" and the date, as it is. */
+  function calendarMetaOf(section: NowSection, schedule: Calendar, day: string | undefined) {
+    const rule = ruleOf(schedule);
+    if (section === "still_open" && day) return t("screens.now.metaSinceCalendar", { date: format.shortDay(day, today), rule });
+    return format.upperFirst(rule);
+  }
+
   function metaOf(section: NowSection, entry: NowEntry) {
+    if (entry.schedule.kind === "calendar") return calendarMetaOf(section, entry.schedule, entry.date);
     if (entry.schedule.kind === "afterCompletion") return repeatMetaOf(section, entry.schedule, entry.date);
     if (section === "still_open" && entry.date) return t("screens.now.metaSince", { date: format.shortDay(entry.date, today) });
     if (section === "any_time") {
@@ -185,6 +240,14 @@ export function NowScreen() {
   const openSection = section("still_open", openId, t("screens.now.openSection"), t("screens.now.openNote"), false);
   const anySection = section("any_time", anyId, t("screens.now.anySection"), t("screens.now.anyNote"), false);
 
+  // The server's own words for a read it refused (it is in our language); a failure it did not explain has ours.
+  const readMessage = now.isError && now.error instanceof ServerMessage && now.errorUpdatedAt >= languageChangedAt ? now.error.message : null;
+  const tryAgain = (
+    <Button size="sm" onClick={() => void retry(async () => void (await now.refetch()))}>
+      {t("screens.now.retry")}
+    </Button>
+  );
+
   const noteText =
     note?.kind === "message"
       ? note.text
@@ -209,14 +272,14 @@ export function NowScreen() {
 
         {now.isPending ? <p className={styles.hint}>{t("screens.now.loading")}</p> : null}
         {now.isError && !now.data ? (
-          <EmptyState
-            title={t("screens.now.loadFailed")}
-            action={
-              <Button size="sm" onClick={() => void retry(async () => void (await now.refetch()))}>
-                {t("screens.now.retry")}
-              </Button>
-            }
-          />
+          <EmptyState title={readMessage ?? t("screens.now.loadFailed")} action={tryAgain} />
+        ) : null}
+        {/* A refresh the server refused (while the list is being brought up to date): the list stays, and the reason is said. */}
+        {now.isError && now.data ? (
+          <div className={styles.note} role="status">
+            <p>{readMessage ?? t("screens.now.loadFailed")}</p>
+            {tryAgain}
+          </div>
         ) : null}
 
         {now.data && today ? (

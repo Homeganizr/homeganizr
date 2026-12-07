@@ -1,5 +1,5 @@
 import { createInstance } from "i18next";
-import { formatLongDate, formatNumber, formatShortDate, formatWeekday, parseDay } from "./format";
+import { formatDayOrdinal, formatList, formatLongDate, formatNumber, formatShortDate, formatWeekday, formatWeekdayAt, formatWeekdayKey, parseDay, upperFirst } from "./format";
 
 const wednesday = new Date(2026, 11, 2);
 const first = new Date(2026, 2, 1); // a Sunday, the 1st
@@ -79,5 +79,40 @@ describe("a day as the server writes it", () => {
     expect(parseDay("2026-12-12").getTime()).toBe(saturday.getTime());
     expect(formatShortDate("en", parseDay("2026-12-02"))).toBe("Wed 2 Dec");
     expect(formatShortDate("fr", parseDay("2026-03-01"))).toMatch(/^dim\.? 1er mars?\.?$/);
+  });
+});
+
+describe("the calendar's words", () => {
+  test("the week starts on Monday, in each language", () => {
+    expect([0, 2, 6].map((index) => formatWeekdayAt("en", index))).toEqual(["Monday", "Wednesday", "Sunday"]);
+    expect([0, 2, 6].map((index) => formatWeekdayAt("fr", index))).toEqual(["lundi", "mercredi", "dimanche"]);
+    expect([0, 2, 6].map((index) => formatWeekdayAt("es", index))).toEqual(["lunes", "miércoles", "domingo"]);
+  });
+
+  test.each(["en", "fr", "es"] as const)("the seven keys of two letters differ from each other in %s", (language) => {
+    const keys = [0, 1, 2, 3, 4, 5, 6].map((index) => formatWeekdayKey(language, index));
+    expect(keys.every((key) => Array.from(key).length === 2)).toBe(true);
+    expect(new Set(keys).size).toBe(7);
+  });
+
+  test("a day of the month, as the language says it", () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31].map((day) => formatDayOrdinal("en", day))).toEqual([
+      "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "23rd", "31st",
+    ]);
+    expect([1, 2, 15].map((day) => formatDayOrdinal("fr", day))).toEqual(["1er", "2", "15"]);
+    expect([1, 2, 15].map((day) => formatDayOrdinal("es", day))).toEqual(["1", "2", "15"]);
+  });
+
+  test("a list is joined as the language joins one", () => {
+    expect(formatList("en", ["Monday", "Thursday"])).toBe("Monday and Thursday");
+    expect(formatList("en", ["Monday", "Wednesday", "Sunday"])).toBe("Monday, Wednesday, and Sunday");
+    expect(formatList("fr", ["lundi", "jeudi"])).toBe("lundi et jeudi");
+    expect(formatList("es", ["lunes", "jueves"])).toBe("lunes y jueves");
+  });
+
+  test("the first letter in capital", () => {
+    expect(upperFirst("en", "every 2 weeks")).toBe("Every 2 weeks");
+    expect(upperFirst("fr", "écartée")).toBe("Écartée");
+    expect(upperFirst("en", "")).toBe("");
   });
 });

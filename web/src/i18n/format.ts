@@ -16,12 +16,13 @@ type DateParts = { weekday: string; day: string; month: string; year: string };
 
 const dateLayouts: Record<
   Language,
-  { locale: string; day: (day: number) => string; long: (p: DateParts) => string; short: (p: DateParts) => string; shortWithYear: (p: DateParts) => string }
+  { locale: string; day: (day: number) => string; dayOrdinal: (day: number) => string; long: (p: DateParts) => string; short: (p: DateParts) => string; shortWithYear: (p: DateParts) => string }
 > = {
   // en-US supplies the names: it abbreviates every month to three letters ("Sep"), as the mockups do.
   en: {
     locale: "en-US",
     day: String,
+    dayOrdinal: (day) => `${day}${day % 100 >= 11 && day % 100 <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[day % 10] ?? "th"}`,
     long: (p) => `${p.weekday} ${p.day} ${p.month} ${p.year}`,
     short: (p) => `${p.weekday} ${p.day} ${p.month}`,
     shortWithYear: (p) => `${p.weekday} ${p.day} ${p.month} ${p.year}`,
@@ -29,6 +30,7 @@ const dateLayouts: Record<
   fr: {
     locale: "fr",
     day: (day) => (day === 1 ? "1er" : String(day)),
+    dayOrdinal: (day) => (day === 1 ? "1er" : String(day)),
     long: (p) => `${p.weekday} ${p.day} ${p.month} ${p.year}`,
     short: (p) => `${p.weekday} ${p.day} ${p.month}`,
     shortWithYear: (p) => `${p.weekday} ${p.day} ${p.month} ${p.year}`,
@@ -36,6 +38,7 @@ const dateLayouts: Record<
   es: {
     locale: "es",
     day: String,
+    dayOrdinal: String,
     long: (p) => `${p.weekday} ${p.day} de ${p.month} de ${p.year}`,
     short: (p) => `${p.weekday} ${p.day} ${p.month}`,
     shortWithYear: (p) => `${p.weekday} ${p.day} ${p.month} ${p.year}`,
@@ -83,6 +86,25 @@ export function formatShortDate(language: Language, date: Date, thisYear?: numbe
 }
 /** "Wednesday" */
 export const formatWeekday = (language: Language, date: Date) => dateFormat(language, "weekday", weekday).format(date);
+/** The seven weekdays, Monday first, as the dates of one week (the first of January 2024 was a Monday). */
+const weekOf = (index: number) => new Date(2024, 0, 1 + index);
+/** "Wednesday" for the third day of the week (0 is Monday). */
+export const formatWeekdayAt = (language: Language, index: number) => formatWeekday(language, weekOf(index));
+/** "Wed", cut to two letters ("We"), for a small key: the seven stay different in each language. */
+export function formatWeekdayKey(language: Language, index: number) {
+  const short = dateFormat(language, "weekdayShort", { weekday: "short" }).format(weekOf(index));
+  return Array.from(short.replace(/\./g, "")).slice(0, 2).join("");
+}
+/** "Monday and Thursday": names joined as the language joins a list. */
+export const formatList = (language: Language, items: string[]) => new Intl.ListFormat(language, { style: "long", type: "conjunction" }).format(items);
+/** The first letter in capital, for a phrase written to follow other words ("every 2 weeks" alone is "Every 2 weeks"). */
+export function upperFirst(language: Language, text: string) {
+  const [first = "", ...rest] = Array.from(text);
+  return first.toLocaleUpperCase(language) + rest.join("");
+}
+/** "the 2nd": a day of the month, as the language says it (English "2nd", French "1er" then plain numbers). */
+export const formatDayOrdinal = (language: Language, day: number) => dateLayouts[language].dayOrdinal(day);
+
 /**
  * A calendar day as the server writes it ("2026-12-12") as that day in the local calendar, so that no time zone shifts
  * it. The formatters above take it.
@@ -114,6 +136,12 @@ export function useFormat() {
       shortDay: (day: string, today?: string) => formatShortDate(language, parseDay(day), today ? parseDay(today).getFullYear() : undefined),
       weekdayOfDay: (day: string) => formatWeekday(language, parseDay(day)),
       weekday: (date: Date) => formatWeekday(language, date),
+      /** A weekday by its place in the week, Monday first (0 to 6). */
+      weekdayAt: (index: number) => formatWeekdayAt(language, index),
+      weekdayKey: (index: number) => formatWeekdayKey(language, index),
+      list: (items: string[]) => formatList(language, items),
+      dayOrdinal: (day: number) => formatDayOrdinal(language, day),
+      upperFirst: (text: string) => upperFirst(language, text),
       number: (value: number) => formatNumber(language, value),
     }),
     [language],

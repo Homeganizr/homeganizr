@@ -69,7 +69,7 @@ const bodyShapes = {
   } satisfies Record<keyof Schemas["UpdateMeRequest"], "string" | string[]>,
 } as const;
 
-const taskInputProperties = ["title", "notes", "schedule", "assignee_id", "room_id"];
+const taskInputProperties = ["title", "notes", "schedule", "miss_policy", "assignee_id", "room_id"];
 
 /** What is wrong with a request body against the contract, or null. */
 function bodyProblem(key: string, body: unknown): string | null {
@@ -172,7 +172,7 @@ export function mockSession(me: Me | null, extra: Record<string, Handler> = {}, 
 
 /** `entry` is a path, or a path with the router state the app would have left (where the person was going). */
 export function renderApp(entry: string | { pathname: string; state: unknown }, options?: { navigation: true }) {
-  const client = createQueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = createQueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
   let navigate: NavigateFunction;
   function NavigationControl() {
     const navigateTo = useNavigate();
