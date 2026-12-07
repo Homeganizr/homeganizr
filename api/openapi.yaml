@@ -995,7 +995,12 @@ paths:
         to read or edit the task). Only what is still to do is ever returned,
         and a household never has more than 1000 tasks with something still to
         do, so the three lists hold at most 1000 entries together. Needs a
-        signed-in member; any member may use it.
+        signed-in member; any member may use it. Before answering, the
+        household's tasks are brought up to date on today (an occurrence whose
+        day has passed and that leaves on its own is gone, a calendar
+        occurrence a newer date replaced is replaced); while another request
+        is doing that for the household, this one waits for it, and answers
+        503 unavailable if it could not take its turn within a few seconds.
       tags: [now]
       security:
         - sessionCookie: []
@@ -1008,6 +1013,8 @@ paths:
                 $ref: "#/components/schemas/Now"
         "401":
           $ref: "#/components/responses/NotSignedIn"
+        "503":
+          $ref: "#/components/responses/TasksBusy"
   /api/v1/tasks:
     post:
       operationId: createTask
@@ -1895,13 +1902,14 @@ components:
       type: string
       description: >-
         What happens to an occurrence when its day passes and nobody completed
-        it. auto_discard: it leaves the list on its own at the end of its day.
-        stays_until_handled: it stays on the list until a member completes or
+        it. autoDiscard: it leaves the list on its own at the end of its day.
+        staysUntilHandled: it stays on the list until a member completes or
         discards it; for a calendar task, the next date replaces it. Either
         way it can still be completed or discarded by hand before then. The
-        default is auto_discard for a calendar task and stays_until_handled
-        for any other.
-      enum: [auto_discard, stays_until_handled]
+        default is autoDiscard for a calendar task and staysUntilHandled for
+        any other. A one-off task with no date always stays until handled:
+        it is stored as staysUntilHandled whatever is sent.
+      enum: [autoDiscard, staysUntilHandled]
     SchedulePreview:
       type: object
       required: [sentence, nextDates]
@@ -2353,10 +2361,12 @@ components:
             - $ref: "#/components/schemas/MissPolicy"
           description: >-
             What happens when an occurrence's day passes. Left out when
-            creating, it is the default of the schedule's kind: auto_discard
-            for a calendar schedule, stays_until_handled for any other. Left
-            out when editing, the task keeps the policy it has, even when its
-            schedule changes kind.
+            creating, it is the default of the schedule's kind: autoDiscard
+            for a calendar schedule, staysUntilHandled for any other. Left out
+            when editing, the task keeps the policy it has, even when its
+            schedule changes kind. A one-off task with no date is always
+            stored as staysUntilHandled, whatever is sent; the answer says
+            what was stored.
         assignee_id:
           type: string
           format: uuid

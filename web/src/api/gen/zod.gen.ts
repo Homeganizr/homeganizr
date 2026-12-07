@@ -205,9 +205,9 @@ export const zTaskSchedule = z.discriminatedUnion('kind', [
 ]);
 
 /**
- * What happens to an occurrence when its day passes and nobody completed it. auto_discard: it leaves the list on its own at the end of its day. stays_until_handled: it stays on the list until a member completes or discards it; for a calendar task, the next date replaces it. Either way it can still be completed or discarded by hand before then. The default is auto_discard for a calendar task and stays_until_handled for any other.
+ * What happens to an occurrence when its day passes and nobody completed it. autoDiscard: it leaves the list on its own at the end of its day. staysUntilHandled: it stays on the list until a member completes or discards it; for a calendar task, the next date replaces it. Either way it can still be completed or discarded by hand before then. The default is autoDiscard for a calendar task and staysUntilHandled for any other. A one-off task with no date always stays until handled: it is stored as staysUntilHandled whatever is sent.
  */
-export const zMissPolicy = z.enum(['auto_discard', 'stays_until_handled']);
+export const zMissPolicy = z.enum(['autoDiscard', 'staysUntilHandled']);
 
 export const zSchedulePreview = z.object({
     sentence: z.string(),

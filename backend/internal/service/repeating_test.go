@@ -413,6 +413,14 @@ func TestPreviewingTheEditOfATask(t *testing.T) {
 	assert.Equal(t, []schedule.Date{day(6), day(13), day(20)}, got.NextDates, "starting with the date it has on Now")
 	assert.Equal(t, "Every week, counted from the day it was last done.", got.Sentence)
 
+	got, err = svc.PreviewEdit(ctx, repeating.ID, every(1, schedule.Weeks, 6), schedule.AutoDiscard)
+	require.NoError(t, err, "the same schedule, switched to auto-discard")
+	assert.Equal(t, []schedule.Date{day(13), day(20), day(27)}, got.NextDates,
+		"the overdue occurrence would expire, as saving would: the next is counted from its date")
+	got, err = svc.PreviewEdit(ctx, repeating.ID, every(1, schedule.Weeks, 6), schedule.StaysUntilHandled)
+	require.NoError(t, err)
+	assert.Equal(t, []schedule.Date{day(6), day(13), day(20)}, got.NextDates, "its own policy, said explicitly")
+
 	got, err = svc.PreviewEdit(ctx, repeating.ID, until(every(2, schedule.Weeks, 6), 25), 0)
 	require.NoError(t, err, "only the interval and the end date changed")
 	assert.Equal(t, []schedule.Date{day(6), day(20)}, got.NextDates)

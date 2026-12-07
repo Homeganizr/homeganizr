@@ -52,8 +52,10 @@ func (f *fakeTasks) Create(_ context.Context, in service.TaskInput) (store.Task,
 	if in.Title == "" {
 		return store.Task{}, service.ErrTitleBlank
 	}
-	if in.Schedule.Kind == schedule.CalendarKind {
-		return store.Task{}, &schedule.ValidationError{Field: "kind", Reason: schedule.KindUnknown}
+	if in.Schedule.Kind == schedule.CalendarKind && in.Schedule.Calendar.Every > 1 {
+		// What the engine would refuse, standing in for any refusal of the
+		// schedule.
+		return store.Task{}, &schedule.ValidationError{Field: "calendar.every", Reason: schedule.EveryOutOfRange}
 	}
 	t := store.Task{ID: uuid.New(), Title: in.Title, Notes: in.Notes, Schedule: in.Schedule, AssigneeID: in.AssigneeID, RoomID: in.RoomID}
 	f.tasks[t.ID] = t
@@ -236,10 +238,10 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 	require.False(t, res.IsError, "%+v", res.Content)
 	assert.JSONEq(t, `{"next_date":"2026-12-13"}`, string(text(res)))
 	res = call("create_task", map[string]any{"body": map[string]any{"title": "x", "schedule": map[string]any{
-		"kind": "calendar", "from": "2026-12-06", "rule": map[string]any{"pattern": "interval", "every": 1, "unit": "days"},
+		"kind": "calendar", "from": "2026-12-06", "rule": map[string]any{"pattern": "interval", "every": 2, "unit": "days"},
 	}}})
-	assert.True(t, res.IsError, "a task cannot repeat on the calendar yet, over MCP as over HTTP")
-	assert.Contains(t, string(text(res)), `"invalid_schedule"`)
+	assert.True(t, res.IsError, "the service's refusal of a schedule is an error result")
+	assert.Contains(t, string(text(res)), `"invalid_schedule"`, "with the contract's code")
 
 	// Refusals are error results with the contract's code.
 	res = call("get_task", map[string]any{"taskId": uuid.NewString()})

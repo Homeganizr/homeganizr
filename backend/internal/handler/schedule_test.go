@@ -133,6 +133,25 @@ func TestPreviewScheduleOfATask(t *testing.T) {
 	assert.IsType(t, gen.PreviewSchedule200JSONResponse{}, resp)
 	assert.Equal(t, task, p.task, "the edit's preview, for that task")
 	assert.Equal(t, schedule.OneOffKind, p.got.Kind)
+	assert.Zero(t, p.policy, "no miss policy given: the task's own")
+
+	// The miss policy the edit would give is passed on; without taskId it
+	// has no task to apply to, and the new task's preview is asked.
+	for value, want := range map[gen.MissPolicy]schedule.MissPolicy{gen.AutoDiscard: schedule.AutoDiscard, gen.StaysUntilHandled: schedule.StaysUntilHandled} {
+		p = &recordingPreviewer{}
+		_, err = handler.New(nil, p, nil, nil).PreviewSchedule(t.Context(), gen.PreviewScheduleRequestObject{
+			Params: gen.PreviewScheduleParams{TaskId: &task, MissPolicy: &value}, Body: body(t, `{"kind":"oneOff","when":{"mode":"noDate"}}`)})
+		require.NoError(t, err)
+		assert.Equal(t, want, p.policy, string(value))
+		assert.Equal(t, task, p.task)
+	}
+	autoDiscard := gen.AutoDiscard
+	p = &recordingPreviewer{}
+	_, err = handler.New(nil, p, nil, nil).PreviewSchedule(t.Context(), gen.PreviewScheduleRequestObject{
+		Params: gen.PreviewScheduleParams{MissPolicy: &autoDiscard}, Body: body(t, `{"kind":"oneOff","when":{"mode":"noDate"}}`)})
+	require.NoError(t, err)
+	assert.Equal(t, uuid.Nil, p.task, "a new task's preview")
+	assert.Zero(t, p.policy)
 
 	ctx, logs := logtest.Context(t, t.Context())
 	p = &recordingPreviewer{err: service.ErrTaskNotFound}

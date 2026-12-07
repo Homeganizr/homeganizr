@@ -115,11 +115,11 @@ func TestRepeatingTasksFromCreationToUndo(t *testing.T) {
 	// contract.
 	rec = api.do(t, http.MethodPost, "/api/v1/tasks", `{"title":"x","schedule":{"kind":"calendar","from":"2026-12-05","rule":{"pattern":"interval","every":1,"unit":"days"}}}`)
 	requireRefusal(t, rec, http.StatusUnprocessableEntity, "invalid_schedule")
-	rec = api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, `{"title":"Change the filter","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"auto_discard"}`)
+	rec = api.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, `{"title":"Change the filter","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"autoDiscard"}`)
 	requireRefusal(t, rec, http.StatusUnprocessableEntity, "invalid_schedule")
 	rec = api.do(t, http.MethodGet, "/api/v1/tasks/"+task.ID, "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), `"miss_policy":"stays_until_handled"`)
+	assert.Contains(t, rec.Body.String(), `"miss_policy":"staysUntilHandled"`)
 	rec = api.do(t, http.MethodPost, "/api/v1/tasks", `{"title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"sometimes"}`)
 	assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
 

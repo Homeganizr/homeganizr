@@ -387,7 +387,7 @@ export interface paths {
         };
         /**
          * Read what is on Now
-         * @description Returns what the household has to do now: the household's day (today, a date in the household's time zone) and three lists of open occurrences. due_today holds what is planned for today (a one-off task's scheduled day or deadline, or a repeating task's due date, that is today), in the order the tasks were created. still_open holds what was planned for an earlier day and is still to do, the earliest date first. any_time holds one-off tasks with no date and one-off tasks whose deadline has not arrived yet, those with a deadline first (nearest first), then those with no date (oldest first); a repeating task is never there. A task planned for a later day, including the next occurrence of a repeating task, is in none of the lists until that day. Each entry names the occurrence (use its occurrence_id to complete or discard it) and its task (use task_id to read or edit the task). Only what is still to do is ever returned, and a household never has more than 1000 tasks with something still to do, so the three lists hold at most 1000 entries together. Needs a signed-in member; any member may use it.
+         * @description Returns what the household has to do now: the household's day (today, a date in the household's time zone) and three lists of open occurrences. due_today holds what is planned for today (a one-off task's scheduled day or deadline, or a repeating task's due date, that is today), in the order the tasks were created. still_open holds what was planned for an earlier day and is still to do, the earliest date first. any_time holds one-off tasks with no date and one-off tasks whose deadline has not arrived yet, those with a deadline first (nearest first), then those with no date (oldest first); a repeating task is never there. A task planned for a later day, including the next occurrence of a repeating task, is in none of the lists until that day. Each entry names the occurrence (use its occurrence_id to complete or discard it) and its task (use task_id to read or edit the task). Only what is still to do is ever returned, and a household never has more than 1000 tasks with something still to do, so the three lists hold at most 1000 entries together. Needs a signed-in member; any member may use it. Before answering, the household's tasks are brought up to date on today (an occurrence whose day has passed and that leaves on its own is gone, a calendar occurrence a newer date replaced is replaced); while another request is doing that for the household, this one waits for it, and answers 503 unavailable if it could not take its turn within a few seconds.
          */
         get: operations["getNow"];
         put?: never;
@@ -718,10 +718,10 @@ export interface components {
         /** @enum {string} */
         Weekday: "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
         /**
-         * @description What happens to an occurrence when its day passes and nobody completed it. auto_discard: it leaves the list on its own at the end of its day. stays_until_handled: it stays on the list until a member completes or discards it; for a calendar task, the next date replaces it. Either way it can still be completed or discarded by hand before then. The default is auto_discard for a calendar task and stays_until_handled for any other.
+         * @description What happens to an occurrence when its day passes and nobody completed it. autoDiscard: it leaves the list on its own at the end of its day. staysUntilHandled: it stays on the list until a member completes or discards it; for a calendar task, the next date replaces it. Either way it can still be completed or discarded by hand before then. The default is autoDiscard for a calendar task and staysUntilHandled for any other. A one-off task with no date always stays until handled: it is stored as staysUntilHandled whatever is sent.
          * @enum {string}
          */
-        MissPolicy: "auto_discard" | "stays_until_handled";
+        MissPolicy: "autoDiscard" | "staysUntilHandled";
         SchedulePreview: {
             /**
              * @description The schedule restated as plain sentences, in the request's language.
@@ -968,7 +968,7 @@ export interface components {
             title: components["schemas"]["TaskTitle"];
             notes?: components["schemas"]["TaskNotes"];
             schedule: components["schemas"]["TaskSchedule"];
-            /** @description What happens when an occurrence's day passes. Left out when creating, it is the default of the schedule's kind: auto_discard for a calendar schedule, stays_until_handled for any other. Left out when editing, the task keeps the policy it has, even when its schedule changes kind. */
+            /** @description What happens when an occurrence's day passes. Left out when creating, it is the default of the schedule's kind: autoDiscard for a calendar schedule, staysUntilHandled for any other. Left out when editing, the task keeps the policy it has, even when its schedule changes kind. A one-off task with no date is always stored as staysUntilHandled, whatever is sent; the answer says what was stored. */
             miss_policy?: components["schemas"]["MissPolicy"];
             /**
              * Format: uuid
@@ -2105,6 +2105,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["NotSignedIn"];
+            503: components["responses"]["TasksBusy"];
         };
     };
     createTask: {
