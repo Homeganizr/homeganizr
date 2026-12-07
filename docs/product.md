@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, rooms, members and invites, one-off tasks on Now (create, edit, complete, discard, undo), tasks that repeat after completion, tasks that repeat on the calendar with the miss policy and auto-discard, an optional time of day on a task with each member's time format, live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
+Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, rooms, members and invites, one-off tasks on Now (create, edit, complete, discard, undo), tasks that repeat after completion, tasks that repeat on the calendar with the miss policy and auto-discard, an optional time of day on a task with each member's time format, the Upcoming screen, live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -157,7 +157,7 @@ The first tasks that exist in the app are one-off tasks ([[#One-off]]): a member
 
 | The one-off task has | Before its date | On its date | After its date |
 |---|---|---|---|
-| A scheduled day | Not on Now (it will be on Upcoming, when that screen exists) | Today | Still open, with "Since" and its date |
+| A scheduled day | Not on Now; it is on [[#Upcoming]] once its day is within five weeks | Today | Still open, with "Since" and its date |
 | A deadline | Any time, with "By" and its date | Today | Still open, with "Since" and its date |
 | No date | Any time, with "Whenever" | | |
 
@@ -174,7 +174,7 @@ flowchart LR
 ```
 
 - "Today" is today in the household's time zone, decided by the server. The date at the top of Now is the household's day, not the device's.
-- **A scheduled day in the future** (orchestrator's decision). The task is saved and is not on Now until its day. Until the Upcoming screen exists nothing shows it, so after saving the editor goes to Now, whatever screen it was opened from, and one plain line there says so: "Saved. It will show on Now on" and the date.
+- **A scheduled day in the future** (orchestrator's decision). The task is saved and is not on Now until its day. After saving, the editor goes to Now and one plain line there says so: "Saved. It will show on Now on" and the date. One exception: an editor opened from [[#Upcoming]] returns to Upcoming, where such a task shows.
 - **Order inside a section** (orchestrator's decision). Today: in the order the tasks were created, oldest first. Still open: the earliest date first. Any time: tasks with a deadline first, the nearest deadline first, then tasks with no date, oldest first. Within one day, a [[#Time of day|time of day]] comes before all of this: see [[#The order of a day]].
 - **Empty sections** (from the mockup). Today always shows, with a plain line when nothing is planned. Still open and Any time are hidden while they hold nothing.
 - **The line under a title** (orchestrator's decision, from the mockup's wording). Today: "One-off". Still open: "Since" and the date, then "one-off". Any time: "By" and the date, or "Whenever", then "one-off". A date outside the current year shows its year. No count of days, no word such as "late" or "overdue" ([[#Principles]], principle 1).
@@ -262,14 +262,14 @@ flowchart LR
 
 ### On Now
 
-- A task of this kind is on Now from its date: **Today** on the day, **Still open** afterwards, and nowhere before (it will be on Upcoming, when that screen exists). It is never under Any time.
+- A task of this kind is on Now from its date: **Today** on the day, **Still open** afterwards, and nowhere before; until then it is on [[#Upcoming]]. It is never under Any time.
 - **The line under a title** (from the mockup). Today: "Every month after it's done", "Every 2 weeks after it's done". Still open: "Since" and the date, then the same words. Nothing counts the days.
 - **A first due date in the future** behaves like a one-off task saved for a later day: the editor goes to Now and the line "Saved. It will show on Now on" and the date says so.
 
 ### Completing, discarding and undoing
 
 - Completing or discarding sets the next one at once: one interval after that day ([[#Repeats after completion]]). Done very early, the next one can be earlier than the one just completed.
-- **The row says when the next one is** (orchestrator's decision). During the 6 seconds of Undo, the row of a repeating task adds "Next one on" and the date, after a completion and after a discard alike. Until Upcoming and All tasks exist this is the only place the next date shows, and it is what makes the repetition visible. When nothing follows, because the next date would fall after the end date, the row says nothing more.
+- **The row says when the next one is** (orchestrator's decision). During the 6 seconds of Undo, the row of a repeating task adds "Next one on" and the date, after a completion and after a discard alike. It is what makes the repetition visible at the moment of acting; the next one is then listed on [[#Upcoming]] when it falls within five weeks. When nothing follows, because the next date would fall after the end date, the row says nothing more.
 - **Undo takes the next one back too.** Undoing, in the same time as for any task ([[#Completing, discarding and undoing]]), puts the task back as it was and removes the next one, which leaves no trace: it was never anybody's to do (orchestrator's decision: it is removed, not kept under a hidden state). An undo is refused, with the usual "too late" answer, when the next one is no longer there to take back: completed, discarded, or replaced by an edit of the schedule. An edit of only the interval or the end date keeps the next one, so an undo still works after it.
 - **How many.** A repeating task that has not ended always has something to do, today or later, so it always counts towards the household's 1000 ([[#Limits]]). Completing, discarding and undoing never change that count while the series runs, so none of them is refused for it. The one exception is undoing the action that ended a series: it brings a task back, and is refused at the limit like any other undo.
 - **Live, and agents.** As for one-off tasks: every open Now screen follows, and everything is available through MCP. An agent that completes or discards an occurrence is told the next date, as the row tells the member.
@@ -345,7 +345,7 @@ Wherever tasks of one day are listed, they are in the order of their due moments
 - **Now, Today:** that order.
 - **Now, Still open:** the earliest date first ([[#Where a task shows on Now]]), then that order within a date.
 - **Now, Any time:** tasks with a deadline by date, then that order within a date; tasks with no date after them, as before.
-- **Upcoming** groups by date ([[#Screens in v1]]) and follows the same order inside each date when it is built.
+- **[[#Upcoming]]** groups by date and follows that order inside each date.
 
 ```mermaid
 flowchart LR
@@ -382,6 +382,59 @@ flowchart LR
 ### Agents
 
 The time is a field of the task like any other for an agent ([[#Agent access]]): it reads it on Now and on a task, and sets or removes it when creating or editing. An agent gives and gets the time as hours and minutes on a 24-hour clock, in the household's time zone; a member's time format only changes how people read it.
+
+## Upcoming
+
+The screen that shows what is coming: every task with a day after today, grouped by date, with the nearest occurrence of each task open to being completed or discarded early ([[#Completing and discarding]]). The owner's decisions of 2026-12-07 are marked; the other points are the orchestrator's, of the same day, and open to the owner's correction.
+
+### What it shows
+
+- **Five weeks, rolling** (owner's decision). Upcoming always covers the 35 days that start tomorrow, in the household's time zone, and nothing further. There is no key to see more; All tasks will give every task's next date.
+- **Nothing from today or the past** ([[#Screens in v1]]). A task that is on Now under Today or Still open is not repeated here; only its later dates are, if it repeats on the calendar.
+- **Which dates of which task:**
+
+| The task | On Upcoming |
+|---|---|
+| One-off, on a day after today | On that day. |
+| One-off, with a deadline after today | On its deadline day, marked "Deadline". It is also on Now under Any time ([[#Where a task shows on Now]]). |
+| One-off with no date | Never. |
+| Repeats after completion | Once, on its next date, when that date is after today. Later dates depend on when it gets done, so none is shown. |
+| Repeats on the calendar | On every date its rule gives inside the five weeks, up to its end date. |
+
+- **Days with nothing planned are not listed.** When the five weeks hold nothing, the screen says so plainly: "Nothing coming up".
+- **Inside a date**, rows follow [[#The order of a day]].
+- **A row** is the row of Now: the [[#On a row|time]] when the task has one, in the member's [[#Time format|time format]], the title, which opens the editor, the schedule in the same words as on Now ("Every 2 weeks", "Every month after it's done", "One-off"), and the person and room. A one-off task shown on its deadline day reads "Deadline", then "one-off". No row says "Since" or "By": the date is the heading it sits under.
+- **Date headings.** Each date has a heading: "Tomorrow" for the first day, the weekday for the others, with the date under it and, except for tomorrow, how far it is ("this week", "next week", "in two weeks", up to "in five weeks"; weeks run Monday to Sunday). On a phone the heading of the date being read stays at the top of the list.
+- **Jumping to a date, on computer** (from the mockup). Beside the list a small calendar shows the weeks the screen covers, Monday to Sunday. Days with something planned are raised keys; pressing one moves the list, and the keyboard, to that date. Today is lit and opens Now. The calendar is not shown on a phone.
+- **The filters** on the mockup (who, room) belong to their own slice.
+
+### Acting early
+
+- **Only the nearest occurrence** (owner's decision, confirming [[#Completing and discarding]]). A task has one open occurrence ([[#Scheduling details (decided)]], "One open occurrence"). The row that is that occurrence has the checkbox and Discard, exactly as on Now. Every later date of a calendar task is a projection: a plain row with no controls.
+- **A task that is on Now cannot be acted on from Upcoming.** Its nearest occurrence is the one on Now, today's or one still open from before; its Upcoming rows are all projections. One exception is not an exception: a deadline task is on Now under Any time and on Upcoming on its deadline day, and both rows are the same occurrence, so both can be acted on.
+- **Completing or discarding** works as on Now ([[#Completing, discarding and undoing]]): no confirmation, the row stays 6 seconds with Undo, and for a repeating task it adds "Next one on" and the date.
+- **What follows.** For a calendar task, the following date stays on its calendar: its row was already on the screen as a projection, and it becomes the one that can be acted on. For a task that repeats after completion, the next one is one interval after today, and it shows on its date if that is inside the five weeks. A one-off task simply leaves.
+- **Undo** takes the next one back, as everywhere ([[#Tasks that repeat after completion]]): the task returns to its date and the following row is a projection again.
+
+```mermaid
+flowchart LR
+    R[A row on Upcoming] --> Q{Is it the task's open occurrence?}
+    Q -- no, a later calendar date --> P[Plain row, no controls]
+    Q -- yes --> A[Checkbox and Discard]
+    A -- completed or discarded --> U[Row stays 6 seconds with Undo]
+    U --> K{Kind of task}
+    K -- calendar --> C[The following date, already listed, can now be acted on]
+    K -- repeats after completion --> N[Next one listed one interval after today, if within five weeks]
+    K -- one-off --> G[Nothing follows]
+```
+
+### Staying current
+
+- **Live.** A task created, edited, completed, discarded or brought back by anyone in the household, or by their agent, shows on every open Upcoming screen without a reload ([[#Live updates]]), as do a renamed or removed room and a member who leaves. In other windows a completed or discarded row simply leaves.
+- **A new day.** Upcoming is read again when the window comes back to the front and after any reconnection, like Now ([[#Where a task shows on Now]], "A new day"); it does not turn over by itself at midnight while it stays in front. Whenever it is read, the household is brought up to date first ([[#When a day ends]]), with the same plain answer and the same retries if that is still going on.
+- **Acting too late** is refused and the screen is read again, as on Now.
+- **The editor.** A task opened from Upcoming returns to Upcoming after saving or cancelling, including when it was saved for a later day, since Upcoming is where such a task shows. Opened from anywhere else, a task saved for a later day still goes to Now with "Saved. It will show on Now on" and the date.
+- **Agents.** What is on Upcoming is available through MCP ([[#Agent access]]): the same five weeks, the same rows, and which of them can be acted on. An agent completes or discards from it with the operations it already has. Nothing missed, discarded, expired or replaced is in it.
 
 ## People and rooms
 
@@ -492,7 +545,7 @@ How this is built, with the messages sent and a diagram of the path of a change,
 | Sign in | Member login. |
 | Create and confirm a household | Request a confirmation email and finish household creation with the link and the chosen password. |
 | Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. Built for all three kinds of task ([[#One-off tasks on Now]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]). |
-| Upcoming | What is coming from tomorrow on, grouped by date, each date in [[#The order of a day\|the order of a day]]. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. |
+| Upcoming | What is coming in the five weeks from tomorrow, grouped by date, each date in [[#The order of a day\|the order of a day]]. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. The nearest occurrence of a task can be completed or discarded early. Built, without its filters ([[#Upcoming]]). |
 | All tasks | Every task definition, with its schedule in words and its next date ("On the list now" when an occurrence is open). Search by name; sort by next date or by name. Paused tasks in their own section. |
 | Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]); pause, delete and "Done before" are not in it yet. |
 | House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language and [[#Time format\|time format]] here. The sections come in that order: rooms, members, language, time format. All four are built; members and invites follow [[#Members and invites]]. |
