@@ -319,7 +319,7 @@ sequenceDiagram
 ```
 
 - The day is the household's day ([[#Schedules]]): midnight in the household's time zone, whatever the daylight-saving change that night.
-- The server brings a household up to date within about a minute of its midnight (owner's decision, 2026-12-07), and open Now screens follow through [[#Live updates]]. Whenever Now is read, by a screen or an agent, it is brought up to date first, so a task whose day has passed is never shown even if the server was late or was not running.
+- The server brings a household up to date within about a minute of its midnight (owner's decision, 2026-12-07), and open Now screens follow through [[#Live updates]]. Whenever Now is read, by a screen or an agent, it is brought up to date first, so a task whose day has passed is never shown even if the server was late or was not running. If that is still going on when Now is asked for, the answer is a plain "The list is being brought up to date. Try again in a moment.", and the screen reads again.
 - What follows an auto-discarded occurrence is the rule's: the next calendar date for a calendar task, one interval after the missed date for a task that repeats after completion, nothing for a one-off task.
 - **Nothing shows it** ([[#Principles]], principle 1). No message, no mark, no count, on any screen or to an agent. The row leaves as it would if someone had discarded it elsewhere.
 - **Acting at midnight.** Completing or discarding a row that has just expired or been replaced is refused and the screen is read again ("Acting too late", [[#Scheduling details (decided)]]).
