@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,12 +11,14 @@ import (
 	"testing"
 
 	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
@@ -122,12 +125,17 @@ func TestEveryToolNamesItsOperation(t *testing.T) {
 	}
 }
 
-func post(t *testing.T, url, body string) (*http.Response, string) {
+func post(t *testing.T, url, body string, headers ...http.Header) (*http.Response, string) {
 	t.Helper()
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, url, strings.NewReader(body))
 	require.NoError(t, err)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json, text/event-stream")
+	for _, header := range headers {
+		for name, values := range header {
+			req.Header[name] = values
+		}
+	}
 	res, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	defer func() { _ = res.Body.Close() }()
@@ -148,7 +156,7 @@ func healthServer(t *testing.T, policy ToolPolicy, metrics *observability.Metric
 	require.NoError(t, err)
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
-	return ts.URL
+	return ts.URL + "/mcp"
 }
 
 const healthCall = `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_health"}}`
@@ -174,11 +182,6 @@ func TestBatchesAreRefused(t *testing.T) {
 func TestTransportRefusalsUseTheErrorShape(t *testing.T) {
 	url := healthServer(t, nil, nil)
 
-	res, answer := post(t, url, `{"jsonrpc":"2.0","id":1,"method":"SECRET`)
-	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
-	assert.Equal(t, "application/json", res.Header.Get("Content-Type"))
-	assert.JSONEq(t, `{"code":"invalid_request","message":"the request is not a valid MCP request"}`, answer)
-
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodDelete, url, nil)
 	require.NoError(t, err)
 	del, err := http.DefaultClient.Do(req)
@@ -189,6 +192,142 @@ func TestTransportRefusalsUseTheErrorShape(t *testing.T) {
 	assert.Equal(t, http.StatusMethodNotAllowed, del.StatusCode)
 	assert.Equal(t, "application/json", del.Header.Get("Content-Type"))
 	assert.JSONEq(t, `{"code":"method_not_allowed","message":"this method is not allowed on this path"}`, string(b))
+}
+
+func TestMalformedMessagesGetJSONRPCErrors(t *testing.T) {
+	logger, logs := logtest.New(t)
+	srv, err := New(Config{API: http.NotFoundHandler(), Logger: logger})
+	require.NoError(t, err)
+	ts := httptest.NewServer(i18n.Middleware(srv.Handler()))
+	defer ts.Close()
+
+	for _, tc := range []struct {
+		name, body, id string
+		code           int
+	}{
+		{"truncated JSON", `{"jsonrpc":"2.0","id":1,"method":"SECRET`, "null", jsonrpc.CodeParseError},
+		{"trailing value", `{"jsonrpc":"2.0","id":1,"method":"ping"} {}`, "null", jsonrpc.CodeParseError},
+		{"invalid UTF-8", "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\",\"params\":{\"label\":\"caf\xe9\"}}", "null", jsonrpc.CodeParseError},
+		{"whitespace", " \t\r\n", "null", jsonrpc.CodeParseError},
+		{"scalar", "42", "null", jsonrpc.CodeInvalidRequest},
+		{"missing version", `{"id":"a","method":"ping"}`, `"a"`, jsonrpc.CodeInvalidRequest},
+		{"wrong version", `{"jsonrpc":"1.0","method":"ping"}`, "null", jsonrpc.CodeInvalidRequest},
+		{"missing method", `{"jsonrpc":"2.0","id":9007199254740993}`, "9007199254740993", jsonrpc.CodeInvalidRequest},
+		{"invalid method", `{"jsonrpc":"2.0","id":0,"method":false}`, "0", jsonrpc.CodeInvalidRequest},
+		{"null method", `{"jsonrpc":"2.0","id":0,"method":null}`, "0", jsonrpc.CodeInvalidRequest},
+		{"invalid ID", `{"jsonrpc":"2.0","id":{},"method":"ping"}`, "null", jsonrpc.CodeInvalidRequest},
+		{"null ID", `{"jsonrpc":"2.0","id":null,"method":"ping"}`, "null", jsonrpc.CodeInvalidRequest},
+		{"invalid params shape", `{"jsonrpc":"2.0","id":2,"method":"ping","params":true}`, "2", jsonrpc.CodeInvalidRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, answer := post(t, ts.URL+"/mcp", tc.body, http.Header{"Accept-Language": {"fr"}})
+			assertRPCError(t, res, answer, http.StatusBadRequest, tc.code, tc.id)
+		})
+	}
+	assert.Len(t, logs.Find("request refused"), 13)
+	assert.NotContains(t, logs.Text(), "SECRET")
+}
+
+func TestUnknownMethodsKeepStatusAndID(t *testing.T) {
+	url := healthServer(t, nil, nil)
+
+	for _, tc := range []struct {
+		name, version string
+		status        int
+	}{
+		{"default", "", http.StatusBadRequest},
+		{"legacy", "2025-11-25", http.StatusBadRequest},
+		{"current", "2026-07-28", http.StatusNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, id := range []string{`"call-a"`, "9007199254740993", "1.5"} {
+				body := `{"jsonrpc":"2.0","id":` + id + `,"method":"example/unknown"}`
+				res, answer := post(t, url, body, http.Header{"Mcp-Protocol-Version": {tc.version}})
+				assertRPCError(t, res, answer, tc.status, jsonrpc.CodeMethodNotFound, id)
+			}
+		})
+	}
+
+	res, answer := post(t, url, `{"jsonrpc":"2.0","method":"notifications/initialized"}`)
+	assert.Equal(t, http.StatusAccepted, res.StatusCode)
+	assert.Empty(t, answer)
+}
+
+func TestMethodPreflightRefusalsGetJSONRPCErrors(t *testing.T) {
+	url := healthServer(t, nil, nil)
+	for _, tc := range []struct {
+		name, body, id string
+	}{
+		{"required params missing", `{"jsonrpc":"2.0","id":9007199254740993,"method":"tools/call"}`, "9007199254740993"},
+		{"notification with ID", `{"jsonrpc":"2.0","id":"notice","method":"notifications/initialized"}`, `"notice"`},
+		{"call without ID", `{"jsonrpc":"2.0","method":"ping"}`, "null"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, version := range []string{"2025-11-25", "2026-07-28"} {
+				res, answer := post(t, url, tc.body, http.Header{"Mcp-Protocol-Version": {version}})
+				assertRPCError(t, res, answer, http.StatusBadRequest, jsonrpc.CodeInvalidRequest, tc.id)
+			}
+		})
+	}
+
+	res, answer := post(t, url, `{"jsonrpc":"2.0","method":"example/unknown"}`)
+	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
+	assert.JSONEq(t, `{"code":"invalid_request","message":"the request is not a valid MCP request"}`, answer)
+
+	res, answer = post(t, url, `{"jsonrpc":"2.0","id":1,"result":{}}`)
+	assert.Equal(t, http.StatusAccepted, res.StatusCode)
+	assert.Empty(t, answer)
+}
+
+func assertRPCError(t *testing.T, res *http.Response, answer string, status, code int, id string) {
+	t.Helper()
+	assert.Equal(t, status, res.StatusCode)
+	assert.Equal(t, "application/json", res.Header.Get("Content-Type"))
+	msg := map[int]string{
+		jsonrpc.CodeParseError: "parse error", jsonrpc.CodeInvalidRequest: "invalid request",
+		jsonrpc.CodeMethodNotFound: "method not found",
+	}
+	assert.JSONEq(t, fmt.Sprintf(`{"jsonrpc":"2.0","id":%s,"error":{"code":%d,"message":%q}}`, id, code, msg[code]), answer)
+	// JSONEq decodes numbers as floating point. Check the ID on the wire too.
+	var envelope struct {
+		ID json.RawMessage `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(answer), &envelope))
+	assert.Equal(t, id, string(envelope.ID))
+}
+
+func TestPOSTTransportRefusalsTakePrecedence(t *testing.T) {
+	url := healthServer(t, nil, nil)
+	for _, tc := range []struct {
+		name   string
+		header http.Header
+		status int
+		code   string
+	}{
+		{"content type", http.Header{"Content-Type": {"text/plain"}}, http.StatusUnsupportedMediaType, "unsupported_media_type"},
+		{"accept", http.Header{"Accept": {"application/json"}}, http.StatusBadRequest, "invalid_request"},
+		{"protocol version", http.Header{"Mcp-Protocol-Version": {"2025-01-01"}}, http.StatusBadRequest, "invalid_request"},
+		{"last event ID", http.Header{"Last-Event-Id": {""}}, http.StatusBadRequest, "invalid_request"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			res, answer := post(t, url, "{", tc.header)
+			assert.Equal(t, tc.status, res.StatusCode)
+			assert.Contains(t, answer, `"code":"`+tc.code+`"`)
+			assert.NotContains(t, answer, `"jsonrpc"`)
+		})
+	}
+
+	res, answer := post(t, url, "")
+	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
+	assert.Contains(t, answer, `"code":"invalid_request"`)
+	assert.NotContains(t, answer, `"jsonrpc"`)
+
+	// The SDK also emits its own JSON-RPC transport negotiation errors.
+	res, answer = post(t, url, `{"jsonrpc":"2.0","id":1,"method":"ping"}`,
+		http.Header{"Mcp-Protocol-Version": {"2026-07-28"}})
+	assert.Equal(t, http.StatusBadRequest, res.StatusCode)
+	assert.Contains(t, answer, `"code":-32602`)
+	assert.Contains(t, answer, "io.modelcontextprotocol/protocolVersion")
 }
 
 type panickingPolicy struct{}

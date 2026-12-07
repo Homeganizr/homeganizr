@@ -3,12 +3,20 @@ package mcp
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode/utf8"
+
+	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
@@ -27,53 +35,182 @@ func writeErrorResponse(w http.ResponseWriter, status int, code, message string)
 	_ = json.NewEncoder(w).Encode(gen.Error{Code: code, Message: message})
 }
 
-// refuseBatches answers a JSON-RPC batch (a POST body whose first value is
-// an array) with 400, before the SDK reads it. Current MCP protocol versions
-// have no batches, and the SDK accepts them from older clients: thousands of
-// tool calls, each a full pipeline run, in one HTTP request that a rate
-// limit at the edge would count once.
+// refuseBatches keeps the dedicated batch refusal ahead of SDK negotiation.
 func refuseBatches(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.Body == nil || r.Body == http.NoBody {
 			next.ServeHTTP(w, r)
 			return
 		}
-		br := bufio.NewReader(r.Body)
-		for {
-			c, err := br.ReadByte()
-			if err != nil {
-				break // the SDK reads the same error again from br
-			}
-			if c == ' ' || c == '\t' || c == '\n' || c == '\r' {
-				continue // white space before a JSON value means nothing
-			}
-			// Unreading the byte just read cannot fail.
-			_ = br.UnreadByte()
-			if c == '[' {
-				ctx := r.Context()
-				observability.Refused(ctx, http.StatusBadRequest, "batch", "", i18n.Render(i18n.English, i18n.ErrorInvalidRequestBatch, nil))
-				writeErrorResponse(w, http.StatusBadRequest, "invalid_request", i18n.RenderContext(ctx, i18n.ErrorInvalidRequestBatch, nil))
-				return
-			}
-			break
+		// Bound the probe too: otherwise a whitespace-only body could be
+		// drained here before the SDK gets a chance to enforce its limit.
+		limitedBody := http.MaxBytesReader(w, r.Body, sdk.DefaultMaxRequestBodyBytes)
+		body := &batchProbe{ReadCloser: limitedBody, reader: bufio.NewReader(limitedBody)}
+		if body.isBatch() {
+			ctx := r.Context()
+			observability.Refused(ctx, http.StatusBadRequest, "batch", "", i18n.Render(i18n.English, i18n.ErrorInvalidRequestBatch, nil))
+			writeErrorResponse(w, http.StatusBadRequest, "invalid_request", i18n.RenderContext(ctx, i18n.ErrorInvalidRequestBatch, nil))
+			return
 		}
-		r.Body = struct {
-			io.Reader
-			io.Closer
-		}{br, r.Body}
+		// The source is already bounded, including bytes buffered while probing.
+		// The SDK decides when to read and maps MaxBytesError to 413.
+		r.Body = body
 		next.ServeHTTP(w, r)
 	})
+}
+
+type batchProbe struct {
+	io.ReadCloser
+	reader  *bufio.Reader
+	skipped int64
+	err     error
+}
+
+func (b *batchProbe) isBatch() bool {
+	for {
+		c, err := b.reader.ReadByte()
+		if err != nil {
+			if err == io.EOF && b.skipped > 0 {
+				// Preserve the distinction between a blank and an empty body.
+				b.reader.Reset(strings.NewReader(" "))
+				b.skipped--
+			} else {
+				b.err = err // replay read failures, including the body limit
+			}
+			return false
+		}
+		switch c {
+		case ' ', '\t', '\n', '\r':
+			b.skipped++
+			continue
+		case '[':
+			return true
+		}
+		_ = b.reader.UnreadByte()
+		return false
+	}
+}
+
+func (b *batchProbe) Read(p []byte) (int, error) {
+	if b.err != nil {
+		return 0, b.err
+	}
+	return b.reader.Read(p)
+}
+
+// rpcBody checks the envelope when the stateless SDK reads the body, after
+// it has accepted the HTTP headers. A local refusal stops SDK dispatch and
+// standardErrors uses its recorded cause when the SDK reports the read error.
+type rpcBody struct {
+	io.ReadCloser
+	reader *bytes.Reader
+	code   int
+	id     json.RawMessage
+	method string
+}
+
+func (b *rpcBody) Read(p []byte) (int, error) {
+	if b.reader == nil {
+		data, err := b.readMessage()
+		if err != nil {
+			return 0, err
+		}
+		b.reader = bytes.NewReader(data)
+	}
+	return b.reader.Read(p)
+}
+
+func (b *rpcBody) readMessage() ([]byte, error) {
+	data, err := io.ReadAll(b.ReadCloser)
+	if err != nil || len(data) == 0 {
+		return data, err // the SDK handles read errors and empty bodies
+	}
+	b.code = b.checkEnvelope(data)
+	if b.code != 0 {
+		return nil, fs.ErrInvalid
+	}
+	return data, nil
+}
+
+func (b *rpcBody) checkEnvelope(data []byte) int {
+	if !utf8.Valid(data) {
+		return jsonrpc.CodeParseError
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		var syntax *json.SyntaxError
+		if errors.As(err, &syntax) {
+			return jsonrpc.CodeParseError
+		}
+		return jsonrpc.CodeInvalidRequest
+	}
+
+	id := fields["id"]
+	if len(id) > 0 && (id[0] == '"' || id[0] == '-' || id[0] >= '0' && id[0] <= '9') {
+		b.id = id
+	}
+	var version string
+	if json.Unmarshal(fields["jsonrpc"], &version) != nil || version != "2.0" {
+		return jsonrpc.CodeInvalidRequest
+	}
+	method, params := fields["method"], fields["params"]
+	result, rpcError := fields["result"], fields["error"]
+	if method == nil {
+		// The streamable transport also accepts client responses.
+		if b.id != nil && params == nil && (result != nil) != (rpcError != nil) {
+			return 0
+		}
+		return jsonrpc.CodeInvalidRequest
+	}
+	if method[0] != '"' || result != nil || rpcError != nil || (id != nil && b.id == nil) {
+		return jsonrpc.CodeInvalidRequest
+	}
+	if params != nil && params[0] != '{' && params[0] != '[' {
+		return jsonrpc.CodeInvalidRequest
+	}
+	_ = json.Unmarshal(method, &b.method) // already validated as a JSON string
+	return 0
+}
+
+// refusal recognizes the pinned SDK's plain-text single-message errors from
+// reading, decoding, method lookup and request preflight.
+func (b *rpcBody) refusal(text string) int {
+	switch {
+	case text == "failed to read body: "+fs.ErrInvalid.Error():
+		return b.code
+	case strings.HasPrefix(text, "malformed payload: "):
+		return jsonrpc.CodeInvalidRequest
+	case strings.HasPrefix(text, "invalid request: "):
+		return jsonrpc.CodeInvalidRequest // SDK checkRequest wraps ErrInvalidRequest
+	case b.id != nil && text == fmt.Sprintf("JSON RPC not handled: %q unsupported", b.method):
+		return jsonrpc.CodeMethodNotFound // legacy SDK transport response
+	default:
+		return 0
+	}
+}
+
+func writeRPCError(w http.ResponseWriter, status, code int, id json.RawMessage) {
+	h := w.Header()
+	h.Del("Content-Length")
+	h.Del("X-Content-Type-Options")
+	h.Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(struct {
+		Version string          `json:"jsonrpc"`
+		ID      json.RawMessage `json:"id"`
+		Error   jsonrpc.Error   `json:"error"`
+	}{Version: "2.0", ID: id, Error: jsonrpc.Error{Code: int64(code), Message: rpcMessages[code]}})
 }
 
 // rpcMessages are the messages JSON-RPC errors are answered with, by code.
 // The SDK's own messages quote the request (the params it could not read, the
 // name of the tool it does not know), so none of them is sent.
 var rpcMessages = map[int]string{
-	-32700: "parse error",
-	-32600: "invalid request",
-	-32601: "method not found",
-	-32602: "invalid params",
-	-32603: "internal error",
+	jsonrpc.CodeParseError:     "parse error",
+	jsonrpc.CodeInvalidRequest: "invalid request",
+	jsonrpc.CodeMethodNotFound: "method not found",
+	jsonrpc.CodeInvalidParams:  "invalid params",
+	jsonrpc.CodeInternalError:  "internal error",
 }
 
 // fixedRPCErrors replaces the message of every JSON-RPC error the SDK
@@ -83,17 +220,19 @@ var rpcMessages = map[int]string{
 // unchanged.
 func fixedRPCErrors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rw := &rpcWriter{ResponseWriter: w}
+		body, _ := r.Body.(*rpcBody)
+		rw := &rpcWriter{ResponseWriter: w, request: body}
 		next.ServeHTTP(rw, r)
-		rw.finish()
+		rw.finish(r.Context())
 	})
 }
 
 type rpcWriter struct {
 	http.ResponseWriter
-	held   bool // a JSON answer is buffered in body
-	status int
-	body   bytes.Buffer
+	request *rpcBody
+	held    bool // a JSON answer is buffered in body
+	status  int
+	body    bytes.Buffer
 }
 
 func (w *rpcWriter) WriteHeader(status int) {
@@ -101,7 +240,7 @@ func (w *rpcWriter) WriteHeader(status int) {
 		return
 	}
 	w.status = status
-	if status == http.StatusOK && strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+	if (status == http.StatusOK || status == http.StatusNotFound) && strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
 		w.held = true
 		return
 	}
@@ -129,7 +268,7 @@ func (w *rpcWriter) Flush() {
 
 func (w *rpcWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-func (w *rpcWriter) finish() {
+func (w *rpcWriter) finish(ctx context.Context) {
 	if !w.held {
 		return
 	}
@@ -149,6 +288,13 @@ func (w *rpcWriter) finish() {
 				text = "error"
 			}
 			full["message"], _ = json.Marshal(text)
+			if rpcErr.Code == jsonrpc.CodeMethodNotFound && w.request != nil && w.request.id != nil {
+				msg["id"] = w.request.id
+				// The SDK rejects this call before receiving middleware can log it.
+				if w.status == http.StatusNotFound {
+					observability.Refused(ctx, w.status, "mcp_transport", "", text)
+				}
+			}
 			msg["error"], _ = json.Marshal(full)
 			if b, err := json.Marshal(msg); err == nil {
 				out = b
@@ -176,18 +322,34 @@ var sdkMessages = map[string]i18n.MessageID{
 	"Accept must contain both 'application/json' and 'text/event-stream'": i18n.ErrorInvalidRequestMCPAccept,
 }
 
-// standardErrors turns the SDK's plain-text transport refusals (405, 415,
-// a malformed message) into the standard Error shape. JSON-RPC answers, errors
-// included, are untouched.
+// standardErrors turns the SDK's plain-text transport refusals (e.g. 405,
+// 415) into the standard Error shape. Single-message protocol refusals get a
+// JSON-RPC envelope. JSON-RPC answers from the SDK pass through.
 func standardErrors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ew := &errorWriter{ResponseWriter: w}
+		var body *rpcBody
+		// The SDK checks Last-Event-ID after its first read of the body.
+		// Let that HTTP refusal take precedence over envelope validation.
+		if r.Method == http.MethodPost && r.Body != nil && len(r.Header.Values("Last-Event-ID")) == 0 {
+			body = &rpcBody{ReadCloser: r.Body}
+			wrapped := *r
+			wrapped.Body = body
+			r = &wrapped
+		}
 		next.ServeHTTP(ew, r)
 		if ew.status == 0 {
 			return
 		}
 		text := strings.TrimSpace(ew.body.String())
 		ctx := r.Context()
+		if ew.status == http.StatusBadRequest && body != nil {
+			if code := body.refusal(text); code != 0 {
+				observability.Refused(ctx, ew.status, "mcp_transport", "", rpcMessages[code])
+				writeRPCError(w, ew.status, code, body.id)
+				return
+			}
+		}
 		code, message, rule := "invalid_request", i18n.ErrorInvalidRequestNotMCP, "mcp_transport"
 		switch {
 		case ew.status >= http.StatusInternalServerError:
