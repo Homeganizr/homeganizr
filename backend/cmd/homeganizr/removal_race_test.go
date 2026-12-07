@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -243,4 +244,109 @@ func TestTheRemovalLeavesTheTasksTheMemberOnlyActedOn(t *testing.T) {
 	var actedBy *string
 	require.NoError(t, s.admin.QueryRow(ctx, `SELECT acted_by::text FROM occurrences WHERE id = $1`, open).Scan(&actedBy))
 	assert.Nil(t, actedBy, "what Kim did stays recorded, naming nobody")
+}
+
+// The writes of a task that repeats after completion race the removal of a
+// member like any other: completing or discarding opens the next occurrence
+// and an undo takes it back, all in the transaction that holds the member's
+// row last. The removed member's own write is refused and leaves nothing
+// behind; another member's write waits for the removal, then succeeds, and
+// nothing names the removed member.
+func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
+	type race struct {
+		s         appStack
+		ada, kim  tasksAPI
+		household string
+		kimID     string
+		task      string // repeats every week, first due today, given to assignee's answer, if any
+		open      string // its open occurrence
+	}
+	setUp := func(t *testing.T, assignee func(kimID string) any) race {
+		t.Helper()
+		s := newAppStack(t, appConfig(testHTTPConfig()))
+		adaCookie := s.createHousehold(t, "ada@example.com", "en")
+		kimCookie, kimMe := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
+		r := race{s: s, ada: tasksAPI{s, adaCookie}, kim: tasksAPI{s, kimCookie},
+			household: kimMe.Household.Id.String(), kimID: kimMe.Member.Id.String()}
+		var body map[string]any
+		require.NoError(t, json.Unmarshal([]byte(repeatingBody(t, "Filter", 1, "weeks", "2026-12-05", "")), &body))
+		if a := assignee(r.kimID); a != nil {
+			body["assignee_id"] = a
+		}
+		b, err := json.Marshal(body)
+		require.NoError(t, err)
+		r.task = r.ada.create(t, string(b)).ID
+		r.open = s.openOccurrence(t, r.task)
+		return r
+	}
+	nobody := func(string) any { return nil }
+	// noRowNamesKim checks that nothing names the removed member.
+	noRowNamesKim := func(t *testing.T, r race) {
+		t.Helper()
+		var n int
+		require.NoError(t, r.s.admin.QueryRow(t.Context(),
+			`SELECT (SELECT count(*) FROM occurrences WHERE acted_by = $1) + (SELECT count(*) FROM tasks WHERE assignee_id = $1)
+			 + (SELECT count(*) FROM sessions WHERE member_id = $1)`, r.kimID).Scan(&n))
+		assert.Zero(t, n)
+	}
+
+	for _, action := range []string{"complete", "discard"} {
+		t.Run("the removed member's "+action+", which would open the next occurrence", func(t *testing.T) {
+			r := setUp(t, nobody)
+			rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+				return r.kim.do(t, http.MethodPost, occurrencePath(r.open, action), "")
+			})
+			requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
+			assert.Equal(t, []string{"open"}, r.s.occurrenceStates(t, r.task), "no next occurrence")
+			assert.Equal(t, r.open, r.s.openOccurrence(t, r.task))
+			noRowNamesKim(t, r)
+			assert.Empty(t, r.s.logs.Find("handler failed"))
+		})
+	}
+
+	t.Run("the removed member's undo, which would take the next occurrence back", func(t *testing.T) {
+		r := setUp(t, nobody)
+		require.Equal(t, http.StatusOK, r.kim.do(t, http.MethodPost, occurrencePath(r.open, "complete"), "").Code)
+		next := r.s.openOccurrence(t, r.task)
+		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+			return r.kim.do(t, http.MethodPost, occurrencePath(r.open, "undo"), "")
+		})
+		requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
+		assert.Equal(t, []string{"done", "open"}, r.s.occurrenceStates(t, r.task))
+		assert.Equal(t, next, r.s.openOccurrence(t, r.task), "the next occurrence stays")
+		noRowNamesKim(t, r)
+		assert.Empty(t, r.s.logs.Find("handler failed"))
+	})
+
+	// The removal holds the row of the task given to Kim and writes it, and
+	// writes the occurrence Kim completed, which the open one follows.
+	// Ada's completion waits for the task's row, then opens the next
+	// occurrence after the one that followed Kim's.
+	t.Run("another member completing the task given to the member being removed, after their completion", func(t *testing.T) {
+		r := setUp(t, func(kimID string) any { return kimID })
+		require.Equal(t, http.StatusOK, r.kim.do(t, http.MethodPost, occurrencePath(r.open, "complete"), "").Code)
+		second := r.s.openOccurrence(t, r.task)
+		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+			return r.ada.do(t, http.MethodPost, occurrencePath(second, "complete"), "")
+		})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.JSONEq(t, `{"next_date":"2026-12-12"}`, rec.Body.String())
+		assert.Equal(t, []string{"done", "done", "open"}, r.s.occurrenceStates(t, r.task))
+		noRowNamesKim(t, r)
+		assert.Empty(t, r.s.logs.Find("handler failed"))
+	})
+
+	// Undo takes the household's tasks lock, which the removal holds first.
+	t.Run("another member's undo taking the next occurrence back", func(t *testing.T) {
+		r := setUp(t, func(kimID string) any { return kimID })
+		require.Equal(t, http.StatusOK, r.ada.do(t, http.MethodPost, occurrencePath(r.open, "complete"), "").Code)
+		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+			return r.ada.do(t, http.MethodPost, occurrencePath(r.open, "undo"), "")
+		})
+		require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
+		assert.Equal(t, []string{"open"}, r.s.occurrenceStates(t, r.task), "the next occurrence is gone")
+		assert.Equal(t, r.open, r.s.openOccurrence(t, r.task))
+		noRowNamesKim(t, r)
+		assert.Empty(t, r.s.logs.Find("handler failed"))
+	})
 }

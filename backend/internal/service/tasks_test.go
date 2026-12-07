@@ -755,6 +755,40 @@ func TestAMemberRemovedMeanwhileIsSignedOut(t *testing.T) {
 	assert.Len(t, f.pub.msgs, before, "a refusal publishes nothing")
 }
 
+// The same for a task that repeats after completion: the removed member's
+// completion or discard opens no next occurrence, and their undo leaves the
+// next occurrence in place.
+func TestAMemberRemovedMeanwhileIsSignedOutOfARepeatingTask(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	task := f.create(t, ctx, "open", every(1, schedule.Weeks, 6))
+	o := f.openOf(t, ctx, task.ID)
+	done := f.create(t, ctx, "done", every(1, schedule.Weeks, 6))
+	od := f.openOf(t, ctx, done.ID)
+	f.complete(t, ctx, od.ID)
+	next := f.openOf(t, ctx, done.ID)
+	occurrences, before := len(f.repo.occurrences), len(f.pub.msgs)
+	removed := func() { delete(f.repo.members, f.member) }
+
+	for name, write := range map[string]func() error{
+		"complete": func() error { return errOf(f.svc.Complete(ctx, o.ID)) },
+		"discard":  func() error { return errOf(f.svc.Discard(ctx, o.ID)) },
+		"undo":     func() error { return f.svc.Undo(ctx, od.ID) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			f.repo.members[f.member] = true
+			f.repo.waited = removed
+			t.Cleanup(func() { f.repo.waited = nil })
+			assert.ErrorIs(t, write(), auth.ErrNotSignedIn)
+		})
+	}
+	assert.Equal(t, schedule.Open, f.repo.occurrences[o.ID].State)
+	assert.Equal(t, o.ID, f.openOf(t, ctx, task.ID).ID, "no next occurrence")
+	assert.Equal(t, schedule.Done, f.repo.occurrences[od.ID].State)
+	assert.Equal(t, next.ID, f.openOf(t, ctx, done.ID).ID, "the next occurrence stays")
+	assert.Len(t, f.repo.occurrences, occurrences)
+	assert.Len(t, f.pub.msgs, before, "a refusal publishes nothing")
+}
+
 func TestUndo(t *testing.T) {
 	f, ctx := newTasksFixture(t)
 	other := uuid.New() // another member of the household
