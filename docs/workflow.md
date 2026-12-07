@@ -43,7 +43,8 @@ Logging and translations come first because both touch every file: the later the
 - Issue and pull request numbers are never written into files, commit messages, descriptions or comments (owner's rule, 2026-12-05): numbers change, as they did when the repository was recreated. Refer to work by its title.
 - The one exception, also the owner's rule (2026-12-05): every pull request description ends with a `Fixes #<number>` line naming its issue. That line closes the issue and moves it on the board when the pull request merges; linking through GitHub's linked-issues field alone left issues out of step. No other number appears in the description.
 - Every pull request says how to try the change, and includes a screenshot or recording when it touches the UI.
-- The owner merges. Agents never merge.
+- **A stack is handed over green** (owner's rule, 2026-12-07). The orchestrating thread makes sure the `ci` check has passed on the latest commit of every pull request in the stack, and the browser tests on the top one, before it says the stack is ready. A run still going, cancelled or skipped does not count. A check that cannot be made green is the first thing the thread reports.
+- The owner merges. Agents never merge, unless the owner tells a thread to merge its own stack. Then the thread merges bottom to top, each layer green before the next, and afterwards checks that the `ci` and `e2e` runs on `main` pass; a red `main` after its merge is that thread's next task.
 
 ## Agents
 
