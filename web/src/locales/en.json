@@ -544,6 +544,7 @@
     "hint": "Everyone signs in with their own account and sees every task in the house.",
     "loading": "Loading the members…",
     "loadFailed": "The members could not be loaded.",
+    "invitesLoadFailed": "The waiting invites could not be loaded.",
     "retry": "Try again",
     "you": "You",
     "invitedTag": "Invited",

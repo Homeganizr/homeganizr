@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { components } from "../../api/gen/schema";
@@ -337,4 +340,137 @@ test("the members' list that cannot be loaded offers to try again", async () => 
   renderApp("/house");
   const retry = await within(await screen.findByRole("region", { name: "Members" })).findByRole("button", { name: "Try again" });
   expect(retry).toBeVisible();
+});
+
+describe("review round 1", () => {
+  test("a failed invites read says so with a Try again key, keeps the members and the draft, and recovers", async () => {
+    let answers = 0;
+    const { user, state } = await open({ invites: [kim] }, (state) => ({
+      "GET /api/v1/invites": () => (++answers === 1 ? refusal(500, "internal") : json(200, state.invites)),
+    }));
+    expect(await within(panel()).findByText("The waiting invites could not be loaded.")).toBeVisible();
+    expect(within(panel()).getByText("Noor")).toBeVisible();
+    await user.type(nameField(), "Ki");
+    await user.click(within(panel()).getByRole("button", { name: "Try again" }));
+    expect(await within(panel()).findByText("kim@example.com")).toBeVisible();
+    expect(within(panel()).queryByText("The waiting invites could not be loaded.")).toBeNull();
+    expect(nameField()).toHaveValue("Ki");
+    expect(state.invites).toHaveLength(1);
+  });
+
+  test("a failed invites read is not shown to a member who is not the owner (nothing was asked)", async () => {
+    await open({}, {}, notSam);
+    expect(within(panel()).queryByText("The waiting invites could not be loaded.")).toBeNull();
+  });
+
+  test("the retry of a failed members list keeps its key and focus while the read is on its way, then focus goes on", async () => {
+    const wait = held(() => json(200, [samRow, noor]));
+    let answers = 0;
+    server = mockSession(sam, {
+      "GET /api/v1/members": () => (++answers === 1 ? refusal(500, "internal") : wait.handler()),
+      "GET /api/v1/invites": () => json(200, []),
+    });
+    renderApp("/house");
+    const retry = await within(await screen.findByRole("region", { name: "Members" })).findByRole("button", { name: "Try again" });
+    await userEvent.click(retry);
+    await userEvent.click(retry);
+    expect(count("GET /api/v1/members")).toBe(2);
+    expect(retry).toBeInTheDocument();
+    expect(retry).toHaveFocus();
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    wait.release();
+    await within(panel()).findByText("Noor");
+    expect(nameField()).toHaveFocus();
+  });
+
+  test("a reconnect reads the invites again even when the first read was still on its way", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.spyOn(Math, "random").mockReturnValue(1);
+    try {
+      let asked = 0;
+      const wait = held(() => json(200, []));
+      const { state, socket } = await open({}, (state) => ({
+        "GET /api/v1/invites": () => (++asked === 1 ? wait.handler() : json(200, state.invites)),
+      }));
+      act(() => socket.drop());
+      state.invites = [kim]; // added on another device while this one was away
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      const back = FakeWebSocket.all[1]!;
+      act(() => back.open());
+      act(() => back.receive({ type: "hello", version: "dev" }));
+      wait.release();
+      expect(await within(panel()).findByText("kim@example.com")).toBeVisible();
+      expect(count("GET /api/v1/invites")).toBe(2);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  test("a withdrawal that answers late does not take focus from the field the owner went on to", async () => {
+    const wait = held(noContent);
+    const { user, state } = await open({ invites: [kim] }, { [`DELETE /api/v1/invites/${kim.id}`]: wait.handler });
+    await user.click(await within(panel()).findByRole("button", { name: "Withdraw the invite for Kim" }));
+    await user.click(emailField());
+    await user.keyboard("a@b");
+    state.invites = [];
+    wait.release();
+    await waitFor(() => expect(within(panel()).queryByText("Kim")).toBeNull());
+    expect(emailField()).toHaveFocus();
+    expect(emailField()).toHaveValue("a@b");
+  });
+
+  test("adding a member that answers late does not take focus from where the owner went on to", async () => {
+    const wait = held(() => json(201, robin));
+    const { user } = await open({ invites: [kim] }, { "POST /api/v1/invites": wait.handler });
+    await fill(user, "Robin", "robin@example.com");
+    await user.click(addKey());
+    const elsewhere = await within(panel()).findByRole("button", { name: "Send again to Kim" });
+    elsewhere.focus();
+    wait.release();
+    await waitFor(() => expect(addKey()).not.toHaveAttribute("aria-disabled"));
+    expect(elsewhere).toHaveFocus();
+  });
+
+  test("a member removed elsewhere while this window's removal is on its way closes the dialog when that answers", async () => {
+    const wait = held(() => refusal(503, "unavailable"));
+    const { user, state, socket } = await open({}, { [`DELETE /api/v1/members/${noor.id}`]: wait.handler });
+    await user.click(within(panel()).getByRole("button", { name: "Remove Noor" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove member" }));
+    state.members = [samRow];
+    signal(socket, "members.changed");
+    await waitFor(() => expect(within(panel()).queryByText("Noor")).toBeNull());
+    expect(screen.getByRole("dialog")).toBeVisible();
+    wait.release();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(nameField()).toHaveFocus();
+  });
+
+  test("the wait note goes away when another invite is sent again, or one is added", async () => {
+    let tries = 0;
+    const { user, state } = await open({ invites: [kim] }, (state) => ({
+      [`POST /api/v1/invites/${kim.id}/resend`]: () => (++tries === 1 ? refusal(429, "too_many_requests") : json(200, kim)),
+      "POST /api/v1/invites": () => {
+        state.invites.push(robin);
+        return json(201, robin);
+      },
+    }));
+    const note = "Too many invites sent just now. Wait a little and try again.";
+    await user.click(await within(panel()).findByRole("button", { name: "Send again to Kim" }));
+    expect(await within(panel()).findByText(note)).toBeVisible();
+    await user.click(within(panel()).getByRole("button", { name: "Send again to Kim" }));
+    await waitFor(() => expect(within(panel()).queryByText(note)).toBeNull());
+    tries = 0;
+    await user.click(within(panel()).getByRole("button", { name: "Send again to Kim" }));
+    expect(await within(panel()).findByText(note)).toBeVisible();
+    await fill(user, "Robin", "robin@example.com");
+    await user.click(addKey());
+    await waitFor(() => expect(within(panel()).queryByText(note)).toBeNull());
+    expect(state.invites).toHaveLength(2);
+  });
+
+  test("a waiting invite's mark sits at the top of its row", () => {
+    const css = readFileSync(resolve(__dirname, "MembersPanel.module.css"), "utf8");
+    expect(css).toMatch(/\.waiting \.mark\s*\{[^}]*align-self:\s*flex-start/);
+  });
 });

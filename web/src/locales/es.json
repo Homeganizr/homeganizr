@@ -557,6 +557,7 @@
     "hint": "Cada persona entra con su propia cuenta y ve todas las tareas de la casa.",
     "loading": "Cargando los miembros…",
     "loadFailed": "No se pudieron cargar los miembros.",
+    "invitesLoadFailed": "No se pudieron cargar las invitaciones pendientes.",
     "retry": "Reintentar",
     "you": "Tú",
     "invitedTag": "Invitación",

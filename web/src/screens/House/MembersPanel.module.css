@@ -40,3 +40,8 @@
 
 .fields { display: grid; gap: 14px; }
 .addKey { padding: 0 var(--depth-sm) var(--depth-sm) 0; }
+
+/* The panel itself takes focus after a retry whose key has gone (a member who cannot add anyone): no ring on a block. */
+.panel:focus { outline: none; }
+/* A waiting invite's mark sits at the top beside the name, as in a member's row, not in the middle of the taller block. */
+.waiting .mark { align-self: flex-start; }

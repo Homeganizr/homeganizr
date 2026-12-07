@@ -557,6 +557,7 @@
     "hint": "Chacun se connecte avec son propre compte et voit toutes les tâches de la maison.",
     "loading": "Chargement des membres…",
     "loadFailed": "Impossible de charger les membres.",
+    "invitesLoadFailed": "Impossible de charger les invitations en attente.",
     "retry": "Réessayer",
     "you": "Toi",
     "invitedTag": "Invitation",

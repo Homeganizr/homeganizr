@@ -170,12 +170,18 @@ test("a browser already signed in is not joined: the link stays usable and the p
   expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
 });
 
-test("opening the link while signed in sends nothing and keeps the session", async () => {
+test("opening the link in a browser that is already signed in explains it, sends nothing, and offers the account", async () => {
+  const user = userEvent.setup();
   server = mockSession(sam);
   const { client } = renderApp(link);
-  await screen.findByRole("heading", { name: "Now" });
+  expect(await screen.findByRole("heading", { name: "Join your household" })).toBeInTheDocument();
+  expect(screen.getByText("You're already signed in. Sign out and reopen the same link to join.")).toBeVisible();
   expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+  expect(window.location.hash).toBe("");
   expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
+  expect(server.requests).not.toContain(endpoint);
+  await user.click(screen.getByRole("link", { name: "Open signed-in account" }));
+  await screen.findByRole("heading", { name: "Now" });
   expect(server.requests).not.toContain(endpoint);
 });
 

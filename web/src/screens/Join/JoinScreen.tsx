@@ -7,7 +7,7 @@ import { TextInput } from "../../components/TextInput/TextInput";
 import { AuthHeading, AuthLayout, authStyles } from "../Auth/AuthLayout";
 import { NoteRegion, useNote } from "../Auth/Note";
 import { maxPasswordLength } from "../Auth/password";
-import { RedirectIfMember } from "../../session/RequireMember";
+import { RedirectIfMember, SessionStatus } from "../../session/RequireMember";
 import { useAcceptInvite, useCookieRequest, useMe } from "../../session/queries";
 
 /** The password must have at least this many characters (counted as characters, as the server does). */
@@ -42,10 +42,19 @@ export function JoinScreen({ links, setLinks }: { links: JoinLinks; setLinks: Di
     void navigate({ pathname, search }, { replace: true, state: { ...state, joinEntry } });
   }, [hash, location, navigate, pathname, search, setLinks, state]);
 
+  // Whether this browser already held a session when the link was opened (null until the session is known). Only a
+  // session that begins here, by pressing Join, is sent on to Now; one that was there already is told (JoinSignedIn).
+  const [signedInOnArrival, setSignedInOnArrival] = useState<boolean | null>(null);
+  const me = useMe();
+  if (me.data === null && signedInOnArrival !== false) setSignedInOnArrival(false);
+  else if (me.data && signedInOnArrival === null) setSignedInOnArrival(true);
+
   // Clean the address before mounting the auth gate, which may itself redirect an already signed-in member.
   if (hash) return null;
   const entry = (state as JoinHistoryState | null)?.joinEntry;
   const token = entry === undefined ? undefined : links.get(entry);
+  if (me.data === undefined) return <SessionStatus />;
+  if (me.data && signedInOnArrival && token) return <JoinSignedIn />;
   return (
     <RedirectIfMember>
       {entry !== undefined && token ? (
@@ -64,6 +73,25 @@ export function JoinScreen({ links, setLinks }: { links: JoinLinks; setLinks: Di
         <JoinUnusable />
       )}
     </RedirectIfMember>
+  );
+}
+
+/**
+ * The link opened in a browser that is already signed in: nobody is joined (the link stays usable, held in memory
+ * for when the person signs out), and the person is told so and can open the account they are signed in to.
+ */
+function JoinSignedIn() {
+  const { t } = useTranslation();
+  return (
+    <AuthLayout variant="compact" headingId="join-title">
+      <AuthHeading id="join-title" title={t("screens.join.title")} />
+      <p className={[authStyles.intro, authStyles.confirmationIntro].join(" ")}>{t("screens.join.alreadySignedIn")}</p>
+      <div className={authStyles.start}>
+        <ButtonLink to="/now" variant="primary" size="lg" block>
+          {t("screens.join.openAccount")}
+        </ButtonLink>
+      </div>
+    </AuthLayout>
   );
 }
 

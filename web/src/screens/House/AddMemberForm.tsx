@@ -4,6 +4,7 @@ import { Button } from "../../components/Button/Button";
 import { TextInput } from "../../components/TextInput/TextInput";
 import { Label } from "../../components/Type/Type";
 import { inviteRefusalOf, useAddInvite, type InviteRefusal } from "../../members/queries";
+import { keyboardStillIn } from "./keyboardStillIn";
 import rooms from "./RoomsPanel.module.css";
 import styles from "./MembersPanel.module.css";
 
@@ -36,7 +37,16 @@ function Note({ id, problem }: { id: string; problem: Problem }) {
  * keeps focus), and a second press sends nothing: the guard is a ref, set when the request goes and cleared when it
  * settles.
  */
-export function AddMemberForm({ say, nameField }: { say: (text: string) => void; nameField: RefObject<HTMLInputElement | null> }) {
+export function AddMemberForm({
+  say,
+  nameField,
+  onAdd,
+}: {
+  say: (text: string) => void;
+  nameField: RefObject<HTMLInputElement | null>;
+  /** Called when an invite goes out, so that a note about an earlier request does not stay beside the new one. */
+  onAdd: () => void;
+}) {
   const { t } = useTranslation();
   const addInvite = useAddInvite();
   const emailField = useRef<HTMLInputElement>(null);
@@ -64,6 +74,8 @@ export function AddMemberForm({ say, nameField }: { say: (text: string) => void;
     }
     busy.current = true;
     setAdding(true);
+    onAdd();
+    const form = event.currentTarget;
     const invited = name.trim();
     void (async () => {
       let focus = nameField;
@@ -87,7 +99,7 @@ export function AddMemberForm({ say, nameField }: { say: (text: string) => void;
         busy.current = false;
         setAdding(false);
       }
-      focus.current?.focus(); // ready for the next one, or to correct this one, whether the key or Enter was pressed
+      if (keyboardStillIn(form)) focus.current?.focus(); // ready for the next one, or to correct this one, whether the key or Enter was pressed
     })();
   }
 
