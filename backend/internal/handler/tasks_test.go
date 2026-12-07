@@ -28,15 +28,18 @@ import (
 type stubTasks struct {
 	now  service.Now
 	task store.Task
+	next schedule.Date // what Complete and Discard answer
 	err  error
 	got  *service.TaskInput
 }
 
 func (s stubTasks) GetNow(context.Context) (service.Now, error)        { return s.now, s.err }
 func (s stubTasks) Get(context.Context, uuid.UUID) (store.Task, error) { return s.task, s.err }
-func (s stubTasks) Complete(context.Context, uuid.UUID) error          { return s.err }
-func (s stubTasks) Discard(context.Context, uuid.UUID) error           { return s.err }
-func (s stubTasks) Undo(context.Context, uuid.UUID) error              { return s.err }
+func (s stubTasks) Complete(context.Context, uuid.UUID) (schedule.Date, error) {
+	return s.next, s.err
+}
+func (s stubTasks) Discard(context.Context, uuid.UUID) (schedule.Date, error) { return s.next, s.err }
+func (s stubTasks) Undo(context.Context, uuid.UUID) error                     { return s.err }
 func (s stubTasks) Create(_ context.Context, in service.TaskInput) (store.Task, error) {
 	if s.got != nil {
 		*s.got = in
@@ -127,14 +130,63 @@ func TestTaskAnswers(t *testing.T) {
 		assert.IsType(t, gen.UpdateTask200JSONResponse{}, resp)
 		assert.Equal(t, service.TaskInput{Title: "Bins", Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}, got)
 	})
+	t.Run("a repeating task", func(t *testing.T) {
+		monthly := schedule.Schedule{Kind: schedule.AfterCompletionKind, AfterCompletion: schedule.AfterCompletion{
+			Interval: schedule.Interval{Every: 2, Unit: schedule.Weeks}, FirstDue: schedule.Date{Year: 2026, Month: 12, Day: 9},
+			End: schedule.Date{Year: 2027, Month: 3, Day: 1},
+		}}
+		rep := store.Task{ID: task.ID, Title: "Filter", Schedule: monthly}
+		resp, err := tasksHandler(stubTasks{task: rep}).GetTask(ctx, gen.GetTaskRequestObject{TaskId: task.ID})
+		require.NoError(t, err)
+		raw, err := json.Marshal(resp)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Filter",
+			"schedule":{"kind":"afterCompletion","every":2,"unit":"weeks","firstDue":"2026-12-09","end":"2027-03-01"}}`, string(raw))
+
+		var body gen.TaskInput
+		require.NoError(t, json.Unmarshal([]byte(`{"title":"Filter","schedule":{"kind":"afterCompletion","every":2,"unit":"weeks","firstDue":"2026-12-09","end":"2027-03-01"}}`), &body))
+		var got service.TaskInput
+		_, err = tasksHandler(stubTasks{task: rep, got: &got}).CreateTask(ctx, gen.CreateTaskRequestObject{Body: &body})
+		require.NoError(t, err)
+		assert.Equal(t, service.TaskInput{Title: "Filter", Schedule: monthly}, got, "the body maps onto the engine's schedule")
+
+		now := service.Now{DueToday: []store.NowOccurrence{{ID: uuid.New(), Due: monthly.AfterCompletion.FirstDue, Task: rep}}}
+		nowResp, err := tasksHandler(stubTasks{now: now}).GetNow(ctx, gen.GetNowRequestObject{})
+		require.NoError(t, err)
+		raw, err = json.Marshal(nowResp)
+		require.NoError(t, err)
+		assert.Contains(t, string(raw), `"schedule":{"end":"2027-03-01","every":2,"firstDue":"2026-12-09","kind":"afterCompletion","unit":"weeks"}`)
+		assert.Empty(t, logs.Find("entry left out of Now: its schedule cannot be sent"))
+	})
+	t.Run("a calendar schedule is not a task's", func(t *testing.T) {
+		var body gen.TaskInput
+		require.NoError(t, json.Unmarshal([]byte(`{"title":"x","schedule":{"kind":"calendar","from":"2026-12-01","rule":{"pattern":"interval","every":1,"unit":"days"}}}`), &body))
+		resp, err := tasksHandler(stubTasks{}).CreateTask(ctx, gen.CreateTaskRequestObject{Body: &body})
+		require.NoError(t, err)
+		assert.IsType(t, gen.CreateTask400JSONResponse{}, resp)
+	})
 	t.Run("actions", func(t *testing.T) {
 		h := tasksHandler(stubTasks{})
 		c, err := h.CompleteOccurrence(ctx, gen.CompleteOccurrenceRequestObject{OccurrenceId: uuid.New()})
 		require.NoError(t, err)
-		assert.Equal(t, gen.CompleteOccurrence200JSONResponse{}, c)
+		raw, err := json.Marshal(c)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{}`, string(raw), "nothing follows: no next_date, and nothing about the occurrence closed")
 		d, err := h.DiscardOccurrence(ctx, gen.DiscardOccurrenceRequestObject{OccurrenceId: uuid.New()})
 		require.NoError(t, err)
 		assert.Equal(t, gen.DiscardOccurrence200JSONResponse{}, d)
+
+		h = tasksHandler(stubTasks{next: schedule.Date{Year: 2027, Month: 1, Day: 6}})
+		c, err = h.CompleteOccurrence(ctx, gen.CompleteOccurrenceRequestObject{OccurrenceId: uuid.New()})
+		require.NoError(t, err)
+		raw, err = json.Marshal(c)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"next_date":"2027-01-06"}`, string(raw))
+		d, err = h.DiscardOccurrence(ctx, gen.DiscardOccurrenceRequestObject{OccurrenceId: uuid.New()})
+		require.NoError(t, err)
+		raw, err = json.Marshal(d)
+		require.NoError(t, err)
+		assert.JSONEq(t, `{"next_date":"2027-01-06"}`, string(raw))
 		u, err := h.UndoOccurrence(ctx, gen.UndoOccurrenceRequestObject{OccurrenceId: uuid.New()})
 		require.NoError(t, err)
 		assert.Equal(t, gen.UndoOccurrence204Response{}, u)

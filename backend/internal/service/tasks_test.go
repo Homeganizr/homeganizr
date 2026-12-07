@@ -40,6 +40,8 @@ type memTasks struct {
 	// waited runs when a lock is granted (the household's or a task's row),
 	// as if the request had waited for it.
 	waited func()
+	// deleted counts the occurrences taken back by an undo.
+	deleted int
 }
 
 func newMemTasks() *memTasks {
@@ -130,6 +132,35 @@ func (m memOccurrences) Open(ctx context.Context, id, taskID uuid.UUID, due sche
 	return o, nil
 }
 
+func (m memOccurrences) OpenNext(ctx context.Context, id, taskID, follows uuid.UUID, due schedule.Date, at time.Time) (store.Occurrence, error) {
+	o, err := m.Open(ctx, id, taskID, due, at)
+	if err != nil {
+		return o, err
+	}
+	o.FollowsID = &follows
+	m.occurrences[id] = o
+	return o, nil
+}
+
+func (m memOccurrences) Following(_ context.Context, id uuid.UUID) (store.Occurrence, error) {
+	for _, o := range m.occurrences {
+		if o.FollowsID != nil && *o.FollowsID == id {
+			return o, nil
+		}
+	}
+	return store.Occurrence{}, store.ErrNotFound
+}
+
+func (m memOccurrences) DeleteNext(_ context.Context, id uuid.UUID) error {
+	o, ok := m.occurrences[id]
+	if !ok || o.State != schedule.Open || o.FollowsID == nil {
+		return store.ErrOccurrenceNotOpen
+	}
+	delete(m.occurrences, id)
+	m.deleted++
+	return nil
+}
+
 func (m memOccurrences) Get(_ context.Context, id uuid.UUID) (store.Occurrence, error) {
 	o, ok := m.occurrences[id]
 	if !ok {
@@ -196,6 +227,9 @@ func (m memOccurrences) ListOpen(context.Context) ([]store.NowOccurrence, error)
 	}
 	return out, nil
 }
+
+// errOf is the error of a completion or a discard, without its next date.
+func errOf(_ schedule.Date, err error) error { return err }
 
 // lockedTx runs fn holding a mutex, as a database transaction would keep
 // one change from seeing another half done.
@@ -365,8 +399,8 @@ func TestOnlyOpenOccurrencesAreOnNow(t *testing.T) {
 	done := f.create(t, ctx, "done", noDate())
 	discarded := f.create(t, ctx, "discarded", noDate())
 	f.create(t, ctx, "open", noDate())
-	require.NoError(t, f.svc.Complete(ctx, f.openOf(t, ctx, done.ID).ID))
-	require.NoError(t, f.svc.Discard(ctx, f.openOf(t, ctx, discarded.ID).ID))
+	require.NoError(t, errOf(f.svc.Complete(ctx, f.openOf(t, ctx, done.ID).ID)))
+	require.NoError(t, errOf(f.svc.Discard(ctx, f.openOf(t, ctx, discarded.ID).ID)))
 	assert.Equal(t, []string{"open"}, titles(f.now(t, ctx).AnyTime))
 }
 
@@ -560,7 +594,7 @@ func TestChangingTheScheduleReplacesTheOccurrence(t *testing.T) {
 func TestANewDateBringsADoneTaskBack(t *testing.T) {
 	f, ctx := newTasksFixture(t)
 	task := f.create(t, ctx, "t", noDate())
-	require.NoError(t, f.svc.Complete(ctx, f.openOf(t, ctx, task.ID).ID))
+	require.NoError(t, errOf(f.svc.Complete(ctx, f.openOf(t, ctx, task.ID).ID)))
 
 	// The same schedule: still done.
 	_, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "renamed", Schedule: noDate()})
@@ -581,7 +615,7 @@ func TestTheCeilingOnOpenTasks(t *testing.T) {
 	f, ctx := newTasksFixture(t)
 	open := f.create(t, ctx, "open", noDate())
 	finished := f.create(t, ctx, "finished", noDate())
-	require.NoError(t, f.svc.Complete(ctx, f.openOf(t, ctx, finished.ID).ID))
+	require.NoError(t, errOf(f.svc.Complete(ctx, f.openOf(t, ctx, finished.ID).ID)))
 	f.repo.extraOpen = service.MaxOpenTasks - 1 // with "open": exactly the ceiling
 	published := len(f.pub.msgs)
 
@@ -615,21 +649,21 @@ func TestCompletingAndDiscarding(t *testing.T) {
 	b := f.create(t, ctx, "b", noDate())
 	oa, ob := f.openOf(t, ctx, a.ID), f.openOf(t, ctx, b.ID)
 
-	require.NoError(t, f.svc.Complete(ctx, oa.ID))
+	require.NoError(t, errOf(f.svc.Complete(ctx, oa.ID)))
 	done := f.repo.occurrences[oa.ID]
 	assert.Equal(t, schedule.Done, done.State)
 	assert.Equal(t, day(6), done.ActedOn, "the day of the action, in the household")
 	assert.Equal(t, &f.member, done.ActedBy)
 	assert.Equal(t, f.clock.t, done.ActedAt)
-	assert.ErrorIs(t, f.svc.Complete(ctx, oa.ID), service.ErrOccurrenceNotOpen)
-	assert.ErrorIs(t, f.svc.Discard(ctx, oa.ID), service.ErrOccurrenceNotOpen)
+	assert.ErrorIs(t, errOf(f.svc.Complete(ctx, oa.ID)), service.ErrOccurrenceNotOpen)
+	assert.ErrorIs(t, errOf(f.svc.Discard(ctx, oa.ID)), service.ErrOccurrenceNotOpen)
 
-	require.NoError(t, f.svc.Discard(ctx, ob.ID))
+	require.NoError(t, errOf(f.svc.Discard(ctx, ob.ID)))
 	assert.Equal(t, schedule.Discarded, f.repo.occurrences[ob.ID].State)
-	assert.ErrorIs(t, f.svc.Complete(ctx, ob.ID), service.ErrOccurrenceNotOpen)
+	assert.ErrorIs(t, errOf(f.svc.Complete(ctx, ob.ID)), service.ErrOccurrenceNotOpen)
 
-	assert.ErrorIs(t, f.svc.Complete(ctx, uuid.New()), service.ErrOccurrenceNotFound)
-	assert.ErrorIs(t, f.svc.Discard(ctx, uuid.New()), service.ErrOccurrenceNotFound)
+	assert.ErrorIs(t, errOf(f.svc.Complete(ctx, uuid.New())), service.ErrOccurrenceNotFound)
+	assert.ErrorIs(t, errOf(f.svc.Discard(ctx, uuid.New())), service.ErrOccurrenceNotFound)
 
 	completed := f.logs.One("occurrence completed")
 	assert.Equal(t, "INFO", completed.Level)
@@ -652,9 +686,9 @@ func TestRacingCompletesGiveOneSuccess(t *testing.T) {
 	for i := range n {
 		wg.Go(func() {
 			if i%2 == 0 {
-				errs <- f.svc.Complete(ctx, o.ID)
+				errs <- errOf(f.svc.Complete(ctx, o.ID))
 			} else {
-				errs <- f.svc.Discard(ctx, o.ID)
+				errs <- errOf(f.svc.Discard(ctx, o.ID))
 			}
 		})
 	}
@@ -679,7 +713,7 @@ func TestUndo(t *testing.T) {
 	t.Run("within the window, by any member", func(t *testing.T) {
 		task := f.create(t, ctx, "t", noDate())
 		o := f.openOf(t, ctx, task.ID)
-		require.NoError(t, f.svc.Complete(ctx, o.ID))
+		require.NoError(t, errOf(f.svc.Complete(ctx, o.ID)))
 		f.clock.Advance(service.DefaultUndoWindow)
 		require.NoError(t, f.svc.Undo(otherCtx, o.ID), "exactly 10 seconds is still in time")
 		back := f.repo.occurrences[o.ID]
@@ -687,7 +721,7 @@ func TestUndo(t *testing.T) {
 			"open again, the recorded action cleared")
 		assert.Equal(t, o.ID.String(), f.logs.One("occurrence reopened").Str(observability.KeyOccurrenceID))
 
-		require.NoError(t, f.svc.Discard(ctx, o.ID))
+		require.NoError(t, errOf(f.svc.Discard(ctx, o.ID)))
 		require.NoError(t, f.svc.Undo(ctx, o.ID), "a discard is undone the same way")
 		assert.Equal(t, schedule.Open, f.repo.occurrences[o.ID].State)
 		assert.ErrorIs(t, f.svc.Undo(ctx, o.ID), service.ErrCannotUndo, "an open occurrence cannot be undone")
@@ -695,7 +729,7 @@ func TestUndo(t *testing.T) {
 	t.Run("too late", func(t *testing.T) {
 		task := f.create(t, ctx, "t", noDate())
 		o := f.openOf(t, ctx, task.ID)
-		require.NoError(t, f.svc.Discard(ctx, o.ID))
+		require.NoError(t, errOf(f.svc.Discard(ctx, o.ID)))
 		f.clock.Advance(service.DefaultUndoWindow + time.Microsecond)
 		assert.ErrorIs(t, f.svc.Undo(ctx, o.ID), service.ErrCannotUndo)
 		assert.Equal(t, schedule.Discarded, f.repo.occurrences[o.ID].State)
@@ -703,7 +737,7 @@ func TestUndo(t *testing.T) {
 	t.Run("the task has another open occurrence", func(t *testing.T) {
 		task := f.create(t, ctx, "t", noDate())
 		o := f.openOf(t, ctx, task.ID)
-		require.NoError(t, f.svc.Complete(ctx, o.ID))
+		require.NoError(t, errOf(f.svc.Complete(ctx, o.ID)))
 		_, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: onDay(6)})
 		require.NoError(t, err)
 		assert.ErrorIs(t, f.svc.Undo(ctx, o.ID), service.ErrCannotUndo)
@@ -738,7 +772,7 @@ func TestUndoKeepsTheCeiling(t *testing.T) {
 	}
 	for _, task := range tasks {
 		o := f.openOf(t, ctx, task.ID)
-		require.NoError(t, f.svc.Discard(ctx, o.ID))
+		require.NoError(t, errOf(f.svc.Discard(ctx, o.ID)))
 		f.create(t, ctx, "takes the place", noDate())
 		assert.ErrorIs(t, f.svc.Undo(ctx, o.ID), service.ErrCannotUndo, "the one answer for a refused undo")
 		assert.Equal(t, schedule.Discarded, f.repo.occurrences[o.ID].State)
@@ -749,13 +783,13 @@ func TestUndoKeepsTheCeiling(t *testing.T) {
 	f.repo.extraOpen -= 2
 	last := f.create(t, ctx, "last", noDate())
 	lo := f.openOf(t, ctx, last.ID)
-	require.NoError(t, f.svc.Complete(ctx, lo.ID))
+	require.NoError(t, errOf(f.svc.Complete(ctx, lo.ID)))
 	locks := f.repo.locked
 	require.NoError(t, f.svc.Undo(ctx, lo.ID))
 	assert.Equal(t, locks+1, f.repo.locked)
 
 	// The lock could not be had: busy, nothing changed.
-	require.NoError(t, f.svc.Complete(ctx, lo.ID))
+	require.NoError(t, errOf(f.svc.Complete(ctx, lo.ID)))
 	f.repo.lockErr = store.ErrTasksBusy
 	assert.ErrorIs(t, f.svc.Undo(ctx, lo.ID), service.ErrTasksBusy)
 	assert.Equal(t, schedule.Done, f.repo.occurrences[lo.ID].State)
@@ -768,13 +802,13 @@ func TestUndoBringsBackOnlyTheLatestOccurrence(t *testing.T) {
 	f, ctx := newTasksFixture(t)
 	task := f.create(t, ctx, "t", onDay(6))
 	first := f.openOf(t, ctx, task.ID)
-	require.NoError(t, f.svc.Complete(ctx, first.ID))
+	require.NoError(t, errOf(f.svc.Complete(ctx, first.ID)))
 	f.clock.Advance(time.Second)
 	_, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: onDay(9)})
 	require.NoError(t, err)
 	second := f.openOf(t, ctx, task.ID)
 	f.clock.Advance(time.Second)
-	require.NoError(t, f.svc.Complete(ctx, second.ID))
+	require.NoError(t, errOf(f.svc.Complete(ctx, second.ID)))
 
 	assert.ErrorIs(t, f.svc.Undo(ctx, first.ID), service.ErrCannotUndo)
 	assert.Equal(t, schedule.Done, f.repo.occurrences[first.ID].State)
@@ -799,7 +833,7 @@ func TestTheClockIsReadOnceTheLocksAreHeld(t *testing.T) {
 	// and a half: done on the 7th, at that moment.
 	f.clock.t = time.Date(2026, 12, 6, 10, 59, 59, 500_000_000, time.UTC)
 	o := f.openOf(t, ctx, task.ID)
-	require.NoError(t, f.svc.Complete(ctx, o.ID))
+	require.NoError(t, errOf(f.svc.Complete(ctx, o.ID)))
 	done := f.repo.occurrences[o.ID]
 	assert.Equal(t, f.clock.t, done.ActedAt, "done when the task's row was had")
 	assert.Equal(t, day(7), done.ActedOn, "the day of that same moment, in the household")
@@ -817,14 +851,14 @@ func TestTaskWritesAreLimitedPerMember(t *testing.T) {
 	f.svc.Limiter = service.NewMemberLimiter(60, 2, f.clock.Now)
 	task := f.create(t, ctx, "t", noDate())
 	o := f.openOf(t, ctx, task.ID)
-	require.NoError(t, f.svc.Complete(ctx, o.ID))
+	require.NoError(t, errOf(f.svc.Complete(ctx, o.ID)))
 
 	var tooMany *service.TooManyError
 	for name, call := range map[string]func() error{
 		"create":   func() error { _, err := f.svc.Create(ctx, service.TaskInput{Title: "t", Schedule: noDate()}); return err },
 		"update":   func() error { _, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: noDate()}); return err },
-		"complete": func() error { return f.svc.Complete(ctx, o.ID) },
-		"discard":  func() error { return f.svc.Discard(ctx, o.ID) },
+		"complete": func() error { return errOf(f.svc.Complete(ctx, o.ID)) },
+		"discard":  func() error { return errOf(f.svc.Discard(ctx, o.ID)) },
 		"undo":     func() error { return f.svc.Undo(ctx, o.ID) },
 	} {
 		err := call()
@@ -858,7 +892,7 @@ func TestTaskOperationsNeedASignedInMember(t *testing.T) {
 	require.Error(t, err)
 	_, err = f.svc.Create(ctx, service.TaskInput{Title: "t", Schedule: noDate()})
 	require.Error(t, err)
-	require.Error(t, f.svc.Complete(ctx, uuid.New()))
+	require.Error(t, errOf(f.svc.Complete(ctx, uuid.New())))
 	require.Error(t, f.svc.Undo(ctx, uuid.New()))
 	_, err = (&service.MemberService{}).List(ctx)
 	require.Error(t, err)

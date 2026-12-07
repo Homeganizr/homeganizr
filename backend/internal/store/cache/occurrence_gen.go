@@ -19,6 +19,18 @@ func (r *OccurrenceRepository) Close(ctx context.Context, id uuid.UUID, a store.
 	return r.next.Close(ctx, id, a)
 }
 
+// DeleteNext passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *OccurrenceRepository) DeleteNext(ctx context.Context, id uuid.UUID) error {
+	return r.next.DeleteNext(ctx, id)
+}
+
+// Following passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *OccurrenceRepository) Following(ctx context.Context, id uuid.UUID) (store.Occurrence, error) {
+	return r.next.Following(ctx, id)
+}
+
 // Get passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *OccurrenceRepository) Get(ctx context.Context, id uuid.UUID) (store.Occurrence, error) {
@@ -47,6 +59,12 @@ func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurre
 // file to cache it: the generator then leaves it alone.
 func (r *OccurrenceRepository) Open(ctx context.Context, id uuid.UUID, taskID uuid.UUID, due schedule.Date, at time.Time) (store.Occurrence, error) {
 	return r.next.Open(ctx, id, taskID, due, at)
+}
+
+// OpenNext passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *OccurrenceRepository) OpenNext(ctx context.Context, id uuid.UUID, taskID uuid.UUID, follows uuid.UUID, due schedule.Date, at time.Time) (store.Occurrence, error) {
+	return r.next.OpenNext(ctx, id, taskID, follows, due, at)
 }
 
 // Reopen passes the call to the next layer. Write it by hand in a sibling

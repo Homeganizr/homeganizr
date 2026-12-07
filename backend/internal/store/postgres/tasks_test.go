@@ -692,3 +692,129 @@ func TestTaskRepositoriesRefuseOutsideAHouseholdTransaction(t *testing.T) {
 	err = d.inIdentity(t, func(ctx context.Context) error { return NewTaskRepository().Lock(ctx) })
 	assert.ErrorIs(t, err, ErrNotHouseholdTransaction)
 }
+
+// A task that repeats after completion is written and read back whole, by
+// every read, and an edit to another kind empties its columns.
+func TestRepeatingTasksAreStored(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, member := d.household(t, "a@example.com")
+	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
+	monthly := schedule.Schedule{Kind: schedule.AfterCompletionKind, AfterCompletion: schedule.AfterCompletion{
+		Interval: schedule.Interval{Every: 3, Unit: schedule.Months}, FirstDue: tomorrow,
+	}}
+	ending := monthly
+	ending.AfterCompletion.End = schedule.Date{Year: 2027, Month: time.June, Day: 30}
+	ending.AfterCompletion.Interval = schedule.Interval{Every: 999, Unit: schedule.Days}
+
+	var task store.Task
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		var err error
+		task, err = tasks.Create(ctx, newID(), store.TaskFields{Title: "Filter", Schedule: monthly}, at)
+		require.NoError(t, err)
+		assert.Equal(t, monthly, task.Schedule)
+		got, err := tasks.Get(ctx, task.ID)
+		require.NoError(t, err)
+		assert.Equal(t, monthly, got.Schedule)
+		for _, unit := range []schedule.Unit{schedule.Days, schedule.Weeks, schedule.Years} {
+			s := ending
+			s.AfterCompletion.Interval.Unit = unit
+			got, err = tasks.Update(ctx, task.ID, store.TaskFields{Title: "Filter", Schedule: s}, at)
+			require.NoError(t, err)
+			assert.Equal(t, s, got.Schedule, unit.String())
+		}
+		got, err = tasks.Update(ctx, task.ID, store.TaskFields{Title: "Filter", Schedule: ending}, at)
+		require.NoError(t, err)
+		assert.Equal(t, ending, got.Schedule, "with its end date")
+		_, err = occurrences.Open(ctx, newID(), task.ID, tomorrow, at)
+		return err
+	}))
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		list, err := occurrences.ListOpen(ctx)
+		require.NoError(t, err)
+		require.Len(t, list, 1)
+		assert.Equal(t, ending, list[0].Task.Schedule, "Now reads the schedule too")
+		got, err := tasks.GetForUpdate(ctx, task.ID)
+		require.NoError(t, err)
+		assert.Equal(t, ending, got.Schedule)
+
+		// To one-off and back: the other kind's columns are emptied, or the
+		// table's checks would refuse the row.
+		got, err = tasks.Update(ctx, task.ID, store.TaskFields{Title: "Filter", Schedule: noDate}, at)
+		require.NoError(t, err)
+		assert.Equal(t, noDate, got.Schedule)
+		got, err = tasks.Update(ctx, task.ID, store.TaskFields{Title: "Filter", Schedule: monthly, AssigneeID: &member}, at)
+		require.NoError(t, err)
+		assert.Equal(t, monthly, got.Schedule)
+
+		_, err = tasks.Create(ctx, newID(), store.TaskFields{Title: "x", Schedule: schedule.Schedule{Kind: schedule.CalendarKind}}, at)
+		assert.ErrorIs(t, err, errUnstorableSchedule, "a calendar schedule cannot be stored yet")
+		return nil
+	}))
+}
+
+// The next occurrence an action set is found by the one it follows, and
+// only an open one is taken back.
+func TestTheNextOccurrenceIsFoundAndTakenBack(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, member := d.household(t, "a@example.com")
+	other, _ := d.household(t, "b@example.com")
+	task, first := d.addTask(t, hh, store.TaskFields{Title: "t", Schedule: noDate})
+	occurrences := NewOccurrenceRepository()
+	next := schedule.Date{Year: 2026, Month: time.December, Day: 13}
+
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		_, err := occurrences.Following(ctx, first.ID)
+		require.ErrorIs(t, err, store.ErrNotFound, "nothing follows yet")
+		require.NoError(t, occurrences.Close(ctx, first.ID, store.Action{State: schedule.Done, On: tomorrow, By: &member, At: at}))
+		opened, err := occurrences.OpenNext(ctx, newID(), task.ID, first.ID, next, at.Add(time.Second))
+		require.NoError(t, err)
+		require.NotNil(t, opened.FollowsID)
+		assert.Equal(t, first.ID, *opened.FollowsID)
+		assert.Equal(t, next, opened.Due)
+		assert.Nil(t, first.FollowsID, "a task's first occurrence follows none")
+
+		found, err := occurrences.Following(ctx, first.ID)
+		require.NoError(t, err)
+		assert.Equal(t, opened, found)
+		latest, err := occurrences.Latest(ctx, task.ID)
+		require.NoError(t, err)
+		assert.Equal(t, opened.ID, latest.ID)
+
+		assert.ErrorIs(t, occurrences.DeleteNext(ctx, first.ID), store.ErrOccurrenceNotOpen, "a task's first occurrence is never removed")
+		require.NoError(t, occurrences.DeleteNext(ctx, opened.ID))
+		_, err = occurrences.Get(ctx, opened.ID)
+		require.ErrorIs(t, err, store.ErrNotFound, "removed, not kept")
+		_, err = occurrences.Following(ctx, first.ID)
+		require.ErrorIs(t, err, store.ErrNotFound)
+		require.NoError(t, occurrences.Reopen(ctx, first.ID))
+
+		// A next occurrence that was handled stays.
+		require.NoError(t, occurrences.Close(ctx, first.ID, store.Action{State: schedule.Discarded, On: tomorrow, By: &member, At: at}))
+		again, err := occurrences.OpenNext(ctx, newID(), task.ID, first.ID, next, at.Add(2*time.Second))
+		require.NoError(t, err)
+		require.NoError(t, occurrences.Close(ctx, again.ID, store.Action{State: schedule.Done, On: tomorrow, By: &member, At: at}))
+		assert.ErrorIs(t, occurrences.DeleteNext(ctx, again.ID), store.ErrOccurrenceNotOpen)
+		return nil
+	}))
+
+	// One open occurrence per task still (the statement fails, so in a
+	// transaction of its own).
+	err := d.inHousehold(t, hh, func(ctx context.Context) error {
+		require.NoError(t, occurrences.Reopen(ctx, first.ID))
+		_, err := occurrences.OpenNext(ctx, newID(), task.ID, first.ID, next, at)
+		return err
+	})
+	require.ErrorIs(t, err, store.ErrOpenOccurrenceExists)
+
+	// Another household reaches none of it.
+	require.NoError(t, d.inHousehold(t, other, func(ctx context.Context) error {
+		_, err := occurrences.Following(ctx, first.ID)
+		require.ErrorIs(t, err, store.ErrNotFound)
+		return nil
+	}))
+	err = d.inHousehold(t, other, func(ctx context.Context) error {
+		_, err := occurrences.OpenNext(ctx, newID(), task.ID, first.ID, next, at)
+		return err
+	})
+	assert.Equal(t, "23503", pgCode(err), "neither the task nor the occurrence is b's")
+}

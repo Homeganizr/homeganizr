@@ -68,20 +68,28 @@ func (f *fakeTasks) Update(_ context.Context, id uuid.UUID, in service.TaskInput
 	return t, nil
 }
 
-func (f *fakeTasks) Complete(_ context.Context, occ uuid.UUID) error {
+// fakeNext is the next date the fake gives a repeating task.
+var fakeNext = schedule.Date{Year: 2026, Month: 12, Day: 13}
+
+func (f *fakeTasks) Complete(_ context.Context, occ uuid.UUID) (schedule.Date, error) {
 	task, ok := f.open[occ]
 	if !ok {
 		if _, closed := f.done[occ]; closed {
-			return service.ErrOccurrenceNotOpen
+			return schedule.Date{}, service.ErrOccurrenceNotOpen
 		}
-		return service.ErrOccurrenceNotFound
+		return schedule.Date{}, service.ErrOccurrenceNotFound
 	}
 	delete(f.open, occ)
 	f.done[occ] = task
-	return nil
+	if f.tasks[task].Schedule.Kind == schedule.AfterCompletionKind {
+		return fakeNext, nil
+	}
+	return schedule.Date{}, nil
 }
 
-func (f *fakeTasks) Discard(ctx context.Context, occ uuid.UUID) error { return f.Complete(ctx, occ) }
+func (f *fakeTasks) Discard(ctx context.Context, occ uuid.UUID) (schedule.Date, error) {
+	return f.Complete(ctx, occ)
+}
 
 func (f *fakeTasks) Undo(_ context.Context, occ uuid.UUID) error {
 	task, ok := f.done[occ]
@@ -91,6 +99,28 @@ func (f *fakeTasks) Undo(_ context.Context, occ uuid.UUID) error {
 	delete(f.done, occ)
 	f.open[occ] = task
 	return nil
+}
+
+// newNow reads Now through the tool and returns each entry's occurrence and
+// task ids.
+func newNow(t *testing.T, call func(string, map[string]any) *sdk.CallToolResult) map[string]string {
+	t.Helper()
+	res := call("get_now", map[string]any{})
+	require.False(t, res.IsError, "%+v", res.Content)
+	c, ok := res.Content[0].(*sdk.TextContent)
+	require.True(t, ok)
+	var now struct {
+		AnyTime []struct {
+			OccurrenceID string `json:"occurrence_id"`
+			TaskID       string `json:"task_id"`
+		} `json:"any_time"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(c.Text), &now))
+	out := map[string]string{}
+	for _, e := range now.AnyTime {
+		out[e.OccurrenceID] = e.TaskID
+	}
+	return out
 }
 
 type fakeMembers struct{ members []store.Member }
@@ -171,6 +201,7 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 
 	res = call("complete_occurrence", map[string]any{"occurrenceId": occ})
 	require.False(t, res.IsError, "%+v", res.Content)
+	assert.JSONEq(t, `{}`, string(text(res)), "nothing follows a one-off task, and nothing is said of the one closed")
 	res = call("complete_occurrence", map[string]any{"occurrenceId": occ})
 	assert.True(t, res.IsError)
 	assert.Contains(t, string(text(res)), `"occurrence_not_open"`)
@@ -181,6 +212,30 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 	assert.JSONEq(t, `{"code":"cannot_undo","message":"That can't be undone anymore."}`, string(text(res)))
 	res = call("discard_occurrence", map[string]any{"occurrenceId": occ})
 	require.False(t, res.IsError, "%+v", res.Content)
+
+	// A task that repeats after completion: the agent is told the next date.
+	monthly := map[string]any{"kind": "afterCompletion", "every": 1, "unit": "months", "firstDue": "2026-12-06", "end": "2027-12-06"}
+	res = call("create_task", map[string]any{"body": map[string]any{"title": "Change the filter", "schedule": monthly}})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.Contains(t, string(text(res)), `"schedule":{"end":"2027-12-06","every":1,"firstDue":"2026-12-06","kind":"afterCompletion","unit":"months"}`)
+	var created struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal(text(res), &created))
+	var repeating string
+	for o, of := range newNow(t, call) {
+		if of == created.ID {
+			repeating = o
+		}
+	}
+	require.NotEmpty(t, repeating)
+	res = call("discard_occurrence", map[string]any{"occurrenceId": repeating})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.JSONEq(t, `{"next_date":"2026-12-13"}`, string(text(res)))
+	res = call("create_task", map[string]any{"body": map[string]any{"title": "x", "schedule": map[string]any{
+		"kind": "calendar", "from": "2026-12-06", "rule": map[string]any{"pattern": "interval", "every": 1, "unit": "days"},
+	}}})
+	assert.True(t, res.IsError, "a task cannot repeat on the calendar yet, over MCP as over HTTP")
 
 	// Refusals are error results with the contract's code.
 	res = call("get_task", map[string]any{"taskId": uuid.NewString()})

@@ -34,6 +34,20 @@ func (r *OccurrenceRepository) Close(ctx context.Context, id uuid.UUID, a store.
 	return err
 }
 
+func (r *OccurrenceRepository) DeleteNext(ctx context.Context, id uuid.UUID) error {
+	start := time.Now()
+	err := r.next.DeleteNext(ctx, id)
+	r.c.observe("occurrence", "DeleteNext", start, err)
+	return err
+}
+
+func (r *OccurrenceRepository) Following(ctx context.Context, id uuid.UUID) (store.Occurrence, error) {
+	start := time.Now()
+	r0, err := r.next.Following(ctx, id)
+	r.c.observe("occurrence", "Following", start, err)
+	return r0, err
+}
+
 func (r *OccurrenceRepository) Get(ctx context.Context, id uuid.UUID) (store.Occurrence, error) {
 	start := time.Now()
 	r0, err := r.next.Get(ctx, id)
@@ -66,6 +80,13 @@ func (r *OccurrenceRepository) Open(ctx context.Context, id uuid.UUID, taskID uu
 	start := time.Now()
 	r0, err := r.next.Open(ctx, id, taskID, due, at)
 	r.c.observe("occurrence", "Open", start, err)
+	return r0, err
+}
+
+func (r *OccurrenceRepository) OpenNext(ctx context.Context, id uuid.UUID, taskID uuid.UUID, follows uuid.UUID, due schedule.Date, at time.Time) (store.Occurrence, error) {
+	start := time.Now()
+	r0, err := r.next.OpenNext(ctx, id, taskID, follows, due, at)
+	r.c.observe("occurrence", "OpenNext", start, err)
 	return r0, err
 }
 

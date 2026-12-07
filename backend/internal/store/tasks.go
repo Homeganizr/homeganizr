@@ -50,7 +50,8 @@ type Task struct {
 }
 
 // TaskFields is a task's definition as it is written, to create a task or to
-// replace one: every field is written. Only one-off schedules are stored.
+// replace one: every field is written. One-off and repeats-after-completion
+// schedules are stored; a calendar schedule cannot be yet.
 type TaskFields struct {
 	Title      string
 	Notes      string // "" for none
@@ -96,9 +97,13 @@ type Occurrence struct {
 	// For a state change: the day it took effect in the household's time
 	// zone, the member who acted (nil when nobody did) and when. Zero while
 	// open.
-	ActedOn   schedule.Date
-	ActedBy   *uuid.UUID
-	ActedAt   time.Time
+	ActedOn schedule.Date
+	ActedBy *uuid.UUID
+	ActedAt time.Time
+	// FollowsID is the occurrence whose completion or discard opened this
+	// one; nil when no action did (a task's first occurrence, one an edit
+	// opened).
+	FollowsID *uuid.UUID
 	CreatedAt time.Time
 }
 
@@ -126,6 +131,18 @@ type OccurrenceRepository interface {
 	// Open stores a new open occurrence of the task, dated due (zero for
 	// none). It returns ErrOpenOccurrenceExists when the task has one.
 	Open(ctx context.Context, id, taskID uuid.UUID, due schedule.Date, at time.Time) (Occurrence, error)
+	// OpenNext stores the open occurrence that completing or discarding the
+	// occurrence follows set, as Open does, and records that it follows it.
+	OpenNext(ctx context.Context, id, taskID, follows uuid.UUID, due schedule.Date, at time.Time) (Occurrence, error)
+	// Following returns the occurrence that completing or discarding the
+	// occurrence id set, whatever its state now, or ErrNotFound when that
+	// action set none.
+	Following(ctx context.Context, id uuid.UUID) (Occurrence, error)
+	// DeleteNext removes an open occurrence that an action set, when the
+	// action is undone: it was never anybody's to do, so nothing of it is
+	// kept. It returns ErrOccurrenceNotOpen when the occurrence is not open,
+	// follows no other, or is not the household's.
+	DeleteNext(ctx context.Context, id uuid.UUID) error
 	// Get returns the occurrence, or ErrNotFound for one of another
 	// household.
 	Get(ctx context.Context, id uuid.UUID) (Occurrence, error)

@@ -2,9 +2,12 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
@@ -39,6 +42,9 @@ type ScheduleService struct {
 	households store.HouseholdRepository
 	tx         Transactor
 	limiter    *MemberLimiter
+	// tasks and occurrences read the task an edit previews (PreviewEdit).
+	tasks       store.TaskRepository
+	occurrences store.OccurrenceRepository
 }
 
 // NewScheduleService returns the service, reading the current time from now
@@ -48,6 +54,18 @@ type ScheduleService struct {
 func NewScheduleService(now func() time.Time, households store.HouseholdRepository, tx Transactor, limiter *MemberLimiter) *ScheduleService {
 	return &ScheduleService{now: now, households: households, tx: tx, limiter: limiter}
 }
+
+// WithTasks lets the service preview the edit of a stored task
+// (PreviewEdit), reading it from tasks and its open occurrence from
+// occurrences. It returns s.
+func (s *ScheduleService) WithTasks(tasks store.TaskRepository, occurrences store.OccurrenceRepository) *ScheduleService {
+	s.tasks, s.occurrences = tasks, occurrences
+	return s
+}
+
+// errNoTaskRepositories: PreviewEdit was called on a service built without
+// WithTasks, a wiring mistake.
+var errNoTaskRepositories = errors.New("the schedule service cannot read tasks")
 
 // Preview restates s in the context's language and lists its next dates as
 // they would be if a task with this schedule were created today, with the
@@ -74,6 +92,70 @@ func (s *ScheduleService) Preview(ctx context.Context, sch schedule.Schedule) (S
 	if err != nil {
 		return SchedulePreview{}, err
 	}
+	return s.describe(ctx, sch, dates)
+}
+
+// PreviewEdit is Preview for the edit of an existing task: the dates are the
+// ones saving sch on the task would give (the engine's PreviewEdit, with the
+// stored task and its open occurrence). An unchanged schedule is not checked
+// against today again, so a task whose date has passed is not refused as
+// being in the past; changing only the interval or the end date of a task
+// that repeats after completion keeps its open occurrence's date first; any
+// other change starts anew from today, with Create's date rules. A task that
+// is not the household's is ErrTaskNotFound. The sentence and the note are
+// Preview's.
+func (s *ScheduleService) PreviewEdit(ctx context.Context, taskID uuid.UUID, sch schedule.Schedule) (SchedulePreview, error) {
+	id, ok := auth.From(ctx)
+	if !ok {
+		return SchedulePreview{}, errNotSignedIn
+	}
+	if allowed, retry := s.limiter.Allow(id.MemberID); !allowed {
+		return SchedulePreview{}, &TooManyError{Limit: LimitPreview, RetryAfter: retry}
+	}
+	if s.tasks == nil || s.occurrences == nil {
+		return SchedulePreview{}, errNoTaskRepositories
+	}
+	var today schedule.Date
+	var stored store.Task
+	var open *schedule.Occurrence
+	err := s.tx.Do(ctx, func(ctx context.Context) error {
+		h, err := s.households.Get(ctx)
+		if err != nil {
+			return err
+		}
+		if today, err = householdToday(h, s.now()); err != nil {
+			return err
+		}
+		stored, err = s.tasks.Get(ctx, taskID)
+		if errors.Is(err, store.ErrNotFound) {
+			return ErrTaskNotFound
+		}
+		if err != nil {
+			return err
+		}
+		switch o, err := s.occurrences.GetOpen(ctx, taskID); {
+		case err == nil:
+			open = &schedule.Occurrence{Due: o.Due}
+		case !errors.Is(err, store.ErrNotFound):
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return SchedulePreview{}, err
+	}
+	updated := stored
+	updated.Schedule = sch
+	dates, err := schedule.PreviewEdit(engineTask(stored), open, engineTask(updated), today, PreviewDates)
+	if err != nil {
+		return SchedulePreview{}, err
+	}
+	return s.describe(ctx, sch, dates)
+}
+
+// describe restates sch in the context's language beside its dates, and
+// logs the decision.
+func (s *ScheduleService) describe(ctx context.Context, sch schedule.Schedule, dates []schedule.Date) (SchedulePreview, error) {
 	lang := i18n.Language(ctx)
 	sentence, err := schedule.Describe(sch, lang)
 	if err != nil {

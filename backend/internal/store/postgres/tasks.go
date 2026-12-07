@@ -22,9 +22,9 @@ const (
 	occurrencesOneOpenKey = "occurrences_one_open_key"
 )
 
-// errUnstorableSchedule is a schedule this version cannot store: only one-off
-// schedules have columns yet.
-var errUnstorableSchedule = errors.New("only one-off schedules can be stored")
+// errUnstorableSchedule is a schedule this version cannot store: only
+// one-off and repeats-after-completion schedules have columns yet.
+var errUnstorableSchedule = errors.New("only one-off and repeats-after-completion schedules can be stored")
 
 // errUnknownStoredValue is a value in a row that this version does not know.
 var errUnknownStoredValue = errors.New("unknown value in a stored row")
@@ -72,6 +72,7 @@ func (r *TaskRepository) Create(ctx context.Context, id uuid.UUID, f store.TaskF
 	row, err := q.CreateTask(ctx, gen.CreateTaskParams{
 		ID: id, HouseholdID: household, Title: f.Title, Notes: optionalText(f.Notes),
 		ScheduleKind: cols.kind, OneOffMode: cols.mode, OneOffDate: cols.date,
+		AfterCompletionEvery: cols.every, AfterCompletionUnit: cols.unit, AfterCompletionFirstDue: cols.firstDue, ScheduleEnd: cols.end,
 		AssigneeID: f.AssigneeID, RoomID: f.RoomID, At: at,
 	})
 	if err != nil {
@@ -116,6 +117,7 @@ func (r *TaskRepository) Update(ctx context.Context, id uuid.UUID, f store.TaskF
 	row, err := q.UpdateTask(ctx, gen.UpdateTaskParams{
 		HouseholdID: household, ID: id, Title: f.Title, Notes: optionalText(f.Notes),
 		ScheduleKind: cols.kind, OneOffMode: cols.mode, OneOffDate: cols.date,
+		AfterCompletionEvery: cols.every, AfterCompletionUnit: cols.unit, AfterCompletionFirstDue: cols.firstDue, ScheduleEnd: cols.end,
 		AssigneeID: f.AssigneeID, RoomID: f.RoomID, At: at,
 	})
 	if err != nil {
@@ -147,11 +149,19 @@ type OccurrenceRepository struct{}
 func NewOccurrenceRepository() *OccurrenceRepository { return &OccurrenceRepository{} }
 
 func (r *OccurrenceRepository) Open(ctx context.Context, id, taskID uuid.UUID, due schedule.Date, at time.Time) (store.Occurrence, error) {
+	return r.open(ctx, id, taskID, nil, due, at)
+}
+
+func (r *OccurrenceRepository) OpenNext(ctx context.Context, id, taskID, follows uuid.UUID, due schedule.Date, at time.Time) (store.Occurrence, error) {
+	return r.open(ctx, id, taskID, &follows, due, at)
+}
+
+func (r *OccurrenceRepository) open(ctx context.Context, id, taskID uuid.UUID, follows *uuid.UUID, due schedule.Date, at time.Time) (store.Occurrence, error) {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return store.Occurrence{}, err
 	}
-	row, err := q.OpenOccurrence(ctx, gen.OpenOccurrenceParams{ID: id, HouseholdID: household, TaskID: taskID, Due: dateToPG(due), At: at})
+	row, err := q.OpenOccurrence(ctx, gen.OpenOccurrenceParams{ID: id, HouseholdID: household, TaskID: taskID, Due: dateToPG(due), FollowsID: follows, At: at})
 	if uniqueViolation(err, occurrencesOneOpenKey) {
 		return store.Occurrence{}, store.ErrOpenOccurrenceExists
 	}
@@ -183,6 +193,33 @@ func (r *OccurrenceRepository) GetOpen(ctx context.Context, taskID uuid.UUID) (s
 		return store.Occurrence{}, notFound(err)
 	}
 	return occurrenceFromRow(row)
+}
+
+func (r *OccurrenceRepository) Following(ctx context.Context, id uuid.UUID) (store.Occurrence, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return store.Occurrence{}, err
+	}
+	row, err := q.GetFollowingOccurrence(ctx, gen.GetFollowingOccurrenceParams{HouseholdID: household, FollowsID: &id})
+	if err != nil {
+		return store.Occurrence{}, notFound(err)
+	}
+	return occurrenceFromRow(row)
+}
+
+func (r *OccurrenceRepository) DeleteNext(ctx context.Context, id uuid.UUID) error {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := q.DeleteFollowingOccurrence(ctx, gen.DeleteFollowingOccurrenceParams{HouseholdID: household, ID: id})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return store.ErrOccurrenceNotOpen
+	}
+	return nil
 }
 
 func (r *OccurrenceRepository) Latest(ctx context.Context, taskID uuid.UUID) (store.Occurrence, error) {
@@ -254,6 +291,8 @@ func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurre
 		task, err := taskFromRow(gen.Task{
 			ID: row.TaskID, HouseholdID: household, Title: row.Title,
 			ScheduleKind: row.ScheduleKind, OneOffMode: row.OneOffMode, OneOffDate: row.OneOffDate,
+			AfterCompletionEvery: row.AfterCompletionEvery, AfterCompletionUnit: row.AfterCompletionUnit,
+			AfterCompletionFirstDue: row.AfterCompletionFirstDue, ScheduleEnd: row.ScheduleEnd,
 			AssigneeID: row.AssigneeID, RoomID: row.RoomID, CreatedAt: row.TaskCreatedAt, UpdatedAt: row.TaskUpdatedAt,
 		})
 		if err != nil {
@@ -275,41 +314,98 @@ func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurre
 	return out, nil
 }
 
-// scheduleColumns is a schedule as the tasks table stores it.
+// scheduleColumns is a schedule as the tasks table stores it: the kind,
+// and the columns of that kind; the others are NULL.
 type scheduleColumns struct {
-	kind string
-	mode *string
-	date pgtype.Date
+	kind     string
+	mode     *string
+	date     pgtype.Date
+	every    *int32
+	unit     *string
+	firstDue pgtype.Date
+	end      pgtype.Date
 }
 
-// The stored values of schedule_kind and one_off_mode.
+// The stored values of schedule_kind, one_off_mode and after_completion_unit.
 const (
-	kindOneOff       = "one_off"
-	modeScheduledDay = "scheduled_day"
-	modeDeadline     = "deadline"
-	modeNoDate       = "no_date"
+	kindOneOff          = "one_off"
+	kindAfterCompletion = "after_completion"
+	modeScheduledDay    = "scheduled_day"
+	modeDeadline        = "deadline"
+	modeNoDate          = "no_date"
 )
 
-func scheduleToColumns(s schedule.Schedule) (scheduleColumns, error) {
-	if s.Kind != schedule.OneOffKind {
-		return scheduleColumns{}, errUnstorableSchedule
-	}
-	var mode string
-	switch s.OneOff.Mode {
-	case schedule.ScheduledDay:
-		mode = modeScheduledDay
-	case schedule.Deadline:
-		mode = modeDeadline
-	case schedule.NoDate:
-		mode = modeNoDate
-	default:
-		return scheduleColumns{}, errUnstorableSchedule
-	}
-	return scheduleColumns{kind: kindOneOff, mode: &mode, date: dateToPG(s.OneOff.Date)}, nil
+// unitColumns are the stored values of an interval's unit.
+var unitColumns = map[schedule.Unit]string{
+	schedule.Days:   "days",
+	schedule.Weeks:  "weeks",
+	schedule.Months: "months",
+	schedule.Years:  "years",
 }
 
-func scheduleFromColumns(kind string, mode *string, date pgtype.Date) (schedule.Schedule, error) {
-	if kind != kindOneOff || mode == nil {
+func scheduleToColumns(s schedule.Schedule) (scheduleColumns, error) {
+	switch s.Kind {
+	case schedule.OneOffKind:
+		var mode string
+		switch s.OneOff.Mode {
+		case schedule.ScheduledDay:
+			mode = modeScheduledDay
+		case schedule.Deadline:
+			mode = modeDeadline
+		case schedule.NoDate:
+			mode = modeNoDate
+		default:
+			return scheduleColumns{}, errUnstorableSchedule
+		}
+		return scheduleColumns{kind: kindOneOff, mode: &mode, date: dateToPG(s.OneOff.Date)}, nil
+	case schedule.AfterCompletionKind:
+		a := s.AfterCompletion
+		unit, ok := unitColumns[a.Interval.Unit]
+		if !ok || a.Interval.Every < 1 || a.Interval.Every > schedule.MaxEvery {
+			return scheduleColumns{}, errUnstorableSchedule
+		}
+		every := int32(a.Interval.Every) //nolint:gosec // G115: checked to be 1 to MaxEvery just above
+		return scheduleColumns{
+			kind: kindAfterCompletion, every: &every, unit: &unit, firstDue: dateToPG(a.FirstDue), end: dateToPG(a.End),
+		}, nil
+	}
+	return scheduleColumns{}, errUnstorableSchedule
+}
+
+func scheduleFromColumns(c scheduleColumns) (schedule.Schedule, error) {
+	switch c.kind {
+	case kindOneOff:
+		return oneOffFromColumns(c.mode, c.date)
+	case kindAfterCompletion:
+		if c.every == nil || c.unit == nil {
+			return schedule.Schedule{}, errUnknownStoredValue
+		}
+		var unit schedule.Unit
+		for u, v := range unitColumns {
+			if v == *c.unit {
+				unit = u
+			}
+		}
+		if unit == 0 {
+			return schedule.Schedule{}, errUnknownStoredValue
+		}
+		first, err := dateFromPG(c.firstDue)
+		if err != nil {
+			return schedule.Schedule{}, err
+		}
+		end, err := dateFromPG(c.end)
+		if err != nil {
+			return schedule.Schedule{}, err
+		}
+		return schedule.Schedule{Kind: schedule.AfterCompletionKind, AfterCompletion: schedule.AfterCompletion{
+			Interval: schedule.Interval{Every: int(*c.every), Unit: unit}, FirstDue: first, End: end,
+		}}, nil
+	}
+	return schedule.Schedule{}, errUnknownStoredValue
+}
+
+func oneOffFromColumns(mode *string, date pgtype.Date) (schedule.Schedule, error) {
+	if mode == nil {
 		return schedule.Schedule{}, errUnknownStoredValue
 	}
 	d, err := dateFromPG(date)
@@ -331,7 +427,10 @@ func scheduleFromColumns(kind string, mode *string, date pgtype.Date) (schedule.
 }
 
 func taskFromRow(row gen.Task) (store.Task, error) {
-	s, err := scheduleFromColumns(row.ScheduleKind, row.OneOffMode, row.OneOffDate)
+	s, err := scheduleFromColumns(scheduleColumns{
+		kind: row.ScheduleKind, mode: row.OneOffMode, date: row.OneOffDate,
+		every: row.AfterCompletionEvery, unit: row.AfterCompletionUnit, firstDue: row.AfterCompletionFirstDue, end: row.ScheduleEnd,
+	})
 	if err != nil {
 		return store.Task{}, err
 	}
@@ -385,7 +484,7 @@ func occurrenceFromRow(row gen.Occurrence) (store.Occurrence, error) {
 	}
 	o := store.Occurrence{
 		ID: row.ID, HouseholdID: row.HouseholdID, TaskID: row.TaskID, State: state,
-		Due: due, ActedOn: on, ActedBy: row.ActedBy, CreatedAt: row.CreatedAt,
+		Due: due, ActedOn: on, ActedBy: row.ActedBy, FollowsID: row.FollowsID, CreatedAt: row.CreatedAt,
 	}
 	if row.ActedAt != nil {
 		o.ActedAt = *row.ActedAt
