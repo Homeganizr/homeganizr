@@ -136,7 +136,7 @@ for (const viewport of [phone, computer]) {
       await expect(now.row(page, "Race the clock")).toBeVisible();
       const lists = (await (await context.request.get("/api/v1/now")).json()) as Lists;
       const done = await context.request.post(`/api/v1/occurrences/${lists.due_today[0].occurrence_id}/complete`);
-      expect(done.status()).toBe(204);
+      expect(done.status()).toBe(200);
       // the server told the window (the frame was caught on its way), and the window has not heard: the row is still shown
       await expect.poll(() => held).toBe(1);
       await expect(now.row(page, "Race the clock")).toBeVisible();
@@ -185,7 +185,7 @@ test("a second household sees nothing of the first: not its tasks, not its chang
     await expect(now.row(page, "Ann adds another")).toHaveCount(1);
     const occurrence = ((await (await context.request.get("/api/v1/now")).json()) as Lists).due_today[0];
     const completed = await context.request.post(`/api/v1/occurrences/${occurrence.occurrence_id}/complete`);
-    expect(completed.status()).toBe(204);
+    expect(completed.status()).toBe(200);
     await annLive.received("tasks.changed", 2);
 
     // Ben's own change is the point of synchronisation: when his frame has come, any frame of Ann's meant for him has too

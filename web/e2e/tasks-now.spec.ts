@@ -191,8 +191,8 @@ for (const viewport of [phone, computer]) {
       const discarded = answerOf(page, "discard");
       await now.check(page, "Bravo done gone").click();
       await now.discard(page, "Delta discard gone").click();
-      expect((await completed).status()).toBe(204);
-      expect((await discarded).status()).toBe(204);
+      expect((await completed).status()).toBe(200);
+      expect((await discarded).status()).toBe(200);
       await expect(now.undoDone(page, "Bravo done gone")).toBeVisible();
       await expect(now.undoDiscard(page, "Delta discard gone")).toBeVisible();
       await clock.advance(page, undoMs - 1);
@@ -222,8 +222,8 @@ for (const viewport of [phone, computer]) {
       await now.discard(page, "Foxtrot reload").click();
       await expect(now.undoDone(page, "Echo reload")).toBeVisible();
       await expect(now.undoDiscard(page, "Foxtrot reload")).toBeVisible();
-      expect((await completed).status()).toBe(204);
-      expect((await discarded).status()).toBe(204);
+      expect((await completed).status()).toBe(200);
+      expect((await discarded).status()).toBe(200);
       // still inside the window (the browser's time stands still) when the page is read again
       await clock.advance(page, undoMs - 100);
       await expect(now.undoDone(page, "Echo reload")).toBeVisible();

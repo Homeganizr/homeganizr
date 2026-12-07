@@ -36,7 +36,7 @@ for (const viewport of [phone, computer]) {
       const sent = writes(page);
       const answer = answerOf(page, "complete");
       await now.check(page, "Papa check").dblclick();
-      expect((await answer).status()).toBe(204);
+      expect((await answer).status()).toBe(200);
       await expect(now.undoDone(page, "Papa check")).toBeVisible();
       expect(await settled(page)).toBe(200);
       expect(sent.calls).toEqual(["POST /api/v1/occurrences/:id/complete"]);
@@ -48,7 +48,7 @@ for (const viewport of [phone, computer]) {
       const sent = writes(page);
       const answer = answerOf(page, "discard");
       await now.discard(page, "Romeo discard").dblclick();
-      expect((await answer).status()).toBe(204);
+      expect((await answer).status()).toBe(200);
       // The Undo key takes the Discard key's place under the pointer: the second click must not land on it.
       await expect(now.undoDiscard(page, "Romeo discard")).toBeVisible();
       expect(await settled(page)).toBe(200);
