@@ -8,6 +8,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 )
 
 func TestDescribe(t *testing.T) {
@@ -157,6 +159,67 @@ func TestDescribeEveryLanguageRenders(t *testing.T) {
 				assert.NotContains(t, text, "<no value>", lang.String())
 				assert.NotContains(t, text, "{{", lang.String())
 				assert.NotRegexp(t, `(schedule|date|list)\.[a-z0-9_]`, text, "%s: a message id instead of its text", lang)
+			}
+		}
+	}
+}
+
+// A task's time of day is in its sentence, written in the member's time
+// format: whole inside a one-off sentence, as a sentence of its own after a
+// repeating rule (and before its end date).
+func TestDescribeAt(t *testing.T) {
+	for _, c := range []struct {
+		s     Schedule
+		at    string
+		clock i18n.TimeFormat
+		want  string
+	}{
+		{oneOff(ScheduledDay, "2026-12-12"), "08:00", i18n.H12, "Once, on Saturday 12 December 2026, at 8:00 AM."},
+		{oneOff(ScheduledDay, "2026-12-12"), "08:00", i18n.H24, "Once, on Saturday 12 December 2026, at 08:00."},
+		{oneOff(Deadline, "2027-03-14"), "17:30", i18n.H12, "Once, by Sunday 14 March 2027, at 5:30 PM."},
+		{oneOff(Deadline, "2027-03-14"), "17:30", i18n.H24, "Once, by Sunday 14 March 2027, at 17:30."},
+		{oneOff(ScheduledDay, "2026-12-12"), "00:05", i18n.H12, "Once, on Saturday 12 December 2026, at 12:05 AM."},
+		{oneOff(ScheduledDay, "2026-12-12"), "12:00", i18n.H12, "Once, on Saturday 12 December 2026, at 12:00 PM."},
+		{oneOff(ScheduledDay, "2026-12-12"), "23:59", i18n.H12, "Once, on Saturday 12 December 2026, at 11:59 PM."},
+		{oneOff(ScheduledDay, "2026-12-12"), "00:00", i18n.H24, "Once, on Saturday 12 December 2026, at 00:00."},
+		{afterDone(1, Months, "2026-12-12"), "08:00", i18n.H12, "Every month, counted from the day it was last done. At 8:00 AM."},
+		{withEnd(afterDone(3, Days, "2026-12-12"), "2027-12-31"), "21:15", i18n.H24,
+			"Every 3 days, counted from the day it was last done. At 21:15. Until Friday 31 December 2027."},
+		{calDayOfMonth(31, 1, "2026-03-01"), "07:00", i18n.H12, "The 31st of the month, every month. In shorter months, the last day. At 7:00 AM."},
+		{calWeekdays(1, "2026-03-01", time.Thursday, time.Monday), "", i18n.H12, "Monday and Thursday, every week."},
+	} {
+		var at TimeOfDay
+		if c.at != "" {
+			at = mustTime(t, c.at)
+		}
+		got, err := DescribeAt(c.s, at, c.clock, language.English)
+		require.NoError(t, err)
+		assert.Equal(t, c.want, got)
+	}
+	_, err := DescribeAt(oneOff(NoDate, ""), mustTime(t, "08:00"), i18n.H12, language.English)
+	require.ErrorIs(t, err, ErrInvalidTimeOfDay, "a task with no date has no time")
+	got, err := DescribeAt(oneOff(NoDate, ""), TimeOfDay{}, i18n.H12, language.English)
+	require.NoError(t, err)
+	assert.Equal(t, "Once, whenever it gets done.", got)
+}
+
+// Every sentence with a time renders whole in every supported language,
+// whatever the catalogues hold (a missing message falls back to English for
+// the whole text).
+func TestDescribeAtEveryLanguageRenders(t *testing.T) {
+	at := mustTime(t, "13:05")
+	for _, lang := range []language.Tag{language.English, language.French, language.Spanish} {
+		for _, clock := range []i18n.TimeFormat{i18n.H12, i18n.H24} {
+			for _, s := range []Schedule{
+				oneOff(ScheduledDay, "2026-12-12"), oneOff(Deadline, "2027-03-14"),
+				withEnd(afterDone(3, Days, "2026-12-12"), "2027-12-31"), calNth(1, time.Wednesday, 3, "2026-03-01"),
+			} {
+				got, err := DescribeAt(s, at, clock, lang)
+				require.NoError(t, err)
+				assert.Regexp(t, `\b0?1(3)?:05\b`, got, "%s: the time is there", lang)
+				assert.NotContains(t, got, "<no value>", lang.String())
+				assert.NotContains(t, got, "{{", lang.String())
+				assert.NotRegexp(t, `(schedule|date|list|time)\.[a-z0-9_]`, got, "%s: a message id instead of its text", lang)
 			}
 		}
 	}

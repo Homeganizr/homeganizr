@@ -17,6 +17,12 @@ const (
 	ScheduleShorterMonths MessageID = "schedule.shorter_months"
 	ScheduleUntil         MessageID = "schedule.until"
 
+	// A schedule with a time of day: the one-off sentences carry it whole,
+	// and a repeating schedule gets ScheduleAt after its rule.
+	ScheduleOnceOnAt MessageID = "schedule.once.on_at"
+	ScheduleOnceByAt MessageID = "schedule.once.by_at"
+	ScheduleAt       MessageID = "schedule.at"
+
 	ScheduleAfterCompletionDay   MessageID = "schedule.after_completion.day"
 	ScheduleAfterCompletionWeek  MessageID = "schedule.after_completion.week"
 	ScheduleAfterCompletionMonth MessageID = "schedule.after_completion.month"
@@ -148,6 +154,12 @@ const (
 	DateDayOrdinal30 MessageID = "date.day_ordinal.30"
 	DateDayOrdinal31 MessageID = "date.day_ordinal.31"
 
+	// A time of day, on a 24-hour clock, or on a 12-hour clock before and
+	// after noon.
+	TimeH24   MessageID = "time.h24"
+	TimeH12AM MessageID = "time.h12.am"
+	TimeH12PM MessageID = "time.h12.pm"
+
 	ListPair   MessageID = "list.pair"
 	ListMiddle MessageID = "list.middle"
 	ListEnd    MessageID = "list.end"
@@ -194,6 +206,8 @@ const (
 	ErrorInvalidTitleCharacters MessageID = "error.invalid_title.characters"
 	ErrorInvalidNotesTooLong    MessageID = "error.invalid_notes.too_long"
 	ErrorInvalidNotesCharacters MessageID = "error.invalid_notes.characters"
+	ErrorInvalidTimeOfDay       MessageID = "error.invalid_time_of_day.malformed"
+	ErrorTimeOfDayUndated       MessageID = "error.invalid_time_of_day.undated"
 	ErrorTaskMemberNotFound     MessageID = "error.member_not_found.task_assignee"
 	ErrorTaskRoomNotFound       MessageID = "error.room_not_found.task_room"
 	ErrorTooManyTasks           MessageID = "error.too_many_tasks.limit"

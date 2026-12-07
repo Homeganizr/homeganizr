@@ -85,8 +85,8 @@ func (m *memTasks) Create(_ context.Context, id uuid.UUID, f store.TaskFields, a
 		return store.Task{}, err
 	}
 	t := store.Task{
-		ID: id, Title: f.Title, Notes: f.Notes, Schedule: f.Schedule, Policy: f.Policy, AssigneeID: f.AssigneeID, RoomID: f.RoomID,
-		CreatedAt: at, UpdatedAt: at,
+		ID: id, Title: f.Title, Notes: f.Notes, Schedule: f.Schedule, Policy: f.Policy, TimeOfDay: f.TimeOfDay,
+		AssigneeID: f.AssigneeID, RoomID: f.RoomID, CreatedAt: at, UpdatedAt: at,
 	}
 	m.tasks[id] = t
 	return t, nil
@@ -116,6 +116,7 @@ func (m *memTasks) Update(_ context.Context, id uuid.UUID, f store.TaskFields, a
 		return store.Task{}, err
 	}
 	t.Title, t.Notes, t.Schedule, t.Policy, t.AssigneeID, t.RoomID, t.UpdatedAt = f.Title, f.Notes, f.Schedule, f.Policy, f.AssigneeID, f.RoomID, at
+	t.TimeOfDay = f.TimeOfDay
 	m.tasks[id] = t
 	return t, nil
 }

@@ -20,7 +20,9 @@ type Accounts interface {
 	SignIn(ctx context.Context, email, password string, client service.Client) (service.SignedIn, error)
 	SignOut(ctx context.Context) error
 	Me(ctx context.Context) (service.Me, error)
-	UpdateLanguage(ctx context.Context, language string) (service.Me, error)
+	// UpdatePreferences changes the member's language and time format; ""
+	// keeps one as it is.
+	UpdatePreferences(ctx context.Context, language, timeFormat string) (service.Me, error)
 }
 
 // SessionCookies writes the session cookie (api.SessionCookie): the operations
@@ -116,13 +118,26 @@ func (h *Handler) GetMe(ctx context.Context, _ gen.GetMeRequestObject) (gen.GetM
 	return gen.GetMe200JSONResponse(meToAPI(me)), nil
 }
 
-// UpdateMe saves the signed-in member's language.
+// UpdateMe saves the signed-in member's own settings: their language, their
+// time format, or both.
 func (h *Handler) UpdateMe(ctx context.Context, req gen.UpdateMeRequestObject) (gen.UpdateMeResponseObject, error) {
 	var body gen.UpdateMeRequest
 	if req.Body != nil {
 		body = *req.Body
 	}
-	me, err := h.accounts.UpdateLanguage(ctx, string(body.Language))
+	var lang, timeFormat string
+	if body.Language != nil {
+		lang = string(*body.Language)
+	}
+	if body.TimeFormat != nil {
+		timeFormat = string(*body.TimeFormat)
+	}
+	me, err := h.accounts.UpdatePreferences(ctx, lang, timeFormat)
+	if errors.Is(err, service.ErrNoPreference) || errors.Is(err, service.ErrInvalidTimeFormat) {
+		// The contract's validation refuses both (minProperties, the enum):
+		// still a request that breaks the contract.
+		return gen.UpdateMe400JSONResponse(undecodableBody(ctx)), nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -130,15 +145,21 @@ func (h *Handler) UpdateMe(ctx context.Context, req gen.UpdateMeRequestObject) (
 }
 
 func meToAPI(me service.Me) gen.Me {
-	return gen.Me{
+	out := gen.Me{
 		Member: gen.Member{
 			Id:       me.Member.ID,
 			Name:     me.Member.Name,
 			Email:    me.Email,
 			Colour:   gen.MemberColour(me.Member.Colour),
-			Language: gen.Language(me.Member.Language),
-			Owner:    me.Member.Owner,
+			Language:   gen.Language(me.Member.Language),
+			TimeFormat: gen.TimeFormat(service.EffectiveTimeFormat(me.Member)),
+			Owner:      me.Member.Owner,
 		},
 		Household: gen.Household{Id: me.Household.ID, TimeZone: me.Household.TimeZone},
 	}
+	if me.Member.TimeFormat != "" {
+		chosen := gen.TimeFormat(me.Member.TimeFormat)
+		out.Member.ChosenTimeFormat = &chosen
+	}
+	return out
 }

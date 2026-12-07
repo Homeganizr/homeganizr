@@ -178,7 +178,7 @@ func (s *TaskService) rollHousehold(ctx context.Context) (int, error) {
 	// The next visit: when the day after the one just brought up to date
 	// starts. If that moment has already passed (the day turned while this
 	// ran), the household is due again at once.
-	next := dayStart(w.today.AddDays(1), w.loc)
+	next := schedule.DayStart(w.today.AddDays(1), w.loc)
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		return s.Households.SetRollForwardAt(ctx, next)
 	})
@@ -327,7 +327,7 @@ func (s *TaskService) rollTasks(ctx context.Context, ids []uuid.UUID, loc *time.
 				return err
 			}
 			now := s.now()
-			_, rolled, err = s.rollTask(ctx, task, stored, dateIn(now, loc), now)
+			_, rolled, err = s.rollTask(ctx, task, stored, schedule.DateIn(now, loc), now)
 			return err
 		})
 		switch {
@@ -480,117 +480,8 @@ func householdDay(h store.Household, now time.Time) (schedule.Date, *time.Locati
 	if err != nil {
 		return schedule.Date{}, nil, fmt.Errorf("load the household's time zone: %w", err)
 	}
-	return dateIn(now, loc), loc, nil
+	return schedule.DateIn(now, loc), loc, nil
 }
-
-// dateIn is the date at t in loc.
-func dateIn(t time.Time, loc *time.Location) schedule.Date {
-	t = t.In(loc)
-	return schedule.Date{Year: t.Year(), Month: t.Month(), Day: t.Day()}
-}
-
-// dayStart is the moment day d starts in loc: the first moment whose date
-// in loc is d, so that a day turns once. That is its midnight; the earlier
-// of its two midnights when the clocks go back over midnight; or, when they
-// jump forward over midnight (so that midnight never happens), the moment
-// they jump. A day the zone skipped whole starts where the next day does.
-//
-// It walks the zone's periods (each with one offset from UTC) across a
-// window around d, considering each period's midnight and its start, and
-// keeps the earliest candidate that is on d with the moment before it on an
-// earlier day: whatever Go reports about a period, only real starts of d
-// are kept. Go computes the periods after the tz data's last transition
-// from the zone's rule, and there it can report a period ending at the very
-// instant asked about: the walk then steps a minute on, so it always moves
-// forward. It takes at most dayStartSteps steps; past that it searches the
-// window minute by minute instead (scanDayStart). That search is not an
-// exception: with Go's embedded tz data, in every zone with daylight saving
-// (Paris, Cairo, ...), the days around each leap-year turn from 2028-12-30
-// on (2028-12-30 to 2029-01-02, 2032-12-30 to 2033-01-02, ...) report such
-// a period for longer than the walk's steps, and always fall back to it. It
-// costs a few thousand cheap steps; do not drop it as dead code.
-func dayStart(d schedule.Date, loc *time.Location) time.Time {
-	return dayStartFrom(d, loc, 0)
-}
-
-func dayStartFrom(d schedule.Date, loc *time.Location, skipped int) time.Time {
-	midnight := time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 0, time.UTC)
-	lo, hi := midnight.Add(-dayStartWindow), midnight.Add(dayStartWindow)
-	var first time.Time
-	consider := func(t time.Time) {
-		if !startsDay(t, d, loc) || (!first.IsZero() && !t.Before(first)) {
-			return
-		}
-		first = t
-	}
-	x, walked := lo, false
-	for range dayStartSteps {
-		local := x.In(loc)
-		start, end := local.ZoneBounds()
-		_, offset := local.Zone()
-		consider(midnight.Add(-time.Duration(offset) * time.Second)) // d's midnight on this period's clock
-		if !start.IsZero() {
-			consider(start) // the clocks may have jumped over d's midnight
-		}
-		if end.IsZero() || !end.Before(hi) {
-			walked = true
-			break
-		}
-		if end.After(x) {
-			x = end
-		} else {
-			x = x.Add(time.Minute) // a period reported as ending where it was asked about
-		}
-	}
-	if !walked {
-		first = scanDayStart(d, loc, lo, hi)
-	}
-	if first.IsZero() {
-		if skipped < 2 { // a zone skips a day whole at most once in a row
-			return dayStartFrom(d.AddDays(1), loc, skipped+1)
-		}
-		return time.Date(d.Year, d.Month, d.Day, 0, 0, 0, 0, loc)
-	}
-	return first
-}
-
-// startsDay reports whether d starts at t in loc: t is on d and the moment
-// before it on another day.
-func startsDay(t time.Time, d schedule.Date, loc *time.Location) bool {
-	return dateIn(t, loc) == d && dateIn(t.Add(-time.Nanosecond), loc) != d
-}
-
-// scanDayStart finds the first moment of d between lo and hi a minute at a
-// time, then to the nanosecond within the minute; zero when d never comes.
-func scanDayStart(d schedule.Date, loc *time.Location, lo, hi time.Time) time.Time {
-	for t := lo; t.Before(hi); t = t.Add(time.Minute) {
-		if dateIn(t, loc) != d {
-			continue
-		}
-		// d starts within the minute before t: narrow it down.
-		before, after := t.Add(-time.Minute), t
-		for after.Sub(before) > time.Nanosecond {
-			mid := before.Add(after.Sub(before) / 2)
-			if dateIn(mid, loc) == d {
-				after = mid
-			} else {
-				before = mid
-			}
-		}
-		return after
-	}
-	return time.Time{}
-}
-
-const (
-	// dayStartWindow bounds, either side of d's midnight in UTC, where
-	// dayStart looks for d's first moment: every offset in the tz database
-	// is well within a day of UTC.
-	dayStartWindow = 30 * time.Hour
-	// dayStartSteps bounds dayStart's walk over the zone's periods: a
-	// window holds a handful of periods.
-	dayStartSteps = 256
-)
 
 // RollForwarder runs the roll-forward job once at start and then every
 // interval, until ctx is cancelled.

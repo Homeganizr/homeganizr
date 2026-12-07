@@ -33,6 +33,9 @@ var extraPlaceholders = map[MessageID][]string{
 	DateLong:           {"DayOrdinal"},
 	ScheduleDayOfMonth: {"Day"},
 	ScheduleWeekdays:   {"WeekdaysRecurring", "WeekdaysPlural"},
+	TimeH24:            {"Hour"},
+	TimeH12AM:          {"Hour2"},
+	TimeH12PM:          {"Hour2"},
 }
 
 // parsed returns every embedded catalogue's messages by id.

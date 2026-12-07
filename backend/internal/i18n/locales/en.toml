@@ -29,6 +29,14 @@ other = "Once, on {{.Date}}."
 description = "A task done once, at the latest on a deadline. {{.Date}} is a long date (date.long)."
 other = "Once, by {{.Date}}."
 
+[schedule.once.on_at]
+description = "A task done once, on a chosen day, at a time of day. {{.Date}} is a long date (date.long); {{.Time}} a time of day (time.h24 or time.h12.*, in the member's time format)."
+other = "Once, on {{.Date}}, at {{.Time}}."
+
+[schedule.once.by_at]
+description = "A task done once, at the latest on a deadline, with a time of day on that day. {{.Date}} is a long date (date.long); {{.Time}} a time of day (time.h24 or time.h12.*, in the member's time format)."
+other = "Once, by {{.Date}}, at {{.Time}}."
+
 [schedule.once.whenever]
 description = "A task done once, with no date."
 other = "Once, whenever it gets done."
@@ -111,6 +119,10 @@ other = "The last {{.Weekday}} of the month, every {{.Count}} months."
 [schedule.shorter_months]
 description = "Added after schedule.day_of_month when the day is 29, 30 or 31: in a month without that day, the task falls on the month's last day."
 other = "In shorter months, the last day."
+
+[schedule.at]
+description = "Added after the sentence of a repeating schedule whose task has a time of day, before schedule.until: every occurrence is at that time. {{.Time}} is a time of day (time.h24 or time.h12.*, in the member's time format)."
+other = "At {{.Time}}."
 
 [schedule.until]
 description = "Added after a repeating schedule that has an end date. {{.Date}} is the end, a long date (date.long)."
@@ -524,6 +536,23 @@ other = "30th"
 description = "Day 31 of the month, named."
 other = "31st"
 
+# A time of day inside a sentence, written in the member's time format: on a
+# 24-hour clock, or on a 12-hour clock with its own text before and after
+# noon. Each offers {{.Hour}} (no leading zero), {{.Hour2}} (two digits) and
+# {{.Minute}} (two digits); on a 12-hour clock the hour is 1 to 12.
+
+[time.h24]
+description = "A time of day on a 24-hour clock (\"08:00\", \"17:30\"), inside a schedule sentence. {{.Hour2}} is the hour with two digits (00 to 23), {{.Hour}} the hour without a leading zero (0 to 23), {{.Minute}} the minutes with two digits."
+other = "{{.Hour2}}:{{.Minute}}"
+
+[time.h12.am]
+description = "A time of day before noon on a 12-hour clock (\"8:00 AM\", \"12:30 AM\" for half past midnight), inside a schedule sentence. {{.Hour}} is the hour from 1 to 12 without a leading zero, {{.Hour2}} the same with two digits, {{.Minute}} the minutes with two digits."
+other = "{{.Hour}}:{{.Minute}} AM"
+
+[time.h12.pm]
+description = "A time of day from noon on, on a 12-hour clock (\"12:00 PM\" for noon, \"5:30 PM\"), inside a schedule sentence. {{.Hour}} is the hour from 1 to 12 without a leading zero, {{.Hour2}} the same with two digits, {{.Minute}} the minutes with two digits."
+other = "{{.Hour}}:{{.Minute}} PM"
+
 # A list is built from the end: "A, B, C and D" is list.middle(A,
 # list.middle(B, list.end(C, D))); a list of two is list.pair.
 
@@ -653,6 +682,14 @@ other = "The notes have invisible characters that can't be used, such as tabs. T
 [error.member_not_found.task_assignee]
 description = "Task editor: the person chosen for the task is not a member of the household, for example they were removed a moment ago."
 other = "That person isn't in your household anymore. Choose someone else, or nobody."
+
+[error.invalid_time_of_day.malformed]
+description = "Task editor: the task's time of day is not a time. Not reachable from the app's time field; an AI agent may send one. Times are written HH:MM, 00:00 to 23:59."
+other = "That isn't a time. Write it as HH:MM, from 00:00 to 23:59."
+
+[error.invalid_time_of_day.undated]
+description = "Task editor: a time of day was given to a task done once with no date. Such a task has no day to put the time in; choose a day or a deadline, or remove the time."
+other = "A task with no date can't have a time. Choose a day or a deadline, or remove the time."
 
 [error.room_not_found.task_room]
 description = "Task editor: the room chosen for the task no longer exists, for example another member removed it a moment ago."

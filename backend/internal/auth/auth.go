@@ -41,6 +41,9 @@ type Identity struct {
 	// Language is the member's saved language, which wins over the request's
 	// Accept-Language.
 	Language string
+	// TimeFormat is the time format the member chose ("h12" or "h24"), or
+	// "" while they have chosen none.
+	TimeFormat string
 	// SessionKey identifies the session the request was proven with (the
 	// hash of its value, never the value), so that signing out ends that
 	// session alone. It is nil for a proof that is not a session.
