@@ -935,11 +935,14 @@ paths:
         Now, as it was. For a task that repeats after completion, the next
         occurrence that action set is taken away again, leaving no trace.
         Accepted for a short time after that action (10 seconds by default),
-        from any signed-in member of the household, when the task has not been
-        given a new schedule since, the next occurrence that action set (if
-        any) is still untouched on the list, and, when nothing followed the
-        action, the household has fewer than 1000 tasks with something still
-        to do. Every connection of the
+        from any signed-in member of the household. When the action set a
+        next occurrence, that occurrence must still be open and be the
+        newest of its task: it may have been done and that undone, and an
+        edit of only the interval or the end date keeps it, but an edit that
+        gives the task a new kind or first due date replaces it. When the
+        action set none, the occurrence must still be the newest of its task
+        (nothing opened for the task since) and the household must have
+        fewer than 1000 tasks with something still to do. Every connection of the
         household receives a tasks.changed message. Limited per member (every
         change to tasks counts together).
       tags: [now]
@@ -961,11 +964,12 @@ paths:
         "409":
           description: >-
             The occurrence cannot be brought back (code cannot_undo): the
-            time to undo has passed, it is still open, its task has been given
-            a new schedule since, the next occurrence of a repeating task has
-            been done, discarded or replaced since, or bringing it back would
-            take the household past 1000 tasks with something still to do. One
-            code for every reason. Nothing was changed: read Now again.
+            time to undo has passed, it is still open, the next occurrence
+            that action set is no longer open (done, discarded or replaced by
+            an edit of the task's kind or first due date), another occurrence
+            has been opened for its task since, or bringing it back would take
+            the household past 1000 tasks with something still to do. One code
+            for every reason. Nothing was changed: read Now again.
           content:
             application/json:
               schema:
