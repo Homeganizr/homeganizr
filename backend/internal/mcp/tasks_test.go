@@ -40,6 +40,13 @@ func (f *fakeTasks) GetNow(context.Context) (service.Now, error) {
 	return now, nil
 }
 
+func (f *fakeTasks) GetUpcoming(context.Context) (service.Upcoming, error) {
+	return service.Upcoming{
+		Today: schedule.Date{Year: 2026, Month: 12, Day: 6}, From: schedule.Date{Year: 2026, Month: 12, Day: 7},
+		To: schedule.Date{Year: 2027, Month: 1, Day: 10}, Days: []service.UpcomingDay{},
+	}, nil
+}
+
 func (f *fakeTasks) Get(_ context.Context, id uuid.UUID) (store.Task, error) {
 	t, ok := f.tasks[id]
 	if !ok {
@@ -208,6 +215,10 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 	require.Len(t, now.AnyTime, 1)
 	assert.Equal(t, task.ID, now.AnyTime[0].TaskID)
 	occ := now.AnyTime[0].OccurrenceID
+
+	res = call("get_upcoming", map[string]any{})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.JSONEq(t, `{"today":"2026-12-06","from":"2026-12-07","to":"2027-01-10","days":[]}`, string(text(res)))
 
 	res = call("complete_occurrence", map[string]any{"occurrenceId": occ})
 	require.False(t, res.IsError, "%+v", res.Content)

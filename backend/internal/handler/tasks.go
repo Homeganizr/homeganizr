@@ -20,6 +20,7 @@ import (
 // Tasks is what the handler needs from the task service.
 type Tasks interface {
 	GetNow(ctx context.Context) (service.Now, error)
+	GetUpcoming(ctx context.Context) (service.Upcoming, error)
 	Get(ctx context.Context, id uuid.UUID) (store.Task, error)
 	Create(ctx context.Context, in service.TaskInput) (service.SavedTask, error)
 	Update(ctx context.Context, id uuid.UUID, in service.TaskInput) (service.SavedTask, error)
@@ -65,6 +66,22 @@ func (h *Handler) GetNow(ctx context.Context, _ gen.GetNowRequestObject) (gen.Ge
 		StillOpen: nowEntriesToAPI(ctx, now.StillOpen),
 		AnyTime:   nowEntriesToAPI(ctx, now.AnyTime),
 	}, nil
+}
+
+func (h *Handler) GetUpcoming(ctx context.Context, _ gen.GetUpcomingRequestObject) (gen.GetUpcomingResponseObject, error) {
+	up, err := h.tasks.GetUpcoming(ctx)
+	if errors.Is(err, service.ErrTasksBusy) {
+		r := refusal{status: http.StatusServiceUnavailable, code: codeUnavailable, id: i18n.ErrorNowBusy}
+		return gen.GetUpcoming503JSONResponse{NowBusyJSONResponse: gen.NowBusyJSONResponse(refuse(ctx, r))}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	days := make([]gen.UpcomingDay, 0, len(up.Days))
+	for _, d := range up.Days {
+		days = append(days, gen.UpcomingDay{Date: dateToAPI(d.Date), Entries: upcomingEntriesToAPI(ctx, d.Entries)})
+	}
+	return gen.GetUpcoming200JSONResponse{Today: dateToAPI(up.Today), From: dateToAPI(up.From), To: dateToAPI(up.To), Days: days}, nil
 }
 
 func (h *Handler) GetTask(ctx context.Context, req gen.GetTaskRequestObject) (gen.GetTaskResponseObject, error) {
@@ -566,4 +583,38 @@ func timeOfDayToAPI(t schedule.TimeOfDay) *gen.TimeOfDay {
 	}
 	v := t.String()
 	return &v
+}
+
+// upcomingEntriesToAPI is a day's entries in their order; never nil. An entry
+// whose schedule the contract cannot carry is left out and logged as an
+// error, as for Now.
+func upcomingEntriesToAPI(ctx context.Context, list []service.UpcomingEntry) []gen.UpcomingEntry {
+	out := make([]gen.UpcomingEntry, 0, len(list))
+	for _, u := range list {
+		o := u.Occurrence
+		sch, err := taskScheduleToAPI(o.Task.Schedule)
+		if err != nil {
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "entry left out of Upcoming: its schedule cannot be sent",
+				slog.String(observability.KeyTaskID, o.Task.ID.String()), observability.Err(err))
+			continue
+		}
+		e := gen.UpcomingEntry{
+			TaskId: o.Task.ID, Title: o.Task.Title, Schedule: sch, TimeOfDay: timeOfDayToAPI(o.Task.TimeOfDay),
+			Actionable: u.Actionable, Deadline: u.Deadline,
+		}
+		if u.Actionable {
+			id := o.ID
+			e.OccurrenceId = &id
+		}
+		if o.Assignee != nil {
+			m := memberToAPI(*o.Assignee)
+			e.Assignee = &m
+		}
+		if o.Room != nil {
+			r := roomToAPI(*o.Room)
+			e.Room = &r
+		}
+		out = append(out, e)
+	}
+	return out
 }
