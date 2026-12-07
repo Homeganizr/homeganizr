@@ -11,7 +11,7 @@ import { createQueryClient } from "../lib/query-client";
 export type Me = components["schemas"]["Me"];
 
 export const sam: Me = {
-  member: { id: "0198a000-0000-7000-8000-000000000001", name: "Sam", email: "sam@example.com", colour: "yellow", language: "en", owner: true },
+  member: { id: "0198a000-0000-7000-8000-000000000001", name: "Sam", email: "sam@example.com", colour: "yellow", language: "en", time_format: "h12", owner: true },
   household: { id: "0198a000-0000-7000-8000-000000000002", time_zone: "Europe/Paris" },
 };
 
@@ -66,10 +66,11 @@ const bodyShapes = {
   } satisfies Record<keyof Schemas["ReorderRoomsRequest"], "strings">,
   "PATCH /api/v1/me": {
     language: ["en", "fr", "es"] satisfies Schemas["Language"][],
+    time_format: ["h12", "h24"] satisfies Schemas["TimeFormat"][],
   } satisfies Record<keyof Schemas["UpdateMeRequest"], "string" | string[]>,
 } as const;
 
-const taskInputProperties = ["title", "notes", "schedule", "miss_policy", "assignee_id", "room_id"];
+const taskInputProperties = ["title", "notes", "schedule", "miss_policy", "assignee_id", "room_id", "time_of_day"];
 
 /** What is wrong with a request body against the contract, or null. */
 function bodyProblem(key: string, body: unknown): string | null {
@@ -89,9 +90,13 @@ function bodyProblem(key: string, body: unknown): string | null {
   if (!shape) return body === undefined ? null : `${key} is not an operation of the contract that takes a body`;
   if (typeof body !== "object" || body === null || Array.isArray(body)) return `${key}: the body is not an object`;
   const sent = body as Record<string, unknown>;
+  if (key === "PATCH /api/v1/me" && Object.keys(sent).length === 0) return `${key}: at least one preference is required`;
   for (const [name, type] of Object.entries(shape)) {
     const value = sent[name];
-    if (value === undefined) return `${key}: property "${name}" is required`;
+    if (value === undefined) {
+      if (key === "PATCH /api/v1/me") continue;
+      return `${key}: property "${name}" is required`;
+    }
     if (type === "strings") {
       if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) return `${key}: property "${name}" must be a list of strings`;
       continue;

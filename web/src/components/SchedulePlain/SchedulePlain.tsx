@@ -20,6 +20,7 @@ export type SchedulePlainProps = {
   taskId?: string;
   /** What happens when the day passes, so that the dates take it into account. */
   missPolicy?: MissPolicy;
+  timeOfDay?: string;
   /** Facts the editor adds under a dashed rule (the person, the room, what happens if the day passes). */
   children?: ReactNode;
 };
@@ -42,10 +43,10 @@ function Frame({ children, extra }: { children: ReactNode; extra?: ReactNode }) 
  * "In plain words": the sentence, its secondary note and the next dates, for a schedule.
  * `children` are facts the editor adds under a dashed rule (the person and the room). The editor shows it beside the fields; the text comes from the server, in the current language.
  */
-export function SchedulePlain({ schedule, taskId, missPolicy, children }: SchedulePlainProps) {
+export function SchedulePlain({ schedule, taskId, missPolicy, timeOfDay, children }: SchedulePlainProps) {
   const { t } = useTranslation();
   const format = useFormat();
-  const { data, error, isPending } = useSchedulePreview(schedule, taskId, missPolicy);
+  const { data, error, isPending } = useSchedulePreview(schedule, taskId, missPolicy, timeOfDay);
   // The server's own message when it gave one; otherwise (unreachable, or no answer) our plain sentence.
   const problem = error instanceof ServerMessage ? error.message : t("schedulePlain.unavailable");
 

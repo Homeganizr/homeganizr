@@ -1302,3 +1302,33 @@ describe("tasks that repeat on the calendar", () => {
     expect(document.body.textContent).not.toMatch(/Bins out/);
   });
 });
+
+test("Now shows time plates above the title in server order, with the same markup before and after their time", async () => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-02T11:00:00Z")); // Noon in the fixture household, Europe/Paris.
+  const early = { ...wiring, time_of_day: "08:00" };
+  const late = { ...filter, time_of_day: "18:00", date: sample.today };
+  await open({ ...emptyNow(), due_today: [late, early, plants] });
+  expect(await screen.findByText("8:00 AM")).toBeVisible();
+  const plate = within(row(early.title)).getByText("8:00 AM").closest("p")!;
+  const laterPlate = within(row(late.title)).getByText("6:00 PM").closest("p")!;
+  expect(plate.nextElementSibling).toBe(within(row(early.title)).getByRole("link"));
+  expect(plate.textContent).toBe("At 8:00 AM");
+  expect(plate.querySelector("time")).toHaveAttribute("datetime", "08:00");
+  expect(laterPlate.outerHTML.replace("18:00", "08:00").replace("6:00 PM", "8:00 AM")).toBe(plate.outerHTML);
+  expect(row(plants.title).querySelector("time")).toBeNull();
+  expect(titles("Today")).toEqual([late.title, early.title, plants.title]);
+});
+
+test.each(["complete", "discard"] as const)("the plate stays the same while %s can be undone", async (action) => {
+  const timed = { ...wiring, time_of_day: "08:00" };
+  const { user } = await open({ ...sample, due_today: [timed] }, (state) => ({
+    [`POST /api/v1/occurrences/${timed.occurrence_id}/${action}`]: handled(state, timed),
+  }));
+  const plate = (await screen.findByText("8:00 AM")).closest("p")!;
+  const before = plate.outerHTML;
+  await user.click(action === "complete" ? check(timed.title) : discard(timed.title));
+  expect(await screen.findByRole("button", { name: /^Undo/ })).toBeVisible();
+  expect(plate).toBeVisible();
+  expect(plate.outerHTML).toBe(before);
+});

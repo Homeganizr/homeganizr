@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { useLanguage, type Language } from "./index";
+import type { components } from "../api/gen/schema";
+import { i18n, useLanguage, type Language } from "./index";
 
 /**
  * Dates and numbers, in a language. Components never format by hand: they ask here, so a French date reads
@@ -123,6 +124,18 @@ export function formatNumber(language: Language, value: number) {
   return format.format(value);
 }
 
+export type TimeFormat = components["schemas"]["TimeFormat"];
+
+/** Formats the typed wall-clock time, with the same patterns as the server's schedule sentence. */
+export function formatTime(language: Language, time: string, timeFormat: TimeFormat): string {
+  if (timeFormat === "h24") return time;
+  const hour24 = Number(time.slice(0, 2));
+  const hour = hour24 % 12 || 12;
+  const minute = time.slice(3);
+  const t = i18n.getFixedT(language);
+  return hour24 < 12 ? t("time.am", { hour, minute }) : t("time.pm", { hour, minute });
+}
+
 /** The formatters bound to the current language; components using it re-render when the language changes. */
 export function useFormat() {
   const language = useLanguage();
@@ -142,6 +155,7 @@ export function useFormat() {
       list: (items: string[]) => formatList(language, items),
       dayOrdinal: (day: number) => formatDayOrdinal(language, day),
       upperFirst: (text: string) => upperFirst(language, text),
+      time: (value: string, timeFormat: TimeFormat) => formatTime(language, value, timeFormat),
       number: (value: number) => formatNumber(language, value),
     }),
     [language],

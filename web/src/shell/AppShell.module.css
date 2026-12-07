@@ -131,6 +131,12 @@
   box-shadow: 0 0 14px var(--state-glow);
 }
 
+@media (max-width: 359px) {
+  .rail { gap: var(--space-2); padding-inline: var(--space-3); }
+  .railEnd { gap: var(--space-2); }
+  .railHouse { padding-inline: var(--space-2); }
+}
+
 /* ---------- Main ---------- */
 .main { padding: 22px 16px 120px; min-width: 0; }
 .editor .nav { display: none; }

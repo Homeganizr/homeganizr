@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { within, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { i18n } from "../i18n";
 import { readStoredLanguage } from "../i18n/languages";
@@ -45,7 +45,7 @@ async function renderAt(path: string, signedIn = true) {
 test("House offers the three languages, each named in its own language", async () => {
   await renderAt("/house");
   const group = screen.getByRole("group", { name: "Language" });
-  const radios = screen.getAllByRole("radio");
+  const radios = within(group).getAllByRole("radio");
   expect(radios.map((r) => r.closest("label")?.textContent)).toEqual(["English", "Français", "Español"]);
   expect(group.querySelector('[lang="en"]')).toHaveTextContent("English");
   expect(group.querySelector('[lang="fr"]')).toHaveTextContent("Français");

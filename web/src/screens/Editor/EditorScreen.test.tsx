@@ -363,7 +363,7 @@ describe("the kind of schedule", () => {
     // and the one-off's own fields are there, the repeating ones are not
     expect(screen.getByRole("radio", { name: "On a day" })).toBeVisible();
     for (const absent of ["Interval", "First due", "End date"]) expect(screen.queryByLabelText(absent)).toBeNull();
-    expect(screen.queryByRole("switch")).toBeNull();
+    expect(screen.queryByRole("switch", { name: "Ends on a date" })).toBeNull();
   });
 
   test("Repeats after completion offers the rule, a first due date and the end switch, starting at every 1 month, today, no end", async () => {
@@ -1705,4 +1705,81 @@ test.each([
   ["Spanish", es],
 ])("the Pattern option for the weekday of the month names no ordinal and no weekday, so it never reads as one fixed rule in %s", (_language, catalogue) => {
   expect(catalogue.screens.editor.patternNth).not.toMatch(/\b(1er|premier|lundi|primer|primero|lunes|first|monday|last|dernier|último)\b/i);
+});
+
+const timeToggle = () => screen.getByRole("switch", { name: "At a set time" });
+const timeField = () => screen.getByLabelText("Time of day");
+
+test("the time switch starts off, validates an empty time, and sends a filled time to preview and create", async () => {
+  const { user } = await openNew({
+    "POST /api/v1/schedule/preview": (request) => new URL(request.url).searchParams.get("timeOfDay") === "08:00"
+      ? json(200, { sentence: "Once, on Wednesday 2 December 2026, at 8:00 AM.", nextDates: [] })
+      : preview(),
+    "POST /api/v1/tasks": () => json(201, saved()),
+  });
+  expect(timeToggle()).not.toBeChecked();
+  expect(screen.queryByLabelText("Time of day")).toBeNull();
+  await user.type(screen.getByLabelText("Title"), "Take out the bins");
+  timeToggle().focus();
+  await user.keyboard(" ");
+  await user.tab();
+  expect(timeField()).toHaveFocus();
+  expect(timeField()).toHaveAttribute("type", "time");
+  await user.click(screen.getByRole("button", { name: "Add task" }));
+  expect(timeField()).toHaveFocus();
+  expect(timeField()).toHaveAccessibleDescription("Enter a time of day.");
+  expect(count("POST /api/v1/tasks")).toBe(0);
+
+  fireEvent.change(timeField(), { target: { value: "08:00" } });
+  expect(await screen.findByText("Once, on Wednesday 2 December 2026, at 8:00 AM.")).toBeVisible();
+  expect(timeField()).not.toHaveAttribute("aria-invalid");
+  await user.click(screen.getByRole("button", { name: "Add task" }));
+  await screen.findByRole("heading", { level: 1, name: "Now" });
+  expect(server.bodies["POST /api/v1/tasks"]).toEqual([expect.objectContaining({ time_of_day: "08:00" })]);
+});
+
+test("a deadline can have a time, and choosing No date resets and hides both time controls", async () => {
+  const { user } = await openNew();
+  await user.click(screen.getByRole("radio", { name: "By a deadline" }));
+  await user.click(timeToggle());
+  fireEvent.change(timeField(), { target: { value: "18:00" } });
+  await user.click(screen.getByRole("radio", { name: "No date" }));
+  expect(screen.queryByRole("switch", { name: "At a set time" })).toBeNull();
+  expect(screen.queryByLabelText("Time of day")).toBeNull();
+  await user.click(screen.getByRole("radio", { name: "On a day" }));
+  expect(timeToggle()).not.toBeChecked();
+  await user.click(timeToggle());
+  expect(timeField()).toHaveValue("");
+});
+
+test.each(["Repeats after completion", "Repeats on the calendar"])("a time is available before the end-date switch for %s", async (kind) => {
+  const { user } = await openNew();
+  await user.click(screen.getByRole("radio", { name: new RegExp(kind) }));
+  expect(timeToggle()).not.toBeChecked();
+  await user.click(timeToggle());
+  expect(timeField().compareDocumentPosition(screen.getByRole("switch", { name: "Ends on a date" }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+test("editing a task opens its time, sends time-only edits with the same schedule, and puts a refusal on the field", async () => {
+  const timed = { ...saved(), time_of_day: "12:30" };
+  const put = `PUT /api/v1/tasks/${timed.id}`;
+  const { user } = await open(`/tasks/${timed.id}`, {
+    [`GET /api/v1/tasks/${timed.id}`]: () => json(200, timed),
+    [put]: () => count(put) === 1 ? refusal(422, "invalid_time_of_day", "Use hours and minutes.") : json(200, saved()),
+  });
+  expect(await screen.findByLabelText("Time of day")).toHaveValue("12:30");
+  expect(timeToggle()).toBeChecked();
+  fireEvent.change(timeField(), { target: { value: "00:01" } });
+  const save = screen.getByRole("button", { name: "Save task" });
+  pressTwice(save);
+  expect(await screen.findByText("Use hours and minutes.")).toBeVisible();
+  expect(timeField()).toHaveAccessibleDescription("Use hours and minutes.");
+  expect(timeField()).toHaveFocus();
+  const body = { title: timed.title, schedule: timed.schedule, miss_policy: timed.miss_policy };
+  expect(server.bodies[put]).toEqual([{ ...body, time_of_day: "00:01" }]);
+
+  await user.click(timeToggle());
+  await user.click(save);
+  await screen.findByRole("heading", { level: 1, name: "Now" });
+  expect(server.bodies[put]).toEqual([{ ...body, time_of_day: "00:01" }, body]);
 });

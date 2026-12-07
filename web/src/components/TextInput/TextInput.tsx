@@ -17,7 +17,7 @@ type Common = {
 
 export type TextInputProps = Common &
   (
-    | ({ multiline?: false; look?: "num" | "date" | "title"; ref?: Ref<HTMLInputElement> } & Omit<InputHTMLAttributes<HTMLInputElement>, "className">)
+    | ({ multiline?: false; look?: "num" | "date" | "time" | "title"; ref?: Ref<HTMLInputElement> } & Omit<InputHTMLAttributes<HTMLInputElement>, "className">)
     | ({ multiline: true; look?: undefined } & Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, "className">)
   );
 

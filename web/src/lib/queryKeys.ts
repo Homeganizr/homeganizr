@@ -12,7 +12,8 @@ import type { Language } from "../i18n/languages";
  * 2. Whether it depends on the language (`language`):
  *    - a language code: the server made text in that language, so the language is part of the key and a new
  *      language is a new question, which needs no help.
- *    - "follows": it depends on the language but the key cannot carry it; refetched when the language changes.
+ *    - "follows": refetched when a member preference changes. A query that also carries language in its parameters
+ *      sets `languageInKey` in its metadata, so only a time-format change needs to refetch it explicitly.
  *    - "any": it holds no server-made text; a language change leaves it alone. (`me` is one: its answer carries the
  *      member's saved language, and asking again while that is being saved would undo the change.)
  *
@@ -56,9 +57,12 @@ export function removeMemberQueries(queryClient: QueryClient) {
   queryClient.removeQueries({ predicate: (query) => scopeOf(query.queryKey) === "member" });
 }
 
-/** A language change: marks stale, and refetches the ones on screen, every entry that follows the language. */
-export function refetchFollowingQueries(queryClient: QueryClient) {
-  return queryClient.invalidateQueries({ predicate: (query) => languageOf(query.queryKey) === "follows" });
+/** A language or time format change: refreshes active entries marked as following a member preference. */
+export function refetchFollowingQueries(queryClient: QueryClient, preference: "language" | "timeFormat" = "language") {
+  return invalidateEntries(queryClient, {
+    predicate: (query) => languageOf(query.queryKey) === "follows" &&
+      (preference === "timeFormat" || query.meta?.languageInKey !== true),
+  });
 }
 
 /**

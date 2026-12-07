@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { Button } from "../Button/Button";
 import { Checkbox } from "../Checkbox/Checkbox";
+import { Icon } from "../../shell/icons";
 import { secondClick } from "../../lib/secondClick";
 import styles from "./TaskCard.module.css";
 
@@ -13,6 +14,8 @@ export type TaskCardProps = {
   title: string;
   /** Where the title links to (the task editor). */
   href?: string;
+  /** The wall-clock time and its display text in the member’s format. */
+  time?: { value: string; label: string };
   /** One plain line: when, and the schedule in words. */
   meta?: ReactNode;
   /** Chips for the person and the room. */
@@ -45,6 +48,7 @@ export type TaskCardProps = {
 export function TaskCard({
   title,
   href,
+  time,
   meta,
   chips,
   status = "open",
@@ -98,6 +102,15 @@ export function TaskCard({
         />
       </span>
       <div>
+        {time ? (
+          <p className={styles.time}>
+            <span className={styles.timeTag}>
+              <Icon name="time" />
+              <span className="sr-only">{t("time.at")}{" "}</span>
+              <time dateTime={time.value}>{time.label}</time>
+            </span>
+          </p>
+        ) : null}
         {href ? (
           <Link className={styles.title} to={href} state={linkState}>
             {title}

@@ -1,5 +1,5 @@
 import { createInstance } from "i18next";
-import { formatDayOrdinal, formatList, formatLongDate, formatNumber, formatShortDate, formatWeekday, formatWeekdayAt, formatWeekdayKey, parseDay, upperFirst } from "./format";
+import { formatDayOrdinal, formatList, formatLongDate, formatNumber, formatShortDate, formatTime, formatWeekday, formatWeekdayAt, formatWeekdayKey, parseDay, upperFirst } from "./format";
 
 const wednesday = new Date(2026, 11, 2);
 const first = new Date(2026, 2, 1); // a Sunday, the 1st
@@ -115,4 +115,20 @@ describe("the calendar's words", () => {
     expect(upperFirst("fr", "écartée")).toBe("Écartée");
     expect(upperFirst("en", "")).toBe("");
   });
+});
+
+test.each([
+  ["00:05", "12:05 AM"],
+  ["08:00", "8:00 AM"],
+  ["12:30", "12:30 PM"],
+  ["20:00", "8:00 PM"],
+  ["23:59", "11:59 PM"],
+])("writes %s in English as %s on a 12-hour clock", (time, expected) => {
+  expect(formatTime("en", time, "h12")).toBe(expected);
+});
+
+test.each(["en", "fr", "es"] as const)("keeps the exact HH:MM in %s on a 24-hour clock", (language) => {
+  expect(formatTime(language, "00:00", "h24")).toBe("00:00");
+  expect(formatTime(language, "08:00", "h24")).toBe("08:00");
+  expect(formatTime(language, "20:00", "h24")).toBe("20:00");
 });

@@ -29,6 +29,8 @@ export type Draft = {
   mode: DateMode;
   /** One-off: "2026-12-12". Kept while "No date" is chosen, so that choosing a day again finds it. */
   date: string;
+  hasTime: boolean;
+  timeOfDay: string;
   /** Repeats after completion: the N of "every N", as typed ("" while empty). */
   every: string;
   unit: IntervalUnit;
@@ -84,6 +86,8 @@ export const newDraft = (today: string): Draft => ({
   kind: "oneOff",
   mode: "scheduledDay",
   date: today,
+  hasTime: false,
+  timeOfDay: "",
   every: "1",
   unit: "months",
   firstDue: today,
@@ -109,6 +113,8 @@ export function draftOf(task: Task, today: string): Draft {
     ...newDraft(today),
     title: task.title,
     notes: task.notes ?? "",
+    hasTime: task.time_of_day !== undefined,
+    timeOfDay: task.time_of_day ?? "",
     assigneeId: task.assignee_id ?? "",
     roomId: task.room_id ?? "",
     // A task shows the policy it has, and changing its kind does not silently change it.
@@ -208,8 +214,11 @@ export function refusedFieldOf(draft: Draft, today: string): "date" | "firstDue"
   return draft.hasEnd && isDay(draft.endDate) && (draft.endDate < draft.firstDue || draft.endDate < today) ? "end" : "firstDue";
 }
 
-/** Whether "If the day passes" is asked: not for a one-off task with no date, which has no day to pass. */
-export const policyShown = (draft: Draft) => !(draft.kind === "oneOff" && draft.mode === "noDate");
+/** A one-off task with no date has neither a time nor a miss policy. */
+export const hasDay = (draft: Draft) => !(draft.kind === "oneOff" && draft.mode === "noDate");
+export const policyShown = hasDay;
+
+export const timeOf = (draft: Draft) => hasDay(draft) && draft.hasTime && draft.timeOfDay ? draft.timeOfDay : undefined;
 
 /** The policy the task is saved with: the chosen one while it is shown, else the default of a task with no date. */
 export const policyOf = (draft: Draft): MissPolicy => (policyShown(draft) ? draft.missPolicy : "staysUntilHandled");
@@ -220,6 +229,10 @@ export const policyOf = (draft: Draft): MissPolicy => (policyShown(draft) ? draf
  */
 export function withChange(draft: Draft, patch: Partial<Draft>): Draft {
   const next = { ...draft, ...patch };
+  if (!hasDay(next)) {
+    next.hasTime = false;
+    next.timeOfDay = "";
+  }
   if ("missPolicy" in patch) return { ...next, policyTouched: true };
   if ("kind" in patch && !draft.policyTouched) return { ...next, missPolicy: defaultPolicyOf(next.kind) };
   return next;
@@ -229,10 +242,12 @@ export function withChange(draft: Draft, patch: Partial<Draft>): Draft {
 export function inputOf(draft: Draft): TaskInput | null {
   const schedule = scheduleOf(draft);
   if (!schedule) return null;
+  const time = timeOf(draft);
   return {
     title: draft.title,
     ...(draft.notes.trim() === "" ? {} : { notes: draft.notes }),
     schedule,
+    ...(time ? { time_of_day: time } : {}),
     miss_policy: policyOf(draft),
     ...(draft.assigneeId ? { assignee_id: draft.assigneeId } : {}),
     ...(draft.roomId ? { room_id: draft.roomId } : {}),
