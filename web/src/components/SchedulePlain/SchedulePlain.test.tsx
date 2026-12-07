@@ -19,11 +19,11 @@ afterEach(() => {
   fetchSpy.mockRestore();
 });
 
-function show(client = new QueryClient()) {
+function show(client = new QueryClient(), shown: Schedule = schedule, taskId?: string) {
   stop = refetchOnLanguageChange(client);
   render(
     <QueryClientProvider client={client}>
-      <SchedulePlain schedule={schedule} />
+      <SchedulePlain schedule={shown} taskId={taskId} />
     </QueryClientProvider>,
   );
 }
@@ -123,4 +123,39 @@ test("the language is part of the question: no old-language text stays, even whe
   expect(screen.queryByText("Every week.")).not.toBeInTheDocument();
   await act(async () => resolveFrench(json(200, { sentence: "Chaque semaine.", nextDates: [] })));
   expect(await screen.findByText("Chaque semaine.")).toBeInTheDocument();
+});
+
+describe("a schedule that repeats after completion", () => {
+  const repeating: Schedule = { kind: "afterCompletion", every: 1, unit: "months", firstDue: "2026-12-05" };
+  const dates = (n: number) => ["2026-12-05", "2027-01-05", "2027-02-05"].slice(0, n);
+
+  test("says under the dates what they assume", async () => {
+    fetchSpy.mockResolvedValue(json(200, { sentence: "Every month after it is done.", nextDates: dates(3) }));
+    show(new QueryClient(), repeating);
+    expect(await screen.findByText("Every month after it is done.")).toBeInTheDocument();
+    expect(screen.getByText("If each one is done on its day. Done early or late, the rest move with it.")).toBeInTheDocument();
+    expect(screen.queryByText("Then it ends.")).not.toBeInTheDocument();
+  });
+
+  test("says it ends when an end date leaves fewer than three dates", async () => {
+    fetchSpy.mockResolvedValue(json(200, { sentence: "Every month, until March.", nextDates: dates(2) }));
+    show(new QueryClient(), { ...repeating, end: "2027-01-31" });
+    expect(await screen.findByText("Then it ends.")).toBeInTheDocument();
+    expect(screen.queryByText(/If each one is done/)).not.toBeInTheDocument();
+  });
+
+  test("a calendar schedule says neither", async () => {
+    fetchSpy.mockResolvedValue(json(200, { sentence: "Every Monday.", nextDates: dates(2) }));
+    show();
+    expect(await screen.findByText("Every Monday.")).toBeInTheDocument();
+    expect(screen.queryByText("Then it ends.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/If each one is done/)).not.toBeInTheDocument();
+  });
+
+  test("names the task being edited in the request", async () => {
+    fetchSpy.mockResolvedValue(json(200, { sentence: "Every month.", nextDates: dates(3) }));
+    show(new QueryClient(), repeating, "0198d000-0000-7000-8000-000000000007");
+    await screen.findByText("Every month.");
+    expect(new URL(sentRequest(0).url).search).toBe("?taskId=0198d000-0000-7000-8000-000000000007");
+  });
 });

@@ -18,10 +18,10 @@ function toDate(day: string) {
  * "In plain words": the sentence, its secondary note and the next dates, for a schedule.
  * `children` are facts the editor adds under a dashed rule (the person and the room). The editor shows it beside the fields; the text comes from the server, in the current language.
  */
-export function SchedulePlain({ schedule, children }: { schedule: Schedule; children?: ReactNode }) {
+export function SchedulePlain({ schedule, taskId, children }: { schedule: Schedule; /** The task being edited, so that the dates are the ones saving would give. */ taskId?: string; children?: ReactNode }) {
   const { t } = useTranslation();
   const format = useFormat();
-  const { data, error, isPending } = useSchedulePreview(schedule);
+  const { data, error, isPending } = useSchedulePreview(schedule, taskId);
   // The server's own message when it gave one; otherwise (unreachable, or no answer) our plain sentence.
   const problem = error instanceof ServerMessage ? error.message : t("schedulePlain.unavailable");
 
@@ -52,6 +52,9 @@ export function SchedulePlain({ schedule, children }: { schedule: Schedule; chil
               </li>
             ))}
           </ol>
+          {schedule.kind === "afterCompletion" ? (
+            <p className={styles.more}>{data.nextDates.length < 3 ? t("schedulePlain.thenEnds") : t("schedulePlain.afterAssumption")}</p>
+          ) : null}
         </div>
       )}
       {children ? <div className={styles.extra}>{children}</div> : null}

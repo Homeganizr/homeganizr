@@ -40,10 +40,11 @@ const noContent = () => new Response(null, { status: 204 });
 const titles = (now: Now | undefined) => (now?.any_time ?? []).map((one) => one.title).join(" ");
 
 /**
- * The server: A's state, the completion and the undo held until told, and the first read a live signal starts held
+ * The server (a completion answers 200, with the date of the next occurrence when `next` is given, as for a repeating
+ * task; an undo answers 204): A's state, the completion and the undo held until told, and the first read a live signal starts held
  * too. Every other read is answered at once with what the server holds.
  */
-function fakeServer(complete: Complete, undo: Undo) {
+function fakeServer(complete: Complete, undo: Undo, next?: string) {
   const server = { open: true, holdNextRead: false };
   const held: Partial<Record<"Ca" | "V" | "Q", () => void>> = {};
   let undoDue = false;
@@ -66,7 +67,7 @@ function fakeServer(complete: Complete, undo: Undo) {
       }
       if (path.endsWith("/complete")) {
         return void (held.Ca = () =>
-          resolve(complete === "ok" ? noContent() : complete === "taken" ? json(409, { code: "occurrence_not_open", message: "Handled." }) : json(429, { code: "too_many_requests", message: "Slow down." })));
+          resolve(complete === "ok" ? json(200, next ? { next_date: next } : {}) : complete === "taken" ? json(409, { code: "occurrence_not_open", message: "Handled." }) : json(429, { code: "too_many_requests", message: "Slow down." })));
       }
       if (path.endsWith("/undo")) {
         held.V = answerUndo(resolve);
@@ -213,11 +214,18 @@ describe("through the screen's hooks", () => {
     }
   };
 
-  async function mount(complete: Complete, undo: Undo) {
-    const server = fakeServer(complete, undo);
+  async function mount(complete: Complete, undo: Undo, next?: string) {
+    const server = fakeServer(complete, undo, next);
     const client = new QueryClient();
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    const quiet = { onActed: () => undefined, onBack: () => undefined, onLeft: () => undefined, onNote: () => undefined };
+    const told: string[] = [];
+    const quiet = {
+      onActed: () => undefined,
+      onNext: (_id: string, kind: string, _title: string, date: string) => void told.push(`${kind} ${date}`),
+      onBack: () => undefined,
+      onLeft: () => undefined,
+      onNote: () => undefined,
+    };
     const view = renderHook(
       () => {
         const now = useNow();
@@ -239,7 +247,7 @@ describe("through the screen's hooks", () => {
       view.unmount();
       server.restore();
     };
-    return { server, client, view, shown, done };
+    return { server, client, view, shown, done, told };
   }
 
   test("a live read of a completion already written, while its answer is held, leaves the row in its window", async () => {
@@ -329,6 +337,48 @@ describe("through the screen's hooks", () => {
     server.answerUndo();
     await flush();
     expect(shown()).toBe("X B");
+    await done();
+  });
+
+  test("the next date a completion answers with joins the row in its window, and is told once", async () => {
+    const { server, view, shown, told, done } = await mount("ok", "ok", "2027-01-04");
+    act(() => view.result.current.window.complete(a, "any_time"));
+    await flush();
+    expect(view.result.current.window.items.any_time[1]?.pending?.nextDate).toBeUndefined(); // not answered yet
+    server.write();
+    server.answer("Ca");
+    await flush();
+    expect(view.result.current.window.items.any_time[1]?.pending?.nextDate).toBe("2027-01-04");
+    expect(told).toEqual(["done 2027-01-04"]);
+    expect(shown()).toBe("X A* B");
+    await done();
+  });
+
+  test("a completion answered without a next date adds nothing to the row", async () => {
+    const { server, view, told, done } = await mount("ok", "ok");
+    act(() => view.result.current.window.complete(a, "any_time"));
+    await flush();
+    server.write();
+    server.answer("Ca");
+    await flush();
+    expect(view.result.current.window.items.any_time[1]?.pending?.nextDate).toBeUndefined();
+    expect(told).toEqual([]);
+    await done();
+  });
+
+  test("an answer that comes after Undo was pressed tells nothing and shows nothing of the next date", async () => {
+    const { server, view, shown, told, done } = await mount("ok", "ok", "2027-01-04");
+    act(() => view.result.current.window.complete(a, "any_time"));
+    await flush();
+    act(() => view.result.current.window.undo(a.occurrence_id));
+    await flush();
+    server.write();
+    server.answer("Ca");
+    await flush();
+    server.answerUndo();
+    await flush();
+    expect(told).toEqual([]);
+    expect(shown()).toBe("X A B");
     await done();
   });
 });

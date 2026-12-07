@@ -259,17 +259,22 @@ export function withIntents(now: Now, intents: ReadonlyMap<string, Intent>): Now
 }
 
 /** How a write ended, for the screen: carried out, refused (with why), not sent (the write it followed was refused), or its session is over. */
-export type Outcome = { kind: "ok" } | { kind: "refused"; error: unknown } | { kind: "skipped" } | { kind: "ended" };
+export type Outcome = { kind: "ok"; /** The date of the next occurrence a complete or a discard of a repeating task set, when one follows. */ nextDate?: string } | { kind: "refused"; error: unknown } | { kind: "skipped" } | { kind: "ended" };
 
-async function post(path: "complete" | "discard" | "undo", occurrenceId: string) {
+/** Sends it; for a complete or a discard, answers with the date of the next occurrence it set, if one follows. */
+async function post(path: "complete" | "discard" | "undo", occurrenceId: string): Promise<string | undefined> {
   const params = { params: { path: { occurrenceId } } };
+  if (path === "undo") {
+    const res = await api.POST("/api/v1/occurrences/{occurrenceId}/undo", params);
+    if (res.error !== undefined) throw serverError(res.error, res.response.status);
+    return undefined;
+  }
   const res =
     path === "complete"
       ? await api.POST("/api/v1/occurrences/{occurrenceId}/complete", params)
-      : path === "discard"
-        ? await api.POST("/api/v1/occurrences/{occurrenceId}/discard", params)
-        : await api.POST("/api/v1/occurrences/{occurrenceId}/undo", params);
+      : await api.POST("/api/v1/occurrences/{occurrenceId}/discard", params);
   if (res.error !== undefined) throw serverError(res.error, res.response.status);
+  return res.data?.next_date;
 }
 
 /**
@@ -280,7 +285,7 @@ async function post(path: "complete" | "discard" | "undo", occurrenceId: string)
 function enqueue(
   queryClient: QueryClient,
   id: string,
-  send: (previousCarriedOut: boolean) => Promise<"sent" | "skipped">,
+  send: (previousCarriedOut: boolean) => Promise<{ sent: false } | { sent: true; nextDate?: string }>,
   onRefused: (error: unknown) => Intent["want"] | null,
 ): Promise<Outcome> {
   const state = writesOf(queryClient);
@@ -290,7 +295,8 @@ function enqueue(
     .then(async (carriedOut): Promise<Outcome> => {
       if (!alive()) return { kind: "ended" };
       try {
-        return (await send(carriedOut)) === "sent" ? { kind: "ok" } : { kind: "skipped" };
+        const done = await send(carriedOut);
+        return done.sent ? { kind: "ok", ...(done.nextDate ? { nextDate: done.nextDate } : {}) } : { kind: "skipped" };
       } catch (error) {
         return { kind: "refused", error };
       }
@@ -338,7 +344,7 @@ export function occurrenceWrites(queryClient: QueryClient) {
       return enqueue(
         queryClient,
         id,
-        async () => (await post(action, id), "sent"),
+        async () => ({ sent: true, nextDate: await post(action, id) }),
         // Handled elsewhere a moment before: it is not open. Anything else: it was not done, so it is still open.
         (error) => (["occurrence_not_open", "occurrence_not_found"].includes(refusalOf(error)) ? "gone" : "open"),
       );
@@ -361,7 +367,7 @@ export function occurrenceWrites(queryClient: QueryClient) {
         queryClient,
         id,
         // The action it reverses was refused: there is nothing to undo, and that refusal has said what is true.
-        async (carriedOut) => (carriedOut ? (await post("undo", id), "sent") : "skipped"),
+        async (carriedOut) => (carriedOut ? (await post("undo", id), { sent: true }) : { sent: false }),
         () => "gone", // not undone: it stays done or discarded
       );
     },

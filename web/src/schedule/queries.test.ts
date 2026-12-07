@@ -27,3 +27,15 @@ test("the server's message is kept when it refuses", async () => {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(json(400, { code: "bad", message: "Pick a day." }));
   await expect(new QueryClient().fetchQuery(schedulePreviewQuery("en", schedule))).rejects.toMatchObject({ message: "Pick a day." });
 });
+
+test("a task being edited is named in the question and in its key, so its dates are not those of a new task", async () => {
+  const taskId = "0198d000-0000-7000-8000-000000000007";
+  expect(scheduleKeys.preview("en", schedule, taskId)).not.toEqual(scheduleKeys.preview("en", schedule));
+  expect(schedulePreviewQuery("en", schedule, taskId).queryKey).toEqual(scheduleKeys.preview("en", schedule, taskId));
+  const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => json(200, preview));
+  const client = new QueryClient();
+  await client.fetchQuery(schedulePreviewQuery("en", schedule, taskId));
+  await client.fetchQuery(schedulePreviewQuery("en", schedule));
+  const asked = fetchSpy.mock.calls.map((call) => new URL((call[0] as Request).url).search);
+  expect(asked).toEqual([`?taskId=${taskId}`, ""]);
+});
