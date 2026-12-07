@@ -592,7 +592,7 @@ export const zResendInvitePath = z.object({
 });
 
 /**
- * The invite, with its new end.
+ * The invite, with its new end (its unchanged end when no message went out).
  */
 export const zResendInviteResponse = zInvite;
 

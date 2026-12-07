@@ -303,7 +303,7 @@ export interface paths {
         put?: never;
         /**
          * Invite a member
-         * @description Invites a person to join the household: an email is sent to the address with a link that works once and lasts 7 days. The answer is the same whether or not the address already has an account; an address that has one is sent a short message without a link instead, and such an invite can never be used. Only the household's owner may do it. A household holds at most five people, members and waiting invites together. One address is sent at most one invite message a minute, and one household 20 invite messages an hour. The owner's connections receive invites.changed.
+         * @description Invites a person to join the household: an email is sent to the address with a link that works once and lasts the invite lifetime the operator sets (7 days by default). The answer is the same whether or not the address already has an account; an address that has one is sent a short message without a link instead, and such an invite can never be used. Only the household's owner may do it. A household holds at most five people, members and waiting invites together. One address is sent at most one invite message a minute, and one household at most the hourly number of invite messages the operator sets (20 by default). The owner's connections receive invites.changed.
          */
         post: operations["createInvite"];
         delete?: never;
@@ -349,7 +349,7 @@ export interface paths {
         put?: never;
         /**
          * Send an invite again
-         * @description Sends a waiting invite again with a fresh link, which lasts 7 days from now; the earlier link stops working. The same rules as a new invite decide what the email says. Only the household's owner may do it. The limits on invite messages apply. The owner's connections receive invites.changed.
+         * @description Sends a waiting invite again with a fresh link, which lasts the invite lifetime the operator sets (7 days by default) from now; the earlier link stops working. When the address was already sent an invite message in the last minute by another household, no message goes out and nothing changes: the earlier link keeps working, with its end, and the answer is the invite as it stands. The same rules as a new invite decide what the email says. Only the household's owner may do it. The limits on invite messages apply. The owner's connections receive invites.changed.
          */
         post: operations["resendInvite"];
         delete?: never;
@@ -1979,7 +1979,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The invite, with its new end. */
+            /** @description The invite, with its new end (its unchanged end when no message went out). */
             200: {
                 headers: {
                     [name: string]: unknown;
