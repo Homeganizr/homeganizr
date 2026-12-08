@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: v1 scope agreed on 2026-12-05. Household creation with email confirmation, signing in and out, rooms, members and invites, one-off tasks on Now (create, edit, complete, discard, undo), tasks that repeat after completion, tasks that repeat on the calendar with the miss policy and auto-discard, an optional time of day on a task with each member's time format, the Upcoming screen, live updates for existing features, the scheduling rules and the languages exist in code. The schedule preview on the development component sheet uses the scheduling engine. The app shell is translated.
+Status: Members can create or join a household, sign in, manage rooms and members, and use Now, Upcoming and the task editor. All tasks is a placeholder. See [[#Screens in v1]] and [[#Agent access]] for the remaining scope.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -196,6 +196,8 @@ flowchart LR
 - A person or a room removed by someone else while the editor is open falls back, visibly, to "Nobody" or "No room".
 - **Plain notes, at the field concerned.** An empty title, or "on a day" or "by a deadline" with no day chosen, gets a note when the form is submitted, without anything being sent. A date in the past, a person or a room that has just been removed, and the limits below get the server's note. A task that no longer exists shows "This task isn't here any more." with a way back to Now.
 
+Current text validation gaps: the shared room-name and title validator can trim some control characters from the edges before checking them. The editor can omit a note consisting entirely of invalid whitespace before the server sees it.
+
 ### Completing, discarding and undoing
 
 - The row of a completed or discarded task stays in place for 6 seconds with **Undo**, in the window where it was done. On every other open screen of the household it simply leaves the list, and comes back if the action is undone (orchestrator's decision: nothing is said elsewhere about what was discarded, and a completion is confirmed to the person who made it).
@@ -229,8 +231,8 @@ sequenceDiagram
 
 ### Live, and agents
 
-- A task created, edited, completed, discarded or brought back by anyone in the household, or by their agent, appears on every open Now screen without a reload ([[#Live updates]]). A room renamed or removed shows on its tasks at once too.
-- Everything above is available through MCP like any other operation ([[#Agent access]]): what is on Now, creating and editing a task, completing, discarding and undoing, and the list of members. An agent sees only what the app shows: what is on Now, task definitions and members; nothing discarded or replaced.
+- Changes by another member appear on Now without a reload, including a room renamed or removed from its tasks. See [[#Live updates]].
+- Now, task edits and occurrence actions have generated MCP tools. Calling tools on behalf of a member depends on the planned [[#Agent access]].
 
 ## Tasks that repeat after completion
 
@@ -266,13 +268,13 @@ flowchart LR
 - **The line under a title** (from the mockup). Today: "Every month after it's done", "Every 2 weeks after it's done". Still open: "Since" and the date, then the same words. Nothing counts the days.
 - **A first due date in the future** behaves like a one-off task saved for a later day: the editor goes to Now and the line "Saved. It will show on Now on" and the date says so.
 
-### Completing, discarding and undoing
+### Acting on a repeating task
 
 - Completing or discarding sets the next one at once: one interval after that day ([[#Repeats after completion]]). Done very early, the next one can be earlier than the one just completed.
 - **The row says when the next one is** (orchestrator's decision). During the 6 seconds of Undo, the row of a repeating task adds "Next one on" and the date, after a completion and after a discard alike. It is what makes the repetition visible at the moment of acting; the next one is then listed on [[#Upcoming]] when it falls within five weeks. When nothing follows, because the next date would fall after the end date, the row says nothing more.
 - **Undo takes the next one back too.** Undoing, in the same time as for any task ([[#Completing, discarding and undoing]]), puts the task back as it was and removes the next one, which leaves no trace: it was never anybody's to do (orchestrator's decision: it is removed, not kept under a hidden state). An undo is refused, with the usual "too late" answer, when the next one is no longer there to take back: completed, discarded, or replaced by an edit of the schedule. An edit of only the interval or the end date keeps the next one, so an undo still works after it.
 - **How many.** A repeating task that has not ended always has something to do, today or later, so it always counts towards the household's 1000 ([[#Limits]]). Completing, discarding and undoing never change that count while the series runs, so none of them is refused for it. The one exception is undoing the action that ended a series: it brings a task back, and is refused at the limit like any other undo.
-- **Live, and agents.** As for one-off tasks: every open Now screen follows, and everything is available through MCP. An agent that completes or discards an occurrence is told the next date, as the row tells the member.
+- **Live updates and tools.** Now follows changes as it does for one-off tasks. The generated action tools return the next date when there is one. Using them as a member depends on [[#Agent access]].
 
 ## Tasks that repeat on the calendar, and auto-discard
 
@@ -314,12 +316,14 @@ sequenceDiagram
     else stays until handled, otherwise
         S->>S: nothing: it stays
     end
-    S-->>N: the list changed
-    Note over N: the row is gone, or replaced. Nothing is said.
+    opt Any task changed
+        S-->>N: the list changed
+        Note over N: the row leaves or is replaced without an explanation
+    end
 ```
 
 - The day is the household's day ([[#Schedules]]): midnight in the household's time zone, whatever the daylight-saving change that night.
-- The server brings a household up to date within about a minute of its midnight (owner's decision, 2026-12-07; up to how many households that holds is in [[architecture#Rolling occurrences forward]], "How far it scales"), and open Now screens follow through [[#Live updates]]. Whenever Now is read, by a screen or an agent, it is brought up to date first, so a task whose day has passed is never shown even if the server was late or was not running. If that is still going on when Now is asked for, the answer is a plain "The list is being brought up to date. Try again in a moment.", and the screen tries twice more by itself, keeping the list it already had in view, then offers "Try again".
+- The server brings a household up to date within about a minute of its midnight (owner's decision, 2026-12-07; up to how many households that holds is in [[scheduling#Rolling occurrences forward]], "How far it scales"), and open Now screens follow through [[#Live updates]]. Whenever Now is read, it is brought up to date first, so a task whose day has passed is never shown even if the server was late or was not running. If that is still going on when Now is asked for, the answer is a plain "The list is being brought up to date. Try again in a moment.", and the screen tries twice more by itself, keeping the list it already had in view, then offers "Try again".
 - What follows an auto-discarded occurrence is the rule's: the next calendar date for a calendar task, one interval after the missed date for a task that repeats after completion, nothing for a one-off task.
 - **Nothing shows it** ([[#Principles]], principle 1). No message, no mark, no count, on any screen or to an agent. The row leaves as it would if someone had discarded it elsewhere.
 - **Acting at midnight.** Completing or discarding a row that has just expired or been replaced is refused and the screen is read again ("Acting too late", [[#Scheduling details (decided)]]).
@@ -354,7 +358,8 @@ flowchart LR
     Q -- no --> E[Due at the end of the day]
     M --> O[Ordered by due moment, earliest first]
     E --> O
-    O --> S[Same moment: the older task first]
+    O --> S[Same moment: order by the typed time]
+    S --> C[Same typed time: the older task first]
 ```
 
 - **Daylight-saving changes.** The time shown is always the time that was typed. For the order, a time that does not exist on a day (the clocks jump over it) counts as the moment the clocks jump to, and a time that happens twice (the clocks go back) counts as its first pass. Two tasks that land on the same moment this way are ordered by the time typed. Since only the order depends on the moment, this can never discard, hide or delay a task.
@@ -381,7 +386,7 @@ flowchart LR
 
 ### Agents
 
-The time is a field of the task like any other for an agent ([[#Agent access]]): it reads it on Now and on a task, and sets or removes it when creating or editing. An agent gives and gets the time as hours and minutes on a 24-hour clock, in the household's time zone; a member's time format only changes how people read it.
+The generated task tools use hours and minutes on a 24-hour clock in the household's time zone. When [[#Agent access]] is built, agents will be able to read, set and remove that field. The member's format controls how the time is written for people.
 
 ## Upcoming
 
@@ -455,8 +460,8 @@ Rooms are managed on the House screen (see [[#Screens in v1]]), by any member (o
 - **Removing** asks for confirmation, naming the room. Its tasks keep going, without a room; nothing else about them changes. Removing cannot be undone, but a room is only a name: adding it again is the way back, and the tasks it had are not put back in it.
 - **How fast.** A member can make about 60 changes to the rooms a minute (orchestrator's decision, from the security review); beyond that a change is refused for a moment with a plain note. Nobody arranging rooms by hand should meet it: moving a room with a held key counts as one change.
 - **How many.** A household can have up to 100 rooms (orchestrator's decision: a ceiling nobody should meet, so the list cannot be flooded).
-- **Live.** A change to the rooms by anyone in the household, or by their agent, appears on every open House screen without a reload, as [[#Live updates]] requires.
-- **Agents.** Listing, adding, renaming, moving and removing rooms are available through MCP like any other operation (see [[#AI agents (MCP)]]).
+- **Live.** Room changes appear on every open House screen without a reload. See [[#Live updates]].
+- **Agents.** The room operations have generated MCP tools. Member access to them depends on [[#Agent access]].
 
 ```mermaid
 flowchart LR
@@ -476,16 +481,16 @@ Members are managed on the House screen (see [[#Screens in v1]]), in its Members
 - **Who sees what** (main orchestrator). Every member sees the list of members: a colour marker and a name each, oldest first, with "You" on their own row. Only the household's owner sees the rest: the invites still waiting, the form to add a member, and the key to remove one. The owner cannot remove themselves. Emails of members are shown to nobody; the owner sees the address of an invite that is still waiting, since they typed it.
 - **Adding a member.** The owner gives a name (the same rule as the name on the create-household screen: 1 to 80 characters, at least one visible) and an email. The app sends an invite to that address and the person shows in the owner's list as "Invited", with the address and the day the link stops working. Nobody chooses a colour: the new member gets the first free one when they join (main orchestrator).
 - **The invite email** (main orchestrator) is written in the owner's current language, since the app does not know the new person's yet. It says who is asking by the owner's own email address, which was confirmed when the household was created (there is one owner and ownership cannot move), and carries one link. It holds no text the sender chose, neither the owner's name nor the name given for the new person, so an invite cannot be used to send someone a message of the sender's making (decided after the security review). No copy of the link is shown in the app: the link only ever travels by email.
-- **Joining.** The link opens a screen that asks for a password ([[#Joining and signing in]], "Passwords") and nothing else; the screen follows the browser's language, and that becomes the new member's language. Setting the password creates the member, signs them in and opens Now. It also confirms the address, since the link was sent there: no second message is sent (main orchestrator). If that browser is already signed in to an account, nothing is changed and the screen offers to open that account so the person can sign out; the link stays usable, as for [[#Joining and signing in|confirming a household]].
+- **Joining.** The link opens a screen that asks for a password ([[#Joining and signing in]], "Passwords") and nothing else; the screen follows the device's saved language choice or the browser default. That becomes the new member's language. Setting the password creates the member, signs them in and opens Now. It also confirms the address, since the link was sent there: no second message is sent (main orchestrator). If that browser is already signed in to an account, nothing is changed and the screen offers to open that account so the person can sign out; the link stays usable, as for [[#Joining and signing in|confirming a household]].
 - **The link** (main orchestrator) works once and lasts 7 days. A link that is unknown, used, withdrawn, replaced or too old gets one plain screen, the same for all of these: it can't be used, ask the person who invited you to send it again.
-- **Sending again and withdrawing** (main orchestrator). On a waiting invite the owner has two keys. "Send again" sends a fresh link and gives it 7 more days; the earlier link stops working. (The one case where nothing is sent, under "How often mail is sent" below, leaves the earlier link as it was.) "Withdraw" removes the invite at once, without a confirmation; its link stops working. An invite whose link has run out stays in the owner's list, marked plainly ("The link has run out."), until it is sent again or withdrawn.
+- **Sending again and withdrawing** (main orchestrator). On a waiting invite the owner has two keys. "Send again" requests a fresh link that lasts 7 days. The previous link stays usable until its existing expiry or until the mail server accepts the email with the replacement link, whichever comes first. A failed or suppressed send leaves the previous link and its expiry as they were (owner's decision). "Withdraw" removes the invite at once, without a confirmation; its link stops working. An invite whose link has run out stays in the owner's list, marked plainly ("The link has run out."), until it is sent again or withdrawn. In the current build, an allowed resend replaces the token before queuing mail. A failed delivery can leave the earlier link invalid. See [[tenancy#Members and invites]].
 - **An email that already has an account** (main orchestrator). An email belongs to one member across the whole deployment, and nobody belongs to two households ([[#Out of scope for v1]]). The owner sees exactly what they see for any other invite: the person is listed as "Invited", and nothing ever says the address has an account. No member is created. That address receives a short message instead of a link: the owner, named by their email address, invited them, this email already has a Homeganizr account, an account belongs to one household, so there is nothing to do and nothing has changed. This holds for every such address, an address of the owner's own household included. If the address gets an account of its own after the invite was sent, the link can't be used any more.
 - **Inviting the same address twice** in one household is refused with a plain note, "Already invited", pointing at "Send again"; that is the owner's own list, so it reveals nothing.
 - **How many.** A household holds up to five people, members and waiting invites together, because each has one of the five colour markers ([[design-brief#Chosen direction: arcade]]). One more is refused with a plain note. Raising it needs more markers and is the owner's to decide.
 - **How often mail is sent** (main orchestrator: sending is limited). A household can write to one address once a minute and send 20 invite messages an hour; beyond that the owner gets the plain wait note. Separately, one address receives at most one invite message a minute from the whole deployment: if another household has just written to it, the message is not sent and nothing tells the owner, so that nobody learns what others do; "Send again" a minute later sends it, and a link already sent keeps working meanwhile. Tries at opening a link are limited like tries at confirming a household. There is no ceiling per day or across the deployment yet; that is its own issue, "Cap invite mail across the deployment and per day".
 - **Removing a member** (main orchestrator) asks for confirmation, naming them. It cannot be undone. Their sign-in stops working and every window they have open shows the sign-in screen at once ([[#Live updates]]). Their tasks keep going, assigned to nobody. Nothing they did is shown differently, and nothing about past work is listed ([[#Principles]], principle 1). Their email is free again: they can be invited again, as a new member.
 - **Live.** A member who joins or is removed appears on, or leaves, every open House screen and the task editor's person choice without a reload; the owner's list of waiting invites follows too.
-- **Agents.** Agents can list the members, as before. Inviting, sending again, withdrawing and removing are not offered through MCP: they decide who can sign in and they send mail to addresses outside the household, like signing in and creating a household, which are not offered either. Open to the owner's correction once [[#Agent access]] is built.
+- **Agents.** The member list has a generated MCP tool. Invitations, removals and household signup stay in the app because they control who can sign in or send mail outside the household. The member list becomes callable by a signed-in member's agent when [[#Agent access]] is built.
 - **Not in this slice:** changing a member's name or colour, a marker saying who the owner is, household settings ("Owner view on House: owner marker and settings"), and forgotten passwords ("Forgotten password: reset link by email").
 
 ```mermaid
@@ -500,7 +505,7 @@ stateDiagram-v2
     Joined --> [*]: a member of the household
 ```
 
-How this is built is in [[architecture#Members and invites]].
+How this is built is in [[tenancy#Members and invites]].
 
 ### Joining and signing in
 
@@ -510,7 +515,7 @@ How this is built is in [[architecture#Members and invites]].
 - **Creating is not joining** (owner's decision, 2026-12-05). Nobody creates an account in order to join a household: joining is by invite link only. The create-household screen says so clearly, before the form, so that someone who came to join sees they are on the wrong screen and what to do: ask someone in the household to add them. What happens when an invite is sent to an email that already has an account is in [[#Members and invites]].
 - **Who may create one.** Anyone who reaches the app can create a household, unless the operator has closed it with a setting. When it is closed, the sign-in screen does not offer it and the server refuses it. Creation is limited per network address, and per block of addresses for IPv6, so it cannot be flooded.
 - **An email belongs to one member** across the whole deployment. The app gives the same check-your-inbox answer whether the address is free or already belongs to a member. If it already belongs to a member, the email points them to sign-in.
-- **Confirming the email.** After sending the form, the person opens the link from their inbox and enters the password they chose on the create-household screen. The link lasts 24 hours and can complete creation once. The web app and backend require a signed-in member for household access. The new household and its first session are created only when the link and password are accepted. If the browser already has a signed-in session, the person can sign out and reopen the same link.
+- **Confirming the email.** After sending the form, the person opens the link from their inbox and enters the password they chose on the create-household screen. The link lasts 24 hours and can complete creation once. The web app and backend require a signed-in member for household access. The new household and its first session are created only when the link and password are accepted. A browser that already knows it is signed in opens Now before the confirmation screen can explain the next step. If the form opens and the server detects a session on submit, the screen offers to open that account. In either case the person can sign out and reopen the same link.
 - **Sending a new link.** The check-your-inbox screen and the screen for an unusable link both offer to send a new link. The person goes through the create-household form again. A cooldown limits how often the app sends mail to an address. Confirmation is always required. Every deployment needs a [[deployment#Mail server|mail server]].
 - **Passwords** are at least 10 characters (counted as characters, at most 256), with no other rule: spaces are allowed, and no capitals, digits or symbols are required. The screen states the rule before the person types.
 - **Staying signed in.** There is no "stay signed in" choice. A member stays signed in on a device for 30 days after its last use; a use pushes the end back, recorded at most about once an hour. "Sign out" ends it at once, on that device only.
@@ -519,24 +524,24 @@ How this is built is in [[architecture#Members and invites]].
 - **Invites.** The owner adds a member by name and email. The app sends a single-use invite to that address. The new member sets their password through the link. Redeeming it confirms the address it was sent to. The rules are in [[#Members and invites]].
 - **Forgotten passwords.** The app will send a single-use reset link to the member's email when password reset is built. It is its own issue, "Forgotten password: reset link by email".
 
-How the confirmation request becomes a signed-in household is in [[architecture#Household email confirmation]].
+How the confirmation request becomes a signed-in household is in [[tenancy#Household email confirmation]].
 
 ## Live updates
 
 What a member sees stays current without reloading: a change made by someone else in the household, or by the same member on another device, appears on its own (owner's decisions, 2026-12-06).
 
-- **Every later feature arrives live**, the way it arrives logged and translated: rooms, members and tasks each bring their own updates. What exists today is the connection itself, the three behaviours below, rooms, members and invites, and one-off tasks.
+- **Every later feature arrives live.** Rooms, members, invites and all three kinds of task already send updates.
 - **Members follow.** A member who joins or is removed appears on, or leaves, every open House screen and the task editor's person choice; the owner's waiting invites follow too ([[#Members and invites]]).
 - **Rooms follow.** A room added, renamed, moved or removed by anyone in the household appears on every open House screen ([[#Rooms]]). Something being typed there, a new name for instance, is not lost when the list changes.
-- **Tasks follow.** A change to a task, or to what is on Now, by anyone in the household appears on every open Now screen ([[#One-off tasks on Now]]).
-- **Language follows.** A member signed in on several devices who changes their language on one sees the others switch without a reload.
-- **A session that ends, ends everywhere it is open.** When a member signs out, or their session runs out, every open window on that session shows the sign-in screen at once, not at the next click. Signing out still ends that device's session only. The window where the member pressed "Sign out" starts afresh: the next sign-in there opens Now. Any other window whose session ended (signed out from another window, or run out) remembers where the member was, and signing in again there brings them back to it (orchestrator's decision, 2026-12-06, the same as for any session that ends on its own).
+- **Tasks follow.** All three kinds of task update the open Now and Upcoming lists. An open editor refreshes its server data while keeping what the member typed.
+- **Preferences follow.** A member's language and time format changes reach their other signed-in windows.
+- **A session that ends, ends everywhere it is open.** Signing out sends every open window on that session to sign-in. An expired session is detected by the next session check or request. The usual check interval is one minute. Signing out still ends that device's session only. The window where the member pressed "Sign out" starts afresh: the next sign-in there opens Now. Any other window whose session ended (signed out from another window, or run out) remembers where the member was, and signing in again there brings them back to it (orchestrator's decision, 2026-12-06, the same as for any session that ends on its own).
 - **New version.** When the server has been updated while a window stayed open, a small note says "A new version is ready." with a "Refresh" key. The app never refreshes on its own, so nothing being typed is lost. The note stays until the member refreshes.
 - **The connection is never mentioned.** If it drops (a phone asleep, a network blip, a restart), the app reconnects on its own and brings everything up to date; nothing on screen says it was gone.
 - **Only one's own household.** Nothing about another household is ever sent. No-blame applies to what is sent as to what is shown: nothing about missed, discarded, expired or superseded occurrences.
-- **An open window stays signed in** (owner's decision, 2026-12-06). Each time the connection is made again, after a sleep or a network blip, it counts as a use of the app like any request, so the 30 days of staying signed in ([[#Joining and signing in]]) only run once every window is closed or the device is off. Signing out still ends the session at once.
+- **An open window should stay signed in** (owner's decision, 2026-12-06). Requests and reconnects count as activity. In the current build an uninterrupted idle connection can reach the 30-day expiry because its timed checks leave expiry unchanged. See [[live-updates#Session checks]].
 
-How this is built, with the messages sent and a diagram of the path of a change, is in [[architecture#Real-time events]].
+How this is built, with the messages sent and a diagram of the path of a change, is in [[live-updates#Real-time events]].
 
 ## Screens in v1
 
@@ -546,7 +551,7 @@ How this is built, with the messages sent and a diagram of the path of a change,
 | Create and confirm a household | Request a confirmation email and finish household creation with the link and the chosen password. |
 | Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. Built for all three kinds of task ([[#One-off tasks on Now]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]). |
 | Upcoming | What is coming in the five weeks from tomorrow, grouped by date, each date in [[#The order of a day\|the order of a day]]. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. The nearest occurrence of a task can be completed or discarded early. Built, without its filters ([[#Upcoming]]). |
-| All tasks | Every task definition, with its schedule in words and its next date ("On the list now" when an occurrence is open). Search by name; sort by next date or by name. Paused tasks in their own section. |
+| All tasks | Placeholder today. The planned view lists task definitions with the schedule in words and the next date, or "On the list now" for an open occurrence. It searches by name, sorts by next date or name, and groups paused tasks in their own section. |
 | Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]); pause, delete and "Done before" are not in it yet. |
 | House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language and [[#Time format\|time format]] here. The sections come in that order: rooms, members, language, time format. All four are built; members and invites follow [[#Members and invites]]. |
 | Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |
@@ -555,30 +560,27 @@ Phone and computer layouts carry equal weight.
 
 ## Languages
 
-The app is translated. Each member chooses their language; before sign-in the browser's language is used. Everything a person reads follows it: screens, the schedule sentence, dates, error messages. How a time of day is written is a separate choice, the member's [[#Time format|time format]], which starts from the language.
+The chosen language applies to screens, the schedule sentence, dates and error messages. A first visit uses the browser's language preferences. A choice already saved on that device applies until sign-in, when the member's saved language takes over. How a time of day is written is a separate choice, the member's [[#Time format|time format]], which starts from the language.
 
 English is the source language. French and Spanish are offered from the first version.
 
-The language is chosen on the House screen, and on the create-household screen for someone starting a household. The sign-in screen has no language choice (owner's decision, 2026-12-05): it follows the browser's language, and after sign-in the member's saved language. Each language is named in itself: English, Français, Español. Before sign-in the choice is remembered by the browser. A signed-in member's choice is saved with their account and follows them to every device.
+The language is chosen on the House screen, and on the create-household screen for someone starting a household. Sign-in follows the device preference and has no language control (owner's decision, 2026-12-05). Each language is named in itself: English, Français, Español. Before sign-in the choice is remembered by the browser. A signed-in member's choice is saved with their account and follows them to every device.
 
 Translated text keeps the product's voice: plain, friendly, informal (French "tu", Spanish "tú"), in Spanish that is understood in every country, and never blaming.
 
 ## Agent access
 
-A member can connect their own AI agent to the household through MCP, using a personal access token created in the app.
+The MCP tool catalogue is generated from the app's API contract. Today, the running server can execute the public health tool. Member calls, including the generated [[#Upcoming|Upcoming tool]], need the planned authentication described in [[mcp#Member access]].
 
-- The agent can do what the member can do in the app: see what is due now and upcoming, list tasks, rooms and members, create and edit tasks, complete and discard occurrences.
-- The no-blame principle applies: the agent is given nothing the app does not show.
-- A token can be revoked at any time from the app.
-- In the household's settings, agent access can be switched off entirely, or individual operations can be switched on and off.
+A member will create a personal access token in the app, give it to their agent and be able to revoke it. The household will be able to disable agent access or individual tools. Eligible tools will let an agent read Now and Upcoming, list tasks, rooms and members, create and edit tasks, and act on occurrences. The [[#Principles|no-blame rule]] applies to the agent's results.
 
-Agent access carries the same weight as the app's own API: every operation the app gains is available to agents at the same time.
+An eligible operation ships its MCP tool with its HTTP operation. The contract marks operations reserved for the app.
 
 ## Out of scope for v1
 
 - Reminders and notifications of any kind.
 - Shopping list and other household helpers (planned later).
 - Hosting. The app runs locally during development and is built so that cloud or home hosting both remain possible.
-- Belonging to more than one household. The system itself holds many households (see [[architecture#Households and tenancy]]), but a member belongs to exactly one.
+- Belonging to more than one household. The system itself holds many households (see [[tenancy#Households and tenancy]]), but a member belongs to exactly one.
 - Colour variants. The design is built on CSS variables so they can be added later.
 - Dormant households. Planned for later: when a household has not been used for a set length of time, scheduling stops for it and its undone tasks are cleared. The length of time and what "cleared" records are not decided.

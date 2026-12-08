@@ -4,14 +4,14 @@ Status: the two-user database setup and SMTP configuration described here are bu
 
 ## Database users
 
-Homeganizr needs PostgreSQL 15 or later, a database in the UTF-8 encoding (lengths of names are counted in characters, which another encoding would count wrongly), and **two** PostgreSQL users. This is required, not optional: it is what stops one household from ever reading another's data.
+Use PostgreSQL 15 or later and create the database with UTF-8 encoding. The commands enforce the minimum version. The operator is responsible for the encoding. Use two database roles.
 
 | User | Used by | Must be |
 |---|---|---|
 | Migration user | `homeganizr migrate` only | The owner of the database's tables. May be the database's admin user. |
 | Application user | `homeganizr serve` | An ordinary user: **not** a superuser, **not** the owner of the database, of a schema or of any table, without the right to bypass row-level security, to create roles or databases, to replicate, or to create objects in the database or its schemas, and not a member of PostgreSQL's built-in all-data, maintenance, monitoring or server-file roles. |
 
-Why: the database filters every query to the current household by itself. PostgreSQL does not apply that filter to superusers or to a table's owner. If `serve` connects as either, the filter silently does nothing.
+Forced row-level security filters household data, including in queries run by a table owner. Superusers and roles with `BYPASSRLS` bypass that policy. An owner can change the policy itself. `serve` checks the application role and refuses privileges that would let it undermine isolation. See [[tenancy#Households and tenancy]].
 
 ### Who creates the application user
 
@@ -74,17 +74,16 @@ For development, `mise run db:up` starts Mailpit alongside PostgreSQL and Valkey
 |---|---|
 | Metrics | The metrics address (`HOMEGANIZR_METRICS_ADDR`) must not be reachable from the internet. |
 | Logs | The development log collector must not be used in production: it needs access to Docker itself. How logs are collected in production is decided when hosting is chosen. |
-| Secrets | All configuration comes from `HOMEGANIZR_*` environment variables. Do not reuse the development passwords from `.env.example` or `compose.yaml`. |
+| Secrets | Supply deployment credentials through your configuration. Flags, `HOMEGANIZR_*` variables and an optional `--config` file are described in [[architecture#Go conventions]]. Use credentials reserved for the deployment. |
 | Sign-in cookie | `HOMEGANIZR_SESSION_COOKIE_SECURE` is on by default. It can be turned off for a loopback HTTP public origin in development. |
 | Behind a proxy | Set `HOMEGANIZR_HTTP_TRUSTED_PROXIES` to your proxy's addresses. Without it every visitor appears to come from the proxy, and the limits on wrong sign-in tries and on household creation count them as one. |
 | Who may create a household | Anyone who reaches the app, by default. Set `HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN=false` once your household exists if the app is reachable from the internet. `HOMEGANIZR_HOUSEHOLDS_CREATION_LIMIT` (5) and `HOMEGANIZR_HOUSEHOLDS_CREATION_WINDOW` (1h) limit confirmation email requests per network address, `HOMEGANIZR_HOUSEHOLDS_CREATION_NETWORK_LIMIT` (50) per IPv6 /48. |
 | On the public internet | Put rate limiting in front of the app. Its own limits slow guessing, but a flood from many addresses can still crowd out real sign-ins, and can fill the counters so that sign-in from new devices waits for the clean-up. Not yet suited to a deployment serving many households for that reason. |
-| Invites | An invite link lasts `HOMEGANIZR_INVITES_LIFETIME` (168h). One household can send `HOMEGANIZR_INVITES_HOUSEHOLD_MAIL_LIMIT` (20) invite messages an hour. There is no ceiling per day or across the deployment yet: on a deployment where anyone can create a household, many households together can send invite mail to arbitrary addresses (the mail carries no text of the sender's, only their confirmed address). Close household creation or put rate limiting in front of the app. See [[architecture#Members and invites]]. |
+| Invites | An invite link lasts `HOMEGANIZR_INVITES_LIFETIME` (168h). One household can send `HOMEGANIZR_INVITES_HOUSEHOLD_MAIL_LIMIT` (20) invite messages an hour. There is no ceiling per day or across the deployment yet: on a deployment where anyone can create a household, many households together can send invite mail to arbitrary addresses (the mail carries no text of the sender's, only their confirmed address). Close household creation or put rate limiting in front of the app. See [[tenancy#Members and invites]]. |
 | Sign-in limits | `HOMEGANIZR_SIGN_IN_EMAIL_LIMIT` (50) wrong tries for one email from all addresses within `HOMEGANIZR_SIGN_IN_EMAIL_WINDOW` (1h) pause that email. |
-| Counter size | Each counter table holds at most `HOMEGANIZR_COUNTERS_MAX_ROWS` (1,000,000) rows. At that ceiling, sign-in from a network or for an email not seen in the last hour is refused with the wait note until the clean-up runs; a warning is logged. `HOMEGANIZR_SIGN_IN_NETWORK_LIMIT` (200) wrong tries an hour pause a whole IPv6 /48. |
-| Password checking | `HOMEGANIZR_PASSWORDS_MAX_WAITING` (64) sign-ins may wait their turn, `HOMEGANIZR_PASSWORDS_MAX_PER_ADDRESS` (3) per network address; beyond that the answer is the wait note at once. |
-| Migrations and their owner | Always run migrations as the same user: the clean-up function and the policies belong to it. |
+| Counter size | Once the cached row count reaches `HOMEGANIZR_COUNTERS_MAX_ROWS` (1,000,000), operations that need a new counter row can get the wait response until clean-up. Concurrent requests can exceed that threshold briefly. See [[tenancy#Sign-in and creation limits]]. |
+| Password checking | The hashing queue covers sign-in, household signup and confirmation, and accepting an invite. `HOMEGANIZR_PASSWORDS_MAX_WAITING` defaults to 64 waiting requests and `HOMEGANIZR_PASSWORDS_MAX_PER_ADDRESS` to 3 waiting or in flight per address. |
 | Proxy and `Host` | A proxy in front of the app must pass the `Host` header through unchanged; the check against requests from other sites compares it with the browser's `Origin`. |
 | Proxy and live updates | The app keeps one WebSocket open per window on `/api/v1/live`. A proxy in front of the app must forward the upgrade (the `Upgrade` and `Connection` headers, over HTTP/1.1), pass `Origin` through unchanged, and keep an idle connection open for longer than `HOMEGANIZR_LIVE_PING_INTERVAL` (default 30s). Without this the app still works, but changes made elsewhere appear only after a reload. One member may hold `HOMEGANIZR_LIVE_MAX_CONNECTIONS_PER_MEMBER` (10) connections and the instance `HOMEGANIZR_LIVE_MAX_CONNECTIONS` (10000); each open connection's session is checked again every `HOMEGANIZR_LIVE_SESSION_CHECK_INTERVAL` (1m). |
 | Clean-up | Expired sessions, expired household confirmations and old counters are removed at startup and every `HOMEGANIZR_SWEEP_INTERVAL` (1h, at least 1m). `HOMEGANIZR_SIGN_IN_EMAIL_WINDOW` is at most 1h. |
-| Migrations | Safe to run from several places at once; they take a lock. Run them before starting a new version of `serve`. |
+| Migrations | Use the same migration role for each run, before starting a new version of `serve`. An advisory lock serializes concurrent runs. A migration gives up after five seconds waiting for a table lock. |

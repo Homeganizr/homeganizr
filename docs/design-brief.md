@@ -1,6 +1,6 @@
 # Homeganizr — design brief
 
-Status: the owner chose the **arcade** direction on 2026-12-05. Its mockups cover every v1 screen and match the [[product|product specification]]. The `terminal` and `signage` folders are kept for reference only and were not updated.
+Status: Arcade is the chosen direction. The mockups cover the main screens and the component sheet. The join screen uses the confirmation screen's layout. The differences below identify where the mockups and shipped app diverge.
 
 ## Direction
 
@@ -40,14 +40,14 @@ Three looks were mocked up from the same brief (retro neon, squared, clicky) so 
 
 Rules for both:
 
-- Nothing in `web/` is built from them and nothing may be. The source for every screen is `design/mockups/arcade/`.
+- Use `design/mockups/arcade/` for screen design. For the join screen, use the compact household-confirmation layout.
 - They were drawn before several product decisions and are not kept in step with the [[product|product specification]]. Do not read behaviour from them.
 - They are not the colour variants described below. A variant keeps arcade's shapes, depth and type and changes only colours; these two differ in all of those.
 - They are not updated, reviewed or screenshotted again. Removing them is the owner's call.
 
 ## Colour variants (later)
 
-The owner wants to offer a few colour variants eventually: same shapes, depth and type, different colours. The implementation must therefore use semantic CSS variables in every component, so a variant is only a new set of palette values. See [[architecture#Theming]]. The mockups do not need to change for this.
+The owner wants to offer a few colour variants eventually: same shapes, depth and type, different colours. The implementation must therefore use semantic CSS variables in every component, so a variant is only a new set of palette values. See [[frontend#Theming]]. The mockups do not need to change for this.
 
 ## Constraints
 
@@ -62,7 +62,7 @@ The owner wants to offer a few colour variants eventually: same shapes, depth an
 
 ## Mockups
 
-Static HTML mockups live in `design/mockups/<direction>/`; `design/mockups/README.md` says which folder is which. Each direction is self-contained (no build step, no external dependency besides web fonts) and covers at least the Now screen, the task editor and a component sheet; arcade covers every screen. Open `index.html` in each folder; screenshots at 375px and 1280px are in `screenshots/`.
+Static HTML mockups live in `design/mockups/<direction>/`; `design/mockups/README.md` says which folder is which. Each direction is self-contained (no build step, no external dependency besides web fonts) and covers at least the Now screen, the task editor and a component sheet. The arcade mockups also cover sign-in, household creation, Upcoming, All tasks and House. Open `index.html` in each folder; screenshots at 375px and 1280px are in `screenshots/`.
 
 | Direction | Idea | Fonts |
 |---|---|---|
@@ -74,17 +74,19 @@ The arcade folder holds: `signin.html` (on a phone its stage is a "sunset band":
 
 The `create.html` mockup also shows the email confirmation flow. Open `create.html?state=inbox` for the inbox prompt, `create.html?state=confirm` for the password form, or `create.html?state=unusable` for a link that can’t be used. These screens share the signup layout and its logo-only stage on phones. See [[product#Joining and signing in]].
 
-Known gaps in the arcade mockups:
+### Mockup verification
 
-- Checked only in headless Chrome, by script. Not checked in Safari or Firefox, on a real phone, with a screen reader, or by hand.
+The scripted checks used headless Chrome. Safari, Firefox, physical phones and screen readers are outside that coverage.
+
+### Where the app and mockups differ
 - Upcoming is built from [[product#Upcoming]] and differs from its mockup on purpose; the build is the reference. The mockup covers one named month with a "Show the rest of December" key; the build covers a rolling five weeks with no such key (owner's decision, 2026-12-07), so the small calendar shows whole weeks, Monday to Sunday, from this week to the last one covered, under a range label ("7 Dec to 17 Jan") in place of a month title, with a small month label on the first of a month and the days outside the five weeks dim and inert. Its raised days are buttons, since they move the list and do not navigate. The mockup puts a checkbox on every row; in the build only a task's nearest occurrence has the checkbox and Discard (which the mockup lacks), and a later date of the same task is a plain row, its title aligned with the others by an empty space where the checkbox would be, with nothing that looks switched off. A date heading is announced with its date, so two "Saturday" headings can be told apart. The line under the page title has no link to Now, and the filters are not there yet.
 - The editor's pause panel does not explain what pausing does to an open occurrence.
-- The House screen predates the owner role: it shows no owner marker, no household settings (agent access), and offers "add member" to everyone. Those two arrive with "Owner view on House: owner marker and settings".
+- The static House mockup offers "Add a member" to everyone. The app reserves that form for the owner. The owner marker and household settings are planned in "Owner view on House: owner marker and settings".
 - The Members panel is built from [[product#Members and invites]] and differs from the mockup on purpose; the build is the reference until the mockup is brought up to date. Members show no email and no "Edit" key. The owner alone sees a "Remove" key on every row but their own (with a confirmation dialog like the room one), the waiting invites and the "Add a member" form. The form has no colour picker: a colour is given when the person joins, so a waiting invite's marker is a dashed outline with the initial. Invites go by email, so "Copy invite link" is replaced by "Send again", and "Cancel invite" reads "Withdraw"; under the name come the email and "Link good until" a date, or "The link has run out." The "Invited" tag is cyan, since it is a state (the mockup has it yellow). The screen stays one column at computer size.
 - The join screen (`/join`, opened from an invite email) has no mockup. It is built like the confirmation screens of `create.html`: the password form, and the same screen for a link that can't be used.
 - The language choice is mocked on the create-household screen (a "Language: English" line with a "Change" key that reveals three keys: English, Français, Español). The sign-in screen has none. The House screen's "Language" section uses the same three-key control.
 - On the House screen the sections come in this order: Rooms, Members, Language, Time format, then the signed-in line (owner's decisions, 2026-12-06 and 2026-12-07). The mockup shows Language and Time format as a second row under Rooms and Members at computer size; the build stays one column.
-- The time of day ([[product#Time of day]]) is in the mockups: the plate on the rows of Now, Upcoming and All tasks; in the editor's "When" panel a switch, "At a set time", that reveals a time field, built like "Ends on a date" and absent for a one-off task with no date (choosing "No date" clears the time at once); and on House a "Time format" panel with two keys, "12-hour" and "24-hour", each showing an example. The mockups write times the 12-hour way; the component sheet shows both. The mockup's styles hide the plate in the Undo row of a discarded task; the build keeps it in both Undo rows, and the build is the reference (orchestrator's decision, 2026-12-07: a row changes as little as possible). Still to check outside headless Chrome: the browser's own time picker in Safari, Firefox and on a phone. The mockups' state screenshots taken before this addition (undo, empty, dialogs) show rows without times.
+- The time of day ([[product#Time of day]]) is in the mockups: the plate on the rows of Now, Upcoming and All tasks; in the editor's "When" panel a switch, "At a set time", that reveals a time field, built like "Ends on a date" and absent for a one-off task with no date (choosing "No date" clears the time at once); and on House a "Time format" panel with two keys, "12-hour" and "24-hour", each showing an example. The mockups write times the 12-hour way; the static component sheet and the app's House screen show both. The mockup's styles hide the plate in the Undo row of a discarded task; the build keeps it in both Undo rows, and the build is the reference (orchestrator's decision, 2026-12-07: a row changes as little as possible). Still to check outside headless Chrome: the browser's own time picker in Safari, Firefox and on a phone. The mockups' state screenshots taken before this addition (undo, empty, dialogs) show rows without times.
 - Rooms can be reordered (see [[product#Rooms]]); the mockup has no control for it. The square mark at the start of a room row is the handle: it is dragged with a pointer, and is a key that takes focus and moves the row with the arrow keys. It is built from the existing tokens, with the same pressed-key feel as the other controls. It shows a grip glyph (a small grid of dots) so that it reads as something to drag. The mockup also lacks the note under a refused name and the look of a row being dragged; the build is the reference for these until the mockup is brought up to date. Two wordings differ on purpose: the dialog asks "Remove Attic?" without an article, which translates cleanly, and the screen is one column at computer size.
 - Dates in the mockups are English, day first ("Sun 29 Nov"); the app arranges dates per language. Translated labels are longer than English ones: a layout must hold French and Spanish text at 320px without clipping.
 - The pixel font has no "º" or "ª"; screen text does not use them.
