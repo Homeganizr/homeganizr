@@ -319,7 +319,7 @@ sequenceDiagram
 ```
 
 - The day is the household's day ([[#Schedules]]): midnight in the household's time zone, whatever the daylight-saving change that night.
-- The server brings a household up to date within about a minute of its midnight (owner's decision, 2026-12-07; up to how many households that holds is in [[architecture#Rolling occurrences forward]], "How far it scales"), and open Now screens follow through [[#Live updates]]. Whenever Now is read, by a screen or an agent, it is brought up to date first, so a task whose day has passed is never shown even if the server was late or was not running. If that is still going on when Now is asked for, the answer is a plain "The list is being brought up to date. Try again in a moment.", and the screen tries twice more by itself, keeping the list it already had in view, then offers "Try again".
+- The server brings a household up to date within about a minute of its midnight (owner's decision, 2026-12-07; up to how many households that holds is in [[scheduling#Rolling occurrences forward]], "How far it scales"), and open Now screens follow through [[#Live updates]]. Whenever Now is read, by a screen or an agent, it is brought up to date first, so a task whose day has passed is never shown even if the server was late or was not running. If that is still going on when Now is asked for, the answer is a plain "The list is being brought up to date. Try again in a moment.", and the screen tries twice more by itself, keeping the list it already had in view, then offers "Try again".
 - What follows an auto-discarded occurrence is the rule's: the next calendar date for a calendar task, one interval after the missed date for a task that repeats after completion, nothing for a one-off task.
 - **Nothing shows it** ([[#Principles]], principle 1). No message, no mark, no count, on any screen or to an agent. The row leaves as it would if someone had discarded it elsewhere.
 - **Acting at midnight.** Completing or discarding a row that has just expired or been replaced is refused and the screen is read again ("Acting too late", [[#Scheduling details (decided)]]).
@@ -500,7 +500,7 @@ stateDiagram-v2
     Joined --> [*]: a member of the household
 ```
 
-How this is built is in [[architecture#Members and invites]].
+How this is built is in [[tenancy#Members and invites]].
 
 ### Joining and signing in
 
@@ -519,7 +519,7 @@ How this is built is in [[architecture#Members and invites]].
 - **Invites.** The owner adds a member by name and email. The app sends a single-use invite to that address. The new member sets their password through the link. Redeeming it confirms the address it was sent to. The rules are in [[#Members and invites]].
 - **Forgotten passwords.** The app will send a single-use reset link to the member's email when password reset is built. It is its own issue, "Forgotten password: reset link by email".
 
-How the confirmation request becomes a signed-in household is in [[architecture#Household email confirmation]].
+How the confirmation request becomes a signed-in household is in [[tenancy#Household email confirmation]].
 
 ## Live updates
 
@@ -536,7 +536,7 @@ What a member sees stays current without reloading: a change made by someone els
 - **Only one's own household.** Nothing about another household is ever sent. No-blame applies to what is sent as to what is shown: nothing about missed, discarded, expired or superseded occurrences.
 - **An open window stays signed in** (owner's decision, 2026-12-06). Each time the connection is made again, after a sleep or a network blip, it counts as a use of the app like any request, so the 30 days of staying signed in ([[#Joining and signing in]]) only run once every window is closed or the device is off. Signing out still ends the session at once.
 
-How this is built, with the messages sent and a diagram of the path of a change, is in [[architecture#Real-time events]].
+How this is built, with the messages sent and a diagram of the path of a change, is in [[live-updates#Real-time events]].
 
 ## Screens in v1
 
@@ -579,6 +579,6 @@ Agent access carries the same weight as the app's own API: every operation the a
 - Reminders and notifications of any kind.
 - Shopping list and other household helpers (planned later).
 - Hosting. The app runs locally during development and is built so that cloud or home hosting both remain possible.
-- Belonging to more than one household. The system itself holds many households (see [[architecture#Households and tenancy]]), but a member belongs to exactly one.
+- Belonging to more than one household. The system itself holds many households (see [[tenancy#Households and tenancy]]), but a member belongs to exactly one.
 - Colour variants. The design is built on CSS variables so they can be added later.
 - Dormant households. Planned for later: when a household has not been used for a set length of time, scheduling stops for it and its undone tasks are cleared. The length of time and what "cleared" records are not decided.

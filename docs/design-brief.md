@@ -47,7 +47,7 @@ Rules for both:
 
 ## Colour variants (later)
 
-The owner wants to offer a few colour variants eventually: same shapes, depth and type, different colours. The implementation must therefore use semantic CSS variables in every component, so a variant is only a new set of palette values. See [[architecture#Theming]]. The mockups do not need to change for this.
+The owner wants to offer a few colour variants eventually: same shapes, depth and type, different colours. The implementation must therefore use semantic CSS variables in every component, so a variant is only a new set of palette values. See [[frontend#Theming]]. The mockups do not need to change for this.
 
 ## Constraints
 
