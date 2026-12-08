@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: Members can create or join a household, sign in, manage rooms and members, and use Now, Upcoming and the task editor. All tasks is a placeholder. See [[#Screens in v1]] and [[#Agent access]] for the remaining scope.
+Status: Members can create or join a household, sign in, manage rooms and members, and use Now, Upcoming, All tasks and the task editor, pausing and deleting included. See [[#Screens in v1]] and [[#Agent access]] for the remaining scope.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -55,7 +55,7 @@ Example: bulk trash, the first Wednesday of the month, every three months.
 
 ### Ending a series
 
-A repeating task runs until it is paused or deleted. It can optionally have an end date. Pausing and deleting are done from the task editor.
+A repeating task runs until it is paused or deleted. It can optionally have an end date. Pausing and deleting are done from the task editor ([[#All tasks]]).
 
 ## Completing and discarding
 
@@ -69,7 +69,8 @@ A repeating task runs until it is paused or deleted. It can optionally have an e
 
 - Only repeating tasks can be paused.
 - Pausing closes the task's open occurrence silently (recorded as discarded by the member who paused) and removes the task from Now and Upcoming.
-- Resuming after the task's end date produces no occurrence. It stays in All tasks, in a "Paused" section.
+- Resuming after the task's end date produces no occurrence. It stays in All tasks, in a "Paused" section ([[#Pausing and resuming]]).
+- A paused task is never brought up to date at the end of a day: nothing of it can expire or be replaced, since nothing of it is open.
 - Resuming a calendar task continues on its calendar: the next occurrence is the first rule date on or after the day it is resumed.
 - Resuming a repeats-after-completion task makes it due on the day it is resumed.
 
@@ -191,7 +192,7 @@ flowchart LR
 - **Person** offers "Nobody" and each member of the household; **room** offers "No room" and the household's rooms in the household's order. Both start empty and both can be emptied again.
 - **Editing.** The title of a task on Now opens the editor on it. Changing its title, notes, person or room leaves it where it is on Now. Changing its date is a schedule change and follows [[#Scheduling details (decided)]]: the new date must be today or later, the entry on the list is replaced silently, and a date left unchanged is never checked again, so a task from an earlier day can still be renamed.
 - **Two people editing the same task** (orchestrator's decision): the last save wins. What is being typed in an open editor is never replaced by a change made elsewhere.
-- **Not in the editor yet:** deleting, "Done before" and pausing. Deleting comes with All tasks. A one-off task cannot be paused ([[#Pausing]]).
+- **Not in the editor yet:** "Done before". Deleting is in the editor's last panel ([[#Deleting]]). A one-off task cannot be paused ([[#Pausing]]).
 - After saving or cancelling, the editor returns to the screen it was opened from (with the one exception of a task saved for a later day, above). While a save is on its way the form cannot be changed.
 - A person or a room removed by someone else while the editor is open falls back, visibly, to "Nobody" or "No room".
 - **Plain notes, at the field concerned.** An empty title, or "on a day" or "by a deadline" with no day chosen, gets a note when the form is submitted, without anything being sent. A date in the past, a person or a room that has just been removed, and the limits below get the server's note. A task that no longer exists shows "This task isn't here any more." with a way back to Now.
@@ -260,7 +261,7 @@ flowchart LR
 - **In plain words.** The sentence and its note come from the server, as for a one-off task. Under the dates, one line says what they assume: "If each one is done on its day. Done early or late, the rest move with it." When an end date leaves fewer than three dates, that line is replaced by "Then it ends.", as on the mockup.
 - **The dates shown for a task that already exists** (orchestrator's decision) are the ones saving would give, not the ones a new task would get: a task whose first due date has passed is never told its date is in the past unless that date was changed ([[#Scheduling details (decided)]], "Editing dates"). This holds for one-off tasks too. For a task that is on Now, the list starts with the date it has there.
 - **Changing the kind** of an existing task, in either direction, is a schedule change like any other. Changing only the interval or the end date keeps what is on the list, as the owner decided ([[#Scheduling details (decided)]]).
-- **Not in the editor yet:** "Done before", pausing and deleting. "Done before" has its own issue, "Task editor: Done before"; pausing and deleting come with All tasks.
+- **Not in the editor yet:** "Done before", which has its own issue, "Task editor: Done before". Pausing and deleting are in the editor's last panel ([[#All tasks]]).
 
 ### On Now
 
@@ -441,6 +442,78 @@ flowchart LR
 - **The editor.** A task opened from Upcoming returns to Upcoming after saving or cancelling, including when it was saved for a later day, since Upcoming is where such a task shows. Opened from anywhere else, a task saved for a later day still goes to Now with "Saved. It will show on Now on" and the date.
 - **Agents.** What is on Upcoming is available through MCP ([[#Agent access]]): the same five weeks, the same rows, and which of them can be acted on. An agent completes or discards from it with the operations it already has. Nothing missed, discarded, expired or replaced is in it.
 
+## All tasks
+
+The screen that shows the tasks themselves, not their dates: every task of the household that has something to do, with its schedule in words and when it is next, and the paused ones apart. Pausing, resuming and deleting are done in the task editor, which every row opens. The owner's decisions of 2026-12-08 are marked; the other points are the orchestrator's, of the same day, and open to the owner's correction.
+
+### What it shows
+
+- **Two sections.** **Running** holds every task that has something to do, today, later or whenever. **Paused** holds the paused ones, under the line "Nothing new until resumed"; it is hidden while it holds nothing.
+- **Finished tasks are not listed** (owner's decision). A one-off task that is no longer on any list, and a repeating task past its end date, have nothing to do and simply are not here. Nothing says why a task left, so a discarded or expired one-off leaves no trace here either ([[#Principles]], principle 1).
+- **A row** has the title, which opens the editor, the schedule in the same words as on Now ("Every 2 weeks", "Every month after it's done", "One-off"), when it is next, the person and room, and an "Edit" key that opens the editor too.
+- **Next** says one thing:
+
+| The task | Next |
+|---|---|
+| Is on Now for today | "Today" |
+| Is on Now from an earlier day | "On the list now" |
+| Has its next date tomorrow | "Tomorrow" |
+| Has its next date later | The date, with its weekday; with its year when it is not this year |
+| One-off with a deadline ahead | "By" and the date |
+| One-off with no date | "Any time" |
+| Paused | A "Paused" tag, and nothing else |
+
+- "On the list now" gives no date and counts nothing: it says where the task is, not since when ([[#Principles]], principle 1). A paused row says nothing about when or by whom it was paused.
+- **The time of day** follows the next date on the row of a task that has one, in the member's [[#Time format|time format]]. A paused row shows none.
+- **Find.** A field searches by name: a row stays when its title contains what was typed, ignoring case and accents. It applies to both sections. When nothing matches, the screen says "No tasks match" with a "Show every task" key that empties the field.
+- **Sort**, for Running: **Next date** (the default) or **A to Z**. By next date: the tasks on Now for today first, then those on the list from earlier days, the earliest first, then the later dates in order, then deadlines with them at their date, and the tasks with no date last; inside one date, [[#The order of a day]]. A to Z is by title in the member's language, ignoring case and accents. Paused is always A to Z.
+- **Find and Sort are in the address**, like every choice of view: they are still there after a visit to the editor, a reload or the back key, and are not saved with the account.
+- **Nothing yet.** With no task at all, the screen says "No tasks yet" and offers to add one.
+- **The filters** on the mockup (who, room) belong to their own slice.
+
+### Pausing and resuming
+
+The rules are in [[#Pausing]]; this is how the editor carries them.
+
+- The editor of an existing task ends with a panel, **Pause or delete**. Its "Paused" switch is there for a repeating task only.
+- **The switch acts at once**: it is its own action, not part of saving ([[#Scheduling details (decided)]], "Editing a paused task"). Whatever else is being typed in the form stays as it is, unsaved. It asks for no confirmation: switching it off again is the way back.
+- **Pausing** takes the task off Now and Upcoming on every open screen and moves it under Paused. What was on the list is closed silently ([[#Pausing]]); no Undo row is shown anywhere, and nothing says it happened. The hint under the switch says what it does: "While it is paused, it is off Now and Upcoming and nothing new turns up. Turn the switch off to pick it up again."
+- **While paused** nothing happens to the task by itself: no date arrives, nothing expires. It can still be edited, and stays paused. It does not count towards the household's 1000 tasks with something to do ([[#Limits]]); a household can hold up to 1000 paused tasks, a ceiling nobody should meet.
+- **Resuming** gives the task its next date as [[#Pausing]] says, and it is back under Running, and on Now or Upcoming when its date is there. A task paused and resumed on the same day gets that day again when its rule gives it. A task that repeats after completion is due on the day it is resumed even when its first due date had not come yet.
+- **Resuming a task that has ended.** When the end date has passed, or the rule has no date left before it, the task is not resumed: it stays paused, and a plain note says "It has ended. Give it a later end date to pick it up again." (This is what "stays in All tasks, in a Paused section" means in [[#Pausing]].)
+- **Resuming at the limit.** Resuming brings back a task with something to do, so it is refused, with the usual note, when the household is at its 1000 ([[#Limits]]).
+- **An undo after a pause.** An action taken just before the pause cannot be undone once the task is paused: the answer is the usual "too late".
+- Pausing a task that someone else has just paused, or resuming one just resumed, is simply accepted.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Running: created
+    Running --> Paused: pause (what was on the list is closed silently)
+    Paused --> Running: resume (calendar: next rule date from today, after completion: due today)
+    Paused --> Paused: resume after it has ended (refused, plain note)
+    Running --> Finished: nothing left to do
+    Finished --> Running: edited with a new date or a later end date
+    Running --> [*]: deleted
+    Paused --> [*]: deleted
+    Finished --> [*]: deleted
+```
+
+### Deleting
+
+- **Any task, by any member**, from the same panel of the editor: "Delete task". It asks for confirmation in a dialog that names the task, says that it leaves every list for good and cannot be undone, and, for a repeating task that is not paused, suggests pausing for a break. "Keep it" closes the dialog.
+- **Deleting takes the task off every list at once**, on every open screen: Now, Upcoming and All tasks. Whatever was on the list is closed silently, as for a pause. The editor then returns to the screen it was opened from.
+- **It cannot be brought back** in the app, and there is no Undo. An editor open on it elsewhere says "This task isn't here any more." when it next reads or saves.
+- **What is kept** (owner's decision). The task and its history stay in the database, marked as deleted, and are shown nowhere and to no agent. Nothing in the app reads them again.
+- An undo of an action taken just before the delete is refused as "too late".
+
+### Staying current
+
+- **Live.** A task created, edited, paused, resumed, deleted, completed or discarded by anyone in the household shows on every open All tasks screen without a reload ([[#Live updates]]), as do a renamed or removed room and a member who leaves. What is typed in the Find field and the chosen sort stay.
+- **The editor.** A task opened from All tasks returns to All tasks after saving, cancelling or deleting, as one opened from Upcoming returns to Upcoming ([[#Staying current]]).
+- **A new day.** All tasks is read again when the window comes back to the front and after any reconnection, and the household is brought up to date first, as for Now and Upcoming ([[#Upcoming]], "Staying current"), with the same plain answer and retries.
+- **How fast.** Pausing, resuming and deleting count among a member's changes to tasks ([[#Limits]]).
+- **Agents.** The list, pausing and resuming have generated MCP tools ([[#Agent access]]); the list holds nothing finished, deleted, missed or discarded. Deleting stays in the app (orchestrator's decision): it cannot be undone, and the app asks a person to confirm it.
+
 ## People and rooms
 
 - Each member signs in with their own account. All members see all tasks in the household.
@@ -533,7 +606,7 @@ What a member sees stays current without reloading: a change made by someone els
 - **Every later feature arrives live.** Rooms, members, invites and all three kinds of task already send updates.
 - **Members follow.** A member who joins or is removed appears on, or leaves, every open House screen and the task editor's person choice; the owner's waiting invites follow too ([[#Members and invites]]).
 - **Rooms follow.** A room added, renamed, moved or removed by anyone in the household appears on every open House screen ([[#Rooms]]). Something being typed there, a new name for instance, is not lost when the list changes.
-- **Tasks follow.** All three kinds of task update the open Now and Upcoming lists. An open editor refreshes its server data while keeping what the member typed.
+- **Tasks follow.** All three kinds of task update the open Now, Upcoming and All tasks lists, a pause, a resume and a delete included. An open editor refreshes its server data while keeping what the member typed.
 - **Preferences follow.** A member's language and time format changes reach their other signed-in windows.
 - **A session that ends, ends everywhere it is open.** Signing out sends every open window on that session to sign-in. An expired session is detected by the next session check or request. The usual check interval is one minute. Signing out still ends that device's session only. The window where the member pressed "Sign out" starts afresh: the next sign-in there opens Now. Any other window whose session ended (signed out from another window, or run out) remembers where the member was, and signing in again there brings them back to it (orchestrator's decision, 2026-12-06, the same as for any session that ends on its own).
 - **New version.** When the server has been updated while a window stayed open, a small note says "A new version is ready." with a "Refresh" key. The app never refreshes on its own, so nothing being typed is lost. The note stays until the member refreshes.
@@ -551,8 +624,8 @@ How this is built, with the messages sent and a diagram of the path of a change,
 | Create and confirm a household | Request a confirmation email and finish household creation with the link and the chosen password. |
 | Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. Built for all three kinds of task ([[#One-off tasks on Now]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]). |
 | Upcoming | What is coming in the five weeks from tomorrow, grouped by date, each date in [[#The order of a day\|the order of a day]]. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. The nearest occurrence of a task can be completed or discarded early. Built, without its filters ([[#Upcoming]]). |
-| All tasks | Placeholder today. The planned view lists task definitions with the schedule in words and the next date, or "On the list now" for an open occurrence. It searches by name, sorts by next date or name, and groups paused tasks in their own section. |
-| Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]); pause, delete and "Done before" are not in it yet. |
+| All tasks | Lists the tasks that have something to do, with the schedule in words and the next date, or "On the list now" for one still open from an earlier day. It searches by name, sorts by next date or name, and groups paused tasks in their own section. Built, without its filters ([[#All tasks]]). |
+| Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]), with pause and delete ([[#All tasks]]); "Done before" is not in it yet. |
 | House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language and [[#Time format\|time format]] here. The sections come in that order: rooms, members, language, time format. All four are built; members and invites follow [[#Members and invites]]. |
 | Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |
 
@@ -572,7 +645,7 @@ Translated text keeps the product's voice: plain, friendly, informal (French "tu
 
 The MCP tool catalogue is generated from the app's API contract. Today, the running server can execute the public health tool. Member calls, including the generated [[#Upcoming|Upcoming tool]], need the planned authentication described in [[mcp#Member access]].
 
-A member will create a personal access token in the app, give it to their agent and be able to revoke it. The household will be able to disable agent access or individual tools. Eligible tools will let an agent read Now and Upcoming, list tasks, rooms and members, create and edit tasks, and act on occurrences. The [[#Principles|no-blame rule]] applies to the agent's results.
+A member will create a personal access token in the app, give it to their agent and be able to revoke it. The household will be able to disable agent access or individual tools. Eligible tools will let an agent read Now and Upcoming, list tasks, rooms and members, create, edit, pause and resume tasks, and act on occurrences. Deleting a task stays in the app ([[#Deleting]]). The [[#Principles|no-blame rule]] applies to the agent's results.
 
 An eligible operation ships its MCP tool with its HTTP operation. The contract marks operations reserved for the app.
 
