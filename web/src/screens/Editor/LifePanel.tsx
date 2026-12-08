@@ -19,6 +19,11 @@ export type LifePanelProps = {
   repeats: boolean;
   /** Where the editor returns to after a delete. */
   from: string;
+  /**
+   * Said before the delete is sent (true), and again if it was refused (false). The screen then keeps this panel on show
+   * while the member's own delete is on its way, however a live read of the task answers meanwhile (404, once it is gone).
+   */
+  onDeleting: (active: boolean) => void;
 };
 
 /**
@@ -26,7 +31,7 @@ export type LifePanelProps = {
  * and are their own requests, never part of saving, so what is typed in the form is neither sent nor lost. One press, one
  * request: a ref is set when a request starts and cleared when it is answered.
  */
-export function LifePanel({ taskId, title, paused, repeats, from }: LifePanelProps) {
+export function LifePanel({ taskId, title, paused, repeats, from, onDeleting }: LifePanelProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const life = useTaskLife(taskId);
@@ -68,6 +73,7 @@ export function LifePanel({ taskId, title, paused, repeats, from }: LifePanelPro
     deleteBusy.current = true;
     setDeletePending(true);
     setDeleteNote(null);
+    onDeleting(true);
     let gone = true;
     try {
       await life.remove();
@@ -77,7 +83,10 @@ export function LifePanel({ taskId, title, paused, repeats, from }: LifePanelPro
     deleteBusy.current = false;
     if (!mounted.current) return;
     setDeletePending(false);
-    if (!gone) return setDeleteNote(t("screens.editor.noteFailed"));
+    if (!gone) {
+      onDeleting(false);
+      return setDeleteNote(t("screens.editor.noteFailed"));
+    }
     void navigate(from, { state: null });
   }
 

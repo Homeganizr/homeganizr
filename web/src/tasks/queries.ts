@@ -677,16 +677,26 @@ export function useSaveTask(taskId: string | undefined) {
  */
 export function useTaskLife(taskId: string) {
   const queryClient = useQueryClient();
-  const settle = (epoch: number, then?: () => void) => {
+  const settle = async (epoch: number, then?: () => Promise<void>) => {
     if (epoch !== sessionEpoch(queryClient)) return; // a session's late answer touches nothing of the next
-    then?.();
     void invalidateNow(queryClient);
     void invalidateUpcoming(queryClient);
     void invalidateTaskList(queryClient);
+    await then?.();
   };
   const params = { params: { path: { taskId } } };
-  const keepPaused = (saved: SavedTask) =>
-    queryClient.setQueryData<Task>(taskKeys.one(taskId), (was) => (was ? { ...was, paused: saved.paused } : was));
+  /**
+   * The answer says whether the task is paused, and a read on its way can predate it (and a late answer can predate a read
+   * that has landed since). So the answer is only a stop-gap: reads on their way are cancelled, the answer is laid into the
+   * entry, and the entry is read again, so the last word is a read that started after the answer. The write waits for that
+   * read, so the switch keeps what was asked until the entry can say it.
+   */
+  const keepPaused = async (saved: SavedTask) => {
+    const entry = taskKeys.one(taskId);
+    await queryClient.cancelQueries({ queryKey: entry, exact: true });
+    queryClient.setQueryData<Task>(entry, (was) => (was ? { ...was, paused: saved.paused } : was));
+    await invalidateEntries(queryClient, { queryKey: entry, exact: true });
+  };
   const pause = useMutation({
     mutationFn: async (): Promise<SavedTask> => ensureOk(await api.POST("/api/v1/tasks/{taskId}/pause", params)),
     onMutate: () => ({ epoch: sessionEpoch(queryClient) }),
@@ -705,7 +715,7 @@ export function useTaskLife(taskId: string) {
       if (res.error !== undefined) throw serverError(res.error, res.response.status);
     },
     onMutate: () => ({ epoch: sessionEpoch(queryClient) }),
-    onSuccess: (_v, _w, context) => settle(context.epoch),
+    onSuccess: (_v, _w, context) => void settle(context.epoch),
     networkMode: "always",
   });
   return { pause: pause.mutateAsync, resume: resume.mutateAsync, remove: remove.mutateAsync };

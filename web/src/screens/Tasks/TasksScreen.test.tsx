@@ -284,6 +284,62 @@ describe("reading", () => {
   });
 });
 
+describe("trying again", () => {
+  test("the initial retry keeps its focused key on screen and busy while its read is on its way, then focus goes to Find", async () => {
+    let answers = 0;
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => (release = resolve));
+    server = mockSession(sam, {
+      "GET /api/v1/tasks": async () => {
+        if (answers++ < 3) return json(503, { code: "unavailable", message: "Busy." });
+        await wait;
+        return json(200, sample);
+      },
+    });
+    const user = userEvent.setup();
+    renderApp("/tasks");
+    const again = await screen.findByRole("button", { name: "Try again" });
+    again.focus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(count("GET /api/v1/tasks")).toBe(4));
+    expect(screen.getByRole("button", { name: "Try again" })).toBe(again);
+    expect(again).toHaveFocus();
+    expect(again).toHaveAttribute("aria-busy", "true");
+    expect(again).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByText("Loading the tasks...")).toBeNull();
+    release();
+    expect(await screen.findByRole("link", { name: "Fix the squeaky door" })).toBeVisible();
+    expect(screen.getByRole("searchbox", { name: "Find" })).toHaveFocus();
+  });
+
+  test("the retry under a list that is shown is busy while its read is on its way", async () => {
+    let mode: "ok" | "refuse" | "hold" = "ok";
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => (release = resolve));
+    const { user } = await open(sample, () => ({
+      "GET /api/v1/tasks": async () => {
+        if (mode === "refuse") return json(503, { code: "unavailable", message: "Busy." });
+        if (mode === "hold") {
+          await wait;
+        }
+        return json(200, sample);
+      },
+    }));
+    act(() => FakeWebSocket.all[0]!.open());
+    mode = "refuse";
+    act(() => FakeWebSocket.all[0]!.receive({ type: "tasks.changed" }));
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(again).not.toHaveAttribute("aria-busy");
+    mode = "hold";
+    await user.click(again);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).toHaveAttribute("aria-busy", "true"));
+    expect(screen.getByRole("button", { name: "Try again" })).toHaveAttribute("aria-disabled", "true");
+    release();
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Try again" })).toBeNull());
+    expect(screen.getByRole("searchbox", { name: "Find" })).toHaveFocus();
+  });
+});
+
 describe("live", () => {
   test("tasks.changed and rooms.changed read the list again, and what is typed and the sort stay", async () => {
     const { state, user } = await open();

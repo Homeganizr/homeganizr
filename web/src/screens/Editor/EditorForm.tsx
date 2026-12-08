@@ -62,6 +62,8 @@ export type EditorFormProps = {
   from: string;
   /** Opened from Upcoming or All tasks: a save returns there, even for a later day (that is where such a task shows). */
   returnsHere: boolean;
+  /** Tells the screen that this member's own delete is on its way (true) or has been refused (false). */
+  onDeleting: (active: boolean) => void;
   /** For a task that exists: what the server says of it now (read again after a live signal, never copied into the form). */
   current?: { title: string; paused: boolean; repeats: boolean };
 };
@@ -70,7 +72,7 @@ export type EditorFormProps = {
  * The editor of a task, one-off or repeating (after completion or on the calendar): what, when, what if the day passes, who and where. Its fields belong to the form until it is saved. One press, one
  * request: Enter twice, or Enter then a click, sends one save.
  */
-export function EditorForm({ taskId, initial, members, rooms, today, from, returnsHere, current }: EditorFormProps) {
+export function EditorForm({ taskId, initial, members, rooms, today, from, returnsHere, onDeleting, current }: EditorFormProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const save = useSaveTask(taskId);
@@ -739,7 +741,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from, retur
         </div>
       </Panel>
 
-      {taskId && current ? <LifePanel taskId={taskId} title={current.title} paused={current.paused} repeats={current.repeats} from={from} /> : null}
+      {taskId && current ? <LifePanel taskId={taskId} title={current.title} paused={current.paused} repeats={current.repeats} from={from} onDeleting={onDeleting} /> : null}
 
       <aside className={styles.side}>
         <div>

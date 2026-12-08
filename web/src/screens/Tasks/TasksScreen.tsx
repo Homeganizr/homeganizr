@@ -84,6 +84,23 @@ export function TasksScreen() {
   const ids = useId();
 
   const data = list.data;
+  // The error view stays while the retry's read is on its way (a first read that failed is "pending" again meanwhile), so
+  // the focused key is not removed under the member; once the read lands and the view goes, focus is put somewhere that stays.
+  const [failedBefore, setFailedBefore] = useState(false);
+  if (list.isError && !failedBefore) setFailedBefore(true);
+  if (data && !list.isError && failedBefore) setFailedBefore(false);
+  const showError = list.isError || (failedBefore && !data);
+  const hadError = useRef(false);
+  useEffect(() => {
+    if (showError) {
+      hadError.current = true;
+      return;
+    }
+    if (!hadError.current || !data) return;
+    hadError.current = false;
+    const active = document.activeElement;
+    if (!active || active === document.body) searchRef.current?.focus();
+  }, [showError, data]);
   const today = data?.today;
   const total = data ? data.running.length + data.paused.length : 0;
   const shownRunning = data ? data.running.filter((task) => titleMatches(task.title, search, language)) : [];
@@ -143,7 +160,12 @@ export function TasksScreen() {
   const pausedRow = (task: PausedTask) => row(task, <span className={styles.tag}>{t("screens.tasks.pausedTag")}</span>);
 
   const tryAgain = (
-    <Button size="sm" onClick={() => void retry(async () => void (await list.refetch()))}>
+    <Button
+      size="sm"
+      aria-disabled={list.isFetching || undefined}
+      aria-busy={list.isFetching || undefined}
+      onClick={() => void retry(async () => void (await list.refetch()))}
+    >
       {t("screens.now.retry")}
     </Button>
   );
@@ -156,8 +178,8 @@ export function TasksScreen() {
     <>
       <PageHead title={t("screens.tasks.title")} sub={t("screens.tasks.sub")} />
 
-      {list.isPending ? <p className={styles.hint}>{t("screens.tasks.loading")}</p> : null}
-      {list.isError && !data ? <EmptyState title={readMessage ?? t("screens.tasks.loadFailed")} action={tryAgain} /> : null}
+      {list.isPending && !showError ? <p className={styles.hint}>{t("screens.tasks.loading")}</p> : null}
+      {showError && !data ? <EmptyState title={readMessage ?? t("screens.tasks.loadFailed")} action={tryAgain} /> : null}
       {/* A refresh the server refused (while the household is being brought up to date): the list stays, and the reason is said. */}
       {list.isError && data ? (
         <div className={styles.note} role="status">

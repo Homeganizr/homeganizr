@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useLocation, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ServerMessage } from "../../api/serverMessage";
@@ -7,7 +8,7 @@ import { useSingleShot } from "../../lib/useSingleShot";
 import { useMembers } from "../../members/queries";
 import { useRooms } from "../../rooms/queries";
 import { PageHead } from "../../shell/PageHead";
-import { backTarget, isTasksList, openedFromUpcoming } from "../../tasks/backTarget";
+import { backTarget, openedFromTasks, openedFromUpcoming } from "../../tasks/backTarget";
 import { useNow, useTask } from "../../tasks/queries";
 import { draftOf, newDraft } from "../../tasks/taskDraft";
 import { EditorForm } from "./EditorForm";
@@ -34,7 +35,10 @@ export function EditorScreen() {
   const rooms = useRooms();
   const task = useTask(malformed ? undefined : taskId);
 
-  const gone = malformed || (task.error instanceof ServerMessage && task.error.status === 404);
+  // This member's own delete, on its way: the read it brings on may say the task is gone before the delete has answered,
+  // and the editor must still return to where it was opened from, not say the task is not here.
+  const [deleting, setDeleting] = useState(false);
+  const gone = malformed || (!deleting && task.error instanceof ServerMessage && task.error.status === 404);
   const failed = !gone && (now.isError || members.isError || rooms.isError || task.isError);
   const ready = now.data && members.data && rooms.data && (taskId === undefined || task.data);
   // One press, one round of reads: a second press while they are on their way asks nothing more.
@@ -90,7 +94,8 @@ export function EditorScreen() {
           rooms={rooms.data}
           today={now.data.today}
           from={from}
-          returnsHere={upcoming || isTasksList(from)}
+          onDeleting={setDeleting}
+          returnsHere={upcoming || openedFromTasks(state)}
           current={task.data ? { title: task.data.title, paused: task.data.paused, repeats: task.data.schedule.kind !== "oneOff" } : undefined}
         />
       ) : (
