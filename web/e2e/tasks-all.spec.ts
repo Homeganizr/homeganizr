@@ -498,6 +498,87 @@ for (const viewport of [phone, computer]) {
       }
     });
 
+    signedIn("one press, one request: a real double click on the switch, the delete confirmation and Try again each send one request", async ({ page, context }) => {
+      const created = await createRepeating(context.request, { title: "Double press" });
+      const lifePath = `/api/v1/tasks/${created.id}`;
+      /** Holds the answer to the matching requests, counts them, and says when the first has been caught. */
+      async function hold(method: string, match: (path: string) => boolean) {
+        let release: () => void = () => undefined;
+        const open = new Promise<void>((resolve) => (release = resolve));
+        let caught: () => void = () => undefined;
+        const first = new Promise<void>((resolve) => (caught = resolve));
+        const seen: string[] = [];
+        await page.route("**/api/v1/**", async (route) => {
+          const request = route.request();
+          if (request.method() !== method || !match(new URL(request.url()).pathname)) return route.fallback();
+          seen.push(request.url());
+          caught();
+          await open;
+          await route.fallback();
+        });
+        return { caught: first, release: () => release(), sent: () => seen.length };
+      }
+
+      await page.goto(`/tasks/${created.id}`);
+      await expect(page.getByLabel("Title")).toHaveValue("Double press");
+
+      // pause
+      let held = await hold("POST", (path) => path === `${lifePath}/pause`);
+      await page.locator("label").filter({ has: lifeSwitch(page) }).dblclick();
+      await held.caught;
+      await expect(lifeSwitch(page)).toHaveAttribute("aria-disabled", "true");
+      let answered = answerOfLife(page, "pause");
+      held.release();
+      expect((await answered).status()).toBe(200);
+      await expect(lifeSwitch(page)).toBeChecked();
+      expect(held.sent()).toBe(1);
+      await page.unroute("**/api/v1/**");
+
+      // resume
+      held = await hold("POST", (path) => path === `${lifePath}/resume`);
+      await page.locator("label").filter({ has: lifeSwitch(page) }).dblclick();
+      await held.caught;
+      answered = answerOfLife(page, "resume");
+      held.release();
+      expect((await answered).status()).toBe(200);
+      await expect(lifeSwitch(page)).not.toBeChecked();
+      expect(held.sent()).toBe(1);
+      await page.unroute("**/api/v1/**");
+
+      // the delete confirmation
+      held = await hold("DELETE", (path) => path === lifePath);
+      await page.getByRole("button", { name: "Delete task", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Delete task", exact: true }).dblclick();
+      await held.caught;
+      const deleted = page.waitForResponse((response) => response.request().method() === "DELETE" && new URL(response.url()).pathname === lifePath);
+      held.release();
+      expect((await deleted).status()).toBe(204);
+      await expect(page.getByRole("heading", { level: 1, name: "Now", exact: true })).toBeVisible();
+      expect(held.sent()).toBe(1);
+      await page.unroute("**/api/v1/**");
+
+      // Try again on a list that failed to load
+      await createRepeating(context.request, { title: "Still here" });
+      let failing = true;
+      await page.route("**/api/v1/tasks", async (route) => {
+        if (route.request().method() !== "GET" || !failing) return route.fallback();
+        await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "unavailable", message: "Busy." }) });
+      });
+      await page.goto("/tasks");
+      const again = page.getByRole("button", { name: "Try again", exact: true });
+      await expect(again).toBeVisible();
+      failing = false;
+      await page.unroute("**/api/v1/tasks");
+      held = await hold("GET", (path) => path === "/api/v1/tasks");
+      await again.dblclick();
+      await held.caught;
+      await expect(again).toBeVisible();
+      await expect(again).toHaveAttribute("aria-busy", "true");
+      held.release();
+      await expect(page.getByRole("link", { name: "Still here", exact: true })).toBeVisible();
+      expect(held.sent()).toBe(1);
+    });
+
     signedIn("a window on a task's editor learns at once that it was deleted elsewhere", async ({ page, context }) => {
       const created = await createRepeating(context.request, { title: "Vanishing job" });
       await page.goto(`/tasks/${created.id}`);
