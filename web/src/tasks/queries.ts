@@ -57,6 +57,10 @@ export function joinUpcoming(upcoming: Upcoming): UpcomingView {
   joined.set(upcoming, view);
   return view;
 }
+/** What GET /tasks answers, for the All tasks screen: the household's day, the running tasks and the paused ones. */
+export type TaskList = components["schemas"]["TaskList"];
+export type RunningTask = components["schemas"]["RunningTask"];
+export type PausedTask = components["schemas"]["PausedTask"];
 export type Task = components["schemas"]["Task"];
 /** What saving answers: the task, and the day it first shows on Now when that is a later day. */
 export type SavedTask = components["schemas"]["SavedTask"];
@@ -74,6 +78,11 @@ export const taskKeys = {
   now: memberKey("any", "now"),
   /** What is coming up: typed text and dates only, like Now. */
   upcoming: memberKey("any", "upcoming"),
+  /**
+   * The list of All tasks. Its name is not "task", so that the prefix of `one` (`tasks`) does not reach it: a live signal
+   * asks for it by name.
+   */
+  list: memberKey("any", "task-list"),
   /** Every task entry: the prefix of `one`, to find them all. */
   tasks: memberKey("any", "task"),
   /** One task, as the editor reads it. */
@@ -173,6 +182,21 @@ export const taskQuery = (taskId: string | undefined) =>
 /** The task being edited; nothing is asked for when there is none (a new task). */
 export const useTask = (taskId: string | undefined) => useQuery(taskQuery(taskId));
 
+export const taskListQuery = () =>
+  queryOptions({
+    queryKey: taskKeys.list,
+    queryFn: async ({ signal }): Promise<TaskList> => ensureOk(await api.GET("/api/v1/tasks", { signal })),
+    // Read again when the window comes back to the front (the day may have turned), and after any live signal.
+    staleTime: 0,
+    // Not kept once the screen is left: a copy shown again later could predate a pause or a delete made meanwhile.
+    gcTime: 0,
+    retry: retryUnlessRefused,
+  });
+
+/** Every task of the household, for All tasks: the server's lists, in the server's order. */
+export const useTaskList = () => useQuery(taskListQuery());
+
+export const invalidateTaskList = (queryClient: QueryClient) => invalidateEntries(queryClient, { queryKey: taskKeys.list, exact: true });
 export const invalidateNow = (queryClient: QueryClient) => invalidateEntries(queryClient, { queryKey: taskKeys.now, exact: true });
 export const invalidateUpcoming = (queryClient: QueryClient) => invalidateEntries(queryClient, { queryKey: taskKeys.upcoming, exact: true });
 
@@ -180,6 +204,7 @@ export const invalidateUpcoming = (queryClient: QueryClient) => invalidateEntrie
 export function applyTasksChanged(queryClient: QueryClient) {
   void invalidateNow(queryClient);
   void invalidateUpcoming(queryClient);
+  void invalidateTaskList(queryClient);
   void invalidateEntries(queryClient, { queryKey: taskKeys.tasks })
   void invalidateSchedulePreviewsOfTasks(queryClient);
 }
@@ -481,6 +506,7 @@ function enqueue(
       change(queryClient, state, id, (intent) => ({ inFlight: intent.inFlight - 1, after: readsStarted, answered: true, ...(want ? { want } : {}), ...next }));
       void invalidateNow(queryClient);
       void invalidateUpcoming(queryClient);
+      void invalidateTaskList(queryClient);
       // The snapshots that needed it may have been dropped while it was on its way (Upcoming's, its screen left): with
       // none kept, nothing else would retire it. A read still on its way was cancelled just above, so whatever lands
       // next started after this.
@@ -583,6 +609,9 @@ export type TaskRefusal =
   | "member_not_found"
   | "room_not_found"
   | "too_many_tasks"
+  | "too_many_paused_tasks"
+  | "task_not_repeating"
+  | "task_ended"
   | "too_many_requests"
   | "task_not_found"
   | "occurrence_not_open"
@@ -599,6 +628,9 @@ const refusals: readonly string[] = [
   "member_not_found",
   "room_not_found",
   "too_many_tasks",
+  "too_many_paused_tasks",
+  "task_not_repeating",
+  "task_ended",
   "too_many_requests",
   "task_not_found",
   "occurrence_not_open",
@@ -630,9 +662,51 @@ export function useSaveTask(taskId: string | undefined) {
       if (context.epoch !== sessionEpoch(queryClient)) return; // a session's late answer touches nothing of the next
       void invalidateNow(queryClient);
       void invalidateUpcoming(queryClient);
+      void invalidateTaskList(queryClient);
       if (taskId) void invalidateEntries(queryClient, { queryKey: taskKeys.one(taskId), exact: true });
     },
     networkMode: "always",
   });
   return mutation.mutateAsync;
+}
+
+/**
+ * Pause, resume and delete one task: each is its own request, not part of a save. Throws a ServerMessage when the server
+ * refuses. Once one is carried out, Now, Upcoming and the list of tasks are read again; a pause or a resume also puts the
+ * answer in the task the editor shows (the one thing it says), a delete does not read the task again (it is gone).
+ */
+export function useTaskLife(taskId: string) {
+  const queryClient = useQueryClient();
+  const settle = (epoch: number, then?: () => void) => {
+    if (epoch !== sessionEpoch(queryClient)) return; // a session's late answer touches nothing of the next
+    then?.();
+    void invalidateNow(queryClient);
+    void invalidateUpcoming(queryClient);
+    void invalidateTaskList(queryClient);
+  };
+  const params = { params: { path: { taskId } } };
+  const keepPaused = (saved: SavedTask) =>
+    queryClient.setQueryData<Task>(taskKeys.one(taskId), (was) => (was ? { ...was, paused: saved.paused } : was));
+  const pause = useMutation({
+    mutationFn: async (): Promise<SavedTask> => ensureOk(await api.POST("/api/v1/tasks/{taskId}/pause", params)),
+    onMutate: () => ({ epoch: sessionEpoch(queryClient) }),
+    onSuccess: (saved, _v, context) => settle(context.epoch, () => keepPaused(saved)),
+    networkMode: "always",
+  });
+  const resume = useMutation({
+    mutationFn: async (): Promise<SavedTask> => ensureOk(await api.POST("/api/v1/tasks/{taskId}/resume", params)),
+    onMutate: () => ({ epoch: sessionEpoch(queryClient) }),
+    onSuccess: (saved, _v, context) => settle(context.epoch, () => keepPaused(saved)),
+    networkMode: "always",
+  });
+  const remove = useMutation({
+    mutationFn: async (): Promise<void> => {
+      const res = await api.DELETE("/api/v1/tasks/{taskId}", params);
+      if (res.error !== undefined) throw serverError(res.error, res.response.status);
+    },
+    onMutate: () => ({ epoch: sessionEpoch(queryClient) }),
+    onSuccess: (_v, _w, context) => settle(context.epoch),
+    networkMode: "always",
+  });
+  return { pause: pause.mutateAsync, resume: resume.mutateAsync, remove: remove.mutateAsync };
 }

@@ -16,6 +16,14 @@ export function backTarget(state: unknown): string {
   return typeof from === "string" && from.startsWith("/") && !from.startsWith("//") && !from.startsWith("/tasks/") ? from : nowPath;
 }
 
+/** The route of All tasks, where a task opened from it returns after save, cancel or delete. */
+export const tasksRoute = "/tasks";
+
+/** Whether an address is All tasks, with or without its Find and Sort (`/tasks?q=bins&sort=az`). */
+export function isTasksList(address: string): boolean {
+  return address.split(/[?#]/)[0] === tasksRoute;
+}
+
 /** The route of Upcoming (`App.tsx` declares it with this pattern). */
 export const upcomingRoute = "/upcoming";
 

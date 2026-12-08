@@ -21,7 +21,7 @@ export function entry(n: number, title: string, over: Partial<NowEntry> = {}): N
 export const emptyNow = (today = "2026-12-02"): Now => ({ today, due_today: [], still_open: [], any_time: [] });
 
 export function task(n: number, title: string, over: Partial<Task> = {}): Task {
-  return { id: id("d", n), title, schedule: { kind: "oneOff", when: { mode: "noDate" } }, miss_policy: "staysUntilHandled", ...over };
+  return { id: id("d", n), title, schedule: { kind: "oneOff", when: { mode: "noDate" } }, miss_policy: "staysUntilHandled", paused: false, ...over };
 }
 
 /** What GET /upcoming answers: each task once, the days referring to them. */
@@ -76,3 +76,17 @@ export function upcoming(days: { date: string; entries: UpcomingEntry[] }[], tod
     })),
   };
 }
+
+export type TaskList = Schemas["TaskList"];
+export type RunningTask = Schemas["RunningTask"];
+export type PausedTask = Schemas["PausedTask"];
+
+/** A running task of All tasks: today by default, no date unless given. */
+export function running(n: number, title: string, over: Partial<RunningTask> = {}): RunningTask {
+  return { id: id("d", n), title, schedule: { kind: "oneOff", when: { mode: "noDate" } }, next: "today", ...over };
+}
+/** A paused task of All tasks: it repeats. */
+export function paused(n: number, title: string, over: Partial<PausedTask> = {}): PausedTask {
+  return { id: id("d", n), title, schedule: { kind: "afterCompletion", every: 2, unit: "weeks", firstDue: "2026-12-01" }, ...over };
+}
+export const taskList = (runningTasks: RunningTask[], pausedTasks: PausedTask[] = [], today = "2026-12-02"): TaskList => ({ today, running: runningTasks, paused: pausedTasks });

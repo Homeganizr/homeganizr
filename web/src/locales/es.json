@@ -19,11 +19,6 @@
     "signedInAs": "Sesión de {{name}}",
     "signOutFailed": "No pudimos cerrar tu sesión, así que sigue abierta. Inténtalo de nuevo en un momento."
   },
-  "placeholder": {
-    "eyebrow": "Provisional",
-    "title": "Próximamente",
-    "text": "Esta pantalla aún no está lista."
-  },
   "screens": {
     "now": {
       "title": "Ahora",
@@ -124,7 +119,35 @@
     },
     "tasks": {
       "title": "Todas las tareas",
-      "sub": "Todas las tareas de la casa."
+      "sub": "Todas las tareas de la casa.",
+      "loading": "Cargando las tareas…",
+      "loadFailed": "No se pudieron cargar las tareas.",
+      "emptyTitle": "Aún no hay tareas",
+      "emptyText": "Añade el primer trabajo de la casa y vivirá aquí.",
+      "noMatchTitle": "Ninguna tarea coincide",
+      "noMatchText": "Prueba con otra palabra, o vacía la búsqueda para ver todas las tareas.",
+      "showAll": "Ver todas las tareas",
+      "findLabel": "Buscar",
+      "findPlaceholder": "Nombre de la tarea",
+      "running": "En marcha",
+      "paused": "En pausa",
+      "pausedNote": "Nada nuevo hasta reanudarla",
+      "pausedTag": "En pausa",
+      "sortLabel": "Orden",
+      "sortLegend": "Ordenar las tareas",
+      "sortNext": "Próxima fecha",
+      "sortAz": "A a Z",
+      "colTask": "Tarea",
+      "colSchedule": "Programación",
+      "colNext": "Próxima",
+      "colWho": "Quién y dónde",
+      "nextToday": "Hoy",
+      "nextListNow": "Ya está en la lista",
+      "nextTomorrow": "Mañana",
+      "nextBy": "A más tardar el {{date}}",
+      "nextAnyTime": "Cuando sea",
+      "edit": "Editar",
+      "editName": "Editar {{title}}"
     },
     "house": {
       "title": "Casa",
@@ -240,7 +263,18 @@
       "policyHintCalendar": "Las tareas del calendario empiezan en descarte automático. Cámbialo cuando quieras.",
       "policyHintOther": "Estas tareas empiezan en «se queda hasta que se atienda». Cámbialo cuando quieras.",
       "factDrops": "Sale de la lista",
-      "factStays": "Se queda"
+      "factStays": "Se queda",
+      "lifePanel": "Pausar o eliminar",
+      "pausedSwitch": "En pausa",
+      "pausedHint": "Mientras está en pausa, no aparece en Ahora ni en Próximas y no surge nada nuevo. Desactiva el interruptor para retomarla.",
+      "deleteHint": "Eliminar quita la tarea de todas las listas para siempre.",
+      "deleteKey": "Eliminar tarea",
+      "deleteBar": "Eliminar tarea",
+      "deleteTitle": "¿Eliminar esta tarea?",
+      "deleteText": "<b>{{name}}</b> sale de todas las listas para siempre. No se puede deshacer. Si solo necesitas un descanso, ponla en pausa.",
+      "deleteTextOneOff": "<b>{{name}}</b> sale de todas las listas para siempre. No se puede deshacer.",
+      "keepKey": "Conservarla",
+      "deleteConfirmKey": "Eliminar tarea"
     },
     "signIn": {
       "title": "Iniciar sesión",

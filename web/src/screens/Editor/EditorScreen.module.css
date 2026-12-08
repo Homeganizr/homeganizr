@@ -51,6 +51,15 @@
 
 .gone { margin-top: var(--space-2); }
 
+/* Pause or delete: the switch with its hint, and the delete key with its line. */
+.life { display: grid; gap: 18px; }
+.lifeRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.lifeRow > p { flex: 1 1 220px; min-width: 0; }
+.lifeRow > :global(div[role="status"]) { flex-basis: 100%; }
+.lifeSub { padding-top: 18px; border-top: 2px dashed var(--border-line); }
+.lifeDelete { margin: 0 var(--depth) var(--depth) 0; }
+.strong { color: var(--text-strong); }
+
 @media (min-width: 640px) {
   .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

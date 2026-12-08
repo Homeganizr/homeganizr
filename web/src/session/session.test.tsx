@@ -256,7 +256,7 @@ describe("a new session waits for this window's sign-out to settle", () => {
       ...extra,
     });
     const user = userEvent.setup();
-    const view = renderApp("/house", { navigation: true });
+    const view = renderApp("/house");
     await screen.findByRole("heading", { level: 1, name: "House" });
     await waitFor(() => expect(FakeWebSocket.all).toHaveLength(1));
     act(() => FakeWebSocket.all[0]!.open());

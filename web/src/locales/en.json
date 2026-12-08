@@ -19,11 +19,6 @@
     "signedInAs": "Signed in as {{name}}",
     "signOutFailed": "We couldn't sign you out, so you're still signed in. Try again in a moment."
   },
-  "placeholder": {
-    "eyebrow": "Placeholder",
-    "title": "Coming soon",
-    "text": "This screen is not built yet."
-  },
   "screens": {
     "now": {
       "title": "Now",
@@ -109,7 +104,35 @@
     },
     "tasks": {
       "title": "All tasks",
-      "sub": "Every task in the house."
+      "sub": "Every task in the house.",
+      "loading": "Loading the tasks…",
+      "loadFailed": "The tasks could not be loaded.",
+      "emptyTitle": "No tasks yet",
+      "emptyText": "Add the first job around the house and it will live here.",
+      "noMatchTitle": "No tasks match",
+      "noMatchText": "Try another word, or clear the search to see every task.",
+      "showAll": "Show every task",
+      "findLabel": "Find",
+      "findPlaceholder": "Task name",
+      "running": "Running",
+      "paused": "Paused",
+      "pausedNote": "Nothing new until resumed",
+      "pausedTag": "Paused",
+      "sortLabel": "Sort",
+      "sortLegend": "Sort tasks",
+      "sortNext": "Next date",
+      "sortAz": "A to Z",
+      "colTask": "Task",
+      "colSchedule": "Schedule",
+      "colNext": "Next",
+      "colWho": "Who and where",
+      "nextToday": "Today",
+      "nextListNow": "On the list now",
+      "nextTomorrow": "Tomorrow",
+      "nextBy": "By {{date}}",
+      "nextAnyTime": "Any time",
+      "edit": "Edit",
+      "editName": "Edit {{title}}"
     },
     "house": {
       "title": "House",
@@ -218,7 +241,18 @@
       "policyHintCalendar": "Calendar tasks start on auto-discard. Change it whenever you like.",
       "policyHintOther": "These tasks start on \"stays until handled\". Change it whenever you like.",
       "factDrops": "Drops off",
-      "factStays": "Stays"
+      "factStays": "Stays",
+      "lifePanel": "Pause or delete",
+      "pausedSwitch": "Paused",
+      "pausedHint": "While it is paused, it is off Now and Upcoming and nothing new turns up. Turn the switch off to pick it up again.",
+      "deleteHint": "Deleting takes the task off every list for good.",
+      "deleteKey": "Delete task",
+      "deleteBar": "Delete task",
+      "deleteTitle": "Delete this task?",
+      "deleteText": "<b>{{name}}</b> leaves every list for good. This cannot be undone. If you only need a break from it, pause it instead.",
+      "deleteTextOneOff": "<b>{{name}}</b> leaves every list for good. This cannot be undone.",
+      "keepKey": "Keep it",
+      "deleteConfirmKey": "Delete task"
     },
     "signIn": {
       "title": "Sign in",

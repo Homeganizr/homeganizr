@@ -7,7 +7,7 @@ import { useSingleShot } from "../../lib/useSingleShot";
 import { useMembers } from "../../members/queries";
 import { useRooms } from "../../rooms/queries";
 import { PageHead } from "../../shell/PageHead";
-import { backTarget, openedFromUpcoming } from "../../tasks/backTarget";
+import { backTarget, isTasksList, openedFromUpcoming } from "../../tasks/backTarget";
 import { useNow, useTask } from "../../tasks/queries";
 import { draftOf, newDraft } from "../../tasks/taskDraft";
 import { EditorForm } from "./EditorForm";
@@ -90,7 +90,8 @@ export function EditorScreen() {
           rooms={rooms.data}
           today={now.data.today}
           from={from}
-          fromUpcoming={upcoming}
+          returnsHere={upcoming || isTasksList(from)}
+          current={task.data ? { title: task.data.title, paused: task.data.paused, repeats: task.data.schedule.kind !== "oneOff" } : undefined}
         />
       ) : (
         <p className={styles.hint}>{t("screens.editor.loading")}</p>

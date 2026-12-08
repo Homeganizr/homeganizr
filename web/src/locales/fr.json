@@ -19,11 +19,6 @@
     "signedInAs": "Session de {{name}}",
     "signOutFailed": "On n'a pas pu te déconnecter : ta session est toujours ouverte. Réessaie dans un instant."
   },
-  "placeholder": {
-    "eyebrow": "Provisoire",
-    "title": "Bientôt disponible",
-    "text": "Cet écran n'est pas encore prêt."
-  },
   "screens": {
     "now": {
       "title": "À faire",
@@ -124,7 +119,35 @@
     },
     "tasks": {
       "title": "Toutes les tâches",
-      "sub": "Toutes les tâches de la maison."
+      "sub": "Toutes les tâches de la maison.",
+      "loading": "Chargement des tâches…",
+      "loadFailed": "Impossible de charger les tâches.",
+      "emptyTitle": "Aucune tâche pour l'instant",
+      "emptyText": "Ajoute le premier travail de la maison, il vivra ici.",
+      "noMatchTitle": "Aucune tâche ne correspond",
+      "noMatchText": "Essaie un autre mot, ou vide la recherche pour revoir toutes les tâches.",
+      "showAll": "Voir toutes les tâches",
+      "findLabel": "Chercher",
+      "findPlaceholder": "Nom de la tâche",
+      "running": "En cours",
+      "paused": "En pause",
+      "pausedNote": "Rien de nouveau jusqu'à la reprise",
+      "pausedTag": "En pause",
+      "sortLabel": "Tri",
+      "sortLegend": "Trier les tâches",
+      "sortNext": "Prochaine date",
+      "sortAz": "A à Z",
+      "colTask": "Tâche",
+      "colSchedule": "Planification",
+      "colNext": "Prochaine",
+      "colWho": "Qui et où",
+      "nextToday": "Aujourd'hui",
+      "nextListNow": "Déjà sur la liste",
+      "nextTomorrow": "Demain",
+      "nextBy": "Au plus tard le {{date}}",
+      "nextAnyTime": "Quand on veut",
+      "edit": "Modifier",
+      "editName": "Modifier {{title}}"
     },
     "house": {
       "title": "Maison",
@@ -240,7 +263,18 @@
       "policyHintCalendar": "Les tâches du calendrier démarrent sur « écartée toute seule ». Tu peux changer quand tu veux.",
       "policyHintOther": "Ces tâches démarrent sur « reste jusqu'à ce qu'on s'en occupe ». Tu peux changer quand tu veux.",
       "factDrops": "Quitte la liste",
-      "factStays": "Reste"
+      "factStays": "Reste",
+      "lifePanel": "Pause ou suppression",
+      "pausedSwitch": "En pause",
+      "pausedHint": "Tant qu'elle est en pause, elle n'est plus dans À faire ni À venir et rien de nouveau n'apparaît. Désactive l'interrupteur pour la reprendre.",
+      "deleteHint": "Supprimer retire la tâche de toutes les listes, pour de bon.",
+      "deleteKey": "Supprimer la tâche",
+      "deleteBar": "Supprimer la tâche",
+      "deleteTitle": "Supprimer cette tâche ?",
+      "deleteText": "<b>{{name}}</b> quitte toutes les listes pour de bon. Impossible d'annuler. Si tu veux juste une pause, mets-la en pause.",
+      "deleteTextOneOff": "<b>{{name}}</b> quitte toutes les listes pour de bon. Impossible d'annuler.",
+      "keepKey": "La garder",
+      "deleteConfirmKey": "Supprimer la tâche"
     },
     "signIn": {
       "title": "Connexion",
