@@ -42,13 +42,63 @@ type memTasks struct {
 	waited func()
 	// deleted counts the occurrences taken back by an undo.
 	deleted int
+	// removed holds the deleted tasks, which no method returns, and by whom.
+	removed map[uuid.UUID]uuid.UUID
+	// extraPaused is added to the count of paused tasks, as extraOpen.
+	extraPaused int
 }
 
 func newMemTasks() *memTasks {
 	return &memTasks{
 		tasks: map[uuid.UUID]store.Task{}, occurrences: map[uuid.UUID]store.Occurrence{},
-		members: map[uuid.UUID]bool{}, rooms: map[uuid.UUID]bool{},
+		members: map[uuid.UUID]bool{}, rooms: map[uuid.UUID]bool{}, removed: map[uuid.UUID]uuid.UUID{},
 	}
+}
+
+func (m *memTasks) CountPaused(context.Context) (int, error) {
+	n := m.extraPaused
+	for id, t := range m.tasks {
+		if _, gone := m.removed[id]; t.Paused && !gone {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *memTasks) Pause(ctx context.Context, id uuid.UUID, _ time.Time) (store.Task, error) {
+	return m.setPaused(ctx, id, true)
+}
+
+func (m *memTasks) Resume(ctx context.Context, id uuid.UUID) (store.Task, error) {
+	return m.setPaused(ctx, id, false)
+}
+
+func (m *memTasks) setPaused(ctx context.Context, id uuid.UUID, paused bool) (store.Task, error) {
+	t, err := m.Get(ctx, id)
+	if err != nil {
+		return t, err
+	}
+	t.Paused = paused
+	m.tasks[id] = t
+	return t, nil
+}
+
+func (m *memTasks) Delete(ctx context.Context, id, by uuid.UUID, _ time.Time) error {
+	if _, err := m.Get(ctx, id); err != nil {
+		return err
+	}
+	m.removed[id] = by
+	return nil
+}
+
+func (m *memTasks) ListPaused(context.Context) ([]store.ListedTask, error) {
+	var out []store.ListedTask
+	for id, t := range m.tasks {
+		if _, gone := m.removed[id]; t.Paused && !gone {
+			out = append(out, store.ListedTask{Task: t})
+		}
+	}
+	return out, nil
 }
 
 func (m *memTasks) Lock(context.Context) error {
@@ -94,7 +144,7 @@ func (m *memTasks) Create(_ context.Context, id uuid.UUID, f store.TaskFields, a
 
 func (m *memTasks) Get(_ context.Context, id uuid.UUID) (store.Task, error) {
 	t, ok := m.tasks[id]
-	if !ok {
+	if _, gone := m.removed[id]; !ok || gone {
 		return store.Task{}, store.ErrNotFound
 	}
 	return t, nil
@@ -109,7 +159,7 @@ func (m *memTasks) GetForUpdate(ctx context.Context, id uuid.UUID) (store.Task, 
 
 func (m *memTasks) Update(_ context.Context, id uuid.UUID, f store.TaskFields, at time.Time) (store.Task, error) {
 	t, ok := m.tasks[id]
-	if !ok {
+	if _, gone := m.removed[id]; !ok || gone {
 		return store.Task{}, store.ErrNotFound
 	}
 	if err := m.check(f); err != nil {
@@ -244,8 +294,9 @@ func (m memOccurrences) Reopen(ctx context.Context, id uuid.UUID) error {
 func (m memOccurrences) ListOpen(context.Context) ([]store.NowOccurrence, error) {
 	var out []store.NowOccurrence
 	for _, o := range m.occurrences {
-		if o.State == schedule.Open {
-			out = append(out, store.NowOccurrence{ID: o.ID, Due: o.Due, Task: m.tasks[o.TaskID]})
+		t := m.tasks[o.TaskID]
+		if _, gone := m.removed[o.TaskID]; o.State == schedule.Open && !t.Paused && !gone {
+			out = append(out, store.NowOccurrence{ID: o.ID, Due: o.Due, Task: t})
 		}
 	}
 	return out, nil

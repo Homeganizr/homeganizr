@@ -761,6 +761,15 @@ other = "Esa tarea acaba de cambiar, así que no se hizo nada. Esta es la lista 
 [error.cannot_undo.too_late]
 other = "Ya no se puede deshacer."
 
+[error.task_not_repeating.one_off]
+other = "Solo se puede pausar una tarea que se repite."
+
+[error.task_ended.no_dates]
+other = "Ha llegado a su fin. Dale una fecha de fin posterior para retomarla."
+
+[error.too_many_paused_tasks.limit]
+other = "Ya tienes 1000 tareas en pausa, el máximo para un hogar. No ha cambiado nada."
+
 [error.invalid_email.shape]
 other = "Eso no parece una dirección de correo."
 

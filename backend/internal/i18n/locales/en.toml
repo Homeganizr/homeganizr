@@ -723,6 +723,18 @@ other = "That task just changed, so nothing was done. Here's the list as it is n
 description = "Now screen: Undo was pressed too late (more than a few seconds after marking a task done or taking it off the list), or the task changed in the meantime. Nothing changed; the list is refreshed."
 other = "That can't be undone anymore."
 
+[error.task_not_repeating.one_off]
+description = "Task editor, Pause or delete panel: a task done once was asked to be paused or resumed. Only a task that repeats can be paused; the switch is not shown for the others, so this is rare (an agent, or a task changed elsewhere a moment before)."
+other = "Only a task that repeats can be paused."
+
+[error.task_ended.no_dates]
+description = "Task editor, Pause or delete panel: the Paused switch was turned off, but the task has ended (its end date has passed, or its schedule has no date left before it), so it stays paused. Giving it a later end date first lets it be picked up again."
+other = "It has ended. Give it a later end date to pick it up again."
+
+[error.too_many_paused_tasks.limit]
+description = "Task editor, Pause or delete panel: the household already has 1000 paused tasks, the most it can have, so this task was not paused."
+other = "You already have 1000 paused tasks, the most a household can have. Nothing was changed."
+
 [error.invalid_email.shape]
 description = "Create-household and sign-in screens: the email does not look like an email address (no @, spaces in it, or invisible control characters)."
 other = "That doesn't look like an email address."

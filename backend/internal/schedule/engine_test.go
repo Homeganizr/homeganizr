@@ -513,6 +513,12 @@ func TestPauseAndResume(t *testing.T) {
 		{"calendar resumes after its end date", pausedStays(withEnd(weekly, "2026-12-20")), "2026-12-24", nil},
 		{"after completion is due on the resume day", pausedStays(afterDone(1, Months, "2026-11-01")), "2027-02-14", occ("2027-02-14")},
 		{"after completion resumes after its end date", pausedStays(withEnd(afterDone(1, Months, "2026-11-01"), "2027-01-01")), "2027-02-14", nil},
+		{"after completion resumes on its end date", pausedStays(withEnd(afterDone(1, Months, "2026-11-01"), "2027-01-01")), "2027-01-01", occ("2027-01-01")},
+		{"after completion resumes before its first due date", pausedStays(afterDone(1, Months, "2027-03-01")), "2027-02-14", occ("2027-02-14")},
+		{"calendar resumes on its end date when the rule falls on it", pausedStays(withEnd(weekly, "2026-12-23")), "2026-12-23", occ("2026-12-23")},
+		{"calendar has no date left before its end date", pausedStays(withEnd(weekly, "2026-12-22")), "2026-12-17", nil},
+		{"nth weekday resumes on the first one from the resume day", pausedStays(calNth(Last, time.Friday, 1, "2026-01-01")), "2026-12-26", occ("2027-01-29")},
+		{"auto-discard is resumed the same way", paused(task(weekly, AutoDiscard)), "2026-12-17", occ("2026-12-23")},
 	}
 	for _, tt := range resumes {
 		t.Run(tt.name, func(t *testing.T) {
@@ -525,5 +531,48 @@ func TestPauseAndResume(t *testing.T) {
 	t.Run("resume a task that is not paused", func(t *testing.T) {
 		_, err := Resume(task(weekly, AutoDiscard), day("2026-12-05"))
 		require.ErrorIs(t, err, ErrNotPaused)
+	})
+	t.Run("days, not instants: a resume on a daylight-saving day is that day", func(t *testing.T) {
+		// 25 October 2026 is 25 hours long in Paris; the engine sees the day.
+		res, err := Resume(paused(task(calInterval(1, Days, "2026-10-01"), AutoDiscard)), day("2026-10-25"))
+		require.NoError(t, err)
+		assert.Equal(t, occ("2026-10-25"), res.Open)
+		res, err = Resume(paused(task(afterDone(1, Days, "2026-03-01"), StaysUntilHandled)), day("2026-03-29"))
+		require.NoError(t, err)
+		assert.Equal(t, occ("2026-03-29"), res.Open)
+	})
+}
+
+func TestDelete(t *testing.T) {
+	weekly := calInterval(1, Weeks, "2026-12-02")
+	t.Run("a one-off task's open occurrence is closed silently", func(t *testing.T) {
+		res, err := Delete(task(oneOff(NoDate, ""), StaysUntilHandled), &Occurrence{}, day("2026-12-05"))
+		require.NoError(t, err)
+		assert.Equal(t, []Closed{{Date{}, Discarded, day("2026-12-05"), true}}, res.Closed)
+		assert.Nil(t, res.Open)
+	})
+	t.Run("a repeating task is rolled forward first, and nothing follows", func(t *testing.T) {
+		res, err := Delete(task(weekly, AutoDiscard), occ("2026-12-02"), day("2026-12-10"))
+		require.NoError(t, err)
+		assert.Equal(t, []Closed{
+			{day("2026-12-02"), Expired, day("2026-12-02"), true},
+			{day("2026-12-09"), Expired, day("2026-12-09"), false},
+			{day("2026-12-16"), Discarded, day("2026-12-10"), false},
+		}, res.Closed)
+		assert.Nil(t, res.Open)
+	})
+	t.Run("a finished task has nothing to close", func(t *testing.T) {
+		res, err := Delete(task(oneOff(ScheduledDay, "2026-12-09"), AutoDiscard), nil, day("2026-12-10"))
+		require.NoError(t, err)
+		assert.Empty(t, res.Closed)
+		assert.Nil(t, res.Open)
+	})
+	t.Run("a paused task has nothing to close", func(t *testing.T) {
+		res, err := Delete(paused(task(weekly, AutoDiscard)), nil, day("2026-12-10"))
+		require.NoError(t, err)
+		assert.Empty(t, res.Closed)
+		assert.Nil(t, res.Open)
+		_, err = Delete(paused(task(weekly, AutoDiscard)), occ("2026-12-16"), day("2026-12-10"))
+		require.ErrorIs(t, err, ErrPaused, "a paused task never has one")
 	})
 }

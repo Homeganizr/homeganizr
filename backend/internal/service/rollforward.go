@@ -227,7 +227,7 @@ func (s *TaskService) walk(ctx context.Context) (walked, error) {
 	err = s.RollForwardLock.Hold(ctx, func(ctx context.Context) error {
 		var open []store.NowOccurrence
 		var err error
-		if w.today, w.loc, open, err = s.readOpen(ctx); err != nil {
+		if w.today, w.loc, open, err = s.readOpen(ctx, nil); err != nil {
 			return err
 		}
 		w.changed, w.failed, err = s.rollTasks(ctx, dueTasks(open, w.today), w.loc)
@@ -347,8 +347,9 @@ func (s *TaskService) rollTasks(ctx context.Context, ids []uuid.UUID, loc *time.
 }
 
 // readOpen reads, in one household transaction, the household's day (and
-// time zone) and its open occurrences.
-func (s *TaskService) readOpen(ctx context.Context) (schedule.Date, *time.Location, []store.NowOccurrence, error) {
+// time zone) and its open occurrences, then runs also (when not nil) in the
+// same transaction.
+func (s *TaskService) readOpen(ctx context.Context, also func(ctx context.Context) error) (schedule.Date, *time.Location, []store.NowOccurrence, error) {
 	var today schedule.Date
 	var loc *time.Location
 	var open []store.NowOccurrence
@@ -360,8 +361,10 @@ func (s *TaskService) readOpen(ctx context.Context) (schedule.Date, *time.Locati
 		if today, loc, err = householdDay(h, s.now()); err != nil {
 			return err
 		}
-		open, err = s.Occurrences.ListOpen(ctx)
-		return err
+		if open, err = s.Occurrences.ListOpen(ctx); err != nil || also == nil {
+			return err
+		}
+		return also(ctx)
 	})
 	return today, loc, open, err
 }

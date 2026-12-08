@@ -493,6 +493,29 @@ func Pause(t Task, open *Occurrence, today Date) (Result, error) {
 	if t.Paused {
 		return Result{}, ErrPaused
 	}
+	return closeSilently(t, open, today)
+}
+
+// Delete deletes a task of any kind on today, as Pause does for a repeating
+// one: the open occurrence is first rolled forward, then whatever is still
+// open is closed silently as Discarded on today. The result has no open
+// occurrence. A paused task has none to close.
+func Delete(t Task, open *Occurrence, today Date) (Result, error) {
+	if err := t.Validate(); err != nil {
+		return Result{}, err
+	}
+	if t.Paused {
+		if open != nil {
+			return Result{}, fmt.Errorf("%w: a paused task has no open occurrence", ErrPaused)
+		}
+		return Result{}, validDay("today", today)
+	}
+	return closeSilently(t, open, today)
+}
+
+// closeSilently rolls open forward on today, then closes what is still open
+// as Discarded on today.
+func closeSilently(t Task, open *Occurrence, today Date) (Result, error) {
 	res, err := RollForward(t, open, today)
 	if err != nil {
 		return Result{}, err

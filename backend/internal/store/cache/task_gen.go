@@ -18,10 +18,22 @@ func (r *TaskRepository) CountOpen(ctx context.Context) (int, error) {
 	return r.next.CountOpen(ctx)
 }
 
+// CountPaused passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *TaskRepository) CountPaused(ctx context.Context) (int, error) {
+	return r.next.CountPaused(ctx)
+}
+
 // Create passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *TaskRepository) Create(ctx context.Context, id uuid.UUID, f store.TaskFields, at time.Time) (store.Task, error) {
 	return r.next.Create(ctx, id, f, at)
+}
+
+// Delete passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *TaskRepository) Delete(ctx context.Context, id uuid.UUID, by uuid.UUID, at time.Time) error {
+	return r.next.Delete(ctx, id, by, at)
 }
 
 // Get passes the call to the next layer. Write it by hand in a sibling
@@ -36,10 +48,28 @@ func (r *TaskRepository) GetForUpdate(ctx context.Context, id uuid.UUID) (store.
 	return r.next.GetForUpdate(ctx, id)
 }
 
+// ListPaused passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *TaskRepository) ListPaused(ctx context.Context) ([]store.ListedTask, error) {
+	return r.next.ListPaused(ctx)
+}
+
 // Lock passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *TaskRepository) Lock(ctx context.Context) error {
 	return r.next.Lock(ctx)
+}
+
+// Pause passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *TaskRepository) Pause(ctx context.Context, id uuid.UUID, at time.Time) (store.Task, error) {
+	return r.next.Pause(ctx, id, at)
+}
+
+// Resume passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *TaskRepository) Resume(ctx context.Context, id uuid.UUID) (store.Task, error) {
+	return r.next.Resume(ctx, id)
 }
 
 // Update passes the call to the next layer. Write it by hand in a sibling

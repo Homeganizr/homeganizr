@@ -132,7 +132,7 @@ func (s *TaskService) GetNow(ctx context.Context) (Now, error) {
 		return Now{}, errNotSignedIn
 	}
 	var now Now
-	today, loc, open, err := s.readCurrent(ctx)
+	today, loc, open, err := s.readCurrent(ctx, nil)
 	if err != nil {
 		return Now{}, err
 	}
@@ -171,15 +171,17 @@ func (s *TaskService) GetNow(ctx context.Context) (Now, error) {
 }
 
 // readCurrent returns the household's day, its time zone and its open
-// occurrences, brought up to date on that day first: the read Now and
-// Upcoming share. See GetNow for what bringing up to date costs and does.
-func (s *TaskService) readCurrent(ctx context.Context) (schedule.Date, *time.Location, []store.NowOccurrence, error) {
+// occurrences, brought up to date on that day first: the read Now, Upcoming
+// and the list of tasks share. See GetNow for what bringing up to date costs
+// and does. also, when not nil, runs in the transaction of the read that is
+// answered, so that what it reads is of the same moment.
+func (s *TaskService) readCurrent(ctx context.Context, also func(ctx context.Context) error) (schedule.Date, *time.Location, []store.NowOccurrence, error) {
 	var today schedule.Date
 	var open []store.NowOccurrence
 	var loc *time.Location
 	for walks := 0; ; walks++ {
 		var err error
-		if today, loc, open, err = s.readOpen(ctx); err != nil {
+		if today, loc, open, err = s.readOpen(ctx, also); err != nil {
 			return schedule.Date{}, nil, nil, err
 		}
 		if !anyDue(open, today) {
@@ -402,7 +404,9 @@ var errNothingOpened = errors.New("the scheduling engine opened no occurrence fo
 var errUnstoredClosure = errors.New("the scheduling engine closed an open occurrence the task does not have")
 
 // Update replaces a task's definition. The task is first brought up to date
-// on today, as the roll-forward job would. A schedule equal to the stored
+// on today, as the roll-forward job would. A paused task stays paused and
+// nothing is opened for it, whatever changes (the engine's Edit); its new
+// schedule is still checked, and must stay repeating. A schedule equal to the stored
 // one is not checked again and leaves the occurrence alone. A different one
 // follows Create's date rule; the open occurrence, if any, is closed as
 // superseded on today by the member, and a new one opens (the engine's Edit,
@@ -545,6 +549,9 @@ func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how sched
 	var next schedule.Date
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		task, occ, err := s.lockOccurrence(ctx, occurrenceID)
+		if errors.Is(err, errTaskDeleted) {
+			return ErrOccurrenceNotFound
+		}
 		if err != nil {
 			return err
 		}
@@ -606,7 +613,8 @@ func (s *TaskService) act(ctx context.Context, occurrenceID uuid.UUID, how sched
 }
 
 // Undo brings a done or discarded occurrence back to open and clears its
-// recorded action, when the action is at most UndoWindow old. When that
+// recorded action, when the action is at most UndoWindow old and its task
+// has been neither paused nor deleted since. When that
 // action set a next occurrence (a task that repeats after completion), the
 // undo takes it back too, in the same transaction: it is deleted outright,
 // and accepted only while it is still open (not completed, discarded or
@@ -636,6 +644,9 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 			return err
 		}
 		task, occ, err := s.lockOccurrence(ctx, occurrenceID)
+		if errors.Is(err, errTaskDeleted) {
+			return ErrCannotUndo // deleted since the action
+		}
 		if err != nil {
 			return err
 		}
@@ -644,6 +655,12 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 		}
 		taskID = task.ID
 		if occ.State != schedule.Done && occ.State != schedule.Discarded {
+			return ErrCannotUndo
+		}
+		if task.Paused {
+			// Paused since the action: nothing of it may be open, and the
+			// next occurrence the action set, if any, was closed by the
+			// pause.
 			return ErrCannotUndo
 		}
 		now := s.now()
@@ -743,10 +760,16 @@ func (s *TaskService) Undo(ctx context.Context, occurrenceID uuid.UUID) error {
 	return nil
 }
 
+// errTaskDeleted: the occurrence's task was deleted. Completing or
+// discarding answers as for an occurrence that does not exist, and undoing
+// as for one that cannot be brought back.
+var errTaskDeleted = errors.New("the occurrence's task was deleted")
+
 // lockOccurrence returns the occurrence and its task, holding the task's
 // row: what it returns stays true until the transaction ends, since every
 // change to a task's occurrences takes the same lock. The occurrence is read
-// again once the lock is held, so a change committed meanwhile is seen.
+// again once the lock is held, so a change committed meanwhile is seen. An
+// occurrence of a deleted task is errTaskDeleted.
 func (s *TaskService) lockOccurrence(ctx context.Context, occurrenceID uuid.UUID) (store.Task, store.Occurrence, error) {
 	occ, err := s.Occurrences.Get(ctx, occurrenceID)
 	if errors.Is(err, store.ErrNotFound) {
@@ -756,6 +779,11 @@ func (s *TaskService) lockOccurrence(ctx context.Context, occurrenceID uuid.UUID
 		return store.Task{}, store.Occurrence{}, err
 	}
 	task, err := s.Tasks.GetForUpdate(ctx, occ.TaskID)
+	if errors.Is(err, store.ErrNotFound) {
+		// The task was deleted (no method returns a deleted task): its
+		// occurrences are gone with it.
+		return store.Task{}, store.Occurrence{}, errTaskDeleted
+	}
 	if err != nil {
 		return store.Task{}, store.Occurrence{}, err
 	}
@@ -861,7 +889,7 @@ func (s *TaskService) publishTo(ctx context.Context, household uuid.UUID) {
 
 // engineTask is what the scheduling engine needs of a task.
 func engineTask(t store.Task) schedule.Task {
-	return schedule.Task{Schedule: t.Schedule, Policy: t.Policy}
+	return schedule.Task{Schedule: t.Schedule, Policy: t.Policy, Paused: t.Paused}
 }
 
 // taskReference maps a member or room the household does not have.

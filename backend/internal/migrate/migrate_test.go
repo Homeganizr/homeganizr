@@ -33,6 +33,7 @@ var migrations = []string{
 	"00008_invites.sql",
 	"00009_repeat_on_calendar.sql",
 	"00010_task_time_of_day.sql",
+	"00011_pause_and_delete_tasks.sql",
 }
 
 // cfg is the run configuration for the database at url, granting the
@@ -120,7 +121,7 @@ func TestUpDownUp(t *testing.T) {
 		       bool_or(conname = 'occurrences_expired_on_its_day')
 		FROM pg_constraint
 		WHERE contype = 'c' AND conrelid IN ('public.tasks'::regclass, 'public.occurrences'::regclass)`).Scan(&finite, &expiredByNobody, &expiredOnItsDay))
-	assert.Equal(t, 6, finite, "one_off_date, after_completion_first_due, schedule_end, calendar_from, due and acted_on")
+	assert.Equal(t, 8, finite, "one_off_date, after_completion_first_due, schedule_end, calendar_from, paused_at, deleted_at, due and acted_on")
 	assert.True(t, expiredByNobody)
 	assert.True(t, expiredOnItsDay)
 }
@@ -288,6 +289,7 @@ func TestTimeOfDayIsHeldToItsFormAndDroppedOnTheWayDown(t *testing.T) {
 	_, err = db.ExecContext(ctx, `UPDATE tasks SET time_of_day = '00:00', one_off_mode = 'deadline', one_off_date = '2026-12-09' WHERE id = $1`, task)
 	require.NoError(t, err, "midnight is a time")
 
+	assert.Equal(t, "00011_pause_and_delete_tasks.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 	assert.Equal(t, "00010_task_time_of_day.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 	var title, mode string
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT title, one_off_mode FROM tasks WHERE id = $1`, task).Scan(&title, &mode))
@@ -297,6 +299,86 @@ func TestTimeOfDayIsHeldToItsFormAndDroppedOnTheWayDown(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.columns
 		WHERE table_schema = 'public' AND column_name IN ('time_of_day', 'time_format')`).Scan(&columns))
 	assert.Zero(t, columns, "both columns are dropped")
+	run(t, url, migrate.Up)
+}
+
+// The migration that added pausing and deleting holds a pause to repeating
+// tasks and who deleted a task to deleted tasks, empties who deleted a task
+// when that member is removed, and refuses to run down while a task is
+// paused or deleted, with an error that names the cause and the remedy,
+// changing nothing.
+func TestPauseAndDeleteAreHeldToTheirFormAndKeptOnTheWayDown(t *testing.T) {
+	url := testdb.New(t)
+	testdb.AppURL(t, url)
+	run(t, url, migrate.Up)
+	db, err := migrate.OpenDB(url, migrate.LockTimeout)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	ctx := t.Context()
+	const (
+		household = "0193a000-0000-7000-8000-000000000001"
+		owner     = "0193a000-0000-7000-8000-000000000002"
+		member    = "0193a000-0000-7000-8000-000000000003"
+		weekly    = "0193a000-0000-7000-8000-000000000004"
+		once      = "0193a000-0000-7000-8000-000000000005"
+	)
+	for _, sql := range []string{
+		`INSERT INTO households (id, time_zone) VALUES ('` + household + `', 'Europe/Paris')`,
+		`INSERT INTO members (id, household_id, name, colour, language, owner) VALUES ('` + owner + `', '` + household + `', 'Sam', 'magenta', 'en', true)`,
+		`INSERT INTO members (id, household_id, name, colour, language, owner) VALUES ('` + member + `', '` + household + `', 'Alex', 'lime', 'en', false)`,
+		`INSERT INTO tasks (id, household_id, title, schedule_kind, after_completion_every, after_completion_unit, after_completion_first_due)
+		 VALUES ('` + weekly + `', '` + household + `', 'Water the plants', 'after_completion', 1, 'weeks', '2026-12-06')`,
+		`INSERT INTO tasks (id, household_id, title, schedule_kind, one_off_mode)
+		 VALUES ('` + once + `', '` + household + `', 'Post the letter', 'one_off', 'no_date')`,
+	} {
+		_, err = db.ExecContext(ctx, sql)
+		require.NoError(t, err)
+	}
+	refused := func(constraint, sql string, args ...any) {
+		t.Helper()
+		_, err := db.ExecContext(ctx, sql, args...)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), constraint)
+	}
+	refused("tasks_paused_repeating", `UPDATE tasks SET paused_at = now() WHERE id = $1`, once)
+	refused("tasks_paused_at_finite", `UPDATE tasks SET paused_at = 'infinity' WHERE id = $1`, weekly)
+	refused("tasks_deleted_by_shape", `UPDATE tasks SET deleted_by = $2 WHERE id = $1`, once, member)
+	refused("tasks_deleted_by_fkey", `UPDATE tasks SET deleted_at = now(), deleted_by = gen_random_uuid() WHERE id = $1`, once)
+
+	_, err = db.ExecContext(ctx, `UPDATE tasks SET paused_at = now() WHERE id = $1`, weekly)
+	require.NoError(t, err, "a repeating task can be paused")
+	_, err = db.ExecContext(ctx, `UPDATE tasks SET deleted_at = now(), deleted_by = $2 WHERE id = $1`, once, member)
+	require.NoError(t, err)
+	_, err = db.ExecContext(ctx, `DELETE FROM members WHERE id = $1`, member)
+	require.NoError(t, err)
+	var deletedBy *string
+	var deletedAt *time.Time
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT deleted_by, deleted_at FROM tasks WHERE id = $1`, once).Scan(&deletedBy, &deletedAt))
+	assert.Nil(t, deletedBy, "removing the member empties who deleted it")
+	assert.NotNil(t, deletedAt, "and the task stays deleted")
+
+	down := func(want string) {
+		t.Helper()
+		ctx, rec := logtest.Context(t, ctx)
+		err := migrate.Run(ctx, cfg(url), migrate.Down, io.Discard)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), want)
+		assert.Empty(t, rec.Find("migration rolled back"))
+		var version int
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT max(version_id) FROM goose_db_version`).Scan(&version))
+		assert.Equal(t, 11, version, "the migration is still applied")
+	}
+	down("paused tasks exist: resume them before migrating down")
+	_, err = db.ExecContext(ctx, `UPDATE tasks SET paused_at = NULL WHERE id = $1`, weekly)
+	require.NoError(t, err)
+	down("deleted tasks exist: remove them before migrating down")
+	_, err = db.ExecContext(ctx, `DELETE FROM tasks WHERE id = $1`, once)
+	require.NoError(t, err)
+	assert.Equal(t, "00011_pause_and_delete_tasks.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
+	var columns int
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.columns
+		WHERE table_schema = 'public' AND table_name = 'tasks' AND column_name IN ('paused_at', 'deleted_at', 'deleted_by')`).Scan(&columns))
+	assert.Zero(t, columns)
 	run(t, url, migrate.Up)
 }
 
@@ -526,10 +608,13 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"tasks UPDATE(calendar_unit)",
 		"tasks UPDATE(calendar_weekday)",
 		"tasks UPDATE(calendar_weekdays)",
+		"tasks UPDATE(deleted_at)",
+		"tasks UPDATE(deleted_by)",
 		"tasks UPDATE(miss_policy)",
 		"tasks UPDATE(notes)",
 		"tasks UPDATE(one_off_date)",
 		"tasks UPDATE(one_off_mode)",
+		"tasks UPDATE(paused_at)",
 		"tasks UPDATE(room_id)",
 		"tasks UPDATE(schedule_end)",
 		"tasks UPDATE(schedule_kind)",

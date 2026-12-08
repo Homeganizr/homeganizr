@@ -52,9 +52,20 @@ type Task struct {
 	// AssigneeID is the member it is given to; nil for nobody.
 	AssigneeID *uuid.UUID
 	// RoomID is its room; nil for none.
-	RoomID    *uuid.UUID
+	RoomID *uuid.UUID
+	// Paused is true while the task is paused: a repeating task with no open
+	// occurrence, never brought up to date until it is resumed.
+	Paused    bool
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// ListedTask is a task with what a row of a list shows of it: its member and
+// room when it has them.
+type ListedTask struct {
+	Task     Task    // without its notes: a list does not show them
+	Assignee *Member // ID, Name and Colour only
+	Room     *Room   // ID and Name only
 }
 
 // TaskFields is a task's definition as it is written, to create a task or to
@@ -82,10 +93,13 @@ type TaskRepository interface {
 	// CountOpen returns how many tasks of the household have an open
 	// occurrence.
 	CountOpen(ctx context.Context) (int, error)
+	// CountPaused returns how many tasks of the household are paused.
+	CountPaused(ctx context.Context) (int, error)
 	// Create stores a new task. It returns ErrMemberNotFound or
 	// ErrRoomNotFound when the assignee or the room is not the household's.
 	Create(ctx context.Context, id uuid.UUID, f TaskFields, at time.Time) (Task, error)
-	// Get returns the task, or ErrNotFound for a task of another household.
+	// Get returns the task, or ErrNotFound for a task of another household
+	// and for a deleted task: no method returns a deleted task.
 	Get(ctx context.Context, id uuid.UUID) (Task, error)
 	// GetForUpdate returns the task, as Get, and holds its row until the
 	// transaction ends. Every change to a task or to its occurrences takes it
@@ -94,6 +108,17 @@ type TaskRepository interface {
 	// Update replaces the task's definition. It returns ErrNotFound,
 	// ErrMemberNotFound or ErrRoomNotFound as Get and Create do.
 	Update(ctx context.Context, id uuid.UUID, f TaskFields, at time.Time) (Task, error)
+	// Pause marks the task paused since at, and Resume running again. Neither
+	// touches its occurrences. Both return ErrNotFound as Get does.
+	Pause(ctx context.Context, id uuid.UUID, at time.Time) (Task, error)
+	Resume(ctx context.Context, id uuid.UUID) (Task, error)
+	// Delete marks the task deleted by the member, at at. The task and its
+	// occurrences are kept, and no method returns them again. It returns
+	// ErrNotFound as Get does.
+	Delete(ctx context.Context, id, by uuid.UUID, at time.Time) error
+	// ListPaused returns the household's paused tasks, in no particular
+	// order.
+	ListPaused(ctx context.Context) ([]ListedTask, error)
 }
 
 // Occurrence is one instance of a task.

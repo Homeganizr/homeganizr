@@ -217,6 +217,9 @@ const (
 	ErrorOccurrenceNotFound     MessageID = "error.occurrence_not_found.missing"
 	ErrorOccurrenceNotOpen      MessageID = "error.occurrence_not_open.stale"
 	ErrorCannotUndo             MessageID = "error.cannot_undo.too_late"
+	ErrorTaskNotRepeating       MessageID = "error.task_not_repeating.one_off"
+	ErrorTaskEnded              MessageID = "error.task_ended.no_dates"
+	ErrorTooManyPausedTasks     MessageID = "error.too_many_paused_tasks.limit"
 
 	ErrorInvalidRequestBodyUndecodable        MessageID = "error.invalid_request.body_undecodable"
 	ErrorInvalidRequestBodyFieldWrongType     MessageID = "error.invalid_request.body_field_wrong_type"

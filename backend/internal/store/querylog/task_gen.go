@@ -32,11 +32,25 @@ func (r *TaskRepository) CountOpen(ctx context.Context) (int, error) {
 	return r0, err
 }
 
+func (r *TaskRepository) CountPaused(ctx context.Context) (int, error) {
+	start := time.Now()
+	r0, err := r.next.CountPaused(ctx)
+	r.log.Observe(ctx, "task", "CountPaused", start, err)
+	return r0, err
+}
+
 func (r *TaskRepository) Create(ctx context.Context, id uuid.UUID, f store.TaskFields, at time.Time) (store.Task, error) {
 	start := time.Now()
 	r0, err := r.next.Create(ctx, id, f, at)
 	r.log.Observe(ctx, "task", "Create", start, err)
 	return r0, err
+}
+
+func (r *TaskRepository) Delete(ctx context.Context, id uuid.UUID, by uuid.UUID, at time.Time) error {
+	start := time.Now()
+	err := r.next.Delete(ctx, id, by, at)
+	r.log.Observe(ctx, "task", "Delete", start, err)
+	return err
 }
 
 func (r *TaskRepository) Get(ctx context.Context, id uuid.UUID) (store.Task, error) {
@@ -53,11 +67,32 @@ func (r *TaskRepository) GetForUpdate(ctx context.Context, id uuid.UUID) (store.
 	return r0, err
 }
 
+func (r *TaskRepository) ListPaused(ctx context.Context) ([]store.ListedTask, error) {
+	start := time.Now()
+	r0, err := r.next.ListPaused(ctx)
+	r.log.Observe(ctx, "task", "ListPaused", start, err)
+	return r0, err
+}
+
 func (r *TaskRepository) Lock(ctx context.Context) error {
 	start := time.Now()
 	err := r.next.Lock(ctx)
 	r.log.Observe(ctx, "task", "Lock", start, err)
 	return err
+}
+
+func (r *TaskRepository) Pause(ctx context.Context, id uuid.UUID, at time.Time) (store.Task, error) {
+	start := time.Now()
+	r0, err := r.next.Pause(ctx, id, at)
+	r.log.Observe(ctx, "task", "Pause", start, err)
+	return r0, err
+}
+
+func (r *TaskRepository) Resume(ctx context.Context, id uuid.UUID) (store.Task, error) {
+	start := time.Now()
+	r0, err := r.next.Resume(ctx, id)
+	r.log.Observe(ctx, "task", "Resume", start, err)
+	return r0, err
 }
 
 func (r *TaskRepository) Update(ctx context.Context, id uuid.UUID, f store.TaskFields, at time.Time) (store.Task, error) {

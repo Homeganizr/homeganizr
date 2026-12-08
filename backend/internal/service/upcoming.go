@@ -61,7 +61,7 @@ func (s *TaskService) GetUpcoming(ctx context.Context) (Upcoming, error) {
 	if _, ok := auth.From(ctx); !ok {
 		return Upcoming{}, errNotSignedIn
 	}
-	today, loc, open, err := s.readCurrent(ctx)
+	today, loc, open, err := s.readCurrent(ctx, nil)
 	if err != nil {
 		return Upcoming{}, err
 	}
