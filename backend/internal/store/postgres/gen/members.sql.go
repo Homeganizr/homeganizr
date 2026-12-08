@@ -73,7 +73,8 @@ func (q *Queries) LockMembers(ctx context.Context, dollar_1 string) error {
 
 const lockTasksOfMember = `-- name: LockTasksOfMember :exec
 SELECT t.id FROM tasks t
-WHERE t.household_id = $1::uuid AND t.assignee_id = $2::uuid
+WHERE t.household_id = $1::uuid
+    AND (t.assignee_id = $2::uuid OR t.deleted_by = $2::uuid)
 ORDER BY t.id
 FOR UPDATE OF t
 `
@@ -83,8 +84,9 @@ type LockTasksOfMemberParams struct {
 	MemberID    uuid.UUID
 }
 
-// Before a member is removed: holds the rows of the tasks given to them,
-// which the removal writes (their assignee becomes NULL), so that the
+// Before a member is removed: holds the rows of the tasks given to them, and
+// of the tasks they deleted (00011), which the removal writes (their
+// assignee, or who deleted them, becomes NULL), so that the
 // removal takes task rows before the member's row, the order every change to
 // tasks follows, and cannot deadlock with a member completing a task. The
 // occurrences the member acted on are written too, but not their tasks: those

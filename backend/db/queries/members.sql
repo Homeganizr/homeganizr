@@ -12,15 +12,17 @@
 SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.members:' || $1::text, 0));
 
 -- name: LockTasksOfMember :exec
--- Before a member is removed: holds the rows of the tasks given to them,
--- which the removal writes (their assignee becomes NULL), so that the
+-- Before a member is removed: holds the rows of the tasks given to them, and
+-- of the tasks they deleted (00011), which the removal writes (their
+-- assignee, or who deleted them, becomes NULL), so that the
 -- removal takes task rows before the member's row, the order every change to
 -- tasks follows, and cannot deadlock with a member completing a task. The
 -- occurrences the member acted on are written too, but not their tasks: those
 -- occurrences are closed, and the only change to a closed occurrence (undo)
 -- takes the household's tasks lock, which the removal holds already.
 SELECT t.id FROM tasks t
-WHERE t.household_id = @household_id::uuid AND t.assignee_id = @member_id::uuid
+WHERE t.household_id = @household_id::uuid
+    AND (t.assignee_id = @member_id::uuid OR t.deleted_by = @member_id::uuid)
 ORDER BY t.id
 FOR UPDATE OF t;
 

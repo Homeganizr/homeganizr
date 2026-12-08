@@ -140,4 +140,7 @@ type Task struct {
 	CalendarFrom            pgtype.Date
 	MissPolicy              string
 	TimeOfDay               pgtype.Time
+	PausedAt                *time.Time
+	DeletedAt               *time.Time
+	DeletedBy               *uuid.UUID
 }
