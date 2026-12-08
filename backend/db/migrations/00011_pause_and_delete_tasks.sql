@@ -8,8 +8,9 @@
 -- already records it, and nothing shows it.
 --
 -- A deleted task is kept, with its occurrences, and the app never reads it
--- again (the owner's decision): every query of the app leaves out a row
--- whose deleted_at is set. deleted_by is the member who deleted it; NULL
+-- again (the owner's decision): the queries exclude deleted tasks
+-- explicitly, except the few that read past the mark on purpose, listed in
+-- docs/scheduling.md under "Pausing, resuming and deleting". deleted_by is the member who deleted it; NULL
 -- when that member was removed since (the reference is emptied, as for an
 -- assignee). Deleting closes the open occurrence as discarded by that
 -- member, as pausing does.
