@@ -87,10 +87,14 @@ sequenceDiagram
     A->>S: pause (or delete) a task
     S->>DB: tasks lock, task row, acting member row
     S->>DB: bring that task up to date
-    S->>DB: close what is open as discarded by the member, today
-    S->>DB: set paused_at (or deleted_at and deleted_by), commit
-    S->>H: publish tasks.changed
-    S-->>A: the saved task (204 for a delete)
+    alt a pause, and nothing is open because the task has finished
+        S-->>A: 409 task_ended, nothing changed
+    else
+        S->>DB: close what is open as discarded by the member, today
+        S->>DB: set paused_at (or deleted_at and deleted_by), commit
+        S->>H: publish tasks.changed
+        S-->>A: the saved task (204 for a delete)
+    end
     A->>S: resume
     S->>DB: same locks, count the open tasks
     alt the rule gives a date within the end date
@@ -105,7 +109,7 @@ sequenceDiagram
 - **Pause** first brings the task up to date under its row lock, like an edit, then closes what is left open as discarded by the acting member on the household's day, and sets `paused_at`. Nothing records who paused beyond that occurrence. Refusals: 422 `task_not_repeating` for a one-off, 409 `too_many_paused_tasks` at 1000 paused tasks, and 409 `task_ended` when nothing is open once the task is brought up to date, because it has finished: a finished task is not listed, so it is not paused either ([[product#Pausing and resuming]]).
 - **Resume** opens the occurrence the engine gives: for a calendar task the first rule date on or after both the resume day and the counted-from date, for a task that repeats after completion the resume day. 409 `task_ended` when the end date has passed or no rule date is left before it, and the task stays paused; 409 `too_many_tasks` at the open-task ceiling. Resuming answers `shows_on_now_from` like a save.
 - **Repeating the action changes nothing.** Pausing a paused task and resuming a running one answer 200 with the task as it is; they still count against the write limit.
-- **Delete** is a soft delete (owner's decision, 2026-12-08): what is open is closed as for a pause, and the task gets `deleted_at` and `deleted_by`. Every row stays. The queries exclude deleted tasks explicitly (no row-level policy does it): every read and change of a task, the counts, the lists, and the occurrence queries that look for or change an open, following or latest occurrence. So from then on the task answers `task_not_found`, completing or discarding one of its occurrences `occurrence_not_found`, and it is in no list, walk or count. Three queries read past the mark on purpose: `GetOccurrence`, so that an undo finds the occurrence, then no task, and answers `cannot_undo`; the two inserts of occurrences, which only run for a task created in the same transaction or whose row is held; and `LockTasksOfMember`, for [[tenancy#Members and invites|member removal]]. Nothing in the app clears the mark, and nothing removes deleted tasks: how long they are kept is its own issue, "Decide how long deleted tasks are kept".
+- **Delete** is a soft delete (owner's decision, 2026-12-08): what is open is closed as for a pause, and the task gets `deleted_at` and `deleted_by`. Every row stays. The queries exclude deleted tasks explicitly (no row-level policy does it): every read and change of a task, the counts, the lists, and the occurrence queries that look for or change an open, following or latest occurrence. So from then on the task answers `task_not_found`, completing or discarding one of its occurrences `occurrence_not_found`, and it is in no list, walk or count. Four queries read past the mark on purpose: `GetOccurrence`, so that an undo finds the occurrence, then no task, and answers `cannot_undo`; the two inserts of occurrences, which only run for a task created in the same transaction or whose row is held; and `LockTasksOfMember`, for [[tenancy#Members and invites|member removal]]. Nothing in the app clears the mark, and nothing removes deleted tasks: how long they are kept is its own issue, "Decide how long deleted tasks are kept".
 - **A paused task is left alone.** Now, Upcoming, the roll-forward walk and the open-task count all leave paused tasks out: the reads exclude them, and a paused task has nothing open to walk. An edit of a paused task changes the definition and opens nothing; turning it into a one-off is refused as `invalid_schedule`. The preview given a paused task shows the dates of a resume today.
 - **Undo** answers `cannot_undo` once the task is paused or deleted.
 - **Locks.** The household's tasks lock, the task row, then the acting member, as an edit. `updated_at` is not touched by any of the three.
