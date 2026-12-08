@@ -28,6 +28,9 @@ The backend serves MCP over streamable HTTP at `/mcp` using the official Go SDK.
 
 ## Member access
 
+Planned rule for tokens (orchestrator's decision, 2026-12-08, from the security review): a personal access token will be honoured on `/mcp` only, never on the HTTP API, so an operation marked `x-mcp: false`, such as deleting a task, stays out of an agent's reach and not merely out of its tool list.
+
+
 The running server uses the default tool policy and lists the generated tools. The public health tool can be called. Calls that require a member return `not_signed_in`. The shared pipeline resolves identities after operation checks, and the synthetic HTTP requests made by MCP carry no session cookie.
 
 The planned member carrier is a personal access token issued in the app. The token identifies one member of one household, so [[tenancy#Households and tenancy|tenant context and row-level security]] apply as for a browser request. The app will show the token once, store its hash and let the member revoke it. OAuth for hosted agent clients belongs to the planned cloud version.

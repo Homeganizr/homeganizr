@@ -484,6 +484,7 @@ The rules are in [[#Pausing]]; this is how the editor carries them.
 - **Resuming at the limit.** Resuming brings back a task with something to do, so it is refused, with the usual note, when the household is at its 1000 ([[#Limits]]).
 - **An undo after a pause.** An action taken just before the pause cannot be undone once the task is paused: the answer is the usual "too late".
 - Pausing a task that someone else has just paused, or resuming one just resumed, is simply accepted.
+- **A finished task cannot be paused.** A repeating task with nothing left to do (past its end date) is not listed; pausing it would put it back under Paused, so it is refused with the same plain note as a resume that comes too late.
 
 ```mermaid
 stateDiagram-v2
@@ -492,6 +493,7 @@ stateDiagram-v2
     Paused --> Running: resume (calendar: next rule date from today, after completion: due today)
     Paused --> Paused: resume after it has ended (refused, plain note)
     Running --> Finished: nothing left to do
+    Finished --> Finished: pause (refused, plain note)
     Finished --> Running: edited with a new date or a later end date
     Running --> [*]: deleted
     Paused --> [*]: deleted
