@@ -41,7 +41,7 @@ export function Button({ variant, size, block, previewState, className, type = "
   );
 }
 
-export type ButtonLinkProps = Look & Omit<LinkProps, "className"> & { className?: string; children: ReactNode };
+export type ButtonLinkProps = Look & Omit<LinkProps, "className"> & { className?: string; children: ReactNode; ref?: Ref<HTMLAnchorElement> };
 
 /** A link that looks and presses like a Button. */
 export function ButtonLink({ variant, size, block, previewState, className, ...rest }: ButtonLinkProps) {

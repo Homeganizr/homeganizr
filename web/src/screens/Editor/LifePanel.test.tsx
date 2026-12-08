@@ -187,6 +187,35 @@ describe("pausing and resuming", () => {
     expect(pausedSwitch()).not.toBeChecked();
   });
 
+  test.each([
+    ["pause", false, true],
+    ["resume", true, false],
+  ])("a %s answered late, with the read that follows failing, keeps the newer snapshot of what another member did", async (action, startsPaused, answerPaused) => {
+    const first: Task = { ...repeating, paused: startsPaused };
+    let stored: Task = first;
+    let failing = false;
+    const answer = held(() => json(200, { ...first, paused: answerPaused }));
+    const { user } = await open(first, {
+      [`GET ${url(first)}`]: () => (failing ? refusal(503, "unavailable", "Try later.") : json(200, stored)),
+      [`POST ${url(first)}/${action}`]: answer.handler,
+    });
+    await waitFor(() => expect(FakeWebSocket.all).toHaveLength(1));
+    const socket = FakeWebSocket.all[0]!;
+    act(() => socket.open());
+    await user.click(pausedSwitch());
+    await waitFor(() => expect(count(`POST ${url(first)}/${action}`)).toBe(1));
+    // Another member undid it meanwhile: the live read lands with that, before our answer does.
+    stored = { ...first, paused: startsPaused };
+    act(() => socket.receive({ type: "tasks.changed" }));
+    await waitFor(() => expect(count(`GET ${url(first)}`)).toBe(2));
+    failing = true;
+    answer.release();
+    await waitFor(() => expect(pausedSwitch()).not.toBeDisabled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    if (startsPaused) expect(pausedSwitch()).toBeChecked();
+    else expect(pausedSwitch()).not.toBeChecked();
+  });
+
   test("a pause or resume made elsewhere shows in the open editor without losing typed text", async () => {
     let stored: Task = repeating;
     const { user } = await open(repeating, { [`GET ${url(repeating)}`]: () => json(200, stored) });

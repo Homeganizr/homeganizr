@@ -171,8 +171,14 @@ export const taskQuery = (taskId: string | undefined) =>
   queryOptions({
     queryKey: taskKeys.one(taskId ?? ""),
     enabled: taskId !== undefined,
-    queryFn: async ({ signal }): Promise<Task> =>
-      ensureOk(await api.GET("/api/v1/tasks/{taskId}", { params: { path: { taskId: taskId ?? "" } }, signal })),
+    queryFn: async ({ signal }): Promise<Task> => {
+      const number = (readsStarted += 1);
+      const task = ensureOk(await api.GET("/api/v1/tasks/{taskId}", { params: { path: { taskId: taskId ?? "" } }, signal }));
+      readNumber.set(task, number);
+      return task;
+    },
+    // A read that returns the same task still stores its own snapshot, which remembers its number (see `keepPaused`).
+    structuralSharing: false,
     gcTime: 0,
     staleTime: 0,
     retry: retryUnlessRefused,
@@ -688,25 +694,26 @@ export function useTaskLife(taskId: string) {
   /**
    * The answer says whether the task is paused, and a read on its way can predate it (and a late answer can predate a read
    * that has landed since). So the answer is only a stop-gap: reads on their way are cancelled, the answer is laid into the
-   * entry, and the entry is read again, so the last word is a read that started after the answer. The write waits for that
-   * read, so the switch keeps what was asked until the entry can say it.
+   * entry unless a read that started after the request was sent has landed (that snapshot is newer than the answer may be,
+   * and it stays if the read below fails), and the entry is read again, so the last word is a read that started after the
+   * answer. The write waits for that read, so the switch keeps what was asked until the entry can say it.
    */
-  const keepPaused = async (saved: SavedTask) => {
+  const keepPaused = async (saved: SavedTask, sentAfter: number) => {
     const entry = taskKeys.one(taskId);
     await queryClient.cancelQueries({ queryKey: entry, exact: true });
-    queryClient.setQueryData<Task>(entry, (was) => (was ? { ...was, paused: saved.paused } : was));
+    queryClient.setQueryData<Task>(entry, (was) => (was && (readNumber.get(was) ?? 0) <= sentAfter ? { ...was, paused: saved.paused } : was));
     await invalidateEntries(queryClient, { queryKey: entry, exact: true });
   };
   const pause = useMutation({
     mutationFn: async (): Promise<SavedTask> => ensureOk(await api.POST("/api/v1/tasks/{taskId}/pause", params)),
-    onMutate: () => ({ epoch: sessionEpoch(queryClient) }),
-    onSuccess: (saved, _v, context) => settle(context.epoch, () => keepPaused(saved)),
+    onMutate: () => ({ epoch: sessionEpoch(queryClient), sent: readsStarted }),
+    onSuccess: (saved, _v, context) => settle(context.epoch, () => keepPaused(saved, context.sent)),
     networkMode: "always",
   });
   const resume = useMutation({
     mutationFn: async (): Promise<SavedTask> => ensureOk(await api.POST("/api/v1/tasks/{taskId}/resume", params)),
-    onMutate: () => ({ epoch: sessionEpoch(queryClient) }),
-    onSuccess: (saved, _v, context) => settle(context.epoch, () => keepPaused(saved)),
+    onMutate: () => ({ epoch: sessionEpoch(queryClient), sent: readsStarted }),
+    onSuccess: (saved, _v, context) => settle(context.epoch, () => keepPaused(saved, context.sent)),
     networkMode: "always",
   });
   const remove = useMutation({

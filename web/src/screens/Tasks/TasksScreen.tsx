@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router";
 import { Button, ButtonLink, ButtonPlus } from "../../components/Button/Button";
 import { Chip } from "../../components/Chip/Chip";
@@ -15,7 +16,7 @@ import { useSingleShot } from "../../lib/useSingleShot";
 import { useMe } from "../../session/queries";
 import { PageHead } from "../../shell/PageHead";
 import { useEditorLinkState } from "../../tasks/backTarget";
-import { useTaskList, type PausedTask, type RunningTask } from "../../tasks/queries";
+import { taskKeys, useTaskList, type PausedTask, type RunningTask } from "../../tasks/queries";
 import { useScheduleWords } from "../../tasks/useScheduleWords";
 import { useReadFailure } from "../Now/useRowFeedback";
 import { byTitle, titleMatches } from "./taskRows";
@@ -47,6 +48,7 @@ export function TasksScreen() {
   const timeFormat = useMe().data?.member.time_format;
   const editorLink = useEditorLinkState();
   const retry = useSingleShot();
+  const queryClient = useQueryClient();
   const readMessage = useReadFailure(list);
   const [params, setParams] = useSearchParams();
   const urlSearch = params.get(searchParam) ?? "";
@@ -81,6 +83,7 @@ export function TasksScreen() {
   }
   const find = (value: string) => write(value, sort);
   const searchRef = useRef<HTMLInputElement>(null);
+  const addRef = useRef<HTMLAnchorElement>(null);
   const ids = useId();
 
   const data = list.data;
@@ -99,7 +102,8 @@ export function TasksScreen() {
     if (!hadError.current || !data) return;
     hadError.current = false;
     const active = document.activeElement;
-    if (!active || active === document.body) searchRef.current?.focus();
+    // Find when the list has tasks; when it is empty, Find is not there, and the way to add one is.
+    if (!active || active === document.body) (searchRef.current ?? addRef.current)?.focus();
   }, [showError, data]);
   const today = data?.today;
   const total = data ? data.running.length + data.paused.length : 0;
@@ -164,7 +168,11 @@ export function TasksScreen() {
       size="sm"
       aria-disabled={list.isFetching || undefined}
       aria-busy={list.isFetching || undefined}
-      onClick={() => void retry(async () => void (await list.refetch()))}
+      onClick={() => {
+        // A read on its way, asked for by this key or by a live signal, is answered by itself: the key is announced as busy.
+        if (queryClient.isFetching({ queryKey: taskKeys.list, exact: true }) > 0) return;
+        void retry(async () => void (await list.refetch()));
+      }}
     >
       {t("screens.now.retry")}
     </Button>
@@ -194,7 +202,7 @@ export function TasksScreen() {
           title={t("screens.tasks.emptyTitle")}
           iconPath={listPath}
           action={
-            <ButtonLink to="/tasks/new" state={editorLink} variant="primary" size="sm">
+            <ButtonLink ref={addRef} to="/tasks/new" state={editorLink} variant="primary" size="sm">
               <ButtonPlus /> {t("shell.addTask")}
             </ButtonLink>
           }
