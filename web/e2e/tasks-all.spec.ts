@@ -519,6 +519,13 @@ for (const viewport of [phone, computer]) {
         return { caught: first, release: () => release(), sent: () => seen.length };
       }
 
+      // Every request to either lifecycle endpoint, so an unintended opposite action fails the count too.
+      const lifecycle: string[] = [];
+      page.on("request", (request) => {
+        const path = new URL(request.url()).pathname;
+        if (request.method() === "POST" && (path === `${lifePath}/pause` || path === `${lifePath}/resume`)) lifecycle.push(path.split("/").pop() ?? "");
+      });
+
       await page.goto(`/tasks/${created.id}`);
       await expect(page.getByLabel("Title")).toHaveValue("Double press");
 
@@ -530,8 +537,12 @@ for (const viewport of [phone, computer]) {
       let answered = answerOfLife(page, "pause");
       held.release();
       expect((await answered).status()).toBe(200);
+      // Settled is the switch enabled again; its checked state alone is what was asked for, and is there from the start.
+      await expect(lifeSwitch(page)).toBeEnabled();
+      await expect(lifeSwitch(page)).not.toHaveAttribute("aria-disabled", "true");
       await expect(lifeSwitch(page)).toBeChecked();
       expect(held.sent()).toBe(1);
+      expect(lifecycle).toEqual(["pause"]);
       await page.unroute("**/api/v1/**");
 
       // resume
@@ -541,8 +552,11 @@ for (const viewport of [phone, computer]) {
       answered = answerOfLife(page, "resume");
       held.release();
       expect((await answered).status()).toBe(200);
+      await expect(lifeSwitch(page)).toBeEnabled();
+      await expect(lifeSwitch(page)).not.toHaveAttribute("aria-disabled", "true");
       await expect(lifeSwitch(page)).not.toBeChecked();
       expect(held.sent()).toBe(1);
+      expect(lifecycle).toEqual(["pause", "resume"]);
       await page.unroute("**/api/v1/**");
 
       // the delete confirmation
