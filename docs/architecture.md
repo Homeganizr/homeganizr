@@ -1,30 +1,8 @@
 # Homeganizr — architecture
 
-Status: requirements and stack set on 2026-12-05. This document describes the target. What exists today is the skeleton: tooling, the Docker services, configuration, logging to the standard below, HTTP metrics, and one health-check endpoint running through handler, service, cache, query metrics, query log and storage.
+Status: The Go API and React app serve the [[product#Screens in v1|implemented screens]]. Household isolation, live updates, the scheduling engine and operator observability are in use. [[mcp#Member access|Member access through MCP]] is planned.
 
-Also built, reviewed, with the review's fixes applied: the MCP server with its generator (`mcpgen`), request validation against the contract, the React app shell with the arcade components, and the fixes from the first reviews (server limits and timeouts, separate metrics listener, pool settings, migration locking). Translations are built (see [[translations]]), with the schedule preview endpoint as the first caller of the scheduling engine.
-
-Also built: the repository generator (`repogen`) with the query-metrics and query-log layers, and the scheduling engine (`backend/internal/schedule/`), called so far only by the schedule preview endpoint.
-
-Also built: tenancy with the two database roles and row-level security, the transactors, sessions and the authenticator, with the first product feature, "Create a household and sign in".
-
-Also built: live updates over WebSocket (see [[live-updates#Real-time events]]): the endpoint, the hub and the publisher, with the messages listed in its table, and in the browser the live connection, generated Zod schemas and the organisation of queries described in [[frontend#Frontend data]].
-
-Also built: rooms (see [[product#Rooms]] and [[tenancy#Households and tenancy]]), the first household data beyond members, with the first live message addressed to a whole household.
-
-Also built: [[tenancy#Household email confirmation]], including the signup screens, confirmation storage and mail delivery.
-
-Also built: one-off tasks ([[product#One-off tasks on Now]] and [[scheduling#Tasks and occurrences]]): the `tasks` and `occurrences` tables, the Now screen and the task editor as far as a one-off task needs, with their live message.
-
-Also built: tasks that repeat after completion ([[product#Tasks that repeat after completion]] and [[scheduling#Tasks and occurrences]]), the first repeating kind: completing or discarding sets the next occurrence, and an undo takes it back.
-
-Also built: [[tenancy#Members and invites]] ([[product#Members and invites]]): the `invites` table, invite mail, the join screen and the Members panel on House, with their live messages.
-
-Also built: tasks that repeat on the calendar, the miss policy and the job that rolls occurrences forward ([[product#Tasks that repeat on the calendar, and auto-discard]], [[scheduling#Tasks and occurrences]] and [[scheduling#Rolling occurrences forward]]).
-
-Also built: the Upcoming screen ([[product#Upcoming]]), with `getUpcoming` in [[scheduling#Tasks and occurrences]]: the first reader of the scheduling engine's projections outside the editor's preview.
-
-Not built yet: forgotten-password links, access tokens, pausing and deleting tasks, and every other product feature.
+This note describes the backend's layers, conventions and dependencies. The linked notes cover the parts that have their own rules.
 
 ## Architecture topics
 
@@ -56,6 +34,7 @@ Not built yet: forgotten-password links, access tokens, pausing and deleting tas
 | R11 | The owner can track the app's performance, including database query performance through a dedicated repository layer. | Owner |
 | R12 | Members can connect an AI agent to their household through MCP. | Owner |
 | R13 | A command generates and keeps in step the storage stubs, the cache pass-throughs, the metrics wrappers and the query-log wrappers from the repository interfaces. Cache and metrics are switchable by configuration. | Owner |
+
 ## Layers
 
 Dependencies point downward only.
@@ -63,7 +42,7 @@ Dependencies point downward only.
 | Layer | Responsibility |
 |---|---|
 | Transport (generated) | HTTP routing, request and response types. Generated from the OpenAPI document. Never edited. |
-| Request pipeline (`backend/internal/api/`) | Hand-written, one instance for HTTP and MCP: body limit, validation against the contract of the operation the router matched, parameter decoding, per-operation middlewares, then the handler; and the standard error answers. A JSON body is read once, by a strict decoder (`strictjson.go`), and the handler receives exactly the value that was validated. |
+| Request pipeline (`backend/internal/api/`) | Hand-written, one instance for HTTP and MCP: the body limit, operation and origin checks, member resolution, contract validation, parameter decoding and the handler. It also supplies standard error responses. A JSON body is read once, by a strict decoder (`strictjson.go`), and the handler receives exactly the value that was validated. |
 | Handlers | Implement the generated server interface. Translate between transport types and domain types. No business rules. |
 | Services | Business rules. They call the scheduling engine, a separate package of pure functions with no I/O and no clock (`internal/schedule`): dates are whole days in its own `Date` type, and "today" is always a parameter, so it can be tested exhaustively. |
 | Repositories (interfaces) | What the services need from storage, expressed per aggregate (tasks, occurrences, members, rooms, households). |
@@ -73,14 +52,14 @@ Dependencies point downward only.
 | Storage | The database implementation of the repositories. |
 | Events | A publisher interface the services call after a change. Delivers to WebSocket connections. |
 
-The same layers as a picture. An HTTP request and an MCP tool call enter by different doors and share everything from the request pipeline down.
+HTTP and MCP enter the same pipeline. The public MCP health tool reaches its handler. A household tool call without a member stops in the pipeline with `not_signed_in`.
 
 ```mermaid
 flowchart TD
     Browser[Browser] --> HTTP[Transport, generated from the contract]
     Agent[AI agent] --> MCP[MCP tools, generated from the contract]
     HTTP --> Pipeline[Request pipeline]
-    MCP --> Pipeline
+    MCP -->|Public health works today| Pipeline
     Pipeline --> Handlers[Handlers]
     Handlers --> Services[Services]
     Services --> Engine[Scheduling engine, pure functions]
@@ -95,7 +74,7 @@ flowchart TD
 
 ## Repository layers and their generator
 
-Each repository interface in `backend/internal/store/` is the single source of truth. A generator in the repository (`backend/tools/repogen`, run by `mise run generate`) reads every interface and keeps four structs in step with it. (A third, small generator, `backend/tools/errgen`, also run by `mise run generate` and covered by `check-generated`, lists the project's own error texts for the logging allowlist; see [[observability#Logging]].)
+Each repository interface in `backend/internal/store/` defines the methods its four implementations must provide. The generator at `backend/tools/repogen` reads the interfaces during `mise run generate`.
 
 | Struct | What the generator writes for each interface method | Hand-written code |
 |---|---|---|
@@ -122,8 +101,8 @@ Rules:
 
 Wiring, at startup, from configuration:
 
-- The chain is storage, then query log, then query metrics, then cache, then the services. The query log and the metrics sit under the cache so they measure real database time, not cache hits.
-- The query log has no switch: it is always in the chain, and costs nothing measurable when Debug is off and the call is not slow.
+- The chain is storage, then query log, then query metrics, then cache, then the services. The query log and metrics measure calls into storage, including work inside each repository method. Cache hits bypass both wrappers.
+- The query log is always in the chain. With Debug off, it still measures the call to decide whether to log a slow-query warning.
 - A layer that is switched off is simply not placed in the chain. No no-op type is needed: the services hold the interface and cannot tell the difference.
 - Cache hit and miss counts belong to the cache layer when real caching is added.
 
@@ -133,39 +112,25 @@ Wiring, at startup, from configuration:
 - `context.Background()` and `context.TODO()` appear only in `main` and in tests. A context is never stored in a struct.
 - The request id, the tenant context and logger attributes travel in the context.
 - The linter enforces these rules (contextcheck, noctx, containedctx, fatcontext), and the logging rules: sloglint requires the context-aware `slog` calls, constant messages and constant snake_case keys, global `slog` calls are banned, and so are printing (`fmt.Print*`, `print`, `println`, writing to standard output or error directly), the standard `log` package and building a logger anywhere but in the logging package and its test helper, in `backend/internal/` and `backend/cmd/`. Command writers and raw file handles are banned the same way. The marked exceptions are the bridge that sends net/http's own error log through `slog`, the table printed by `migrate status` and the output of `version`; every `//nolint` must name its linter and give a reason. Generators under `backend/tools/` are command-line tools and may print.
-- Configuration is read once, by Viper, from flags, then environment variables prefixed `HOMEGANIZR_`, then an optional file, into one typed struct validated at startup. Nothing else reads the environment.
+- Configuration is read once, by Viper, from flags, then environment variables prefixed `HOMEGANIZR_`, then an optional file, into one typed struct validated at startup. Application code reads configuration from that struct.
 
 ## HTTP server rules
 
 - The public HTTP router sets `Cache-Control: no-store` on responses for `/api` and paths under `/api/`, including refusals and errors.
-- Every request gets a server-generated request id; an incoming `X-Request-Id` is ignored.
+- Every request gets a server-generated request id. The server ignores incoming `X-Request-Id` headers.
 - The server sets read, write and idle timeouts, a header size limit (64 KiB), a body size limit (1 MiB) and a per-request deadline (15 s). All are configuration (`http.*`).
 - In-flight requests are allowed to finish on shutdown, up to the shutdown timeout.
-- A panic is logged with its stack, counted, and answered with the standard error shape.
-- A request its client cancels is not an error: its request line records status 499 at Info and the detail goes to Debug.
-- Errors sent to clients never carry internal detail; the detail goes to the log. A validation error names the field and the rule it broke, and never echoes the schema or the rejected value.
-- A request that fits the contract but that a domain rule refuses is answered with 422 and a code of its own (`invalid_schedule` for a schedule the engine refuses). 400 is for a request that breaks the contract or cannot be decoded. A 422 message may restate a value the server parsed and formats itself, such as a date; it never repeats raw request text.
-- Where the contract says integer, a whole number written with a zero fraction (`1.0`) is accepted.
-- Request bodies are JSON only. A body with any other content type is refused with 415, and generation fails if the contract declares a non-JSON request body. This is what guarantees the handler receives exactly the value that was validated.
+- The recovery middleware logs the panic and stack and increments the panic counter. It writes the standard error response if headers are still uncommitted. It lets `http.ErrAbortHandler` propagate.
+- When authentication or a handler observes client cancellation, the error path can record 499 in the request log with the cancellation detail at Debug.
+- Error responses contain a stable `code` and a translated `message`. A validation message identifies the field and the rule when it can. Malformed requests can get a general message. Diagnostic detail follows the [[observability#Logging|logging standard]].
+- Decoding and OpenAPI validation generally fail with 400. Validation of a time-of-day field's pattern or length returns 422 `invalid_time_of_day`. A schedule that fails a domain rule returns 422 `invalid_schedule`. Domain refusals also use other statuses, such as 409 for a conflict. Messages can include a value the server parsed and formatted, such as a date.
+- JSON body fields declared as integers accept whole numbers written with a zero fraction, such as `1.0`. Path and query integers go through the generated parameter binders.
+- Request bodies use JSON. An explicit non-JSON content type is refused with 415. A missing content type goes through contract validation. Generation fails if the contract declares a non-JSON request body.
 - JSON keys must match the contract exactly, including case. The strict decoder refuses, with 400: a key that matches a contract property only loosely (case, Unicode folding, `-` and `_`), duplicate keys, anything after the first value, invalid UTF-8, numbers out of range, and nesting deeper than 64.
 - The database pool sets a statement timeout and an idle-in-transaction timeout (`database.*`), and the server refuses to start if the database is unreachable: the startup check retries an unreachable database, with a growing pause, and gives up after 10 seconds. A database that says it is starting up or shutting down is retried too. Any other error answer, such as a wrong password, is not retried.
-- A request still running at its deadline is logged at Warn, and answered with 504, in the standard error shape with the code `timeout`, if its handler has not answered yet.
+- At the request deadline the middleware cancels the request context. When the handler returns, the middleware logs a timeout at Warn and writes 504 `timeout` if the response is still uncommitted.
 - A shutdown that has to cut requests off at the shutdown timeout logs a Warn and still exits cleanly.
 - Storage code keeps PostgreSQL `date` values as `pgtype.Date`; repositories convert them to the engine's `schedule.Date`.
-
-## Open decisions
-
-None at the moment.
-
-## Decided
-
-| Decision | Choice | Date |
-|---|---|---|
-| Database | PostgreSQL | 2026-12-05 |
-| Frontend framework | React with TypeScript, built as a single-page app | 2026-12-05 |
-| Secret scanner | gitleaks, as pre-commit hook and in CI | 2026-12-05 |
-| Backend language | Go. TypeScript and Rust were considered; C# was ruled out. | 2026-12-05 |
-| Frontend data management | See [[frontend#Frontend data]] | 2026-12-05 |
 
 ## Stack
 
@@ -181,12 +146,12 @@ None at the moment.
 | WebSocket | `github.com/coder/websocket` |
 | Logging | `log/slog` from the standard library, JSON output |
 | Translations | go-i18n on the server; i18next with react-i18next in the browser |
-| Identifiers | UUID version 7, `github.com/google/uuid` |
-| Passwords and sessions | argon2id from `golang.org/x/crypto`; sessions and access tokens as random opaque values stored hashed in PostgreSQL. No JWT. |
+| Identifiers | UUID version 7 for stored domain IDs. Request IDs use `uuid.NewString()`. |
+| Passwords and sessions | Passwords use Argon2id from `golang.org/x/crypto`. PostgreSQL holds hashes of opaque session tokens. |
 | Scheduling engine | Written in the project on the standard `time` package. No recurrence library: the rule set is small and "repeats after completion" is not something those libraries model. |
 | Process lifecycle | `golang.org/x/sync/errgroup` |
 | Valkey client (when needed) | `github.com/valkey-io/valkey-go` |
-| Go tests | Standard `testing` with `github.com/stretchr/testify` (assert and require); testcontainers-go for tests against a real PostgreSQL |
+| Go tests | Standard `testing` with `github.com/stretchr/testify`. Database tests create scratch databases on the configured PostgreSQL server. |
 | Go test runner | gotestsum, a wrapper around `go test`, pinned in `mise.toml`. It prints one line per package and groups failures at the end, and writes the JUnit report CI publishes. |
 | Go lint | golangci-lint |
 | Frontend routing | React Router |
@@ -198,7 +163,7 @@ None at the moment.
 | Runtime validation in the browser | Zod, with schemas generated from `api/openapi.yaml` by `@hey-api/openapi-ts` (Zod plugin only, version pinned exactly). Used for WebSocket messages; forms later. |
 | Server data in the browser | TanStack Query |
 | Tools and tasks | mise (`mise.toml`) |
-| Services | Docker compose (`compose.yaml`): PostgreSQL, Valkey, Grafana, Loki, Alloy, Prometheus |
+| Services | Docker Compose (`compose.yaml`) runs PostgreSQL, Valkey, Mailpit, Grafana, Loki, Alloy and Prometheus. |
 | Metrics library | `github.com/prometheus/client_golang` |
 | Git hooks | `.githooks/`, enabled by `mise run setup` |
 
@@ -220,7 +185,7 @@ None at the moment.
 | `backend/internal/observability/` | The logger, the request id, the shared log keys, HTTP metrics. |
 | `backend/internal/logtest/` | Test helper that captures log lines so tests can assert them. |
 | `backend/internal/api/` | The request pipeline shared by HTTP and MCP: validation, exact property names, error answers. |
-| `backend/internal/mcp/` | MCP server and tools. `fixture/` holds the test contract and its generated code. |
+| `backend/internal/mcp/` | MCP server and tools. `fixture/` holds the test harness and generated code. |
 | `backend/tools/repogen/` | The repository-layer generator. |
 | `backend/tools/mcpgen/` | The MCP tool generator. |
 | `backend/tools/errgen/` | Lists the project's own error texts, for the allowlist that decides what an error may show in the log. |

@@ -1,5 +1,7 @@
 # Homeganizr documentation
 
+Status: The vault includes the product specification, the current technical notes and the team's workflow.
+
 This folder is an [Obsidian](https://obsidian.md) vault: open `docs/` as a vault to browse it with backlinks and the graph. Obsidian comes first (owner's decision, 2026-12-06): links between documents are Obsidian wikilinks, which GitHub shows as plain text. The Mermaid diagrams render in both.
 
 | Document | What it answers |
@@ -28,4 +30,4 @@ Rules for this vault:
 - **One topic per document, when a document grows.** A new topic that stands on its own gets its own file, a row in the table above, and links to and from the documents it relates to. Small linked documents make a useful graph; one long document makes a single dot.
 - Every document starts with a status line saying what is built and what is only planned.
 - The orchestrator is the only writer. Everyone else reports what needs to change.
-- Per-user Obsidian state (open panes, window layout) is not committed; shared settings in `.obsidian/app.json` are.
+- The vault tracks shared settings in `.obsidian/app.json` and core plugin choices in `.obsidian/core-plugins.json`. Workspace layout, appearance and cache files are local.

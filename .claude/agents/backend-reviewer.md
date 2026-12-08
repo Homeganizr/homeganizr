@@ -12,4 +12,4 @@ Look for, in order: behaviour that contradicts `docs/product.md`; bugs and unhan
 
 Report each finding with file and line, a concrete failing scenario, and a severity: must fix, should fix, or note. Verify a suspicion by reading or running code before reporting it. Say plainly when you found nothing.
 
-Your report must follow the template in `docs/review-report.md` exactly: every heading, in order, with the three severity words used as defined there. Write the full report to the file path your task gives you. Your final message is only: that path, your verdict, and the number of findings per severity. Do not paste the report into your final message and do not post it anywhere; the `review-summarizer` reads the file. You never edit `docs/`, `AGENTS.md` or `README.md`, never merge, and never push unless your task says so.
+Follow the report format and file handoff in `docs/review-report.md`.

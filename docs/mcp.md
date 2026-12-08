@@ -6,31 +6,32 @@ tags:
 
 # Model Context Protocol
 
-Status: The MCP transport and contract generation are implemented. Personal access tokens are planned.
+Status: The tool catalogue and public health tool work. Household tool calls require member authentication, which is planned for MCP.
 
 Part of [[architecture]]. See [[product#Agent access]] for the member-facing specification.
 
 ## Agent access (MCP)
 
-Members can connect their own AI agent to their household through the Model Context Protocol. MCP carries the same weight as the HTTP API: adding an API operation means adding its MCP tool, in the same step.
+The backend serves MCP over streamable HTTP at `/mcp` using the official Go SDK. The tool catalogue comes from the OpenAPI contract.
 
-- **Generated from the contract.** A generator (`backend/tools/mcpgen`, run by `mise run generate`) reads `api/openapi.yaml` and produces one MCP tool per operation: its name from the `operationId`, its description from the summary and description, its input schema from the parameters and request body, without read-only properties. A generated tool is data, not logic: at run time each call is turned into the operation's HTTP request and sent through the request pipeline, which is the only way the MCP code can reach an operation.
-- An operation is exposed unless it is marked `x-mcp: false` in the document (sign-in, token management and MCP settings themselves are marked so). `check-generated` fails if the tools are out of step with the document.
-- **Per-household control.** Each household can switch MCP off entirely or switch individual tools on and off in its settings. A disabled tool is not listed to the agent and is refused if called.
-- The backend serves MCP over streamable HTTP at `/mcp`, in the same process as the API, using the official Go SDK (`github.com/modelcontextprotocol/go-sdk`).
-- MCP tools contain no business rules of their own. A tool call goes through the same contract validation and the same strict middlewares as the HTTP operation, in one shared pipeline, so MCP accepts exactly what HTTP accepts and a check added for one cannot be missing from the other.
-- Authentication and household resolution are done once per transport (HTTP middleware; the MCP connection) and placed in the context. Authorisation, such as owner-only settings, lives in the services, which both transports call.
+- **Generated from the contract.** A generator (`backend/tools/mcpgen`, run by `mise run generate`) reads `api/openapi.yaml` and produces one MCP tool per operation: its name from the `operationId` converted to snake_case, its description from the summary and description, its input schema from the parameters and request body, without read-only properties. A generated tool is data, not logic: at run time each call is turned into the operation's HTTP request and sent through the request pipeline, which is the only way the MCP code can reach an operation.
+- The generator skips operations marked `x-mcp: false`, including sign-in, household confirmation, the live upgrade, and invite and member administration. `mise run check-generated` catches output out of step with the contract.
+- Tool calls use the [[architecture#Layers|shared request pipeline]] for operation checks, validation, binding and handler dispatch. The service still enforces domain rules.
 - Each tool call gets its own request id; the id of the HTTP request that carried it is logged beside it as `parent_request_id`. A call logs one Info line when it completes, with the tool, the outcome and the duration, and never its arguments or its result. The server is stateless, so a session's opening (`initialize` or `server/discover`) is logged as `mcp session opened` and there is no closing to log. An MCP method that fails inside the server logs an Error, `mcp method failed`. A transport failure is logged at Error once, by the SDK through our logger; our own line for it is at Debug.
-- A panic in any MCP method (a tool call, the tool list, the household policy) is recovered, logged and counted like an HTTP panic, and answered with the standard error. Invalid arguments are reported as invalid, the equivalent of HTTP 400.
+- A panic in an MCP method is recovered, logged and counted through the shared recovery code. A dispatched tool reports failures in its tool result. Pipeline responses with status 400 or 413 become `invalid_arguments`. A 422 keeps the API error code. JSON-RPC method and protocol errors use the protocol error response.
 - A tool result that is a JSON object is returned as structured content; a list is returned as text only.
 - One deliberate difference: an unknown argument name is refused over MCP, so the published input schema stays truthful, while HTTP ignores an unknown query parameter.
-- If the household's tool policy cannot be read, the tool counts as disabled.
 - Each tool is bound to its operation: a call whose path arguments would route to a different operation is refused, path values are escaped so they stay one segment, and `mcpgen` fails when a templated path could be shadowed by a sibling route.
 - `/mcp` accepts one message per request. Batches receive the dedicated HTTP 400 refusal before SDK negotiation. Empty bodies, body limits, and HTTP or MCP negotiation failures use the applicable transport response.
 - For a single message that reaches JSON-RPC validation, invalid JSON or UTF-8 returns HTTP 400 with code `-32700` and a null id. An invalid JSON-RPC envelope returns HTTP 400 with code `-32600` and the request id when it can be read, or a null id otherwise. An unknown method call returns code `-32601` with the request id, using HTTP 400 for legacy MCP versions and HTTP 404 from `2026-07-28`. The protocol errors use fixed English text.
-- The generator is tested against real generated code: a test contract in `backend/internal/mcp/fixture/`, regenerated by `mise run generate` and covered by `check-generated`, whose tests compare every refusal over MCP with the same request over HTTP.
-- A connection acts as one member of one household. The tenant context and the database rule apply exactly as for HTTP requests.
-- First version: a member creates a personal access token in the app and gives it to their agent. Tokens are stored hashed, can be revoked, and are shown once. OAuth sign-in for hosted agent clients comes with the cloud version.
-- Changes made through MCP publish the same WebSocket events as any other change.
-- MCP exposes what the app shows and nothing more: missed, discarded, expired and superseded occurrences are not returned.
-- Order of work: the generator is built before the first product endpoints, so every endpoint ships with its tool.
+- `mise run generate` generates the test fixture from `backend/tools/mcpgen/testdata/spec.yaml`. The MCP tests compare selected HTTP and MCP operation refusals. Transport tests cover MCP-specific behaviour.
+
+## Member access
+
+The running server uses the default tool policy and lists the generated tools. The public health tool can be called. Calls that require a member return `not_signed_in`. The shared pipeline resolves identities after operation checks, and the synthetic HTTP requests made by MCP carry no session cookie.
+
+The planned member carrier is a personal access token issued in the app. The token identifies one member of one household, so [[tenancy#Households and tenancy|tenant context and row-level security]] apply as for a browser request. The app will show the token once, store its hash and let the member revoke it. OAuth for hosted agent clients belongs to the planned cloud version.
+
+The MCP server has a tool-policy hook. Production household settings and a policy backed by those settings are planned. A configured policy hides disabled tools and refuses their calls, including when a decision cannot be read.
+
+The app's [[product#Principles|no-blame rule]] applies to MCP results. Member writes will use the same services and publish the same [[live-updates#Real-time events|live events]] as the app.

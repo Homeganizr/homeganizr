@@ -1,6 +1,8 @@
 # Review report template
 
-Every reviewing role (`backend-reviewer`, `frontend-reviewer`, `database-reviewer`, `security-reviewer`, `design-reviewer`, `qa`) writes its report in exactly this format to a file. Individual reports are **not** posted, and the orchestrator does not read them. The `review-summarizer` reads the files, merges them into one consolidated report per pull request (format at the end of this document) and posts that as a single comment.
+Status: This format is in use for pull request reviews.
+
+Each reviewer and QA writes the individual report to the file specified in the brief. Return only the file path and verdict. The `review-summarizer` reads those reports and posts the consolidated report for the round.
 
 Rules:
 
@@ -8,10 +10,10 @@ Rules:
 - One finding per row. A finding without a location and a concrete scenario is not a finding; leave it out or put it under "Questions".
 - Report only what you verified by reading or running the code. Say how.
 - Severity is one of three words, used exactly:
-  - **must fix** — wrong behaviour, data exposure, data loss, or a broken rule from `AGENTS.md`. Blocks the merge.
+  - **must fix** — wrong behaviour, data exposure, data loss, or a broken rule from `AGENTS.md`. Blocks handover unless resolved or the owner approves a follow-up under [[workflow#Reviews and QA]].
   - **should fix** — a real weakness that does not break anything today.
   - **note** — an observation or a small improvement. Never blocks.
-- The verdict follows from the findings: any "must fix" means "changes required".
+- Any "must fix" means "changes required" in the review report. Keep the verdict and severity as recorded. If the owner later approves a follow-up, name the filed issue by title in the handover.
 
 ## Template
 
@@ -43,7 +45,7 @@ Rules:
 
 ### Questions
 
-- <anything that needs a product or design decision>
+- <the decision, the options and a recommendation if the evidence supports one>
 
 ### Documentation
 
@@ -52,7 +54,7 @@ Rules:
 
 ## Consolidated report
 
-Written by the `review-summarizer` from the individual report files, and the only thing posted on the pull request.
+Written by the `review-summarizer` from the individual report files, and posted once per review round.
 
 ```markdown
 ## Review of "<pull request title>"
@@ -87,7 +89,7 @@ Written by the `review-summarizer` from the individual report files, and the onl
 
 ### Questions for the owner
 
-- <merged; where reviewers disagree, both positions>
+- <each decision and its options, including both positions when reviewers disagree>
 
 ### Documentation
 

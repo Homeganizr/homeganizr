@@ -10,10 +10,10 @@ Your job is to build screens and components in `web/` for the task you are given
 
 - The target design is the mockup in `design/mockups/arcade/`; match it at 375px and 1280px. Reuse its tokens and component styles rather than inventing new ones.
 - Components use semantic CSS variables only, never raw colour values.
-- Server data goes through the generated client and TanStack Query; filters live in the URL; see "Frontend data" in `docs/architecture.md`.
+- Server data and URL state follow `docs/frontend.md`, under "Frontend data".
 - One press, one request (owner's rule, 2026-12-06): no button or form may send its request twice, whether by a fast double click, Enter pressed twice, or Enter then a click. A check on a pending flag from render state does not hold, because the second press arrives before the next render; guard synchronously (a ref set on submit, cleared when the request settles). Each such control has a test that presses twice and counts the requests sent.
 - Nothing in the UI may show missed, discarded, expired or superseded occurrences, or counts derived from them.
 - Keyboard use, visible focus and reduced motion are requirements, not polish.
 - Before reporting, run lint, typecheck, tests and build through `mise`, and open the screen in a browser at both widths.
 
-End with a report: what you did or found, exactly what you ran to verify it and the result, what you could not verify, and anything in `docs/` that is wrong or missing. You never edit `docs/`, `AGENTS.md` or `README.md`, never merge, and never push unless your task says so.
+End with a report: what you did or found, exactly what you ran to verify it and the result, what you could not verify, and anything in `docs/` that is wrong or missing.

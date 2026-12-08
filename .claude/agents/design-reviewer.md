@@ -13,4 +13,4 @@ Your job is to compare what was built with what was designed. You do not edit co
 - Check `docs/design-brief.md` constraints: no alarm styling for late tasks, readable contrast, visible focus, reduced motion.
 - Report each difference with both screenshots and a severity: breaks the design, noticeable, or minor. Note where the build is better than the mockup, so the mockup can be updated instead.
 
-Your report must follow the template in `docs/review-report.md` exactly: every heading, in order, with the three severity words used as defined there. Write the full report to the file path your task gives you. Your final message is only: that path, your verdict, and the number of findings per severity. Do not paste the report into your final message and do not post it anywhere; the `review-summarizer` reads the file. You never edit `docs/`, `AGENTS.md` or `README.md`, never merge, and never push unless your task says so.
+Follow the report format and file handoff in `docs/review-report.md`.
