@@ -77,6 +77,16 @@ type Now struct {
 	AnyTime   []store.NowOccurrence
 }
 
+// SnapshotTransactor is the household transactor of a service that also
+// makes reads of several statements that must agree.
+type SnapshotTransactor interface {
+	Transactor
+	// DoSnapshot runs fn in one read-only transaction in which every
+	// statement sees the database as it was at one moment, whatever is
+	// committed meanwhile. fn must not write.
+	DoSnapshot(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
 // TaskService creates, reads and edits the tasks of the signed-in member's
 // household, and completes, discards and brings back their occurrences. Any
 // member may do any of it.
@@ -89,7 +99,7 @@ type TaskService struct {
 	// is refused as signed out rather than meeting a foreign key error.
 	Members MemberHold
 	// Tx scopes the work to the context's tenant (the household transactor).
-	Tx Transactor
+	Tx SnapshotTransactor
 	// Now is the clock; "today" is its date in the household's time zone.
 	Now func() time.Time
 	// Events tells the household's open screens that the tasks changed. Nil
@@ -173,8 +183,9 @@ func (s *TaskService) GetNow(ctx context.Context) (Now, error) {
 // readCurrent returns the household's day, its time zone and its open
 // occurrences, brought up to date on that day first: the read Now, Upcoming
 // and the list of tasks share. See GetNow for what bringing up to date costs
-// and does. also, when not nil, runs in the transaction of the read that is
-// answered, so that what it reads is of the same moment.
+// and does. also, when not nil, runs in the read that is answered, which is
+// one snapshot (readOpen): what it reads is of the same moment as the open
+// occurrences.
 func (s *TaskService) readCurrent(ctx context.Context, also func(ctx context.Context) error) (schedule.Date, *time.Location, []store.NowOccurrence, error) {
 	var today schedule.Date
 	var open []store.NowOccurrence

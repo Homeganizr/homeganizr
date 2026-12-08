@@ -43,8 +43,10 @@ SELECT * FROM tasks WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL;
 -- name: GetTaskForUpdate :one
 -- Holds the task's row until the transaction ends: every change to a task or
 -- to its occurrences takes it first, so they happen one after the other. A
--- deleted task is not found; the row is still held, so a change that waited
--- for its deletion sees it deleted.
+-- deleted task is not found. A change that waited here for the task's
+-- deletion finds no row (PostgreSQL checks the WHERE again on the row the
+-- deletion committed, which now has deleted_at set, and neither returns nor
+-- locks it), so it sees the task as deleted.
 SELECT * FROM tasks WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE;
 
 -- name: UpdateTask :one
@@ -76,7 +78,11 @@ WHERE household_id = @household_id AND id = @id AND deleted_at IS NULL;
 
 -- name: OpenOccurrence :one
 -- follows_id names the occurrence whose completion or discard set this one
--- (00007); NULL for a task's first occurrence and one an edit opens.
+-- (00007); NULL for a task's first occurrence and one an edit opens. Like
+-- RecordClosedOccurrences, it does not check that the task is not deleted:
+-- it runs only for a task created in the same transaction, or whose row the
+-- transaction holds through GetTaskForUpdate (which excludes a deleted
+-- task, and keeps it from being deleted until the transaction ends).
 INSERT INTO occurrences (id, household_id, task_id, state, due, follows_id, created_at)
 VALUES (@id, @household_id, @task_id, 'open', @due, @follows_id, @at)
 RETURNING *;
@@ -98,22 +104,39 @@ SELECT m.id, @household_id::uuid, @task_id::uuid, m.state, m.due, m.acted_on, @a
 FROM ROWS FROM (unnest(@ids::uuid[]), unnest(@states::text[]), unnest(@dues::date[]), unnest(@acted_ons::date[])) AS m (id, state, due, acted_on);
 
 -- name: GetOccurrence :one
+-- The one occurrence query that still reads an occurrence of a deleted task,
+-- on purpose: the service (lockOccurrence) reads the occurrence first, to
+-- learn its task, then that task's row through GetTaskForUpdate, which
+-- excludes a deleted task. Finding the occurrence but not its task is how
+-- it tells "its task was deleted" (an undo answers cannot_undo) from "no
+-- such occurrence" (occurrence_not_found). Nothing is returned to a caller
+-- from an occurrence read here before its task's row has been read that way.
 SELECT * FROM occurrences WHERE household_id = $1 AND id = $2;
 
 -- name: GetOpenOccurrence :one
-SELECT * FROM occurrences WHERE household_id = $1 AND task_id = $2 AND state = 'open';
+-- Not for a deleted task, as the occurrence queries below: every caller has
+-- read the task's row first, with deleted ones excluded, so the condition
+-- changes no answer today; it keeps one that does not from reading a
+-- deleted task's occurrence.
+SELECT * FROM occurrences o WHERE o.household_id = $1 AND o.task_id = $2 AND o.state = 'open'
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL);
 
 -- name: GetFollowingOccurrence :one
 -- The occurrence that the completion or discard of $2 set, whatever its
 -- state now: at most one (occurrences_follows_key).
-SELECT * FROM occurrences WHERE household_id = $1 AND follows_id = $2;
+SELECT * FROM occurrences o WHERE o.household_id = $1 AND o.follows_id = $2
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL);
 
 -- name: DeleteFollowingOccurrence :execrows
 -- Takes back the occurrence an action set, when that action is undone. Only
 -- an open one that follows another is ever removed (the same rule as the
 -- policy occurrences_delete_only_open_next); 0 rows means it was not.
-DELETE FROM occurrences
-WHERE household_id = @household_id AND id = @id AND state = 'open' AND follows_id IS NOT NULL;
+DELETE FROM occurrences o
+WHERE o.household_id = @household_id AND o.id = @id AND o.state = 'open' AND o.follows_id IS NOT NULL
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL);
 
 -- name: GetLatestOccurrence :one
 -- The task's most recent occurrence: the one an undo brings back, unless it
@@ -121,20 +144,27 @@ WHERE household_id = @household_id AND id = @id AND state = 'open' AND follows_i
 -- created_at is stamped by the application's clock (OpenOccurrence's @at),
 -- and version 7 ids come from the same clock: the order is right as long as
 -- the instances' clocks agree and do not step back.
-SELECT * FROM occurrences WHERE household_id = $1 AND task_id = $2
-ORDER BY created_at DESC, id DESC
+SELECT * FROM occurrences o WHERE o.household_id = $1 AND o.task_id = $2
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
+ORDER BY o.created_at DESC, o.id DESC
 LIMIT 1;
 
 -- name: CloseOccurrence :execrows
--- Only an open occurrence changes state; 0 rows means it was not open.
-UPDATE occurrences SET state = @state, acted_on = @acted_on, acted_by = @acted_by, acted_at = @acted_at
-WHERE household_id = @household_id AND id = @id AND state = 'open';
+-- Only an open occurrence changes state; 0 rows means it was not open (or
+-- its task is deleted).
+UPDATE occurrences o SET state = @state, acted_on = @acted_on, acted_by = @acted_by, acted_at = @acted_at
+WHERE o.household_id = @household_id AND o.id = @id AND o.state = 'open'
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL);
 
 -- name: ReopenOccurrence :execrows
 -- Only a done or discarded occurrence is brought back; the recorded action
 -- is cleared.
-UPDATE occurrences SET state = 'open', acted_on = NULL, acted_by = NULL, acted_at = NULL
-WHERE household_id = @household_id AND id = @id AND state IN ('done', 'discarded');
+UPDATE occurrences o SET state = 'open', acted_on = NULL, acted_by = NULL, acted_at = NULL
+WHERE o.household_id = @household_id AND o.id = @id AND o.state IN ('done', 'discarded')
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL);
 
 -- name: ListOpenOccurrences :many
 -- What Now shows: every open occurrence of the household, with its task, its

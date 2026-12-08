@@ -481,11 +481,17 @@ func TestPauseAndResume(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []Closed{{day("2026-11-01"), Discarded, day("2026-12-05"), true}}, res.Closed)
 	})
-	t.Run("pause a series that has ended", func(t *testing.T) {
-		res, err := Pause(task(weekly, AutoDiscard), nil, day("2026-12-05"))
-		require.NoError(t, err)
-		assert.Empty(t, res.Closed)
-		assert.Nil(t, res.Open)
+	t.Run("a series with nothing open has ended: it is not paused", func(t *testing.T) {
+		_, err := Pause(task(weekly, AutoDiscard), nil, day("2026-12-05"))
+		require.ErrorIs(t, err, ErrEnded)
+	})
+	t.Run("a series whose last date passes as it is brought up to date has ended", func(t *testing.T) {
+		_, err := Pause(task(withEnd(weekly, "2026-12-03"), AutoDiscard), occ("2026-12-02"), day("2026-12-10"))
+		require.ErrorIs(t, err, ErrEnded)
+	})
+	t.Run("an after-completion task past its end date has ended", func(t *testing.T) {
+		_, err := Pause(task(withEnd(afterDone(1, Months, "2026-11-01"), "2026-11-15"), StaysUntilHandled), nil, day("2026-12-05"))
+		require.ErrorIs(t, err, ErrEnded)
 	})
 	t.Run("one-off tasks cannot be paused", func(t *testing.T) {
 		_, err := Pause(task(oneOff(ScheduledDay, "2026-12-12"), AutoDiscard), occ("2026-12-12"), day("2026-12-05"))

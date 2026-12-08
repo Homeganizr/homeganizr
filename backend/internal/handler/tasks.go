@@ -259,6 +259,8 @@ func (h *Handler) PauseTask(ctx context.Context, req gen.PauseTaskRequestObject)
 		return gen.PauseTask404JSONResponse{TaskNotFoundJSONResponse: gen.TaskNotFoundJSONResponse(refuse(ctx, taskNotFound()))}, nil
 	case errors.Is(err, service.ErrTaskNotRepeating):
 		return gen.PauseTask422JSONResponse{TaskNotRepeatingJSONResponse: gen.TaskNotRepeatingJSONResponse(refuse(ctx, taskNotRepeating()))}, nil
+	case errors.Is(err, service.ErrTaskEnded):
+		return gen.PauseTask409JSONResponse(refuse(ctx, refusal{status: http.StatusConflict, code: codeTaskEnded, id: i18n.ErrorTaskEnded})), nil
 	case errors.Is(err, service.ErrTooManyPaused):
 		return gen.PauseTask409JSONResponse(refuse(ctx, refusal{status: http.StatusConflict, code: codeTooManyPaused, id: i18n.ErrorTooManyPausedTasks})), nil
 	case errors.Is(err, service.ErrTasksBusy):

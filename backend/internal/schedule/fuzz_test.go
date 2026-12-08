@@ -184,8 +184,12 @@ func checkInvariants(t *testing.T, f fuzzCase) {
 	checkCreate(t, tk, today)
 	checkEdit(t, f, tk, open, today, once)
 
-	// Pausing then resuming leaves a consistent state.
-	if tk.Schedule.Kind.Repeating() {
+	// A task with nothing open once brought up to date has ended and is not
+	// paused; pausing then resuming any other leaves a consistent state.
+	if tk.Schedule.Kind.Repeating() && once.Open == nil {
+		_, err := Pause(tk, open, today)
+		require.ErrorIs(t, err, ErrEnded)
+	} else if tk.Schedule.Kind.Repeating() {
 		p, err := Pause(tk, open, today)
 		require.NoError(t, err)
 		require.Nil(t, p.Open)

@@ -338,3 +338,134 @@ func TestListingTheTasks(t *testing.T) {
 	}
 	assert.Equal(t, []string{"apple", "Éclair", "zebra"}, paused, "by title, ignoring case and accents")
 }
+
+// A finished repeating task (nothing open once brought up to date) is not
+// paused: no list shows it, and a pause would bring it back under Paused.
+func TestAFinishedTaskIsNotPaused(t *testing.T) {
+	refused := func(t *testing.T, f tasksFixture, ctx context.Context, task store.Task) {
+		t.Helper()
+		published := len(f.pub.msgs)
+		_, err := f.svc.Pause(ctx, task.ID)
+		require.ErrorIs(t, err, service.ErrTaskEnded)
+		got, err := f.svc.Get(ctx, task.ID)
+		require.NoError(t, err)
+		assert.False(t, got.Paused, "nothing changed")
+		assert.Len(t, f.pub.msgs, published, "a refusal publishes nothing")
+		assert.Empty(t, f.logs.Find("task paused"))
+		list, err := f.svc.ListTasks(ctx)
+		require.NoError(t, err)
+		assert.Empty(t, list.Running)
+		assert.Empty(t, list.Paused, "a finished task stays out of the list")
+	}
+
+	t.Run("past its end date", func(t *testing.T) {
+		f, ctx := newTasksFixture(t)
+		task := f.createWith(t, ctx, service.TaskInput{Title: "Bins", Schedule: dailyUntil(day(8)), Policy: schedule.AutoDiscard})
+		f.toDay(10)
+		refused(t, f, ctx, task)
+	})
+	t.Run("its last occurrence done", func(t *testing.T) {
+		f, ctx := newTasksFixture(t)
+		task := f.create(t, ctx, "Filter", until(every(1, schedule.Weeks, 6), 10))
+		assert.True(t, f.complete(t, ctx, f.openOf(t, ctx, task.ID).ID).IsZero(), "nothing follows")
+		refused(t, f, ctx, task)
+	})
+	t.Run("paused before it ended: pausing again is still accepted", func(t *testing.T) {
+		f, ctx := newTasksFixture(t)
+		task := f.createWith(t, ctx, service.TaskInput{Title: "Bins", Schedule: dailyUntil(day(8)), Policy: schedule.AutoDiscard})
+		_, err := f.svc.Pause(ctx, task.ID)
+		require.NoError(t, err)
+		f.toDay(10)
+		published := len(f.pub.msgs)
+		saved, err := f.svc.Pause(ctx, task.ID)
+		require.NoError(t, err)
+		assert.True(t, saved.Paused)
+		assert.Len(t, f.pub.msgs, published, "and changes nothing")
+	})
+}
+
+// Pause, Resume and Delete take the household's tasks lock (the paused and
+// open counts are read under it), and are busy when it cannot be had.
+func TestPausingResumingAndDeletingTakeTheHouseholdsLock(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	a := f.create(t, ctx, "a", every(1, schedule.Days, 6))
+	b := f.create(t, ctx, "b", every(1, schedule.Days, 6))
+
+	locks := f.repo.locked
+	_, err := f.svc.Pause(ctx, a.ID)
+	require.NoError(t, err)
+	assert.Equal(t, locks+1, f.repo.locked, "pause")
+	_, err = f.svc.Resume(ctx, a.ID)
+	require.NoError(t, err)
+	assert.Equal(t, locks+2, f.repo.locked, "resume")
+	_, err = f.svc.Pause(ctx, b.ID)
+	require.NoError(t, err)
+	locks = f.repo.locked
+	require.NoError(t, f.svc.Delete(ctx, b.ID))
+	assert.Equal(t, locks+1, f.repo.locked, "delete")
+
+	paused := f.create(t, ctx, "paused", every(1, schedule.Days, 6))
+	_, err = f.svc.Pause(ctx, paused.ID)
+	require.NoError(t, err)
+	published := len(f.pub.msgs)
+	f.repo.lockErr = store.ErrTasksBusy
+	_, err = f.svc.Pause(ctx, a.ID)
+	require.ErrorIs(t, err, service.ErrTasksBusy)
+	_, err = f.svc.Resume(ctx, paused.ID)
+	require.ErrorIs(t, err, service.ErrTasksBusy)
+	require.ErrorIs(t, f.svc.Delete(ctx, a.ID), service.ErrTasksBusy)
+	f.repo.lockErr = nil
+
+	assert.Len(t, f.pub.msgs, published, "nothing changed")
+	got, err := f.svc.Get(ctx, a.ID)
+	require.NoError(t, err)
+	assert.False(t, got.Paused)
+	assert.Equal(t, schedule.Open, f.openOf(t, ctx, a.ID).State)
+	got, err = f.svc.Get(ctx, paused.ID)
+	require.NoError(t, err)
+	assert.True(t, got.Paused)
+}
+
+// spiedTasks and spiedOccurrences note the snapshot each list is read in.
+type spiedTasks struct {
+	*memTasks
+	seen *[]int64
+}
+
+func (s spiedTasks) ListPaused(ctx context.Context) ([]store.ListedTask, error) {
+	*s.seen = append(*s.seen, snapshotOf(ctx))
+	return s.memTasks.ListPaused(ctx)
+}
+
+type spiedOccurrences struct {
+	memOccurrences
+	seen *[]int64
+}
+
+func (s spiedOccurrences) ListOpen(ctx context.Context) ([]store.NowOccurrence, error) {
+	*s.seen = append(*s.seen, snapshotOf(ctx))
+	return s.memOccurrences.ListOpen(ctx)
+}
+
+// The running and the paused tasks are read in one snapshot, so that a task
+// paused or resumed meanwhile is in exactly one list.
+func TestTheListOfTasksIsReadAtOneMoment(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	f.create(t, ctx, "running", every(1, schedule.Days, 6))
+	paused := f.create(t, ctx, "paused", every(1, schedule.Days, 6))
+	_, err := f.svc.Pause(ctx, paused.ID)
+	require.NoError(t, err)
+
+	var open, pausedSeen []int64
+	f.svc.Tasks = spiedTasks{f.repo, &pausedSeen}
+	f.svc.Occurrences = spiedOccurrences{memOccurrences{f.repo}, &open}
+	list, err := f.svc.ListTasks(ctx)
+	require.NoError(t, err)
+	require.Len(t, list.Running, 1)
+	require.Len(t, list.Paused, 1)
+
+	require.Len(t, open, 1, "nothing was due: one read")
+	require.Len(t, pausedSeen, 1)
+	assert.NotZero(t, open[0], "read in a snapshot")
+	assert.Equal(t, open[0], pausedSeen[0], "both in the same one")
+}

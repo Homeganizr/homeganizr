@@ -487,7 +487,7 @@ export interface paths {
         put?: never;
         /**
          * Pause a repeating task
-         * @description Pauses a task that repeats (after completion or on the calendar). What it had on Now or Upcoming is taken off silently, and nothing new turns up for it until it is resumed: no date arrives and nothing expires. It can still be edited, and stays paused. A one-off task cannot be paused (422 task_not_repeating). Pausing a task that is already paused is accepted and changes nothing. A household can have at most 1000 paused tasks (409 too_many_paused_tasks). Answers the task, with paused true. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         * @description Pauses a task that repeats (after completion or on the calendar). What it had on Now or Upcoming is taken off silently, and nothing new turns up for it until it is resumed: no date arrives and nothing expires. It can still be edited, and stays paused. A one-off task cannot be paused (422 task_not_repeating). Pausing a task that is already paused is accepted and changes nothing. A task that has ended (its end date has passed, or its rule has no date left, so it has nothing on Now or Upcoming and is not in the list of tasks) is not paused (409 task_ended), the same answer as a refused resume. A household can have at most 1000 paused tasks (409 too_many_paused_tasks). Answers the task, with paused true. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
          */
         post: operations["pauseTask"];
         delete?: never;
@@ -2572,7 +2572,7 @@ export interface operations {
             };
             401: components["responses"]["NotSignedIn"];
             404: components["responses"]["TaskNotFound"];
-            /** @description The household already has 1000 paused tasks, the most it can have (code too_many_paused_tasks). Nothing was changed. The message is translated. */
+            /** @description The task has ended and is not paused (code task_ended), or the household already has 1000 paused tasks, the most it can have (code too_many_paused_tasks). Nothing was changed. The message is translated. */
             409: {
                 headers: {
                     [name: string]: unknown;

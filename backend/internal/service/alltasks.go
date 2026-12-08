@@ -23,7 +23,7 @@ import (
 // each into its answer.
 var (
 	ErrTaskNotRepeating = errors.New("only a repeating task can be paused or resumed")
-	ErrTaskEnded        = errors.New("the task has ended: it has no date left to resume on")
+	ErrTaskEnded        = errors.New("the task has ended: its end date has passed, or its rule has no date left")
 	ErrTooManyPaused    = errors.New("the household already has the most paused tasks it can have")
 )
 
@@ -68,9 +68,10 @@ type RunningTask struct {
 }
 
 // ListTasks returns the household's tasks with something to do and its
-// paused tasks, read in one transaction after the household is brought up to
-// date on today, by the read GetNow and GetUpcoming share (and with the same
-// ErrTasksBusy). A task with nothing open that is not paused (a finished
+// paused tasks, after the household is brought up to date on today, by the
+// read GetNow and GetUpcoming share (and with the same ErrTasksBusy). Both
+// lists are read in one snapshot (readOpen), so they are of the same moment:
+// a task paused or resumed meanwhile is in exactly one of them. A task with nothing open that is not paused (a finished
 // one-off, a series past its end date) is in neither list, and a deleted
 // task never is.
 //
@@ -159,9 +160,13 @@ func nextGroup(n Next) int {
 // today, as the roll-forward job would, then what is still open is closed
 // silently, as discarded by the member on today (the engine's Pause), and
 // nothing opens after it until it is resumed. A task already paused is left
-// as it is (nil error). A one-off task is ErrTaskNotRepeating; a household
-// with MaxPausedTasks paused tasks already is ErrTooManyPaused; a task that
-// is not the household's, or deleted, is ErrTaskNotFound.
+// as it is (nil error). A task with nothing open once brought up to date has
+// ended (its end date has passed, or its rule has no date left): it is
+// ErrTaskEnded and nothing changes, so that a finished task, which no list
+// shows, does not come back as a paused one. A one-off task is
+// ErrTaskNotRepeating; a household with MaxPausedTasks paused tasks already
+// is ErrTooManyPaused; a task that is not the household's, or deleted, is
+// ErrTaskNotFound.
 func (s *TaskService) Pause(ctx context.Context, taskID uuid.UUID) (SavedTask, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
@@ -202,7 +207,13 @@ func (s *TaskService) Pause(ctx context.Context, taskID uuid.UUID) (SavedTask, e
 		if err != nil {
 			return err
 		}
-		if closed, err = s.closeSilently(ctx, old, today, now, id.MemberID, schedule.Pause); err != nil {
+		closed, err = s.closeSilently(ctx, old, today, now, id.MemberID, schedule.Pause)
+		if errors.Is(err, schedule.ErrEnded) {
+			// Rolled back with the rest: what bringing it up to date wrote is
+			// written again by the next read or walk.
+			return ErrTaskEnded
+		}
+		if err != nil {
 			return err
 		}
 		if task.Task, err = s.Tasks.Pause(ctx, taskID, now); err != nil {

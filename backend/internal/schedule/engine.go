@@ -482,7 +482,10 @@ func Act(t Task, open *Occurrence, seen Date, how State, today Date) (Result, er
 
 // Pause pauses a repeating task on today. The open occurrence is first rolled
 // forward, then whatever is still open is closed silently as Discarded on
-// today. The result has no open occurrence.
+// today. The result has no open occurrence. A task with nothing open once
+// rolled forward has ended (its end date has passed, or its rule has no
+// date left): it is not paused (ErrEnded), so that a finished task never
+// comes back as a paused one.
 func Pause(t Task, open *Occurrence, today Date) (Result, error) {
 	if err := t.Validate(); err != nil {
 		return Result{}, err
@@ -493,7 +496,14 @@ func Pause(t Task, open *Occurrence, today Date) (Result, error) {
 	if t.Paused {
 		return Result{}, ErrPaused
 	}
-	return closeSilently(t, open, today)
+	rolled, err := RollForward(t, open, today)
+	if err != nil {
+		return Result{}, err
+	}
+	if rolled.Open == nil {
+		return Result{}, ErrEnded
+	}
+	return closeRolled(rolled, today), nil
 }
 
 // Delete deletes a task of any kind on today, as Pause does for a repeating
@@ -520,13 +530,18 @@ func closeSilently(t Task, open *Occurrence, today Date) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	return closeRolled(res, today), nil
+}
+
+// closeRolled closes what a roll forward left open as Discarded on today.
+func closeRolled(res Result, today Date) Result {
 	if res.Open != nil {
 		res.Closed = append(res.Closed, Closed{
 			Due: res.Open.Due, State: Discarded, On: today, Existing: len(res.Closed) == 0,
 		})
 		res.Open = nil
 	}
-	return res, nil
+	return res
 }
 
 // Resume resumes a paused repeating task on today and returns its new open

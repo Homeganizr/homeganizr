@@ -69,7 +69,22 @@ func (t *Transactor) Do(ctx context.Context, fn func(ctx context.Context) error)
 	if !ok {
 		return ErrNoTenant
 	}
-	return run(ctx, t.db, id, nil, fn)
+	return run(ctx, t.db, id, nil, readCommitted, fn)
+}
+
+// DoSnapshot runs fn as Do does, in a read-only transaction at REPEATABLE
+// READ: every statement in it sees the database as it was at one moment
+// (when its first statement ran), whatever other transactions commit
+// meanwhile, where each statement of Do's READ COMMITTED transaction sees
+// its own moment. For a read made of several statements whose answers must
+// agree. A write in it fails. A read-only transaction at this level is never
+// refused for a serialization failure.
+func (t *Transactor) DoSnapshot(ctx context.Context, fn func(ctx context.Context) error) error {
+	id, ok := tenant.From(ctx)
+	if !ok {
+		return ErrNoTenant
+	}
+	return run(ctx, t.db, id, nil, snapshot, fn)
 }
 
 // DoConfirmation runs a household transaction that can also claim the
@@ -82,7 +97,7 @@ func (t *Transactor) DoConfirmation(ctx context.Context, tokenHash []byte, fn fu
 	if len(tokenHash) != sha256.Size {
 		return ErrInvalidConfirmationHash
 	}
-	return run(ctx, t.db, id, tokenHash, fn)
+	return run(ctx, t.db, id, tokenHash, readCommitted, fn)
 }
 
 // IdentityTransactor runs the lookups made before a household is known: a
@@ -103,7 +118,7 @@ func NewIdentityTransactor(db Beginner) *IdentityTransactor { return &IdentityTr
 // Do runs fn in a transaction that names no household, and commits when fn
 // returns nil; otherwise, or if fn panics, it rolls back.
 func (t *IdentityTransactor) Do(ctx context.Context, fn func(ctx context.Context) error) error {
-	return run(ctx, t.db, uuid.Nil, lookup.From(ctx).ConfirmationHash, fn)
+	return run(ctx, t.db, uuid.Nil, lookup.From(ctx).ConfirmationHash, readCommitted, fn)
 }
 
 // setPresented sets, for the current transaction only, the email, the
@@ -128,7 +143,14 @@ const setHousehold = "SELECT set_config('app.household_id', $1, true)"
 // setConfirmation sets only the confirmation hash for either transaction kind.
 const setConfirmation = "SELECT set_config('app.confirmation_token_hash', $1, true)"
 
-func run(ctx context.Context, db Beginner, household uuid.UUID, confirmationHash []byte, fn func(ctx context.Context) error) (err error) {
+// The two kinds of transaction: every change and most reads (READ
+// COMMITTED), and a read that must see one moment (DoSnapshot).
+var (
+	readCommitted = pgx.TxOptions{IsoLevel: pgx.ReadCommitted}
+	snapshot      = pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+)
+
+func run(ctx context.Context, db Beginner, household uuid.UUID, confirmationHash []byte, opts pgx.TxOptions, fn func(ctx context.Context) error) (err error) {
 	if _, open := ctx.Value(txKey{}).(*txScope); open {
 		return ErrNestedTransaction
 	}
@@ -140,7 +162,7 @@ func run(ctx context.Context, db Beginner, household uuid.UUID, confirmationHash
 			}
 		}()
 	}
-	tx, err := db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	tx, err := db.BeginTx(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("begin transaction: %w", err)
 	}

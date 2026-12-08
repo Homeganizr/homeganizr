@@ -12,6 +12,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
+	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
 // errRollback ends a transaction a test only looks inside.
@@ -184,13 +185,26 @@ func TestRemovingAMemberKeepsTheTasksTheyDeleted(t *testing.T) {
 
 func TestOneHouseholdCannotPauseOrDeleteAnothersTasks(t *testing.T) {
 	d := newTenancyDB(t)
-	a, _ := d.household(t, "a@example.com")
+	a, aMember := d.household(t, "a@example.com")
 	b, bMember := d.household(t, "b@example.com")
 	task, _ := d.addRepeating(t, a, store.TaskFields{Title: "t"})
+	pausedTask, pausedOcc := d.addRepeating(t, a, store.TaskFields{Title: "paused"})
 	tasks := NewTaskRepository()
+	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
+		require.NoError(t, NewOccurrenceRepository().Close(ctx, pausedOcc.ID, store.Action{State: schedule.Discarded, On: tomorrow, By: &aMember, At: at}))
+		_, err := tasks.Pause(ctx, pausedTask.ID, at)
+		return err
+	}))
 
 	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
-		_, err := tasks.Pause(ctx, task.ID, at)
+		list, err := tasks.ListPaused(ctx)
+		require.NoError(t, err)
+		assert.Empty(t, list, "another household's paused task is not listed")
+		n, err := tasks.CountPaused(ctx)
+		require.NoError(t, err)
+		assert.Zero(t, n, "nor counted")
+
+		_, err = tasks.Pause(ctx, task.ID, at)
 		assert.ErrorIs(t, err, store.ErrNotFound)
 		_, err = tasks.Resume(ctx, task.ID)
 		assert.ErrorIs(t, err, store.ErrNotFound)
@@ -200,4 +214,97 @@ func TestOneHouseholdCannotPauseOrDeleteAnothersTasks(t *testing.T) {
 	var deletedAt *time.Time
 	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT deleted_at FROM tasks WHERE id = $1`, task.ID).Scan(&deletedAt))
 	assert.Nil(t, deletedAt)
+}
+
+// The occurrence queries read and change nothing of a deleted task, except
+// Get, which the service needs to tell a deleted task's occurrence from one
+// that never existed (GetOccurrence's comment).
+func TestTheOccurrencesOfADeletedTaskAreLeftAlone(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, member := d.household(t, "a@example.com")
+	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
+	task, first := d.addRepeating(t, hh, store.TaskFields{Title: "t"})
+	var next store.Occurrence
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		require.NoError(t, occurrences.Close(ctx, first.ID, store.Action{State: schedule.Done, On: tomorrow, By: &member, At: at}))
+		var err error
+		next, err = occurrences.OpenNext(ctx, newID(), task.ID, first.ID, tomorrow.AddDays(7), at.Add(time.Second))
+		require.NoError(t, err)
+		// Marked deleted with its next occurrence still open, which the
+		// service never leaves: the queries must not reach it.
+		return tasks.Delete(ctx, task.ID, member, at)
+	}))
+
+	require.ErrorIs(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		got, err := occurrences.Get(ctx, first.ID)
+		require.NoError(t, err, "Get still reads it, by design")
+		assert.Equal(t, task.ID, got.TaskID)
+
+		_, err = occurrences.GetOpen(ctx, task.ID)
+		assert.ErrorIs(t, err, store.ErrNotFound)
+		_, err = occurrences.Following(ctx, first.ID)
+		assert.ErrorIs(t, err, store.ErrNotFound)
+		_, err = occurrences.Latest(ctx, task.ID)
+		assert.ErrorIs(t, err, store.ErrNotFound)
+		assert.ErrorIs(t, occurrences.Close(ctx, next.ID, store.Action{State: schedule.Done, On: tomorrow, By: &member, At: at}),
+			store.ErrOccurrenceNotOpen)
+		assert.ErrorIs(t, occurrences.DeleteNext(ctx, next.ID), store.ErrOccurrenceNotOpen)
+		assert.ErrorIs(t, occurrences.Reopen(ctx, first.ID), store.ErrOccurrenceNotOpen)
+		return errRollback
+	}), errRollback)
+
+	var firstState, nextState string
+	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT state FROM occurrences WHERE id = $1`, first.ID).Scan(&firstState))
+	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT state FROM occurrences WHERE id = $1`, next.ID).Scan(&nextState))
+	assert.Equal(t, "done", firstState)
+	assert.Equal(t, "open", nextState)
+}
+
+// A snapshot sees the database at one moment: a pause committed by another
+// transaction between two of its statements is seen by neither, where Do's
+// READ COMMITTED transaction sees it from its next statement on.
+func TestASnapshotReadsOneMoment(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, member := d.household(t, "a@example.com")
+	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
+	ctx := tenant.With(t.Context(), hh)
+
+	pause := func(task store.Task, occ store.Occurrence) {
+		require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+			require.NoError(t, occurrences.Close(ctx, occ.ID, store.Action{State: schedule.Discarded, On: tomorrow, By: &member, At: at}))
+			_, err := tasks.Pause(ctx, task.ID, at)
+			return err
+		}))
+	}
+	// read lists the open occurrences, lets another transaction pause the
+	// task, then lists the paused tasks: what each statement saw.
+	read := func(do func(context.Context, func(context.Context) error) error, task store.Task, occ store.Occurrence) (open, paused int) {
+		require.NoError(t, do(ctx, func(ctx context.Context) error {
+			o, err := occurrences.ListOpen(ctx)
+			require.NoError(t, err)
+			pause(task, occ)
+			p, err := tasks.ListPaused(ctx)
+			require.NoError(t, err)
+			open, paused = len(o), len(p)
+			return nil
+		}))
+		return open, paused
+	}
+
+	task, occ := d.addRepeating(t, hh, store.TaskFields{Title: "a"})
+	open, paused := read(NewTransactor(d.app).DoSnapshot, task, occ)
+	assert.Equal(t, 1, open)
+	assert.Zero(t, paused, "the pause committed after the snapshot began is not seen")
+
+	other, otherOcc := d.addRepeating(t, hh, store.TaskFields{Title: "b"})
+	open, paused = read(NewTransactor(d.app).Do, other, otherOcc)
+	assert.Equal(t, 1, open, "b is open")
+	assert.Equal(t, 2, paused, "and paused too: READ COMMITTED sees the pause from the next statement on")
+
+	err := NewTransactor(d.app).DoSnapshot(ctx, func(ctx context.Context) error {
+		_, err := tasks.Resume(ctx, task.ID)
+		return err
+	})
+	require.Error(t, err, "a snapshot is read-only")
+	assert.ErrorIs(t, NewTransactor(d.app).DoSnapshot(t.Context(), func(context.Context) error { return nil }), ErrNoTenant)
 }

@@ -14,8 +14,10 @@ import (
 )
 
 const closeOccurrence = `-- name: CloseOccurrence :execrows
-UPDATE occurrences SET state = $1, acted_on = $2, acted_by = $3, acted_at = $4
-WHERE household_id = $5 AND id = $6 AND state = 'open'
+UPDATE occurrences o SET state = $1, acted_on = $2, acted_by = $3, acted_at = $4
+WHERE o.household_id = $5 AND o.id = $6 AND o.state = 'open'
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
 `
 
 type CloseOccurrenceParams struct {
@@ -27,7 +29,8 @@ type CloseOccurrenceParams struct {
 	ID          uuid.UUID
 }
 
-// Only an open occurrence changes state; 0 rows means it was not open.
+// Only an open occurrence changes state; 0 rows means it was not open (or
+// its task is deleted).
 func (q *Queries) CloseOccurrence(ctx context.Context, arg CloseOccurrenceParams) (int64, error) {
 	result, err := q.db.Exec(ctx, closeOccurrence,
 		arg.State,
@@ -174,8 +177,10 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 }
 
 const deleteFollowingOccurrence = `-- name: DeleteFollowingOccurrence :execrows
-DELETE FROM occurrences
-WHERE household_id = $1 AND id = $2 AND state = 'open' AND follows_id IS NOT NULL
+DELETE FROM occurrences o
+WHERE o.household_id = $1 AND o.id = $2 AND o.state = 'open' AND o.follows_id IS NOT NULL
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
 `
 
 type DeleteFollowingOccurrenceParams struct {
@@ -223,7 +228,9 @@ func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) (int64, 
 }
 
 const getFollowingOccurrence = `-- name: GetFollowingOccurrence :one
-SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences WHERE household_id = $1 AND follows_id = $2
+SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences o WHERE o.household_id = $1 AND o.follows_id = $2
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
 `
 
 type GetFollowingOccurrenceParams struct {
@@ -252,8 +259,10 @@ func (q *Queries) GetFollowingOccurrence(ctx context.Context, arg GetFollowingOc
 }
 
 const getLatestOccurrence = `-- name: GetLatestOccurrence :one
-SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences WHERE household_id = $1 AND task_id = $2
-ORDER BY created_at DESC, id DESC
+SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences o WHERE o.household_id = $1 AND o.task_id = $2
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
+ORDER BY o.created_at DESC, o.id DESC
 LIMIT 1
 `
 
@@ -294,6 +303,13 @@ type GetOccurrenceParams struct {
 	ID          uuid.UUID
 }
 
+// The one occurrence query that still reads an occurrence of a deleted task,
+// on purpose: the service (lockOccurrence) reads the occurrence first, to
+// learn its task, then that task's row through GetTaskForUpdate, which
+// excludes a deleted task. Finding the occurrence but not its task is how
+// it tells "its task was deleted" (an undo answers cannot_undo) from "no
+// such occurrence" (occurrence_not_found). Nothing is returned to a caller
+// from an occurrence read here before its task's row has been read that way.
 func (q *Queries) GetOccurrence(ctx context.Context, arg GetOccurrenceParams) (Occurrence, error) {
 	row := q.db.QueryRow(ctx, getOccurrence, arg.HouseholdID, arg.ID)
 	var i Occurrence
@@ -313,7 +329,9 @@ func (q *Queries) GetOccurrence(ctx context.Context, arg GetOccurrenceParams) (O
 }
 
 const getOpenOccurrence = `-- name: GetOpenOccurrence :one
-SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences WHERE household_id = $1 AND task_id = $2 AND state = 'open'
+SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences o WHERE o.household_id = $1 AND o.task_id = $2 AND o.state = 'open'
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
 `
 
 type GetOpenOccurrenceParams struct {
@@ -321,6 +339,10 @@ type GetOpenOccurrenceParams struct {
 	TaskID      uuid.UUID
 }
 
+// Not for a deleted task, as the occurrence queries below: every caller has
+// read the task's row first, with deleted ones excluded, so the condition
+// changes no answer today; it keeps one that does not from reading a
+// deleted task's occurrence.
 func (q *Queries) GetOpenOccurrence(ctx context.Context, arg GetOpenOccurrenceParams) (Occurrence, error) {
 	row := q.db.QueryRow(ctx, getOpenOccurrence, arg.HouseholdID, arg.TaskID)
 	var i Occurrence
@@ -396,8 +418,10 @@ type GetTaskForUpdateParams struct {
 
 // Holds the task's row until the transaction ends: every change to a task or
 // to its occurrences takes it first, so they happen one after the other. A
-// deleted task is not found; the row is still held, so a change that waited
-// for its deletion sees it deleted.
+// deleted task is not found. A change that waited here for the task's
+// deletion finds no row (PostgreSQL checks the WHERE again on the row the
+// deletion committed, which now has deleted_at set, and neither returns nor
+// locks it), so it sees the task as deleted.
 func (q *Queries) GetTaskForUpdate(ctx context.Context, arg GetTaskForUpdateParams) (Task, error) {
 	row := q.db.QueryRow(ctx, getTaskForUpdate, arg.HouseholdID, arg.ID)
 	var i Task
@@ -664,7 +688,11 @@ type OpenOccurrenceParams struct {
 }
 
 // follows_id names the occurrence whose completion or discard set this one
-// (00007); NULL for a task's first occurrence and one an edit opens.
+// (00007); NULL for a task's first occurrence and one an edit opens. Like
+// RecordClosedOccurrences, it does not check that the task is not deleted:
+// it runs only for a task created in the same transaction, or whose row the
+// transaction holds through GetTaskForUpdate (which excludes a deleted
+// task, and keeps it from being deleted until the transaction ends).
 func (q *Queries) OpenOccurrence(ctx context.Context, arg OpenOccurrenceParams) (Occurrence, error) {
 	row := q.db.QueryRow(ctx, openOccurrence,
 		arg.ID,
@@ -731,8 +759,10 @@ func (q *Queries) RecordClosedOccurrences(ctx context.Context, arg RecordClosedO
 }
 
 const reopenOccurrence = `-- name: ReopenOccurrence :execrows
-UPDATE occurrences SET state = 'open', acted_on = NULL, acted_by = NULL, acted_at = NULL
-WHERE household_id = $1 AND id = $2 AND state IN ('done', 'discarded')
+UPDATE occurrences o SET state = 'open', acted_on = NULL, acted_by = NULL, acted_at = NULL
+WHERE o.household_id = $1 AND o.id = $2 AND o.state IN ('done', 'discarded')
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
 `
 
 type ReopenOccurrenceParams struct {

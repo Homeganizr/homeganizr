@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -313,6 +314,23 @@ func (l lockedTx) Do(ctx context.Context, fn func(context.Context) error) error 
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return fn(ctx)
+}
+
+// snapshotKey marks the context of a snapshot, with a number of its own.
+type snapshotKey struct{}
+
+var snapshots atomic.Int64
+
+// DoSnapshot runs fn as Do does, its context marked with a new snapshot's
+// number (snapshotOf).
+func (l lockedTx) DoSnapshot(ctx context.Context, fn func(context.Context) error) error {
+	return l.Do(context.WithValue(ctx, snapshotKey{}, snapshots.Add(1)), fn)
+}
+
+// snapshotOf is the number of the snapshot ctx is in; 0 outside any.
+func snapshotOf(ctx context.Context) int64 {
+	n, _ := ctx.Value(snapshotKey{}).(int64)
+	return n
 }
 
 // settableClock is a clock a test moves.
