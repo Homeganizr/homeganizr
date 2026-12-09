@@ -182,8 +182,8 @@ SELECT o.id AS occurrence_id, o.due,
     r.name AS room_name
 FROM occurrences o
 JOIN tasks t ON t.household_id = o.household_id AND t.id = o.task_id
-LEFT JOIN members m ON m.household_id = t.household_id AND m.id = t.assignee_id
-LEFT JOIN rooms r ON r.household_id = t.household_id AND r.id = t.room_id
+LEFT JOIN members m ON m.household_id = t.household_id AND m.id = t.assignee_id AND m.deleted_at IS NULL
+LEFT JOIN rooms r ON r.household_id = t.household_id AND r.id = t.room_id AND r.deleted_at IS NULL
 WHERE o.household_id = $1 AND o.state = 'open' AND t.paused_at IS NULL AND t.deleted_at IS NULL;
 
 -- name: ListPausedTasks :many
@@ -199,6 +199,6 @@ SELECT t.id AS task_id, t.title, t.schedule_kind, t.one_off_mode, t.one_off_date
     m.name AS assignee_name, m.colour AS assignee_colour,
     r.name AS room_name
 FROM tasks t
-LEFT JOIN members m ON m.household_id = t.household_id AND m.id = t.assignee_id
-LEFT JOIN rooms r ON r.household_id = t.household_id AND r.id = t.room_id
+LEFT JOIN members m ON m.household_id = t.household_id AND m.id = t.assignee_id AND m.deleted_at IS NULL
+LEFT JOIN rooms r ON r.household_id = t.household_id AND r.id = t.room_id AND r.deleted_at IS NULL
 WHERE t.household_id = $1 AND t.paused_at IS NOT NULL AND t.deleted_at IS NULL;

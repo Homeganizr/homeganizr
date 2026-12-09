@@ -40,7 +40,7 @@ RETURNING agent_access_enabled, agent_disabled_tools, agent_settings_version;
 -- creation and for a removal under way (which then leaves no row), and does
 -- not wait for the writes that only hold the row with the lock a foreign key
 -- check takes.
-SELECT id FROM members WHERE household_id = $1 AND id = $2 FOR NO KEY UPDATE;
+SELECT id FROM members WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL FOR NO KEY UPDATE;
 
 -- name: CountActiveAgentTokens :one
 -- A member's tokens that work: not revoked and not expired at now.

@@ -14,7 +14,7 @@ import (
 
 const claimInvite = `-- name: ClaimInvite :execrows
 DELETE FROM invites
-WHERE household_id = $1 AND id = $2 AND token_hash = $3 AND expires_at > $4::timestamptz
+WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL AND token_hash = $3 AND expires_at > $4::timestamptz
 `
 
 type ClaimInviteParams struct {
@@ -42,9 +42,9 @@ func (q *Queries) ClaimInvite(ctx context.Context, arg ClaimInviteParams) (int64
 
 const countHouseholdPeople = `-- name: CountHouseholdPeople :one
 SELECT
-    (SELECT count(*) FROM members WHERE members.household_id = $1)
-    + (SELECT count(*) FROM invites WHERE invites.household_id = $1) AS people,
-    EXISTS (SELECT 1 FROM invites WHERE invites.household_id = $1 AND invites.email = $2) AS invited
+    (SELECT count(*) FROM members WHERE members.household_id = $1 AND members.deleted_at IS NULL)
+    + (SELECT count(*) FROM invites WHERE invites.household_id = $1 AND invites.deleted_at IS NULL) AS people,
+    EXISTS (SELECT 1 FROM invites WHERE invites.household_id = $1 AND invites.email = $2 AND invites.deleted_at IS NULL) AS invited
 `
 
 type CountHouseholdPeopleParams struct {
@@ -122,27 +122,33 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Cre
 	return i, err
 }
 
-const deleteInvite = `-- name: DeleteInvite :execrows
-DELETE FROM invites WHERE household_id = $1 AND id = $2
+const deleteInvite = `-- name: DeleteInvite :one
+SELECT public.withdraw_invite($1::uuid, $2::uuid, $3::uuid, $4::timestamptz)::boolean AS removed
 `
 
 type DeleteInviteParams struct {
 	HouseholdID uuid.UUID
 	ID          uuid.UUID
+	Actor       uuid.UUID
+	At          time.Time
 }
 
-func (q *Queries) DeleteInvite(ctx context.Context, arg DeleteInviteParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteInvite, arg.HouseholdID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) DeleteInvite(ctx context.Context, arg DeleteInviteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, deleteInvite,
+		arg.HouseholdID,
+		arg.ID,
+		arg.Actor,
+		arg.At,
+	)
+	var removed bool
+	err := row.Scan(&removed)
+	return removed, err
 }
 
 const findInviteByToken = `-- name: FindInviteByToken :one
 SELECT id, household_id, email, name, created_at, sent_at, expires_at
 FROM invites
-WHERE token_hash = $1
+WHERE token_hash = $1 AND deleted_at IS NULL
 `
 
 type FindInviteByTokenRow struct {
@@ -175,7 +181,7 @@ func (q *Queries) FindInviteByToken(ctx context.Context, tokenHash []byte) (Find
 const getInvite = `-- name: GetInvite :one
 SELECT id, household_id, email, name, created_at, sent_at, expires_at
 FROM invites
-WHERE household_id = $1 AND id = $2
+WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
 type GetInviteParams struct {
@@ -211,7 +217,7 @@ func (q *Queries) GetInvite(ctx context.Context, arg GetInviteParams) (GetInvite
 const listInvites = `-- name: ListInvites :many
 SELECT id, household_id, email, name, created_at, sent_at, expires_at
 FROM invites
-WHERE household_id = $1
+WHERE household_id = $1 AND deleted_at IS NULL
 ORDER BY created_at, id
 `
 
@@ -256,7 +262,7 @@ func (q *Queries) ListInvites(ctx context.Context, householdID uuid.UUID) ([]Lis
 
 const renewInvite = `-- name: RenewInvite :one
 UPDATE invites SET token_hash = $1, sent_at = $2, expires_at = $3
-WHERE household_id = $4 AND id = $5
+WHERE household_id = $4 AND id = $5 AND deleted_at IS NULL
 RETURNING id, household_id, email, name, created_at, sent_at, expires_at
 `
 
