@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { hashKey, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { sessionEpoch, useSessionEpoch } from "../session/queries";
 import { api } from "../api/client";
@@ -148,12 +148,54 @@ export function useUpcoming() {
   return useQuery({ ...upcomingQuery(), select });
 }
 
+function nextDayBoundary(clock: Intl.DateTimeFormat, now: number) {
+  const today = clock.format(now);
+  let before = now;
+  // Bracket the next date even on a day lengthened by a clock change.
+  let after = now + 36 * 60 * 60 * 1000;
+  while (after - before > 1) {
+    const middle = Math.floor((before + after) / 2);
+    if (clock.format(middle) === today) before = middle;
+    else after = middle;
+  }
+  return after;
+}
+
+/** A quiet change of day can regroup Now without any task change to send over live. */
+function useNowDayRefresh(queryClient: QueryClient, timeZone: string | undefined) {
+  useEffect(() => {
+    if (!timeZone) return;
+    const refresh = () => void invalidateEntries(queryClient, { queryKey: taskKeys.now, exact: true });
+    let clock: Intl.DateTimeFormat;
+    try {
+      clock = new Intl.DateTimeFormat("en-US", { timeZone, dateStyle: "short" });
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      // The server may know a zone the browser does not. Let the server detect the day in that case.
+      const interval = setInterval(refresh, 60_000);
+      return () => clearInterval(interval);
+    }
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule() {
+      const boundary = nextDayBoundary(clock, Date.now());
+      timer = setTimeout(() => {
+        if (Date.now() >= boundary) refresh();
+        schedule();
+      }, boundary - Date.now());
+    }
+    schedule();
+    return () => clearTimeout(timer);
+  }, [queryClient, timeZone]);
+}
+
 /**
  * What is on Now: the server's snapshot, as GET /now returned it, with what this window has asked for laid over it
- * while that is newer than the snapshot (the entry itself is never written: see Intent).
+ * while that is newer than the snapshot (the entry itself is never written: see Intent). Only the Now screen opts
+ * into refreshing at the household's day boundary.
  */
-export function useNow() {
+export function useNow({ householdTimeZone }: { householdTimeZone?: string } = {}) {
   const queryClient = useQueryClient();
+  useNowDayRefresh(queryClient, householdTimeZone);
   useSessionEpoch(); // what a session that ended asked for is not shown to the next
   const intents = useSyncExternalStore(
     (listener) => subscribe(queryClient, listener),
