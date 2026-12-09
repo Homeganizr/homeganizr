@@ -29,6 +29,36 @@ signedIn("Reload retries the full document at the same address", async ({ page }
   await expect(page.getByRole("heading", { level: 1, name: "All tasks" })).toBeVisible();
 });
 
+test("two immediate Reload activations request one navigation", async ({ page }) => {
+  await crashOnFirstLoad(page);
+
+  const attempts = await page.getByRole("button", { name: "Reload" }).evaluate((button: HTMLButtonElement) => {
+    // Chromium supports the Navigation API, which the pinned TypeScript DOM types lack.
+    if (!("navigation" in window) || !(window.navigation instanceof EventTarget)) {
+      throw new Error("Chromium Navigation API is unavailable");
+    }
+    const { navigation } = window;
+    let reloads = 0;
+    const recordReload = (event: Event) => {
+      if (!("navigationType" in event) || event.navigationType !== "reload") return;
+      // Cancel before commit so both activations reach the same mounted button.
+      event.preventDefault();
+      reloads += 1;
+    };
+
+    navigation.addEventListener("navigate", recordReload);
+    try {
+      button.click();
+      button.click();
+    } finally {
+      navigation.removeEventListener("navigate", recordReload);
+    }
+    return reloads;
+  });
+
+  expect(attempts).toBe(1);
+});
+
 signedIn("Back to Now opens the usual Now route in a new document", async ({ page }) => {
   await crashOnFirstLoad(page);
 
