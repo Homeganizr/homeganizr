@@ -44,7 +44,7 @@ export type Report = {
   identical: Record<TranslatedLanguage, Missing[]>;
 };
 
-const pluralSuffix = /_(zero|one|two|few|many|other)$/;
+export const pluralSuffix = /_(zero|one|two|few|many|other)$/;
 
 function flatten(node: unknown, prefix: string, out: Entry[]) {
   if (typeof node === "string") {
@@ -95,7 +95,7 @@ function placeholders(text: string) {
 // ---- Keys used in code --------------------------------------------------------------------------------------
 
 /** `options` are the names a call passes as its second argument, or null when they cannot be known statically. */
-export type KeyUse = { key: string; file: string; line: number; options: string[] | null };
+export type KeyUse = { key: string; kind: "plain" | "trans"; file: string; line: number; options: string[] | null };
 export type DynamicUse = { file: string; line: number; text: string };
 
 function sourceFiles(dir: string, root: string): string[] {
@@ -146,15 +146,18 @@ export function keysUsedInCode(srcDir: string): { uses: KeyUse[]; dynamic: Dynam
           (ts.isPropertyAccessExpression(callee) && callee.name.text === "t");
         if (isT && node.arguments.length > 0) {
           const key = stringValue(node.arguments[0]);
-          if (key !== null) uses.push({ key, ...where(node), options: optionNames(node.arguments[1]) });
+          if (key !== null) uses.push({ key, kind: "plain", ...where(node), options: optionNames(node.arguments[1]) });
           else dynamic.push({ ...where(node), text: node.getText(source) });
         }
       }
       if (ts.isJsxAttribute(node) && node.name.getText(source) === "i18nKey") {
         const init = node.initializer;
         const key = init && ts.isStringLiteral(init) ? init.text : init && ts.isJsxExpression(init) ? stringValue(init.expression) : null;
-        if (key !== null) uses.push({ key, ...where(node), options: null }); // <Trans> takes its values as props
-        else dynamic.push({ ...where(node), text: node.getText(source) });
+        if (key !== null) {
+          const tag = node.parent.parent.tagName;
+          const kind = ts.isIdentifier(tag) && tag.text === "Trans" ? "trans" : "plain";
+          uses.push({ key, kind, ...where(node), options: null });
+        } else dynamic.push({ ...where(node), text: node.getText(source) });
       }
       ts.forEachChild(node, visit);
     };

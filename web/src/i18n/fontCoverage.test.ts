@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, dirname, resolve } from "node:path";
 import { brotliDecompressSync, inflateSync } from "node:zlib";
-import { entriesOf } from "../../scripts/i18n-check";
+import { entriesOf, keysUsedInCode, pluralSuffix, type KeyUse } from "../../scripts/i18n-check";
 import en from "../locales/en.json";
 import fr from "../locales/fr.json";
 import es from "../locales/es.json";
@@ -106,21 +106,68 @@ function unicodeCmap(font: Buffer): (point: number) => boolean {
   };
 }
 
-const catalogues = { en, fr, es };
-const characters = new Map<string, Set<string>>();
-for (const language of languages) {
-  for (const { key, text } of entriesOf(catalogues[language])) {
-    // Keep literal text inside Trans tags, punctuation, and spacing such as NBSP.
-    const literal = text.replace(/\{\{[^{}]*\}\}|<\/?\w+\s*\/?>|[\t\n\r]/g, "");
-    // Silkscreen labels also use CSS text-transform: uppercase.
-    for (const character of literal + literal.toLocaleUpperCase(language)) {
-      const uses = characters.get(character) ?? new Set<string>();
-      uses.add(`${language}:${key}`);
-      characters.set(character, uses);
+const { uses: keyUses } = keysUsedInCode(resolve(__dirname, ".."));
+
+function catalogueCharacters(
+  catalogues: Record<string, Record<string, unknown>>,
+  keyUses: Pick<KeyUse, "key" | "kind">[],
+) {
+  const plainKeys = new Set<string>();
+  const transKeys = new Set<string>();
+  for (const { key, kind } of keyUses) {
+    (kind === "trans" ? transKeys : plainKeys).add(key);
+  }
+
+  const characters = new Map<string, Set<string>>();
+  for (const language of languages) {
+    for (const { key, text } of entriesOf(catalogues[language])) {
+      const base = key.replace(pluralSuffix, "");
+      const onlyTrans = (transKeys.has(key) || transKeys.has(base)) && !plainKeys.has(key) && !plainKeys.has(base);
+      const template = text.replace(/\{\{[^{}]*\}\}|[\t\n\r]/g, "");
+      const literal = onlyTrans ? template.replace(/<\/?\w+\s*\/?>/g, "") : template;
+      // Silkscreen labels also use CSS text-transform: uppercase.
+      for (const character of literal + literal.toLocaleUpperCase(language)) {
+        const uses = characters.get(character) ?? new Set<string>();
+        uses.add(`${language}:${key}`);
+        characters.set(character, uses);
+      }
     }
   }
+  return characters;
 }
 
+test("checks tag-shaped literal text in the plain sign-in prompt", () => {
+  const key = "screens.signIn.press";
+  expect(keyUses).toContainEqual(expect.objectContaining({ key, kind: "plain" }));
+  const characters = catalogueCharacters({
+    en: {},
+    es: {},
+    fr: { screens: { signIn: { press: "Appuie sur <Start\u202F>" } } },
+  }, keyUses);
+  for (const character of ["\u202F", "<", ">", "S"]) {
+    expect(characters.get(character)).toEqual(new Set([`fr:${key}`]));
+  }
+});
+
+test("checks rich text and keeps component tags when the key also has a plain use", () => {
+  const key = "screens.create.haveAccount";
+  const catalogues = {
+    en: {},
+    es: {},
+    fr: { screens: { create: { haveAccount: fr.screens.create.haveAccount } } },
+  };
+  const rich = catalogueCharacters(catalogues, keyUses);
+  const mixed = catalogueCharacters(catalogues, [...keyUses, { key, kind: "plain" }]);
+  for (const character of ["<", ">", "/"]) {
+    expect(rich.has(character)).toBe(false);
+    expect(mixed.get(character)).toEqual(new Set([`fr:${key}`]));
+  }
+  for (const character of ["à", "À", "\u00A0", "-"]) {
+    expect(rich.get(character)).toEqual(new Set([`fr:${key}`]));
+  }
+});
+
+const characters = catalogueCharacters({ en, fr, es }, keyUses);
 const require = createRequire(import.meta.url);
 const entryPoint = readFileSync(resolve(__dirname, "../main.tsx"), "utf8");
 const cssImports = [...entryPoint.matchAll(/^\s*import ["']([^"']+\.css)["'];?\s*$/gm)].map((match) => match[1]);
