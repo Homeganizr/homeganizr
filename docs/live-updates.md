@@ -94,7 +94,9 @@ Decided on 2026-12-06 (the owner's choices are marked; the rest are the orchestr
 
 A successful handshake or later authenticated request can renew the session. Signing out publishes `session.ended` to sockets for that session and closes them.
 
-Before sending `hello` or joining household broadcasts, the hub reserves a place for the socket and checks its session again. A sign-out or [[tenancy#Members and invites|member removal]] can end the pending socket in the same registry that activates connections. A failed check or an end during the handshake closes the socket before `hello` and the browser rechecks its sign-in.
+The hub tracks the socket from upgrade through shutdown. Before sending `hello` or joining household broadcasts, it checks the reserved session again with its own timeout. Sign-out, [[tenancy#Members and invites|member removal]] or shutdown can cancel a pending check, free both connection slots immediately and close its socket within the close grace. Shutdown waits for the socket to close. A socket whose check fails or is cancelled closes before `hello`, and the browser rechecks its sign-in.
+
+Before committing a member removal, the hub pauses new activations and ordinary delivery for that member and waits for writes already in progress. If the transaction rolls back, delivery resumes. After commit, `session.ended` takes precedence over queued household events and closes the active sockets. Events selected before the pause must still pass the delivery check before they can be written.
 
 An open connection rechecks its session through the identity transactor every `live.session-check-interval` (default 1m). The timed check and pings leave the expiry unchanged. An idle window can reach expiry after 30 days without a recorded renewal. On detecting expiry or sign-out handled elsewhere, the server sends `session.ended` and closes the connection. This is the current gap in the [[product#Live updates|open-window sign-in rule]].
 
