@@ -37,7 +37,7 @@ function useMinuteClock() {
 }
 
 /** The day an invite's link stops working, as the household's calendar writes it ("2026-12-13"). */
-function dayIn(timeZone: string, at: Date): string {
+export function dayIn(timeZone: string, at: Date): string {
   try {
     return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
   } catch {

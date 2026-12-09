@@ -81,7 +81,7 @@ test("the owner sees every member with a marker, their own row tagged You, no em
 
 test("the panel comes between Rooms and Language, as the second", async () => {
   await open();
-  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Rooms", "Members", "Language", "Time format"]);
+  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Rooms", "Members", "Language", "Time format", "Agents"]);
 });
 
 test("a member who is not the owner sees the list only, and no invites are even asked for", async () => {

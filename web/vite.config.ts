@@ -30,7 +30,8 @@ export default defineConfig(({ command }) => ({
     port,
     strictPort,
     // ws: the live connection (/api/v1/live) is a WebSocket; the proxy upgrades it and passes the page's own Origin and Host on.
-    proxy: { "/api": { target: backend, ws: true } },
+    // /mcp is the agent endpoint, shown on House as the address to give an agent, so it has to work through this server too.
+    proxy: { "/api": { target: backend, ws: true }, "/mcp": { target: backend } },
   },
   test: {
     environment: "jsdom",
