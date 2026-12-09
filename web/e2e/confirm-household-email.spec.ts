@@ -3,7 +3,7 @@ import { type Page, type Request } from "@playwright/test";
 import { waitForSignupMail } from "./mailpit";
 import {
   confirmationEndpoint, createMember, expect, field, fillCreate, fillSignIn, inboxHeading, note, open, openConfirmation,
-  password, signupEndpoint, submitConfirmation, submitCreate, submitSignIn, test, uniqueEmail, whoAmI, words,
+  password, signedIn, signupEndpoint, submitConfirmation, submitCreate, submitSignIn, test, uniqueEmail, whoAmI, words,
 } from "./support";
 
 const createTitle = words("en", "screens.create.title");
@@ -109,6 +109,51 @@ test("a signup stays signed out until the email and password are confirmed, and 
   await requestSignup(page, recoveryEmail);
   const recovery = await waitForSignupMail(recoveryEmail);
   await openConfirmation(page, recovery.link);
+});
+
+signedIn("opening a confirmation link while signed in offers to open the current account", async ({ page, request, member }) => {
+  const email = uniqueEmail("signed-in-confirmation");
+  // Request the email from a separate cookie jar and deliver it only to Mailpit.
+  const signup = await request.post(signupEndpoint, {
+    data: { name: "Sam", email, password, time_zone: "UTC" },
+  });
+  expect(signup.status()).toBe(202);
+  const { link } = await waitForSignupMail(email);
+  await open(page, "/now", words("en", "screens.now.title"));
+  const activeSession = await whoAmI(page);
+  expect(activeSession.body?.member).toMatchObject({ id: member.id, email: member.email });
+
+  let confirmationPosts = 0;
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === confirmationEndpoint && request.method() === "POST") confirmationPosts++;
+  });
+
+  await openConfirmation(page, link);
+  await expect.poll(() => page.url() === new URL("/confirm", link).href).toBe(true);
+  await expect(page.getByText(words("en", "screens.confirmation.alreadySignedIn"), { exact: true })).toBeVisible();
+  await expect(field.password(page)).toHaveCount(0);
+  expect(await whoAmI(page)).toEqual(activeSession);
+  expect(confirmationPosts).toBe(0);
+
+  await page.getByRole("link", { name: words("en", "screens.confirmation.openAccount"), exact: true }).click();
+  await expect(page).toHaveURL(/\/now$/);
+  expect(await whoAmI(page)).toEqual(activeSession);
+  expect(confirmationPosts).toBe(0);
+
+  // Back restores the scrubbed entry using only the token retained in this app instance.
+  await page.goBack();
+  await expect.poll(() => page.url() === new URL("/confirm", link).href).toBe(true);
+  await expect(page.getByRole("link", { name: words("en", "screens.confirmation.openAccount"), exact: true })).toBeVisible();
+  await page.goForward();
+
+  await page.getByRole("link", { name: words("en", "shell.nav.house"), exact: true }).click();
+  await page.getByRole("main").getByRole("button", { name: words("en", "shell.signOut") }).click();
+  await expect(page.getByRole("heading", { name: signInTitle })).toBeVisible();
+  await openConfirmation(page, link);
+  expect((await submitPassword(page)).status()).toBe(201);
+  await expect(page).toHaveURL(/\/now$/);
+  expect((await whoAmI(page)).body?.member).toMatchObject({ email, owner: true });
+  expect(confirmationPosts).toBe(1);
 });
 
 test("signing in from another tab preserves both the active session and the confirmation link", async ({ page, context, request }) => {

@@ -60,8 +60,8 @@ function RouteChange() {
 
 export function App() {
   useTranslation(); // the routes are drawn again when the language changes
-  // Scrubbed confirmation entries can be revisited with Back, even after leaving the route.
-  const [confirmationLinks, setConfirmationLinks] = useState(() => new Map<string, string>());
+  // Scrubbed confirmation entries can be revisited with Back. Rejected entries hold null instead of a token.
+  const [confirmationLinks, setConfirmationLinks] = useState(() => new Map<string, string | null>());
   // The same for invite links: the token is held here, in memory, and never in the address or in storage.
   const [joinLinks, setJoinLinks] = useState(() => new Map<string, string>());
   useSessionWatcher();
