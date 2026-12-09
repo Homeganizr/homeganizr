@@ -1,9 +1,9 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Locator } from "@playwright/test";
-import { addMemberWindow, agentsPanel, callTool, expireToken, makeToken, press, rpc, scrubTokens, toolNames } from "./agents";
+import { addMemberWindow, agentsPanel, callTool, expireToken, holdRequests, makeToken, press, rpc, scrubTokens, toolNames } from "./agents";
 import { createMember, expect, open, test, words } from "./support";
-import { computer, phone } from "./tasks";
-import { observeLive } from "./tasks";
+import { calmTimeZone } from "./tasks";
+import { computer, observeLive, phone, settled, writes } from "./tasks";
 
 /**
  * Words that would blame: nothing on this screen speaks of what was missed or left over, nor counts it. ("discarded" is
@@ -54,7 +54,7 @@ for (const viewport of [phone, computer]) {
         await expect(his.offLine).toHaveCount(0);
 
         // One tool off: the owner's list, the member's read-only list and the member's form all follow.
-        await mine.chooseLimits.first().click();
+        await mine.chooseLimits.click();
         await expect(mine.tool("delete_task")).toBeChecked();
         await press(mine.tool("delete_task"));
         await expect(mine.tool("delete_task")).not.toBeChecked();
@@ -276,7 +276,7 @@ for (const language of ["fr", "es"] as const) {
         await open(page, "/house", words(language, "screens.house.title"));
         const panel = agentsPanel(page, language);
         await expect(panel.root).toBeVisible();
-        await panel.chooseLimits.first().click();
+        await panel.chooseLimits.click();
         await expect(panel.tool("delete_task")).toBeVisible();
         await panel.toolsKey.click();
         await press(panel.access("readWrite"));
@@ -312,3 +312,179 @@ test("a token cannot be read twice, and a member of another household never sees
     await other.close();
   }
 });
+
+const settingsWrite = "PATCH /api/v1/agent-settings";
+
+for (const viewport of [phone, computer]) {
+  test.describe(`agent access: more than one window and more than one press at ${viewport.width}px`, () => {
+    test.use({ viewport });
+
+    test("two windows of the owner switching different tools off do not undo each other", async ({ page, context }) => {
+      await createMember(context.request, { name: "Olive" });
+      const second = await context.newPage();
+      await open(page, "/house", "House");
+      await open(second, "/house", "House");
+      const one = agentsPanel(page);
+      const two = agentsPanel(second);
+      await one.chooseLimits.click();
+      await two.chooseLimits.click();
+      // each press is made before the other window could have heard of the first
+      await press(one.tool("create_task"));
+      await press(two.tool("pause_task"));
+      for (const panel of [one, two]) {
+        await expect(panel.tool("create_task")).not.toBeChecked();
+        await expect(panel.tool("pause_task")).not.toBeChecked();
+        await expect(panel.tool("get_now")).toBeChecked();
+      }
+      await expect
+        .poll(async () => (((await (await context.request.get("/api/v1/agent-settings")).json()) as { disabled_tools: string[] }).disabled_tools.slice().sort()))
+        .toEqual(["create_task", "pause_task"]);
+      // and switching one back on leaves the other off, in both windows
+      await press(two.tool("create_task"));
+      for (const panel of [one, two]) {
+        await expect(panel.tool("create_task")).toBeChecked();
+        await expect(panel.tool("pause_task")).not.toBeChecked();
+      }
+    });
+
+    test("with agent access off the tool switches are dimmed but still work", async ({ page, context }) => {
+      await createMember(context.request, { name: "Olive" });
+      await open(page, "/house", "House");
+      const panel = agentsPanel(page);
+      await press(panel.master);
+      await expect(panel.offLine).toBeVisible();
+      await panel.chooseLimits.click();
+      await expect(panel.tool("get_now")).toBeEnabled();
+      await press(panel.tool("get_now"));
+      await expect(panel.tool("get_now")).not.toBeChecked();
+      await expect
+        .poll(async () => ((await (await context.request.get("/api/v1/agent-settings")).json()) as { enabled: boolean; disabled_tools: string[] }))
+        .toMatchObject({ enabled: false, disabled_tools: ["get_now"] });
+    });
+
+    test("a double click on a tool switch, on Create token and on the revoke confirmation each sends one request", async ({ page, context }) => {
+      await createMember(context.request, { name: "Olive" });
+      await makeToken(context.request, { name: "Double", access: "read" });
+      await open(page, "/house", "House");
+      const panel = agentsPanel(page);
+      const sent = writes(page);
+
+      // a tool switch
+      await panel.chooseLimits.click();
+      const toolHold = await holdRequests(page, "**/api/v1/agent-settings", "PATCH");
+      const label = panel.tool("list_rooms").locator("xpath=ancestor::label");
+      await label.dblclick();
+      await toolHold.caught;
+      expect(await settled(page)).toBe(200);
+      expect(toolHold.held()).toBe(1);
+      toolHold.release();
+      await expect(panel.tool("list_rooms")).not.toBeChecked();
+      expect(sent.calls).toEqual([settingsWrite]);
+      await page.unroute("**/api/v1/agent-settings");
+      sent.clear();
+
+      // Create token
+      await panel.nameField.fill("Twice");
+      const createHold = await holdRequests(page, "**/api/v1/agent-tokens", "POST");
+      await panel.createKey.dblclick();
+      await createHold.caught;
+      expect(createHold.held()).toBe(1);
+      createHold.release();
+      await expect(panel.tokenField).toBeVisible();
+      expect(sent.calls).toEqual(["POST /api/v1/agent-tokens"]);
+      await panel.doneKey.click();
+      await page.unroute("**/api/v1/agent-tokens");
+      sent.clear();
+      expect(((await (await context.request.get("/api/v1/agent-tokens")).json()) as unknown[]).length).toBe(2);
+
+      // Revoke, confirmed with a double click
+      await panel.root.getByRole("button", { name: "Revoke Double", exact: true }).click();
+      const revokeHold = await holdRequests(page, "**/api/v1/agent-tokens/*", "DELETE");
+      await page.getByRole("dialog").getByRole("button", { name: words("en", "agents.tokens.revokeConfirmKey"), exact: true }).dblclick();
+      await revokeHold.caught;
+      expect(revokeHold.held()).toBe(1);
+      revokeHold.release();
+      await expect(panel.row("Double")).toContainText(words("en", "agents.tokens.revoked"));
+      expect(sent.calls).toEqual(["DELETE /api/v1/agent-tokens/:id"]);
+    });
+
+    test("one year is a lifetime to choose, and active tokens are listed before ended ones", async ({ page, context }) => {
+      await createMember(context.request, { name: "Olive" });
+      const ended = await makeToken(context.request, { name: "Ended one", access: "read" });
+      expect((await context.request.delete(`/api/v1/agent-tokens/${ended.token.id}`)).status()).toBe(204);
+      await open(page, "/house", "House");
+      const panel = agentsPanel(page);
+      await panel.nameField.fill("Yearly");
+      await press(panel.days("year1"));
+      await expect(panel.days("year1")).toBeChecked();
+      await panel.createKey.click();
+      await expect(panel.tokenField).toBeVisible();
+      await panel.doneKey.click();
+      const listed = (await (await context.request.get("/api/v1/agent-tokens")).json()) as { name: string; state: string; created_at: string; expires_at: string }[];
+      expect(listed.map((token) => token.name)).toEqual(["Yearly", "Ended one"]);
+      const yearly = listed[0];
+      const days = Math.round((Date.parse(yearly.expires_at) - Date.parse(yearly.created_at)) / 86_400_000);
+      expect(days).toBe(365);
+      const names = await panel.root.locator("li[data-row^='token:']").allInnerTexts();
+      expect(names[0]).toContain("Yearly");
+      expect(names[1]).toContain("Ended one");
+    });
+  });
+}
+
+test("a member who is removed loses their token: it is refused at once", async ({ context, browser, request }) => {
+  await createMember(context.request, { name: "Olive", timeZone: calmTimeZone() });
+  const ben = await addMemberWindow(context, browser, computer);
+  try {
+    const token = await makeToken(ben.page.request, { name: "Ben's agent", access: "read_write" });
+    expect((await callTool(request, token.secret, "get_now")).isError).toBe(false);
+    const gone = await context.request.delete(`/api/v1/members/${ben.member.id}`);
+    expect(gone.status()).toBe(204);
+    const answer = await rpc(request, token.secret, "tools/list");
+    expect(answer.status).toBe(401);
+    expect(answer.body.code).toBe("invalid_token");
+  } finally {
+    await ben.context.close();
+  }
+});
+
+for (const language of ["fr", "es"] as const) {
+  test.describe(`the revoke dialog and a member's view in ${language} at narrow widths`, () => {
+    for (const width of [320, 375]) {
+      test(`nothing clips at ${width}px`, async ({ page, context, browser }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await createMember(context.request, { name: "Olive", language });
+        await makeToken(context.request, { name: "Assistant de la cuisine et du salon de la maison de campagne".slice(0, 60), access: "read_write" });
+        await open(page, "/house", words(language, "screens.house.title"));
+        const panel = agentsPanel(page, language);
+        await panel.root.getByRole("button", { name: /^(Révoquer|Revocar) / }).click();
+        const dialog = page.getByRole("dialog");
+        await expect(dialog).toBeVisible();
+        await expectNothingClips(dialog, `${language} ${width}px, revoke dialog`);
+        await dialog.getByRole("button", { name: words(language, "agents.tokens.keepKey"), exact: true }).click();
+
+        // a member who is not the owner sees the limits as plain words, with the owner's switches off
+        await press(panel.master);
+        await panel.chooseLimits.click();
+        await press(panel.tool("delete_task"));
+        const ben = await addMemberWindow(context, browser, { width, height: 800 });
+        try {
+          const saved = await ben.page.request.patch("/api/v1/me", { data: { language } });
+          expect(saved.status()).toBe(200);
+          await open(ben.page, "/house", words(language, "screens.house.title"));
+          const his = agentsPanel(ben.page, language);
+          await expect(his.root.getByRole("switch")).toHaveCount(0);
+          await his.seeLimits.click();
+          await expect(his.root).toContainText(words(language, "agents.limits.offTag"));
+          await expectNothingClips(his.root, `${language} ${width}px, member's view`);
+          // and the form for the member, tools open
+          await press(his.access("readWrite"));
+          await his.toolsKey.click();
+          await expectNothingClips(his.root, `${language} ${width}px, member's form with tools`);
+        } finally {
+          await ben.context.close();
+        }
+      });
+    }
+  });
+}

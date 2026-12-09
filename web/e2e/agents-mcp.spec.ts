@@ -96,12 +96,16 @@ test.describe("the agent endpoint and a member's token", () => {
     expect(write.status).toBe(401);
   });
 
-  test("wrong tokens are limited per network address: past the limit the answer asks to wait, and another address is unaffected", async ({ request, playwright, baseURL }) => {
+  test("wrong tokens are limited per network address: past the limit the answer asks to wait, and another address is unaffected", async ({ request, context, playwright, baseURL }) => {
+    await createMember(context.request, { name: "Olive", timeZone: calmTimeZone() });
+    const good = await makeToken(context.request, { access: "read_write" });
+    const statuses: number[] = [];
     let limited = 0;
     let retryAfter: string | undefined;
     for (let attempt = 0; attempt < 30; attempt++) {
       const answer = await rpc(request, `hgz_wrong-${attempt}`, "tools/list");
       expect([401, 429]).toContain(answer.status);
+      statuses.push(answer.status);
       if (answer.status === 429) {
         limited++;
         retryAfter = answer.headers["retry-after"];
@@ -109,7 +113,13 @@ test.describe("the agent endpoint and a member's token", () => {
       }
     }
     expect(limited).toBeGreaterThan(0);
+    // before the limit a wrong token is a plain 401; only a failed use past it is asked to wait
+    expect(statuses.slice(0, 15).every((status) => status === 401)).toBe(true);
     expect(Number(retryAfter)).toBeGreaterThan(0);
+    // a valid token is always accepted, from the very address that is over the limit
+    expect((await rpc(request, "hgz_still-wrong", "tools/list")).status).toBe(429);
+    expect((await callTool(request, good.secret, "get_now")).isError).toBe(false);
+    expect(await toolNames(request, good.secret)).toContain("create_task");
     // somebody else, elsewhere, is not slowed down
     const elsewhere = await playwright.request.newContext({ baseURL, extraHTTPHeaders: { "X-Forwarded-For": "10.99.88.77" } });
     try {
@@ -134,7 +144,7 @@ test.describe("the owner's limits reach every token at once", () => {
     };
 
     expect((await callTool(request, made.secret, "list_rooms")).isError).toBe(false);
-    expect((await settings({ disabled_tools: ["list_rooms", "delete_task"] })).status()).toBe(200);
+    expect((await settings({ switch_off: ["list_rooms", "delete_task"] })).status()).toBe(200);
     const names = await toolNames(request, made.secret);
     expect(names).not.toContain("list_rooms");
     expect(names).not.toContain("delete_task");
@@ -158,9 +168,28 @@ test.describe("the owner's limits reach every token at once", () => {
     expect(await toolNames(request, made.secret)).not.toContain("delete_task");
     expect((await callTool(request, made.secret, "get_now")).isError).toBe(false);
     expect((await callTool(request, made.secret, "create_task", newTaskArgs("After on"))).isError).toBe(false);
-    expect((await settings({ disabled_tools: [] })).status()).toBe(200);
+    expect((await settings({ switch_on: ["list_rooms", "delete_task"] })).status()).toBe(200);
     expect(await toolNames(request, made.secret)).toContain("delete_task");
     expect(await toolNames(request, made.secret)).toContain("list_rooms");
+  });
+
+  test("health stays callable with no token and while agent access is off; the settings answer carries a growing version", async ({ context, request }) => {
+    await createMember(context.request, { name: "Olive", timeZone: calmTimeZone() });
+    const made = await makeToken(context.request, { access: "read_write" });
+    const first = await context.request.patch("/api/v1/agent-settings", { data: { enabled: false } });
+    expect(first.status()).toBe(200);
+    const off = (await first.json()) as { version: number; enabled: boolean; tools: { name: string }[] };
+    expect(off.enabled).toBe(false);
+    expect(off.tools.map((tool) => tool.name)).not.toContain("get_health");
+    expect(off.tools).toHaveLength(21);
+    expect((await callTool(request, null, "get_health")).isError).toBe(false);
+    expect((await callTool(request, made.secret, "get_health")).isError).toBe(false);
+    expect(await toolNames(request, made.secret)).toEqual(["get_health"]);
+    const second = await context.request.patch("/api/v1/agent-settings", { data: { enabled: true } });
+    expect(((await second.json()) as { version: number }).version).toBeGreaterThan(off.version);
+    // the old whole-list body is refused
+    const old = await context.request.patch("/api/v1/agent-settings", { data: { disabled_tools: ["get_now"] } });
+    expect(old.status()).toBe(400);
   });
 });
 

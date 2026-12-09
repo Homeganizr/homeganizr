@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import type { APIRequestContext, Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import type { APIRequestContext, Browser, BrowserContext, Locator, Page, Route } from "@playwright/test";
 import { invite, join, waitForInviteMail } from "./invites";
 import { inScratchDatabase } from "./tasks";
 import { expect, newBrowserContext, uniqueEmail, words, type Member } from "./support";
@@ -168,8 +168,7 @@ export function agentsPanel(page: Page, language: Language = "en") {
     row: (name: string) => root.locator("li[data-row^='token:']").filter({ hasText: name }),
     nameField: root.getByRole("textbox", { name: words(language, "agents.form.nameLabel"), exact: true }),
     createKey: root.getByRole("button", { name: words(language, "agents.form.createKey"), exact: true }),
-    // the limits and the form both say "Choose tools" for the owner: the form comes last
-    toolsKey: root.getByRole("button", { name: words(language, "agents.form.chooseTools"), exact: true }).last(),
+    toolsKey: root.getByRole("button", { name: words(language, "agents.form.chooseTools"), exact: true }),
     tokenField: root.getByRole("textbox", { name: words(language, "agents.once.tokenLabel"), exact: true }),
     addressField: root.getByRole("textbox", { name: words(language, "agents.once.addressLabel"), exact: true }),
     copyKey: root.getByRole("button", { name: words(language, "agents.once.copyKey"), exact: true }),
@@ -180,3 +179,20 @@ export function agentsPanel(page: Page, language: Language = "en") {
 }
 
 export const houseHeading = (language: Language = "en") => words(language, "screens.house.title");
+
+/** Holds the answer to every request matching `pattern` and `method` until `release()`, and says when the first has been caught. */
+export async function holdRequests(page: Page, pattern: string, method: string) {
+  let release: () => void = () => undefined;
+  const open = new Promise<void>((resolve) => (release = resolve));
+  let caught: () => void = () => undefined;
+  const first = new Promise<void>((resolve) => (caught = resolve));
+  const held: Route[] = [];
+  await page.route(pattern, async (route) => {
+    if (route.request().method() !== method) return route.fallback();
+    held.push(route);
+    caught();
+    await open;
+    await route.continue();
+  });
+  return { caught: first, release: () => release(), held: () => held.length };
+}
