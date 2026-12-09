@@ -110,33 +110,52 @@ test.describe("signing in and out", () => {
   });
 });
 
-for (const [label, viewport] of [["375x812", phone], ["375x667", { width: 375, height: 667 }], ["1280x800", computer]] as const) {
-  test.describe(`the sign-in screen at ${label}`, () => {
-    test.use({ viewport });
+const shortPhone = { width: 360, height: 640 };
+const wrongNotes = {
+  en: wrongNote,
+  fr: "Cet e-mail et ce mot de passe ne vont pas ensemble. Vérifie-les et réessaie.",
+  es: "Ese correo y esa contraseña no coinciden. Revísalos e inténtalo de nuevo.",
+};
+
+for (const [viewport, language] of [
+  [shortPhone, "en"],
+  [shortPhone, "fr"],
+  [shortPhone, "es"],
+  [phone, "en"],
+  [{ width: 375, height: 667 }, "en"],
+  [computer, "en"],
+] as const) {
+  test.describe(`the sign-in screen at ${viewport.width}x${viewport.height} (${language})`, () => {
+    test.use({ viewport, locale: language, reducedMotion: "reduce" });
+    const title = words(language, "screens.signIn.welcome");
 
     test("has no language keys: it follows the browser", async ({ page }) => {
-      await open(page, "/signin", signInTitle);
+      await open(page, "/signin", title);
       await expect(page.getByRole("radio")).toHaveCount(0);
-      await expect(page.getByRole("group", { name: "Language" })).toHaveCount(0);
+      await expect(page.getByRole("group", { name: words(language, "language.legend") })).toHaveCount(0);
     });
 
     test("the whole Sign in key is on the first screen, with and without the wrong-password note", async ({ page, context }) => {
       const member = await createMember(context.request);
       await context.clearCookies();
-      await open(page, "/signin", signInTitle);
+      await open(page, "/signin", title);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const key = page.getByRole("button", { name: words(language, "screens.signIn.title"), exact: true });
       // where the key ends on the page, whatever the page has scrolled by
-      const keyBottom = async () => {
-        const box = (await submitSignIn(page).boundingBox())!;
-        return Math.round(box.y + box.height + (await page.evaluate(() => window.scrollY)));
-      };
+      const keyBottom = () => key.evaluate((element) => element.getBoundingClientRect().bottom + window.scrollY);
       expect(await keyBottom()).toBeLessThanOrEqual(viewport.height);
-      await expect(submitSignIn(page)).toBeInViewport({ ratio: 1 });
+      await expect(key).toBeInViewport({ ratio: 1 });
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
 
-      await fillSignIn(page, member.email, "not the password");
-      await submitSignIn(page).click();
-      await expect(note(page)).toHaveText(wrongNote);
+      await page.getByLabel(words(language, "screens.signIn.email"), { exact: true }).fill(member.email);
+      await page.getByLabel(words(language, "screens.signIn.password"), { exact: true }).fill("not the password");
+      await key.click();
+      await expect(note(page)).toHaveText(wrongNotes[language]);
+      await expect(key).toBeEnabled();
+      await page.mouse.move(0, 0);
       expect(await keyBottom()).toBeLessThanOrEqual(viewport.height);
-      await expect(submitSignIn(page)).toBeInViewport({ ratio: 1 });
+      await expect(key).toBeInViewport({ ratio: 1 });
+      await expect(note(page)).toBeInViewport({ ratio: 1 });
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
     });
   });
