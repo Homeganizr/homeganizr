@@ -88,3 +88,9 @@ For development, `mise run db:up` starts Mailpit alongside PostgreSQL and Valkey
 | Agent token limits | `HOMEGANIZR_AGENT_TOKENS_FAILURE_LIMIT` (20) wrong tokens an hour from one address and `HOMEGANIZR_AGENT_TOKENS_FAILURE_NETWORK_LIMIT` (200) from one IPv6 /48 before a wrong token is asked to wait; `HOMEGANIZR_AGENT_TOKENS_CREATION_LIMIT` (50) tokens a member may create in 30 days; `HOMEGANIZR_AGENT_TOKENS_WRITE_RATE_PER_MINUTE` (10) and `HOMEGANIZR_AGENT_TOKENS_WRITE_BURST` (5) for a member's changes to tokens and limits. See [[tenancy#Agent tokens]]. |
 | Clean-up | Expired sessions, expired household confirmations and old counters are removed at startup and every `HOMEGANIZR_SWEEP_INTERVAL` (1h, at least 1m). `HOMEGANIZR_SIGN_IN_EMAIL_WINDOW` is at most 1h. |
 | Migrations | Use the same migration role for each run, before starting a new version of `serve`. An advisory lock serializes concurrent runs. A migration gives up after five seconds waiting for a table lock. |
+
+## Known limits
+
+A removed member's name and email stay in the database under the [[product#Principles|deletion rule]]. They disappear from the app and are unavailable to agents. How to erase a person's retained data on request is an open question for a real deployment. See [[tenancy#Members and invites]].
+
+Stop application writers before applying or rolling back the migration that adds soft deletion to rooms, members and invites. Rolling it back preserves current rows and their replacements. The older schema cannot represent deleted rows, so rollback permanently removes the marked rows, their deletion audit, and retained credentials and tokens for removed members. Take a database backup before rolling back if that history needs to be kept.

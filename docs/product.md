@@ -9,6 +9,7 @@ Homeganizr is a web app for running a house. Version 1 covers household tasks an
 1. **No blame.** Misses and discards are stored in the database and shown nowhere. No statistics, streaks, miss counts or guilt copy. A task that is past its date is shown plainly, without alarm styling.
 2. **Assignment is optional.** A task may be given to a person, a room, both or neither.
 3. **Scheduling flexibility comes first.** The schedule rules below are the heart of v1 and must be exact.
+4. **Deletion is final in the app** (owner's decision, 2026-12-08). When a member deletes a task or room, removes a member, or withdraws an invite, the database keeps the row with the time and who did it. The app and agents treat the row as absent, including in lists, counts and filters. There is no restore action. [[#Tokens|Agent token revocation]] also keeps the row and ends access. The member's own token list has the status described there. Housekeeping records such as sessions, throttles, rate-limit counters and expired confirmation links can be cleared from the database. See [[tenancy#Rooms]] and [[tenancy#Members and invites]].
 
 ## Vocabulary
 
