@@ -113,19 +113,11 @@ export async function createRoom(request: APIRequestContext, name: string): Prom
 }
 
 /**
- * Moves a task's day (and its single open occurrence's) `days` earlier, in the test database, so that its day has
- * passed. The app refuses a day in the past and the specs do not move the server's clock, so this is the one honest way
- * to get a task into "Still open": the state a task is in after its day goes by. It writes into the scratch database
- * that `scripts/e2e.mjs` made, through the same Compose PostgreSQL, as the admin role, and only
- * - when that database is the run's own scratch one (its name has the scratch form, is the one the application backend
- *   is connected to, and is not the development database);
- * - for the signed-in member's own household and the given task;
- * - in one transaction that fails, changing nothing, unless exactly one task row and one open occurrence row change.
- * Nothing in the app is involved.
+ * Runs SQL as the admin role in this run's own scratch database, after the guards `letDaysPass` describes: the database
+ * is the scratch one the application backend is connected to, never the development database, and lives in this
+ * checkout's Compose PostgreSQL. `statements` gets the database's name so the SQL can check it again. Returns psql's stdout.
  */
-export async function letDaysPass(request: APIRequestContext, taskId: string, days: number) {
-  if (!/^[0-9a-f-]{36}$/.test(taskId)) throw new Error("not a task id");
-  if (!Number.isInteger(days) || days < 0) throw new Error("not a number of days");
+export function inScratchDatabase(statements: (database: string) => string): string {
   const migrate = process.env.HOMEGANIZR_MIGRATE_DATABASE_URL;
   const application = process.env.HOMEGANIZR_DATABASE_URL;
   if (!migrate || !application) throw new Error("the scratch database is not set: run the specs through `mise run e2e`");
@@ -144,11 +136,35 @@ export async function letDaysPass(request: APIRequestContext, taskId: string, da
       throw new Error(`refusing to write: ${target.host} is not this checkout's Compose PostgreSQL (port ${port ?? "unknown"})`);
     }
   }
+  const sql = statements(database);
+  const result = spawnSync("docker", ["compose", "exec", "-T", "postgres", "sh", "-c", `psql -v ON_ERROR_STOP=1 -q --username "$POSTGRES_USER" --dbname ${database}`], {
+    cwd: new URL("../../", import.meta.url).pathname,
+    input: sql,
+    encoding: "utf8",
+  });
+  if (result.status !== 0) throw new Error(`the scratch database refused the change: ${result.stderr}`);
+  return result.stdout;
+}
+
+/**
+ * Moves a task's day (and its single open occurrence's) `days` earlier, in the test database, so that its day has
+ * passed. The app refuses a day in the past and the specs do not move the server's clock, so this is the one honest way
+ * to get a task into "Still open": the state a task is in after its day goes by. It writes into the scratch database
+ * that `scripts/e2e.mjs` made, through the same Compose PostgreSQL, as the admin role, and only
+ * - when that database is the run's own scratch one (its name has the scratch form, is the one the application backend
+ *   is connected to, and is not the development database);
+ * - for the signed-in member's own household and the given task;
+ * - in one transaction that fails, changing nothing, unless exactly one task row and one open occurrence row change.
+ * Nothing in the app is involved.
+ */
+export async function letDaysPass(request: APIRequestContext, taskId: string, days: number) {
+  if (!/^[0-9a-f-]{36}$/.test(taskId)) throw new Error("not a task id");
+  if (!Number.isInteger(days) || days < 0) throw new Error("not a number of days");
   const me = await request.get("/api/v1/me");
   expect(me.status()).toBe(200);
   const household = ((await me.json()) as { household: { id: string } }).household.id;
   if (!/^[0-9a-f-]{36}$/.test(household)) throw new Error("not a household id");
-  const sql = `BEGIN;
+  inScratchDatabase((database) => `BEGIN;
 DO $$
 DECLARE changed integer;
 BEGIN
@@ -161,13 +177,7 @@ BEGIN
   IF changed <> 1 THEN RAISE EXCEPTION 'expected one open occurrence, changed %', changed; END IF;
 END $$;
 COMMIT;
-`;
-  const result = spawnSync("docker", ["compose", "exec", "-T", "postgres", "sh", "-c", `psql -v ON_ERROR_STOP=1 -q --username "$POSTGRES_USER" --dbname ${database}`], {
-    cwd: new URL("../../", import.meta.url).pathname,
-    input: sql,
-    encoding: "utf8",
-  });
-  if (result.status !== 0) throw new Error(`could not move the task's day: ${result.stderr}`);
+`);
 }
 
 /** Whole days from `from` to `to` (both "YYYY-MM-DD"). */
