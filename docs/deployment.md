@@ -74,6 +74,7 @@ For development, `mise run db:up` starts Mailpit alongside PostgreSQL and Valkey
 |---|---|
 | Metrics | The metrics address (`HOMEGANIZR_METRICS_ADDR`) must not be reachable from the internet. |
 | Logs | The development log collector must not be used in production: it needs access to Docker itself. How logs are collected in production is decided when hosting is chosen. |
+| PostgreSQL logs | Set both `log_parameter_max_length` and `log_parameter_max_length_on_error` to `0` for application connections. Invite redemption sends the decoded link token as a bound parameter. On managed PostgreSQL, verify the provider applies both settings and leaves bind values out of any additional SQL diagnostics. See [[observability#Logging]]. |
 | Secrets | Supply deployment credentials through your configuration. Flags, `HOMEGANIZR_*` variables and an optional `--config` file are described in [[architecture#Go conventions]]. Use credentials reserved for the deployment. |
 | Sign-in cookie | `HOMEGANIZR_SESSION_COOKIE_SECURE` is on by default. It can be turned off for a loopback HTTP public origin in development. |
 | Behind a proxy | Set `HOMEGANIZR_HTTP_TRUSTED_PROXIES` to your proxy's addresses. Without it every visitor appears to come from the proxy, and the limits on wrong sign-in tries, on household creation and on [[tenancy#Agent tokens|wrong agent tokens]] count them as one. A proxy must also pass `/mcp` and its `Authorization` header through to the app. |
@@ -88,6 +89,8 @@ For development, `mise run db:up` starts Mailpit alongside PostgreSQL and Valkey
 | Agent token limits | `HOMEGANIZR_AGENT_TOKENS_FAILURE_LIMIT` (20) wrong tokens an hour from one address and `HOMEGANIZR_AGENT_TOKENS_FAILURE_NETWORK_LIMIT` (200) from one IPv6 /48 before a wrong token is asked to wait; `HOMEGANIZR_AGENT_TOKENS_CREATION_LIMIT` (50) tokens a member may create in 30 days; `HOMEGANIZR_AGENT_TOKENS_WRITE_RATE_PER_MINUTE` (10) and `HOMEGANIZR_AGENT_TOKENS_WRITE_BURST` (5) for a member's changes to tokens and limits. See [[tenancy#Agent tokens]]. |
 | Clean-up | Expired sessions, expired household confirmations and old counters are removed at startup and every `HOMEGANIZR_SWEEP_INTERVAL` (1h, at least 1m). `HOMEGANIZR_SIGN_IN_EMAIL_WINDOW` is at most 1h. |
 | Migrations | Use the same migration role for each run, before starting a new version of `serve`. An advisory lock serializes concurrent runs. A migration gives up after five seconds waiting for a table lock. |
+
+The database operator sets `log_parameter_max_length` for the application role or database using an administrative role with permission to change it. Verify both logging settings from an application connection with `SHOW log_parameter_max_length` and `SHOW log_parameter_max_length_on_error`.
 
 ## Known limits
 
