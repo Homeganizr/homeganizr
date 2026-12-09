@@ -36,9 +36,10 @@ export function NowScreen() {
   const words = useScheduleWords();
   const location = useLocation();
   const navigate = useNavigate();
-  const now = useNow();
+  const me = useMe().data;
+  const now = useNow({ householdTimeZone: me?.household.time_zone });
   const filters = useFilter();
-  const timeFormat = useMe().data?.member.time_format;
+  const timeFormat = me?.member.time_format;
   const { region, note, setNote, announce, add, clear, announcedRef } = useRowFeedback<Note | { kind: "savedLater"; date: string }>();
   const todayId = useId();
   const openId = useId();
