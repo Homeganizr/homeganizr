@@ -30,7 +30,7 @@ export const zWsRoomsChanged = z.object({
 });
 
 /**
- * Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, and an open task again.
+ * Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, the list of tasks, and an open task again. Pausing, resuming and deleting a task send it too.
  */
 export const zWsTasksChanged = z.object({
     type: z.enum(['tasks.changed'])
@@ -461,6 +461,51 @@ export const zUpcoming = z.object({
 });
 
 /**
+ * When a running task is next. today: it is on Now for today. on_list_now: it is on Now from an earlier day (no date is given, and nothing says since when). date: its next date is after today, in next_date. deadline: a one-off task whose deadline, in next_date, is after today. any_time: a one-off task with no date.
+ */
+export const zTaskNext = z.enum([
+    'today',
+    'on_list_now',
+    'date',
+    'deadline',
+    'any_time'
+]);
+
+/**
+ * A task with something to do, with what its row shows and when it is next.
+ */
+export const zRunningTask = z.object({
+    id: z.uuid(),
+    title: z.string(),
+    schedule: zTaskSchedule,
+    time_of_day: z.optional(zTimeOfDay),
+    assignee: z.optional(zHouseholdMember),
+    room: z.optional(zRoom),
+    next: zTaskNext,
+    next_date: z.optional(z.iso.date())
+});
+
+/**
+ * A paused task, with what its row shows. Nothing about when or by whom it was paused.
+ */
+export const zPausedTask = z.object({
+    id: z.uuid(),
+    title: z.string(),
+    schedule: zTaskSchedule,
+    assignee: z.optional(zHouseholdMember),
+    room: z.optional(zRoom)
+});
+
+/**
+ * The household's tasks, for the All tasks screen: those with something to do and the paused ones. Nothing finished, deleted, done, discarded, missed or replaced.
+ */
+export const zTaskList = z.object({
+    today: z.iso.date(),
+    running: z.array(zRunningTask).check(z.maxLength(1000)),
+    paused: z.array(zPausedTask).check(z.maxLength(1000))
+});
+
+/**
  * A task's definition, as the task editor shows it.
  */
 export const zTask = z.object({
@@ -470,6 +515,7 @@ export const zTask = z.object({
     schedule: zTaskSchedule,
     time_of_day: z.optional(zTimeOfDay),
     miss_policy: zMissPolicy,
+    paused: z.boolean(),
     assignee_id: z.optional(z.uuid()),
     room_id: z.optional(z.uuid())
 });
@@ -690,12 +736,26 @@ export const zGetNowResponse = zNow;
  */
 export const zGetUpcomingResponse = zUpcoming;
 
+/**
+ * The household's day, its running tasks and its paused tasks, each in order.
+ */
+export const zListTasksResponse = zTaskList;
+
 export const zCreateTaskBody = zTaskInput;
 
 /**
  * The task was created, and from which day it shows on Now.
  */
 export const zCreateTaskResponse = zSavedTask;
+
+export const zDeleteTaskPath = z.object({
+    taskId: z.uuid()
+});
+
+/**
+ * The task is gone.
+ */
+export const zDeleteTaskResponse = z.void();
 
 export const zGetTaskPath = z.object({
     taskId: z.uuid()
@@ -716,6 +776,24 @@ export const zUpdateTaskPath = z.object({
  * The task, after the change, and from which day it shows on Now.
  */
 export const zUpdateTaskResponse = zSavedTask;
+
+export const zPauseTaskPath = z.object({
+    taskId: z.uuid()
+});
+
+/**
+ * The task, now paused.
+ */
+export const zPauseTaskResponse = zSavedTask;
+
+export const zResumeTaskPath = z.object({
+    taskId: z.uuid()
+});
+
+/**
+ * The task, running again, and from which day it shows on Now.
+ */
+export const zResumeTaskResponse = zSavedTask;
 
 export const zCompleteOccurrencePath = z.object({
     occurrenceId: z.uuid()

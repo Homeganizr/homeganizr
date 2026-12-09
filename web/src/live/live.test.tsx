@@ -44,9 +44,9 @@ async function waitForNextSocket(limit = 2 * maxDelay) {
 }
 
 /** Signed-in app on House, its live socket open. */
-async function openApp(extra: Parameters<typeof mockSession>[1] = {}, options?: { navigation: true }) {
+async function openApp(extra: Parameters<typeof mockSession>[1] = {}) {
   server = mockSession(sam, extra);
-  const view = renderApp("/house", options);
+  const view = renderApp("/house");
   await screen.findByRole("heading", { level: 1, name: "House" });
   await waitFor(() => expect(FakeWebSocket.all).toHaveLength(1));
   const socket = lastSocket();
@@ -575,7 +575,7 @@ test("me.updated refreshes an open preview and updates Now and House without sav
     "GET /api/v1/now": () => json(200, { ...emptyNow(), due_today: [entry(1, timed.title, { time_of_day: timed.time_of_day, schedule: timed.schedule })] }),
     [`GET /api/v1/tasks/${timed.id}`]: () => json(200, timed),
     "POST /api/v1/schedule/preview": () => json(200, { sentence, nextDates: [] }),
-  }, { navigation: true });
+  });
   expect(screen.getByRole("radio", { name: /^12-hour/ })).toBeChecked();
   await act(async () => navigate(`/tasks/${timed.id}`));
   expect(await screen.findByText(sentence)).toBeVisible();

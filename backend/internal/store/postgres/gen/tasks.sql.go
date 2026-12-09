@@ -14,8 +14,10 @@ import (
 )
 
 const closeOccurrence = `-- name: CloseOccurrence :execrows
-UPDATE occurrences SET state = $1, acted_on = $2, acted_by = $3, acted_at = $4
-WHERE household_id = $5 AND id = $6 AND state = 'open'
+UPDATE occurrences o SET state = $1, acted_on = $2, acted_by = $3, acted_at = $4
+WHERE o.household_id = $5 AND o.id = $6 AND o.state = 'open'
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
 `
 
 type CloseOccurrenceParams struct {
@@ -27,7 +29,8 @@ type CloseOccurrenceParams struct {
 	ID          uuid.UUID
 }
 
-// Only an open occurrence changes state; 0 rows means it was not open.
+// Only an open occurrence changes state; 0 rows means it was not open (or
+// its task is deleted).
 func (q *Queries) CloseOccurrence(ctx context.Context, arg CloseOccurrenceParams) (int64, error) {
 	result, err := q.db.Exec(ctx, closeOccurrence,
 		arg.State,
@@ -44,11 +47,28 @@ func (q *Queries) CloseOccurrence(ctx context.Context, arg CloseOccurrenceParams
 }
 
 const countOpenOccurrences = `-- name: CountOpenOccurrences :one
-SELECT count(*)::int FROM occurrences WHERE household_id = $1 AND state = 'open'
+SELECT count(*)::int FROM occurrences o
+JOIN tasks t ON t.household_id = o.household_id AND t.id = o.task_id
+WHERE o.household_id = $1 AND o.state = 'open' AND t.paused_at IS NULL AND t.deleted_at IS NULL
 `
 
+// The tasks with something to do: a paused or deleted task never has an
+// open occurrence (00011, the service's rule); the join says so a second
+// time.
 func (q *Queries) CountOpenOccurrences(ctx context.Context, householdID uuid.UUID) (int32, error) {
 	row := q.db.QueryRow(ctx, countOpenOccurrences, householdID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countPausedTasks = `-- name: CountPausedTasks :one
+SELECT count(*)::int FROM tasks WHERE household_id = $1 AND paused_at IS NOT NULL AND deleted_at IS NULL
+`
+
+// The household's paused tasks, for their ceiling (tasks_paused_idx).
+func (q *Queries) CountPausedTasks(ctx context.Context, householdID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countPausedTasks, householdID)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -65,7 +85,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7,
     $12, $13, $14, $15, $16,
     $17, $18, $19, $20, $21,
     $22, $23, $24, $24)
-RETURNING id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, miss_policy, time_of_day
+RETURNING id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, miss_policy, time_of_day, paused_at, deleted_at, deleted_by
 `
 
 type CreateTaskParams struct {
@@ -149,13 +169,18 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, e
 		&i.CalendarFrom,
 		&i.MissPolicy,
 		&i.TimeOfDay,
+		&i.PausedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
 
 const deleteFollowingOccurrence = `-- name: DeleteFollowingOccurrence :execrows
-DELETE FROM occurrences
-WHERE household_id = $1 AND id = $2 AND state = 'open' AND follows_id IS NOT NULL
+DELETE FROM occurrences o
+WHERE o.household_id = $1 AND o.id = $2 AND o.state = 'open' AND o.follows_id IS NOT NULL
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
 `
 
 type DeleteFollowingOccurrenceParams struct {
@@ -174,8 +199,38 @@ func (q *Queries) DeleteFollowingOccurrence(ctx context.Context, arg DeleteFollo
 	return result.RowsAffected(), nil
 }
 
+const deleteTask = `-- name: DeleteTask :execrows
+UPDATE tasks SET deleted_at = $1, deleted_by = $2
+WHERE household_id = $3 AND id = $4 AND deleted_at IS NULL
+`
+
+type DeleteTaskParams struct {
+	At          *time.Time
+	DeletedBy   *uuid.UUID
+	HouseholdID uuid.UUID
+	ID          uuid.UUID
+}
+
+// Marks a task deleted, by the member: it and its occurrences are kept, and
+// no query of the app reads it again. 0 rows means it was deleted already
+// (or is not the household's).
+func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTask,
+		arg.At,
+		arg.DeletedBy,
+		arg.HouseholdID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getFollowingOccurrence = `-- name: GetFollowingOccurrence :one
-SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences WHERE household_id = $1 AND follows_id = $2
+SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences o WHERE o.household_id = $1 AND o.follows_id = $2
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
 `
 
 type GetFollowingOccurrenceParams struct {
@@ -204,8 +259,10 @@ func (q *Queries) GetFollowingOccurrence(ctx context.Context, arg GetFollowingOc
 }
 
 const getLatestOccurrence = `-- name: GetLatestOccurrence :one
-SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences WHERE household_id = $1 AND task_id = $2
-ORDER BY created_at DESC, id DESC
+SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences o WHERE o.household_id = $1 AND o.task_id = $2
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
+ORDER BY o.created_at DESC, o.id DESC
 LIMIT 1
 `
 
@@ -246,6 +303,13 @@ type GetOccurrenceParams struct {
 	ID          uuid.UUID
 }
 
+// The one occurrence query that still reads an occurrence of a deleted task,
+// on purpose: the service (lockOccurrence) reads the occurrence first, to
+// learn its task, then that task's row through GetTaskForUpdate, which
+// excludes a deleted task. Finding the occurrence but not its task is how
+// it tells "its task was deleted" (an undo answers cannot_undo) from "no
+// such occurrence" (occurrence_not_found). Nothing is returned to a caller
+// from an occurrence read here before its task's row has been read that way.
 func (q *Queries) GetOccurrence(ctx context.Context, arg GetOccurrenceParams) (Occurrence, error) {
 	row := q.db.QueryRow(ctx, getOccurrence, arg.HouseholdID, arg.ID)
 	var i Occurrence
@@ -265,7 +329,9 @@ func (q *Queries) GetOccurrence(ctx context.Context, arg GetOccurrenceParams) (O
 }
 
 const getOpenOccurrence = `-- name: GetOpenOccurrence :one
-SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences WHERE household_id = $1 AND task_id = $2 AND state = 'open'
+SELECT id, household_id, task_id, state, due, acted_on, acted_by, acted_at, created_at, follows_id FROM occurrences o WHERE o.household_id = $1 AND o.task_id = $2 AND o.state = 'open'
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
 `
 
 type GetOpenOccurrenceParams struct {
@@ -273,6 +339,10 @@ type GetOpenOccurrenceParams struct {
 	TaskID      uuid.UUID
 }
 
+// Not for a deleted task, as the occurrence queries below: every caller has
+// read the task's row first, with deleted ones excluded, so the condition
+// changes no answer today; it keeps one that does not from reading a
+// deleted task's occurrence.
 func (q *Queries) GetOpenOccurrence(ctx context.Context, arg GetOpenOccurrenceParams) (Occurrence, error) {
 	row := q.db.QueryRow(ctx, getOpenOccurrence, arg.HouseholdID, arg.TaskID)
 	var i Occurrence
@@ -292,7 +362,7 @@ func (q *Queries) GetOpenOccurrence(ctx context.Context, arg GetOpenOccurrencePa
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, miss_policy, time_of_day FROM tasks WHERE household_id = $1 AND id = $2
+SELECT id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, miss_policy, time_of_day, paused_at, deleted_at, deleted_by FROM tasks WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
 type GetTaskParams struct {
@@ -300,6 +370,7 @@ type GetTaskParams struct {
 	ID          uuid.UUID
 }
 
+// A deleted task is never read again (00011): it is not found.
 func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) {
 	row := q.db.QueryRow(ctx, getTask, arg.HouseholdID, arg.ID)
 	var i Task
@@ -329,12 +400,15 @@ func (q *Queries) GetTask(ctx context.Context, arg GetTaskParams) (Task, error) 
 		&i.CalendarFrom,
 		&i.MissPolicy,
 		&i.TimeOfDay,
+		&i.PausedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
 
 const getTaskForUpdate = `-- name: GetTaskForUpdate :one
-SELECT id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, miss_policy, time_of_day FROM tasks WHERE household_id = $1 AND id = $2 FOR UPDATE
+SELECT id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, miss_policy, time_of_day, paused_at, deleted_at, deleted_by FROM tasks WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL FOR UPDATE
 `
 
 type GetTaskForUpdateParams struct {
@@ -343,7 +417,11 @@ type GetTaskForUpdateParams struct {
 }
 
 // Holds the task's row until the transaction ends: every change to a task or
-// to its occurrences takes it first, so they happen one after the other.
+// to its occurrences takes it first, so they happen one after the other. A
+// deleted task is not found. A change that waited here for the task's
+// deletion finds no row (PostgreSQL checks the WHERE again on the row the
+// deletion committed, which now has deleted_at set, and neither returns nor
+// locks it), so it sees the task as deleted.
 func (q *Queries) GetTaskForUpdate(ctx context.Context, arg GetTaskForUpdateParams) (Task, error) {
 	row := q.db.QueryRow(ctx, getTaskForUpdate, arg.HouseholdID, arg.ID)
 	var i Task
@@ -373,6 +451,9 @@ func (q *Queries) GetTaskForUpdate(ctx context.Context, arg GetTaskForUpdatePara
 		&i.CalendarFrom,
 		&i.MissPolicy,
 		&i.TimeOfDay,
+		&i.PausedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
@@ -390,7 +471,7 @@ FROM occurrences o
 JOIN tasks t ON t.household_id = o.household_id AND t.id = o.task_id
 LEFT JOIN members m ON m.household_id = t.household_id AND m.id = t.assignee_id
 LEFT JOIN rooms r ON r.household_id = t.household_id AND r.id = t.room_id
-WHERE o.household_id = $1 AND o.state = 'open'
+WHERE o.household_id = $1 AND o.state = 'open' AND t.paused_at IS NULL AND t.deleted_at IS NULL
 `
 
 type ListOpenOccurrencesRow struct {
@@ -426,7 +507,9 @@ type ListOpenOccurrencesRow struct {
 
 // What Now shows: every open occurrence of the household, with its task, its
 // task's member and room when it has them. Not the notes: Now does not show
-// them, and they are the largest column.
+// them, and they are the largest column. A paused or deleted task has no
+// open occurrence (00011); the condition says so a second time, so neither
+// can reach Now, Upcoming, the list of tasks or the roll-forward walk.
 func (q *Queries) ListOpenOccurrences(ctx context.Context, householdID uuid.UUID) ([]ListOpenOccurrencesRow, error) {
 	rows, err := q.db.Query(ctx, listOpenOccurrences, householdID)
 	if err != nil {
@@ -439,6 +522,100 @@ func (q *Queries) ListOpenOccurrences(ctx context.Context, householdID uuid.UUID
 		if err := rows.Scan(
 			&i.OccurrenceID,
 			&i.Due,
+			&i.TaskID,
+			&i.Title,
+			&i.ScheduleKind,
+			&i.OneOffMode,
+			&i.OneOffDate,
+			&i.AfterCompletionEvery,
+			&i.AfterCompletionUnit,
+			&i.AfterCompletionFirstDue,
+			&i.ScheduleEnd,
+			&i.CalendarPattern,
+			&i.CalendarEvery,
+			&i.CalendarUnit,
+			&i.CalendarWeekdays,
+			&i.CalendarDayOfMonth,
+			&i.CalendarOrdinal,
+			&i.CalendarWeekday,
+			&i.CalendarFrom,
+			&i.MissPolicy,
+			&i.TimeOfDay,
+			&i.AssigneeID,
+			&i.RoomID,
+			&i.TaskCreatedAt,
+			&i.TaskUpdatedAt,
+			&i.AssigneeName,
+			&i.AssigneeColour,
+			&i.RoomName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPausedTasks = `-- name: ListPausedTasks :many
+SELECT t.id AS task_id, t.title, t.schedule_kind, t.one_off_mode, t.one_off_date,
+    t.after_completion_every, t.after_completion_unit, t.after_completion_first_due, t.schedule_end,
+    t.calendar_pattern, t.calendar_every, t.calendar_unit, t.calendar_weekdays, t.calendar_day_of_month,
+    t.calendar_ordinal, t.calendar_weekday, t.calendar_from, t.miss_policy, t.time_of_day,
+    t.assignee_id, t.room_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
+    m.name AS assignee_name, m.colour AS assignee_colour,
+    r.name AS room_name
+FROM tasks t
+LEFT JOIN members m ON m.household_id = t.household_id AND m.id = t.assignee_id
+LEFT JOIN rooms r ON r.household_id = t.household_id AND r.id = t.room_id
+WHERE t.household_id = $1 AND t.paused_at IS NOT NULL AND t.deleted_at IS NULL
+`
+
+type ListPausedTasksRow struct {
+	TaskID                  uuid.UUID
+	Title                   string
+	ScheduleKind            string
+	OneOffMode              *string
+	OneOffDate              pgtype.Date
+	AfterCompletionEvery    *int32
+	AfterCompletionUnit     *string
+	AfterCompletionFirstDue pgtype.Date
+	ScheduleEnd             pgtype.Date
+	CalendarPattern         *string
+	CalendarEvery           *int32
+	CalendarUnit            *string
+	CalendarWeekdays        *int16
+	CalendarDayOfMonth      *int16
+	CalendarOrdinal         *int16
+	CalendarWeekday         *string
+	CalendarFrom            pgtype.Date
+	MissPolicy              string
+	TimeOfDay               pgtype.Time
+	AssigneeID              *uuid.UUID
+	RoomID                  *uuid.UUID
+	TaskCreatedAt           time.Time
+	TaskUpdatedAt           time.Time
+	AssigneeName            *string
+	AssigneeColour          *string
+	RoomName                *string
+}
+
+// The household's paused tasks that are not deleted, with what a row of the
+// list of tasks shows: the task, its member and room when it has them. Not
+// the notes, as for Now. In no particular order: the service sorts them by
+// title in the member's language.
+func (q *Queries) ListPausedTasks(ctx context.Context, householdID uuid.UUID) ([]ListPausedTasksRow, error) {
+	rows, err := q.db.Query(ctx, listPausedTasks, householdID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPausedTasksRow
+	for rows.Next() {
+		var i ListPausedTasksRow
+		if err := rows.Scan(
 			&i.TaskID,
 			&i.Title,
 			&i.ScheduleKind,
@@ -511,7 +688,11 @@ type OpenOccurrenceParams struct {
 }
 
 // follows_id names the occurrence whose completion or discard set this one
-// (00007); NULL for a task's first occurrence and one an edit opens.
+// (00007); NULL for a task's first occurrence and one an edit opens. Like
+// RecordClosedOccurrences, it does not check that the task is not deleted:
+// it runs only for a task created in the same transaction, or whose row the
+// transaction holds through GetTaskForUpdate (which excludes a deleted
+// task, and keeps it from being deleted until the transaction ends).
 func (q *Queries) OpenOccurrence(ctx context.Context, arg OpenOccurrenceParams) (Occurrence, error) {
 	row := q.db.QueryRow(ctx, openOccurrence,
 		arg.ID,
@@ -578,8 +759,10 @@ func (q *Queries) RecordClosedOccurrences(ctx context.Context, arg RecordClosedO
 }
 
 const reopenOccurrence = `-- name: ReopenOccurrence :execrows
-UPDATE occurrences SET state = 'open', acted_on = NULL, acted_by = NULL, acted_at = NULL
-WHERE household_id = $1 AND id = $2 AND state IN ('done', 'discarded')
+UPDATE occurrences o SET state = 'open', acted_on = NULL, acted_by = NULL, acted_at = NULL
+WHERE o.household_id = $1 AND o.id = $2 AND o.state IN ('done', 'discarded')
+AND EXISTS (SELECT 1 FROM tasks t
+    WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
 `
 
 type ReopenOccurrenceParams struct {
@@ -597,6 +780,57 @@ func (q *Queries) ReopenOccurrence(ctx context.Context, arg ReopenOccurrencePara
 	return result.RowsAffected(), nil
 }
 
+const setTaskPaused = `-- name: SetTaskPaused :one
+UPDATE tasks SET paused_at = $1
+WHERE household_id = $2 AND id = $3 AND deleted_at IS NULL
+RETURNING id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, miss_policy, time_of_day, paused_at, deleted_at, deleted_by
+`
+
+type SetTaskPausedParams struct {
+	PausedAt    *time.Time
+	HouseholdID uuid.UUID
+	ID          uuid.UUID
+}
+
+// Pauses (@paused_at set) or resumes (NULL) a task that is not deleted.
+// Whether it may be is the service's rule; tasks_paused_repeating refuses a
+// one-off task a second time.
+func (q *Queries) SetTaskPaused(ctx context.Context, arg SetTaskPausedParams) (Task, error) {
+	row := q.db.QueryRow(ctx, setTaskPaused, arg.PausedAt, arg.HouseholdID, arg.ID)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.HouseholdID,
+		&i.Title,
+		&i.Notes,
+		&i.ScheduleKind,
+		&i.OneOffMode,
+		&i.OneOffDate,
+		&i.AssigneeID,
+		&i.RoomID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AfterCompletionEvery,
+		&i.AfterCompletionUnit,
+		&i.AfterCompletionFirstDue,
+		&i.ScheduleEnd,
+		&i.CalendarPattern,
+		&i.CalendarEvery,
+		&i.CalendarUnit,
+		&i.CalendarWeekdays,
+		&i.CalendarDayOfMonth,
+		&i.CalendarOrdinal,
+		&i.CalendarWeekday,
+		&i.CalendarFrom,
+		&i.MissPolicy,
+		&i.TimeOfDay,
+		&i.PausedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
+	)
+	return i, err
+}
+
 const updateTask = `-- name: UpdateTask :one
 UPDATE tasks SET title = $1, notes = $2, schedule_kind = $3, one_off_mode = $4,
     one_off_date = $5, after_completion_every = $6,
@@ -606,8 +840,8 @@ UPDATE tasks SET title = $1, notes = $2, schedule_kind = $3, one_off_mode = $4,
     calendar_day_of_month = $14, calendar_ordinal = $15,
     calendar_weekday = $16, calendar_from = $17, miss_policy = $18,
     time_of_day = $19, assignee_id = $20, room_id = $21, updated_at = $22
-WHERE household_id = $23 AND id = $24
-RETURNING id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, miss_policy, time_of_day
+WHERE household_id = $23 AND id = $24 AND deleted_at IS NULL
+RETURNING id, household_id, title, notes, schedule_kind, one_off_mode, one_off_date, assignee_id, room_id, created_at, updated_at, after_completion_every, after_completion_unit, after_completion_first_due, schedule_end, calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month, calendar_ordinal, calendar_weekday, calendar_from, miss_policy, time_of_day, paused_at, deleted_at, deleted_by
 `
 
 type UpdateTaskParams struct {
@@ -691,6 +925,9 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (Task, e
 		&i.CalendarFrom,
 		&i.MissPolicy,
 		&i.TimeOfDay,
+		&i.PausedAt,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }

@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
-import { backTarget, openedFromUpcoming, upcomingRoute, useEditorLinkState, type EditorState } from "./backTarget";
+import { backTarget, openedFromTasks, openedFromUpcoming, tasksRoute, upcomingRoute, useEditorLinkState, type EditorState } from "./backTarget";
 
 /** What a screen's link to the editor carries, on the screen the router opened for `path`, and which screen that is. */
 function linkStateAt(path: string): { route: string; state: EditorState } {
@@ -13,6 +13,7 @@ function linkStateAt(path: string): { route: string; state: EditorState } {
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path={upcomingRoute} element={<Probe route="upcoming" />} />
+        <Route path={tasksRoute} element={<Probe route="tasks" />} />
         <Route path="*" element={<Probe route="other" />} />
       </Routes>
     </MemoryRouter>,
@@ -45,4 +46,18 @@ test("the editor goes back to where it came from, search included, and to Now ot
   expect(backTarget({ from: "/tasks/x" })).toBe("/now");
   expect(backTarget({ from: "//elsewhere.example" })).toBe("/now");
   expect(backTarget(null)).toBe("/now");
+});
+
+test("All tasks is said exactly when the router opens All tasks: any case, a trailing slash, an encoded letter, a search", () => {
+  for (const path of ["/tasks", "/tasks/", "/Tasks", "/TASKS/", "/%74asks?q=mow&sort=az", "/tasks/?q=mow&sort=az"]) {
+    const { route, state } = linkStateAt(path);
+    expect([path, route, openedFromTasks(state)]).toEqual([path, "tasks", true]);
+  }
+  for (const path of ["/now", "/tasksx", "/tasks/new", "/upcoming"]) expect(openedFromTasks(linkStateAt(path).state)).toBe(false);
+  for (const state of [null, {}, { from: "/tasks" }, { tasks: "yes" }]) expect(openedFromTasks(state)).toBe(false);
+});
+
+test("a way back to All tasks is kept in any spelling the router accepts; an editor address is never one", () => {
+  for (const from of ["/tasks/?q=mow&sort=az", "/Tasks?q=mow", "/tasks#top"]) expect(backTarget({ from })).toBe(from);
+  for (const from of ["/tasks/new", "/tasks/new/", "/Tasks/NEW?x=1", "/tasks/5a0e5f1e-0000-4000-8000-000000000001/"]) expect(backTarget({ from })).toBe("/now");
 });

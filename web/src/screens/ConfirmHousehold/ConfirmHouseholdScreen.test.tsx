@@ -128,7 +128,7 @@ test("a cross-tab conflict opens the current account and the original email link
       ? json(409, { code: "confirmation_already_signed_in", message: sam.member.email })
       : json(201, owner),
   });
-  const { client, navigate } = renderApp(link, { navigation: true });
+  const { client, navigate } = renderApp(link);
   await user.type(await screen.findByLabelText("Password"), password);
   signedInElsewhere = true;
   await user.click(confirm());

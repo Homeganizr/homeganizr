@@ -18,7 +18,7 @@ const invalidEmail = { code: "invalid_email", message: "Check that email address
 /** Shows the screen once it has asked whether creation is open. */
 async function open(handlers: Parameters<typeof mockSession>[1] = {}, creationOpen = true) {
   server = mockSession(null, handlers, creationOpen);
-  const view = renderApp("/create", { navigation: true });
+  const view = renderApp("/create");
   await screen.findByLabelText("Your name");
   return view;
 }

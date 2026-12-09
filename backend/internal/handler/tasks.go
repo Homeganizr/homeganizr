@@ -29,6 +29,10 @@ type Tasks interface {
 	Complete(ctx context.Context, occurrenceID uuid.UUID) (schedule.Date, error)
 	Discard(ctx context.Context, occurrenceID uuid.UUID) (schedule.Date, error)
 	Undo(ctx context.Context, occurrenceID uuid.UUID) error
+	ListTasks(ctx context.Context) (service.TaskList, error)
+	Pause(ctx context.Context, id uuid.UUID) (service.SavedTask, error)
+	Resume(ctx context.Context, id uuid.UUID) (service.SavedTask, error)
+	Delete(ctx context.Context, id uuid.UUID) error
 }
 
 // WithTasks gives the handler the task service. It returns h.
@@ -49,6 +53,9 @@ const (
 	codeOccurrenceNotOpen  = "occurrence_not_open"
 	codeCannotUndo         = "cannot_undo"
 	codeInvalidTimeOfDay   = "invalid_time_of_day"
+	codeTaskNotRepeating   = "task_not_repeating"
+	codeTaskEnded          = "task_ended"
+	codeTooManyPaused      = "too_many_paused_tasks"
 )
 
 func (h *Handler) GetNow(ctx context.Context, _ gen.GetNowRequestObject) (gen.GetNowResponseObject, error) {
@@ -223,6 +230,94 @@ func (h *Handler) UndoOccurrence(ctx context.Context, req gen.UndoOccurrenceRequ
 	return nil, err
 }
 
+func (h *Handler) ListTasks(ctx context.Context, _ gen.ListTasksRequestObject) (gen.ListTasksResponseObject, error) {
+	list, err := h.tasks.ListTasks(ctx)
+	if errors.Is(err, service.ErrTasksBusy) {
+		r := refusal{status: http.StatusServiceUnavailable, code: codeUnavailable, id: i18n.ErrorNowBusy}
+		return gen.ListTasks503JSONResponse{NowBusyJSONResponse: gen.NowBusyJSONResponse(refuse(ctx, r))}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return gen.ListTasks200JSONResponse{
+		Today: dateToAPI(list.Today), Running: runningTasksToAPI(ctx, list.Running), Paused: pausedTasksToAPI(ctx, list.Paused),
+	}, nil
+}
+
+func (h *Handler) PauseTask(ctx context.Context, req gen.PauseTaskRequestObject) (gen.PauseTaskResponseObject, error) {
+	task, err := h.tasks.Pause(ctx, req.TaskId)
+	if err == nil {
+		out, err := taskToAPI(task.Task)
+		if err != nil {
+			return nil, err
+		}
+		return gen.PauseTask200JSONResponse(savedTaskToAPI(out, task.ShowsOnNowFrom)), nil
+	}
+	var tooMany *service.TooManyError
+	switch {
+	case errors.Is(err, service.ErrTaskNotFound):
+		return gen.PauseTask404JSONResponse{TaskNotFoundJSONResponse: gen.TaskNotFoundJSONResponse(refuse(ctx, taskNotFound()))}, nil
+	case errors.Is(err, service.ErrTaskNotRepeating):
+		return gen.PauseTask422JSONResponse{TaskNotRepeatingJSONResponse: gen.TaskNotRepeatingJSONResponse(refuse(ctx, taskNotRepeating()))}, nil
+	case errors.Is(err, service.ErrTaskEnded):
+		return gen.PauseTask409JSONResponse(refuse(ctx, refusal{status: http.StatusConflict, code: codeTaskEnded, id: i18n.ErrorTaskEnded})), nil
+	case errors.Is(err, service.ErrTooManyPaused):
+		return gen.PauseTask409JSONResponse(refuse(ctx, refusal{status: http.StatusConflict, code: codeTooManyPaused, id: i18n.ErrorTooManyPausedTasks})), nil
+	case errors.Is(err, service.ErrTasksBusy):
+		r, _ := taskRefusal(err)
+		return gen.PauseTask503JSONResponse{TasksBusyJSONResponse: gen.TasksBusyJSONResponse(refuse(ctx, r))}, nil
+	case errors.As(err, &tooMany):
+		return gen.PauseTask429JSONResponse{TooManyRequestsJSONResponse: tooManyTaskWrites(ctx, tooMany)}, nil
+	}
+	return nil, err
+}
+
+func (h *Handler) ResumeTask(ctx context.Context, req gen.ResumeTaskRequestObject) (gen.ResumeTaskResponseObject, error) {
+	task, err := h.tasks.Resume(ctx, req.TaskId)
+	if err == nil {
+		out, err := taskToAPI(task.Task)
+		if err != nil {
+			return nil, err
+		}
+		return gen.ResumeTask200JSONResponse(savedTaskToAPI(out, task.ShowsOnNowFrom)), nil
+	}
+	var tooMany *service.TooManyError
+	switch {
+	case errors.Is(err, service.ErrTaskNotFound):
+		return gen.ResumeTask404JSONResponse{TaskNotFoundJSONResponse: gen.TaskNotFoundJSONResponse(refuse(ctx, taskNotFound()))}, nil
+	case errors.Is(err, service.ErrTaskNotRepeating):
+		return gen.ResumeTask422JSONResponse{TaskNotRepeatingJSONResponse: gen.TaskNotRepeatingJSONResponse(refuse(ctx, taskNotRepeating()))}, nil
+	case errors.Is(err, service.ErrTaskEnded):
+		return gen.ResumeTask409JSONResponse(refuse(ctx, refusal{status: http.StatusConflict, code: codeTaskEnded, id: i18n.ErrorTaskEnded})), nil
+	case errors.Is(err, service.ErrTooManyTasks):
+		r, _ := taskRefusal(err)
+		return gen.ResumeTask409JSONResponse(refuse(ctx, r)), nil
+	case errors.Is(err, service.ErrTasksBusy):
+		r, _ := taskRefusal(err)
+		return gen.ResumeTask503JSONResponse{TasksBusyJSONResponse: gen.TasksBusyJSONResponse(refuse(ctx, r))}, nil
+	case errors.As(err, &tooMany):
+		return gen.ResumeTask429JSONResponse{TooManyRequestsJSONResponse: tooManyTaskWrites(ctx, tooMany)}, nil
+	}
+	return nil, err
+}
+
+func (h *Handler) DeleteTask(ctx context.Context, req gen.DeleteTaskRequestObject) (gen.DeleteTaskResponseObject, error) {
+	err := h.tasks.Delete(ctx, req.TaskId)
+	var tooMany *service.TooManyError
+	switch {
+	case err == nil:
+		return gen.DeleteTask204Response{}, nil
+	case errors.Is(err, service.ErrTaskNotFound):
+		return gen.DeleteTask404JSONResponse{TaskNotFoundJSONResponse: gen.TaskNotFoundJSONResponse(refuse(ctx, taskNotFound()))}, nil
+	case errors.Is(err, service.ErrTasksBusy):
+		r, _ := taskRefusal(err)
+		return gen.DeleteTask503JSONResponse{TasksBusyJSONResponse: gen.TasksBusyJSONResponse(refuse(ctx, r))}, nil
+	case errors.As(err, &tooMany):
+		return gen.DeleteTask429JSONResponse{TooManyRequestsJSONResponse: tooManyTaskWrites(ctx, tooMany)}, nil
+	}
+	return nil, err
+}
+
 // occurrenceActed is the answer to a completion or a discard: the date of
 // the next occurrence it set, absent when nothing follows. Nothing about the
 // occurrence that was closed.
@@ -301,6 +396,10 @@ func tooManyTaskWrites(ctx context.Context, e *service.TooManyError) gen.TooMany
 		Body:    refuse(ctx, refusal{status: http.StatusTooManyRequests, code: codeTooManyRequests, id: i18n.ErrorTooManyRequests}),
 		Headers: gen.TooManyRequestsResponseHeaders{RetryAfter: retryAfter(e.RetryAfter)},
 	}
+}
+
+func taskNotRepeating() refusal {
+	return refusal{status: http.StatusUnprocessableEntity, code: codeTaskNotRepeating, id: i18n.ErrorTaskNotRepeating}
 }
 
 func taskNotFound() refusal {
@@ -523,7 +622,7 @@ var errNotOneOff = errors.New("the task's schedule is not one-off")
 func savedTaskToAPI(t gen.Task, showsOnNowFrom schedule.Date) gen.SavedTask {
 	out := gen.SavedTask{
 		Id: t.Id, Title: t.Title, Notes: t.Notes, Schedule: t.Schedule, TimeOfDay: t.TimeOfDay, MissPolicy: t.MissPolicy,
-		AssigneeId: t.AssigneeId, RoomId: t.RoomId,
+		Paused: t.Paused, AssigneeId: t.AssigneeId, RoomId: t.RoomId,
 	}
 	if !showsOnNowFrom.IsZero() {
 		d := dateToAPI(showsOnNowFrom)
@@ -539,7 +638,7 @@ func taskToAPI(t store.Task) (gen.Task, error) {
 	}
 	out := gen.Task{
 		Id: t.ID, Title: t.Title, Schedule: sch, TimeOfDay: timeOfDayToAPI(t.TimeOfDay),
-		MissPolicy: missPolicyToAPI(t.Policy), AssigneeId: t.AssigneeID, RoomId: t.RoomID,
+		MissPolicy: missPolicyToAPI(t.Policy), Paused: t.Paused, AssigneeId: t.AssigneeID, RoomId: t.RoomID,
 	}
 	if t.Notes != "" {
 		notes := t.Notes
@@ -636,4 +735,78 @@ func upcomingEntriesToAPI(list []service.UpcomingEntry, sent map[uuid.UUID]struc
 		out = append(out, e)
 	}
 	return out
+}
+
+// nextToAPI is the contract's name of when a running task is next.
+func nextToAPI(n service.Next) gen.TaskNext {
+	switch n {
+	case service.NextToday:
+		return gen.NextToday
+	case service.NextOnListNow:
+		return gen.NextOnListNow
+	case service.NextDeadline:
+		return gen.NextDeadline
+	case service.NextAnyTime:
+		return gen.NextAnyTime
+	}
+	return gen.NextDate
+}
+
+// runningTasksToAPI is the running tasks in their order; never nil. A task
+// whose schedule the contract cannot carry is left out and logged as an
+// error with its id, as for Now. The date goes with next only where next
+// has one: never for on_list_now.
+func runningTasksToAPI(ctx context.Context, list []service.RunningTask) []gen.RunningTask {
+	out := make([]gen.RunningTask, 0, len(list))
+	for _, r := range list {
+		sch, err := taskScheduleToAPI(r.Task.Schedule)
+		if err != nil {
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "task left out of the list: its schedule cannot be sent",
+				slog.String(observability.KeyTaskID, r.Task.ID.String()), observability.Err(err))
+			continue
+		}
+		t := gen.RunningTask{
+			Id: r.Task.ID, Title: r.Task.Title, Schedule: sch, TimeOfDay: timeOfDayToAPI(r.Task.TimeOfDay), Next: nextToAPI(r.Next),
+			Assignee: listedAssignee(r.ListedTask), Room: listedRoom(r.ListedTask),
+		}
+		if (r.Next == service.NextDate || r.Next == service.NextDeadline) && !r.Date.IsZero() {
+			d := dateToAPI(r.Date)
+			t.NextDate = &d
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// pausedTasksToAPI is the paused tasks in their order; never nil. Nothing
+// about when or by whom a task was paused, and no time of day: a paused row
+// shows none.
+func pausedTasksToAPI(ctx context.Context, list []store.ListedTask) []gen.PausedTask {
+	out := make([]gen.PausedTask, 0, len(list))
+	for _, l := range list {
+		sch, err := taskScheduleToAPI(l.Task.Schedule)
+		if err != nil {
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "task left out of the list: its schedule cannot be sent",
+				slog.String(observability.KeyTaskID, l.Task.ID.String()), observability.Err(err))
+			continue
+		}
+		out = append(out, gen.PausedTask{Id: l.Task.ID, Title: l.Task.Title, Schedule: sch, Assignee: listedAssignee(l), Room: listedRoom(l)})
+	}
+	return out
+}
+
+func listedAssignee(l store.ListedTask) *gen.HouseholdMember {
+	if l.Assignee == nil {
+		return nil
+	}
+	m := memberToAPI(*l.Assignee)
+	return &m
+}
+
+func listedRoom(l store.ListedTask) *gen.Room {
+	if l.Room == nil {
+		return nil
+	}
+	r := roomToAPI(*l.Room)
+	return &r
 }

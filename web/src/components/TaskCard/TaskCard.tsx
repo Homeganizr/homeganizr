@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { Button } from "../Button/Button";
 import { Checkbox } from "../Checkbox/Checkbox";
-import { Icon } from "../../shell/icons";
+import { TimePlate } from "../TimePlate/TimePlate";
 import { secondClick } from "../../lib/secondClick";
 import styles from "./TaskCard.module.css";
 
@@ -114,11 +114,7 @@ export function TaskCard({
       <div>
         {time ? (
           <p className={styles.time}>
-            <span className={styles.timeTag}>
-              <Icon name="time" />
-              <span className="sr-only">{t("time.at")}{" "}</span>
-              <time dateTime={time.value}>{time.label}</time>
-            </span>
+            <TimePlate value={time.value} label={time.label} />
           </p>
         ) : null}
         {href ? (

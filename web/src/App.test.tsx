@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { json, mockSession, renderApp, sam } from "./test/server";
 
@@ -86,7 +86,8 @@ test("tab order on the phone: logo, House, the page, then the navigation keys", 
 
 test("the shell asks the server only who is signed in", async () => {
   await renderAt("/tasks");
-  expect(server.requests).toEqual(["GET /api/v1/me"]);
+  // All tasks reads its own list, and nothing else.
+  await waitFor(() => expect(server.requests).toEqual(["GET /api/v1/me", "GET /api/v1/tasks"]));
 });
 
 test("the editor uses the plain page title with a Back key", async () => {

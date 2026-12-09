@@ -425,7 +425,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List the tasks
+         * @description Returns the household's tasks themselves, not their dates, for the All tasks screen: the household's day (today, a date in its time zone), the running tasks and the paused ones. running holds every task that has something to do (today, later, or whenever), already in the order of their next date: the tasks on Now for today first, then those on Now from an earlier day, the earliest first, then the later dates in order, deadlines among them at their date, and the tasks with no date last, the oldest first; within one date, in the order they are due (those with a time of day first, the earliest first, then those without one, the oldest task first), as on Now. Each running task says when it is next, in next and next_date. paused holds the paused tasks, by title. A task that has nothing left to do (a one-off task that was handled, a repeating task past its end date) is in neither list, and nothing says why it left; a deleted task is never returned. Nothing that was done, discarded, missed or replaced is returned, and nothing about when or by whom a task was paused. A household has at most 1000 tasks with something to do and at most 1000 paused tasks, so each list holds at most 1000. Needs a signed-in member; any member may use it. Before answering, the household's tasks are brought up to date on today exactly as for Now: while another request is doing that for the household, this one waits for it, and answers 503 unavailable if it could not take its turn within a few seconds.
+         */
+        get: operations["listTasks"];
         put?: never;
         /**
          * Create a task
@@ -450,15 +454,65 @@ export interface paths {
         };
         /**
          * Read a task
-         * @description Returns a task's definition, as the task editor shows it: its title, notes, schedule, time of day, miss policy, the member it is given to and its room. Needs a signed-in member; any member may use it.
+         * @description Returns a task's definition, as the task editor shows it: its title, notes, schedule, time of day, miss policy, the member it is given to, its room, and whether it is paused. A deleted task is not found. Needs a signed-in member; any member may use it.
          */
         get: operations["getTask"];
         /**
          * Edit a task
-         * @description Replaces a task's definition with the one sent. The fields listed in TaskInput describe what to send. Leaving out notes, time_of_day, assignee_id or room_id removes that value. Only miss_policy keeps its stored value when left out. The last save wins. Changing only the title, notes, time of day, member or room leaves the task where it is on Now. A new time only moves it within its day's order. Any time of day is accepted, regardless of the current hour. Changing the miss policy applies at once to the occurrence on Now: it keeps its date, and from then on follows the new policy. Changing when it happens (including from one-off to repeating or back) replaces what is on Now and starts the schedule anew as for a new task, so its date must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. One exception: changing only the interval or the end date of a task that repeats after completion keeps what is on Now as it is (its first due date is not checked again), and the new interval counts from the next completion or discard; a changed end date must be today or later. Giving a new date to a task that was already done, or a later end date to a repeating task that had ended, brings it back, within the ceiling of 1000 tasks with something still to do. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         * @description Replaces a task's definition with the one sent. The fields listed in TaskInput describe what to send. Leaving out notes, time_of_day, assignee_id or room_id removes that value. Only miss_policy keeps its stored value when left out. The last save wins. Changing only the title, notes, time of day, member or room leaves the task where it is on Now. A new time only moves it within its day's order. Any time of day is accepted, regardless of the current hour. Changing the miss policy applies at once to the occurrence on Now: it keeps its date, and from then on follows the new policy. Changing when it happens (including from one-off to repeating or back) replaces what is on Now and starts the schedule anew as for a new task, so its date must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. One exception: changing only the interval or the end date of a task that repeats after completion keeps what is on Now as it is (its first due date is not checked again), and the new interval counts from the next completion or discard; a changed end date must be today or later. Giving a new date to a task that was already done, or a later end date to a repeating task that had ended, brings it back, within the ceiling of 1000 tasks with something still to do. A paused task stays paused whatever is changed, and nothing is put on Now for it; a new schedule is still checked as for a new task, and it must stay a repeating one (a paused task cannot become one-off: 422 invalid_schedule). Pausing and resuming are their own operations, not part of an edit. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
          */
         put: operations["updateTask"];
         post?: never;
+        /**
+         * Delete a task
+         * @description Deletes a task, of any kind, paused or not. It leaves every list at once (Now, Upcoming and the list of tasks), and what it had on Now is taken off silently. It cannot be undone and cannot be brought back: from then on the task is not found by any operation, and an undo of an action taken on it just before is refused with cannot_undo. Any signed-in member may do it. Reserved for the app, which asks a person to confirm it; it is not offered to agents. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         */
+        delete: operations["deleteTask"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{taskId}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a task of the household. */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause a repeating task
+         * @description Pauses a task that repeats (after completion or on the calendar). What it had on Now or Upcoming is taken off silently, and nothing new turns up for it until it is resumed: no date arrives and nothing expires. It can still be edited, and stays paused. A one-off task cannot be paused (422 task_not_repeating). Pausing a task that is already paused is accepted and changes nothing. A task that has ended (its end date has passed, or its rule has no date left, so it has nothing on Now or Upcoming and is not in the list of tasks) is not paused (409 task_ended), the same answer as a refused resume. A household can have at most 1000 paused tasks (409 too_many_paused_tasks). Answers the task, with paused true. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         */
+        post: operations["pauseTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{taskId}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a task of the household. */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a paused task
+         * @description Resumes a paused task. A task that repeats on the calendar continues on its calendar: its next date is the first date of its rule on or after both today and its counted-from date. A task that repeats after completion is due today. Resuming a task that is not paused is accepted and changes nothing. When the task has ended (its end date has passed, or its rule has no date left before it), it is not resumed and stays paused (409 task_ended): give it a later end date first. Resuming brings back a task with something to do, so it is refused at the household's 1000 (409 too_many_tasks). A one-off task is never paused (422 task_not_repeating). Answers the task, with paused false and, when it is not on Now today but will be, the first day it will be there (shows_on_now_from). Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         */
+        post: operations["resumeTask"];
         delete?: never;
         options?: never;
         head?: never;
@@ -584,7 +638,7 @@ export interface components {
              */
             type: "rooms.changed";
         };
-        /** @description Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, and an open task again. */
+        /** @description Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, the list of tasks, and an open task again. Pausing, resuming and deleting a task send it too. */
         WSTasksChanged: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1042,6 +1096,57 @@ export interface components {
             /** @description True when the date is a one-off task's deadline, not a day it is scheduled on. */
             deadline: boolean;
         };
+        /** @description The household's tasks, for the All tasks screen: those with something to do and the paused ones. Nothing finished, deleted, done, discarded, missed or replaced. */
+        TaskList: {
+            /**
+             * Format: date
+             * @description The household's day, in its time zone.
+             */
+            today: string;
+            /** @description Every task with something to do, in the order of their next date: next today first, then on_list_now (the earliest date first), then the later dates and the deadlines at their date, then any_time (the oldest first); within one date, those with a time of day first, the earliest first, then those without one, the oldest task first. */
+            running: components["schemas"]["RunningTask"][];
+            /** @description The paused tasks, by title. */
+            paused: components["schemas"]["PausedTask"][];
+        };
+        /** @description A task with something to do, with what its row shows and when it is next. */
+        RunningTask: {
+            /**
+             * Format: uuid
+             * @description Use it to read or edit the task.
+             */
+            id: string;
+            /** @example Take the recycling out */
+            title: string;
+            schedule: components["schemas"]["TaskSchedule"];
+            /** @description The task's time of day, HH:MM, as given; the screen writes it in the member's time format. Absent when the task has none. */
+            time_of_day?: components["schemas"]["TimeOfDay"];
+            assignee?: components["schemas"]["HouseholdMember"];
+            room?: components["schemas"]["Room"];
+            next: components["schemas"]["TaskNext"];
+            /**
+             * Format: date
+             * @description The date that goes with next: the next date for date, the deadline for deadline. Absent for today, on_list_now and any_time.
+             */
+            next_date?: string;
+        };
+        /**
+         * @description When a running task is next. today: it is on Now for today. on_list_now: it is on Now from an earlier day (no date is given, and nothing says since when). date: its next date is after today, in next_date. deadline: a one-off task whose deadline, in next_date, is after today. any_time: a one-off task with no date.
+         * @enum {string}
+         */
+        TaskNext: "today" | "on_list_now" | "date" | "deadline" | "any_time";
+        /** @description A paused task, with what its row shows. Nothing about when or by whom it was paused. */
+        PausedTask: {
+            /**
+             * Format: uuid
+             * @description Use it to read or edit the task.
+             */
+            id: string;
+            /** @example Water the plants */
+            title: string;
+            schedule: components["schemas"]["TaskSchedule"];
+            assignee?: components["schemas"]["HouseholdMember"];
+            room?: components["schemas"]["Room"];
+        };
         /** @description A task's definition, as the task editor shows it. */
         Task: {
             /** Format: uuid */
@@ -1054,6 +1159,8 @@ export interface components {
             /** @description The task's time of day, the same for every occurrence. Absent when it has none. */
             time_of_day?: components["schemas"]["TimeOfDay"];
             miss_policy: components["schemas"]["MissPolicy"];
+            /** @description True while the task is paused (see pauseTask and resumeTask). Only a repeating task can be. */
+            paused: boolean;
             /**
              * Format: uuid
              * @description The member it is given to. Absent when nobody.
@@ -1193,7 +1300,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description There is no such occurrence in the household (code occurrence_not_found). An occurrence of another household gets the same answer. */
+        /** @description There is no such occurrence in the household (code occurrence_not_found). An occurrence of another household, or of a deleted task, gets the same answer. */
         OccurrenceNotFound: {
             headers: {
                 [name: string]: unknown;
@@ -1222,6 +1329,15 @@ export interface components {
         };
         /** @description The request fits the contract but a task rule refuses it. The code says which: invalid_title (after the surrounding spaces are removed the title is empty, shows no visible character, is longer than 120 characters, or holds a control, separator or invisible character, see TaskTitle), invalid_notes (longer than 2000 characters, holding a control character other than a line break or an invisible character, or only invisible characters, see TaskNotes), invalid_schedule (a date before today, in the household's time zone, an end date before the first due date or the counted-from date, or a calendar rule with no date between today and its end date), invalid_time_of_day (time_of_day is not a time written HH:MM from 00:00 to 23:59, or is given to a one-off task with no date), member_not_found (assignee_id is not a member of the household) or room_not_found (room_id is not a room of the household). A member or room of another household gets the same answer as an unknown one. The message says why, in the request's language. The field is named in the log, never its value. */
         InvalidTask: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Only a task that repeats (after completion or on the calendar) can be paused or resumed; this one is one-off (code task_not_repeating). Nothing was changed. The message is translated. */
+        TaskNotRepeating: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2254,6 +2370,28 @@ export interface operations {
             503: components["responses"]["NowBusy"];
         };
     };
+    listTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The household's day, its running tasks and its paused tasks, each in order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskList"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            503: components["responses"]["NowBusy"];
+        };
+    };
     createTask: {
         parameters: {
             query?: never;
@@ -2368,6 +2506,132 @@ export interface operations {
             503: components["responses"]["TasksBusy"];
         };
     };
+    deleteTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a task of the household. */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["TaskNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["TasksBusy"];
+        };
+    };
+    pauseTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a task of the household. */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task, now paused. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedTask"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["TaskNotFound"];
+            /** @description The task has ended and is not paused (code task_ended), or the household already has 1000 paused tasks, the most it can have (code too_many_paused_tasks). Nothing was changed. The message is translated. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["TaskNotRepeating"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["TasksBusy"];
+        };
+    };
+    resumeTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a task of the household. */
+                taskId: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task, running again, and from which day it shows on Now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedTask"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["TaskNotFound"];
+            /** @description The task has ended and stays paused (code task_ended), or the household already has 1000 tasks with something still to do (code too_many_tasks). Nothing was changed. The message is translated. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["TaskNotRepeating"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["TasksBusy"];
+        };
+    };
     completeOccurrence: {
         parameters: {
             query?: never;
@@ -2470,7 +2734,7 @@ export interface operations {
             };
             401: components["responses"]["NotSignedIn"];
             404: components["responses"]["OccurrenceNotFound"];
-            /** @description The occurrence cannot be brought back (code cannot_undo): the time to undo has passed, it is still open, the next occurrence that action set is no longer open (done, discarded or replaced by an edit of the task's kind or first due date), another occurrence has been opened for its task since, or bringing it back would take the household past 1000 tasks with something still to do. One code for every reason. Nothing was changed: read Now again. */
+            /** @description The occurrence cannot be brought back (code cannot_undo): the time to undo has passed, it is still open, the next occurrence that action set is no longer open (done, discarded or replaced by an edit of the task's kind or first due date), another occurrence has been opened for its task since, its task has been paused or deleted since, or bringing it back would take the household past 1000 tasks with something still to do. One code for every reason. Nothing was changed: read Now again. */
             409: {
                 headers: {
                     [name: string]: unknown;

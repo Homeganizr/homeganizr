@@ -227,7 +227,7 @@ func (s *TaskService) walk(ctx context.Context) (walked, error) {
 	err = s.RollForwardLock.Hold(ctx, func(ctx context.Context) error {
 		var open []store.NowOccurrence
 		var err error
-		if w.today, w.loc, open, err = s.readOpen(ctx); err != nil {
+		if w.today, w.loc, open, err = s.readOpen(ctx, nil); err != nil {
 			return err
 		}
 		w.changed, w.failed, err = s.rollTasks(ctx, dueTasks(open, w.today), w.loc)
@@ -346,13 +346,17 @@ func (s *TaskService) rollTasks(ctx context.Context, ids []uuid.UUID, loc *time.
 	return changed, failed, nil
 }
 
-// readOpen reads, in one household transaction, the household's day (and
-// time zone) and its open occurrences.
-func (s *TaskService) readOpen(ctx context.Context) (schedule.Date, *time.Location, []store.NowOccurrence, error) {
+// readOpen reads the household's day (and time zone) and its open
+// occurrences, then runs also (when not nil), all in one snapshot
+// (DoSnapshot): each statement sees the database at the same moment, so a
+// task paused or resumed meanwhile is seen on one side of that change by
+// every statement, never open in one and paused in another, nor in neither.
+// Nothing in it writes.
+func (s *TaskService) readOpen(ctx context.Context, also func(ctx context.Context) error) (schedule.Date, *time.Location, []store.NowOccurrence, error) {
 	var today schedule.Date
 	var loc *time.Location
 	var open []store.NowOccurrence
-	err := s.Tx.Do(ctx, func(ctx context.Context) error {
+	err := s.Tx.DoSnapshot(ctx, func(ctx context.Context) error {
 		h, err := s.Households.Get(ctx)
 		if err != nil {
 			return err
@@ -360,8 +364,10 @@ func (s *TaskService) readOpen(ctx context.Context) (schedule.Date, *time.Locati
 		if today, loc, err = householdDay(h, s.now()); err != nil {
 			return err
 		}
-		open, err = s.Occurrences.ListOpen(ctx)
-		return err
+		if open, err = s.Occurrences.ListOpen(ctx); err != nil || also == nil {
+			return err
+		}
+		return also(ctx)
 	})
 	return today, loc, open, err
 }

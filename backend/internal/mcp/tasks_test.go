@@ -117,6 +117,60 @@ func (f *fakeTasks) Undo(_ context.Context, occ uuid.UUID) error {
 	return nil
 }
 
+func (f *fakeTasks) ListTasks(context.Context) (service.TaskList, error) {
+	list := service.TaskList{Today: schedule.Date{Year: 2026, Month: 12, Day: 6}, Running: []service.RunningTask{}, Paused: []store.ListedTask{}}
+	running := map[uuid.UUID]bool{}
+	for _, task := range f.open {
+		running[task] = true
+		list.Running = append(list.Running, service.RunningTask{ListedTask: store.ListedTask{Task: f.tasks[task]}, Next: service.NextAnyTime})
+	}
+	for id, t := range f.tasks {
+		if t.Paused && !running[id] {
+			list.Paused = append(list.Paused, store.ListedTask{Task: t})
+		}
+	}
+	return list, nil
+}
+
+func (f *fakeTasks) Pause(_ context.Context, id uuid.UUID) (service.SavedTask, error) {
+	t, ok := f.tasks[id]
+	if !ok {
+		return service.SavedTask{}, service.ErrTaskNotFound
+	}
+	if !t.Schedule.Kind.Repeating() {
+		return service.SavedTask{}, service.ErrTaskNotRepeating
+	}
+	for occ, task := range f.open {
+		if task == id {
+			delete(f.open, occ)
+		}
+	}
+	t.Paused = true
+	f.tasks[id] = t
+	return service.SavedTask{Task: t}, nil
+}
+
+func (f *fakeTasks) Resume(_ context.Context, id uuid.UUID) (service.SavedTask, error) {
+	t, ok := f.tasks[id]
+	if !ok {
+		return service.SavedTask{}, service.ErrTaskNotFound
+	}
+	if t.Paused {
+		t.Paused = false
+		f.tasks[id] = t
+		f.open[uuid.New()] = id
+	}
+	return service.SavedTask{Task: t}, nil
+}
+
+func (f *fakeTasks) Delete(_ context.Context, id uuid.UUID) error {
+	if _, ok := f.tasks[id]; !ok {
+		return service.ErrTaskNotFound
+	}
+	delete(f.tasks, id)
+	return nil
+}
+
 // newNow reads Now through the tool and returns each entry's occurrence and
 // task ids.
 func newNow(t *testing.T, call func(string, map[string]any) *sdk.CallToolResult) map[string]string {
@@ -266,6 +320,39 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 	res = call("discard_occurrence", map[string]any{"occurrenceId": repeating})
 	require.False(t, res.IsError, "%+v", res.Content)
 	assert.JSONEq(t, `{"next_date":"2026-12-13"}`, string(text(res)))
+	// Pausing and resuming, and the list of tasks.
+	res = call("pause_task", map[string]any{"taskId": created.ID})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.Contains(t, string(text(res)), `"paused":true`)
+	res = call("list_tasks", map[string]any{})
+	require.False(t, res.IsError, "%+v", res.Content)
+	var list struct {
+		Today   string `json:"today"`
+		Running []struct {
+			ID   string `json:"id"`
+			Next string `json:"next"`
+		} `json:"running"`
+		Paused []struct {
+			ID string `json:"id"`
+		} `json:"paused"`
+	}
+	require.NoError(t, json.Unmarshal(text(res), &list))
+	assert.Equal(t, "2026-12-06", list.Today)
+	require.Len(t, list.Paused, 1)
+	assert.Equal(t, created.ID, list.Paused[0].ID)
+	assert.NotContains(t, string(text(res)), `"paused_at"`, "nothing about when it was paused")
+	res = call("resume_task", map[string]any{"taskId": created.ID})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.Contains(t, string(text(res)), `"paused":false`)
+	res = call("pause_task", map[string]any{"taskId": later.ID})
+	assert.True(t, res.IsError, "a one-off task cannot be paused")
+	assert.Contains(t, string(text(res)), `"task_not_repeating"`)
+	// Deleting is the app's: there is no tool for it.
+	res, err = session.CallTool(t.Context(), &sdk.CallToolParams{Name: "delete_task", Arguments: map[string]any{"taskId": created.ID}})
+	if err == nil {
+		assert.True(t, res.IsError, "no tool deletes a task")
+	}
+
 	res = call("create_task", map[string]any{"body": map[string]any{"title": "x", "schedule": map[string]any{
 		"kind": "calendar", "from": "2026-12-06", "rule": map[string]any{"pattern": "interval", "every": 2, "unit": "days"},
 	}}})

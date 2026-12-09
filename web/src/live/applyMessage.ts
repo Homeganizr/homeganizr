@@ -3,7 +3,7 @@ import type { components } from "../api/gen/schema";
 import { applyInvitesChanged, applyMembersChanged } from "../members/queries";
 import { applyRoomsChanged } from "../rooms/queries";
 import { applyMeUpdated, endSession } from "../session/queries";
-import { applyTasksChanged, invalidateNow, invalidateUpcoming } from "../tasks/queries";
+import { applyTasksChanged, invalidateNow, invalidateTaskList, invalidateUpcoming } from "../tasks/queries";
 import { setServerVersion } from "./version";
 
 export type WSMessage = components["schemas"]["WSMessage"];
@@ -27,9 +27,10 @@ export function applyMessage(queryClient: QueryClient, message: WSMessage, conne
       return applyMeUpdated(queryClient, message.me);
     case "rooms.changed":
       applyRoomsChanged(queryClient);
-      // A room renamed or removed shows on its tasks, so Now and Upcoming are read again too.
+      // A room renamed or removed shows on its tasks, so Now, Upcoming and All tasks are read again too.
       void invalidateNow(queryClient);
       void invalidateUpcoming(queryClient);
+      void invalidateTaskList(queryClient);
       return;
     case "tasks.changed":
       return applyTasksChanged(queryClient);

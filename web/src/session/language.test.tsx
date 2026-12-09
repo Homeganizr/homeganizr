@@ -83,7 +83,7 @@ test("confirming a language choice refreshes a timed preview even when the clock
     [`GET /api/v1/tasks/${timed.id}`]: () => json(200, timed),
     "POST /api/v1/schedule/preview": () => json(200, { sentence: saved.member.language === "fr" ? french : english, nextDates: [] }),
   });
-  const { navigate } = renderApp("/house", { navigation: true });
+  const { navigate } = renderApp("/house");
   await user.click(await screen.findByRole("radio", { name: "Français" }));
   await waitFor(() => expect(currentLanguage()).toBe("fr"));
   await act(async () => navigate(`/tasks/${timed.id}`));

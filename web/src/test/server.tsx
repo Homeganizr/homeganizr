@@ -1,7 +1,7 @@
 import { useLayoutEffect } from "react";
 import { render } from "@testing-library/react";
 import { QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, useNavigate, type NavigateFunction } from "react-router";
+import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "react-router";
 import { vi } from "vitest";
 import { App } from "../App";
 import type { components } from "../api/gen/schema";
@@ -173,12 +173,14 @@ export function mockSession(me: Me | null, extra: Record<string, Handler> = {}, 
     "GET /api/v1/now": () => json(200, { today: "2026-12-02", due_today: [], still_open: [], any_time: [] } satisfies Schemas["Now"]),
     // Upcoming likewise: nothing is planned unless a test says what is.
     "GET /api/v1/upcoming": () => json(200, { today: "2026-12-02", from: "2026-12-03", to: "2027-01-06", tasks: [], days: [] } satisfies Schemas["Upcoming"]),
+    // All tasks likewise.
+    "GET /api/v1/tasks": () => json(200, { today: "2026-12-02", running: [], paused: [] } satisfies Schemas["TaskList"]),
     ...extra,
   });
 }
 
 /** `entry` is a path, or a path with the router state the app would have left (where the person was going). */
-export function renderApp(entry: string | { pathname: string; state: unknown }, options?: { navigation: true }) {
+export function renderApp(entry: string | { pathname: string; state: unknown }) {
   const client = createQueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
   let navigate: NavigateFunction;
   function NavigationControl() {
@@ -186,13 +188,20 @@ export function renderApp(entry: string | { pathname: string; state: unknown }, 
     useLayoutEffect(() => { navigate = navigateTo; }, [navigateTo]);
     return null;
   }
+  let where = "";
+  function LocationProbe() {
+    const { pathname, search } = useLocation();
+    where = pathname + search;
+    return null;
+  }
   const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
+        <LocationProbe />
         <App />
-        {options?.navigation ? <NavigationControl /> : null}
+        <NavigationControl />
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return { client, navigate: (to: string) => navigate(to), ...view };
+  return { client, navigate: (to: string) => navigate(to), back: () => navigate(-1), location: () => where, ...view };
 }

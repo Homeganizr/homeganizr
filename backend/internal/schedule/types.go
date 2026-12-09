@@ -9,10 +9,14 @@ import (
 // Errors returned by the engine. Validation failures are *ValidationError
 // values that match ErrInvalid with errors.Is.
 var (
-	ErrInvalid           = errors.New("invalid schedule")
-	ErrNotRepeating      = errors.New("only repeating tasks can be paused or resumed")
-	ErrPaused            = errors.New("task is paused")
-	ErrNotPaused         = errors.New("task is not paused")
+	ErrInvalid      = errors.New("invalid schedule")
+	ErrNotRepeating = errors.New("only repeating tasks can be paused or resumed")
+	ErrPaused       = errors.New("task is paused")
+	ErrNotPaused    = errors.New("task is not paused")
+	// ErrEnded: the repeating task has nothing open once it is brought up
+	// to date (its end date has passed, or its rule has no date left), so
+	// there is nothing to pause.
+	ErrEnded             = errors.New("task has ended")
 	ErrInvalidTransition = errors.New("invalid occurrence transition")
 	// ErrStale: the occurrence given is no longer the task's open one (it
 	// has expired or been superseded since it was read). Roll forward,

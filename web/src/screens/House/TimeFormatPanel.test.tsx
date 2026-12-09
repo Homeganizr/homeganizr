@@ -53,7 +53,7 @@ test("returning to House shows a pending time format save and its refusal", asyn
   const user = userEvent.setup();
   let reply!: (response: Response) => void;
   server = mockSession(sam, { [patch]: () => new Promise<Response>((resolve) => (reply = resolve)) });
-  const { navigate } = renderApp("/house", { navigation: true });
+  const { navigate } = renderApp("/house");
   await screen.findByRole("region", { name: "Time format" });
   await user.click(formatKey(24));
   await waitFor(() => expect(reply).toBeDefined());

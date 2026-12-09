@@ -759,6 +759,15 @@ other = "Cette tâche vient de changer, donc rien n'a été fait. Voici la liste
 [error.cannot_undo.too_late]
 other = "Ça ne peut plus être annulé."
 
+[error.task_not_repeating.one_off]
+other = "Seule une tâche qui se répète peut être mise en pause."
+
+[error.task_ended.no_dates]
+other = "Elle a pris fin. Donne-lui une date de fin plus tardive pour la reprendre."
+
+[error.too_many_paused_tasks.limit]
+other = "Tu as déjà 1000 tâches en pause, le maximum pour un foyer. Rien n'a changé."
+
 [error.invalid_email.shape]
 other = "Ça ne ressemble pas à une adresse e-mail."
 

@@ -43,6 +43,7 @@ import {
 } from "../../tasks/taskDraft";
 import { Panel } from "../House/Panel";
 import { EditorNote } from "./EditorNote";
+import { LifePanel } from "./LifePanel";
 import styles from "./EditorScreen.module.css";
 
 type Field = "title" | "notes" | "date" | "time" | "every" | "firstDue" | "end" | "weekdays" | "day" | "from" | "rule" | "person" | "room" | "save";
@@ -59,15 +60,19 @@ export type EditorFormProps = {
   today: string;
   /** Where Cancel goes, and where a save returns to (Now instead, for a task saved for a later day). */
   from: string;
-  /** Opened from Upcoming: a save returns there, even for a later day. */
-  fromUpcoming: boolean;
+  /** Opened from Upcoming or All tasks: a save returns there, even for a later day (that is where such a task shows). */
+  returnsHere: boolean;
+  /** Tells the screen that this member's own delete is on its way (true) or has been refused (false). */
+  onDeleting: (active: boolean) => void;
+  /** For a task that exists: what the server says of it now (read again after a live signal, never copied into the form). */
+  current?: { title: string; paused: boolean; repeats: boolean };
 };
 
 /**
  * The editor of a task, one-off or repeating (after completion or on the calendar): what, when, what if the day passes, who and where. Its fields belong to the form until it is saved. One press, one
  * request: Enter twice, or Enter then a click, sends one save.
  */
-export function EditorForm({ taskId, initial, members, rooms, today, from, fromUpcoming }: EditorFormProps) {
+export function EditorForm({ taskId, initial, members, rooms, today, from, returnsHere, onDeleting, current }: EditorFormProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const save = useSaveTask(taskId);
@@ -191,7 +196,7 @@ export function EditorForm({ taskId, initial, members, rooms, today, from, fromU
         // A task on a later day is not on Now yet, and nothing else shows it: the editor goes to Now, which says so,
         // once. The server says which day, in its answer to the save: nothing else is asked. Opened from Upcoming, it
         // returns there instead: that is where such a task shows.
-        const later = fromUpcoming ? undefined : saved.shows_on_now_from;
+        const later = returnsHere ? undefined : saved.shows_on_now_from;
         void navigate(later ? "/now" : from, { state: later ? { saved: { date: later } } : null });
       } catch (error) {
         if (!mounted.current) return;
@@ -735,6 +740,8 @@ export function EditorForm({ taskId, initial, members, rooms, today, from, fromU
           </div>
         </div>
       </Panel>
+
+      {taskId && current ? <LifePanel taskId={taskId} title={current.title} paused={current.paused} repeats={current.repeats} from={from} onDeleting={onDeleting} /> : null}
 
       <aside className={styles.side}>
         <div>

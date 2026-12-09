@@ -8,11 +8,11 @@ import { EditorScreen } from "./screens/Editor/EditorScreen";
 import { JoinScreen } from "./screens/Join/JoinScreen";
 import { HouseScreen } from "./screens/House/HouseScreen";
 import { NowScreen } from "./screens/Now/NowScreen";
+import { TasksScreen } from "./screens/Tasks/TasksScreen";
 import { UpcomingScreen } from "./screens/Upcoming/UpcomingScreen";
 import { upcomingRoute } from "./tasks/backTarget";
 import { useLiveConnection } from "./live/useLiveConnection";
 import { AppShell } from "./shell/AppShell";
-import { Placeholder } from "./shell/Placeholder";
 import { RedirectIfMember, RequireMember } from "./session/RequireMember";
 import { useMe } from "./session/queries";
 import { useSessionLanguage, useSessionWatcher } from "./session/session";
@@ -59,7 +59,7 @@ function RouteChange() {
 }
 
 export function App() {
-  const { t } = useTranslation();
+  useTranslation(); // the routes are drawn again when the language changes
   // Scrubbed confirmation entries can be revisited with Back, even after leaving the route.
   const [confirmationLinks, setConfirmationLinks] = useState(() => new Map<string, string>());
   // The same for invite links: the token is held here, in memory, and never in the address or in storage.
@@ -104,7 +104,7 @@ export function App() {
       <Route element={<AppShell />}>
         <Route path="/now" element={<NowScreen />} />
         <Route path={upcomingRoute} element={<UpcomingScreen />} />
-        <Route path="/tasks" element={<Placeholder title={t("screens.tasks.title")} sub={t("screens.tasks.sub")} />} />
+        <Route path="/tasks" element={<TasksScreen />} />
         <Route path="/tasks/new" element={<EditorScreen />} />
         <Route path="/tasks/:taskId" element={<EditorScreen />} />
         <Route path="/house" element={<HouseScreen />} />
