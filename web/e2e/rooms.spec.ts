@@ -85,6 +85,8 @@ for (const viewport of [phone, computer]) {
       await expect(dialog).toHaveCount(0);
       await order(page, ["Kitchen", "Garage & shed", "Living room"]);
 
+      const livingRoom = page.locator("[data-room-id]").filter({ has: handle(page, "Living room") });
+      const removedRoomId = await livingRoom.getAttribute("data-room-id");
       await removeKey(page, "Living room").click();
       await page.getByRole("button", { name: "Remove room", exact: true }).click();
       await expect(dialog).toHaveCount(0);
@@ -92,8 +94,12 @@ for (const viewport of [phone, computer]) {
       await expect(page.getByRole("status").filter({ hasText: "Living room removed." })).toBeAttached();
       await expect(renameKey(page, "Garage & shed")).toBeFocused();
 
+      await addRoom(page, "Living room");
+      await expect(livingRoom).toHaveAttribute("data-room-id", /[0-9a-f-]+/);
+      expect(await livingRoom.getAttribute("data-room-id")).not.toBe(removedRoomId);
+
       // Taking the last one away brings the empty state back.
-      for (const name of ["Garage & shed", "Kitchen"]) {
+      for (const name of ["Living room", "Garage & shed", "Kitchen"]) {
         await removeKey(page, name).click();
         await page.getByRole("button", { name: "Remove room", exact: true }).click();
       }

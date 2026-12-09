@@ -11,12 +11,14 @@ const computer = { width: 1280, height: 800 };
 test.describe("invite links and what the owner may do with them", () => {
   test.use({ viewport: computer });
 
-  test("an invite is withdrawn at once, and its link then gets the plain screen that a made-up link gets", async ({ page, context, browser }) => {
+  test("an invite is withdrawn at once, its link is unusable, and its address can be invited again", async ({ page, context, browser }) => {
+    test.setTimeout(150_000);
     await createMember(context.request);
     await open(page, "/house", "House");
     const email = uniqueEmail("dee");
     await addMember(page, "Dee", email);
     await expect(rowOf(page, "Dee")).toContainText("Invited");
+    const [original] = await waitingInvites(context.request);
     const mail = await waitForInviteMail(email);
 
     // Withdrawing asks for no confirmation.
@@ -37,6 +39,17 @@ test.describe("invite links and what the owner may do with them", () => {
     await bare.goto("/join");
     await expectUnusableScreen(bare);
     await expect(bare.getByRole("main")).toHaveText((await withdrawn.getByRole("main").innerText()).replace(/\s+/g, " ").trim(), { useInnerText: true });
+
+    // Wait for the address's mail cooldown, as in the removed-member flow.
+    await sleep(61_000);
+    await addMember(page, "Dee", email);
+    await expect(rowOf(page, "Dee")).toContainText("Invited");
+    const [replacement] = await waitingInvites(context.request);
+    expect(replacement.id).not.toBe(original.id);
+    const newMail = await waitForInviteMail(email, [mail.id]);
+    await expectUnusable(withdrawn, mail.link!);
+    await join(await visitor.newPage(), newMail.link!);
+    await expect(removeKey(page, "Dee")).toBeVisible();
     await visitor.close();
   });
 
