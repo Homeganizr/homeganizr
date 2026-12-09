@@ -1,4 +1,5 @@
 import { QueryClient } from "@tanstack/react-query";
+import { agentKeys } from "../agents/queries";
 import { memberKey } from "../lib/queryKeys";
 import { sam, type Me } from "../test/server";
 import { memberKeys } from "../members/queries";
@@ -124,4 +125,30 @@ test("invites.changed with no invites entry (a member who is not the owner) star
   expect(fetch).not.toHaveBeenCalled();
   expect(client.getQueryCache().find({ queryKey: memberKeys.invites })).toBeUndefined();
   fetch.mockRestore();
+});
+
+test("agent_settings.changed marks the household's limits out of date and leaves the tokens alone, again and again", () => {
+  const { client, connection } = setup();
+  const settings = { enabled: true, disabled_tools: [], tools: [] };
+  client.setQueryData(agentKeys.settings, settings);
+  client.setQueryData(agentKeys.tokens, []);
+  const message = { type: "agent_settings.changed" } as WSMessage;
+  applyMessage(client, message, connection);
+  applyMessage(client, message, connection);
+  expect(client.getQueryData(agentKeys.settings)).toEqual(settings);
+  expect(client.getQueryState(agentKeys.settings)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(agentKeys.tokens)?.isInvalidated).toBe(false);
+});
+
+test("agent_tokens.changed marks the member's tokens out of date and leaves the limits alone, again and again", () => {
+  const { client, connection } = setup();
+  const settings = { enabled: true, disabled_tools: [], tools: [] };
+  client.setQueryData(agentKeys.settings, settings);
+  client.setQueryData(agentKeys.tokens, []);
+  const message = { type: "agent_tokens.changed" } as WSMessage;
+  applyMessage(client, message, connection);
+  applyMessage(client, message, connection);
+  expect(client.getQueryData(agentKeys.tokens)).toEqual([]);
+  expect(client.getQueryState(agentKeys.tokens)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(agentKeys.settings)?.isInvalidated).toBe(false);
 });

@@ -71,7 +71,7 @@ run = "cd backend && go run ./tools/worktreeenv clean"
 description = "Generate server code, MCP tools, sqlc code and client types"
 run = [
   "oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml",
-  "cd backend && go run ./tools/mcpgen",
+  "cd backend && go run ./tools/mcpgen -catalog internal/toolcatalog/catalog_gen.go",
   # The MCP tests' fixture contract: real oapi-codegen and mcpgen output for tools/mcpgen/testdata/spec.yaml.
   "oapi-codegen -config backend/internal/mcp/fixture/oapi-codegen.yaml backend/tools/mcpgen/testdata/spec.yaml",
   "cd backend && go run ./tools/mcpgen -spec tools/mcpgen/testdata/spec.yaml -out internal/mcp/fixture/tools_gen.go -package fixture -runtime github.com/homeganizr/homeganizr/backend/internal/mcp",

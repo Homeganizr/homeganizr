@@ -2,10 +2,22 @@ openapi: 3.0.3
 info:
   title: Fixture
   version: 0.0.1
+x-mcp-groups: [reading, things]
+security:
+  - key: []
 paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Health
+      security: []
+      responses:
+        "204":
+          description: healthy
   /things:
     get:
       operationId: listThings
+      x-mcp-group: reading
       summary: List things
       description: Returns things, newest first.
       parameters:
@@ -28,6 +40,7 @@ paths:
               schema: {type: array, items: {$ref: "#/components/schemas/Thing"}}
     post:
       operationId: createThing
+      x-mcp-group: things
       summary: Create a thing
       requestBody:
         required: true
@@ -53,6 +66,7 @@ paths:
         schema: {type: string, format: uuid}
     get:
       operationId: getThingByID
+      x-mcp-group: reading
       summary: Get one thing
       responses:
         "200":
@@ -62,6 +76,7 @@ paths:
               schema: {$ref: "#/components/schemas/Thing"}
     put:
       operationId: updateThing
+      x-mcp-group: things
       summary: Update a thing
       description: Replaces the thing.
       parameters:
@@ -77,15 +92,33 @@ paths:
           description: updated
     delete:
       operationId: deleteThing
+      x-mcp-group: things
       summary: Delete a thing
       responses:
         "204":
           description: deleted
+  /things/preview:
+    post:
+      operationId: previewThing
+      summary: Preview a thing without saving it
+      x-mcp-group: reading
+      x-mcp-read-only: true
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Thing"}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Thing"}
   /sign-in:
     post:
       operationId: signIn
       summary: Sign in
       x-mcp: false
+      security: []
       requestBody:
         content:
           application/json:
@@ -97,6 +130,8 @@ paths:
         "204":
           description: signed in
 components:
+  securitySchemes:
+    key: {type: apiKey, in: cookie, name: session}
   schemas:
     Thing:
       type: object

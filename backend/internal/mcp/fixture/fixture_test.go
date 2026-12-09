@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/mcp"
 	"github.com/homeganizr/homeganizr/backend/internal/mcp/fixture"
@@ -81,9 +82,36 @@ func (f *fake) GetThingByID(_ context.Context, r gen.GetThingByIDRequestObject) 
 	return gen.GetThingByID200JSONResponse{Name: "lamp", Id: &r.ThingId}, nil
 }
 
+func (f *fake) GetHealth(_ context.Context, r gen.GetHealthRequestObject) (gen.GetHealthResponseObject, error) {
+	f.record(r)
+	return gen.GetHealth204Response{}, nil
+}
+
+func (f *fake) PreviewThing(_ context.Context, r gen.PreviewThingRequestObject) (gen.PreviewThingResponseObject, error) {
+	f.record(r)
+	return gen.PreviewThing200JSONResponse{Name: r.Body.Name}, nil
+}
+
 func (f *fake) UpdateThing(_ context.Context, r gen.UpdateThingRequestObject) (gen.UpdateThingResponseObject, error) {
 	f.record(r)
 	return gen.UpdateThing204Response{}, nil
+}
+
+// everyone is a carrier that finds a proof in every request, and anyone the
+// authenticator that accepts it: the fixture contract secures its things,
+// and these tests are about the tools, not about who calls them.
+type everyone struct{}
+
+func (everyone) Read(*http.Request) (auth.Proof, bool) {
+	return auth.Proof{Kind: auth.KindSession, Value: "test"}, true
+}
+func (everyone) Renewed(http.ResponseWriter, auth.Proof)  {}
+func (everyone) Rejected(http.ResponseWriter, auth.Proof) {}
+
+type anyone struct{}
+
+func (anyone) Authenticate(context.Context, auth.Proof, bool) (auth.Identity, bool, error) {
+	return auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New()}, false, nil
 }
 
 type env struct {
@@ -110,7 +138,10 @@ func start(t *testing.T) env {
 			return next(ctx, w, r, req)
 		}
 	}
-	h, err := fixture.NewHandler(f, api.PipelineConfig{MaxBodyBytes: 4096, Strict: []api.StrictMiddleware{seen}})
+	h, err := fixture.NewHandler(f, api.PipelineConfig{
+		MaxBodyBytes: 4096, Strict: []api.StrictMiddleware{seen},
+		Authenticator: anyone{}, Carriers: []api.Carrier{everyone{}},
+	})
 	require.NoError(t, err)
 	reg := prometheus.NewRegistry()
 	logger, logs := logtest.New(t)
@@ -178,7 +209,30 @@ func TestEveryOperationHasItsTool(t *testing.T) {
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
 	}
-	assert.Equal(t, []string{"create_thing", "delete_thing", "get_thing_by_id", "list_things", "update_thing"}, names)
+	assert.Equal(t, []string{"create_thing", "delete_thing", "get_health", "get_thing_by_id", "list_things", "preview_thing", "update_thing"}, names)
+}
+
+// The hints come from the contract: a GET reads, and so does a POST marked
+// x-mcp-read-only; any other operation changes something, and a DELETE
+// destroys it.
+func TestToolHintsFollowTheContract(t *testing.T) {
+	e := start(t)
+	res, err := e.session.ListTools(t.Context(), nil)
+	require.NoError(t, err)
+	type hints struct{ readOnly, destructive bool }
+	got := map[string]hints{}
+	for _, tool := range res.Tools {
+		require.NotNil(t, tool.Annotations, tool.Name)
+		h := hints{readOnly: tool.Annotations.ReadOnlyHint}
+		if tool.Annotations.DestructiveHint != nil {
+			h.destructive = *tool.Annotations.DestructiveHint
+		}
+		got[tool.Name] = h
+	}
+	assert.Equal(t, map[string]hints{
+		"get_health": {readOnly: true}, "get_thing_by_id": {readOnly: true}, "list_things": {readOnly: true}, "preview_thing": {readOnly: true},
+		"create_thing": {}, "update_thing": {}, "delete_thing": {destructive: true},
+	}, got)
 }
 
 func TestPathQueryAndBodyReachTheHandler(t *testing.T) {

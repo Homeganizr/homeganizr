@@ -4,6 +4,10 @@ info:
   version: 0.1.0
 servers:
   - url: /
+# The groups an agent's tools are shown in, in this order (see AgentToolGroup).
+# Every operation offered to agents names one with x-mcp-group; mcpgen refuses
+# an operation without one, or with one not listed here.
+x-mcp-groups: [reading, tasks, rooms, you]
 paths:
   /api/v1/health:
     get:
@@ -354,6 +358,7 @@ paths:
         household (id and time zone). Use it to know which member you are
         acting as.
       tags: [session]
+      x-mcp-group: reading
       security:
         - sessionCookie: []
       responses:
@@ -378,6 +383,7 @@ paths:
         language. Returns the member and household as getMe does, and every
         connection of the member receives a me.updated message.
       tags: [session]
+      x-mcp-group: you
       security:
         - sessionCookie: []
       requestBody:
@@ -422,6 +428,8 @@ paths:
         the dates do not depend on it. Nothing is saved. Requires a signed-in
         member. Limited per member.
       tags: [schedule]
+      x-mcp-group: reading
+      x-mcp-read-only: true
       security:
         - sessionCookie: []
       parameters:
@@ -501,6 +509,7 @@ paths:
         members see on the House screen). Needs a signed-in member; any member
         may use it.
       tags: [rooms]
+      x-mcp-group: reading
       security:
         - sessionCookie: []
       responses:
@@ -521,6 +530,7 @@ paths:
         household receives a rooms.changed message. Limited per member (writes to
         rooms of any kind count together).
       tags: [rooms]
+      x-mcp-group: rooms
       security:
         - sessionCookie: []
       requestBody:
@@ -565,6 +575,7 @@ paths:
         household receives a rooms.changed message. Limited per member (writes to
         rooms of any kind count together).
       tags: [rooms]
+      x-mcp-group: rooms
       security:
         - sessionCookie: []
       requestBody:
@@ -612,6 +623,7 @@ paths:
         receives a rooms.changed message. Limited per member (writes to rooms of
         any kind count together).
       tags: [rooms]
+      x-mcp-group: rooms
       security:
         - sessionCookie: []
       responses:
@@ -645,6 +657,7 @@ paths:
         rooms.changed message. Limited per member (writes to rooms of any kind
         count together).
       tags: [rooms]
+      x-mcp-group: rooms
       security:
         - sessionCookie: []
       requestBody:
@@ -689,6 +702,7 @@ paths:
         oldest first. Use it to choose who a task is given to: the id goes in a
         task's assignee_id. Needs a signed-in member; any member may use it.
       tags: [members]
+      x-mcp-group: reading
       security:
         - sessionCookie: []
       responses:
@@ -995,6 +1009,203 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/MembersBusy"
+  # Agent access: the household's limits and the member's personal access
+  # tokens. Reserved for the app (x-mcp: false): an agent never creates a
+  # token or changes the limits, and a token is honoured on /mcp only, never
+  # on these operations.
+  /api/v1/agent-settings:
+    get:
+      operationId: getAgentSettings
+      summary: Get the household's limits on agents
+      description: >-
+        Returns whether agents may use the household at all (enabled), the
+        tools the household has switched off (disabled_tools), and the
+        catalogue of every tool an agent can be given (tools), grouped and in
+        the order the House screen shows them, each saying whether it changes
+        something. A tool added to the app later is not in disabled_tools: it
+        arrives allowed. Any signed-in member may read it; only the owner
+        changes it.
+      tags: [agents]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The household's limits and the tool catalogue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentSettings"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+    patch:
+      operationId: updateAgentSettings
+      summary: Change the household's limits on agents
+      description: >-
+        Switches agent access as a whole on or off (enabled), and sets the
+        tools the household switches off (disabled_tools, the whole list:
+        every tool not in it is allowed). Send one or both; what is left out
+        keeps its value. It acts at once on every existing token: a token
+        works only within these limits, and switching back on gives the tools
+        back to the tokens that had them. Owner only. Every connection of the
+        household receives an agent_settings.changed message. Limited per
+        member (changes to agent access count together).
+      tags: [agents]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAgentSettingsRequest"
+      responses:
+        "200":
+          description: The household's limits after the change, with the catalogue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentSettings"
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          $ref: "#/components/responses/NotHouseholdOwner"
+        "422":
+          $ref: "#/components/responses/UnknownTool"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/agent-tokens:
+    get:
+      operationId: listAgentTokens
+      summary: List the member's access tokens
+      description: >-
+        Returns the signed-in member's own personal access tokens, the newest
+        first: active ones, and revoked or expired ones for 30 days after they
+        ended. Nobody sees another member's tokens, the owner included. The
+        secret is never returned again, nor any part of it.
+      tags: [agents]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The member's tokens.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTokens"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+    post:
+      operationId: createAgentToken
+      summary: Create an access token
+      description: >-
+        Creates a personal access token for the signed-in member, for an
+        agent to use the household through MCP as that member. The answer
+        carries the secret, once: only its hash is stored. The token holds
+        the tools it is given now and never gains one; left out, tools is
+        every tool its access permits that the household allows today. It
+        lasts lifetime_days (30, 90 or 365; 90 when left out) and cannot be
+        extended. A member holds at most 10 active tokens (code
+        too_many_tokens). Creating one is possible while agent access is
+        switched off; it works once it is switched on. Every connection of
+        the member receives an agent_tokens.changed message. Limited per
+        member (changes to agent access count together).
+      tags: [agents]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAgentTokenRequest"
+      responses:
+        "201":
+          description: The token, with its secret, shown this once.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedAgentToken"
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "409":
+          description: >-
+            The member already holds 10 active tokens, the most they can have
+            (code too_many_tokens). Revoke one first. The message is
+            translated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: >-
+            The request fits the contract but cannot be used. The code says
+            which: invalid_name (after cleaning, the name is empty, shows no
+            visible character, is longer than 60 characters, or holds a
+            control, separator or invisible character, see AgentTokenName),
+            unknown_tool (a tool name that is not in the catalogue),
+            tool_needs_read_write (a tool that changes something, on a
+            read-only token) or tool_switched_off (a tool the household has
+            switched off). The message says why, in the request's language.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /api/v1/agent-tokens/{agentTokenId}:
+    parameters:
+      - $ref: "#/components/parameters/AgentTokenId"
+    delete:
+      operationId: revokeAgentToken
+      summary: Revoke an access token
+      description: >-
+        Revokes one of the signed-in member's tokens: it stops working at
+        once and cannot be brought back. It stays in the list, marked
+        revoked, for 30 days. Revoking a token that is already revoked or has
+        expired changes nothing. Every connection of the member receives an
+        agent_tokens.changed message. Limited per member (changes to agent
+        access count together).
+      tags: [agents]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: The token is revoked.
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          description: >-
+            The member has no such token (code agent_token_not_found). A
+            token of another member gets the same answer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /api/v1/now:
     get:
       operationId: getNow
@@ -1027,6 +1238,7 @@ paths:
         is doing that for the household, this one waits for it, and answers
         503 unavailable if it could not take its turn within a few seconds.
       tags: [now]
+      x-mcp-group: reading
       security:
         - sessionCookie: []
       responses:
@@ -1073,6 +1285,7 @@ paths:
         the household, this one waits for it, and answers 503 unavailable if
         it could not take its turn within a few seconds.
       tags: [now]
+      x-mcp-group: reading
       security:
         - sessionCookie: []
       responses:
@@ -1115,6 +1328,7 @@ paths:
         one waits for it, and answers 503 unavailable if it could not take
         its turn within a few seconds.
       tags: [tasks]
+      x-mcp-group: reading
       security:
         - sessionCookie: []
       responses:
@@ -1157,6 +1371,7 @@ paths:
         tasks.changed message. Limited per member (every change to tasks counts
         together: creating, editing, completing, discarding, undoing).
       tags: [tasks]
+      x-mcp-group: tasks
       security:
         - sessionCookie: []
       requestBody:
@@ -1200,6 +1415,7 @@ paths:
         its room, and whether it is paused. A deleted task is not found. Needs
         a signed-in member; any member may use it.
       tags: [tasks]
+      x-mcp-group: reading
       security:
         - sessionCookie: []
       responses:
@@ -1251,6 +1467,7 @@ paths:
         a tasks.changed message. Limited per member (every change to tasks
         counts together).
       tags: [tasks]
+      x-mcp-group: tasks
       security:
         - sessionCookie: []
       requestBody:
@@ -1293,12 +1510,13 @@ paths:
         taken off silently. It cannot be undone and cannot be brought back:
         from then on the task is not found by any operation, and an undo of
         an action taken on it just before is refused with cannot_undo. Any
-        signed-in member may do it. Reserved for the app, which asks a person
-        to confirm it; it is not offered to agents. Every connection of the
-        household receives a tasks.changed message. Limited per member (every
-        change to tasks counts together).
+        signed-in member may do it. Ask the person before deleting: the task
+        leaves every list at once, and the app offers no way to bring it
+        back (to stop a repeating task for a while, pause it instead). Every
+        connection of the household receives a tasks.changed message. Limited
+        per member (every change to tasks counts together).
       tags: [tasks]
-      x-mcp: false
+      x-mcp-group: tasks
       security:
         - sessionCookie: []
       responses:
@@ -1340,6 +1558,7 @@ paths:
         connection of the household receives a tasks.changed message. Limited
         per member (every change to tasks counts together).
       tags: [tasks]
+      x-mcp-group: tasks
       security:
         - sessionCookie: []
       responses:
@@ -1397,6 +1616,7 @@ paths:
         it. Every connection of the household receives a tasks.changed
         message. Limited per member (every change to tasks counts together).
       tags: [tasks]
+      x-mcp-group: tasks
       security:
         - sessionCookie: []
       responses:
@@ -1451,6 +1671,7 @@ paths:
         connection of the household receives a tasks.changed message. Limited
         per member (every change to tasks counts together).
       tags: [now]
+      x-mcp-group: tasks
       security:
         - sessionCookie: []
       responses:
@@ -1494,6 +1715,7 @@ paths:
         tasks.changed message. Limited per member (every change to tasks counts
         together).
       tags: [now]
+      x-mcp-group: tasks
       security:
         - sessionCookie: []
       responses:
@@ -1539,6 +1761,7 @@ paths:
         household receives a tasks.changed message. Limited per member (every
         change to tasks counts together).
       tags: [now]
+      x-mcp-group: tasks
       security:
         - sessionCookie: []
       responses:
@@ -1627,6 +1850,14 @@ components:
       in: path
       required: true
       description: The id of a waiting invite of the household, as listInvites gives it.
+      schema:
+        type: string
+        format: uuid
+    AgentTokenId:
+      name: agentTokenId
+      in: path
+      required: true
+      description: The id of one of the member's access tokens, as listAgentTokens gives it.
       schema:
         type: string
         format: uuid
@@ -1823,6 +2054,14 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    UnknownTool:
+      description: >-
+        A tool name that is not in the catalogue (code unknown_tool). Nothing
+        was changed. The message is translated.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     TooManyRequests:
       description: >-
         Too many requests in a short time (code too_many_requests). Each
@@ -1858,6 +2097,8 @@ components:
         - $ref: "#/components/schemas/WSTasksChanged"
         - $ref: "#/components/schemas/WSMembersChanged"
         - $ref: "#/components/schemas/WSInvitesChanged"
+        - $ref: "#/components/schemas/WSAgentSettingsChanged"
+        - $ref: "#/components/schemas/WSAgentTokensChanged"
       discriminator:
         propertyName: type
         mapping:
@@ -1868,6 +2109,8 @@ components:
           tasks.changed: "#/components/schemas/WSTasksChanged"
           members.changed: "#/components/schemas/WSMembersChanged"
           invites.changed: "#/components/schemas/WSInvitesChanged"
+          agent_settings.changed: "#/components/schemas/WSAgentSettingsChanged"
+          agent_tokens.changed: "#/components/schemas/WSAgentTokensChanged"
     WSHello:
       type: object
       description: >-
@@ -1963,6 +2206,32 @@ components:
         type:
           type: string
           enum: [invites.changed]
+    WSAgentSettingsChanged:
+      type: object
+      description: >-
+        Sent to every connection of the household when its limits on agents
+        changed (agent access switched on or off, a tool switched on or off),
+        the one that caused it included. A signal only, carrying nothing: the
+        browser reads them again with getAgentSettings.
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [agent_settings.changed]
+    WSAgentTokensChanged:
+      type: object
+      description: >-
+        Sent to every connection of one member when their access tokens
+        changed (one was created or revoked), the one that caused it
+        included. A signal only, carrying nothing: the browser reads them
+        again with listAgentTokens.
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [agent_tokens.changed]
     Schedule:
       description: >-
         When a task happens. Exactly one kind: once, repeating a set time after
@@ -3006,6 +3275,196 @@ components:
         or only spaces and line breaks, means no notes; only invisible
         characters is refused. At most 4000 characters as sent.
       maxLength: 4000
+    AgentToolGroup:
+      type: string
+      description: >-
+        The group a tool is shown in, on the House screen and when creating a
+        token: reading (everything that only reads), tasks, rooms, and you
+        (the member's own settings).
+      enum: [reading, tasks, rooms, you]
+    AgentTool:
+      type: object
+      description: >-
+        A tool an agent can be given, as the catalogue lists it. Its name is
+        the MCP tool's name; the screen shows a plain name of its own for it.
+      required: [name, group, changes]
+      properties:
+        name:
+          type: string
+          example: complete_occurrence
+        group:
+          $ref: "#/components/schemas/AgentToolGroup"
+        changes:
+          type: boolean
+          description: >-
+            True for a tool that changes something: a read-only token never
+            has it.
+    AgentToolName:
+      type: string
+      description: The name of a tool of the catalogue (AgentTool.name).
+      minLength: 1
+      maxLength: 64
+      pattern: "^[a-z][a-z0-9_]*$"
+    AgentSettings:
+      type: object
+      description: The household's limits on agents, and the tool catalogue.
+      required: [enabled, disabled_tools, tools]
+      properties:
+        enabled:
+          type: boolean
+          description: >-
+            Whether agents may use the household at all. Off, every tool is
+            refused to every token; tokens can still be listed, created and
+            revoked.
+        disabled_tools:
+          type: array
+          description: >-
+            The tools the household has switched off, in the catalogue's
+            order. Every other tool of the catalogue is allowed.
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/AgentToolName"
+        tools:
+          type: array
+          description: >-
+            Every tool an agent can be given, by group (in the order of
+            AgentToolGroup) and in a stable order within each group.
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/AgentTool"
+    UpdateAgentSettingsRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        enabled:
+          type: boolean
+          description: Switch agent access as a whole on or off.
+        disabled_tools:
+          type: array
+          description: >-
+            The whole list of tools the household switches off; every tool
+            not in it is allowed. A name that is not in the catalogue is
+            refused with 422 and code unknown_tool.
+          maxItems: 200
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/AgentToolName"
+    AgentAccess:
+      type: string
+      description: >-
+        What a token may do: read only (no tool that changes something), or
+        read and write.
+      enum: [read, read_write]
+    AgentTokenState:
+      type: string
+      description: >-
+        active: it works, within the household's limits. expired: its
+        lifetime is over. revoked: the member revoked it. An expired or
+        revoked token never works again.
+      enum: [active, expired, revoked]
+    AgentTokenName:
+      type: string
+      description: >-
+        The token's name, chosen by the member ("Kitchen assistant"). Cleaned
+        like a room name (see RoomName): normalised, spaces unified and
+        trimmed, then 1 to 60 characters with at least one visible one and no
+        control, separator or invisible character, otherwise refused with 422
+        and code invalid_name. At most 300 characters as sent. Two tokens may
+        share a name.
+      minLength: 1
+      maxLength: 300
+      example: Kitchen assistant
+    AgentToken:
+      type: object
+      description: >-
+        One of the member's access tokens, as the member sees it. Never the
+        secret, nor any part of it.
+      required: [id, name, access, tools, state, created_at, expires_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Kitchen assistant
+        access:
+          $ref: "#/components/schemas/AgentAccess"
+        tools:
+          type: array
+          description: >-
+            The tools the token was given, in the catalogue's order. A tool
+            the household switches off stays here and is refused while it is
+            off.
+          maxItems: 200
+          items:
+            type: string
+        state:
+          $ref: "#/components/schemas/AgentTokenState"
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: When it stops working ("Good until"). It cannot be extended.
+        last_used_at:
+          type: string
+          format: date-time
+          description: >-
+            When an agent last used it, to within about an hour. Absent when
+            it was never used.
+        revoked_at:
+          type: string
+          format: date-time
+          description: When the member revoked it. Absent unless revoked.
+    AgentTokens:
+      type: array
+      description: >-
+        The member's tokens, the newest first: active ones, and revoked or
+        expired ones for 30 days after they ended.
+      items:
+        $ref: "#/components/schemas/AgentToken"
+    CreateAgentTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [name, access]
+      properties:
+        name:
+          $ref: "#/components/schemas/AgentTokenName"
+        access:
+          $ref: "#/components/schemas/AgentAccess"
+        tools:
+          type: array
+          description: >-
+            The tools to give the token, from the catalogue. Left out, every
+            tool its access permits that the household allows now. A tool
+            that changes something is refused on a read-only token (422,
+            code tool_needs_read_write), one the household has switched off
+            is refused (422, code tool_switched_off), and an unknown name is
+            refused (422, code unknown_tool).
+          minItems: 1
+          maxItems: 200
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/AgentToolName"
+        lifetime_days:
+          type: integer
+          description: How long the token lasts, in days. Left out, 90.
+          enum: [30, 90, 365]
+    CreatedAgentToken:
+      type: object
+      required: [token, secret]
+      properties:
+        token:
+          $ref: "#/components/schemas/AgentToken"
+        secret:
+          type: string
+          description: >-
+            The token itself, to give the agent, which sends it to /mcp as
+            "Authorization: Bearer <secret>". Shown this once: nobody can read
+            it again. It starts with hgz_ so that secret scanners recognise
+            it.
     Error:
       type: object
       required: [code, message]
