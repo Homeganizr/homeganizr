@@ -423,7 +423,10 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	})
 	agents := service.NewAgentService(accounts, agentTokens,
 		service.NewMemberLimiter(cfg.AgentTokens.WriteRatePerMinute, cfg.AgentTokens.WriteBurst, now),
-		service.AgentConfig{FailureLimit: cfg.AgentTokens.FailureLimit, FailureNetworkLimit: cfg.AgentTokens.FailureNetworkLimit})
+		service.AgentConfig{
+			FailureLimit: cfg.AgentTokens.FailureLimit, FailureNetworkLimit: cfg.AgentTokens.FailureNetworkLimit,
+			CreationLimit: cfg.AgentTokens.CreationLimit,
+		})
 	return app{
 		handler: handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).
 			WithLive(hub).WithRooms(roomService).WithTasks(taskService).WithMembers(memberService).

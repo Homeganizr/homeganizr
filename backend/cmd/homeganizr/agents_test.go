@@ -354,8 +354,9 @@ func TestEveryBadTokenGetsOneAnswer(t *testing.T) {
 }
 
 // Failed token uses are limited per network address, in the database: past
-// the limit every use from there, a valid token's too, waits until the hour
-// is over; other addresses are not held back.
+// the limit a failed use from there is answered with the wait instead of
+// 401, until the hour is over. A valid token is always accepted, from there
+// too; other addresses are not held back.
 func TestFailedTokenUsesAreLimitedPerAddress(t *testing.T) {
 	cfg := appConfig(testHTTPConfig())
 	cfg.AgentTokens.FailureLimit = 3
@@ -371,21 +372,19 @@ func TestFailedTokenUsesAreLimitedPerAddress(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, s.rawMCP(t, "Authorization", "Bearer "+wrong).Code, "the third failure is still answered")
 	rec := s.rawMCP(t, "Authorization", "Bearer "+wrong)
 	require.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
-	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
+	assert.Equal(t, "3600", rec.Header().Get("Retry-After"), "until the hour is over")
 	assert.Contains(t, rec.Body.String(), `"too_many_requests"`)
-	assert.Equal(t, http.StatusTooManyRequests, s.rawMCP(t, "Authorization", "Bearer "+valid).Code, "the address waits, whatever the token")
-
-	// From another address, the valid token works.
-	base := s.served(t) // 127.0.0.1, not the recorder's 192.0.2.1
-	isError, text := useTool(t, agent(t, base, valid), "get_now", nil)
+	assert.Equal(t, http.StatusTooManyRequests, s.rawMCP(t, "Authorization", "Bearer not-a-token").Code, "every failure from there waits")
+	assert.Equal(t, http.StatusOK, s.rawMCP(t, "Authorization", "Bearer "+valid).Code, "a valid token is accepted, whatever the address did")
+	isError, text := useTool(t, agent(t, s.served(t), valid), "get_now", nil)
 	assert.False(t, isError, text)
 
-	// The hour over, the address may try again; the sweep removes the
+	// The hour over, a failure is answered again; the sweep removes the
 	// counters.
 	s.clock.Advance(time.Hour)
-	assert.Equal(t, http.StatusOK, s.rawMCP(t, "Authorization", "Bearer "+valid).Code)
+	assert.Equal(t, http.StatusUnauthorized, s.rawMCP(t, "Authorization", "Bearer "+wrong).Code)
 	require.Positive(t, s.rows(t, "rate_limits"))
-	s.clock.Advance(time.Hour)
+	s.clock.Advance(time.Hour + time.Second)
 	_, err := s.sweeper.Accounts.Sweep(t.Context())
 	require.NoError(t, err)
 	assert.Zero(t, s.rows(t, "rate_limits"), "the failure counters are swept")
@@ -393,6 +392,30 @@ func TestFailedTokenUsesAreLimitedPerAddress(t *testing.T) {
 	require.NotEmpty(t, paused)
 	assert.Equal(t, "WARN", paused[0].Level)
 	assert.NotContains(t, s.logs.Text(), strings.TrimPrefix(valid, "hgz_"))
+}
+
+// Failed uses from one IPv6 /48 count together, whatever the /64: past the
+// network limit a failure from any /64 of it waits; another /48 does not,
+// and a valid token works from anywhere.
+func TestFailedTokenUsesAreLimitedPerIPv6Network(t *testing.T) {
+	cfg := proxiedConfig()
+	cfg.AgentTokens.FailureLimit = 3
+	cfg.AgentTokens.FailureNetworkLimit = 4
+	s := newAppStack(t, cfg)
+	ada := agentsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	valid := ada.create(t, `{"name":"valid","access":"read"}`).Secret
+	wrong := "Bearer hgz_" + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
+	from := func(addr, authorization string) int {
+		t.Helper()
+		return s.rawMCP(t, "X-Forwarded-For", addr, "Authorization", authorization).Code
+	}
+	// Two failures from each of two /64s: under the /64 limit of 3.
+	for _, addr := range []string{"2001:db8:7:1::1", "2001:db8:7:2::1", "2001:db8:7:1::2", "2001:db8:7:2::2"} {
+		require.Equal(t, http.StatusUnauthorized, from(addr, wrong), addr)
+	}
+	assert.Equal(t, http.StatusTooManyRequests, from("2001:db8:7:3::1", wrong), "a third /64 of the same /48")
+	assert.Equal(t, http.StatusOK, from("2001:db8:7:3::1", "Bearer "+valid), "a valid token is accepted")
+	assert.Equal(t, http.StatusUnauthorized, from("2001:db8:8::1", wrong), "another /48 is not held back")
 }
 
 // The household's limits and the token's scope decide which tools an agent
@@ -415,7 +438,7 @@ func TestLimitsAndScopeDecideTheTools(t *testing.T) {
 	assert.Equal(t, "tool_not_on_token", toolCode(t, narrow, "get_me", nil))
 
 	// The owner switches a tool off: gone from the existing token's next call.
-	owner.changeSettings(t, `{"disabled_tools":["get_now"]}`)
+	owner.changeSettings(t, `{"switch_off":["get_now"]}`)
 	assert.Equal(t, []string{"complete_occurrence", "get_health"}, listTools(t, narrow))
 	assert.Equal(t, "tool_disabled", toolCode(t, narrow, "get_now", nil))
 	// Agent access off: every tool but the public ones, for every token.
@@ -428,7 +451,7 @@ func TestLimitsAndScopeDecideTheTools(t *testing.T) {
 	// Tokens can still be listed and created while it is off.
 	assert.Len(t, owner.list(t), 2)
 	// Back on, with nothing switched off.
-	owner.changeSettings(t, `{"enabled":true,"disabled_tools":[]}`)
+	owner.changeSettings(t, `{"enabled":true,"switch_on":["get_now"]}`)
 	isError, text := useTool(t, narrow, "get_now", nil)
 	assert.False(t, isError, text)
 	assert.Contains(t, listTools(t, reader), "list_tasks")
@@ -443,7 +466,7 @@ func TestLimitsAndScopeDecideTheTools(t *testing.T) {
 func TestCreatingATokenIsChecked(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := agentsAPI{s, s.createHousehold(t, "ada@example.com", "fr")}
-	owner.changeSettings(t, `{"disabled_tools":["delete_task"]}`)
+	owner.changeSettings(t, `{"switch_off":["delete_task"]}`)
 
 	for body, code := range map[string]string{
 		`{"name":"x","access":"read","tools":["create_task"]}`:           "tool_needs_read_write",
@@ -487,6 +510,96 @@ func TestCreatingATokenIsChecked(t *testing.T) {
 	requireRefusal(t, owner.do(t, http.MethodPost, agentTokensPath, `{"name":"eleventh","access":"read"}`), http.StatusConflict, "too_many_tokens")
 	owner.wait(t, 30*24*time.Hour)
 	owner.create(t, `{"name":"after the month","access":"read"}`)
+}
+
+// A member creates at most agent-tokens.creation-limit tokens in any 30
+// days, revoked ones included, so their history stays bounded; the oldest
+// leaving the 30 days makes room again.
+func TestTokenCreationsAreLimitedPer30Days(t *testing.T) {
+	cfg := appConfig(testHTTPConfig())
+	cfg.AgentTokens.CreationLimit = 3
+	s := newAppStack(t, cfg)
+	owner := agentsAPI{s, s.createHousehold(t, "ada@example.com", "fr")}
+	first := owner.create(t, `{"name":"one","access":"read"}`)
+	require.Equal(t, http.StatusNoContent, owner.revoke(t, first.Token.Id).Code)
+	owner.wait(t, 10*24*time.Hour)
+	for range 2 {
+		created := owner.create(t, `{"name":"more","access":"read"}`)
+		require.Equal(t, http.StatusNoContent, owner.revoke(t, created.Token.Id).Code)
+	}
+	e := requireRefusal(t, owner.do(t, http.MethodPost, agentTokensPath, `{"name":"fourth","access":"read"}`), http.StatusConflict, "too_many_new_tokens")
+	assert.Equal(t, i18n.Render(i18n.French, i18n.ErrorTooManyNewTokens, nil), e.Message)
+	assert.Equal(t, 3, s.rows(t, "agent_tokens"))
+	owner.wait(t, 20*24*time.Hour)
+	requireRefusal(t, owner.do(t, http.MethodPost, agentTokensPath, `{"name":"fourth","access":"read"}`), http.StatusConflict, "too_many_new_tokens")
+	s.clock.Advance(time.Second)
+	owner.create(t, `{"name":"a month after the first","access":"read"}`)
+	requireRefusal(t, owner.do(t, http.MethodPost, agentTokensPath, `{"name":"again","access":"read"}`), http.StatusConflict, "too_many_new_tokens")
+}
+
+// Changes to agent access count against the member's own limit (tokens and
+// the household's limits together), answered with the wait.
+func TestChangesToAgentAccessAreLimitedPerMember(t *testing.T) {
+	cfg := appConfig(testHTTPConfig())
+	cfg.AgentTokens.WriteRatePerMinute, cfg.AgentTokens.WriteBurst = 1, 1
+	s := newAppStack(t, cfg)
+	owner := agentsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	owner.create(t, `{"name":"one","access":"read"}`)
+	for _, call := range [][2]string{
+		{http.MethodPost, `{"name":"two","access":"read"}`},
+		{http.MethodPatch, `{"enabled":false}`},
+	} {
+		target := agentTokensPath
+		if call[0] == http.MethodPatch {
+			target = agentSettingsPath
+		}
+		rec := owner.do(t, call[0], target, call[1])
+		requireRefusal(t, rec, http.StatusTooManyRequests, "too_many_requests")
+		assert.NotEmpty(t, rec.Header().Get("Retry-After"), call[0])
+	}
+	assert.Len(t, owner.list(t), 1)
+	s.clock.Advance(time.Minute)
+	owner.changeSettings(t, `{"enabled":false}`)
+}
+
+// Revoking a token while the owner removes its member never deadlocks: the
+// revocation takes the member's row first, as every write naming the acting
+// member, so it waits for the removal and then answers that the member is
+// gone.
+func TestRevokingRacesTheRemovalOfItsMember(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	kimCookie, kimMe := s.inviteMember(t, owner, "Kim", "kim@example.com")
+	kim := agentsAPI{s, kimCookie}
+	tok := kim.create(t, `{"name":"kim's","access":"read"}`)
+
+	// The removal holds Kim's row, as a removal does before deleting it.
+	ctx := t.Context()
+	tx, err := s.admin.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback(ctx) }()
+	_, err = tx.Exec(ctx, `SELECT id FROM members WHERE id = $1 FOR UPDATE`, kimMe.Member.Id)
+	require.NoError(t, err)
+
+	answer := make(chan *httptest.ResponseRecorder, 1)
+	go func() { answer <- kim.revoke(t, tok.Token.Id) }()
+	require.Eventually(t, func() bool {
+		var waiting int
+		err := s.admin.QueryRow(ctx, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`).Scan(&waiting)
+		return err == nil && waiting > 0
+	}, 5*time.Second, 5*time.Millisecond, "the revocation waits for the member's row")
+	// The removal deletes the member, and their tokens with them.
+	_, err = tx.Exec(ctx, `DELETE FROM members WHERE id = $1`, kimMe.Member.Id)
+	require.NoError(t, err, "no deadlock")
+	require.NoError(t, tx.Commit(ctx))
+	select {
+	case rec := <-answer:
+		requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
+	case <-time.After(10 * time.Second):
+		t.Fatal("the revocation did not finish after the removal")
+	}
+	assert.Empty(t, s.logs.AtLevel("ERROR"), "never a server failure")
 }
 
 // Many creations at once never pass the cap.
@@ -567,18 +680,36 @@ func TestOnlyTheOwnerChangesTheLimits(t *testing.T) {
 	assert.Equal(t, []gen.AgentToolGroup{"reading", "tasks", "rooms", "you"}, groups)
 
 	requireRefusal(t, kim.do(t, http.MethodPatch, agentSettingsPath, `{"enabled":false}`), http.StatusForbidden, "not_household_owner")
-	requireRefusal(t, ada.do(t, http.MethodPatch, agentSettingsPath, `{"disabled_tools":["get_now","nope"]}`), http.StatusUnprocessableEntity, "unknown_tool")
-	requireRefusal(t, ada.do(t, http.MethodPatch, agentSettingsPath, `{"disabled_tools":["get_health"]}`), http.StatusUnprocessableEntity, "unknown_tool")
-	assert.Equal(t, http.StatusBadRequest, ada.do(t, http.MethodPatch, agentSettingsPath, `{}`).Code, "at least one change")
-	assert.True(t, kim.settings(t).Enabled, "nothing changed")
+	requireRefusal(t, ada.do(t, http.MethodPatch, agentSettingsPath, `{"switch_off":["get_now","nope"]}`), http.StatusUnprocessableEntity, "unknown_tool")
+	requireRefusal(t, ada.do(t, http.MethodPatch, agentSettingsPath, `{"switch_off":["get_now"],"switch_on":["get_health"]}`), http.StatusUnprocessableEntity, "unknown_tool")
+	e := requireRefusal(t, ada.do(t, http.MethodPatch, agentSettingsPath, `{"switch_off":["get_now","get_me"],"switch_on":["get_me"]}`), http.StatusUnprocessableEntity, "conflicting_switches")
+	assert.Equal(t, i18n.Render(i18n.English, i18n.ErrorConflictingSwitches, nil), e.Message)
+	for _, body := range []string{`{}`, `{"disabled_tools":["get_now"]}`, `{"switch_off":["get_now","get_now"]}`} {
+		assert.Equal(t, http.StatusBadRequest, ada.do(t, http.MethodPatch, agentSettingsPath, body).Code, body)
+	}
+	assert.Equal(t, st, kim.settings(t), "nothing changed")
+	assert.Zero(t, st.Version)
 
-	st = ada.changeSettings(t, `{"disabled_tools":["update_me","get_now"]}`)
+	// Two windows of the owner's, opened on the same limits, each switch a
+	// different tool off: both stick, as each names only its own.
+	st = ada.changeSettings(t, `{"switch_off":["update_me"]}`)
+	assert.Equal(t, int64(1), st.Version)
+	st = ada.changeSettings(t, `{"switch_off":["get_now"]}`)
 	assert.Equal(t, []string{"get_now", "update_me"}, st.DisabledTools, "in the catalogue's order")
 	assert.True(t, st.Enabled, "a change keeps what it leaves out")
+	assert.Equal(t, int64(2), st.Version, "the version only grows")
 	assert.Equal(t, st, kim.settings(t))
-	line := s.logs.One("agent access limits changed")
-	assert.Equal(t, "INFO", line.Level)
-	assert.NotEmpty(t, line.Str(observability.KeyHouseholdID))
+	st = ada.changeSettings(t, `{"switch_on":["update_me"],"enabled":true}`)
+	assert.Equal(t, []string{"get_now"}, st.DisabledTools)
+	assert.Equal(t, int64(3), st.Version)
+
+	// A change that changes nothing: the same answer, no new version, no log.
+	again := ada.changeSettings(t, `{"switch_off":["get_now"],"switch_on":["update_me"],"enabled":true}`)
+	assert.Equal(t, st, again)
+	lines := s.logs.Find("agent access limits changed")
+	require.Len(t, lines, 3)
+	assert.Equal(t, "INFO", lines[0].Level)
+	assert.NotEmpty(t, lines[0].Str(observability.KeyHouseholdID))
 }
 
 // Tokens and their tools stay in their household and with their member.
@@ -639,8 +770,9 @@ func TestAgentAccessChangesAreLive(t *testing.T) {
 	}
 	kim.create(t, `{"name":"kim's","access":"read"}`)
 	assert.Equal(t, "agent_tokens.changed", kimLive.next(t).typ)
+	ada.changeSettings(t, `{"enabled":false}`) // already off: nothing changes, no event
 	ada.changeSettings(t, `{"enabled":true}`)
-	assert.Equal(t, "agent_settings.changed", adaLive.next(t).typ, "ada's next: nothing of kim's tokens came before")
+	assert.Equal(t, "agent_settings.changed", adaLive.next(t).typ, "ada's next: nothing of kim's tokens came before, nor of the change that changed nothing")
 	assert.Equal(t, "agent_settings.changed", kimLive.next(t).typ)
 	assert.Len(t, s.logs.Find("agent access limits changed"), 2)
 }

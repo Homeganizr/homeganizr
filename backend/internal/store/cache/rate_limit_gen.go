@@ -40,9 +40,3 @@ func (r *RateLimitRepository) Hit(ctx context.Context, key []byte, now time.Time
 func (r *RateLimitRepository) HitExisting(ctx context.Context, key []byte, now time.Time, window time.Duration) (store.RateWindow, error) {
 	return r.next.HitExisting(ctx, key, now, window)
 }
-
-// Peek passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *RateLimitRepository) Peek(ctx context.Context, keys [][]byte) ([]store.RateCounter, error) {
-	return r.next.Peek(ctx, keys)
-}

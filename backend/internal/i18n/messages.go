@@ -348,4 +348,7 @@ const (
 	ErrorUnknownTool                MessageID = "error.unknown_tool.unknown"
 	ErrorToolNeedsReadWrite         MessageID = "error.tool_needs_read_write.read_only"
 	ErrorToolSwitchedOff            MessageID = "error.tool_switched_off.off"
+	ErrorTooManyNewTokens           MessageID = "error.too_many_new_tokens.limit"
+	ErrorConflictingSwitches        MessageID = "error.conflicting_switches.both"
+	ErrorToolCheckUnavailable       MessageID = "error.unavailable.tool_check"
 )

@@ -885,3 +885,12 @@ other = "Un token de solo lectura no puede incluir herramientas que cambian cosa
 
 ["error.tool_switched_off.off"]
 other = "Una de esas herramientas está desactivada para tu hogar."
+
+["error.too_many_new_tokens.limit"]
+other = "Has creado muchos tokens de acceso últimamente. Inténtalo de nuevo más tarde."
+
+["error.conflicting_switches.both"]
+other = "Una herramienta no puede desactivarse y activarse a la vez. No se ha cambiado nada."
+
+["error.unavailable.tool_check"]
+other = "Esta herramienta no está disponible en este momento. No se hizo nada. Inténtalo de nuevo en un momento."

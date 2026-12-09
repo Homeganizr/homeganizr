@@ -55,7 +55,7 @@ func appConfig(httpCfg config.HTTPConfig) config.Config {
 		Invites:    config.InvitesConfig{Lifetime: 7 * 24 * time.Hour, HouseholdMailLimit: 20},
 		AgentTokens: config.AgentTokensConfig{
 			FailureLimit: service.DefaultAgentTokenFailureLimit, FailureNetworkLimit: service.DefaultAgentTokenFailureNetworkLimit,
-			WriteRatePerMinute: 6000, WriteBurst: 1000,
+			WriteRatePerMinute: 6000, WriteBurst: 1000, CreationLimit: service.DefaultAgentTokenCreationLimit,
 		},
 		Passwords: config.PasswordsConfig{MaxConcurrent: 4, MaxWaiting: service.DefaultMaxWaiting, MaxPerAddress: service.DefaultMaxPerClient},
 		SignIn: config.SignInConfig{

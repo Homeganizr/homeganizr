@@ -243,3 +243,52 @@ func TestAgentTokenView(t *testing.T) {
 	tok.RevokedAt = &now
 	assert.Equal(t, AgentTokenRevoked, view(tok, now).State)
 }
+
+// A change to the limits naming an unknown tool, or one tool both to switch
+// off and on, is refused before anything is read or written; so is a token
+// asked for with an empty list of tools.
+func TestAgentRequestsAreCheckedFirst(t *testing.T) {
+	// The households repository is nil inside: any read or write panics.
+	s := policyWith(&settingsHouseholds{}).Agents
+	ctx := auth.With(context.Background(), auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New()})
+	_, err := s.UpdateSettings(ctx, store.AgentSettingsChange{SwitchOff: []string{"get_now"}, SwitchOn: []string{"no_such_tool"}})
+	require.ErrorIs(t, err, ErrUnknownTool)
+	_, err = s.UpdateSettings(ctx, store.AgentSettingsChange{SwitchOff: []string{"get_now", "get_me"}, SwitchOn: []string{"get_me"}})
+	require.ErrorIs(t, err, ErrConflictingSwitch)
+	_, err = s.CreateToken(ctx, NewAgentToken{Name: "Kitchen", Access: store.AgentAccessRead, Tools: []string{}})
+	require.ErrorIs(t, err, ErrNoTools, "an empty list never means every tool")
+}
+
+// failingRateLimits creates a counter row for the first hit and fails the
+// second, as a transaction that rolls back after creating one.
+type failingRateLimits struct {
+	store.RateLimitRepository
+	hits int
+}
+
+func (r *failingRateLimits) Hit(_ context.Context, _ []byte, now time.Time, _ time.Duration) (store.RateWindow, error) {
+	r.hits++
+	if r.hits%2 == 0 {
+		return store.RateWindow{}, errors.New("connection lost")
+	}
+	return store.RateWindow{Start: now, Hits: 1, Created: true}, nil
+}
+
+func (r *failingRateLimits) Count(context.Context) (int64, error) { return 0, nil }
+
+// A failed use whose counting transaction fails adds nothing to the counter
+// table's ceiling: the row it created was rolled back.
+func TestAFailedCountAddsNoRowToTheCeiling(t *testing.T) {
+	now := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
+	accounts := NewAccountService(AccountDeps{RateLimits: &failingRateLimits{}, IdentityTx: direct{}, Now: func() time.Time { return now }},
+		AccountConfig{MaxCounterRows: 1, SweepInterval: time.Hour})
+	s := NewAgentService(accounts, nil, nil, AgentConfig{FailureLimit: 20, FailureNetworkLimit: 200})
+	limits := networkLimits(limitAgentTokenFailures, Client{Address: "a", Network: "n"}, 20, 200, agentTokenFailureWindow)
+	for range 3 {
+		_, err := s.countFailure(context.Background(), limits, now)
+		require.Error(t, err)
+	}
+	full, err := accounts.ceiling.reached(context.Background(), tableRateLimits, now, accounts.countRows(tableRateLimits))
+	require.NoError(t, err)
+	assert.False(t, full, "rolled-back rows are not counted")
+}

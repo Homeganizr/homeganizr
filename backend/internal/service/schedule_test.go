@@ -49,8 +49,8 @@ func (h oneHousehold) GetAgentSettings(context.Context) (store.AgentSettings, er
 	return store.AgentSettings{}, errors.New("not in this test")
 }
 
-func (h oneHousehold) UpdateAgentSettings(context.Context, store.AgentSettingsChange) (store.AgentSettings, error) {
-	return store.AgentSettings{}, errors.New("not in this test")
+func (h oneHousehold) UpdateAgentSettings(context.Context, store.AgentSettingsChange) (store.AgentSettings, bool, error) {
+	return store.AgentSettings{}, false, errors.New("not in this test")
 }
 
 // inline runs fn without a database.

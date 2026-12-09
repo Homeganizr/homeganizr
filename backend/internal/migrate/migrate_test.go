@@ -108,8 +108,17 @@ func TestUpDownUp(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(t.Context(), `
 		SELECT to_regclass('public.tasks') IS NULL AND to_regclass('public.occurrences') IS NULL`).Scan(&tasksRemoved))
 	assert.True(t, tasksRemoved)
+	var agentObjectsRemoved bool
+	require.NoError(t, db.QueryRowContext(t.Context(), `
+		SELECT to_regclass('public.agent_tokens') IS NULL
+		   AND to_regprocedure('public.agent_tokens_revocation_is_final()') IS NULL`).Scan(&agentObjectsRemoved))
+	assert.True(t, agentObjectsRemoved, "00012's down drops its table and its trigger's function")
 	assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), len(migrations))
 	assert.True(t, ownerKept())
+	var revocationFinal int
+	require.NoError(t, db.QueryRowContext(t.Context(), `
+		SELECT count(*) FROM pg_trigger WHERE tgname = 'agent_tokens_revocation_is_final' AND tgrelid = 'public.agent_tokens'::regclass`).Scan(&revocationFinal))
+	assert.Equal(t, 1, revocationFinal, "applied again, a revocation is final again")
 
 	// Applied again, the tasks' checks are back: every date column refuses
 	// infinity, and an expired occurrence names nobody and is recorded on
@@ -540,6 +549,7 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"households SELECT",
 		"households UPDATE(agent_access_enabled)",
 		"households UPDATE(agent_disabled_tools)",
+		"households UPDATE(agent_settings_version)",
 		"households UPDATE(roll_forward_at)",
 		"invites DELETE",
 		"invites INSERT(created_at)",

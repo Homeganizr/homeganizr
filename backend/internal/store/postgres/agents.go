@@ -2,9 +2,12 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
@@ -36,6 +39,15 @@ func (r *AgentTokenRepository) CountActive(ctx context.Context, memberID uuid.UU
 	return int(n), err
 }
 
+func (r *AgentTokenRepository) CountCreatedSince(ctx context.Context, memberID uuid.UUID, since time.Time) (int, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n, err := q.CountRecentAgentTokens(ctx, gen.CountRecentAgentTokensParams{HouseholdID: household, MemberID: memberID, Since: since})
+	return int(n), err
+}
+
 func (r *AgentTokenRepository) Create(ctx context.Context, t store.NewAgentToken) error {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
@@ -47,12 +59,14 @@ func (r *AgentTokenRepository) Create(ctx context.Context, t store.NewAgentToken
 	})
 }
 
-func (r *AgentTokenRepository) List(ctx context.Context, memberID uuid.UUID, listedSince time.Time) ([]store.AgentToken, error) {
+func (r *AgentTokenRepository) List(ctx context.Context, memberID uuid.UUID, now, listedSince time.Time, limit int) ([]store.AgentToken, error) {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.ListAgentTokens(ctx, gen.ListAgentTokensParams{HouseholdID: household, MemberID: memberID, ListedSince: listedSince})
+	rows, err := q.ListAgentTokens(ctx, gen.ListAgentTokensParams{
+		HouseholdID: household, MemberID: memberID, ListedSince: listedSince, Now: now, MaxRows: int32(min(max(limit, 0), math.MaxInt32)), //nolint:gosec // clamped to int32 just before
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -122,22 +136,28 @@ func (r *HouseholdRepository) GetAgentSettings(ctx context.Context) (store.Agent
 	if err != nil {
 		return store.AgentSettings{}, notFound(err)
 	}
-	return store.AgentSettings{Enabled: row.AgentAccessEnabled, DisabledTools: row.AgentDisabledTools}, nil
+	return store.AgentSettings{Enabled: row.AgentAccessEnabled, DisabledTools: row.AgentDisabledTools, Version: row.AgentSettingsVersion}, nil
 }
 
-func (r *HouseholdRepository) UpdateAgentSettings(ctx context.Context, change store.AgentSettingsChange) (store.AgentSettings, error) {
+func (r *HouseholdRepository) UpdateAgentSettings(ctx context.Context, change store.AgentSettingsChange) (store.AgentSettings, bool, error) {
 	q, id, err := householdQueries(ctx)
 	if err != nil {
-		return store.AgentSettings{}, err
+		return store.AgentSettings{}, false, err
 	}
-	params := gen.UpdateAgentSettingsParams{ID: id, Enabled: change.Enabled}
-	if change.DisabledTools != nil {
-		// Never nil, so an empty list is written as one, not kept as NULL.
-		params.DisabledTools = append([]string{}, *change.DisabledTools...)
+	// Never nil: a NULL list would switch every tool back on (t <> ALL
+	// (NULL) is never true).
+	row, err := q.UpdateAgentSettings(ctx, gen.UpdateAgentSettingsParams{
+		ID: id, Enabled: change.Enabled,
+		SwitchOff: append([]string{}, change.SwitchOff...), SwitchOn: append([]string{}, change.SwitchOn...),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// No row written: the change would leave everything as it is (or
+		// there is no household, which the read below reports).
+		st, err := r.GetAgentSettings(ctx)
+		return st, false, err
 	}
-	row, err := q.UpdateAgentSettings(ctx, params)
 	if err != nil {
-		return store.AgentSettings{}, notFound(err)
+		return store.AgentSettings{}, false, err
 	}
-	return store.AgentSettings{Enabled: row.AgentAccessEnabled, DisabledTools: row.AgentDisabledTools}, nil
+	return store.AgentSettings{Enabled: row.AgentAccessEnabled, DisabledTools: row.AgentDisabledTools, Version: row.AgentSettingsVersion}, true, nil
 }

@@ -18,6 +18,12 @@ func (r *AgentTokenRepository) CountActive(ctx context.Context, memberID uuid.UU
 	return r.next.CountActive(ctx, memberID, now)
 }
 
+// CountCreatedSince passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *AgentTokenRepository) CountCreatedSince(ctx context.Context, memberID uuid.UUID, since time.Time) (int, error) {
+	return r.next.CountCreatedSince(ctx, memberID, since)
+}
+
 // Create passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *AgentTokenRepository) Create(ctx context.Context, t store.NewAgentToken) error {
@@ -38,8 +44,8 @@ func (r *AgentTokenRepository) GetByHash(ctx context.Context, tokenHash []byte) 
 
 // List passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *AgentTokenRepository) List(ctx context.Context, memberID uuid.UUID, listedSince time.Time) ([]store.AgentToken, error) {
-	return r.next.List(ctx, memberID, listedSince)
+func (r *AgentTokenRepository) List(ctx context.Context, memberID uuid.UUID, now time.Time, listedSince time.Time, limit int) ([]store.AgentToken, error) {
+	return r.next.List(ctx, memberID, now, listedSince, limit)
 }
 
 // LockOwner passes the call to the next layer. Write it by hand in a sibling

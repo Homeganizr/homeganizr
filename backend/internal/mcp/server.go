@@ -272,9 +272,10 @@ const (
 )
 
 // refusal asks the policy why the tool is refused: "" when it is available.
-// An error counts as refused (tool_disabled), and is logged here, where it
-// is handled: a failing policy never opens a tool.
-func (s *Server) refusal(ctx context.Context, tool string) (string, i18n.MessageID) {
+// An error counts as refused, with refusedUnavailable (the tool cannot be
+// checked right now, not that it is switched off), and is returned for the
+// caller to log once per request: a failing policy never opens a tool.
+func (s *Server) refusal(ctx context.Context, tool string) (string, i18n.MessageID, error) {
 	code, message := "", i18n.MessageID("")
 	var err error
 	if p, ok := s.policy.(ReasonedToolPolicy); ok {
@@ -287,18 +288,31 @@ func (s *Server) refusal(ctx context.Context, tool string) (string, i18n.Message
 		}
 	}
 	if err != nil {
-		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "mcp tool policy failed",
-			slog.String(observability.KeyTool, tool), observability.Err(err))
-		return refusedDisabled, i18n.ErrorToolDisabled
+		return refusedUnavailable, i18n.ErrorToolCheckUnavailable, err
 	}
 	if code != "" && message == "" {
 		message = i18n.ErrorToolDisabled
 	}
-	return code, message
+	return code, message, nil
 }
 
-// refusedDisabled is the refusal of a policy that gives no reason, or fails.
-const refusedDisabled = "tool_disabled"
+// The refusal of a policy that gives no reason, and of a policy that fails:
+// a temporary failure, in the style of the API's unavailable answers.
+const (
+	refusedDisabled    = "tool_disabled"
+	refusedUnavailable = "unavailable"
+)
+
+// logPolicyFailure logs that the policy failed, once per request: a
+// tools/list asks about every tool, and one failure to read the limits
+// would otherwise be a line per tool.
+func logPolicyFailure(ctx context.Context, tool string, err error) {
+	attrs := []slog.Attr{observability.Err(err)}
+	if tool != "" {
+		attrs = append(attrs, slog.String(observability.KeyTool, tool))
+	}
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "mcp tool policy failed", attrs...)
+}
 
 // scope gives the policy its per-request context, when it keeps one.
 func (s *Server) scope(ctx context.Context) context.Context {
@@ -322,10 +336,18 @@ func (s *Server) filterToolList(next sdk.MethodHandler) sdk.MethodHandler {
 		ctx = s.scope(ctx)
 		filtered := *list
 		filtered.Tools = make([]*sdk.Tool, 0, len(list.Tools))
+		var failed error
 		for _, t := range list.Tools {
-			if code, _ := s.refusal(ctx, t.Name); code == "" {
+			code, _, err := s.refusal(ctx, t.Name)
+			if err != nil && failed == nil {
+				failed = err
+			}
+			if code == "" {
 				filtered.Tools = append(filtered.Tools, t)
 			}
+		}
+		if failed != nil {
+			logPolicyFailure(ctx, "", failed)
 		}
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelDebug, "mcp tools listed",
 			slog.Int(observability.KeyCount, len(filtered.Tools)), slog.Int(keyHidden, len(list.Tools)-len(filtered.Tools)))
@@ -371,7 +393,10 @@ func (s *Server) handler(t Tool) sdk.ToolHandler {
 
 func (s *Server) run(ctx context.Context, t Tool, args json.RawMessage) (*sdk.CallToolResult, string) {
 	log := observability.FromContext(ctx)
-	if code, message := s.refusal(s.scope(ctx), t.Name); code != "" {
+	if code, message, err := s.refusal(s.scope(ctx), t.Name); err != nil {
+		logPolicyFailure(ctx, t.Name, err)
+		return toolError(ctx, code, i18n.RenderContext(ctx, message, nil)), outcomeError
+	} else if code != "" {
 		log.LogAttrs(ctx, slog.LevelWarn, "mcp tool refused",
 			slog.String(observability.KeyTool, t.Name), slog.String(observability.KeyRule, code))
 		return toolError(ctx, code, i18n.RenderContext(ctx, message, nil)), outcomeDisabled

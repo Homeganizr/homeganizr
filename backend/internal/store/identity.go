@@ -118,19 +118,9 @@ type RateWindow struct {
 	Created bool
 }
 
-// RateCounter is a fixed-window counter as it is stored.
-type RateCounter struct {
-	Key   []byte
-	Start time.Time
-	Hits  int
-}
-
 // RateLimitRepository stores fixed-window request counters (identity
 // transaction).
 type RateLimitRepository interface {
-	// Peek returns the counters that exist among keys, in no order, without
-	// counting a hit or locking them.
-	Peek(ctx context.Context, keys [][]byte) ([]RateCounter, error)
 	// Hit counts one request for key in the window that started within
 	// window of now (a new one when that is over) and returns it.
 	Hit(ctx context.Context, key []byte, now time.Time, window time.Duration) (RateWindow, error)

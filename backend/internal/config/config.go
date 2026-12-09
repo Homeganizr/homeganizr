@@ -167,6 +167,9 @@ type AgentTokensConfig struct {
 	// WriteRatePerMinute changes a minute, after a WriteBurst at once.
 	WriteRatePerMinute int `mapstructure:"write-rate-per-minute"`
 	WriteBurst         int `mapstructure:"write-burst"`
+	// CreationLimit is how many tokens a member may create within 30 days,
+	// revoked ones included.
+	CreationLimit int `mapstructure:"creation-limit"`
 }
 
 // InvitesConfig is how long an invite link lasts and how many invite emails
@@ -357,6 +360,7 @@ func (c Config) Validate() error {
 		"agent-tokens.failure-network-limit": c.AgentTokens.FailureNetworkLimit,
 		"agent-tokens.write-rate-per-minute": c.AgentTokens.WriteRatePerMinute,
 		"agent-tokens.write-burst":           c.AgentTokens.WriteBurst,
+		"agent-tokens.creation-limit":        c.AgentTokens.CreationLimit,
 		"passwords.max-concurrent":           c.Passwords.MaxConcurrent,
 		"passwords.max-waiting":              c.Passwords.MaxWaiting,
 		"passwords.max-per-address":          c.Passwords.MaxPerAddress,
@@ -456,6 +460,7 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Int("agent-tokens.failure-network-limit", 200, "failed access token uses from one IPv6 /48, whatever the /64, within an hour that pause that /48's token uses")
 	fs.Int("agent-tokens.write-rate-per-minute", 10, "changes to agent access (creating or revoking a token, the household's limits) a member may make per minute, after a burst")
 	fs.Int("agent-tokens.write-burst", 5, "changes to agent access a member may make at once")
+	fs.Int("agent-tokens.creation-limit", 50, "access tokens a member may create within 30 days, revoked ones included")
 	fs.Int("passwords.max-concurrent", 4, "password hashes computed at once (19 MiB each); others wait")
 	fs.Int("passwords.max-waiting", 64, "sign-ins and household creations that may wait to hash beyond passwords.max-concurrent; more are refused at once")
 	fs.Int("passwords.max-per-address", 3, "sign-ins and household creations one network address may have hashing or waiting at once; more are refused at once")

@@ -13,7 +13,9 @@ import (
 // tool off"): production uses service.AgentPolicy; AllowAll is the default.
 //
 // An error (the settings could not be read) counts as refused: a failing
-// lookup must never open every tool.
+// lookup must never open every tool. A call refused that way answers
+// unavailable (try again shortly), never tool_disabled, and the failure is
+// logged once per request.
 type ToolPolicy interface {
 	ToolEnabled(ctx context.Context, tool string) (bool, error)
 }
@@ -29,7 +31,7 @@ func (AllowAll) ToolEnabled(context.Context, string) (bool, error) { return true
 type ReasonedToolPolicy interface {
 	ToolPolicy
 	// ToolRefusal returns the refusal's code and message, or "" when the
-	// tool is available. An error counts as refused.
+	// tool is available. An error counts as refused (code unavailable).
 	ToolRefusal(ctx context.Context, tool string) (code string, message i18n.MessageID, err error)
 }
 

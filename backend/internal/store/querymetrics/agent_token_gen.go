@@ -33,6 +33,13 @@ func (r *AgentTokenRepository) CountActive(ctx context.Context, memberID uuid.UU
 	return r0, err
 }
 
+func (r *AgentTokenRepository) CountCreatedSince(ctx context.Context, memberID uuid.UUID, since time.Time) (int, error) {
+	start := time.Now()
+	r0, err := r.next.CountCreatedSince(ctx, memberID, since)
+	r.c.observe("agent_token", "CountCreatedSince", start, err)
+	return r0, err
+}
+
 func (r *AgentTokenRepository) Create(ctx context.Context, t store.NewAgentToken) error {
 	start := time.Now()
 	err := r.next.Create(ctx, t)
@@ -54,9 +61,9 @@ func (r *AgentTokenRepository) GetByHash(ctx context.Context, tokenHash []byte) 
 	return r0, err
 }
 
-func (r *AgentTokenRepository) List(ctx context.Context, memberID uuid.UUID, listedSince time.Time) ([]store.AgentToken, error) {
+func (r *AgentTokenRepository) List(ctx context.Context, memberID uuid.UUID, now time.Time, listedSince time.Time, limit int) ([]store.AgentToken, error) {
 	start := time.Now()
-	r0, err := r.next.List(ctx, memberID, listedSince)
+	r0, err := r.next.List(ctx, memberID, now, listedSince, limit)
 	r.c.observe("agent_token", "List", start, err)
 	return r0, err
 }

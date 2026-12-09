@@ -40,7 +40,7 @@ func (r reasoned) ToolRefusal(ctx context.Context, tool string) (string, i18n.Me
 	switch tool {
 	case "get_health":
 		return "agent_access_off", i18n.ErrorAgentAccessOff, nil
-	case "get_now":
+	case "get_now", "list_tasks":
 		return "", "", errors.New("settings unavailable")
 	}
 	return "", "", nil
@@ -52,8 +52,10 @@ func (r reasoned) Scope(ctx context.Context) context.Context {
 }
 
 // A policy that says why gives its own code and message to a refused call;
-// one that fails refuses with tool_disabled and is logged at Error. Every
-// tools/list and every call asks within a scope of its own.
+// one that fails refuses with unavailable (not tool_disabled: nothing says
+// the tool is off) and is logged at Error, once per request however many
+// tools it failed for. Every tools/list and every call asks within a scope
+// of its own.
 func TestAReasonedPolicyGivesItsRefusal(t *testing.T) {
 	h, err := api.NewHandler(handler.New(stubHealth{}, nil, nil, nil), api.PipelineConfig{MaxBodyBytes: 1 << 20})
 	require.NoError(t, err)
@@ -71,8 +73,10 @@ func TestAReasonedPolicyGivesItsRefusal(t *testing.T) {
 	names := toolNames(t, session)
 	assert.NotContains(t, names, "get_health")
 	assert.NotContains(t, names, "get_now")
+	assert.NotContains(t, names, "list_tasks")
 	assert.Contains(t, names, "get_me")
 	assert.Equal(t, int32(1), scopes.Load(), "one scope for the whole list")
+	assert.Len(t, logs.Find("mcp tool policy failed"), 1, "one line for the whole list")
 
 	call, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_health"})
 	require.NoError(t, err)
@@ -82,10 +86,11 @@ func TestAReasonedPolicyGivesItsRefusal(t *testing.T) {
 	call, err = session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_now"})
 	require.NoError(t, err)
 	assert.True(t, call.IsError)
-	assert.Equal(t, "tool_disabled", call.StructuredContent.(map[string]any)["code"])
+	assert.Equal(t, map[string]any{"code": "unavailable", "message": i18n.Render(i18n.English, i18n.ErrorToolCheckUnavailable, nil)}, call.StructuredContent)
 	failed := logs.Find("mcp tool policy failed")
-	require.NotEmpty(t, failed)
-	assert.Equal(t, "ERROR", failed[0].Level)
+	require.Len(t, failed, 2)
+	assert.Equal(t, "ERROR", failed[1].Level)
+	assert.Equal(t, "get_now", failed[1].Str("tool"))
 	assert.Equal(t, int32(3), scopes.Load())
 }
 

@@ -22,14 +22,18 @@ type AgentSettings struct {
 	Enabled bool
 	// DisabledTools are the tools the household switches off, by name.
 	DisabledTools []string
+	// Version grows with every change to the two above and never goes back.
+	Version int64
 }
 
-// AgentSettingsChange is a change to the household's limits: a nil field
-// keeps its value.
+// AgentSettingsChange is a change to the household's limits. A nil Enabled
+// keeps its value; the tools in SwitchOff are switched off and those in
+// SwitchOn back on, and every other tool keeps its state. A name in both is
+// the caller's to refuse.
 type AgentSettingsChange struct {
-	Enabled *bool
-	// DisabledTools, when not nil, replaces the whole list.
-	DisabledTools *[]string
+	Enabled   *bool
+	SwitchOff []string
+	SwitchOn  []string
 }
 
 // AgentToken is one of a member's tokens, as the member's own list shows it.
@@ -86,12 +90,15 @@ type AgentTokenRepository interface {
 	// CountActive counts the member's tokens that are neither revoked nor
 	// expired at now (household transaction).
 	CountActive(ctx context.Context, memberID uuid.UUID, now time.Time) (int, error)
+	// CountCreatedSince counts the tokens the member created at or after
+	// since, revoked or expired ones included (household transaction).
+	CountCreatedSince(ctx context.Context, memberID uuid.UUID, since time.Time) (int, error)
 	// Create stores a token (household transaction).
 	Create(ctx context.Context, t NewAgentToken) error
-	// List returns the member's tokens, the newest first: those that work,
-	// and those that stopped working at or after listedSince (household
-	// transaction).
-	List(ctx context.Context, memberID uuid.UUID, listedSince time.Time) ([]AgentToken, error)
+	// List returns at most limit of the member's tokens: those that work at
+	// now, the newest first, then those that stopped working at or after
+	// listedSince, the most recently ended first (household transaction).
+	List(ctx context.Context, memberID uuid.UUID, now, listedSince time.Time, limit int) ([]AgentToken, error)
 	// Get returns one token of the member, locked until the transaction ends,
 	// or ErrNotFound, also for a token of another member or household
 	// (household transaction).

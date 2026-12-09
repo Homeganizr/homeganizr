@@ -173,3 +173,29 @@ func TestTheAPINeverReadsTheAuthorizationHeader(t *testing.T) {
 	rec = send(t, h, httptest.NewRequestWithContext(ctx, http.MethodGet, "/secret", nil))
 	assert.Equal(t, http.StatusNoContent, rec.Code)
 }
+
+// An identity that came from an access token is used only on an operation
+// offered to agents: on one marked x-mcp: false the request is nobody's,
+// even if a token reached it.
+func TestATokenIdentityOnlyServesAgentOperations(t *testing.T) {
+	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), Agent: &auth.AgentGrant{TokenID: uuid.New()}}
+	h, s := authPipeline(t, fakeAuth{id: id}, AgentTokenCarrier{})
+	ctx := context.WithValue(t.Context(), agentTokenKey{}, "good")
+	rec := send(t, h, httptest.NewRequestWithContext(ctx, http.MethodGet, "/private", nil))
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	var e gen.Error
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &e))
+	assert.Equal(t, "not_signed_in", e.Code)
+	assert.Nil(t, s.ctx)
+
+	rec = send(t, h, httptest.NewRequestWithContext(ctx, http.MethodGet, "/secret", nil))
+	assert.Equal(t, http.StatusNoContent, rec.Code, "an operation offered to agents takes it")
+	got, ok := auth.From(s.ctx)
+	require.True(t, ok)
+	assert.Equal(t, id.MemberID, got.MemberID)
+
+	// A session is not concerned: x-mcp: false operations are the app's.
+	h, _ = authPipeline(t, fakeAuth{id: auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New()}}, NewSessionCookie(true, 0))
+	rec = send(t, h, withSession(t, http.MethodGet, "/private", "good"))
+	assert.Equal(t, http.StatusNoContent, rec.Code)
+}

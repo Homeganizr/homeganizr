@@ -37,8 +37,11 @@ const (
 	codeUnknownTool         = "unknown_tool"
 	codeToolNeedsReadWrite  = "tool_needs_read_write"
 	codeToolSwitchedOff     = "tool_switched_off"
+	codeTooManyNewTokens    = "too_many_new_tokens"
+	codeConflictingSwitches = "conflicting_switches"
 	fieldTools              = "/tools"
-	fieldDisabledTools      = "/disabled_tools"
+	fieldSwitchOff          = "/switch_off"
+	fieldSwitchOn           = "/switch_on"
 	fieldAgentTokenName     = "/name"
 	fieldAgentTokenAccess   = "/access"
 	fieldAgentTokenLifetime = "/lifetime_days"
@@ -56,7 +59,12 @@ func (h *Handler) UpdateAgentSettings(ctx context.Context, req gen.UpdateAgentSe
 	var change store.AgentSettingsChange
 	if req.Body != nil {
 		change.Enabled = req.Body.Enabled
-		change.DisabledTools = req.Body.DisabledTools
+		if req.Body.SwitchOff != nil {
+			change.SwitchOff = *req.Body.SwitchOff
+		}
+		if req.Body.SwitchOn != nil {
+			change.SwitchOn = *req.Body.SwitchOn
+		}
 	}
 	st, err := h.agents.UpdateSettings(ctx, change)
 	var tooMany *service.TooManyError
@@ -66,7 +74,15 @@ func (h *Handler) UpdateAgentSettings(ctx context.Context, req gen.UpdateAgentSe
 	case errors.Is(err, service.ErrNotOwner):
 		return gen.UpdateAgentSettings403JSONResponse{NotHouseholdOwnerJSONResponse: notOwner(ctx)}, nil
 	case errors.Is(err, service.ErrUnknownTool):
-		return gen.UpdateAgentSettings422JSONResponse{UnknownToolJSONResponse: gen.UnknownToolJSONResponse(refuse(ctx, unknownTool(fieldDisabledTools)))}, nil
+		field := fieldSwitchOff
+		if allKnown(change.SwitchOff) {
+			field = fieldSwitchOn
+		}
+		return gen.UpdateAgentSettings422JSONResponse(refuse(ctx, unknownTool(field))), nil
+	case errors.Is(err, service.ErrConflictingSwitch):
+		return gen.UpdateAgentSettings422JSONResponse(refuse(ctx, refusal{
+			status: http.StatusUnprocessableEntity, code: codeConflictingSwitches, field: fieldSwitchOn, id: i18n.ErrorConflictingSwitches,
+		})), nil
 	case errors.As(err, &tooMany):
 		return gen.UpdateAgentSettings429JSONResponse{TooManyRequestsJSONResponse: tooManyRooms(ctx, tooMany)}, nil
 	}
@@ -123,6 +139,16 @@ func (h *Handler) CreateAgentToken(ctx context.Context, req gen.CreateAgentToken
 		return gen.CreateAgentToken409JSONResponse(refuse(ctx, refusal{
 			status: http.StatusConflict, code: codeTooManyTokens, id: i18n.ErrorTooManyTokens,
 		})), nil
+	case errors.Is(err, service.ErrTooManyNewTokens):
+		return gen.CreateAgentToken409JSONResponse(refuse(ctx, refusal{
+			status: http.StatusConflict, code: codeTooManyNewTokens, id: i18n.ErrorTooManyNewTokens,
+		})), nil
+	case errors.Is(err, service.ErrNoTools):
+		// The contract's minItems refuses it first; kept so that the
+		// service's answer is never a failure.
+		return gen.CreateAgentToken400JSONResponse(refuse(ctx, refusal{
+			status: http.StatusBadRequest, code: codeInvalidRequest, field: fieldTools, id: i18n.ErrorInvalidRequestBodyUndecodable,
+		})), nil
 	case errors.Is(err, service.ErrInvalidAccess):
 		// The contract's enum refuses it first; kept so that the service's
 		// answer is never a failure.
@@ -159,6 +185,17 @@ func invalidTokenName(id i18n.MessageID) refusal {
 	return refusal{status: http.StatusUnprocessableEntity, code: codeInvalidName, field: fieldAgentTokenName, id: id}
 }
 
+// allKnown reports whether every name is in the catalogue: it tells which
+// list of a change holds the unknown name, the field a refusal points at.
+func allKnown(names []string) bool {
+	for _, name := range names {
+		if _, ok := toolcatalog.Lookup(name); !ok {
+			return false
+		}
+	}
+	return true
+}
+
 func unknownTool(field string) refusal {
 	return refusal{status: http.StatusUnprocessableEntity, code: codeUnknownTool, field: field, id: i18n.ErrorUnknownTool}
 }
@@ -174,7 +211,7 @@ func agentSettingsToAPI(st store.AgentSettings) gen.AgentSettings {
 	if disabled == nil {
 		disabled = []string{}
 	}
-	return gen.AgentSettings{Enabled: st.Enabled, DisabledTools: disabled, Tools: tools}
+	return gen.AgentSettings{Enabled: st.Enabled, DisabledTools: disabled, Tools: tools, Version: st.Version}
 }
 
 func agentTokenToAPI(t service.AgentTokenView) gen.AgentToken {

@@ -33,6 +33,9 @@ var (
 	ErrToolNeedsReadWrite = errors.New("a tool that changes something was asked for on a read-only token")
 	ErrToolSwitchedOff    = errors.New("a tool the household has switched off was asked for")
 	ErrTooManyTokens      = errors.New("the member already holds the most active tokens they can")
+	ErrTooManyNewTokens   = errors.New("the member created the most tokens they can in 30 days")
+	ErrConflictingSwitch  = errors.New("a tool is named both to switch off and to switch on")
+	ErrNoTools            = errors.New("a token was asked for with an empty list of tools")
 	ErrTokenNameBlank     = errors.New("the token name is empty once trimmed, or shows no visible character")
 	ErrTokenNameTooLong   = errors.New("the token name is longer than 60 characters")
 	ErrTokenNameUnusable  = errors.New("the token name holds control, separator or invisible formatting characters")
@@ -54,6 +57,13 @@ const (
 	// agentTokenListedFor is how long a revoked or expired token stays in
 	// its member's list after it stopped working.
 	agentTokenListedFor = 30 * 24 * time.Hour
+	// MaxListedAgentTokens is the most tokens a member's list shows.
+	MaxListedAgentTokens = 100
+	// AgentTokenCreationWindow is the window the tokens a member creates are
+	// counted in (AgentConfig.CreationLimit), and
+	// DefaultAgentTokenCreationLimit how many by default.
+	AgentTokenCreationWindow       = 30 * 24 * time.Hour
+	DefaultAgentTokenCreationLimit = 50
 	// maxAgentTokenNameChars is the longest token name, in characters.
 	maxAgentTokenNameChars = 60
 
@@ -110,6 +120,11 @@ type AgentConfig struct {
 	// token uses of that address or network until the hour is over.
 	FailureLimit        int
 	FailureNetworkLimit int
+	// CreationLimit is how many tokens a member may create within
+	// AgentTokenCreationWindow, revoked ones included, so that a member's
+	// history stays bounded without deleting anything. Zero or less means
+	// DefaultAgentTokenCreationLimit.
+	CreationLimit int
 }
 
 // AgentService manages agent access: the household's limits, the member's
@@ -127,6 +142,9 @@ type AgentService struct {
 // NewAgentService returns the service. It uses the account service's
 // repositories, transactors, clock, events and counter ceiling.
 func NewAgentService(accounts *AccountService, tokens store.AgentTokenRepository, limiter *MemberLimiter, cfg AgentConfig) *AgentService {
+	if cfg.CreationLimit <= 0 {
+		cfg.CreationLimit = DefaultAgentTokenCreationLimit
+	}
 	return &AgentService{accounts: accounts, tokens: tokens, limiter: limiter, cfg: cfg, warn: newWarnLimiter(agentWarnEvery)}
 }
 
@@ -168,9 +186,14 @@ func (s *AgentService) readSettings(ctx context.Context) (store.AgentSettings, e
 }
 
 // UpdateSettings changes the household's limits: agent access as a whole,
-// and the whole list of tools it switches off. Owner only (ErrNotOwner). A
-// tool name the catalogue does not know is ErrUnknownTool. Every open screen
-// of the household is told (agent_settings.changed).
+// and the tools in change.SwitchOff and change.SwitchOn switched off and
+// back on; every other tool keeps its state, so two owners changing
+// different tools at once never undo each other. Owner only (ErrNotOwner).
+// A tool name the catalogue does not know is ErrUnknownTool, a name in both
+// lists ErrConflictingSwitch. It returns the limits as they now are. When
+// something changed, every open screen of the household is told
+// (agent_settings.changed); a change that changes nothing is neither logged
+// nor told.
 func (s *AgentService) UpdateSettings(ctx context.Context, change store.AgentSettingsChange) (store.AgentSettings, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
@@ -179,16 +202,18 @@ func (s *AgentService) UpdateSettings(ctx context.Context, change store.AgentSet
 	if err := s.allow(id.MemberID); err != nil {
 		return store.AgentSettings{}, err
 	}
-	if change.DisabledTools != nil {
-		for _, name := range *change.DisabledTools {
-			if _, known := toolcatalog.Lookup(name); !known {
-				return store.AgentSettings{}, ErrUnknownTool
-			}
+	for _, name := range slices.Concat(change.SwitchOff, change.SwitchOn) {
+		if _, known := toolcatalog.Lookup(name); !known {
+			return store.AgentSettings{}, ErrUnknownTool
 		}
-		ordered := toolcatalog.Order(*change.DisabledTools)
-		change.DisabledTools = &ordered
+	}
+	for _, name := range change.SwitchOff {
+		if slices.Contains(change.SwitchOn, name) {
+			return store.AgentSettings{}, ErrConflictingSwitch
+		}
 	}
 	var st store.AgentSettings
+	var changed bool
 	err := s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
 		m, err := s.accounts.Members.Get(ctx, id.MemberID)
 		if errors.Is(err, store.ErrNotFound) {
@@ -200,13 +225,16 @@ func (s *AgentService) UpdateSettings(ctx context.Context, change store.AgentSet
 		if !m.Owner {
 			return ErrNotOwner
 		}
-		st, err = s.accounts.Households.UpdateAgentSettings(ctx, change)
+		st, changed, err = s.accounts.Households.UpdateAgentSettings(ctx, change)
 		return err
 	})
 	if err != nil {
 		return store.AgentSettings{}, err
 	}
 	st.DisabledTools = toolcatalog.Order(st.DisabledTools)
+	if !changed {
+		return st, nil
+	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "agent access limits changed",
 		slog.String(observability.KeyMemberID, id.MemberID.String()),
 		slog.Bool(keyAgentAccessEnabled, st.Enabled), slog.Int(keyDisabledTools, len(st.DisabledTools)))
@@ -273,8 +301,10 @@ type CreatedAgentToken struct {
 // CreateToken creates a token for the signed-in member. Refusals: the name's
 // (ErrTokenNameBlank, ErrTokenNameTooLong, ErrTokenNameUnusable), the
 // tools' (ErrUnknownTool, ErrToolNeedsReadWrite, ErrToolSwitchedOff, checked
-// in that order), and ErrTooManyTokens when the member holds
-// MaxActiveAgentTokens that work. Every open screen of the member is told
+// in that order; an empty list is ErrNoTools), ErrTooManyTokens when the
+// member holds MaxActiveAgentTokens that work, and ErrTooManyNewTokens when
+// they created AgentConfig.CreationLimit tokens within
+// AgentTokenCreationWindow. Every open screen of the member is told
 // (agent_tokens.changed).
 func (s *AgentService) CreateToken(ctx context.Context, in NewAgentToken) (CreatedAgentToken, error) {
 	id, ok := auth.From(ctx)
@@ -300,6 +330,9 @@ func (s *AgentService) CreateToken(ctx context.Context, in NewAgentToken) (Creat
 	}
 	readWrite := in.Access == store.AgentAccessReadWrite
 	if in.Tools != nil {
+		if len(in.Tools) == 0 {
+			return CreatedAgentToken{}, ErrNoTools
+		}
 		if err := checkTokenTools(in.Tools, readWrite); err != nil {
 			return CreatedAgentToken{}, err
 		}
@@ -339,6 +372,13 @@ func (s *AgentService) CreateToken(ctx context.Context, in NewAgentToken) (Creat
 		}
 		if n >= MaxActiveAgentTokens {
 			return ErrTooManyTokens
+		}
+		n, err = s.tokens.CountCreatedSince(ctx, id.MemberID, now.Add(-AgentTokenCreationWindow))
+		if err != nil {
+			return err
+		}
+		if n >= s.cfg.CreationLimit {
+			return ErrTooManyNewTokens
 		}
 		return s.tokens.Create(ctx, token)
 	})
@@ -416,8 +456,9 @@ func cleanTokenName(name string) (string, error) {
 	return name, nil
 }
 
-// ListTokens returns the signed-in member's own tokens, the newest first:
-// those that work, and those revoked or expired less than 30 days ago.
+// ListTokens returns the signed-in member's own tokens: those that work, the
+// newest first, then those revoked or expired less than 30 days ago, the
+// most recently ended first; at most MaxListedAgentTokens.
 func (s *AgentService) ListTokens(ctx context.Context) ([]AgentTokenView, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
@@ -427,7 +468,7 @@ func (s *AgentService) ListTokens(ctx context.Context) ([]AgentTokenView, error)
 	var tokens []store.AgentToken
 	err := s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
 		var err error
-		tokens, err = s.tokens.List(ctx, id.MemberID, now.Add(-agentTokenListedFor))
+		tokens, err = s.tokens.List(ctx, id.MemberID, now, now.Add(-agentTokenListedFor), MaxListedAgentTokens)
 		return err
 	})
 	if err != nil {
@@ -455,6 +496,15 @@ func (s *AgentService) RevokeToken(ctx context.Context, tokenID uuid.UUID) error
 	now := s.accounts.now()
 	revoked := false
 	err := s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+		// The member's row first, as every write naming the acting member
+		// (docs/tenancy.md): otherwise the revocation's reference to them
+		// would lock it after the token's row, the other way round from a
+		// removal, which locks the member and then deletes their tokens.
+		if err := s.accounts.Members.Hold(ctx, id.MemberID); errors.Is(err, store.ErrNotFound) {
+			return auth.ErrNotSignedIn
+		} else if err != nil {
+			return err
+		}
 		t, err := s.tokens.Get(ctx, id.MemberID, tokenID)
 		if errors.Is(err, store.ErrNotFound) {
 			return ErrAgentTokenNotFound
@@ -480,21 +530,30 @@ func (s *AgentService) RevokeToken(ctx context.Context, tokenID uuid.UUID) error
 
 // AuthenticateToken identifies the member behind a token presented to the
 // agent endpoint from a network address (clientaddr.Key) and its wider
-// network (clientaddr.NetworkKey, "" for none). A token that is unknown,
-// malformed, expired or revoked, or whose member is gone, is
-// auth.ErrNotSignedIn, whichever it is. Failed uses are counted per address
-// and per network: past the limit, every use from there gets a
-// *TooManyError until the hour is over, before the token is even looked at
-// (so the limit stops guessing; a token of 256 random bits cannot be guessed
-// anyway, and the limit mostly spares the database).
+// network (clientaddr.NetworkKey, "" for none). A token that works is always
+// accepted, whatever the address has done. A token that is unknown,
+// malformed, expired or revoked, or whose member is gone, is a failed use,
+// counted per address and per network: up to the limit it is
+// auth.ErrNotSignedIn, whichever case it was; past the limit, on the address
+// or the network, it is a *TooManyError saying how long until the hour is
+// over. Each counter is one atomic upsert, so uses at the same moment are
+// counted exactly, and every failure past the limit gets the wait.
 func (s *AgentService) AuthenticateToken(ctx context.Context, token, address, network string) (auth.Identity, error) {
+	if hash, ok := agentTokenHash(token); ok {
+		id, err := s.identify(ctx, hash, true)
+		if !errors.Is(err, auth.ErrNotSignedIn) {
+			return id, err
+		}
+	}
 	now := s.accounts.now()
 	limits := networkLimits(limitAgentTokenFailures, Client{Address: address, Network: network},
 		s.cfg.FailureLimit, s.cfg.FailureNetworkLimit, agentTokenFailureWindow)
-	wait, err := s.pausedFor(ctx, limits, now)
+	wait, err := s.countFailure(ctx, limits, now)
 	if err != nil {
 		return auth.Identity{}, err
 	}
+	// A failed use, logged a few times a minute at most. The line never
+	// carries the token, nor which case it was.
 	if wait > 0 {
 		if n := s.warn.note("paused", now); n > 0 {
 			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "agent token uses paused",
@@ -502,74 +561,45 @@ func (s *AgentService) AuthenticateToken(ctx context.Context, token, address, ne
 		}
 		return auth.Identity{}, &TooManyError{Limit: LimitAgentTokens, RetryAfter: wait}
 	}
-	if hash, ok := agentTokenHash(token); ok {
-		id, err := s.identify(ctx, hash, true)
-		if !errors.Is(err, auth.ErrNotSignedIn) {
-			return id, err
-		}
-	}
-	// A failed use: counted, and logged a few times a minute at most. The
-	// line never carries the token, nor which case it was.
 	if n := s.warn.note("refused", now); n > 0 {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "agent token refused",
 			slog.String(keyLimit, LimitAgentTokens), slog.Int(keyRefused, n))
 	}
-	if err := s.countFailure(ctx, limits, now); err != nil {
-		return auth.Identity{}, err
-	}
 	return auth.Identity{}, auth.ErrNotSignedIn
 }
 
-// pausedFor reports how long the address or network still refuses token
-// uses: zero when neither has reached its limit in the current window.
-func (s *AgentService) pausedFor(ctx context.Context, limits []confirmationLimit, now time.Time) (time.Duration, error) {
-	keys := make([][]byte, len(limits))
-	for i, l := range limits {
-		keys[i] = l.key
-	}
-	var counters []store.RateCounter
-	err := s.accounts.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		var err error
-		counters, err = s.accounts.RateLimits.Peek(ctx, keys)
-		return err
-	})
+// countFailure counts one failed use on the network and the address, in one
+// transaction, and returns how long the use must wait: zero while both are
+// within their limits, otherwise until the later window is over. When the
+// counter table is at its ceiling and a counter would need a new row, the
+// use is refused with the wait answer (*TooManyError) instead. Rows the
+// transaction created count towards the ceiling only once it committed.
+func (s *AgentService) countFailure(ctx context.Context, limits []confirmationLimit, now time.Time) (time.Duration, error) {
+	a := s.accounts
+	full, err := a.ceiling.reached(ctx, tableRateLimits, now, a.countRows(tableRateLimits))
 	if err != nil {
 		return 0, err
 	}
 	var wait time.Duration
-	for _, l := range limits {
-		for _, c := range counters {
-			if string(c.Key) != string(l.key) || !c.Start.After(now.Add(-l.window)) || c.Hits < l.max {
-				continue
-			}
-			wait = max(wait, time.Second, c.Start.Add(l.window).Sub(now))
-		}
-	}
-	return wait, nil
-}
-
-// countFailure counts one failed use on the address and the network. When
-// the counter table is at its ceiling and a counter would need a new row,
-// the use is refused with the wait answer (*TooManyError) instead.
-func (s *AgentService) countFailure(ctx context.Context, limits []confirmationLimit, now time.Time) error {
-	a := s.accounts
-	full, err := a.ceiling.reached(ctx, tableRateLimits, now, a.countRows(tableRateLimits))
-	if err != nil {
-		return err
-	}
 	var created int64
 	err = a.IdentityTx.Do(ctx, func(ctx context.Context) error {
+		wait, created = 0, 0 // a retried transaction counts afresh
 		for _, l := range limits {
-			// Over the limit is not refused here: this use is answered as a
-			// failed one, and the next is refused by pausedFor.
-			if _, _, err := a.hitLimit(ctx, LimitAgentTokens, l, now, full, &created); err != nil {
+			// Both counters are hit, even once one is over: each keeps the
+			// true count of its address or network.
+			w, _, err := a.hitLimit(ctx, LimitAgentTokens, l, now, full, &created)
+			if err != nil {
 				return err
 			}
+			wait = max(wait, w)
 		}
 		return nil
 	})
+	if err != nil {
+		return 0, err
+	}
 	a.ceiling.added(tableRateLimits, created)
-	return err
+	return wait, nil
 }
 
 // Authenticate is the authenticator for a token the pipeline's carrier read

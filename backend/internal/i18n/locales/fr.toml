@@ -883,3 +883,12 @@ other = "Un jeton en lecture seule ne peut pas inclure d'outils qui changent des
 
 ["error.tool_switched_off.off"]
 other = "L'un de ces outils est désactivé pour ton foyer."
+
+["error.too_many_new_tokens.limit"]
+other = "Tu as créé beaucoup de jetons d'accès ces derniers temps. Réessaie plus tard."
+
+["error.conflicting_switches.both"]
+other = "Un outil ne peut pas être désactivé et activé en même temps. Rien n'a changé."
+
+["error.unavailable.tool_check"]
+other = "Cet outil n'est pas disponible pour le moment. Rien n'a été fait. Réessaie dans un instant."

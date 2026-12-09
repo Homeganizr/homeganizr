@@ -53,9 +53,9 @@ func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time
 	return err
 }
 
-func (r *HouseholdRepository) UpdateAgentSettings(ctx context.Context, change store.AgentSettingsChange) (store.AgentSettings, error) {
+func (r *HouseholdRepository) UpdateAgentSettings(ctx context.Context, change store.AgentSettingsChange) (store.AgentSettings, bool, error) {
 	start := time.Now()
-	r0, err := r.next.UpdateAgentSettings(ctx, change)
+	r0, r1, err := r.next.UpdateAgentSettings(ctx, change)
 	r.c.observe("household", "UpdateAgentSettings", start, err)
-	return r0, err
+	return r0, r1, err
 }

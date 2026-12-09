@@ -44,6 +44,11 @@ paths:
       operationId: getOpen
       security: []
       responses: {"204": {description: ok}}
+  /private:
+    get:
+      operationId: getPrivate
+      x-mcp: false
+      responses: {"204": {description: ok}}
 components:
   securitySchemes:
     session: {type: apiKey, in: cookie, name: homeganizr_session}
@@ -85,6 +90,7 @@ func authPipeline(t *testing.T, a Authenticator, carriers ...Carrier) (http.Hand
 		r.Get("/secret", h)
 		r.Post("/secret", h)
 		r.Get("/open", h)
+		r.Get("/private", h)
 	})
 	require.NoError(t, err)
 	return p, s
