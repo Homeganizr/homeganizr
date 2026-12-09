@@ -47,6 +47,8 @@ test.describe("keyboard and screen readers at 375px", () => {
 
   test("tab order follows the visual order: skip link, logo, House, page, then the bottom bar", async ({ page }) => {
     await open(page, "/now", "Now");
+    // the Who keys are mounted after the page has read the household: tab only once they are there
+    await expect(page.getByRole("radio", { name: "Everyone", exact: true })).toBeChecked();
     const seen: { name: string; y: number }[] = [];
     for (let i = 0; i < 7; i++) {
       await page.keyboard.press("Tab");

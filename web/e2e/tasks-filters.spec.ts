@@ -30,6 +30,16 @@ const noSideScroll = (page: Page) => page.evaluate(() => document.documentElemen
 const searchOf = (page: Page) => new URL(page.url()).searchParams;
 const blame = /missed|overdue|problem|unassigned|nobody has|to do|left|done so far|streak|score/i;
 
+/** True when no key of the panel is taller than the Everyone key (a key that wraps would be). */
+const oneLine = (panel: Locator) =>
+  panel.locator("label:has(input[type=radio])").evaluateAll((labels) => {
+    const heights = labels.map((label) => Math.round(label.getBoundingClientRect().height));
+    return heights.length > 0 && heights.every((height) => height === heights[0]) && labels.every((label) => {
+      const name = label.querySelector("[title]");
+      return !name || name.scrollHeight <= name.clientHeight + 1;
+    });
+  });
+
 const sorted = async (rows: Locator) => (await rows.allTextContents()).sort();
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true });
 async function openTasks(page: Page, query = "") {
@@ -266,7 +276,20 @@ for (const viewport of [phone, computer]) {
       await expect(page.getByRole("button", { name: "Show everything", exact: true })).toHaveCount(0);
       await openTasks(page, "?who=me");
       await expect(page.getByText("No tasks yet")).toBeVisible();
-      void context;
+      // the Who keys are there to choose Everyone again, with no Find field while there is nothing to find
+      await expect(key(page, "Mine")).toBeChecked();
+      await expect(page.getByRole("searchbox", { name: "Find" })).toHaveCount(0);
+      await pick(page, "Everyone");
+      await expect(key(page, "Everyone")).toBeChecked();
+      expect([...searchOf(page).keys()]).toEqual([]);
+      // and the Room group, once the household has a room
+      const cellar = await createRoom(context.request, "Cellar");
+      await openTasks(page, `?room=${cellar.id}`);
+      await expect(page.getByText("No tasks yet")).toBeVisible();
+      await expect(key(page, "Cellar")).toBeChecked();
+      await pick(page, "Any room");
+      await expect(key(page, "Any room")).toBeChecked();
+      await expect(page.getByRole("link", { name: "Add task" }).first()).toBeVisible();
     });
 
     signedIn("a member removed or a room deleted while the filter is open goes back to Everyone / Any room, without a note; a stale link does too", async ({ page, context, browser }) => {
@@ -357,27 +380,128 @@ for (const viewport of [phone, computer]) {
       }
     });
 
-    signedIn("a row waiting out Undo stays under a filter that no longer matches it", async ({ page, context, browser, member }) => {
+    signedIn("a row waiting out Undo stays under a filter that no longer matches it, then leaves when the Undo ends", async ({ page, context, browser, member }) => {
       const ben = await joinMember(context.request, browser, "Ben", viewport);
       try {
-        const rowing = await createTask(context.request, { title: "Row the boat", assigneeId: member.id });
+        await createTask(context.request, { title: "Row the boat", assigneeId: member.id });
+        await createTask(context.request, { title: "Fold sails", assigneeId: ben.id });
         await clock.install(page);
         const live = observeLive(page);
         await page.goto("/now?who=me");
         await expect(now.title(page, "Row the boat")).toBeVisible();
         await live.connected();
+        await expect(now.title(page, "Fold sails")).toHaveCount(0);
         await clock.freeze(page);
 
         await now.check(page, "Row the boat").click();
         await expect(now.undoDone(page, "Row the boat")).toBeVisible();
-        await putAs(ben, rowing.id, "Row the boat", ben.id);
+        // the member now looks at Ben's tasks: the row waiting out its Undo is not Ben's, yet it stays
+        await pick(page, "Ben");
+        await expect(key(page, "Ben")).toBeChecked();
+        expect(searchOf(page).get("who")).toBe(ben.id);
+        await expect(now.title(page, "Fold sails")).toBeVisible();
+        await expect(now.row(page, "Row the boat")).toHaveCount(1);
         await expect(now.undoDone(page, "Row the boat")).toBeVisible();
-        await expect(key(page, "Mine")).toBeChecked();
+        // the Undo ends: the row leaves, and Ben's task is still there
         await clock.advance(page, undoMs + foldMs);
         await expect(now.row(page, "Row the boat")).toHaveCount(0);
+        await expect(now.title(page, "Fold sails")).toBeVisible();
       } finally {
         await ben.context.close();
       }
+    });
+
+    signedIn("the keys stay on one line and the panel keeps its height with long names and many rooms; focus brings a hidden key into view", async ({ page, context, browser }) => {
+      const longName = "Bartholomew Maximilian Featherstonehaugh-Cholmondeley the Third";
+      const ben = await joinMember(context.request, browser, longName.slice(0, 70), viewport);
+      try {
+        const rooms = [await createRoom(context.request, "Kitchen")];
+        await createTask(context.request, { title: "Wipe counter", roomId: rooms[0].id });
+        await openNowAt(page);
+        const panel = form(page, "Filter tasks");
+        const heightOf = async () => Math.round((await panel.boundingBox())!.height);
+        const few = await heightOf();
+        expect(await oneLine(panel)).toBe(true);
+
+        for (let i = 2; i <= 9; i++) rooms.push(await createRoom(context.request, `Room ${i} behind the garden shed`));
+        await openNowAt(page);
+        await expect(panel.getByRole("radio")).toHaveCount(4 + 10);
+        expect(await oneLine(panel)).toBe(true);
+        expect(await heightOf()).toBe(few);
+        expect(await noSideScroll(page)).toBe(true);
+        // a long name is cut on its key, not widened: the key is no wider than the cut allows and no taller than the others
+        const widest = await panel.locator("label").evaluateAll((labels) => Math.max(...labels.map((label) => label.getBoundingClientRect().width)));
+        expect(widest).toBeLessThan(260);
+        const cut = await panel.locator("[title]").evaluateAll((names) => names.filter((name) => name.scrollWidth > name.clientWidth).length);
+        expect(cut).toBeGreaterThan(0);
+
+        // the same on the other two screens
+        for (const open of [() => openUpcoming(page), () => openTasks(page)]) {
+          await open();
+          const filters = page.locator("form[data-filters]");
+          await expect(filters.getByRole("radio")).toHaveCount(4 + 10);
+          expect(await oneLine(filters)).toBe(true);
+          expect(await noSideScroll(page)).toBe(true);
+        }
+
+        // by keyboard to the last room: it is scrolled into view, inside the screen
+        await openNowAt(page);
+        const last = key(page, rooms[8].name);
+        await key(page, "Any room").focus();
+        for (let i = 0; i < 9; i++) await page.keyboard.press("ArrowRight");
+        await expect(last).toBeChecked();
+        await expect(last).toBeFocused();
+        await expect.poll(async () => {
+          const box = (await last.locator("xpath=ancestor::label[1]").boundingBox())!;
+          return box.x >= 0 && box.x + box.width <= viewport.width;
+        }).toBe(true);
+        expect(await noSideScroll(page)).toBe(true);
+      } finally {
+        await ben.context.close();
+      }
+    });
+
+    signedIn("the logo and the way back from a task that is gone keep Who and Room", async ({ page, context }) => {
+      const kitchen = await createRoom(context.request, "Kitchen");
+      const task = await createTask(context.request, { title: "Wipe counter", roomId: kitchen.id });
+      await openUpcoming(page, `?who=none&room=${kitchen.id}`);
+      await page.getByRole("banner").getByRole("link", { name: /Homeganizr/ }).first().click();
+      await expect(heading(page, "Now")).toBeVisible();
+      expect(searchOf(page).get("who")).toBe("none");
+      expect(searchOf(page).get("room")).toBe(kitchen.id);
+      await expect(key(page, "Nobody's")).toBeChecked();
+      await expect(key(page, "Kitchen")).toBeChecked();
+
+      // open the task from the filtered Now, then it is deleted elsewhere
+      await now.title(page, "Wipe counter").click();
+      await expect(page).toHaveURL(/\/tasks\/[0-9a-f-]+/);
+      expect((await context.request.delete(`/api/v1/tasks/${task.id}`)).status()).toBe(204);
+      await page.reload();
+      await expect(page.getByText("This task isn't here any more.")).toBeVisible();
+      await page.getByRole("link", { name: "Back to Now" }).click();
+      await expect(heading(page, "Now")).toBeVisible();
+      expect(searchOf(page).get("who")).toBe("none");
+      expect(searchOf(page).get("room")).toBe(kitchen.id);
+    });
+
+    signedIn("with something on Any time and nothing today, a filter that hides all of Now says so; with Still open or Any time showing, Today has its own words", async ({ page, context, member }) => {
+      await createTask(context.request, { title: "Order tiles", when: { mode: "noDate" } });
+      await openNow(page);
+      await pick(page, "Mine");
+      await expect(now.title(page, "Order tiles")).toHaveCount(0);
+      await expect(now.section(page, "Today")).toContainText("Nothing for today matches these filters.");
+      await now.section(page, "Today").getByRole("button", { name: "Show everything", exact: true }).click();
+      await expect(now.title(page, "Order tiles")).toBeVisible();
+
+      // Today has a task that the filter hides, Any time keeps one: Today says it, with the key
+      await createTask(context.request, { title: "Wipe counter" });
+      await createTask(context.request, { title: "Plan the week", when: { mode: "noDate" }, assigneeId: member.id });
+      await openNowAt(page, "?who=me");
+      await expect(now.title(page, "Plan the week")).toBeVisible();
+      await expect(now.title(page, "Wipe counter")).toHaveCount(0);
+      await expect(now.section(page, "Today")).toContainText("Nothing here today");
+      await expect(now.section(page, "Today").getByRole("button", { name: "Show everything", exact: true })).toBeVisible();
+      await expect(page.getByRole("main")).not.toContainText(blame);
     });
   });
 }
@@ -402,13 +526,20 @@ signedIn.describe("filters: names, households apart, languages", () => {
         await foreignPage.goto("/now");
         await expect(now.section(foreignPage, "Today")).toBeVisible();
 
-        for (const open of [() => openNowAt(page), () => openUpcoming(page), () => openTasks(page)]) {
+        for (const [screen, open] of [["Now", () => openNowAt(page)], ["Upcoming", () => openUpcoming(page)], ["All tasks", () => openTasks(page)]] as const) {
           await open();
           await expect(key(page, longName.slice(0, 70))).toBeAttached();
           await expect(key(page, longRoom)).toBeAttached();
           await expect(page.getByText("Stranger")).toHaveCount(0);
           await expect(page.getByText("Foreign room")).toHaveCount(0);
           expect(await noSideScroll(page)).toBe(true);
+          // every key on one line, and the panel as tall as the other household's, whose names are short
+          const own = page.locator("form[data-filters]");
+          expect(await oneLine(own)).toBe(true);
+          const shortNames = foreignPage.locator("form[data-filters]");
+          expect(await oneLine(shortNames)).toBe(true);
+          // (on Now the two panels have the same groups, so the same height; the other screens add their own fields)
+          if (screen === "Now") expect(Math.round((await own.boundingBox())!.height)).toBe(Math.round((await shortNames.boundingBox())!.height));
         }
 
         // the other household's ids mean nothing here: cleaned like any gone member or room
