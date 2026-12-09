@@ -94,7 +94,7 @@ Decided on 2026-12-06 (the owner's choices are marked; the rest are the orchestr
 
 A successful handshake or later authenticated request can renew the session. Signing out publishes `session.ended` to sockets for that session and closes them.
 
-An open connection rechecks its session through the identity transactor every `live.session-check-interval` (default 1m). The timed check and pings leave the expiry unchanged. An idle window can reach expiry after 30 days without a recorded renewal. On detecting expiry or sign-out handled elsewhere, the server sends `session.ended` and closes the connection. This is the current gap in the [[product#Live updates|open-window sign-in rule]].
+An open connection rechecks its session through the identity transactor every `live.session-check-interval` (default 1m). The timed check and pings leave the expiry unchanged. An open Now screen's [[product#When a day ends|day-change read]] is an authenticated request and can renew its session. A window with no renewing requests or reconnects can reach expiry after 30 days. On detecting expiry or sign-out handled elsewhere, the server sends `session.ended` and closes the connection. This is the current gap in the [[product#Live updates|open-window sign-in rule]].
 
 ## Shared cache and channel
 
