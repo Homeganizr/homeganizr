@@ -328,9 +328,14 @@ for (const viewport of [phone, computer]) {
       const two = agentsPanel(second);
       await one.chooseLimits.click();
       await two.chooseLimits.click();
-      // each press is made before the other window could have heard of the first
+      // Both presses start from the same snapshot: the first request is held on its way until the second has been sent.
+      const hold = await holdRequests(page, "**/api/v1/agent-settings", "PATCH");
       await press(one.tool("create_task"));
+      await hold.caught;
+      const secondSent = second.waitForRequest((request) => request.method() === "PATCH" && request.url().endsWith("/api/v1/agent-settings"));
       await press(two.tool("pause_task"));
+      await secondSent;
+      hold.release();
       for (const panel of [one, two]) {
         await expect(panel.tool("create_task")).not.toBeChecked();
         await expect(panel.tool("pause_task")).not.toBeChecked();
