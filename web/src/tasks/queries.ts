@@ -178,12 +178,14 @@ function useNowDayRefresh(queryClient: QueryClient, timeZone: string | undefined
     let attempts = 0;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
-    function schedule() {
+    function schedule(starting = false) {
       clearTimeout(timer);
       if (stopped || !sameSession()) return;
       // HTTP Date has whole-second precision. Count elapsed time from receipt so a device clock change
       // cannot shift a boundary that was already estimated from the server.
       const now = sample ? sample.serverTime + (performance.now() - sample.observedAt) : Date.now();
+      // If the device is already past the first headerless snapshot's boundary, that read starts the catch-up.
+      if (starting && !sample && snapshot && boundaryFor(now, snapshot.today) <= now) attempts = 1;
       const exhausted = attempts > rolloverRetryDelays.length;
       const retryDelay = rolloverRetryDelays[attempts - 1] ?? 0;
       let delay = retryDelay;
@@ -206,12 +208,13 @@ function useNowDayRefresh(queryClient: QueryClient, timeZone: string | undefined
       if (event.type !== "updated" || event.action.type !== "success" || event.query.queryHash !== hashKey(taskKeys.now)) return;
       const fresh = queryClient.getQueryData<Now>(taskKeys.now);
       if (!fresh || fresh === snapshot) return;
+      const first = !snapshot;
       if (fresh.today !== snapshot?.today) attempts = 0;
       snapshot = fresh;
       sample = nowClockSample.get(fresh) ?? sample;
-      schedule();
+      schedule(first);
     });
-    schedule();
+    schedule(true);
     return () => {
       stopped = true;
       stopListening();

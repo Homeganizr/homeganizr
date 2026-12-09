@@ -1,4 +1,11 @@
-.app { min-height: 100vh; }
+.app {
+  min-height: 100vh;
+  --nav-key-height: 58px;
+  --nav-padding-top: 10px;
+  --nav-padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  --nav-border-width: 2px;
+  --bottom-nav-height: calc(var(--nav-key-height) + var(--nav-padding-top) + var(--nav-padding-bottom) + var(--nav-border-width));
+}
 
 /* ---------- Top bar on the phone, left rail on the computer ---------- */
 .rail {
@@ -54,8 +61,8 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) 76px;
   gap: 8px;
-  padding: 10px 14px calc(14px + env(safe-area-inset-bottom, 0px)) 10px;
-  border-top: 2px solid var(--border-line);
+  padding: var(--nav-padding-top) 14px var(--nav-padding-bottom) 10px;
+  border-top: var(--nav-border-width) solid var(--border-line);
   background: var(--surface-card);
 }
 .item {
@@ -64,7 +71,7 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-height: 58px;
+  min-height: var(--nav-key-height);
   padding: 4px;
   border: 2px solid var(--border-key);
   border-radius: var(--radius-sm);
@@ -180,7 +187,7 @@
 /* ---------- Desktop: left rail ---------- */
 @media (min-width: 1000px) {
   /* Where the keys start: the rail's top padding, the wordmark and the gap below it */
-  .app { --rail-head: 82px; display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); }
+  .app { --rail-head: 82px; --bottom-nav-height: 0px; display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); }
 
   .rail {
     position: sticky;

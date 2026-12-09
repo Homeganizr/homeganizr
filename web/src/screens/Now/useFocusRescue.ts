@@ -79,7 +79,7 @@ function rescue(place: Place): HTMLElement | null {
  * `area` has gone (its row left, its section disappeared, a refusal took its key away), focus moves to the next sensible
  * place (see `rescue`). Focus that is elsewhere is never taken: only focus that was lost is put back.
  */
-export function useFocusRescue(area: RefObject<HTMLElement | null>) {
+export function useFocusRescue(area: RefObject<HTMLElement | null>, focus = (target: HTMLElement) => target.focus()) {
   const last = useRef<Place | null>(null);
   const remember = useCallback(() => {
     const element = document.activeElement;
@@ -94,7 +94,10 @@ export function useFocusRescue(area: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const place = last.current;
     const lost = !document.activeElement || document.activeElement === document.body;
-    if (place && lost && !place.element.isConnected) rescue(place)?.focus();
+    if (place && lost && !place.element.isConnected) {
+      const target = rescue(place);
+      if (target) focus(target);
+    }
     remember();
   });
 }

@@ -26,6 +26,11 @@ const keyOfEntry = (entry: NowEntry) => entry.occurrence_id;
 
 const housePath = "M8 1l7 6h-2v8H9v-4H7v4H3V7H1z";
 
+function focusOnNow(target: HTMLElement) {
+  target.focus({ preventScroll: true });
+  target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+}
+
 /**
  * Now: what the household has to do, in the server's three lists and the server's order. A row can be completed or
  * discarded and stays in place for the undo window (see useUndoWindow); the title opens the task in the editor.
@@ -47,7 +52,7 @@ export function NowScreen() {
 
   const busy = useBusyOccurrences();
   const area = useRef<HTMLDivElement>(null);
-  useFocusRescue(area);
+  useFocusRescue(area, focusOnNow);
   const retry = useSingleShot();
   const readMessage = useReadFailure(now);
 
@@ -215,7 +220,7 @@ export function NowScreen() {
         title={t("screens.now.title")}
         sub={t("screens.now.sub")}
       />
-      <div ref={area}>
+      <div ref={area} className={styles.area}>
         {region}
         <div className={styles.notes} role="status" aria-live="polite">{noteText ? <p className={styles.note}>{noteText}</p> : null}</div>
 

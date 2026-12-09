@@ -1,6 +1,6 @@
 import type { components } from "../src/api/gen/schema";
 import { createMember, expect, test, words } from "./support";
-import { clock, computer, phone } from "./tasks";
+import { clock, computer, createRoom, phone } from "./tasks";
 
 const cases = [
   {
@@ -179,5 +179,124 @@ for (const sendDate of [true, false]) {
     await clock.freeze(page);
     await advanceTo(midnight + skew + 10 * 60_000);
     expect(await browserReads()).toBe(initialReads + (sendDate ? 1 : 3));
+  });
+}
+
+test("Now catches up when a headerless first read lands after device midnight but before household midnight", async ({ context, page }) => {
+  await createMember(context.request, { timeZone: "America/Phoenix" });
+  await page.routeWebSocket("**/api/v1/live", (socket) => socket.send(JSON.stringify({ type: "hello", version: "dev" })));
+  const midnight = Date.parse("2026-12-03T07:00:00Z");
+  const skew = 120_000;
+  let serverTime = midnight - 60_000;
+  await page.route("**/api/v1/now", async (route) => {
+    const snapshot: components["schemas"]["Now"] = {
+      today: serverTime < midnight ? "2026-12-02" : "2026-12-03", due_today: [], still_open: [], any_time: [],
+    };
+    await route.fulfill({ json: snapshot });
+  });
+  const nextRead = () => page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/now", { timeout: 5_000 });
+
+  // The first read is one minute before household midnight and one minute after device midnight.
+  await page.clock.install({ time: serverTime + skew });
+  const initial = nextRead();
+  await page.goto("/now");
+  expect(await (await initial).headerValue("date")).toBeNull();
+  await expect(page.getByText("Wednesday 2 December 2026", { exact: true })).toBeVisible();
+
+  const early = nextRead();
+  await clock.freeze(page);
+  expect((await (await early).json()).today).toBe("2026-12-02");
+  await page.clock.resume();
+  await clock.freeze(page);
+
+  serverTime = midnight + 60_000;
+  const rollover = nextRead();
+  const remaining = midnight + skew - await page.evaluate(() => Date.now());
+  // The first follow-up can still see the old day. The second is due within a minute of midnight.
+  await page.clock.fastForward(remaining + 60_000);
+  await page.clock.resume();
+  expect((await (await rollover).json()).today).toBe("2026-12-03");
+  await expect(page.getByText("Thursday 3 December 2026", { exact: true })).toBeVisible();
+});
+
+for (const viewport of [phone, computer]) {
+  test.describe(`Now rollover focus with the Room filter at ${viewport.width}px`, () => {
+    test.use({ viewport });
+
+    for (const focused of ["Discard", "task title", ...(viewport === computer ? ["task title by pointer"] : [])]) {
+      test(`restores visibly appropriate focus from ${focused}`, async ({ context, page }) => {
+        await createMember(context.request, { timeZone: "America/Phoenix" });
+        const room = await createRoom(context.request, "Kitchen");
+        await page.routeWebSocket("**/api/v1/live", (socket) => socket.send(JSON.stringify({ type: "hello", version: "dev" })));
+        const before = "2026-12-02";
+        const after = "2026-12-03";
+        const midnight = Date.parse(`${after}T07:00:00Z`);
+        const task: components["schemas"]["NowEntry"] = {
+          task_id: "10000000-0000-4000-8000-000000000001",
+          occurrence_id: "10000000-0000-4000-8000-000000000002",
+          title: "Water the plants", date: before, time_of_day: "08:00", room,
+          schedule: { kind: "oneOff", when: { mode: "scheduledDay", date: before } },
+        };
+        await page.route("**/api/v1/now", async (route) => {
+          const turned = (await page.evaluate(() => Date.now())) >= midnight;
+          const snapshot: components["schemas"]["Now"] = {
+            today: turned ? after : before,
+            due_today: turned ? [] : [task],
+            still_open: turned && focused === "Discard" ? [task] : [],
+            any_time: [],
+          };
+          await route.fulfill({ json: snapshot });
+        });
+
+        await page.clock.install({ time: midnight - 120_000 });
+        await page.goto(`/now?room=${room.id}`);
+        const today = page.getByRole("region", { name: "Today" });
+        const heading = today.getByRole("heading", { name: "Today" });
+        const title = today.getByRole("link", { name: task.title });
+        const discardName = `Discard: ${task.title}`;
+        const byPointer = focused === "task title by pointer";
+        await expect(page.getByRole("group", { name: "Room" }).getByRole("radio", { name: room.name })).toBeChecked();
+        if (byPointer) {
+          await heading.click();
+          await title.focus();
+          await expect(title).not.toHaveCSS("outline-style", "solid");
+        } else {
+          await today.getByRole("checkbox").focus();
+          await page.keyboard.press("Tab");
+          await expect(title).toBeFocused();
+          if (focused === "Discard") {
+            await page.keyboard.press("Tab");
+            await expect(today.getByRole("button", { name: discardName })).toBeFocused();
+          }
+        }
+        const initialScroll = await page.evaluate(() => window.scrollY);
+        await clock.freeze(page);
+        await page.clock.fastForward(midnight + 1_000 - await page.evaluate(() => Date.now()));
+        await page.clock.resume();
+
+        await expect(page.getByText("Thursday 3 December 2026", { exact: true })).toBeVisible();
+        await expect(today.getByText("Nothing planned for today")).toBeVisible();
+        const restored = focused === "Discard"
+          ? page.getByRole("region", { name: "Still open" }).getByRole("button", { name: discardName })
+          : heading;
+        await expect(restored).toBeFocused();
+        if (byPointer) {
+          await expect(restored).toHaveCSS("outline-style", "none");
+        } else {
+          await expect(restored).toHaveCSS("outline-style", "solid");
+          await expect(restored).toHaveCSS("outline-width", "3px");
+          await expect(restored).toHaveCSS("outline-color", "rgb(255, 227, 69)");
+          await expect(restored).toHaveCSS("outline-offset", "3px");
+          if (viewport === phone) {
+            const nav = await page.getByRole("navigation").boundingBox();
+            const bounds = await restored.boundingBox();
+            const ring = 6;
+            expect(bounds!.y - ring).toBeGreaterThanOrEqual(0);
+            expect(bounds!.y + bounds!.height + ring, "bottom of the focus ring above the fixed navigation").toBeLessThanOrEqual(nav!.y);
+          }
+        }
+        if (viewport === computer || focused !== "Discard") expect(await page.evaluate(() => window.scrollY)).toBe(initialScroll);
+      });
+    }
   });
 }
