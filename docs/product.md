@@ -659,6 +659,7 @@ How this is built, with the messages sent and a diagram of the path of a change,
 | Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]), with pause and delete ([[#All tasks]]); "Done before" is not in it yet. |
 | House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language and [[#Time format\|time format]] here. The last section, "Agents", holds the household's limits for agents and the member's own tokens ([[#Agent access]]). The sections come in that order: rooms, members, language, time format, agents. All five are built; members and invites follow [[#Members and invites]]. |
 | Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |
+| Crash recovery | When the app fails to render, it apologizes in the current language and offers to reload this page or go back to Now. The person chooses when to try either action. See [[frontend#Crash recovery]]. |
 
 Phone and computer layouts carry equal weight.
 

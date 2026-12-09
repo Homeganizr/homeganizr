@@ -1,0 +1,32 @@
+.screen {
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: var(--space-5);
+}
+
+.panel {
+  width: min(100%, 32rem);
+  min-width: 0;
+  padding: var(--space-5);
+  border: 2px solid var(--border-key);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  box-shadow: var(--depth-lg) var(--depth-lg) 0 var(--surface-well);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+}
+
+.actions > * {
+  white-space: normal;
+  text-align: center;
+}
+
+@media (max-width: 479px) {
+  .actions { flex-direction: column; }
+}
