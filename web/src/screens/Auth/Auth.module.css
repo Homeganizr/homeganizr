@@ -164,6 +164,13 @@
   .sunset .press { margin-bottom: 6px; }
 }
 
+/* On short phones, leave room for the full sign-in note and key by trimming the sunset band. */
+@media (max-width: 639px) and (max-height: 680px) {
+  .sunset .stage { height: 152px; padding-top: 18px; }
+  .sunset .horizon { height: 132px; }
+  .sunset .floor { height: 20px; }
+}
+
 /* Create a household on a computer: the panel is tightened so that the "Create household" key is on the first screen at
    1280x800. Same tokens, same type sizes and touch targets; only the spacing is smaller. */
 @media (min-width: 1000px) {
