@@ -44,3 +44,14 @@
 .tools label { display: flex; max-width: 100%; min-width: 0; }
 .section > label > span:last-child,
 .tools label > span:last-child { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+
+/* A key's label wraps when it is longer than the panel is wide ("Elegir herramientas permitidas" at 320px). */
+.keyRow > button { max-width: 100%; white-space: normal; text-align: left; line-height: 1.3; }
+
+/* Agent access is off: the tool switches keep their stored state and stay operable, but read as not in effect. */
+.notInEffect input:checked + span[class] { border-color: var(--border-line); box-shadow: none; }
+.notInEffect input:checked + span[class] > span { background: var(--border-line); box-shadow: none; }
+.notInEffect label > span:last-child { color: var(--text-off); }
+
+/* The Revoke key goes under the text of a token on a narrow screen, instead of squeezing the name into a column. */
+.tokenMain { flex-basis: 8rem; }

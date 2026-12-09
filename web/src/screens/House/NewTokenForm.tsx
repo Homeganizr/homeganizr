@@ -35,6 +35,12 @@ export function NewTokenForm({ settings, say }: { settings: AgentSettings | unde
   const onceBlock = useRef<HTMLDivElement>(null);
   const secretField = useRef<HTMLInputElement>(null);
   const creating = useRef(false);
+  /** False once this form has been left (or replaced by another member's): a create still on its way delivers nothing. */
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
   const focusName = useRef(false);
 
   const [name, setName] = useState("");
@@ -91,6 +97,7 @@ export function NewTokenForm({ settings, say }: { settings: AgentSettings | unde
           // Sent as chosen, so the token holds exactly these; with the limits unread there is nothing to choose from, and the server's default applies.
           ...(settings ? { tools: chosen } : {}),
         });
+        if (!answer || !here.current) return; // the session or the screen changed: the secret is dropped, not shown
         setCreated({ secret: answer.secret, name: answer.token.name, expiresAt: answer.token.expires_at });
         setCopyNote(null);
         setName("");
@@ -100,13 +107,25 @@ export function NewTokenForm({ settings, say }: { settings: AgentSettings | unde
         setOpen(false);
         say(t("agents.form.created", { name: answer.token.name }));
       } catch (error) {
+        if (!here.current) return;
         const { reason, message } = agentRefusalOf(error);
         setProblem({ text: message || t("agents.form.noteFailed"), field: reason === "invalid_name" ? "name" : undefined });
       } finally {
         creating.current = false;
-        setBusy(false);
+        if (here.current) setBusy(false);
       }
     })();
+  }
+
+  /** The tools are frozen while the request is on its way: what was sent is what the token gets. */
+  function chooseTool(name: string, on: boolean) {
+    if (creating.current) return;
+    setLeft((was) => {
+      const next = new Set(was);
+      if (on) next.delete(name);
+      else next.add(name);
+      return next;
+    });
   }
 
   async function copy() {
@@ -250,15 +269,9 @@ export function NewTokenForm({ settings, say }: { settings: AgentSettings | unde
                             label={toolLabel(tool.name)}
                             checked={reason === null && !left.has(tool.name)}
                             disabled={reason !== null}
+                            aria-disabled={busy || undefined}
                             aria-describedby={reason ? `${id}-${tool.name}` : undefined}
-                            onChange={(event) =>
-                              setLeft((was) => {
-                                const next = new Set(was);
-                                if (event.target.checked) next.delete(tool.name);
-                                else next.add(tool.name);
-                                return next;
-                              })
-                            }
+                            onChange={(event) => chooseTool(tool.name, event.target.checked)}
                           />
                           {reason ? (
                             <p id={`${id}-${tool.name}`} className={styles.reason}>

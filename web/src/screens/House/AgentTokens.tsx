@@ -5,7 +5,7 @@ import { agentRefusalOf, useRevokeAgentToken, type AgentToken } from "../../agen
 import { Button } from "../../components/Button/Button";
 import { Dialog } from "../../components/Dialog/Dialog";
 import { Label } from "../../components/Type/Type";
-import { RetryKey } from "./AgentLimits";
+import { RetryKey, useRecoveredFocus } from "./AgentLimits";
 import { AgentNote } from "./AgentNote";
 import styles from "./AgentsPanel.module.css";
 import members from "./MembersPanel.module.css";
@@ -27,6 +27,7 @@ export function AgentTokens({ tokens, say }: { tokens: UseQueryResult<AgentToken
   const [pending, setPending] = useState(false);
   const busy = useRef(false);
   /** The token just revoked, and where focus goes once its key has left the page: the next token's key, else the section. */
+  const recovered = useRecoveredFocus(list !== undefined, section);
   const rescue = useRef<{ id: string; next: string | null } | null>(null);
 
   // The dialog asks only about a token that still works: one revoked or ended elsewhere leaves nothing to ask.
@@ -96,7 +97,7 @@ export function AgentTokens({ tokens, say }: { tokens: UseQueryResult<AgentToken
         <>
           <p className={styles.lead}>{t("agents.tokens.loadFailed")}</p>
           <div className={styles.keyRow}>
-            <RetryKey retry={tokens.refetch} label={t("agents.tokens.retry")} />
+            <RetryKey retry={tokens.refetch} label={t("agents.tokens.retry")} onPress={recovered} />
           </div>
         </>
       ) : null}
@@ -106,7 +107,7 @@ export function AgentTokens({ tokens, say }: { tokens: UseQueryResult<AgentToken
         <ul className={rooms.rows}>
           {list.map((token) => (
             <li key={token.id} className={rooms.row} data-row={`token:${token.id}`}>
-              <span className={rooms.main}>
+              <span className={`${rooms.main} ${styles.tokenMain}`}>
                 <span className={rooms.name}>{token.name}</span>
                 {token.state !== "active" ? (
                   <span className={`${members.tag} ${members.dim}`}>
@@ -134,6 +135,10 @@ export function AgentTokens({ tokens, say }: { tokens: UseQueryResult<AgentToken
                     onClick={() => {
                       setProblem(null);
                       setRevoking(token);
+                      // If the token goes while the dialog is open (revoked in another window), focus is not left on a key that is gone.
+                      const active = (list ?? []).filter((entry) => entry.state === "active");
+                      const at = active.findIndex((entry) => entry.id === token.id);
+                      rescue.current = { id: token.id, next: (active[at + 1] ?? active[at - 1])?.id ?? null };
                     }}
                   >
                     {t("agents.tokens.revokeKey")}

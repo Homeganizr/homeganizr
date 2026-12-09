@@ -3,6 +3,8 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { catalogue, kitchen, openSettings, type AgentSettings, type AgentToken } from "../../test/agents";
+import { agentKeys } from "../../agents/queries";
+import { endSession, sessionKeys } from "../../session/queries";
 import { json, mockSession, renderApp, sam, type Me } from "../../test/server";
 
 const settingsPath = "GET /api/v1/agent-settings";
@@ -34,8 +36,16 @@ async function open(initial: Partial<State> = {}, extra: Handlers | ((state: Sta
     [settingsPath]: () => json(200, state.settings),
     [tokensPath]: () => json(200, state.tokens),
     [patch]: async (request) => {
-      const body = (await request.json()) as Partial<AgentSettings>;
-      state.settings = { ...state.settings, ...body };
+      const body = (await request.json()) as { enabled?: boolean; switch_off?: string[]; switch_on?: string[] };
+      const off = new Set(state.settings.disabled_tools);
+      body.switch_off?.forEach((name) => off.add(name));
+      body.switch_on?.forEach((name) => off.delete(name));
+      state.settings = {
+        ...state.settings,
+        enabled: body.enabled ?? state.settings.enabled,
+        disabled_tools: catalogue.map((tool) => tool.name).filter((name) => off.has(name)),
+        version: state.settings.version + 1,
+      };
       return json(200, state.settings);
     },
     ...(typeof extra === "function" ? extra(state) : extra),
@@ -120,15 +130,15 @@ describe("the household's limits", () => {
     await waitFor(() => expect(within(panel()).queryByText(/cannot use the household right now/)).toBeNull());
   });
 
-  test("switching a tool off sends the whole list of switched-off tools, in the catalogue's order", async () => {
+  test("switching a tool off or on sends only that tool, as a delta, and the others stay as they are", async () => {
     const { user } = await open({ settings: { ...openSettings, disabled_tools: ["update_task"] } });
     await user.click(disclosure(0));
     await user.click(toolSwitch("Delete a task"));
-    await waitFor(() => expect(server.bodies[patch]).toEqual([{ disabled_tools: ["delete_task", "update_task"] }]));
+    await waitFor(() => expect(server.bodies[patch]).toEqual([{ switch_off: ["delete_task"] }]));
     expect(await screen.findByText("Delete a task switched off.")).toBeInTheDocument();
     await waitFor(() => expect(toolSwitch("Delete a task")).not.toBeChecked());
     await user.click(toolSwitch("Delete a task"));
-    await waitFor(() => expect(server.bodies[patch]?.at(-1)).toEqual({ disabled_tools: ["update_task"] }));
+    await waitFor(() => expect(server.bodies[patch]?.at(-1)).toEqual({ switch_on: ["delete_task"] }));
   });
 
   test("a refused save puts the switch back and shows the server's note in the note style", async () => {
@@ -149,19 +159,108 @@ describe("the household's limits", () => {
     expect(master()).toBeChecked();
   });
 
-  test("pressing a switch twice quickly sends one request, and the other switches are busy meanwhile", async () => {
-    const wait = held(() => json(200, { ...openSettings, enabled: false }));
+  test("pressing a switch twice quickly sends one request; that switch is busy and another one is not", async () => {
+    const wait = held(() => json(200, { ...openSettings, enabled: false, version: 2 }));
     const { user } = await open({}, { [patch]: wait.handler });
     pressTwice(master());
     await waitFor(() => expect(count(patch)).toBe(1));
     expect(master()).toHaveAttribute("aria-disabled", "true");
     await user.click(disclosure(0));
-    await user.click(toolSwitch("Read Now"));
-    expect(count(patch)).toBe(1);
+    expect(toolSwitch("Read Now")).not.toHaveAttribute("aria-disabled");
     act(() => wait.release());
     await waitFor(() => expect(master()).not.toBeChecked());
     expect(master()).not.toHaveAttribute("aria-disabled");
     expect(count(patch)).toBe(1);
+  });
+
+  test("a tool switch pressed twice quickly sends one request, with only its own tool", async () => {
+    const wait = held(() => json(200, { ...openSettings, disabled_tools: ["delete_task"], version: 2 }));
+    const { user } = await open({}, { [patch]: wait.handler });
+    await user.click(disclosure(0));
+    pressTwice(toolSwitch("Delete a task"));
+    await waitFor(() => expect(count(patch)).toBe(1));
+    expect(toolSwitch("Delete a task")).toHaveAttribute("aria-disabled", "true");
+    expect(toolSwitch("Delete a task")).not.toBeChecked(); // what was asked, while it is on its way
+    act(() => wait.release());
+    await waitFor(() => expect(toolSwitch("Delete a task")).not.toHaveAttribute("aria-disabled"));
+    expect(server.bodies[patch]).toEqual([{ switch_off: ["delete_task"] }]);
+  });
+
+  test("two different tools switched at once send two requests, each with its own tool only", async () => {
+    const wait = held(() => json(200, { ...openSettings, version: 2 }));
+    const { user } = await open({}, { [patch]: wait.handler });
+    await user.click(disclosure(0));
+    await user.click(toolSwitch("Delete a task"));
+    await user.click(toolSwitch("Remove a room"));
+    await waitFor(() => expect(count(patch)).toBe(2));
+    expect(server.bodies[patch]).toEqual([{ switch_off: ["delete_task"] }, { switch_off: ["delete_room"] }]);
+    act(() => wait.release());
+  });
+
+  test("a late answer to a save never replaces a newer snapshot: the version decides", async () => {
+    const wait = held(() => json(200, { ...openSettings, enabled: false, version: 2 }));
+    const { user, state, socket, client } = await open({}, { [patch]: wait.handler });
+    await user.click(master());
+    await waitFor(() => expect(count(patch)).toBe(1));
+    // Another window switched a tool off after that save; this window reads it through the live message first.
+    state.settings = { ...openSettings, enabled: false, disabled_tools: ["delete_task"], version: 3 };
+    signal(socket, "agent_settings.changed");
+    await waitFor(() => expect(client.getQueryData<AgentSettings>(agentKeys.settings)?.version).toBe(3));
+    act(() => wait.release());
+    await waitFor(() => expect(master()).not.toHaveAttribute("aria-disabled"));
+    expect(client.getQueryData<AgentSettings>(agentKeys.settings)?.version).toBe(3);
+    await user.click(disclosure(0));
+    expect(toolSwitch("Delete a task")).not.toBeChecked();
+  });
+
+  test("an older read never replaces a newer snapshot either", async () => {
+    const { state, socket, client } = await open({ settings: { ...openSettings, version: 5 } });
+    state.settings = { ...openSettings, enabled: false, version: 4 };
+    signal(socket, "agent_settings.changed");
+    await waitFor(() => expect(count(settingsPath)).toBe(2));
+    await act(async () => {});
+    expect(client.getQueryData<AgentSettings>(agentKeys.settings)?.version).toBe(5);
+    expect(master()).toBeChecked();
+  });
+
+  test("an answer that lands after the session ended writes nothing into the next session's entries", async () => {
+    const wait = held(() => json(200, { ...openSettings, enabled: false, version: 9 }));
+    const { user, client } = await open({}, { [patch]: wait.handler });
+    await user.click(master());
+    await waitFor(() => expect(count(patch)).toBe(1));
+    act(() => endSession(client));
+    expect(client.getQueryData(agentKeys.settings)).toBeUndefined();
+    const reads = count(settingsPath);
+    wait.release();
+    await act(async () => {});
+    expect(client.getQueryData(agentKeys.settings)).toBeUndefined();
+    expect(count(settingsPath)).toBe(reads);
+  });
+
+  test("while agent access is off the tool switches keep their state and stay operable, but read as not in effect", async () => {
+    const { user } = await open({ settings: { ...openSettings, enabled: false, disabled_tools: ["delete_task"] } });
+    await user.click(disclosure(0));
+    expect(toolSwitch("Read Now").closest("li")!.className).toMatch(/notInEffect/);
+    expect(toolSwitch("Read Now")).toBeChecked();
+    expect(toolSwitch("Delete a task")).not.toBeChecked();
+    await user.click(toolSwitch("Read Now"));
+    await waitFor(() => expect(server.bodies[patch]).toEqual([{ switch_off: ["get_now"] }]));
+    await user.click(master());
+    await waitFor(() => expect(toolSwitch("Read Now").closest("li")!.className).not.toMatch(/notInEffect/));
+  });
+
+  test("a limit that cannot be read: Try again pressed twice reads once, and focus is not lost when it works", async () => {
+    let fail = true;
+    server = mockSession(sam, { [settingsPath]: () => (fail ? json(500, { code: "internal", message: "x" }) : json(200, openSettings)), [tokensPath]: () => json(200, []) });
+    renderApp("/house");
+    const retry = await within(await screen.findByRole("region", { name: "Agents" })).findByRole("button", { name: "Try again" });
+    fail = false;
+    retry.focus();
+    pressTwice(retry);
+    await within(panel()).findByRole("switch", { name: "Agents can use the household" });
+    expect(count(settingsPath)).toBe(2);
+    expect(document.body).not.toHaveFocus();
+    expect(panel().contains(document.activeElement)).toBe(true);
   });
 
   test("a limit that cannot be read says so and offers Try again", async () => {
@@ -184,7 +283,7 @@ describe("the member's tokens", () => {
   test("each row shows its name, access, how many tools, Good until, Last used, and an active token has Revoke", async () => {
     await open({ tokens: [{ ...kitchen, last_used_at: undefined }, { ...expired, last_used_at: "2026-11-02T10:00:00Z" }] });
     const row = rowOf("Kitchen assistant");
-    expect(within(row).getByText(/^Read and write · 22 tools$/)).toBeVisible();
+    expect(within(row).getByText(/^Read and write · 21 tools$/)).toBeVisible();
     expect(within(row).getByText(/^Good until .*1 Mar/)).toBeVisible();
     expect(within(row).getByText("Not used yet")).toBeVisible();
     expect(within(row).getByRole("button", { name: "Revoke Kitchen assistant" })).toHaveTextContent("Revoke");
@@ -270,7 +369,7 @@ describe("a new token", () => {
     expect(within(panel()).getByRole("radio", { name: "90 days" })).toBeChecked();
     expect(within(panel()).getByRole("radio", { name: "30 days" })).not.toBeChecked();
     expect(within(panel()).getByRole("radio", { name: "1 year" })).not.toBeChecked();
-    expect(within(panel()).getByText("9 tools chosen")).toBeVisible();
+    expect(within(panel()).getByText("8 tools chosen")).toBeVisible();
     await user.click(disclosure(1));
     expect(toolSwitch("Read Now")).toBeChecked();
     expect(toolSwitch("Complete a task")).toBeDisabled();
@@ -279,7 +378,7 @@ describe("a new token", () => {
   test("Read-only locks every tool that changes something, and Read and write chooses them all again", async () => {
     const { user } = await open();
     await user.click(disclosure(1));
-    expect(within(panel()).getByText("9 tools chosen")).toBeVisible();
+    expect(within(panel()).getByText("8 tools chosen")).toBeVisible();
     const locked = toolSwitch("Complete a task");
     expect(locked).not.toBeChecked();
     expect(locked).toBeDisabled();
@@ -289,7 +388,7 @@ describe("a new token", () => {
     await user.click(accessKey("Read and write"));
     expect(toolSwitch("Complete a task")).toBeChecked();
     expect(toolSwitch("Complete a task")).toBeEnabled();
-    expect(within(panel()).getByText("22 tools chosen")).toBeVisible();
+    expect(within(panel()).getByText("21 tools chosen")).toBeVisible();
     await user.click(accessKey("Read-only"));
     expect(toolSwitch("Complete a task")).toBeDisabled();
   });
@@ -302,7 +401,7 @@ describe("a new token", () => {
     expect(locked).toBeDisabled();
     expect(locked).not.toBeChecked();
     expect(locked).toHaveAccessibleDescription("Switched off by the owner");
-    expect(within(panel()).getByText("21 tools chosen")).toBeVisible();
+    expect(within(panel()).getByText("20 tools chosen")).toBeVisible();
   });
 
   test("create sends the chosen tools, lifetime and access, then shows the secret once and the address, and moves focus to it", async () => {
@@ -320,7 +419,7 @@ describe("a new token", () => {
     const block = await within(panel()).findByRole("group", { name: "Your new token" });
     const sent = (server.bodies[create]![0] ?? {}) as { name: string; access: string; lifetime_days: number; tools: string[] };
     expect(sent).toMatchObject({ name: "Pantry agent", access: "read", lifetime_days: 30 });
-    expect(sent.tools).toEqual(["get_health", "get_me", "get_task", "get_upcoming", "list_members", "list_rooms", "list_tasks", "preview_schedule"]);
+    expect(sent.tools).toEqual(["get_me", "get_task", "get_upcoming", "list_members", "list_rooms", "list_tasks", "preview_schedule"]);
     expect(block).toHaveFocus();
     expect(within(block).getByLabelText("Token")).toHaveValue(secret);
     expect(within(block).getByLabelText("Token")).toHaveAttribute("readonly");
@@ -409,7 +508,7 @@ describe("a new token", () => {
     const { user } = await open();
     await user.type(nameField(), "Nothing");
     await user.click(disclosure(1));
-    for (const name of ["Check that the app is running", "Read your profile", "Read Now", "Read one task", "Read Upcoming", "Read the members", "Read the rooms", "Read all tasks", "Preview a schedule"]) {
+    for (const name of ["Read your profile", "Read Now", "Read one task", "Read Upcoming", "Read the members", "Read the rooms", "Read all tasks", "Preview a schedule"]) {
       await user.click(toolSwitch(name));
     }
     await user.click(createKey());
@@ -510,4 +609,105 @@ test("a tool the app has no plain name for is shown by its technical name instea
   const { user } = await open({ settings: odd });
   await user.click(disclosure(0));
   expect(toolSwitch("brand_new_tool")).toBeChecked();
+});
+
+describe("review fixes", () => {
+  const made: AgentToken = { ...kitchen, id: "0198e000-0000-7000-8000-000000000009", name: "Pantry agent", last_used_at: undefined };
+  const created = () => json(201, { token: made, secret });
+  const otherMember: Me = { ...sam, member: { ...sam.member, id: "0198a000-0000-7000-8000-000000000012", name: "Lee", owner: false } };
+
+  test("a shown secret does not survive a change of the signed-in member", async () => {
+    const { user, client } = await open({}, { [create]: created });
+    await user.type(nameField(), "Pantry agent");
+    await user.click(createKey());
+    await within(panel()).findByLabelText("Token");
+    act(() => client.setQueryData(sessionKeys.me, otherMember));
+    await waitFor(() => expect(within(panel()).queryByLabelText("Token")).toBeNull());
+    expect(document.body.textContent).not.toContain(secret);
+  });
+
+  test("a create still on its way when the member changes delivers its secret to nobody", async () => {
+    const wait = held(created);
+    const { user, client } = await open({}, { [create]: wait.handler });
+    await user.type(nameField(), "Pantry agent");
+    await user.click(createKey());
+    await waitFor(() => expect(count(create)).toBe(1));
+    act(() => client.setQueryData(sessionKeys.me, otherMember));
+    wait.release();
+    await act(async () => {});
+    expect(document.body.textContent).not.toContain(secret);
+    expect(within(panel()).queryByLabelText("Token")).toBeNull();
+  });
+
+  test("a create still on its way when the session ends, or the screen is left, delivers its secret to nobody", async () => {
+    const wait = held(created);
+    const { user, client, navigate } = await open({}, { [create]: wait.handler });
+    await user.type(nameField(), "Pantry agent");
+    await user.click(createKey());
+    await waitFor(() => expect(count(create)).toBe(1));
+    await act(async () => navigate("/now"));
+    wait.release();
+    await act(async () => {});
+    await act(async () => navigate("/house"));
+    await within(await screen.findByRole("region", { name: "Agents" })).findByLabelText("Name");
+    expect(document.body.textContent).not.toContain(secret);
+    expect(JSON.stringify(client.getQueryCache().getAll().map((query) => query.state.data))).not.toContain(secret);
+  });
+
+  test("the tool switches of the form are frozen while the create request is on its way", async () => {
+    const wait = held(created);
+    const { user } = await open({}, { [create]: wait.handler });
+    await user.type(nameField(), "Pantry agent");
+    await user.click(disclosure(1));
+    await user.click(createKey());
+    await waitFor(() => expect(count(create)).toBe(1));
+    expect(toolSwitch("Read Now")).toHaveAttribute("aria-disabled", "true");
+    await user.click(toolSwitch("Read Now"));
+    expect(toolSwitch("Read Now")).toBeChecked();
+    expect(within(panel()).getByText("8 tools chosen")).toBeVisible();
+    wait.release();
+    await within(panel()).findByLabelText("Token");
+    expect((server.bodies[create]![0] as { tools: string[] }).tools).toContain("get_now");
+  });
+
+  test("too_many_new_tokens shows the server's plain note like too_many_tokens, and keeps the form", async () => {
+    const { user } = await open({}, { [create]: () => refusal(409, "too_many_new_tokens", "You made several tokens just now. Wait a little.") });
+    await user.type(nameField(), "Again");
+    await user.click(createKey());
+    expect(await within(panel()).findByText("You made several tokens just now. Wait a little.")).toBeVisible();
+    expect(nameField()).toHaveValue("Again");
+  });
+
+  test("the list keeps the server's order: active first, then the ended ones", async () => {
+    const ended: AgentToken = { ...kitchen, id: "0198e000-0000-7000-8000-000000000005", name: "Ended one", state: "revoked", revoked_at: "2026-12-01T08:00:00Z" };
+    const newer: AgentToken = { ...kitchen, id: "0198e000-0000-7000-8000-000000000006", name: "Newer active" };
+    await open({ tokens: [newer, kitchen, ended] });
+    expect(within(panel()).getAllByRole("listitem").map((row) => row.querySelector("span[class*=name]")?.textContent).filter(Boolean)).toEqual(["Newer active", "Kitchen assistant", "Ended one"]);
+  });
+
+  test("focus is not lost when another window revokes the token whose dialog is open", async () => {
+    const { user, state, socket } = await open({ tokens: [kitchen] });
+    await user.click(within(panel()).getByRole("button", { name: "Revoke Kitchen assistant" }));
+    await screen.findByRole("dialog");
+    state.tokens = [{ ...kitchen, state: "revoked", revoked_at: "2026-12-08T09:00:00Z" }];
+    signal(socket, "agent_tokens.changed");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(within(panel()).queryByRole("button", { name: "Revoke Kitchen assistant" })).toBeNull());
+    expect(document.body).not.toHaveFocus();
+    expect(panel().contains(document.activeElement)).toBe(true);
+  });
+
+  test("tokens that cannot be read: Try again pressed twice reads once, and focus is not lost when it works", async () => {
+    let fail = true;
+    server = mockSession(sam, { [tokensPath]: () => (fail ? json(500, { code: "internal", message: "x" }) : json(200, [kitchen])), [settingsPath]: () => json(200, openSettings) });
+    renderApp("/house");
+    const retry = await within(await screen.findByRole("region", { name: "Agents" })).findByRole("button", { name: "Try again" });
+    fail = false;
+    retry.focus();
+    pressTwice(retry);
+    await within(panel()).findByText("Kitchen assistant");
+    expect(count(tokensPath)).toBe(2);
+    expect(document.body).not.toHaveFocus();
+    expect(panel().contains(document.activeElement)).toBe(true);
+  });
 });

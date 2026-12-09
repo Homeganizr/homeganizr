@@ -72,7 +72,8 @@ const bodyShapes = {
   // Properties these may leave out are listed in `optionalBodies`.
   "PATCH /api/v1/agent-settings": {
     enabled: "boolean",
-    disabled_tools: "strings",
+    switch_off: "strings",
+    switch_on: "strings",
   } satisfies Record<keyof Schemas["UpdateAgentSettingsRequest"], "boolean" | "strings">,
   "POST /api/v1/agent-tokens": {
     name: "string",
@@ -85,7 +86,7 @@ const bodyShapes = {
 /** Properties a body may leave out, by operation (the contract's optional ones). */
 const optionalBodies: Record<string, readonly string[]> = {
   "PATCH /api/v1/me": ["language", "time_format"],
-  "PATCH /api/v1/agent-settings": ["enabled", "disabled_tools"],
+  "PATCH /api/v1/agent-settings": ["enabled", "switch_off", "switch_on"],
   "POST /api/v1/agent-tokens": ["tools", "lifetime_days"],
 };
 

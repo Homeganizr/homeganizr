@@ -14,7 +14,6 @@ export function toolLabelsFor(t: TFunction): Record<string, string> {
     delete_room: t("agents.tools.delete_room"),
     delete_task: t("agents.tools.delete_task"),
     discard_occurrence: t("agents.tools.discard_occurrence"),
-    get_health: t("agents.tools.get_health"),
     get_me: t("agents.tools.get_me"),
     get_now: t("agents.tools.get_now"),
     get_task: t("agents.tools.get_task"),

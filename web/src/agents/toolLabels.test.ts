@@ -8,15 +8,15 @@ import { catalogue } from "../test/agents";
 import { toolLabelsFor } from "./toolLabels";
 
 /**
- * The names of every tool of the catalogue, read from the generated MCP tool list (`mise run generate` writes it from the
- * contract), which is where the server's catalogue comes from. A tool added to the contract appears here by itself, and
+ * The names of every tool of the catalogue, read from the generated catalogue (`backend/internal/toolcatalog/catalog_gen.go`,
+ * which `mise run generate` writes from the contract: the tools that need a member). A tool added to the contract appears here by itself, and
  * these tests fail until it has a plain name in all three languages.
  */
-const generated = readFileSync(resolve(__dirname, "../../../backend/internal/mcp/tools_gen.go"), "utf8");
-const toolNames = [...generated.matchAll(/^\s*Name:\s+"([a-z_]+)",$/gm)].map((match) => match[1]!);
+const generated = readFileSync(resolve(__dirname, "../../../backend/internal/toolcatalog/catalog_gen.go"), "utf8");
+const toolNames = [...generated.matchAll(/\{Name: "([a-z_]+)", Group:/g)].map((match) => match[1]!);
 
 test("the generated tool list is found and is not trivially short", () => {
-  expect(toolNames.length).toBeGreaterThanOrEqual(22);
+  expect(toolNames.length).toBeGreaterThanOrEqual(21);
   expect(toolNames).toContain("complete_occurrence");
 });
 

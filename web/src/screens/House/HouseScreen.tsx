@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "../../components/Button/Button";
-import { useMe, useSignOut } from "../../session/queries";
+import { useMe, useSessionEpoch, useSignOut } from "../../session/queries";
 import { LanguageControl } from "../../shell/LanguageControl";
 import { PageHead } from "../../shell/PageHead";
 import { AgentsPanel } from "./AgentsPanel";
@@ -20,6 +20,7 @@ export function HouseScreen() {
   const languageId = useId();
   const member = useMe().data?.member;
   const signOut = useSignOut();
+  const epoch = useSessionEpoch();
   return (
     <>
       <PageHead eyebrow={t("screens.house.eyebrow")} title={t("screens.house.title")} sub={t("screens.house.sub")} />
@@ -31,7 +32,7 @@ export function HouseScreen() {
           <LanguageControl />
         </Panel>
         {member ? <TimeFormatPanel key={member.id} member={member} /> : null}
-        <AgentsPanel />
+        {member ? <AgentsPanel key={`${member.id}:${epoch}`} /> : null}
       </div>
       {member ? (
         <div className={styles.foot}>
