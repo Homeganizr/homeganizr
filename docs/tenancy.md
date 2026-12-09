@@ -110,7 +110,9 @@ sequenceDiagram
     API->>Inbox: Send confirmation link
     Person->>Web: Open confirmation link
     alt Browser already knows it is signed in
-        Web-->>Person: Redirect to Now
+        Web-->>Person: Offer to open the signed-in account
+        Person->>Web: Choose Open signed-in account
+        Web-->>Person: Open Now
     else Confirmation form opens
         Person->>Web: Enter signup password
         Web->>API: Submit token and password
