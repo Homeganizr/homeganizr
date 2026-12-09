@@ -93,6 +93,7 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	}
 
 	metrics := observability.NewMetrics()
+	observability.RegisterDBPoolMetrics(metrics.Registerer(), pool)
 	mailCtx, stopMail := context.WithCancel(ctx)
 	defer stopMail()
 	app, err := wireApp(mailCtx, wiring{
@@ -440,11 +441,13 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			policy:   service.AgentPolicy{Agents: agents},
 			gate:     api.AgentTokenGate(agents),
 		},
-		clients:       clientaddr.New(trusted),
-		sweeper:       service.Sweeper{Accounts: accounts, Interval: cfg.Sweep.Interval},
-		rollForwarder: service.RollForwarder{Tasks: taskService, Interval: cfg.Tasks.RollForwardInterval},
-		passwords:     passwords,
-		hub:           hub,
+		clients: clientaddr.New(trusted),
+		sweeper: service.Sweeper{Accounts: accounts, Interval: cfg.Sweep.Interval},
+		rollForwarder: service.RollForwarder{
+			Tasks: taskService, Interval: cfg.Tasks.RollForwardInterval, Metrics: observability.NewRollForwardMetrics(w.reg),
+		},
+		passwords: passwords,
+		hub:       hub,
 	}, nil
 }
 
