@@ -3,6 +3,11 @@
     "title": "Homeganizr",
     "titleWithPage": "{{page}} · Homeganizr"
   },
+  "crashFallback": {
+    "title": "Lo sentimos, la app tuvo un problema",
+    "reload": "Recargar",
+    "backToNow": "Volver a Ahora"
+  },
   "shell": {
     "skipLink": "Saltar al contenido",
     "logoLink": "Homeganizr, Ahora",
@@ -308,7 +313,7 @@
       "hide": "Ocultar",
       "showPassword": "Mostrar contraseña",
       "hidePassword": "Ocultar contraseña",
-      "press": "► Presiona Start ◄",
+      "press": "Presiona Start",
       "incomplete": "Escribe tu correo y tu contraseña.",
       "unavailable": "Iniciar sesión no está disponible ahora mismo. Inténtalo de nuevo en un momento.",
       "help": "¿Es tu primera vez? Pide a alguien de tu hogar que te añada desde la pantalla Casa. Te enviará un enlace para crear tu contraseña.",

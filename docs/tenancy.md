@@ -110,13 +110,19 @@ sequenceDiagram
     API->>Inbox: Send confirmation link
     Person->>Web: Open confirmation link
     alt Browser already knows it is signed in
-        Web-->>Person: Redirect to Now
+        Web-->>Person: Offer to open the signed-in account
+        Person->>Web: Choose Open signed-in account
+        Web-->>Person: Open Now
     else Confirmation form opens
         Person->>Web: Enter signup password
         Web->>API: Submit token and password
         alt API detects an active session
             API-->>Web: 409 with the session and link unchanged
             Web-->>Person: Offer to open the signed-in account
+        else Link cannot be used
+            API-->>Web: 410 unusable link
+            Web->>Web: Forget the token
+            Web-->>Person: Show recovery with the action for the current session
         else Link and password accepted
             API->>API: Consume token and create household and session
             API-->>Web: Set session cookie

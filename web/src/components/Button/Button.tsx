@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode, Ref } from "react";
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { Link, type LinkProps } from "react-router";
 import type { PreviewState } from "../preview";
 import styles from "./Button.module.css";
@@ -46,6 +46,13 @@ export type ButtonLinkProps = Look & Omit<LinkProps, "className"> & { className?
 /** A link that looks and presses like a Button. */
 export function ButtonLink({ variant, size, block, previewState, className, ...rest }: ButtonLinkProps) {
   return <Link className={classes({ variant, size, block, className })} data-preview={previewState} {...rest} />;
+}
+
+type ButtonAnchorProps = Look & AnchorHTMLAttributes<HTMLAnchorElement> & { href: string };
+
+/** A raised key for a browser navigation that can run outside the router. */
+export function ButtonAnchor({ variant, size, block, previewState, className, ...rest }: ButtonAnchorProps) {
+  return <a className={classes({ variant, size, block, className })} data-preview={previewState} {...rest} />;
 }
 
 /** The plus sign used in "Add task" keys. */

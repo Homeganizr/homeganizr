@@ -3,6 +3,11 @@
     "title": "Homeganizr",
     "titleWithPage": "{{page}} · Homeganizr"
   },
+  "crashFallback": {
+    "title": "Désolé, l’appli a rencontré un problème",
+    "reload": "Recharger",
+    "backToNow": "Retour à « À faire »"
+  },
   "shell": {
     "skipLink": "Aller au contenu",
     "logoLink": "Homeganizr, À faire",
@@ -308,7 +313,7 @@
       "hide": "Masquer",
       "showPassword": "Afficher le mot de passe",
       "hidePassword": "Masquer le mot de passe",
-      "press": "► Appuie sur Start ◄",
+      "press": "Appuie sur Start",
       "incomplete": "Saisis ton e-mail et ton mot de passe.",
       "unavailable": "La connexion n'est pas disponible pour le moment. Réessaie dans un instant.",
       "help": "Première visite ? Demande à quelqu'un de ton foyer de t'ajouter depuis l'écran Maison. Tu recevras un lien pour choisir ton mot de passe.",

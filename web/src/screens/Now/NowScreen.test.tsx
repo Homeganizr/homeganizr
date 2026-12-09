@@ -80,6 +80,33 @@ test("the eyebrow is the household's day from the answer, not the device's", asy
   expect(await screen.findByText("Monday 1 March 2027")).toBeVisible();
 });
 
+test.each([
+  { scenario: "at the device boundary", start: "2026-12-02T22:59:00Z", untilBoundaryRead: 61_000 },
+  { scenario: "on a headerless startup after the device boundary", start: "2026-12-02T23:01:00Z", untilBoundaryRead: 0 },
+])("a stale snapshot $scenario gets four follow-ups, then waits", async ({ start, untilBoundaryRead }) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(start) });
+  const { state } = await open(emptyNow("2026-12-02"));
+  expect(await screen.findByText("Wednesday 2 December 2026")).toBeVisible();
+  const reads = () => count("GET /api/v1/now");
+  const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+  const readsBeforeCatchUp = untilBoundaryRead ? 2 : 1;
+  await advance(untilBoundaryRead);
+  expect(reads()).toBe(readsBeforeCatchUp);
+  for (const [index, delay] of [15_000, 60_000, 120_000, 300_000].entries()) {
+    await advance(delay);
+    expect(reads()).toBe(readsBeforeCatchUp + index + 1);
+  }
+  await advance(60 * 60_000);
+  expect(reads()).toBe(readsBeforeCatchUp + 4);
+  expect(screen.getByText("Wednesday 2 December 2026")).toBeVisible();
+
+  state.now = emptyNow("2026-12-04");
+  await advance(Date.parse("2026-12-03T23:00:01Z") - Date.now());
+  expect(reads()).toBe(readsBeforeCatchUp + 5);
+  expect(screen.getByText("Friday 4 December 2026")).toBeVisible();
+});
+
 test("a row says when, in plain words, with no count of days and nothing like late or overdue", async () => {
   await open();
   await screen.findByRole("link", { name: "Take the recycling out" });

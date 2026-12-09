@@ -3,6 +3,11 @@
     "title": "Homeganizr",
     "titleWithPage": "{{page}} · Homeganizr"
   },
+  "crashFallback": {
+    "title": "Sorry, the app ran into a problem",
+    "reload": "Reload",
+    "backToNow": "Back to Now"
+  },
   "shell": {
     "skipLink": "Skip to content",
     "logoLink": "Homeganizr, Now",
@@ -286,7 +291,7 @@
       "hide": "Hide",
       "showPassword": "Show password",
       "hidePassword": "Hide password",
-      "press": "► Press start ◄",
+      "press": "Press start",
       "incomplete": "Enter your email and your password.",
       "unavailable": "Sign-in is not available right now. Try again in a moment.",
       "help": "New here? Ask someone in your household to add you on the House screen. They will send you a link to set your password.",

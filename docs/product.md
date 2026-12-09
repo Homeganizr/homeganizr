@@ -181,7 +181,7 @@ flowchart LR
 - **Empty sections** (from the mockup). Today always shows, with a plain line when nothing is planned. Still open and Any time are hidden while they hold nothing.
 - **The line under a title** (orchestrator's decision, from the mockup's wording). Today: "One-off". Still open: "Since" and the date, then "one-off". Any time: "By" and the date, or "Whenever", then "one-off". A date outside the current year shows its year. No count of days, no word such as "late" or "overdue" ([[#Principles]], principle 1).
 - **The filters** (who, room) narrow the three sections: see [[#Filters]].
-- **A new day** (orchestrator's decision). An open Now screen is read again when the window comes back to the front and after any reconnection. It does not yet turn over by itself at midnight while it stays in front; that is its own issue, "Now turns over to the new day by itself at midnight".
+- **A new day** (orchestrator's decision). An open Now screen refreshes when the household's day turns, even on a quiet night when no task changes. It also reads again when the window comes back to the front and after any reconnection. See [[#When a day ends]].
 
 ### The editor, for a one-off task
 
@@ -311,6 +311,8 @@ sequenceDiagram
     participant S as Server
     actor N as An open Now screen
     C->>S: the day has turned
+    C->>N: the household's date changes
+    N->>S: ask for Now again
     alt auto-discard, not done
         S->>S: close it (expired), set the next one if the task repeats
     else stays until handled, calendar, next date arrived
@@ -320,12 +322,13 @@ sequenceDiagram
     end
     opt Any task changed
         S-->>N: the list changed
-        Note over N: the row leaves or is replaced without an explanation
     end
+    S-->>N: the household's day and current lists
 ```
 
 - The day is the household's day ([[#Schedules]]): midnight in the household's time zone, whatever the daylight-saving change that night.
-- The server brings a household up to date within about a minute of its midnight (owner's decision, 2026-12-07; up to how many households that holds is in [[scheduling#Rolling occurrences forward]], "How far it scales"), and open Now screens follow through [[#Live updates]]. Whenever Now is read, it is brought up to date first, so a task whose day has passed is never shown even if the server was late or was not running. If that is still going on when Now is asked for, the answer is a plain "The list is being brought up to date. Try again in a moment.", and the screen tries twice more by itself, keeping the list it already had in view, then offers "Try again".
+- The server's background job brings a household up to date within about a minute of its midnight (owner's decision, 2026-12-07). Task changes also reach open Now screens through [[#Live updates]]. An open Now screen asks for a fresh list at the change of day, even if there is no live message. Whenever Now is read, the server brings the household up to date first. If that is still going on when Now is asked for, the answer is a plain "The list is being brought up to date. Try again in a moment.", and the screen tries twice more by itself, keeping the list it already had in view, then offers "Try again". See [[scheduling#Rolling occurrences forward]] for how the background job scales.
+- If a refresh arrives just before the server's day changes, Now keeps the previous day visible and makes up to four follow-up reads. When the new list arrives, keyboard focus stays on the same control if it moves with its row. The browser's refresh timing is described in [[frontend#Frontend data]].
 - What follows an auto-discarded occurrence is the rule's: the next calendar date for a calendar task, one interval after the missed date for a task that repeats after completion, nothing for a one-off task.
 - **Nothing shows it** ([[#Principles]], principle 1). No message, no mark, no count, on any screen or to an agent. The row leaves as it would if someone had discarded it elsewhere.
 - **Acting at midnight.** Completing or discarding a row that has just expired or been replaced is refused and the screen is read again ("Acting too late", [[#Scheduling details (decided)]]).
@@ -620,8 +623,8 @@ How this is built is in [[tenancy#Members and invites]].
 - **Creating is not joining** (owner's decision, 2026-12-05). Nobody creates an account in order to join a household: joining is by invite link only. The create-household screen says so clearly, before the form, so that someone who came to join sees they are on the wrong screen and what to do: ask someone in the household to add them. What happens when an invite is sent to an email that already has an account is in [[#Members and invites]].
 - **Who may create one.** Anyone who reaches the app can create a household, unless the operator has closed it with a setting. When it is closed, the sign-in screen does not offer it and the server refuses it. Creation is limited per network address, and per block of addresses for IPv6, so it cannot be flooded.
 - **An email belongs to one member** across the whole deployment. The app gives the same check-your-inbox answer whether the address is free or already belongs to a member. If it already belongs to a member, the email points them to sign-in.
-- **Confirming the email.** After sending the form, the person opens the link from their inbox and enters the password they chose on the create-household screen. The link lasts 24 hours and can complete creation once. The web app and backend require a signed-in member for household access. The new household and its first session are created only when the link and password are accepted. A browser that already knows it is signed in opens Now before the confirmation screen can explain the next step. If the form opens and the server detects a session on submit, the screen offers to open that account. In either case the person can sign out and reopen the same link.
-- **Sending a new link.** The check-your-inbox screen and the screen for an unusable link both offer to send a new link. The person goes through the create-household form again. A cooldown limits how often the app sends mail to an address. Confirmation is always required. Every deployment needs a [[deployment#Mail server|mail server]].
+- **Confirming the email.** After sending the form, the person opens the link from their inbox and enters the password they chose on the create-household screen. The link lasts 24 hours and can complete creation once. The web app and backend require a signed-in member for household access. The new household and its first session are created only when the link and password are accepted. If the browser is already signed in, the confirmation screen explains this and offers "Open signed-in account". If the form opens and the server detects a session on submit, the screen offers the same action. The current session and link stay usable. The person can open the account, sign out and reopen the same link to confirm their email.
+- **Sending a new link.** The check-your-inbox screen and the unusable-link screen for signed-out visitors both offer "Send a new link". The person goes through the create-household form again. If the server refuses a submitted link as unusable and the browser finds a signed-in account, the recovery screen offers "Open signed-in account" and waits for the person to choose it. A cooldown limits how often the app sends mail to an address. Confirmation is always required. Every deployment needs a [[deployment#Mail server|mail server]].
 - **Passwords** are at least 10 characters (counted as characters, at most 256), with no other rule: spaces are allowed, and no capitals, digits or symbols are required. The screen states the rule before the person types.
 - **Staying signed in.** There is no "stay signed in" choice. A member stays signed in on a device for 30 days after its last use; a use pushes the end back, recorded at most about once an hour. "Sign out" ends it at once, on that device only.
 - **Wrong email or password** shows one plain note, the same whether the email exists or not: "That email and password don't go together. Check them and try again."
@@ -644,7 +647,7 @@ What a member sees stays current without reloading: a change made by someone els
 - **New version.** When the server has been updated while a window stayed open, a small note says "A new version is ready." with a "Refresh" key. The app never refreshes on its own, so nothing being typed is lost. The note stays until the member refreshes.
 - **The connection is never mentioned.** If it drops (a phone asleep, a network blip, a restart), the app reconnects on its own and brings everything up to date; nothing on screen says it was gone.
 - **Only one's own household.** Nothing about another household is ever sent. No-blame applies to what is sent as to what is shown: nothing about missed, discarded, expired or superseded occurrences.
-- **An open window should stay signed in** (owner's decision, 2026-12-06). Requests and reconnects count as activity. In the current build an uninterrupted idle connection can reach the 30-day expiry because its timed checks leave expiry unchanged. See [[live-updates#Session checks]].
+- **An open window should stay signed in** (owner's decision, 2026-12-06). Requests and reconnects count as activity, including the fresh read an open Now screen makes when the day turns ([[#When a day ends]]). A window that only receives the connection's timed checks can still reach the 30-day expiry. See [[live-updates#Session checks]].
 
 How this is built, with the messages sent and a diagram of the path of a change, is in [[live-updates#Real-time events]].
 
@@ -660,6 +663,7 @@ How this is built, with the messages sent and a diagram of the path of a change,
 | Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]), with pause and delete ([[#All tasks]]); "Done before" is not in it yet. |
 | House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language and [[#Time format\|time format]] here. The last section, "Agents", holds the household's limits for agents and the member's own tokens ([[#Agent access]]). The sections come in that order: rooms, members, language, time format, agents. All five are built; members and invites follow [[#Members and invites]]. |
 | Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |
+| Crash recovery | When the app fails to render, it apologizes in the current language and offers to reload this page or go back to Now. The person chooses when to try either action. See [[frontend#Crash recovery]]. |
 
 Phone and computer layouts carry equal weight.
 

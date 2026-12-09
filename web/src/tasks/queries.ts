@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { hashKey, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { sessionEpoch, useSessionEpoch } from "../session/queries";
 import { api } from "../api/client";
@@ -7,6 +7,7 @@ import { ServerMessage } from "../api/serverMessage";
 import type { components } from "../api/gen/schema";
 import { invalidateEntries, memberKey } from "../lib/queryKeys";
 import { invalidateSchedulePreviewsOfTasks } from "../schedule/queries";
+import { householdClock } from "./dayBoundary";
 
 export type Now = components["schemas"]["Now"];
 export type NowEntry = components["schemas"]["NowEntry"];
@@ -104,13 +105,17 @@ function retryUnlessRefused(failures: number, error: unknown) {
  */
 let readsStarted = 0;
 const readNumber = new WeakMap<object, number>();
+const nowClockSample = new WeakMap<Now, { serverTime: number; observedAt: number }>();
 
 export const nowQuery = () =>
   queryOptions({
     queryKey: taskKeys.now,
     queryFn: async ({ signal }): Promise<Now> => {
       const number = (readsStarted += 1);
-      const now = ensureOk(await api.GET("/api/v1/now", { signal }));
+      const response = await api.GET("/api/v1/now", { signal });
+      const now = ensureOk(response);
+      const serverTime = Date.parse(response.response.headers.get("Date") ?? "");
+      if (Number.isFinite(serverTime)) nowClockSample.set(now, { serverTime, observedAt: performance.now() });
       readNumber.set(now, number);
       return now;
     },
@@ -148,13 +153,85 @@ export function useUpcoming() {
   return useQuery({ ...upcomingQuery(), select });
 }
 
+// One boundary read, then at most four follow-ups while the returned day stays the same.
+const rolloverRetryDelays = [15_000, 60_000, 120_000, 300_000];
+
+/** A quiet change of day can regroup Now without any task change to send over live. */
+function useNowDayRefresh(queryClient: QueryClient, timeZone: string | undefined, epoch: number) {
+  useEffect(() => {
+    if (!timeZone) return;
+    const sameSession = () => sessionEpoch(queryClient) === epoch;
+    let boundaryFor: ReturnType<typeof householdClock>;
+    try {
+      boundaryFor = householdClock(timeZone);
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      // The server may know a zone the browser does not. Let the server detect the day in that case.
+      const interval = setInterval(() => {
+        if (sameSession()) void invalidateNow(queryClient);
+      }, 60_000);
+      return () => clearInterval(interval);
+    }
+
+    let snapshot = queryClient.getQueryData<Now>(taskKeys.now);
+    let sample = snapshot && nowClockSample.get(snapshot);
+    let attempts = 0;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    function schedule(starting = false) {
+      clearTimeout(timer);
+      if (stopped || !sameSession()) return;
+      // HTTP Date has whole-second precision. Count elapsed time from receipt so a device clock change
+      // cannot shift a boundary that was already estimated from the server.
+      const now = sample ? sample.serverTime + (performance.now() - sample.observedAt) : Date.now();
+      // If the device is already past the first headerless snapshot's boundary, that read starts the catch-up.
+      if (starting && !sample && snapshot && boundaryFor(now, snapshot.today) <= now) attempts = 1;
+      const exhausted = attempts > rolloverRetryDelays.length;
+      const retryDelay = rolloverRetryDelays[attempts - 1] ?? 0;
+      let delay = retryDelay;
+      if (!exhausted && sample) {
+        delay = Math.max(retryDelay, boundaryFor(now, snapshot?.today) - now);
+      } else if (!retryDelay) {
+        delay = boundaryFor(now) - now;
+      }
+      timer = setTimeout(async () => {
+        if (!sameSession()) return;
+        attempts = exhausted ? 1 : attempts + 1;
+        const beforeRead = snapshot;
+        await invalidateNow(queryClient);
+        // Successful reads reschedule through the cache. A failed or paused read still leaves a timer.
+        if (snapshot === beforeRead) schedule();
+      }, Math.max(1, Math.min(delay, 36 * 60 * 60_000)));
+    }
+
+    const stopListening = queryClient.getQueryCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "success" || event.query.queryHash !== hashKey(taskKeys.now)) return;
+      const fresh = queryClient.getQueryData<Now>(taskKeys.now);
+      if (!fresh || fresh === snapshot) return;
+      const first = !snapshot;
+      if (fresh.today !== snapshot?.today) attempts = 0;
+      snapshot = fresh;
+      sample = nowClockSample.get(fresh) ?? sample;
+      schedule(first);
+    });
+    schedule(true);
+    return () => {
+      stopped = true;
+      stopListening();
+      clearTimeout(timer);
+    };
+  }, [epoch, queryClient, timeZone]);
+}
+
 /**
  * What is on Now: the server's snapshot, as GET /now returned it, with what this window has asked for laid over it
- * while that is newer than the snapshot (the entry itself is never written: see Intent).
+ * while that is newer than the snapshot (the entry itself is never written: see Intent). Only the Now screen opts
+ * into refreshing at the household's day boundary.
  */
-export function useNow() {
+export function useNow({ householdTimeZone }: { householdTimeZone?: string } = {}) {
   const queryClient = useQueryClient();
-  useSessionEpoch(); // what a session that ended asked for is not shown to the next
+  const epoch = useSessionEpoch(); // what a session that ended asked for is not shown to the next
+  useNowDayRefresh(queryClient, householdTimeZone, epoch);
   const intents = useSyncExternalStore(
     (listener) => subscribe(queryClient, listener),
     () => intentsOf(queryClient),
