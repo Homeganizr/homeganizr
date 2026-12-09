@@ -48,12 +48,13 @@ test.describe("keyboard and screen readers at 375px", () => {
   test("tab order follows the visual order: skip link, logo, House, page, then the bottom bar", async ({ page }) => {
     await open(page, "/now", "Now");
     const seen: { name: string; y: number }[] = [];
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       await page.keyboard.press("Tab");
       seen.push(
         await page.evaluate(() => {
           const el = document.activeElement as HTMLElement;
-          return { name: (el.getAttribute("aria-label") ?? el.textContent ?? "").trim(), y: el.getBoundingClientRect().y };
+          // a filter key (a radio) has no text of its own: it is the one stop the filters add on Now
+          return { name: el.matches("input[type=radio]") ? "filter key" : (el.getAttribute("aria-label") ?? el.textContent ?? "").trim(), y: el.getBoundingClientRect().y };
         }),
       );
     }
@@ -61,9 +62,10 @@ test.describe("keyboard and screen readers at 375px", () => {
     expect(names[0]).toBe("Skip to content");
     expect(names[1]).toContain("Homeganizr");
     expect(names[2]).toBe("House");
-    expect(names.slice(3)).toEqual(["Now", "Upcoming", "All tasks"]);
+    // the page's filter keys are one stop (Who: one tab stop for the group; this household has no rooms)
+    expect(names.slice(3)).toEqual(["filter key", "Now", "Upcoming", "All tasks"]);
     expect(seen[2].y).toBeLessThan(60); // House is in the top bar
-    expect(seen[3].y).toBeGreaterThan(phone.height - 120); // the bar is last
+    expect(seen[4].y).toBeGreaterThan(phone.height - 120); // the bar is last
   });
 
   test("a route change sets the title and moves focus to the page heading", async ({ page }) => {
@@ -180,7 +182,7 @@ test.describe("dialog", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Keep it" })).toBeFocused();
 
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       await page.keyboard.press("Tab");
       expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
     }
