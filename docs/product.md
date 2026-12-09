@@ -681,7 +681,7 @@ A member can let an agent (an AI assistant or a script) use the household throug
 - **A token belongs to one member.** A member creates a personal access token on House, gives it to their agent, and the agent then acts as that member in their household: what it does is attributed to the member and appears live in every open window, exactly as if the member had done it in the app ([[#Live updates]]). A token never reaches another household.
 - **Shown once.** The app shows the token once, right after creating it, with a "Copy" key and the address to give the agent. Only its hash is stored: nobody, the member included, can read it again. A lost token is revoked and replaced.
 - **A name.** Each token has a name chosen by the member ("Kitchen assistant"), 1 to 60 characters, cleaned like a room name. Two tokens may share a name.
-- **Several, with a cap.** A member can have up to 10 active tokens, one per agent. Revoked and expired tokens do not count. An eleventh is refused with a plain line.
+- **Several, with a cap.** A member can have up to 10 active tokens, one per agent. Revoked and expired tokens do not count. An eleventh is refused with a plain line. So that kept tokens do not pile up, a member can create at most 50 in any 30 days; past that the app asks to try again later (orchestrator's decision).
 - **It expires.** The member chooses 30 days, 90 days or 1 year when creating it; 90 days is the default and one year the most (orchestrator's choice of the three). The life cannot be extended: a new token is created instead.
 - **Read-only, or read and write.** The member chooses when creating it. Read-only removes every tool that changes something. The form starts on read-only (orchestrator's decision: the narrower choice is the one offered first).
 - **Narrower, tool by tool.** Under that choice the member can leave individual tools out of the token. A token holds the tools it was given at creation and never gains one: a tool added to the app later is not on an existing token (orchestrator's decision). A token is not edited afterwards: to change it, the member revokes it and creates another.
@@ -712,13 +712,14 @@ A member can let an agent (an AI assistant or a script) use the household throug
 ### When a token does not work
 
 - An expired, revoked or unknown token is refused the same way, without saying which. The app, not the agent endpoint, tells the member that a token has expired, in plain words and without blame.
-- Wrong tokens are limited per network address, like wrong sign-in tries; past the limit the answer asks to wait.
+- Wrong tokens are limited per network address, like wrong sign-in tries; past the limit a wrong token is asked to wait. A token that works is never held back by someone else's wrong tries (orchestrator's decision, from the security review).
 - If the household's limits or the token's tools cannot be read, the tool is hidden and refused.
 
 ### On House
 
+- The public health tool needs no token and stays reachable whatever the household's switch says.
 - A panel, "Agents", after "Time format". It holds, in this order: the household's limits (switches for the owner, the same list read-only for the others), the member's tokens, and "New token".
-- The switches and the token's tools are grouped: Reading, Tasks, Rooms, You. Each tool has a plain name in the member's language ("Complete a task"), not its technical name.
+- The switches and the token's tools are grouped: Reading, Tasks, Rooms, You. Each tool has a plain name in the member's language ("Complete a task"), not its technical name. One exception: a window left open across an update can meet a tool it has no name for, and shows its technical name until it is refreshed (orchestrator's decision).
 - Not built here: OAuth for hosted agent clients (the planned cloud version), and the owner marker ("Owner view on House: owner marker and settings").
 
 An eligible operation ships its MCP tool with its HTTP operation. The contract marks operations reserved for the app.

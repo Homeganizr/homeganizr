@@ -1,6 +1,6 @@
 # Homeganizr — architecture
 
-Status: The Go API and React app serve the [[product#Screens in v1|implemented screens]]. Household isolation, live updates, the scheduling engine and operator observability are in use. [[mcp#Member access|Member access through MCP]] is planned.
+Status: The Go API and React app serve the [[product#Screens in v1|implemented screens]]. Household isolation, live updates, the scheduling engine and operator observability are in use. A member's agent uses the household through [[mcp#Member access|MCP with a personal access token]].
 
 This note describes the backend's layers, conventions and dependencies. The linked notes cover the parts that have their own rules.
 
@@ -45,7 +45,7 @@ Dependencies point downward only.
 | Request pipeline (`backend/internal/api/`) | Hand-written, one instance for HTTP and MCP: the body limit, operation and origin checks, member resolution, contract validation, parameter decoding and the handler. It also supplies standard error responses. A JSON body is read once, by a strict decoder (`strictjson.go`), and the handler receives exactly the value that was validated. |
 | Handlers | Implement the generated server interface. Translate between transport types and domain types. No business rules. |
 | Services | Business rules. They call the scheduling engine, a separate package of pure functions with no I/O and no clock (`internal/schedule`): dates are whole days in its own `Date` type, and "today" is always a parameter, so it can be tested exhaustively. |
-| Repositories (interfaces) | What the services need from storage, expressed per aggregate (tasks, occurrences, members, rooms, households). |
+| Repositories (interfaces) | What the services need from storage, expressed per aggregate (tasks, occurrences, members, rooms, households, agent tokens). |
 | Cache | Wraps each repository behind the same interface. A pass-through at first. Optional, by configuration. |
 | Query metrics | Wraps each repository behind the same interface and records the duration and outcome of every call. Optional, by configuration. |
 | Query log | Wraps each repository behind the same interface and logs every call at Debug, and a slow call at Warn. Always present; the log level decides what is written. |
@@ -59,7 +59,7 @@ flowchart TD
     Browser[Browser] --> HTTP[Transport, generated from the contract]
     Agent[AI agent] --> MCP[MCP tools, generated from the contract]
     HTTP --> Pipeline[Request pipeline]
-    MCP -->|Public health works today| Pipeline
+    MCP -->|Public health, and member tools with a token| Pipeline
     Pipeline --> Handlers[Handlers]
     Handlers --> Services[Services]
     Services --> Engine[Scheduling engine, pure functions]
@@ -186,6 +186,7 @@ Wiring, at startup, from configuration:
 | `backend/internal/logtest/` | Test helper that captures log lines so tests can assert them. |
 | `backend/internal/api/` | The request pipeline shared by HTTP and MCP: validation, exact property names, error answers. |
 | `backend/internal/mcp/` | MCP server and tools. `fixture/` holds the test harness and generated code. |
+| `backend/internal/toolcatalog/` | The generated list of member tools with their group and whether they change something, for the [[mcp#Member access|tool policy]] and the House screen. |
 | `backend/tools/repogen/` | The repository-layer generator. |
 | `backend/tools/mcpgen/` | The MCP tool generator. |
 | `backend/tools/errgen/` | Lists the project's own error texts, for the allowlist that decides what an error may show in the log. |
