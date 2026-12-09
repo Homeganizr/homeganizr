@@ -705,6 +705,7 @@ A member can let an agent (an AI assistant or a script) use the household throug
 - **Change:** create and edit tasks; pause, resume and delete them; complete, discard and undo occurrences; add, rename, reorder and remove rooms; the member's own language and time format.
 - **Deleting a task is offered to agents** (owner's decision, replacing "deleting stays in the app"): a task delete keeps the task in the database ([[#Deleting]]). It is a tool that changes something, so a read-only token never has it, the owner can switch it off and a member can leave it out. An agent gets no confirmation dialog, so the tool's description says plainly that the task leaves every list and that the app offers no way to bring it back.
 - **Staying in the app:** sign-in, creating a household, members and invites, tokens themselves and the household's limits. A token is honoured on the agent endpoint only, never on the app's API, so these are out of an agent's reach and not merely out of its tool list.
+- The public health tool needs no token and stays reachable whatever the household's switch says.
 - An agent sees only the tools it may use. Calling another is refused with a plain reason.
 - The same limits apply as in the app ([[#Limits]]): an agent's changes count with its member's.
 - The [[#Principles|no-blame rule]] applies to every result: nothing missed, discarded, expired or superseded, and no count derived from them.
@@ -717,7 +718,6 @@ A member can let an agent (an AI assistant or a script) use the household throug
 
 ### On House
 
-- The public health tool needs no token and stays reachable whatever the household's switch says.
 - A panel, "Agents", after "Time format". It holds, in this order: the household's limits (switches for the owner, the same list read-only for the others), the member's tokens, and "New token".
 - The switches and the token's tools are grouped: Reading, Tasks, Rooms, You. Each tool has a plain name in the member's language ("Complete a task"), not its technical name. One exception: a window left open across an update can meet a tool it has no name for, and shows its technical name until it is refreshed (orchestrator's decision).
 - Not built here: OAuth for hosted agent clients (the planned cloud version), and the owner marker ("Owner view on House: owner marker and settings").
