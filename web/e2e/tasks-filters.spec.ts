@@ -419,6 +419,9 @@ for (const viewport of [phone, computer]) {
         await createTask(context.request, { title: "Wipe counter", roomId: rooms[0].id });
         await openNowAt(page);
         const panel = form(page, "Filter tasks");
+        // the baseline is taken with both groups drawn: the Room group is there only once the rooms answer has arrived
+        await expect(panel.getByRole("group", { name: "Room" })).toBeVisible();
+        await expect(key(page, "Kitchen")).toBeVisible();
         const heightOf = async () => Math.round((await panel.boundingBox())!.height);
         const few = await heightOf();
         expect(await oneLine(panel)).toBe(true);
@@ -535,6 +538,9 @@ signedIn.describe("filters: names, households apart, languages", () => {
           expect(await noSideScroll(page)).toBe(true);
           // every key on one line, and the panel as tall as the other household's, whose names are short
           const own = page.locator("form[data-filters]");
+          // both panels are measured with both groups drawn (each household's rooms answer has arrived)
+          await expect(own.getByRole("group", { name: "Room" })).toBeVisible();
+          await expect(key(foreignPage, "Foreign room")).toBeVisible();
           expect(await oneLine(own)).toBe(true);
           const shortNames = foreignPage.locator("form[data-filters]");
           expect(await oneLine(shortNames)).toBe(true);
