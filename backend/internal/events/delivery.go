@@ -2,9 +2,13 @@ package events
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+// Bound the time a removal holds database locks waiting on a browser.
+const memberWriteDrainGrace = 200 * time.Millisecond
 
 type deliveryPause struct {
 	resumed chan struct{}
@@ -14,8 +18,9 @@ type deliveryPause struct {
 // PauseMemberDelivery prevents ordinary writes and activation for this
 // member, then waits for writes already in progress. The caller must keep
 // the pause through commit or rollback. After commit it publishes
-// session.ended before resuming; after rollback normal delivery continues.
-func (h *Hub) PauseMemberDelivery(ctx context.Context, householdID, memberID uuid.UUID) (func(), error) {
+// session.ended before finishing. Pass disconnect to finish if the outcome
+// is unknown, so the browser reconnects and checks its session again.
+func (h *Hub) PauseMemberDelivery(ctx context.Context, householdID, memberID uuid.UUID) (func(disconnect bool), error) {
 	to := ToMember(householdID, memberID)
 	h.mu.Lock()
 	pause := h.pauses[to]
@@ -24,32 +29,94 @@ func (h *Hub) PauseMemberDelivery(ctx context.Context, householdID, memberID uui
 		h.pauses[to] = pause
 	}
 	pause.users++
-	var inFlight []<-chan struct{}
+	inFlight := make(map[*conn]chan struct{})
 	for c, done := range h.writes {
 		if to.matches(c.id) {
-			inFlight = append(inFlight, done)
+			inFlight[c] = done
 		}
 	}
 	h.mu.Unlock()
 
-	resume := func() {
+	finish := func(disconnect bool) {
+		if disconnect {
+			h.disconnectPausedMember(to)
+		}
 		h.mu.Lock()
 		defer h.mu.Unlock()
+		if disconnect {
+			// Include reservations made while the active sockets were
+			// closing. Cancellation precedes reopening the gate.
+			if hc := h.households[householdID]; hc != nil {
+				for res := range hc.pending {
+					if to.matches(res.id) {
+						res.revoke(reasonRemovalUnconfirmed)
+					}
+				}
+			}
+		}
 		pause.users--
 		if pause.users == 0 {
 			delete(h.pauses, to)
 			close(pause.resumed)
 		}
 	}
+	err := drainMemberWrites(ctx, inFlight)
+	return finish, err
+}
+
+func (h *Hub) disconnectPausedMember(to Audience) {
+	h.mu.Lock()
+	var active []*conn
+	if hc := h.households[to.household]; hc != nil {
+		for c := range hc.conns {
+			if to.matches(c.id) {
+				active = append(active, c)
+			}
+		}
+	}
+	h.mu.Unlock()
+	// No new connection can activate while the pause is held. Stop
+	// outside the lock, since stop removes the socket from the registry.
+	for _, c := range active {
+		c.stop(reasonRemovalUnconfirmed)
+		c.cut()
+		c.discardQueuedWrites()
+	}
+}
+
+func drainMemberWrites(ctx context.Context, inFlight map[*conn]chan struct{}) error {
+	grace, cancel := context.WithTimeout(ctx, memberWriteDrainGrace)
+	defer cancel()
+	for c, done := range inFlight {
+		select {
+		case <-done:
+			delete(inFlight, c)
+		case <-grace.Done():
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	for c, done := range inFlight {
+		select {
+		case <-done:
+			delete(inFlight, c)
+		default:
+			c.stop(reasonSlowClient)
+			c.cut()
+		}
+	}
+	verify, cancel := context.WithTimeout(ctx, memberWriteDrainGrace)
+	defer cancel()
 	for _, done := range inFlight {
 		select {
 		case <-done:
-		case <-ctx.Done():
-			// Leave the gate in place until the caller has rolled back.
-			return resume, ctx.Err()
+		case <-verify.Done():
+			// The caller rolls back while the gate is still closed.
+			return verify.Err()
 		}
 	}
-	return resume, ctx.Err()
+	return ctx.Err()
 }
 
 // beginWrite checks delivery permission immediately before an ordinary

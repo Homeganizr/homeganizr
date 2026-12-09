@@ -29,6 +29,8 @@ var (
 	ErrFull = errors.New("the instance holds the most live connections allowed")
 	// ErrStopped: the hub is shutting down.
 	ErrStopped = errors.New("the live hub is shutting down")
+	// ErrRecheck: the reservation was cancelled with an unconfirmed removal.
+	ErrRecheck = errors.New("the live reservation needs a fresh session check")
 )
 
 // Fixed limits of a connection.
@@ -337,6 +339,9 @@ func (r *Reservation) begin(ctx context.Context) (context.Context, error) {
 		return nil, ErrStopped
 	}
 	if r.released {
+		if r.revoked == reasonRemovalUnconfirmed {
+			return nil, ErrRecheck
+		}
 		return nil, auth.ErrNotSignedIn
 	}
 	ctx, r.cancel = context.WithCancel(context.WithoutCancel(ctx))
@@ -456,8 +461,11 @@ func (h *Hub) serve(ctx context.Context, res *Reservation, ws socket) {
 	if reason == reasonSessionCheckFailed {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "live session check failed", observability.Err(checkErr))
 	}
-	code, _ := closeCode(reason)
-	closeWithin(ws, h.grace, code, closeText(reason))
+	if code, handshake := closeCode(reason); handshake {
+		closeWithin(ws, h.grace, code, closeText(reason))
+	} else {
+		_ = ws.Cut()
+	}
 }
 
 // checkUpgrade gives the checker a deadline and lets cancellation close the

@@ -5,9 +5,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
 // invitesHouseholdEmailKey is the unique constraint on a household's invite
@@ -106,7 +108,7 @@ func (r *InviteRepository) Delete(ctx context.Context, id, actor uuid.UUID, at t
 }
 
 func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, proof []byte) error {
-	q, household, err := householdQueries(ctx)
+	tx, err := householdTx(ctx)
 	if err != nil {
 		return err
 	}
@@ -114,6 +116,8 @@ func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, proof []byte
 	if !scope.inviteRedemption {
 		return ErrNotInviteRedemption
 	}
+	household, _ := tenant.From(ctx)
+	q := gen.New(inviteProofQuery{Tx: tx})
 	claimed, err := q.ClaimInvite(ctx, gen.ClaimInviteParams{HouseholdID: household, ID: id, Proof: proof})
 	if err != nil {
 		return err
@@ -122,6 +126,14 @@ func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, proof []byte
 		return store.ErrNotFound
 	}
 	return nil
+}
+
+// Keep the proof in a bind parameter even when the pool defaults to simple
+// protocol. PostgreSQL's bind logging is controlled by the database operator.
+type inviteProofQuery struct{ pgx.Tx }
+
+func (q inviteProofQuery) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return q.Tx.QueryRow(ctx, sql, append([]any{pgx.QueryExecModeExec}, args...)...)
 }
 
 func (r *InviteRepository) FindByToken(ctx context.Context, tokenHash []byte) (store.Invite, error) {

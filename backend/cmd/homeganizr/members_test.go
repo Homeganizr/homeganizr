@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,9 +20,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
+	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/mail"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
 )
 
 // Invite tests still advance a fake application clock, but start it at
@@ -839,6 +845,125 @@ func TestRemovingAMember(t *testing.T) {
 	require.Len(t, lines, 1)
 	assert.Equal(t, "INFO", lines[0].Level)
 	assert.Equal(t, kimMe.Member.Id.String(), lines[0].Str(observability.KeyMemberID))
+}
+
+// removalTxs injects faults at the boundary of real scratch transactions.
+type removalTxs struct {
+	postgres.Beginner
+	commit  func(context.Context, pgx.Tx) error
+	confirm func(context.Context) error
+	begins  int
+}
+
+func (f *removalTxs) BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error) {
+	f.begins++
+	if f.begins > 1 {
+		if err := f.confirm(ctx); err != nil {
+			return nil, err
+		}
+		return f.Beginner.BeginTx(ctx, opts)
+	}
+	tx, err := f.Beginner.BeginTx(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	return removalTx{Tx: tx, commit: f.commit}, nil
+}
+
+type removalTx struct {
+	pgx.Tx
+	commit func(context.Context, pgx.Tx) error
+}
+
+func (f removalTx) Commit(ctx context.Context) error { return f.commit(ctx, f.Tx) }
+
+func TestMemberRemovalCommitOutcomes(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		commits          bool
+		explicitRollback bool
+		checkFails       bool
+	}{
+		{name: "committed with lost acknowledgement", commits: true},
+		{name: "explicit rollback", explicitRollback: true},
+		{name: "rollback confirmed by the database"},
+		{name: "confirmation unavailable", checkFails: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newLiveStack(t, liveConfig())
+			s.alignInviteClock(t)
+			ada := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
+			adaMe := decodeMe(t, ada.do(t, http.MethodGet, "/api/v1/me", ""))
+			kimCookie, kimMe := s.inviteMember(t, ada, "Kim", "kim@example.com")
+			adaLive, kimLive := s.open(t, ada.cookie), s.open(t, kimCookie)
+
+			ctx, cancel := context.WithCancel(auth.With(t.Context(), auth.Identity{
+				HouseholdID: adaMe.Household.Id, MemberID: adaMe.Member.Id,
+			}))
+			defer cancel()
+			fault := &removalTxs{Beginner: s.pool,
+				commit: func(ctx context.Context, tx pgx.Tx) error {
+					s.hub.Publish(ctx, events.ToHousehold(adaMe.Household.Id), events.Message{Type: events.TypeRoomsChanged})
+					assert.Equal(t, "rooms.changed", adaLive.next(t).typ)
+					switch {
+					case tc.commits:
+						require.NoError(t, tx.Commit(ctx))
+						cancel() // The request may be gone with the acknowledgement.
+					case tc.explicitRollback:
+						_, err := tx.Exec(ctx, `SELECT 1 / 0`)
+						require.Error(t, err)
+						return tx.Commit(ctx) // PostgreSQL reports ROLLBACK.
+					default:
+						require.NoError(t, tx.Rollback(ctx))
+					}
+					return io.ErrUnexpectedEOF
+				},
+				confirm: func(ctx context.Context) error {
+					require.NoError(t, ctx.Err())
+					if tc.checkFails {
+						return io.ErrClosedPipe
+					}
+					return nil
+				},
+			}
+			accounts := &service.AccountService{AccountDeps: service.AccountDeps{
+				HouseholdTx: postgres.NewTransactor(fault), Members: postgres.NewMemberRepository(), Events: s.hub, Now: s.clock.Now,
+			}}
+			membership := service.NewMembershipService(accounts, nil, nil, postgres.NewTaskRepository(), nil, s.hub, service.MembershipConfig{})
+			err := membership.RemoveMember(ctx, kimMe.Member.Id)
+			kim := membersAPI{s.appStack, kimCookie}
+			switch {
+			case tc.commits:
+				require.NoError(t, err)
+				assert.Equal(t, "session.ended", kimLive.next(t).typ)
+				assert.Equal(t, websocket.StatusNormalClosure, kimLive.closedWith(t))
+				assert.Equal(t, "members.changed", adaLive.next(t).typ)
+				assert.Equal(t, "tasks.changed", adaLive.next(t).typ)
+				assert.Equal(t, http.StatusUnauthorized, kim.do(t, http.MethodGet, "/api/v1/me", "").Code)
+			case tc.checkFails:
+				require.ErrorIs(t, err, store.ErrCommitOutcomeUnknown)
+				assert.Equal(t, noCloseFrame, kimLive.closedWith(t))
+				assert.Equal(t, http.StatusOK, kim.do(t, http.MethodGet, "/api/v1/me", "").Code)
+				s.open(t, kimCookie)
+			default:
+				if tc.explicitRollback {
+					require.ErrorIs(t, err, pgx.ErrTxCommitRollback)
+					assert.NotErrorIs(t, err, store.ErrCommitOutcomeUnknown)
+				} else {
+					require.ErrorIs(t, err, store.ErrCommitOutcomeUnknown)
+				}
+				assert.Equal(t, "rooms.changed", kimLive.next(t).typ)
+				assert.Equal(t, http.StatusOK, kim.do(t, http.MethodGet, "/api/v1/me", "").Code)
+			}
+			if tc.explicitRollback {
+				assert.Equal(t, 1, fault.begins)
+			} else {
+				assert.Equal(t, 2, fault.begins)
+			}
+			s.hub.Publish(t.Context(), events.ToMember(adaMe.Household.Id, adaMe.Member.Id), events.Message{Type: events.TypeRoomsChanged})
+			assert.Equal(t, "rooms.changed", adaLive.next(t).typ, "the owner connection stays open")
+		})
+	}
 }
 
 // invites.changed reaches the owner only; members.changed the household.

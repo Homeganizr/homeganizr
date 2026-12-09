@@ -70,8 +70,10 @@ type InviteRedemptionTransactor interface {
 
 // MemberDelivery guards ordinary WebSocket writes while removal commits.
 type MemberDelivery interface {
-	PauseMemberDelivery(ctx context.Context, householdID, memberID uuid.UUID) (resume func(), err error)
+	PauseMemberDelivery(ctx context.Context, householdID, memberID uuid.UUID) (finish func(disconnect bool), err error)
 }
+
+const removalConfirmationTimeout = 2 * time.Second
 
 // MembershipService manages who belongs to a household: the owner invites,
 // sends again, withdraws and removes; a person joins with the emailed link.
@@ -692,10 +694,11 @@ func (s *MembershipService) RemoveMember(ctx context.Context, memberID uuid.UUID
 	if !ok {
 		return errNotSignedIn
 	}
-	var resume func()
+	var finish func(disconnect bool)
+	disconnect := false
 	defer func() {
-		if resume != nil {
-			resume()
+		if finish != nil {
+			finish(disconnect)
 		}
 	}()
 	err := s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
@@ -720,9 +723,20 @@ func (s *MembershipService) RemoveMember(ctx context.Context, memberID uuid.UUID
 		}
 		// DB changes remain invisible while we drain ordinary writes.
 		// Keep the gate through transaction completion and terminal publish.
-		resume, err = s.delivery.PauseMemberDelivery(ctx, id.HouseholdID, memberID)
+		finish, err = s.delivery.PauseMemberDelivery(ctx, id.HouseholdID, memberID)
 		return err
 	})
+	if finish != nil && errors.Is(err, store.ErrCommitOutcomeUnknown) {
+		removed, checkErr := s.confirmMemberRemoval(ctx, memberID)
+		if checkErr != nil {
+			disconnect = true
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "member removal could not be confirmed",
+				slog.String(observability.KeyMemberID, memberID.String()), observability.Err(checkErr))
+		}
+		if removed {
+			err = nil
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -733,4 +747,24 @@ func (s *MembershipService) RemoveMember(ctx context.Context, memberID uuid.UUID
 	s.accounts.publish(ctx, events.ToHousehold(id.HouseholdID), events.Message{Type: events.TypeMembersChanged})
 	s.accounts.publish(ctx, events.ToHousehold(id.HouseholdID), events.Message{Type: events.TypeTasksChanged})
 	return nil
+}
+
+func (s *MembershipService) confirmMemberRemoval(ctx context.Context, memberID uuid.UUID) (bool, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), removalConfirmationTimeout)
+	defer cancel()
+	var removed bool
+	err := s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
+		// The original transaction held this lock through completion. The
+		// subsequent READ COMMITTED statement sees the settled member row.
+		if err := s.tasks.Lock(ctx); err != nil {
+			return err
+		}
+		_, err := s.accounts.Members.Get(ctx, memberID)
+		if errors.Is(err, store.ErrNotFound) {
+			removed = true
+			return nil
+		}
+		return err
+	})
+	return err == nil && removed, err
 }

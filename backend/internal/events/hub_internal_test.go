@@ -484,12 +484,8 @@ func TestShutdownDrainsPendingHandshakeWithPausedChecker(t *testing.T) {
 }
 
 func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
-	for _, commit := range []bool{true, false} {
-		name := "rollback"
-		if commit {
-			name = "commit"
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, outcome := range []string{"commit", "rollback", "unconfirmed"} {
+		t.Run(outcome, func(t *testing.T) {
 			hh, member := uuid.New(), uuid.New()
 			to := ToMember(hh, member)
 			newCheck := make(chan context.Context, 1)
@@ -517,7 +513,7 @@ func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 			survivor := h.open(t, identity(hh, uuid.New(), "other member"))
 
 			type paused struct {
-				resume func()
+				resume func(bool)
 				err    error
 			}
 			wait := make(chan paused, 1)
@@ -534,7 +530,12 @@ func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 			releaseWrite.Do(func() { close(hold) })
 			assert.Equal(t, TypeHello, f.next(t).Type)
 			pause := <-wait
-			defer func() { pause.resume() }()
+			finished := false
+			defer func() {
+				if !finished {
+					pause.resume(false)
+				}
+			}()
 			require.NoError(t, pause.err)
 
 			newcomer := newFakeSocket()
@@ -549,7 +550,8 @@ func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 			assert.Equal(t, TypeTasksChanged, survivor.next(t).Type)
 			require.Empty(t, f.written, "ordinary backlog waits while removal is unresolved")
 
-			if commit {
+			switch outcome {
+			case "commit":
 				// The commit is visible while publication is still pending.
 				data, err := testEncode(Message{Type: TypeMembersChanged})
 				require.NoError(t, err)
@@ -563,16 +565,70 @@ func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 				<-pending
 				assert.Empty(t, f.written)
 				assert.Empty(t, newcomer.written, "a new upgrade closes before hello")
-				return
-			}
+			case "unconfirmed":
+				id := identity(hh, member, "reserved")
+				res, err := h.Reserve(h.ctx, id)
+				require.NoError(t, err)
 
-			pause.resume()
-			pause.resume = func() {}
-			assert.Equal(t, TypeRoomsChanged, f.next(t).Type)
-			assert.Equal(t, TypeTasksChanged, f.next(t).Type)
-			assert.Equal(t, TypeHello, newcomer.next(t).Type)
-			<-pending
+				pause.resume(true)
+				finished = true
+				_, err = res.begin(h.ctx)
+				require.ErrorIs(t, err, ErrRecheck)
+				<-pending
+				for _, closed := range []*fakeSocket{f, newcomer} {
+					code, cut := closed.waitClosed(t)
+					assert.Zero(t, code)
+					assert.True(t, cut)
+					assert.Empty(t, closed.written)
+				}
+				assert.Empty(t, selected[0].send)
+				h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypeRoomsChanged})
+				assert.Equal(t, TypeRoomsChanged, survivor.next(t).Type)
+				replacement := h.open(t, id)
+				h.Publish(h.ctx, to, Message{Type: TypeTasksChanged})
+				assert.Equal(t, TypeTasksChanged, replacement.next(t).Type)
+			case "rollback":
+				pause.resume(false)
+				finished = true
+				assert.Equal(t, TypeRoomsChanged, f.next(t).Type)
+				assert.Equal(t, TypeTasksChanged, f.next(t).Type)
+				assert.Equal(t, TypeHello, newcomer.next(t).Type)
+				<-pending
+			}
 		})
+	}
+}
+
+func TestMemberPauseCutsAndDrainsOnlyStalledMemberWrites(t *testing.T) {
+	h := newTestHub(t, Config{}, nil)
+	hh, member := uuid.New(), uuid.New()
+	id := identity(hh, member, "slow")
+	slow, unrelated := newFakeSocket(), newFakeSocket()
+	slow.block, unrelated.block = true, true
+	h.openSocket(t, id, slow)
+	h.openSocket(t, identity(hh, uuid.New(), "unrelated"), unrelated)
+	for _, f := range []*fakeSocket{slow, unrelated} {
+		select {
+		case <-f.writing:
+		case <-time.After(time.Second):
+			t.Fatal("the socket did not start a write")
+		}
+	}
+	fast := h.open(t, identity(hh, member, "fast"))
+	ctx, cancel := context.WithTimeout(h.ctx, time.Second)
+	defer cancel()
+	finish, err := h.PauseMemberDelivery(ctx, hh, member)
+	defer finish(false)
+	require.NoError(t, err, "drains before the ordinary write timeout")
+	assert.True(t, slow.wasSevered())
+	assert.False(t, unrelated.wasSevered())
+	assert.False(t, fast.isClosed())
+
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	require.Len(t, h.writes, 1)
+	for c := range h.writes {
+		assert.Same(t, unrelated, c.ws)
 	}
 }
 

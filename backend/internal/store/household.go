@@ -61,6 +61,10 @@ type RollForwardLock interface {
 // done until Hold returns.
 var ErrConnectionLost = errors.New("the roll-forward lock's connection is gone")
 
+// ErrCommitOutcomeUnknown means a commit was attempted and the caller
+// cannot assume that the database rolled back.
+var ErrCommitOutcomeUnknown = errors.New("transaction commit outcome is unknown")
+
 // RollForwardRepository finds the households whose tasks are due to be
 // brought up to date. It is the one question asked across households, and
 // runs in an identity transaction (which names no household): it answers

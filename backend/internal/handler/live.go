@@ -95,7 +95,7 @@ type liveUpgrade struct {
 func (u liveUpgrade) VisitOpenLiveResponse(w http.ResponseWriter) error {
 	ctx := u.r.Context()
 	switch err := u.slot.Serve(w, u.r); {
-	case errors.Is(err, events.ErrStopped):
+	case errors.Is(err, events.ErrStopped), errors.Is(err, events.ErrRecheck):
 		return gen.OpenLive503JSONResponse(refuse(ctx, refusal{
 			status: http.StatusServiceUnavailable, code: codeUnavailable, id: i18n.ErrorUnavailableDependency,
 		})).VisitOpenLiveResponse(w)

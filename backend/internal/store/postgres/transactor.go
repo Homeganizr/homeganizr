@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
@@ -215,6 +216,9 @@ func run(ctx context.Context, db Beginner, household uuid.UUID, confirmationHash
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
+		if !errors.Is(err, pgx.ErrTxCommitRollback) && !pgconn.SafeToRetry(err) {
+			return fmt.Errorf("%w: %w", store.ErrCommitOutcomeUnknown, err)
+		}
 		return fmt.Errorf("commit transaction: %w", err)
 	}
 	committed = true

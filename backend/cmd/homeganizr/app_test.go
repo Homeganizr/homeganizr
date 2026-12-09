@@ -15,6 +15,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
+	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/events/eventstest"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
@@ -76,6 +77,8 @@ type appStack struct {
 	// admin is a pool of the migration role, which sees every row, for
 	// checking what the app wrote.
 	admin *pgxpool.Pool
+	pool  *pgxpool.Pool
+	hub   *events.Hub
 	// sweeper is the sweep serve runs on a ticker; tests call it directly.
 	sweeper service.Sweeper
 	// rollForwarder is the roll-forward job serve runs on a ticker; tests
@@ -187,6 +190,8 @@ func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, in
 		stack:         stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients), metrics: m, pinger: p, logs: rec},
 		clock:         c,
 		admin:         admin,
+		pool:          pool,
+		hub:           a.hub,
 		sweeper:       a.sweeper,
 		rollForwarder: a.rollForwarder,
 		logger:        logger,

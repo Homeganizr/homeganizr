@@ -39,6 +39,9 @@ const (
 	// maxCheckFailures times in a row. The browser reconnects, and the
 	// handshake decides.
 	reasonSessionCheckFailed closeReason = "session_check_failed"
+	// reasonRemovalUnconfirmed cuts the socket so the browser reconnects
+	// and checks its session without being signed out locally.
+	reasonRemovalUnconfirmed closeReason = "removal_unconfirmed"
 )
 
 // maxCheckFailures is how many session checks in a row may fail, for a
@@ -140,15 +143,16 @@ func (c *conn) cut() {
 // enqueue queues ordinary work without waiting. The writer checks delivery
 // again because revocation can win after audience selection.
 func (c *conn) enqueue(out outgoing) {
-	select {
-	case c.send <- out:
-		return
-	default:
-	}
 	c.hub.mu.Lock()
 	if c.res.revoked != "" || c.res.released {
 		c.hub.mu.Unlock()
 		return
+	}
+	select {
+	case c.send <- out:
+		c.hub.mu.Unlock()
+		return
+	default:
 	}
 	if c.hub.pauses[ToMember(c.id.HouseholdID, c.id.MemberID)] != nil {
 		c.overflowed = true
@@ -157,6 +161,18 @@ func (c *conn) enqueue(out outgoing) {
 	}
 	c.hub.mu.Unlock()
 	c.stop(reasonSlowClient)
+}
+
+// discardQueuedWrites runs after stop releases the reservation, so even a
+// publisher that already selected this connection cannot add another event.
+func (c *conn) discardQueuedWrites() {
+	for {
+		select {
+		case <-c.send:
+		default:
+			return
+		}
+	}
 }
 
 // enqueueTerminal bypasses the ordinary backlog. The first revoker owns

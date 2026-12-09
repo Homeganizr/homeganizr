@@ -1,12 +1,15 @@
 package postgres
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -558,14 +561,23 @@ func TestWithdrawalWinsAgainstAWaitingClaim(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, owner := d.household(t, "owner@example.com")
 	hash := inviteHash("waiting claim")
-	invite := d.addInvite(t, hh, "kim@example.com", hash)
 	invites := NewInviteRepository()
+	var now time.Time
+	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT clock_timestamp()`).Scan(&now))
+	var invite store.Invite
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		var err error
+		invite, err = invites.Create(ctx, store.NewInvite{
+			ID: newID(), TokenHash: hash, Name: "Kim", Email: "kim@example.com", At: now, ExpiresAt: now.Add(time.Hour),
+		})
+		return err
+	}))
 
 	marked, commit := make(chan struct{}), make(chan struct{})
 	withdrawn := make(chan error, 1)
 	go func() {
 		withdrawn <- d.inHousehold(t, hh, func(ctx context.Context) error {
-			if err := invites.Delete(ctx, invite.ID, owner, at); err != nil {
+			if err := invites.Delete(ctx, invite.ID, owner, now); err != nil {
 				return err
 			}
 			close(marked)
@@ -590,14 +602,50 @@ func TestWithdrawalWinsAgainstAWaitingClaim(t *testing.T) {
 	require.True(t, waiting, "the competing claim waits for the withdrawal")
 	require.NoError(t, <-withdrawn)
 	require.ErrorIs(t, <-claimed, store.ErrNotFound)
-	assert.Equal(t, 1, count(t, t.Context(), d.admin, `SELECT count(*) FROM invites WHERE id = $1 AND deleted_by = $2`, invite.ID, owner))
+	assert.Equal(t, 1, count(t, t.Context(), d.admin, `SELECT count(*) FROM invites
+		WHERE id = $1 AND deleted_by = $2 AND expires_at > clock_timestamp()`, invite.ID, owner),
+		"the withdrawn invite was live throughout the race")
 
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
-		_, err := invites.Renew(ctx, invite.ID, inviteHash("renew"), at, at.Add(time.Hour))
+		_, err := invites.Renew(ctx, invite.ID, inviteHash("renew"), now, now.Add(time.Hour))
 		require.ErrorIs(t, err, store.ErrNotFound)
 		headcount, err := invites.Headcount(ctx, invite.Email)
 		require.NoError(t, err)
 		assert.Equal(t, store.Headcount{People: 1}, headcount)
 		return nil
 	}))
+}
+
+func TestInviteClaimBindsProofWithSimpleProtocolDefault(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, _ := d.household(t, "owner@example.com")
+	const label = "extended protocol"
+	invites := NewInviteRepository()
+	var now time.Time
+	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT clock_timestamp()`).Scan(&now))
+	id := newID()
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		_, err := invites.Create(ctx, store.NewInvite{
+			ID: id, TokenHash: inviteHash(label), Name: "Kim", Email: "kim@example.com", At: now, ExpiresAt: now.Add(time.Hour),
+		})
+		return err
+	}))
+
+	cfg, err := pgx.ParseConfig(d.appURL)
+	require.NoError(t, err)
+	cfg.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	conn, err := pgx.ConnectConfig(t.Context(), cfg)
+	require.NoError(t, err)
+	defer func() { require.NoError(t, conn.Close(t.Context())) }()
+
+	// Trace only the claim using a synthetic proof. Avoid printing the trace.
+	var trace bytes.Buffer
+	require.NoError(t, NewTransactor(conn).DoInviteRedemption(tenant.With(t.Context(), hh), func(ctx context.Context) error {
+		frontend := conn.PgConn().Frontend()
+		frontend.Trace(&trace, pgproto3.TracerOptions{SuppressTimestamps: true})
+		defer frontend.Untrace()
+		return invites.Claim(ctx, id, inviteProof(label))
+	}))
+	assert.True(t, bytes.Contains(trace.Bytes(), []byte("\tBind\t")), "claim uses a Bind message")
+	assert.False(t, bytes.Contains(trace.Bytes(), []byte("\tQuery\t")), "claim sends no simple Query message")
 }
