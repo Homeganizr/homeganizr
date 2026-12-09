@@ -37,14 +37,16 @@ The starter dashboard shows the [[scheduling#Rolling occurrences forward|roll-fo
 | `homeganizr_db_pool_connections_in_use` | Gauge | None | Connections currently checked out of the application pool. |
 | `homeganizr_db_pool_connections_idle` | Gauge | None | Connections currently available in the pool. |
 | `homeganizr_db_pool_connections_limit` | Gauge | None | Configured maximum size of the pool. |
-| `homeganizr_db_pool_acquire_waits_total` | Counter | None | Successful acquisitions that waited for a connection to be returned or created. |
-| `homeganizr_db_pool_acquire_wait_seconds_total` | Counter | None | Total wait time in seconds for those acquisitions. |
+| `homeganizr_db_pool_acquire_waits_total` | Counter | None | Successful pgx pool checkouts that waited for a connection to be returned or created. |
+| `homeganizr_db_pool_acquire_wait_seconds_total` | Counter | None | Total wait time in seconds for those checkouts. |
 
 An error fetching a household batch ends the run and contributes to the duration. The household counters retain the outcomes recorded before the error. These counters cover job visits only. They use no occurrence data.
 
-Pool metrics come from one pgx statistics snapshot per scrape. Connections still being created count toward the pool limit. The wait counters are cumulative from process start and cover successful acquisitions. The dashboard shows the increase in wait count and total wait time over the past five minutes.
+Pool metrics come from one pgx statistics snapshot per scrape. Connections still being created count toward the pool limit. The wait counters are cumulative from process start. pgx counts a wait when it checks out a pool resource after waiting, even if the connection fails a later pgx check and the caller has to retry. The dashboard shows the increase in wait count and total wait time over the past five minutes.
 
 The Go panels show allocated heap (`go_memstats_heap_alloc_bytes`), memory obtained by the runtime (`go_memstats_sys_bytes`), goroutines (`go_goroutines`) and garbage collection pauses (`go_gc_duration_seconds`). The process panels show the rate of CPU time (`process_cpu_seconds_total`) in cores and file descriptor use (`process_open_fds` and `process_max_fds`). These are standard Prometheus collectors. The process collector also exposes resident memory (`process_resident_memory_bytes`) where supported. Process series availability depends on the operating system. Collector labels include the Go build version on `go_info` and fixed GC pause quantiles on `go_gc_duration_seconds`.
+
+On Linux, the process collector can also expose `process_network_receive_bytes_total` and `process_network_transmit_bytes_total`. These counters cover the process's network namespace, which can include traffic from other processes if they share the namespace.
 
 ## Logging
 

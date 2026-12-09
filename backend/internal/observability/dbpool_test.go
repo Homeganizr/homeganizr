@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
@@ -19,6 +20,20 @@ func TestDBPoolMetricsTrackConnectionsAndSuccessfulWaits(t *testing.T) {
 	cfg, err := pgxpool.ParseConfig(testdb.New(t))
 	require.NoError(t, err)
 	cfg.MaxConns = 1
+	connecting := make(chan struct{}, 1)
+	allowConnect := make(chan struct{})
+	cfg.BeforeConnect = func(ctx context.Context, _ *pgx.ConnConfig) error {
+		select {
+		case connecting <- struct{}{}:
+		default:
+		}
+		select {
+		case <-allowConnect:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
@@ -46,40 +61,53 @@ func TestDBPoolMetricsTrackConnectionsAndSuccessfulWaits(t *testing.T) {
 		}
 		return values
 	}
-	assert.Equal(t, map[string]float64{
+	empty := map[string]float64{
 		"connections_in_use": 0, "connections_idle": 0, "connections_limit": 1,
 		"acquire_waits_total": 0, "acquire_wait_seconds_total": 0,
-	}, scrape())
+	}
+	assert.Equal(t, empty, scrape())
 
-	held, err := pool.Acquire(ctx)
-	require.NoError(t, err)
-	defer held.Release()
-	before := scrape()
-	assert.EqualValues(t, 1, before["connections_in_use"])
-	assert.Zero(t, before["connections_idle"])
-
-	// A caller that gives up while the only connection is held is excluded.
-	waitCtx, stopWaiting := context.WithTimeout(ctx, 25*time.Millisecond)
-	defer stopWaiting()
-	_, err = pool.Acquire(waitCtx)
-	require.ErrorIs(t, err, context.DeadlineExceeded)
-	assert.Equal(t, before, scrape())
-
-	// Hold the only connection long enough for an acquisition to queue.
-	release := time.AfterFunc(100*time.Millisecond, held.Release)
-	defer release.Stop()
-	conn, err := pool.Acquire(ctx)
-	require.NoError(t, err)
-	conn.Release()
+	// The first checkout waits for a connection to be constructed. Keep
+	// construction paused until we have scraped the in-progress checkout.
+	noop := func(*pgxpool.Conn) error { return nil }
+	acquired := make(chan error, 1)
+	go func() { acquired <- pool.AcquireFunc(ctx, noop) }()
+	select {
+	case <-connecting:
+	case err := <-acquired:
+		t.Fatalf("checkout returned before connection construction: %v", err)
+	case <-ctx.Done():
+		t.Fatal("checkout did not start connection construction")
+	}
+	assert.Equal(t, empty, scrape())
+	close(allowConnect)
+	require.NoError(t, <-acquired)
 
 	after := scrape()
 	stat := pool.Stat()
 	assert.EqualValues(t, 0, after["connections_in_use"])
 	assert.EqualValues(t, 1, after["connections_idle"])
 	assert.EqualValues(t, 1, after["connections_limit"])
-	assert.Equal(t, before["acquire_waits_total"]+1, after["acquire_waits_total"])
+	assert.EqualValues(t, 1, after["acquire_waits_total"])
 	assert.EqualValues(t, stat.EmptyAcquireCount(), after["acquire_waits_total"])
-	assert.Greater(t, after["acquire_wait_seconds_total"], before["acquire_wait_seconds_total"])
+	assert.Positive(t, after["acquire_wait_seconds_total"])
 	assert.Equal(t, stat.EmptyAcquireWaitTime().Seconds(), after["acquire_wait_seconds_total"])
 	assert.Equal(t, after, scrape(), "scraping does not increment cumulative statistics")
+
+	// An immediate checkout from the warm pool leaves both wait counters
+	// unchanged, including while a second caller waits and then cancels.
+	require.NoError(t, pool.AcquireFunc(ctx, func(*pgxpool.Conn) error {
+		held := scrape()
+		assert.EqualValues(t, 1, held["connections_in_use"])
+		assert.Zero(t, held["connections_idle"])
+		assert.Equal(t, after["acquire_waits_total"], held["acquire_waits_total"], "warm checkout must not increment wait count")
+		assert.Equal(t, after["acquire_wait_seconds_total"], held["acquire_wait_seconds_total"], "warm checkout must not increment wait time")
+
+		waitCtx, stopWaiting := context.WithTimeout(ctx, 25*time.Millisecond)
+		defer stopWaiting()
+		require.ErrorIs(t, pool.AcquireFunc(waitCtx, noop), context.DeadlineExceeded)
+		assert.Equal(t, held, scrape(), "a canceled checkout while the pool is full does not affect the metrics")
+		return nil
+	}))
+	assert.Equal(t, after, scrape())
 }
