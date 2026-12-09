@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useLocation, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
+import { pathWithFilter, searchOf } from "../../filters/filter";
 import { ServerMessage } from "../../api/serverMessage";
 import { Button, ButtonLink } from "../../components/Button/Button";
 import { EmptyState } from "../../components/EmptyState/EmptyState";
@@ -71,7 +72,7 @@ export function EditorScreen() {
           page
           title={t("screens.editor.gone")}
           action={
-            <ButtonLink to="/now" variant="primary" size="sm">
+            <ButtonLink to={pathWithFilter("/now", searchOf(from))} variant="primary" size="sm">
               {t("screens.editor.goneAction")}
             </ButtonLink>
           }

@@ -182,6 +182,45 @@ describe("Now", () => {
     expect(nowTitles()).toHaveLength(5);
   });
 
+  test("a cached rooms list that is being read again does not remove a room it does not have yet; the room that arrives is kept", async () => {
+    const attic = { ...garage, id: id("b", 7), name: "Attic" };
+    const state = world();
+    let release: () => void = () => undefined;
+    let hold = false;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { navigate, location } = await openNow("/now", sampleNow, {
+      "GET /api/v1/rooms": async () => {
+        if (hold) await gate;
+        return json(200, state.rooms);
+      },
+    }, state);
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    hold = true;
+    state.rooms = [kitchen, garage, attic];
+    act(() => FakeWebSocket.all[0]!.receive({ type: "rooms.changed" }));
+    act(() => navigate(`/now?room=${attic.id}`));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(location()).toBe(`/now?room=${attic.id}`);
+    release();
+    expect(await screen.findByRole("radio", { name: "Attic" })).toBeChecked();
+    expect(location()).toBe(`/now?room=${attic.id}`);
+  });
+
+  test("a cached members list whose new read failed does not remove a member it does not have", async () => {
+    const state = world();
+    let fail = false;
+    const { navigate, location } = await openNow("/now", sampleNow, {
+      "GET /api/v1/members": () => (fail ? json(500, { code: "internal", message: "Broken." }) : json(200, state.members)),
+    }, state);
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    fail = true;
+    act(() => FakeWebSocket.all[0]!.receive({ type: "members.changed" }));
+    await waitFor(() => expect(server.requests.filter((r) => r === "GET /api/v1/members").length).toBeGreaterThan(1));
+    act(() => navigate(`/now?who=${id("a", 55)}`));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(location()).toBe(`/now?who=${id("a", 55)}`);
+  });
+
   test("a filter that leaves Today empty says so in its own words, offers Show everything, and Show everything clears it, moves focus and announces it", async () => {
     const { user, location } = await openNow();
     await screen.findByRole("link", { name: "Take the recycling out" });
@@ -205,6 +244,26 @@ describe("Now", () => {
 
   test("with a filter on and nothing at all today, the plain words stay (the filter hid nothing)", async () => {
     const { user } = await openNow("/now", emptyNow());
+    await user.click(key("Mine"));
+    expect(screen.getByText("Nothing planned for today")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Show everything" })).toBeNull();
+  });
+
+  test("a filter that leaves the whole of Now empty says so in Today, even when Today had no rows itself", async () => {
+    const lonely = entry(9, "Sort the shed", {});
+    const { user } = await openNow("/now", { ...emptyNow(), any_time: [lonely] });
+    await screen.findByRole("link", { name: "Sort the shed" });
+    await user.click(key("Mine"));
+    expect(await screen.findByText("Nothing for today matches these filters.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Show everything" }));
+    expect(await screen.findByRole("link", { name: "Sort the shed" })).toBeVisible();
+  });
+
+  test("with Today empty and another section still showing rows, Today keeps its ordinary words", async () => {
+    const mine = entry(8, "Water the ferns", { assignee: samMember });
+    const other = entry(9, "Sort the shed", {});
+    const { user } = await openNow("/now", { ...emptyNow(), any_time: [mine, other] });
+    await screen.findByRole("link", { name: "Sort the shed" });
     await user.click(key("Mine"));
     expect(screen.getByText("Nothing planned for today")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Show everything" })).toBeNull();
@@ -251,6 +310,12 @@ describe("the filter follows the member", () => {
     expect(navHref("Upcoming")).toBe(`/upcoming${carried}`);
     expect(navHref("All tasks")).toBe(`/tasks${carried}`);
     expect(navHref("House")).toBe("/house");
+  });
+
+  test("the header logo carries Who and Room like the navigation link to Now", async () => {
+    await start(`/tasks?who=me&room=${garage.id}`, "All tasks", { "GET /api/v1/tasks": () => json(200, taskList([running(1, "Put the bins out", { assignee: samMember, room: garage })])) });
+    await screen.findByRole("link", { name: "Put the bins out" });
+    expect(screen.getByRole("link", { name: "Homeganizr, Now" })).toHaveAttribute("href", `/now?who=me&room=${garage.id}`);
   });
 
   test("an unfiltered screen leaves the links plain", async () => {
@@ -412,6 +477,15 @@ describe("All tasks", () => {
     expect(within(form).getByRole("group", { name: "Who" })).toBeVisible();
     expect(within(form).getByRole("group", { name: "Room" })).toBeVisible();
     expect(form.firstElementChild).toContainElement(within(form).getByRole("searchbox", { name: "Find" }));
+  });
+
+  test("with no task at all the Who and Room keys are still there, and the chosen one is checked", async () => {
+    await start("/tasks?who=me", "All tasks", { "GET /api/v1/tasks": () => json(200, taskList([])) });
+    expect(await screen.findByText("No tasks yet")).toBeVisible();
+    expect(key("Mine")).toBeChecked();
+    expect(key("Everyone")).toBeVisible();
+    expect(key("Kitchen")).toBeVisible();
+    expect(screen.queryByRole("searchbox")).toBeNull();
   });
 
   test("Who and Room apply to Running and Paused, and a section left with nothing is hidden", async () => {

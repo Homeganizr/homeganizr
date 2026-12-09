@@ -93,6 +93,9 @@
   --member-sky: var(--palette-sky);
 
   /* Depth: hard offset slabs, zero blur */
+  /* Only the alpha of a mask counts: what stays and what fades out (the edge of a row that scrolls). */
+  --mask-keep: black;
+  --mask-fade: transparent;
   --depth: 4px;
   --depth-sm: 3px;
   --depth-lg: 8px;

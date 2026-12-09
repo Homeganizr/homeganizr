@@ -789,6 +789,16 @@ describe("editing", () => {
     expect(screen.queryByLabelText("Title")).toBeNull();
   });
 
+  test("the way to Now from a task that is not there carries the Who and Room the editor was opened with, and not Find or Sort", async () => {
+    const missing = "0198d000-0000-7000-8000-000000000099";
+    await open(
+      { pathname: `/tasks/${missing}`, state: { from: `/tasks?q=bins&sort=az&who=me&room=${garage.id}`, tasks: true } },
+      { [`GET /api/v1/tasks/${missing}`]: () => refusal(404, "task_not_found", "No such task.") },
+    );
+    expect(await screen.findByText("This task isn't here any more.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Back to Now" })).toHaveAttribute("href", `/now?who=me&room=${garage.id}`);
+  });
+
   test("Try again: two presses send one read", async () => {
     let fail = true;
     const answer = held(() => json(200, existing));

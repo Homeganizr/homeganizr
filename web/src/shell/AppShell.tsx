@@ -48,7 +48,7 @@ export function AppShell() {
         {t("shell.skipLink")}
       </a>
       <header className={styles.rail}>
-        <Link to="/now" className={styles.railLogo} aria-label={t("shell.logoLink")}>
+        <Link to={carry("/now")} className={styles.railLogo} aria-label={t("shell.logoLink")}>
           <Logo />
         </Link>
 

@@ -205,22 +205,7 @@ export function TasksScreen() {
         </div>
       ) : null}
 
-      {data && total === 0 ? (
-        <EmptyState
-          page
-          title={t("screens.tasks.emptyTitle")}
-          iconPath={listPath}
-          action={
-            <ButtonLink ref={addRef} to="/tasks/new" state={editorLink} variant="primary" size="sm">
-              <ButtonPlus /> {t("shell.addTask")}
-            </ButtonLink>
-          }
-        >
-          {t("screens.tasks.emptyText")}
-        </EmptyState>
-      ) : null}
-
-      {data && total > 0 ? (
+      {data ? (
         <>
           <FilterPanel
             label={t("filters.labelTasks")}
@@ -229,6 +214,7 @@ export function TasksScreen() {
             rooms={filters.rooms}
             onChange={(next) => write(search, sort, { ...filters.filter, ...next }, false)}
           >
+            {total > 0 ? (
             <div className={styles.find}>
               <Label>
                 <span aria-hidden="true">{t("screens.tasks.findLabel")}</span>
@@ -249,7 +235,23 @@ export function TasksScreen() {
                 />
               </div>
             </div>
+            ) : null}
           </FilterPanel>
+
+          {data && total === 0 ? (
+            <EmptyState
+              page
+              title={t("screens.tasks.emptyTitle")}
+              iconPath={listPath}
+              action={
+                <ButtonLink ref={addRef} to="/tasks/new" state={editorLink} variant="primary" size="sm">
+                  <ButtonPlus /> {t("shell.addTask")}
+                </ButtonLink>
+              }
+            >
+              {t("screens.tasks.emptyText")}
+            </EmptyState>
+          ) : null}
 
           {nothingMatches ? (
             <EmptyState

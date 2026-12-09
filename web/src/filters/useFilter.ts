@@ -12,16 +12,22 @@ import { filterFrom, isFiltered, matches, noFilter, withFilter, type Filter, typ
  *
  * - An address that asks for something that cannot be (an unreadable value, the member's own id, a member or room that
  *   does not exist) is rewritten to what it means, replacing its history entry. "Does not exist" is only decided once that
- *   list has been read: while it loads, or if its read failed, the filter stays as asked.
+ *   list has been read and is up to date: while it loads or is read again, or if its read failed, the filter stays as asked.
  * - `choose` writes a choice as a new history entry, so that back undoes one choice.
  */
 export function useFilter() {
   const [params, setParams] = useSearchParams();
   const own = useMe().data?.member.id;
-  const members = useMembers().data;
-  const rooms = useRooms().data;
-  const memberIds = useMemo(() => members?.map((member) => member.id), [members]);
-  const roomIds = useMemo(() => rooms?.map((room) => room.id), [rooms]);
+  const membersRead = useMembers();
+  const roomsRead = useRooms();
+  const members = membersRead.data;
+  const rooms = roomsRead.data;
+  // A list decides that an id is gone only when it comes from a read that has settled successfully: a cached list that is
+  // being read again (after an invalidation, or on mount), or whose last read failed, may be older than the address.
+  const membersSettled = membersRead.isSuccess && !membersRead.isFetching;
+  const roomsSettled = roomsRead.isSuccess && !roomsRead.isFetching;
+  const memberIds = useMemo(() => (membersSettled ? members?.map((member) => member.id) : undefined), [members, membersSettled]);
+  const roomIds = useMemo(() => (roomsSettled ? rooms?.map((room) => room.id) : undefined), [rooms, roomsSettled]);
   const filter = useMemo(() => filterFrom(params, { own, members: memberIds, rooms: roomIds }), [params, own, memberIds, roomIds]);
 
   // Clean the address of anything the filter does not mean, once.

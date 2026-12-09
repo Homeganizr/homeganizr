@@ -150,11 +150,15 @@ export function NowScreen() {
    */
   const shown = (name: NowSection) => rows.items[name].filter((item) => item.pending || filters.matches(item.entry));
 
+  // The filter has left the whole of Now with nothing, and took at least one row away somewhere: Today says so in the
+  // filtered words, even when Today itself had no rows. When it hid nothing, the ordinary words stay.
+  const emptiedByFilter = filters.active && sectionKeys.every((name) => shown(name).length === 0) && sectionKeys.some((name) => rows.items[name].length > 0);
+
   function section(name: NowSection, id: string, title: string, noteText: string, always: boolean) {
     const items = shown(name);
     if (!items.length && !always) return null;
     // Empty because of the filter (and not because there is nothing today): its own words, and a way back.
-    const hiddenByFilter = filters.active && rows.items[name].length > 0;
+    const hiddenByFilter = filters.active && (rows.items[name].length > 0 || emptiedByFilter);
     return (
       <section className={styles.sect} aria-labelledby={id}>
         <SectionHeader id={id} title={title} note={noteText} />
