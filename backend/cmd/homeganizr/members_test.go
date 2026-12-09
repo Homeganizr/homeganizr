@@ -239,21 +239,21 @@ func TestUnusableInviteLinksGetOneAnswer(t *testing.T) {
 
 	withdrawn := owner.invite(t, "W", "w@example.com")
 	withdrawnToken := inviteToken(t, s.mailbox.receive(t))
-	require.Equal(t, http.StatusNoContent, owner.do(t, http.MethodDelete, "/api/v1/invites/"+withdrawn.Id.String(), "").Code)
-	assert.Empty(t, owner.invites(t))
 
 	expiring := owner.invite(t, "E", "e@example.com")
 	expiredToken := inviteToken(t, s.mailbox.receive(t))
 	resent := owner.invite(t, "R", "r@example.com")
 	oldToken := inviteToken(t, s.mailbox.receive(t))
-	s.clock.Advance(2 * time.Minute)
+	s.clock.Advance(7*24*time.Hour + time.Minute)
+	require.Len(t, owner.invites(t), 3, "expired invites are still waiting")
+	require.Equal(t, http.StatusNoContent, owner.do(t, http.MethodDelete, "/api/v1/invites/"+withdrawn.Id.String(), "").Code)
+	require.True(t, s.clock.Now().After(resent.ExpiresAt))
 	rec := owner.do(t, http.MethodPost, "/api/v1/invites/"+resent.Id.String()+"/resend", "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var renewed gen.Invite
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &renewed))
 	assert.Equal(t, s.clock.Now().Add(7*24*time.Hour), renewed.ExpiresAt.UTC(), "seven more days")
 	newToken := inviteToken(t, s.mailbox.receive(t))
-	s.clock.Advance(7*24*time.Hour - time.Minute)
 
 	var first gen.Error
 	for name, token := range map[string]string{
@@ -275,8 +275,8 @@ func TestUnusableInviteLinksGetOneAnswer(t *testing.T) {
 	assert.NotEqual(t, withdrawn.Id, replacement.Id)
 	s.join(t, inviteToken(t, s.mailbox.receive(t)), testPassword)
 	var marked bool
-	require.NoError(t, s.admin.QueryRow(t.Context(), `SELECT deleted_at IS NOT NULL AND deleted_by IS NOT NULL
-		FROM invites WHERE id = $1 AND expires_at < $2`, withdrawn.Id, s.clock.Now()).Scan(&marked))
+	require.NoError(t, s.admin.QueryRow(t.Context(), `SELECT deleted_at > expires_at AND deleted_by IS NOT NULL
+		FROM invites WHERE id = $1`, withdrawn.Id).Scan(&marked))
 	assert.True(t, marked, "an expired withdrawal stays marked")
 }
 
@@ -732,9 +732,14 @@ func TestRemovingAMember(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "kim@example.com", testPassword)).Code)
 	assert.Len(t, ada.members(t), 1)
-	var retired bool
-	require.NoError(t, s.admin.QueryRow(t.Context(), `SELECT retired_at IS NOT NULL FROM credentials WHERE member_id = $1`, kimMe.Member.Id).Scan(&retired))
-	assert.True(t, retired, "the old credential is retained without sign-in access")
+	var email string
+	var retired time.Time
+	var erased bool
+	require.NoError(t, s.admin.QueryRow(t.Context(), `SELECT email, retired_at, password_hash IS NULL
+		FROM credentials WHERE member_id = $1`, kimMe.Member.Id).Scan(&email, &retired, &erased))
+	assert.Equal(t, "kim@example.com", email)
+	assert.Equal(t, s.clock.Now(), retired.UTC())
+	assert.True(t, erased, "the retired email remains without its verifier")
 
 	adaTasks := tasksAPI{s.appStack, ada.cookie}
 	rec := adaTasks.do(t, http.MethodGet, "/api/v1/tasks/"+assigned.ID, "")
@@ -758,9 +763,15 @@ func TestRemovingAMember(t *testing.T) {
 
 	// Their colour is free again.
 	s.clock.Advance(time.Minute)
-	_, again := s.inviteMember(t, ada, "Kim", "kim@example.com")
+	ada.invite(t, "Kim", "kim@example.com")
+	const newPassword = "a different long password"
+	_, again := s.join(t, inviteToken(t, s.mailbox.receive(t)), newPassword)
 	assert.Equal(t, gen.MemberColour("yellow"), again.Member.Colour)
 	assert.NotEqual(t, kimMe.Member.Id, again.Member.Id)
+	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, email, testPassword)).Code)
+	signedIn := s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, email, newPassword))
+	require.Equal(t, http.StatusOK, signedIn.Code, signedIn.Body.String())
+	assert.Equal(t, again.Member.Id, decodeMe(t, signedIn).Member.Id)
 
 	lines := s.logs.Find("member removed")
 	require.Len(t, lines, 1)

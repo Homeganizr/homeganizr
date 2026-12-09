@@ -39,12 +39,11 @@ RETURNING id, household_id, email, name, created_at, sent_at, expires_at;
 -- name: DeleteInvite :one
 SELECT public.withdraw_invite(@household_id::uuid, @id::uuid, @actor::uuid, @at::timestamptz)::boolean AS removed;
 
--- name: ClaimInvite :execrows
+-- name: ClaimInvite :one
 -- Uses an invite up, once: only while its token is still the one presented
 -- and its link has not run out by the server's clock (@now). Two joins with
 -- one link cannot both delete it.
-DELETE FROM invites
-WHERE household_id = @household_id AND id = @id AND deleted_at IS NULL AND token_hash = @token_hash AND expires_at > @now::timestamptz;
+SELECT public.claim_invite(@household_id::uuid, @id::uuid, @token_hash::bytea, @now::timestamptz)::boolean AS claimed;
 
 -- name: FindInviteByToken :one
 -- The join screen's lookup, in an identity transaction presenting the hash

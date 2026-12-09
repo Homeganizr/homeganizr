@@ -110,11 +110,11 @@ func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, tokenHash []
 	if err != nil {
 		return err
 	}
-	n, err := q.ClaimInvite(ctx, gen.ClaimInviteParams{HouseholdID: household, ID: id, TokenHash: tokenHash, Now: now})
+	claimed, err := q.ClaimInvite(ctx, gen.ClaimInviteParams{HouseholdID: household, ID: id, TokenHash: tokenHash, Now: now})
 	if err != nil {
 		return err
 	}
-	if n == 0 {
+	if !claimed {
 		return store.ErrNotFound
 	}
 	return nil

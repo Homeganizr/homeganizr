@@ -385,6 +385,82 @@ func TestTheFakeSocketKeepsACleanCloseClean(t *testing.T) {
 	assert.False(t, cut)
 }
 
+func TestTerminalEventRevokesPendingHandshake(t *testing.T) {
+	for _, audience := range []string{"member", "session"} {
+		t.Run(audience, func(t *testing.T) {
+			hh, member := uuid.New(), uuid.New()
+			revoked := identity(hh, member, "revoked")
+			checking, checked := make(chan struct{}), make(chan struct{})
+			h := newTestHub(t, Config{}, func(ctx context.Context) error {
+				id, _ := auth.From(ctx)
+				if string(id.SessionKey) == string(revoked.SessionKey) {
+					close(checking)
+					select {
+					case <-checked:
+					case <-ctx.Done():
+						return ctx.Err()
+					}
+				}
+				// Model a successful snapshot taken just before revocation.
+				return nil
+			})
+			survivor := identity(hh, member, "survivor")
+			to := ToSession(hh, member, revoked.SessionKey)
+			if audience == "member" {
+				to = ToMember(hh, member)
+				survivor.MemberID = uuid.New()
+			}
+			stays := h.open(t, survivor)
+			res, err := h.Reserve(h.ctx, revoked)
+			require.NoError(t, err)
+			f := newFakeSocket()
+			go h.serve(auth.With(h.ctx, revoked), res, f)
+			select {
+			case <-checking:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the handshake didn't recheck the session")
+			}
+
+			h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypeRoomsChanged})
+			assert.Equal(t, TypeRoomsChanged, stays.next(t).Type)
+			h.Publish(h.ctx, to, Message{Type: TypeSessionEnded})
+			close(checked)
+			code, _ := f.waitClosed(t)
+			assert.Equal(t, websocket.StatusNormalClosure, code)
+
+			h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypeMembersChanged})
+			assert.Equal(t, TypeMembersChanged, stays.next(t).Type)
+			require.Empty(t, f.written, "a revoked pending socket never writes even hello")
+			assert.InDelta(t, 1, testutil.ToFloat64(h.metrics.connections), 0)
+		})
+	}
+}
+
+func TestHandshakeFailsClosedOnSessionRecheck(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		code websocket.StatusCode
+	}{
+		{"revoked before reserve", auth.ErrNotSignedIn, websocket.StatusNormalClosure},
+		{"check unavailable", errors.New("database down"), websocket.StatusInternalError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newTestHub(t, Config{MaxConnectionsPerMember: 1}, func(context.Context) error { return tc.err })
+			id := identity(uuid.New(), uuid.New(), "session")
+			h.Publish(h.ctx, ToMember(id.HouseholdID, id.MemberID), Message{Type: TypeSessionEnded})
+			f := newFakeSocket()
+			h.openSocket(t, id, f)
+			code, _ := f.waitClosed(t)
+			assert.Equal(t, tc.code, code)
+			require.Empty(t, f.written)
+			res, err := h.Reserve(h.ctx, id)
+			require.NoError(t, err, "a failed handshake releases the slot")
+			res.Release()
+		})
+	}
+}
+
 // session.ended reaches that session's connections alone, which close with
 // a normal closure once it is written.
 func TestSessionEndedClosesOnlyThatSession(t *testing.T) {
@@ -536,7 +612,7 @@ func TestTheSessionIsCheckedOnATimer(t *testing.T) {
 	ticks.Wait(t, 1)
 	ticks.Tick(t)
 	ticks.Tick(t)
-	require.Eventually(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(seen) >= 2 }, 5*time.Second, time.Millisecond)
+	require.Eventually(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(seen) >= 3 }, 5*time.Second, time.Millisecond)
 	mu.Lock()
 	assert.Equal(t, id, seen[0], "checked as the connection's member and session")
 	mu.Unlock()
@@ -559,7 +635,7 @@ func TestASessionCheckThatKeepsFailingClosesTheConnection(t *testing.T) {
 	down := errors.New("database down")
 	var (
 		mu      sync.Mutex
-		answers = []error{nil, down, down, nil, down, down, nil, down, down, down}
+		answers = []error{nil, nil, down, down, nil, down, down, nil, down, down, down}
 	)
 	check := func(context.Context) error {
 		mu.Lock()
@@ -625,7 +701,11 @@ func TestASessionEndedBehindAHungWriteFreesThePlaceWithinTheGrace(t *testing.T) 
 func TestASlowSessionCheckDoesNotDelayThePings(t *testing.T) {
 	deadlines := make(chan time.Duration, 1)
 	release := make(chan struct{})
+	var calls atomic.Int32
 	check := func(ctx context.Context) error {
+		if calls.Add(1) == 1 {
+			return nil // handshake
+		}
 		dl, ok := ctx.Deadline()
 		if ok {
 			deadlines <- time.Until(dl)

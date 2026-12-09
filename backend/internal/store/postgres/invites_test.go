@@ -215,8 +215,11 @@ func TestInvitesStayInTheirHousehold(t *testing.T) {
 		tx, err := identityTx(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM invites`))
-		_, err = tx.Exec(ctx, `DELETE FROM invites`)
-		require.NoError(t, err)
+		var canDelete, claimed bool
+		require.NoError(t, tx.QueryRow(ctx, `SELECT has_table_privilege('public.invites', 'DELETE'),
+			public.claim_invite($1, $2, $3, $4)`, a, invA.ID, inviteHash("a"), at).Scan(&canDelete, &claimed))
+		assert.False(t, canDelete, "only the checked claim may physically delete an invite")
+		assert.False(t, claimed, "presenting the link still requires a household transaction to claim it")
 		_, err = tx.Exec(ctx, `UPDATE invites SET expires_at = now() + interval '1 year'`)
 		require.NoError(t, err)
 		return nil

@@ -147,8 +147,9 @@ var _ Publisher = (*Hub)(nil)
 type householdConns struct {
 	// members counts each member's connections, reserved ones included.
 	members map[uuid.UUID]int
-	// conns are the open connections.
-	conns map[*conn]struct{}
+	// Pending reservations can be revoked but cannot receive broadcasts.
+	pending map[*Reservation]struct{}
+	conns   map[*conn]struct{}
 }
 
 // hubMetrics are the hub's collectors. They are never labelled by household.
@@ -232,6 +233,8 @@ type Reservation struct {
 	hub  *Hub
 	id   auth.Identity
 	once sync.Once
+	// revoked is guarded by hub.mu.
+	revoked bool
 }
 
 // Reserve takes a place for a connection of id's member, or refuses with
@@ -263,13 +266,17 @@ func (h *Hub) Reserve(ctx context.Context, id auth.Identity) (*Reservation, erro
 		return nil, ErrFull
 	}
 	if hc == nil {
-		hc = &householdConns{members: map[uuid.UUID]int{}, conns: map[*conn]struct{}{}}
+		hc = &householdConns{
+			members: map[uuid.UUID]int{}, pending: map[*Reservation]struct{}{}, conns: map[*conn]struct{}{},
+		}
 		h.households[id.HouseholdID] = hc
 	}
+	res := &Reservation{hub: h, id: id}
+	hc.pending[res] = struct{}{}
 	hc.members[id.MemberID]++
 	h.total++
 	h.mu.Unlock()
-	return &Reservation{hub: h, id: id}, nil
+	return res, nil
 }
 
 // Release gives the place back. It is safe to call more than once, and
@@ -284,6 +291,7 @@ func (r *Reservation) Release() {
 		if hc == nil {
 			return
 		}
+		delete(hc.pending, r)
 		if hc.members[r.id.MemberID]--; hc.members[r.id.MemberID] <= 0 {
 			delete(hc.members, r.id.MemberID)
 		}
@@ -301,7 +309,7 @@ func (r *Reservation) Release() {
 // its cancellation or deadline: it outlives the request. On failure the
 // answer has been written, the place is given back and the failure logged.
 func (r *Reservation) Serve(w http.ResponseWriter, req *http.Request) {
-	ctx := context.WithoutCancel(req.Context())
+	ctx := req.Context()
 	hj := &hijackRecorder{ResponseWriter: w}
 	ws, err := websocket.Accept(hj, req, &websocket.AcceptOptions{
 		InsecureSkipVerify: true, // the pipeline applied the Origin rule (api.UpgradeGuard)
@@ -368,7 +376,7 @@ func closeWithin(ws socket, d time.Duration, code websocket.StatusCode, reason s
 	_ = ws.Close(code, reason)
 }
 
-// serve registers a connection that has just opened and starts it.
+// serve starts a connection only after rechecking its reserved session.
 func (h *Hub) serve(ctx context.Context, res *Reservation, ws socket) {
 	log := observability.FromContext(ctx)
 	ws.SetReadLimit(readLimit)
@@ -380,7 +388,17 @@ func (h *Hub) serve(ctx context.Context, res *Reservation, ws socket) {
 		closeWithin(ws, h.grace, websocket.StatusInternalError, "")
 		return
 	}
-	ctx, cancel := context.WithCancel(ctx)
+	// Cover terminal events sent before Reserve with a fresh check. While
+	// this runs, a terminal event can revoke the pending reservation under
+	// the same lock that moves it into the broadcast registry.
+	checkCtx, finishCheck := context.WithTimeout(ctx, checkTimeout(h.cfg.SessionCheckInterval))
+	checkErr := h.sessions(checkCtx)
+	if checkErr == nil {
+		checkErr = checkCtx.Err()
+	}
+	finishCheck()
+
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	c := &conn{
 		hub: h, ws: ws, id: res.id, res: res, abort: cancel,
 		send: make(chan outgoing, h.cfg.SendQueue), quit: make(chan struct{}),
@@ -388,18 +406,42 @@ func (h *Hub) serve(ctx context.Context, res *Reservation, ws socket) {
 	// Queued before the connection is registered: hello is always first.
 	c.send <- outgoing{typ: TypeHello, data: hello}
 	h.mu.Lock()
-	if h.stopped {
+	hc := h.households[c.id.HouseholdID]
+	reason := h.activationRefusal(hc, res, checkErr)
+	if reason != "" {
 		h.mu.Unlock()
 		cancel()
 		res.Release()
-		closeWithin(ws, h.grace, websocket.StatusGoingAway, closeText(reasonShutdown))
+		if reason == reasonSessionCheckFailed {
+			log.LogAttrs(ctx, slog.LevelError, "live session check failed", observability.Err(checkErr))
+		}
+		code, _ := closeCode(reason)
+		closeWithin(ws, h.grace, code, closeText(reason))
 		return
 	}
-	h.households[c.id.HouseholdID].conns[c] = struct{}{}
+	delete(hc.pending, res)
+	hc.conns[c] = struct{}{}
 	h.wg.Add(1)
 	h.mu.Unlock()
 	h.metrics.connections.Inc()
 	go c.run(ctx)
+}
+
+// activationRefusal is called with the hub lock held.
+func (h *Hub) activationRefusal(hc *householdConns, res *Reservation, checkErr error) closeReason {
+	if h.stopped || hc == nil {
+		return reasonShutdown
+	}
+	if _, pending := hc.pending[res]; !pending {
+		return reasonShutdown
+	}
+	if res.revoked || errors.Is(checkErr, auth.ErrNotSignedIn) {
+		return reasonSessionEnded
+	}
+	if checkErr != nil {
+		return reasonSessionCheckFailed
+	}
+	return ""
 }
 
 // remove takes a connection out of the registry and gives its place back.
@@ -417,14 +459,20 @@ func (h *Hub) remove(c *conn) {
 // connections that match, and no other household's.
 func (h *Hub) Publish(ctx context.Context, to Audience, msg Message) {
 	log := observability.FromContext(ctx)
+	final := msg.Type == TypeSessionEnded
+	targets := h.matching(to, final)
 	data, err := h.encode(msg)
 	if err != nil {
+		if final {
+			for _, c := range targets {
+				c.stop(reasonSessionEnded)
+			}
+		}
 		log.LogAttrs(ctx, slog.LevelError, "live event could not be delivered",
 			slog.String(keyMessageType, string(msg.Type)), observability.Err(err))
 		return
 	}
-	out := outgoing{typ: msg.Type, data: data, final: msg.Type == TypeSessionEnded}
-	targets := h.matching(to)
+	out := outgoing{typ: msg.Type, data: data, final: final}
 	for _, c := range targets {
 		c.enqueue(out)
 	}
@@ -432,9 +480,10 @@ func (h *Hub) Publish(ctx context.Context, to Audience, msg Message) {
 		slog.String(keyMessageType, string(msg.Type)), slog.String(keyAudience, to.kind.String()), slog.Int(keyAudienceSize, len(targets)))
 }
 
-// matching returns the open connections of the audience, looked up under
-// its household alone.
-func (h *Hub) matching(to Audience) []*conn {
+// matching returns the open connections of the audience. A terminal
+// event also revokes matching reservations, including pending handshakes,
+// before another publish or an activation can select them.
+func (h *Hub) matching(to Audience, final bool) []*conn {
 	if to.kind == audienceNone {
 		return nil
 	}
@@ -444,18 +493,25 @@ func (h *Hub) matching(to Audience) []*conn {
 	if hc == nil {
 		return nil
 	}
+	if final {
+		for res := range hc.pending {
+			if to.matches(res.id) {
+				res.revoked = true
+			}
+		}
+	}
 	var out []*conn
 	for c := range hc.conns {
-		switch {
-		case c.id.HouseholdID != to.household:
-			// Cannot happen (the registry is keyed by household); checked
-			// anyway, since this is the line between households.
-			continue
-		case to.kind == audienceHousehold,
-			to.kind == audienceMember && c.id.MemberID == to.member,
-			to.kind == audienceSession && c.id.MemberID == to.member && string(c.id.SessionKey) == to.session:
+		if !c.res.revoked && to.matches(c.id) {
+			c.res.revoked = final
 			out = append(out, c)
 		}
 	}
 	return out
+}
+
+func (to Audience) matches(id auth.Identity) bool {
+	return id.HouseholdID == to.household && (to.kind == audienceHousehold ||
+		to.kind == audienceMember && id.MemberID == to.member ||
+		to.kind == audienceSession && id.MemberID == to.member && string(id.SessionKey) == to.session)
 }

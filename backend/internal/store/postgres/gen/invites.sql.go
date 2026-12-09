@@ -12,9 +12,8 @@ import (
 	"github.com/google/uuid"
 )
 
-const claimInvite = `-- name: ClaimInvite :execrows
-DELETE FROM invites
-WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL AND token_hash = $3 AND expires_at > $4::timestamptz
+const claimInvite = `-- name: ClaimInvite :one
+SELECT public.claim_invite($1::uuid, $2::uuid, $3::bytea, $4::timestamptz)::boolean AS claimed
 `
 
 type ClaimInviteParams struct {
@@ -27,17 +26,16 @@ type ClaimInviteParams struct {
 // Uses an invite up, once: only while its token is still the one presented
 // and its link has not run out by the server's clock (@now). Two joins with
 // one link cannot both delete it.
-func (q *Queries) ClaimInvite(ctx context.Context, arg ClaimInviteParams) (int64, error) {
-	result, err := q.db.Exec(ctx, claimInvite,
+func (q *Queries) ClaimInvite(ctx context.Context, arg ClaimInviteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, claimInvite,
 		arg.HouseholdID,
 		arg.ID,
 		arg.TokenHash,
 		arg.Now,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	var claimed bool
+	err := row.Scan(&claimed)
+	return claimed, err
 }
 
 const countHouseholdPeople = `-- name: CountHouseholdPeople :one

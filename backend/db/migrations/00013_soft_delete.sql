@@ -38,10 +38,12 @@ CREATE UNIQUE INDEX invites_household_email_key ON public.invites (household_id,
 -- The hash of a withdrawn link stays reserved, like the row ID: it must
 -- never be issued to a different invite.
 
--- Keep the personal data with its former member. The credential's email
--- stops participating in sign-in and in the deployment-wide email key.
+-- Keep the former member's email for audit. Retirement clears the password
+-- verifier and removes the email from the deployment-wide live key.
 ALTER TABLE public.credentials
     ADD COLUMN retired_at timestamptz,
+    ALTER COLUMN password_hash DROP NOT NULL,
+    ADD CONSTRAINT credentials_retirement_shape CHECK ((retired_at IS NULL) = (password_hash IS NOT NULL)),
     DROP CONSTRAINT credentials_email_key;
 CREATE UNIQUE INDEX credentials_email_key ON public.credentials (email) WHERE retired_at IS NULL;
 ALTER TABLE public.agent_tokens ADD COLUMN owner_removed boolean NOT NULL DEFAULT false;
@@ -61,6 +63,7 @@ BEGIN
     EXECUTE pg_catalog.format('CREATE POLICY credentials_live ON public.credentials AS RESTRICTIVE TO %I USING (retired_at IS NULL)', app);
     EXECUTE pg_catalog.format('CREATE POLICY agent_tokens_live_owner ON public.agent_tokens AS RESTRICTIVE TO %I USING (NOT owner_removed)', app);
     EXECUTE pg_catalog.format('REVOKE INSERT, DELETE ON public.members, public.rooms FROM %I', app);
+    EXECUTE pg_catalog.format('REVOKE DELETE ON public.invites FROM %I', app);
     EXECUTE pg_catalog.format('GRANT INSERT (id, household_id, name, colour, language, owner, created_at, updated_at, time_format) ON public.members TO %I', app);
     EXECUTE pg_catalog.format('GRANT INSERT (id, household_id, name, name_key, position, created_at, updated_at) ON public.rooms TO %I', app);
     EXECUTE pg_catalog.format('GRANT SELECT (deleted_at) ON public.invites TO %I', app);
@@ -158,7 +161,8 @@ BEGIN
     UPDATE public.tasks SET assignee_id = NULL WHERE household_id = p_household AND assignee_id = p_id;
     UPDATE public.tasks SET deleted_by = NULL WHERE household_id = p_household AND deleted_by = p_id;
     UPDATE public.occurrences SET acted_by = NULL WHERE household_id = p_household AND acted_by = p_id;
-    UPDATE public.credentials SET retired_at = p_at WHERE household_id = p_household AND member_id = p_id;
+    UPDATE public.credentials SET retired_at = p_at, password_hash = NULL
+    WHERE household_id = p_household AND member_id = p_id;
     DELETE FROM public.sessions WHERE household_id = p_household AND member_id = p_id;
     -- Preserve anonymization on any token the member had revoked. Retain
     -- their own tokens, ending all unrevoked ones and hiding their history.
@@ -217,6 +221,23 @@ BEGIN
     RETURN FOUND;
 END
 $$;
+
+-- Redemption runs in the join transaction. The presented digest and the
+-- server's timestamp must still match the live link at the point of claim.
+CREATE FUNCTION public.claim_invite(p_household uuid, p_id uuid, p_hash bytea, p_now timestamptz) RETURNS boolean
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF p_household IS DISTINCT FROM NULLIF(current_setting('app.household_id', true), '')::uuid THEN
+        RETURN false;
+    END IF;
+    DELETE FROM public.invites
+    WHERE household_id = p_household AND id = p_id AND deleted_at IS NULL
+        AND token_hash = p_hash AND expires_at > p_now;
+    RETURN FOUND;
+END
+$$;
 -- +goose StatementEnd
 
 -- +goose StatementBegin
@@ -225,9 +246,11 @@ DECLARE
     app text := pg_catalog.current_setting('homeganizr.app_role', true);
 BEGIN
     REVOKE ALL ON FUNCTION public.remove_member(uuid, uuid, uuid, timestamptz),
-        public.remove_room(uuid, uuid, uuid, timestamptz), public.withdraw_invite(uuid, uuid, uuid, timestamptz) FROM PUBLIC;
+        public.remove_room(uuid, uuid, uuid, timestamptz), public.withdraw_invite(uuid, uuid, uuid, timestamptz),
+        public.claim_invite(uuid, uuid, bytea, timestamptz) FROM PUBLIC;
     EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION public.remove_member(uuid, uuid, uuid, timestamptz), '
-        'public.remove_room(uuid, uuid, uuid, timestamptz), public.withdraw_invite(uuid, uuid, uuid, timestamptz) TO %I', app);
+        'public.remove_room(uuid, uuid, uuid, timestamptz), public.withdraw_invite(uuid, uuid, uuid, timestamptz), '
+        'public.claim_invite(uuid, uuid, bytea, timestamptz) TO %I', app);
 END
 $$;
 -- +goose StatementEnd
@@ -237,8 +260,39 @@ SET LOCAL search_path TO DEFAULT;
 -- +goose Down
 SET LOCAL search_path = pg_catalog, pg_temp;
 
+-- The old schema cannot represent these rows. In particular the old app
+-- can physically delete a live member who is the actor of a retained
+-- removal, so a detached archive alone cannot preserve the audit FKs.
+-- Each NO FORCE also excludes concurrent writers until down commits.
+ALTER TABLE public.invites NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.rooms NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.members NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.credentials NO FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.agent_tokens NO FORCE ROW LEVEL SECURITY;
+-- +goose StatementBegin
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.invites WHERE deleted_at IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM public.rooms WHERE deleted_at IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM public.members WHERE deleted_at IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM public.credentials WHERE retired_at IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM public.agent_tokens WHERE owner_removed)
+    THEN
+        RAISE EXCEPTION 'soft-delete rollback would lose retained data'
+            USING ERRCODE = 'object_not_in_prerequisite_state';
+    END IF;
+END
+$$;
+-- +goose StatementEnd
+ALTER TABLE public.invites FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.rooms FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.members FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.credentials FORCE ROW LEVEL SECURITY;
+ALTER TABLE public.agent_tokens FORCE ROW LEVEL SECURITY;
+
 DROP FUNCTION public.remove_member(uuid, uuid, uuid, timestamptz),
-    public.remove_room(uuid, uuid, uuid, timestamptz), public.withdraw_invite(uuid, uuid, uuid, timestamptz);
+    public.remove_room(uuid, uuid, uuid, timestamptz), public.withdraw_invite(uuid, uuid, uuid, timestamptz),
+    public.claim_invite(uuid, uuid, bytea, timestamptz);
 DROP TRIGGER tasks_live_assignee ON public.tasks;
 DROP TRIGGER tasks_live_room ON public.tasks;
 DROP TRIGGER tasks_live_deleter ON public.tasks;
@@ -248,21 +302,6 @@ DROP TRIGGER sessions_live_member ON public.sessions;
 DROP TRIGGER agent_tokens_live_member ON public.agent_tokens;
 DROP TRIGGER agent_tokens_live_revoker ON public.agent_tokens;
 DROP FUNCTION public.require_live_reference();
-
--- The previous schema cannot represent tombstones. Finish those removals
--- using its hard-delete semantics before reinstating its full unique keys.
--- This discards the removal audit and cascades the retained credentials and
--- tokens of removed members. Active replacements and their keys stay intact.
--- Temporarily lift FORCE for the table owner only, within this transaction.
-ALTER TABLE public.invites NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE public.rooms NO FORCE ROW LEVEL SECURITY;
-ALTER TABLE public.members NO FORCE ROW LEVEL SECURITY;
-DELETE FROM public.invites WHERE deleted_at IS NOT NULL;
-DELETE FROM public.rooms WHERE deleted_at IS NOT NULL;
-DELETE FROM public.members WHERE deleted_at IS NOT NULL;
-ALTER TABLE public.invites FORCE ROW LEVEL SECURITY;
-ALTER TABLE public.rooms FORCE ROW LEVEL SECURITY;
-ALTER TABLE public.members FORCE ROW LEVEL SECURITY;
 
 DROP POLICY agent_tokens_live_owner ON public.agent_tokens;
 DROP POLICY credentials_live ON public.credentials;
@@ -278,12 +317,17 @@ BEGIN
     EXECUTE pg_catalog.format('REVOKE INSERT (id, household_id, name, colour, language, owner, created_at, updated_at, time_format) ON public.members FROM %I', app);
     EXECUTE pg_catalog.format('REVOKE INSERT (id, household_id, name, name_key, position, created_at, updated_at) ON public.rooms FROM %I', app);
     EXECUTE pg_catalog.format('GRANT INSERT, DELETE ON public.members, public.rooms TO %I', app);
+    EXECUTE pg_catalog.format('REVOKE SELECT (deleted_at) ON public.invites FROM %I', app);
+    EXECUTE pg_catalog.format('GRANT DELETE ON public.invites TO %I', app);
 END
 $$;
 -- +goose StatementEnd
 
 ALTER TABLE public.agent_tokens DROP COLUMN owner_removed;
-ALTER TABLE public.credentials DROP COLUMN retired_at;
+ALTER TABLE public.credentials
+    DROP CONSTRAINT credentials_retirement_shape,
+    DROP COLUMN retired_at,
+    ALTER COLUMN password_hash SET NOT NULL;
 ALTER TABLE public.credentials ADD CONSTRAINT credentials_email_key UNIQUE (email);
 ALTER TABLE public.invites DROP COLUMN deleted_at, DROP COLUMN deleted_by;
 ALTER TABLE public.invites ADD CONSTRAINT invites_household_email_key UNIQUE (household_id, email);
