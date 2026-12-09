@@ -7,6 +7,9 @@ import { EmptyState } from "../../components/EmptyState/EmptyState";
 import { Heading, Label } from "../../components/Type/Type";
 import { TaskCard } from "../../components/TaskCard/TaskCard";
 import { UndoRow } from "../../components/UndoRow/UndoRow";
+import { pathWithFilter } from "../../filters/filter";
+import { FilterPanel } from "../../filters/FilterPanel";
+import { useFilter } from "../../filters/useFilter";
 import { useFormat } from "../../i18n/format";
 import { addDays, dayOfMonth, weeksAfter } from "../../lib/days";
 import { useSingleShot } from "../../lib/useSingleShot";
@@ -21,6 +24,7 @@ import { useRowNames } from "./rowNames";
 import { UpcomingCalendar } from "./UpcomingCalendar";
 import styles from "./UpcomingScreen.module.css";
 
+const nowPath = "/now";
 const calendarPath = "M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z";
 const noGroups: readonly string[] = [];
 
@@ -44,6 +48,7 @@ export function UpcomingScreen() {
   const format = useFormat();
   const words = useScheduleWords();
   const upcoming = useUpcoming();
+  const filters = useFilter();
   const timeFormat = useMe().data?.member.time_format;
   const { region, note, setNote, announce, add, clear, announcedRef } = useRowFeedback<Note>();
   const ids = useId();
@@ -84,9 +89,15 @@ export function UpcomingScreen() {
 
   const editorLink = useEditorLinkState();
   // Only the dates with something on them, the earliest first: a pending row keeps its date listed while its window runs.
-  const dates = Object.keys(rows.items)
-    .filter((date) => rows.items[date]!.length > 0)
-    .sort();
+  // Under the filter: a date with nothing that matches is not listed, and is not a key of the calendar. A row waiting out
+  // its Undo stays whatever the filter says, so that Undo is there until it ends.
+  const shown = (date: string) =>
+    rows.items[date]!.map((item, at) => ({ item, key: names[date]![at]! })).filter(({ item }) => item.pending || filters.matches(item.entry));
+  const planned = Object.keys(rows.items).filter((date) => rows.items[date]!.length > 0);
+  const dates = planned.filter((date) => shown(date).length > 0).sort();
+
+  // Empty because of the filter (and not because nothing is planned): its own words, and a way back.
+  const filteredOut = filters.active && planned.length > 0 && dates.length === 0;
 
   const awayWords = (date: string) => {
     if (!today) return null;
@@ -166,8 +177,7 @@ export function UpcomingScreen() {
     if (!today) return null;
     const tomorrow = date === addDays(today, 1);
     const away = awayWords(date);
-    const items = rows.items[date]!;
-    const keys = names[date]!;
+    const items = shown(date);
     return (
       <section key={date} className={styles.group} aria-labelledby={`${headingId(date)} ${subId(date)}`}>
         <div className={[styles.head, tomorrow && styles.soon].filter(Boolean).join(" ")}>
@@ -185,7 +195,7 @@ export function UpcomingScreen() {
             </Label>
           </span>
         </div>
-        <ul className={styles.list}>{items.map((item, i) => row(date, item, keys[i]!))}</ul>
+        <ul className={styles.list}>{items.map(({ item, key }) => row(date, item, key))}</ul>
       </section>
     );
   }
@@ -221,6 +231,7 @@ export function UpcomingScreen() {
       />
       <div ref={area}>
         {region}
+        {filters.region}
         <div className={styles.notes} role="status" aria-live="polite">{noteText ? <p className={styles.note}>{noteText}</p> : null}</div>
 
         {upcoming.isPending ? <p className={styles.hint}>{t("screens.upcoming.loading")}</p> : null}
@@ -235,8 +246,16 @@ export function UpcomingScreen() {
 
         {data && today ? (
           <div className={styles.upc}>
-            <aside className={styles.aside}>
-              <UpcomingCalendar today={today} to={data.to} planned={new Set(dates)} onJump={jump} />
+            <aside className={styles.aside} aria-label={t("screens.upcoming.asideLabel")}>
+              <FilterPanel
+                    stacked
+                label={t("filters.labelUpcoming")}
+                filter={filters.filter}
+                others={filters.others}
+                rooms={filters.rooms}
+                onChange={filters.choose}
+              />
+              <UpcomingCalendar today={today} to={data.to} planned={new Set(dates)} onJump={jump} todayTo={pathWithFilter(nowPath, filters.params)} />
             </aside>
             <div className={styles.listArea}>
               {dates.length ? (
@@ -247,8 +266,19 @@ export function UpcomingScreen() {
                   </p>
                 </>
               ) : (
-                <EmptyState page title={t("screens.upcoming.emptyTitle")} iconPath={calendarPath}>
-                  {t("screens.upcoming.emptyText")}
+                <EmptyState
+                  page
+                  title={filteredOut ? t("screens.upcoming.filteredTitle") : t("screens.upcoming.emptyTitle")}
+                  iconPath={calendarPath}
+                  action={
+                    filteredOut ? (
+                      <Button size="sm" onClick={() => filters.reset(t("filters.cleared"))}>
+                        {t("filters.showEverything")}
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  {filteredOut ? t("screens.upcoming.filteredText") : t("screens.upcoming.emptyText")}
                 </EmptyState>
               )}
             </div>

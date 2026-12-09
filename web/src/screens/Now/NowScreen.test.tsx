@@ -118,13 +118,6 @@ test("a date in another year than the household's says its year", async () => {
   expect(within(row("Old one")).getByText("Since Tue 30 Dec 2025 · one-off")).toBeVisible();
 });
 
-test("there are no filters on the screen", async () => {
-  await open();
-  await screen.findByRole("link", { name: "Take the recycling out" });
-  expect(screen.queryByRole("form")).toBeNull();
-  expect(screen.queryByText("Everyone")).toBeNull();
-});
-
 test("a task that arrived late in the day order is never re-sorted in the browser", async () => {
   await open({ ...emptyNow(), any_time: [entry(9, "Zebra"), entry(8, "Apple"), entry(7, "Mango")] });
   await screen.findByRole("link", { name: "Zebra" });

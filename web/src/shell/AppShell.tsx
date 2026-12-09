@@ -1,6 +1,7 @@
 import { useRef, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { NavLink, Link, Outlet, useMatch } from "react-router";
+import { NavLink, Link, Outlet, useMatch, useSearchParams } from "react-router";
+import { pathWithFilter } from "../filters/filter";
 import { useEditorLinkState } from "../tasks/backTarget";
 import { ButtonLink } from "../components/Button/Button";
 import { Logo } from "../components/Type/Type";
@@ -24,6 +25,12 @@ export function AppShell() {
   const onNewTask = useMatch("/tasks/new") !== null;
   const onTask = useMatch("/tasks/:taskId") !== null;
   const inEditor = onNewTask || onTask;
+  // Who and Room follow the member between Now, Upcoming and All tasks (and nowhere else: not All tasks' Find and Sort).
+  const [params] = useSearchParams();
+  const onNow = useMatch({ path: "/now", caseSensitive: false, end: true }) !== null;
+  const onUpcoming = useMatch({ path: "/upcoming", caseSensitive: false, end: true }) !== null;
+  const onTasks = useMatch({ path: "/tasks", caseSensitive: false, end: true }) !== null;
+  const carry = (path: string) => (onNow || onUpcoming || onTasks ? pathWithFilter(path, params) : path);
   const cls = [styles.app, inEditor && styles.editor].filter(Boolean).join(" ");
 
   const member = useMe().data?.member;
@@ -88,15 +95,15 @@ export function AppShell() {
       </main>
 
       <nav className={styles.nav} aria-label={t("shell.nav.label")}>
-        <NavLink to="/now" className={styles.item}>
+        <NavLink to={carry("/now")} className={styles.item}>
           <Icon name="now" />
           {t("shell.nav.now")}
         </NavLink>
-        <NavLink to="/upcoming" className={styles.item}>
+        <NavLink to={carry("/upcoming")} className={styles.item}>
           <Icon name="upcoming" />
           {t("shell.nav.upcoming")}
         </NavLink>
-        <NavLink to="/tasks" end className={styles.item}>
+        <NavLink to={carry("/tasks")} end className={styles.item}>
           <Icon name="tasks" />
           {t("shell.nav.tasks")}
         </NavLink>

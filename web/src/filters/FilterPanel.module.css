@@ -1,0 +1,17 @@
+/* On the phone the keys sit plainly above the list; from 1000px they are a panel, as in the mockup. */
+.filters { display: grid; gap: 14px; margin-bottom: var(--space-6); min-width: 0; }
+
+/* A name on a key: one line, cut with an ellipsis (the whole name is its title and its accessible name). */
+.name { display: block; min-width: 0; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (min-width: 1000px) {
+  .filters {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 14px 40px;
+    padding: 18px 20px 16px;
+    border: 2px solid var(--border-line);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+  }
+  .stacked { grid-template-columns: minmax(0, 1fr); margin-bottom: 0; }
+}

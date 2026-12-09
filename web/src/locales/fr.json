@@ -19,6 +19,19 @@
     "signedInAs": "Session de {{name}}",
     "signOutFailed": "On n'a pas pu te déconnecter : ta session est toujours ouverte. Réessaie dans un instant."
   },
+  "filters": {
+    "who": "Qui",
+    "room": "Pièce",
+    "everyone": "Tout le monde",
+    "mine": "Moi",
+    "nobodys": "Personne",
+    "anyRoom": "Toutes les pièces",
+    "labelNow": "Filtrer les tâches",
+    "labelUpcoming": "Filtrer les tâches à venir",
+    "labelTasks": "Chercher et filtrer les tâches",
+    "showEverything": "Tout afficher",
+    "cleared": "Filtres retirés. Tout est affiché."
+  },
   "screens": {
     "now": {
       "title": "À faire",
@@ -89,7 +102,9 @@
       "metaCalNth_one": "le {{nth}} {{weekday}}, chaque mois",
       "metaCalNth_many": "le {{nth}} {{weekday}}, tous les {{count}} mois",
       "metaCalNth_other": "le {{nth}} {{weekday}}, tous les {{count}} mois",
-      "metaSinceCalendar": "Depuis le {{date}} · {{rule}}"
+      "metaSinceCalendar": "Depuis le {{date}} · {{rule}}",
+      "filteredTitle": "Rien ici aujourd'hui",
+      "filteredText": "Rien pour aujourd'hui ne correspond à ces filtres."
     },
     "upcoming": {
       "title": "À venir",
@@ -115,7 +130,10 @@
       "calendarRange": "du {{from}} au {{to}}",
       "calendarNote": "Les jours en relief ont quelque chose de prévu. Appuie sur l'un d'eux pour y aller.",
       "calendarToday": "Aujourd'hui, {{date}} : ouvrir À faire",
-      "calendarNothing": "{{date}}, rien de prévu"
+      "calendarNothing": "{{date}}, rien de prévu",
+      "filteredTitle": "Rien à venir ici",
+      "filteredText": "Rien de prévu pour les cinq prochaines semaines ne correspond à ces filtres.",
+      "asideLabel": "Filtres et calendrier"
     },
     "tasks": {
       "title": "Toutes les tâches",
@@ -125,7 +143,6 @@
       "emptyTitle": "Aucune tâche pour l'instant",
       "emptyText": "Ajoute le premier travail de la maison, il vivra ici.",
       "noMatchTitle": "Aucune tâche ne correspond",
-      "noMatchText": "Essaie un autre mot, ou vide la recherche pour revoir toutes les tâches.",
       "showAll": "Voir toutes les tâches",
       "findLabel": "Chercher",
       "findPlaceholder": "Nom de la tâche",
@@ -147,7 +164,8 @@
       "nextBy": "Au plus tard le {{date}}",
       "nextAnyTime": "Quand on veut",
       "edit": "Modifier",
-      "editName": "Modifier {{title}}"
+      "editName": "Modifier {{title}}",
+      "noMatchText": "Essaie un autre mot, ou retire les filtres pour voir toutes les tâches."
     },
     "house": {
       "title": "Maison",

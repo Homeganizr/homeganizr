@@ -19,6 +19,19 @@
     "signedInAs": "Signed in as {{name}}",
     "signOutFailed": "We couldn't sign you out, so you're still signed in. Try again in a moment."
   },
+  "filters": {
+    "who": "Who",
+    "room": "Room",
+    "everyone": "Everyone",
+    "mine": "Mine",
+    "nobodys": "Nobody's",
+    "anyRoom": "Any room",
+    "labelNow": "Filter tasks",
+    "labelUpcoming": "Filter upcoming tasks",
+    "labelTasks": "Find and filter tasks",
+    "showEverything": "Show everything",
+    "cleared": "Filters cleared. Showing everything."
+  },
   "screens": {
     "now": {
       "title": "Now",
@@ -30,6 +43,8 @@
       "anyNote": "No fixed day",
       "emptyTitle": "Nothing planned for today",
       "emptyText": "The house can look after itself for a bit.",
+      "filteredTitle": "Nothing here today",
+      "filteredText": "Nothing for today matches these filters.",
       "metaToday": "One-off",
       "metaSince": "Since {{date}} · one-off",
       "metaBy": "By {{date}} · one-off",
@@ -84,6 +99,9 @@
       "loadFailed": "Upcoming could not be loaded.",
       "emptyTitle": "Nothing coming up",
       "emptyText": "Nothing is planned for the next five weeks.",
+      "filteredTitle": "Nothing coming up here",
+      "filteredText": "Nothing planned for the next five weeks matches these filters.",
+      "asideLabel": "Filters and calendar",
       "tomorrow": "Tomorrow",
       "dayAway": "{{date}} · {{away}}",
       "thisWeek": "this week",
@@ -110,7 +128,7 @@
       "emptyTitle": "No tasks yet",
       "emptyText": "Add the first job around the house and it will live here.",
       "noMatchTitle": "No tasks match",
-      "noMatchText": "Try another word, or clear the search to see every task.",
+      "noMatchText": "Try another word, or clear the filters to see every task.",
       "showAll": "Show every task",
       "findLabel": "Find",
       "findPlaceholder": "Task name",

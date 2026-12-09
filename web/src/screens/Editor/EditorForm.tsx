@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { ServerMessage } from "../../api/serverMessage";
+import { pathWithFilter, searchOf } from "../../filters/filter";
 import { Button, ButtonLink } from "../../components/Button/Button";
 import { Chip } from "../../components/Chip/Chip";
 import { SchedulePlain, SchedulePlainWaiting } from "../../components/SchedulePlain/SchedulePlain";
@@ -197,7 +198,8 @@ export function EditorForm({ taskId, initial, members, rooms, today, from, retur
         // once. The server says which day, in its answer to the save: nothing else is asked. Opened from Upcoming, it
         // returns there instead: that is where such a task shows.
         const later = returnsHere ? undefined : saved.shows_on_now_from;
-        void navigate(later ? "/now" : from, { state: later ? { saved: { date: later } } : null });
+        // Back on Now it keeps the filter it was opened through.
+        void navigate(later ? pathWithFilter("/now", searchOf(from)) : from, { state: later ? { saved: { date: later } } : null });
       } catch (error) {
         if (!mounted.current) return;
         const refusal = refusalOf(error);

@@ -13,7 +13,7 @@
 }
 
 .upc { display: grid; gap: var(--space-5); }
-.aside { min-width: 0; }
+.aside { display: grid; gap: var(--space-5); min-width: 0; }
 .listArea { min-width: 0; }
 
 .group + .group { margin-top: 22px; }
