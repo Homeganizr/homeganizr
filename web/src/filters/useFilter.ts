@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { useAnnouncer } from "../screens/House/useAnnouncer";
 import { useMembers } from "../members/queries";
@@ -13,7 +13,8 @@ import { filterFrom, isFiltered, matches, noFilter, withFilter, type Filter, typ
  * - An address that asks for something that cannot be (an unreadable value, the member's own id, a member or room that
  *   does not exist) is rewritten to what it means, replacing its history entry. "Does not exist" is only decided once that
  *   list has been read and is up to date: while it loads or is read again, or if its read failed, the filter stays as asked.
- * - `choose` writes a choice as a new history entry, so that back undoes one choice.
+ * - `choose` writes a choice as a new history entry, so that back undoes one choice; a choice the address already holds (a
+ *   second press of the same key) adds none.
  */
 export function useFilter() {
   const [params, setParams] = useSearchParams();
@@ -22,10 +23,11 @@ export function useFilter() {
   const roomsRead = useRooms();
   const members = membersRead.data;
   const rooms = roomsRead.data;
-  // A list decides that an id is gone only when it comes from a read that has settled successfully: a cached list that is
-  // being read again (after an invalidation, or on mount), or whose last read failed, may be older than the address.
-  const membersSettled = membersRead.isSuccess && !membersRead.isFetching;
-  const roomsSettled = roomsRead.isSuccess && !roomsRead.isFetching;
+  // A list decides that an id is gone only when it comes from a read that has settled successfully and is not waiting to be
+  // read again: a cached list that is being read again (after an invalidation, or on mount), or whose refresh is paused
+  // (the browser is offline: `fetchStatus` "paused"), or whose last read failed, may be older than the address.
+  const membersSettled = membersRead.isSuccess && membersRead.fetchStatus === "idle";
+  const roomsSettled = roomsRead.isSuccess && roomsRead.fetchStatus === "idle";
   const memberIds = useMemo(() => (membersSettled ? members?.map((member) => member.id) : undefined), [members, membersSettled]);
   const roomIds = useMemo(() => (roomsSettled ? rooms?.map((room) => room.id) : undefined), [rooms, roomsSettled]);
   const filter = useMemo(() => filterFrom(params, { own, members: memberIds, rooms: roomIds }), [params, own, memberIds, roomIds]);
@@ -36,6 +38,20 @@ export function useFilter() {
   useEffect(() => {
     if (clean !== asked) setParams(new URLSearchParams(clean), { replace: true });
   }, [clean, asked, setParams]);
+
+  // The address as of the latest press, not as of the last render: a second press (a fast double click, Enter twice) arrives
+  // before the screen has rendered the first one, and must see that the address already holds its choice.
+  const latest = useRef(asked);
+  useEffect(() => {
+    latest.current = asked;
+  }, [asked]);
+  const push = (build: (current: URLSearchParams) => URLSearchParams) => {
+    const next = build(new URLSearchParams(latest.current));
+    if (next.toString() === latest.current) return false;
+    latest.current = next.toString();
+    setParams(next);
+    return true;
+  };
 
   const { say, region } = useAnnouncer();
 
@@ -48,11 +64,12 @@ export function useFilter() {
     rooms,
     active: isFiltered(filter),
     matches: (row: Filterable) => matches(filter, row, own),
-    choose: (next: Partial<Filter>) => setParams(withFilter(params, { ...filter, ...next })),
+    choose: (next: Partial<Filter>) => {
+      push((current) => withFilter(current, { ...filter, ...next }));
+    },
     /** Back to everyone and any room: a new history entry, focus on the "Everyone" key, and a polite word for a screen reader. */
     reset: (announcement: string) => {
-      setParams(withFilter(params, noFilter));
-      cleared(say, announcement);
+      if (push((current) => withFilter(current, noFilter))) cleared(say, announcement);
     },
     /** For a screen that writes its own address: the same focus and announcement as `reset`. */
     cleared: (announcement: string) => cleared(say, announcement),

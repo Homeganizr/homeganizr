@@ -1,5 +1,7 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { onlineManager } from "@tanstack/react-query";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { memberKeys } from "../members/queries";
 import { FakeWebSocket } from "../test/fakeWebSocket";
 import { json, mockSession, renderApp, sam } from "../test/server";
 import { alex, emptyNow, entry, garage, id, kitchen, projection, running, samMember, task, taskList, upcoming, upcomingEntry, paused, type Now } from "../test/tasks";
@@ -102,6 +104,39 @@ describe("Now", () => {
     expect(nowTitles()).toHaveLength(5);
   });
 
+  test("one press, one history entry: a key pressed twice before the screen has drawn adds one step, and back undoes it", async () => {
+    const { location, back } = await openNow();
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    // both events arrive in the same tick, before React has rendered the first
+    act(() => {
+      fireEvent.click(key("Kitchen"));
+      fireEvent.click(key("Kitchen"));
+    });
+    await waitFor(() => expect(location()).toBe(`/now?room=${kitchen.id}`));
+    act(() => {
+      fireEvent.click(key("Alex"));
+      fireEvent.click(key("Alex"));
+    });
+    await waitFor(() => expect(location()).toBe(`/now?room=${kitchen.id}&who=${alex.id}`));
+    act(() => back());
+    await waitFor(() => expect(location()).toBe(`/now?room=${kitchen.id}`));
+    act(() => back());
+    await waitFor(() => expect(location()).toBe("/now"));
+  });
+
+  test("the reset key pressed twice before the screen has drawn adds one step", async () => {
+    const { location, back } = await openNow(`/now?who=none&room=${garage.id}`);
+    await waitFor(() => expect(nowTitles()).toEqual(["Clean the gutters"]));
+    const showAll = screen.getByRole("button", { name: /show every/i });
+    act(() => {
+      fireEvent.click(showAll);
+      fireEvent.click(showAll);
+    });
+    await waitFor(() => expect(location()).toBe("/now"));
+    act(() => back());
+    await waitFor(() => expect(location()).toBe(`/now?who=none&room=${garage.id}`));
+  });
+
   test("a reload keeps the filter: the address is the whole state", async () => {
     await openNow(`/now?who=${alex.id}&room=${garage.id}`);
     await screen.findByRole("heading", { level: 2, name: "Today" });
@@ -160,6 +195,29 @@ describe("Now", () => {
     await waitFor(() => expect(server.requests.filter((r) => r === "GET /api/v1/members").length).toBeGreaterThan(0));
     expect(view.location()).toBe(`/now?who=${alex.id}`);
     expect(nowTitles()).toEqual(["Book the boiler service"]);
+  });
+
+  test("a cached members list whose refresh is paused (offline) does not drop a member it has not seen", async () => {
+    const { location, state, navigate, client } = await openNow("/now");
+    await screen.findByRole("link", { name: "Take the recycling out" });
+    try {
+      act(() => onlineManager.setOnline(false));
+      state.members = [samMember, alex, robin, longName];
+      // the household changed; the refresh is wanted but cannot run
+      act(() => FakeWebSocket.all[0]!.receive({ type: "members.changed" }));
+      await waitFor(() => expect(client.getQueryState(memberKeys.list)?.fetchStatus).toBe("paused"));
+      // a shared link to a member the cached list does not have yet
+      act(() => navigate(`/now?who=${longName.id}`));
+      await waitFor(() => expect(location()).toBe(`/now?who=${longName.id}`));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(location()).toBe(`/now?who=${longName.id}`);
+      // back online, the read lands and the member is there: the filter stands
+      act(() => onlineManager.setOnline(true));
+      expect(await screen.findByRole("radio", { name: longName.name })).toBeChecked();
+      expect(location()).toBe(`/now?who=${longName.id}`);
+    } finally {
+      onlineManager.setOnline(true);
+    }
   });
 
   test("a member removed while the screen is open: the address is cleaned and the whole list shows", async () => {
