@@ -397,7 +397,7 @@ export interface paths {
         head?: never;
         /**
          * Change the household's limits on agents
-         * @description Switches agent access as a whole on or off (enabled), and sets the tools the household switches off (disabled_tools, the whole list: every tool not in it is allowed). Send one or both; what is left out keeps its value. It acts at once on every existing token: a token works only within these limits, and switching back on gives the tools back to the tokens that had them. Owner only. Every connection of the household receives an agent_settings.changed message. Limited per member (changes to agent access count together).
+         * @description Switches agent access as a whole on or off (enabled), switches tools off (switch_off) and back on (switch_on). Each list names only the tools to change: a tool named in neither keeps its state, so two owners changing different tools at the same moment never undo each other. Switching off a tool that is already off, or on one that is already on, changes nothing. Send at least one field; a name in both lists is refused (422, code conflicting_switches). It acts at once on every existing token: a token works only within these limits, and switching back on gives the tools back to the tokens that had them. Owner only. The answer is the household's limits after the change, with their version. When something changed, every connection of the household receives an agent_settings.changed message; a request that changes nothing sends none. Limited per member (changes to agent access count together).
          */
         patch: operations["updateAgentSettings"];
         trace?: never;
@@ -411,13 +411,13 @@ export interface paths {
         };
         /**
          * List the member's access tokens
-         * @description Returns the signed-in member's own personal access tokens, the newest first: active ones, and revoked or expired ones for 30 days after they ended. Nobody sees another member's tokens, the owner included. The secret is never returned again, nor any part of it.
+         * @description Returns the signed-in member's own personal access tokens: the active ones first, the newest first, then revoked or expired ones for 30 days after they ended, the most recently ended first. At most 100 tokens are returned. Nobody sees another member's tokens, the owner included. The secret is never returned again, nor any part of it.
          */
         get: operations["listAgentTokens"];
         put?: never;
         /**
          * Create an access token
-         * @description Creates a personal access token for the signed-in member, for an agent to use the household through MCP as that member. The answer carries the secret, once: only its hash is stored. The token holds the tools it is given now and never gains one; left out, tools is every tool its access permits that the household allows today. It lasts lifetime_days (30, 90 or 365; 90 when left out) and cannot be extended. A member holds at most 10 active tokens (code too_many_tokens). Creating one is possible while agent access is switched off; it works once it is switched on. Every connection of the member receives an agent_tokens.changed message. Limited per member (changes to agent access count together).
+         * @description Creates a personal access token for the signed-in member, for an agent to use the household through MCP as that member. The answer carries the secret, once: only its hash is stored. The token holds the tools it is given now and never gains one; left out, tools is every tool its access permits that the household allows today. It lasts lifetime_days (30, 90 or 365; 90 when left out) and cannot be extended. A member holds at most 10 active tokens (code too_many_tokens), and creates at most 50 in any 30 days, revoked or not (code too_many_new_tokens; the number is set by the agent-tokens.creation-limit setting). Creating one is possible while agent access is switched off; it works once it is switched on. Every connection of the member receives an agent_tokens.changed message. Limited per member (changes to agent access count together).
          */
         post: operations["createAgentToken"];
         delete?: never;
@@ -1312,8 +1312,13 @@ export interface components {
         AgentToolName: string;
         /** @description The household's limits on agents, and the tool catalogue. */
         AgentSettings: {
-            /** @description Whether agents may use the household at all. Off, every tool is refused to every token; tokens can still be listed, created and revoked. */
+            /** @description Whether agents may use the household at all. Off, every tool of the catalogue is refused to every token; tokens can still be listed, created and revoked. get_health is not in the catalogue: it needs no token and stays public whatever this switch says. */
             enabled: boolean;
+            /**
+             * Format: int64
+             * @description Grows by at least one with every change to enabled or disabled_tools, and never goes back. Of two answers, the one with the higher version is the newer: a screen can ignore an answer older than what it already shows.
+             */
+            version: number;
             /** @description The tools the household has switched off, in the catalogue's order. Every other tool of the catalogue is allowed. */
             disabled_tools: components["schemas"]["AgentToolName"][];
             /** @description Every tool an agent can be given, by group (in the order of AgentToolGroup) and in a stable order within each group. */
@@ -1322,8 +1327,10 @@ export interface components {
         UpdateAgentSettingsRequest: {
             /** @description Switch agent access as a whole on or off. */
             enabled?: boolean;
-            /** @description The whole list of tools the household switches off; every tool not in it is allowed. A name that is not in the catalogue is refused with 422 and code unknown_tool. */
-            disabled_tools?: components["schemas"]["AgentToolName"][];
+            /** @description Tools to switch off. A name that is not in the catalogue is refused with 422 and code unknown_tool. */
+            switch_off?: components["schemas"]["AgentToolName"][];
+            /** @description Tools to switch back on. A name that is not in the catalogue is refused with 422 and code unknown_tool. */
+            switch_on?: components["schemas"]["AgentToolName"][];
         };
         /**
          * @description What a token may do: read only (no tool that changes something), or read and write.
@@ -1368,7 +1375,7 @@ export interface components {
              */
             revoked_at?: string;
         };
-        /** @description The member's tokens, the newest first: active ones, and revoked or expired ones for 30 days after they ended. */
+        /** @description The member's tokens: active ones first, the newest first, then revoked or expired ones for 30 days after they ended, the most recently ended first. At most 100. */
         AgentTokens: components["schemas"]["AgentToken"][];
         CreateAgentTokenRequest: {
             name: components["schemas"]["AgentTokenName"];
@@ -1552,15 +1559,6 @@ export interface components {
         };
         /** @description Other requests are adding people to the household, and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again. */
         MembersBusy: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description A tool name that is not in the catalogue (code unknown_tool). Nothing was changed. The message is translated. */
-        UnknownTool: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2569,7 +2567,15 @@ export interface operations {
             };
             401: components["responses"]["NotSignedIn"];
             403: components["responses"]["NotHouseholdOwner"];
-            422: components["responses"]["UnknownTool"];
+            /** @description The request fits the contract but cannot be used. The code says which: unknown_tool (a tool name that is not in the catalogue) or conflicting_switches (a tool named in both switch_off and switch_on). Nothing was changed. The message is translated. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -2626,7 +2632,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["NotSignedIn"];
-            /** @description The member already holds 10 active tokens, the most they can have (code too_many_tokens). Revoke one first. The message is translated. */
+            /** @description The code says which limit: too_many_tokens (the member already holds 10 active tokens, the most they can have: revoke one first) or too_many_new_tokens (the member created as many tokens in the last 30 days as they may: try again later). Nothing was created. The message is translated. */
             409: {
                 headers: {
                     [name: string]: unknown;

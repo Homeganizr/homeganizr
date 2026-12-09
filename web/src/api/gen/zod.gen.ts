@@ -595,13 +595,15 @@ export const zAgentToolName = z.string().check(z.minLength(1), z.maxLength(64), 
  */
 export const zAgentSettings = z.object({
     enabled: z.boolean(),
+    version: z.coerce.bigint().check(z.gte(BigInt(0)), z.maximum(BigInt('9223372036854775807'), { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' })),
     disabled_tools: z.array(zAgentToolName).check(z.maxLength(200)),
     tools: z.array(zAgentTool).check(z.maxLength(200))
 });
 
 export const zUpdateAgentSettingsRequest = z.object({
     enabled: z.optional(z.boolean()),
-    disabled_tools: z.optional(z.array(zAgentToolName).check(z.maxLength(200)))
+    switch_off: z.optional(z.array(zAgentToolName).check(z.maxLength(200))),
+    switch_on: z.optional(z.array(zAgentToolName).check(z.maxLength(200)))
 });
 
 /**
@@ -639,9 +641,9 @@ export const zAgentToken = z.object({
 });
 
 /**
- * The member's tokens, the newest first: active ones, and revoked or expired ones for 30 days after they ended.
+ * The member's tokens: active ones first, the newest first, then revoked or expired ones for 30 days after they ended, the most recently ended first. At most 100.
  */
-export const zAgentTokens = z.array(zAgentToken);
+export const zAgentTokens = z.array(zAgentToken).check(z.maxLength(100));
 
 export const zCreateAgentTokenRequest = z.object({
     name: zAgentTokenName,
