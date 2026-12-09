@@ -23,7 +23,7 @@
 -- are deleted outright when removed (00008), and their tokens with them, by
 -- the foreign key's cascade, as their credentials and sessions are. A
 -- trigger makes the mark final: once revoked_at is set, no role can clear or
--- move it.
+-- move it, nor change who revoked it.
 --
 -- A list of tool names (the household's switched-off tools, a token's tools)
 -- is one-dimensional, holds no NULL, and every name is a tool name as the
@@ -113,10 +113,12 @@ CREATE POLICY agent_tokens_presented_read ON public.agent_tokens FOR SELECT
         AND token_hash = decode(NULLIF(current_setting('app.agent_token_hash', true), ''), 'hex')
     );
 
--- A revocation is final. The application role may set revoked_at once; the
--- trigger refuses any later change to it, from any role, so a revoked token
--- can never work again. revoked_by may still become NULL when the member who
--- revoked is removed (its foreign key's action).
+-- A revocation is final. The application role may set revoked_at and
+-- revoked_by once, together; the trigger refuses any later change to either,
+-- from any role, so a revoked token can never work again and the record of
+-- who revoked it cannot be rewritten. The one change allowed afterwards is
+-- revoked_by becoming NULL, the foreign key's action when the member who
+-- revoked is removed.
 -- +goose StatementBegin
 CREATE FUNCTION public.agent_tokens_revocation_is_final() RETURNS trigger
     LANGUAGE plpgsql
@@ -127,13 +129,17 @@ BEGIN
         RAISE EXCEPTION 'a revoked agent token stays revoked'
             USING ERRCODE = 'check_violation', TABLE = 'agent_tokens', COLUMN = 'revoked_at';
     END IF;
+    IF OLD.revoked_at IS NOT NULL AND NEW.revoked_by IS NOT NULL AND NEW.revoked_by IS DISTINCT FROM OLD.revoked_by THEN
+        RAISE EXCEPTION 'who revoked an agent token is not rewritten'
+            USING ERRCODE = 'check_violation', TABLE = 'agent_tokens', COLUMN = 'revoked_by';
+    END IF;
     RETURN NEW;
 END
 $$;
 -- +goose StatementEnd
 
 CREATE TRIGGER agent_tokens_revocation_is_final
-    BEFORE UPDATE OF revoked_at ON public.agent_tokens
+    BEFORE UPDATE OF revoked_at, revoked_by ON public.agent_tokens
     FOR EACH ROW EXECUTE FUNCTION public.agent_tokens_revocation_is_final();
 
 REVOKE ALL ON FUNCTION public.agent_tokens_revocation_is_final() FROM PUBLIC;
