@@ -21,6 +21,8 @@ export function AgentTokens({ tokens, say }: { tokens: UseQueryResult<AgentToken
   const day = useDayLabel();
   const revoke = useRevokeAgentToken();
   const list = tokens.data;
+  // A read that failed and is being tried again is "pending" once more; the error view stays, with its key, until it lands.
+  const failed = tokens.isError || tokens.errorUpdateCount > 0;
   const section = useRef<HTMLDivElement>(null);
   const [revoking, setRevoking] = useState<AgentToken | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -28,7 +30,11 @@ export function AgentTokens({ tokens, say }: { tokens: UseQueryResult<AgentToken
   const busy = useRef(false);
   /** The token just revoked, and where focus goes once its key has left the page: the next token's key, else the section. */
   const recovered = useRecoveredFocus(list !== undefined, section);
-  const rescue = useRef<{ id: string; next: string | null } | null>(null);
+  const rescue = useRef<{ id: string; order: string[] } | null>(null);
+  /** Remembers the token whose key the keyboard is on (or whose dialog is open), and the keys around it, in order. */
+  const remember = (id: string) => {
+    rescue.current = { id, order: (list ?? []).filter((entry) => entry.state === "active").map((entry) => entry.id) };
+  };
 
   // The dialog asks only about a token that still works: one revoked or ended elsewhere leaves nothing to ask.
   const asking = revoking !== null && !(list && !list.some((token) => token.id === revoking.id && token.state === "active")) ? revoking : null;
@@ -43,7 +49,13 @@ export function AgentTokens({ tokens, say }: { tokens: UseQueryResult<AgentToken
     if (row?.querySelector("[data-key=revoke]") && (onRow || active === document.body)) return; // not read again yet
     rescue.current = null;
     if (active && active !== document.body && active.isConnected) return; // the keyboard went somewhere that still exists
-    const next = was.next ? section.current?.querySelector<HTMLElement>(`[data-row="token:${was.next}"] [data-key="revoke"]`) : null;
+    const at = was.order.indexOf(was.id);
+    const near = [...was.order.slice(at + 1), ...was.order.slice(0, Math.max(at, 0)).reverse()];
+    let next: HTMLElement | null | undefined = null;
+    for (const id of near) {
+      next = section.current?.querySelector<HTMLElement>(`[data-row="token:${id}"] [data-key="revoke"]`);
+      if (next) break;
+    }
     (next ?? section.current)?.focus();
   });
 
@@ -56,9 +68,7 @@ export function AgentTokens({ tokens, say }: { tokens: UseQueryResult<AgentToken
   function confirm() {
     const token = revoking;
     if (busy.current || !token) return;
-    const active = (list ?? []).filter((entry) => entry.state === "active");
-    const at = active.findIndex((entry) => entry.id === token.id);
-    const neighbour = active[at + 1] ?? active[at - 1];
+    remember(token.id);
     busy.current = true;
     setPending(true);
     setProblem(null);
@@ -75,7 +85,6 @@ export function AgentTokens({ tokens, say }: { tokens: UseQueryResult<AgentToken
       setPending(false);
       if (!gone) return;
       say(t("agents.tokens.revokedSaid", { name: token.name }));
-      rescue.current = { id: token.id, next: neighbour?.id ?? null };
       setRevoking(null);
     })();
   }
@@ -92,8 +101,8 @@ export function AgentTokens({ tokens, say }: { tokens: UseQueryResult<AgentToken
         {t("agents.tokens.title")}
       </Label>
 
-      {!list && !tokens.isError ? <p className={styles.lead}>{t("agents.tokens.loading")}</p> : null}
-      {!list && tokens.isError ? (
+      {!list && !failed ? <p className={styles.lead}>{t("agents.tokens.loading")}</p> : null}
+      {!list && failed ? (
         <>
           <p className={styles.lead}>{t("agents.tokens.loadFailed")}</p>
           <div className={styles.keyRow}>
@@ -131,14 +140,12 @@ export function AgentTokens({ tokens, say }: { tokens: UseQueryResult<AgentToken
                     variant="discard"
                     size="sm"
                     data-key="revoke"
+                    onFocus={() => remember(token.id)}
                     aria-label={t("agents.tokens.revokeName", { name: token.name })}
                     onClick={() => {
                       setProblem(null);
                       setRevoking(token);
-                      // If the token goes while the dialog is open (revoked in another window), focus is not left on a key that is gone.
-                      const active = (list ?? []).filter((entry) => entry.state === "active");
-                      const at = active.findIndex((entry) => entry.id === token.id);
-                      rescue.current = { id: token.id, next: (active[at + 1] ?? active[at - 1])?.id ?? null };
+                      remember(token.id); // if the token goes while the dialog is open, focus is not left on a key that is gone
                     }}
                   >
                     {t("agents.tokens.revokeKey")}

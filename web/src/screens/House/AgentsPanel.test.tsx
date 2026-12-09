@@ -1,9 +1,10 @@
 import { focusManager } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { catalogue, kitchen, openSettings, type AgentSettings, type AgentToken } from "../../test/agents";
 import { agentKeys } from "../../agents/queries";
+import { RetryKey } from "./AgentLimits";
 import { endSession, sessionKeys } from "../../session/queries";
 import { json, mockSession, renderApp, sam, type Me } from "../../test/server";
 
@@ -223,7 +224,7 @@ describe("the household's limits", () => {
     expect(master()).toBeChecked();
   });
 
-  test("an answer that lands after the session ended writes nothing into the next session's entries", async () => {
+  test("an answer that lands after the session ended writes nothing and asks for no read", async () => {
     const wait = held(() => json(200, { ...openSettings, enabled: false, version: 9 }));
     const { user, client } = await open({}, { [patch]: wait.handler });
     await user.click(master());
@@ -639,7 +640,7 @@ describe("review fixes", () => {
     expect(within(panel()).queryByLabelText("Token")).toBeNull();
   });
 
-  test("a create still on its way when the session ends, or the screen is left, delivers its secret to nobody", async () => {
+  test("a create still on its way when the screen is left delivers its secret to nobody", async () => {
     const wait = held(created);
     const { user, client, navigate } = await open({}, { [create]: wait.handler });
     await user.type(nameField(), "Pantry agent");
@@ -709,5 +710,188 @@ describe("review fixes", () => {
     expect(count(tokensPath)).toBe(2);
     expect(document.body).not.toHaveFocus();
     expect(panel().contains(document.activeElement)).toBe(true);
+  });
+});
+
+describe("review round 2", () => {
+  const made: AgentToken = { ...kitchen, id: "0198e000-0000-7000-8000-000000000009", name: "Pantry agent", last_used_at: undefined };
+  const second: AgentToken = { ...kitchen, id: "0198e000-0000-7000-8000-000000000004", name: "Study agent" };
+
+  test("a Revoke key with the keyboard on it, dialog closed, keeps focus in the panel when the token is revoked elsewhere", async () => {
+    const { state, socket } = await open({ tokens: [kitchen, second] });
+    within(panel()).getByRole("button", { name: "Revoke Kitchen assistant" }).focus();
+    state.tokens = [{ ...kitchen, state: "revoked", revoked_at: "2026-12-08T09:00:00Z" }, second];
+    signal(socket, "agent_tokens.changed");
+    await waitFor(() => expect(within(panel()).queryByRole("button", { name: "Revoke Kitchen assistant" })).toBeNull());
+    await waitFor(() => expect(within(panel()).getByRole("button", { name: "Revoke Study agent" })).toHaveFocus());
+  });
+
+  test("with no neighbour left, focus goes to the tokens section", async () => {
+    const { state, socket } = await open({ tokens: [kitchen] });
+    within(panel()).getByRole("button", { name: "Revoke Kitchen assistant" }).focus();
+    state.tokens = [{ ...kitchen, state: "revoked", revoked_at: "2026-12-08T09:00:00Z" }];
+    signal(socket, "agent_tokens.changed");
+    await waitFor(() => expect(within(panel()).queryByRole("button", { name: "Revoke Kitchen assistant" })).toBeNull());
+    expect(document.body).not.toHaveFocus();
+    expect(panel().contains(document.activeElement)).toBe(true);
+  });
+
+  test("tabbing away from a Revoke key is respected: nothing pulls focus back when the token is revoked elsewhere", async () => {
+    const { user, state, socket } = await open({ tokens: [kitchen] });
+    within(panel()).getByRole("button", { name: "Revoke Kitchen assistant" }).focus();
+    await user.click(nameField());
+    state.tokens = [{ ...kitchen, state: "revoked", revoked_at: "2026-12-08T09:00:00Z" }];
+    signal(socket, "agent_tokens.changed");
+    await waitFor(() => expect(within(panel()).queryByRole("button", { name: "Revoke Kitchen assistant" })).toBeNull());
+    expect(nameField()).toHaveFocus();
+  });
+
+  describe("Try again keeps its key while the retry is on its way", () => {
+    test("limits: held retry keeps the key, busy and focused; failing again leaves it there; success moves focus into the subsection; two presses read once", async () => {
+      let mode: "fail" | "hold" | "ok" = "fail";
+      const wait = held(() => json(500, { code: "internal", message: "x" }));
+      server = mockSession(sam, {
+        [settingsPath]: () => (mode === "ok" ? json(200, openSettings) : mode === "hold" ? wait.handler() : json(500, { code: "internal", message: "x" })),
+        [tokensPath]: () => json(200, []),
+      });
+      renderApp("/house");
+      const retry = await within(await screen.findByRole("region", { name: "Agents" })).findByRole("button", { name: "Try again" });
+      retry.focus();
+      mode = "hold";
+      pressTwice(retry);
+      await waitFor(() => expect(count(settingsPath)).toBe(2));
+      expect(within(panel()).getByRole("button", { name: "Try again" })).toBe(retry); // the same key, still in the page
+      expect(retry).toHaveAttribute("aria-disabled", "true");
+      expect(retry).toHaveFocus();
+      act(() => wait.release()); // fails again
+      await waitFor(() => expect(retry).not.toHaveAttribute("aria-disabled"));
+      expect(within(panel()).getByRole("button", { name: "Try again" })).toBe(retry);
+      expect(retry).toHaveFocus();
+      mode = "ok";
+      pressTwice(retry);
+      await within(panel()).findByRole("switch", { name: "Agents can use the household" });
+      expect(count(settingsPath)).toBe(3);
+      expect(document.body).not.toHaveFocus();
+      expect(panel().contains(document.activeElement)).toBe(true);
+    });
+
+    test("tokens: the same", async () => {
+      let mode: "fail" | "hold" | "ok" = "fail";
+      const wait = held(() => json(500, { code: "internal", message: "x" }));
+      server = mockSession(sam, {
+        [tokensPath]: () => (mode === "ok" ? json(200, [kitchen]) : mode === "hold" ? wait.handler() : json(500, { code: "internal", message: "x" })),
+        [settingsPath]: () => json(200, openSettings),
+      });
+      renderApp("/house");
+      const retry = await within(await screen.findByRole("region", { name: "Agents" })).findByRole("button", { name: "Try again" });
+      retry.focus();
+      mode = "hold";
+      pressTwice(retry);
+      await waitFor(() => expect(count(tokensPath)).toBe(2));
+      expect(within(panel()).getByRole("button", { name: "Try again" })).toBe(retry);
+      expect(retry).toHaveAttribute("aria-disabled", "true");
+      expect(retry).toHaveFocus();
+      act(() => wait.release());
+      await waitFor(() => expect(retry).not.toHaveAttribute("aria-disabled"));
+      expect(retry).toHaveFocus();
+      mode = "ok";
+      pressTwice(retry);
+      await within(panel()).findByText("Kitchen assistant");
+      expect(count(tokensPath)).toBe(3);
+      expect(panel().contains(document.activeElement)).toBe(true);
+    });
+
+    test("the key calls its retry once for two presses, whatever the query library would deduplicate", async () => {
+      const wait = held(() => json(200, {}));
+      const retry = vi.fn(() => wait.handler());
+      render(<RetryKey retry={retry} label="Try again" />);
+      const key = screen.getByRole("button", { name: "Try again" });
+      pressTwice(key);
+      expect(retry).toHaveBeenCalledTimes(1);
+      expect(key).toHaveAttribute("aria-disabled", "true");
+      act(() => wait.release());
+      await waitFor(() => expect(key).not.toHaveAttribute("aria-disabled"));
+      pressTwice(key);
+      expect(retry).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe("the session ends and another household signs in while a request is held", () => {
+    const householdB: Me = {
+      member: { ...sam.member, id: "0198a000-0000-7000-8000-0000000000b1", name: "Bea", email: "bea@example.com" },
+      household: { id: "0198a000-0000-7000-8000-0000000000b2", time_zone: "Europe/Paris" },
+    };
+    const settingsB: AgentSettings = { ...openSettings, enabled: true, disabled_tools: ["delete_task"], version: 3 };
+    const tokenB: AgentToken = { ...kitchen, id: "0198e000-0000-7000-8000-0000000000b3", name: "Bea's agent" };
+
+    /** House as A, then sign out and sign in as B (reads for B answered), with `held` requests still out. */
+    async function switchHouseholds(extra: Handlers) {
+      let current: Me | null = sam;
+      server = mockSession(sam, {
+        "GET /api/v1/me": () => (current ? json(200, current) : json(401, { code: "not_signed_in", message: "Sign in first." })),
+        [settingsPath]: () => json(200, current === sam ? openSettings : settingsB),
+        [tokensPath]: () => json(200, current === sam ? [] : [tokenB]),
+        "DELETE /api/v1/session": () => {
+          current = null;
+          return new Response(null, { status: 204 });
+        },
+        "POST /api/v1/session": () => {
+          current = householdB;
+          return json(200, householdB);
+        },
+        ...extra,
+      });
+      const view = renderApp("/house");
+      const user = userEvent.setup();
+      await screen.findByRole("heading", { level: 1, name: "House" });
+      await within(panel()).findAllByText(/^Agents (can|cannot) use the household/);
+      const signOutAndIn = async () => {
+        await user.click(screen.getAllByRole("button", { name: "Sign out" })[0]!);
+        await screen.findByRole("heading", { level: 1, name: "Welcome home" });
+        await user.type(screen.getByLabelText("Email"), "bea@example.com");
+        await user.type(screen.getByLabelText("Password"), "correct horse");
+        await user.click(screen.getByRole("button", { name: "Sign in" }));
+        await screen.findByRole("heading", { level: 1, name: "Now" });
+        await user.click(screen.getAllByRole("link", { name: "House" })[0]!);
+        await within(await screen.findByRole("region", { name: "Agents" })).findByText("Bea's agent");
+      };
+      return { ...view, user, signOutAndIn };
+    }
+
+    test("a settings answer from household A leaves household B's snapshot and read count untouched", async () => {
+      const wait = held(() => json(200, { ...openSettings, enabled: false, version: 9 }));
+      const { user, client, signOutAndIn } = await switchHouseholds({ [patch]: wait.handler });
+      await user.click(master());
+      await waitFor(() => expect(count(patch)).toBe(1));
+      await signOutAndIn();
+      await user.click(disclosure(0));
+      expect(master()).toBeChecked();
+      expect(toolSwitch("Delete a task")).not.toBeChecked();
+      const reads = count(settingsPath);
+      wait.release();
+      await act(async () => {});
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(client.getQueryData<AgentSettings>(agentKeys.settings)).toEqual(settingsB);
+      expect(count(settingsPath)).toBe(reads);
+      expect(master()).toBeChecked();
+      expect(toolSwitch("Delete a task")).not.toBeChecked();
+    });
+
+    test("a token being created for A is shown to nobody once B has signed in, and B's list is not read again", async () => {
+      const wait = held(() => json(201, { token: made, secret }));
+      const { user, signOutAndIn } = await switchHouseholds({ [create]: wait.handler });
+      await user.type(nameField(), "Pantry agent");
+      await user.click(createKey());
+      await waitFor(() => expect(count(create)).toBe(1));
+      await signOutAndIn();
+      const reads = count(tokensPath);
+      wait.release();
+      await act(async () => {});
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(document.body.textContent).not.toContain(secret);
+      expect(within(panel()).queryByLabelText("Token")).toBeNull();
+      expect(nameField()).toHaveValue("");
+      expect(count(tokensPath)).toBe(reads);
+    });
   });
 });

@@ -13,7 +13,11 @@ import { AgentNote } from "./AgentNote";
 import styles from "./AgentsPanel.module.css";
 import members from "./MembersPanel.module.css";
 
-/** "Try again" for something that could not be read: one press, one read. `onPress` is told when a read starts. */
+/**
+ * "Try again" for something that could not be read. The key stays mounted, and says it is busy, while the read is on its
+ * way (the caller keeps its error view up meanwhile), so keyboard focus is not lost, and a read that fails again leaves the
+ * key where it was. One press, one read: the guard is a ref, set when the press is made and cleared when the read settles.
+ */
 export function RetryKey({ retry, label, onPress }: { retry: () => Promise<unknown>; label: string; onPress?: () => void }) {
   const busy = useRef(false);
   const [waiting, setWaiting] = useState(false);
@@ -85,7 +89,8 @@ export function AgentLimits({
   const recovered = useRecoveredFocus(data !== undefined, section);
 
   if (!data) {
-    const failed = settings.isError;
+    // A read that failed and is being tried again is "pending" once more; the error view stays, with its key, until it lands.
+    const failed = settings.isError || settings.errorUpdateCount > 0;
     return (
       <div ref={section} tabIndex={-1} className={styles.section + " " + styles.first}>
         <Label as="h3" tint="yellow">
