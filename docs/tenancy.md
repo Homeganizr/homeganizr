@@ -119,6 +119,10 @@ sequenceDiagram
         alt API detects an active session
             API-->>Web: 409 with the session and link unchanged
             Web-->>Person: Offer to open the signed-in account
+        else Link cannot be used
+            API-->>Web: 410 unusable link
+            Web->>Web: Forget the token
+            Web-->>Person: Show recovery with the action for the current session
         else Link and password accepted
             API->>API: Consume token and create household and session
             API-->>Web: Set session cookie

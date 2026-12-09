@@ -16,7 +16,7 @@ function readToken(hash: string) {
   return token && duplicate === undefined && [...token].length <= 256 ? token : null;
 }
 
-type ConfirmationLinks = Map<string, string>;
+type ConfirmationLinks = Map<string, string | null>;
 type ConfirmationHistoryState = { confirmationEntry?: string };
 
 export function ConfirmHouseholdScreen({ links, setLinks }: {
@@ -47,9 +47,10 @@ export function ConfirmHouseholdScreen({ links, setLinks }: {
       <ConfirmationEntry
         key={entry}
         token={token}
-        forgetLink={() => setLinks((current) => {
+        finishLink={(result) => setLinks((current) => {
           const remaining = new Map(current);
-          remaining.delete(entry);
+          if (result === "rejected") remaining.set(entry, null);
+          else remaining.delete(entry);
           return remaining;
         })}
       />
@@ -59,25 +60,37 @@ export function ConfirmHouseholdScreen({ links, setLinks }: {
 }
 
 function UnusableConfirmation() {
-  const { t } = useTranslation();
   return (
     <RedirectIfMember>
-      <ConfirmationNotice title={t("screens.confirmation.unusableTitle")} intro={t("screens.confirmation.unusableIntro")} />
+      <ConfirmationRecovery />
     </RedirectIfMember>
   );
 }
 
-type Phase = "idle" | "working" | "entered";
+function ConfirmationRecovery({ signedIn = false }: { signedIn?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <ConfirmationNotice
+      title={t("screens.confirmation.unusableTitle")}
+      intro={signedIn ? undefined : t("screens.confirmation.unusableIntro")}
+      openAccount={signedIn}
+    />
+  );
+}
 
-function ConfirmationEntry({ token, forgetLink }: { token?: string; forgetLink: () => void }) {
+type Phase = "idle" | "working" | "entered";
+type FinishLink = (result: "accepted" | "rejected") => void;
+
+function ConfirmationEntry({ token, finishLink }: { token: string | null | undefined; finishLink: FinishLink }) {
   const me = useMe();
   const [phase, setPhase] = useState<Phase>("idle");
   if (phase === "entered") return <Navigate to="/now" replace />;
   if (me.data === undefined) return <SessionStatus />;
-  if (!token) return <UnusableConfirmation />;
+  if (token === null) return <ConfirmationRecovery signedIn={Boolean(me.data)} />;
+  if (token === undefined) return <UnusableConfirmation />;
   // A late session read can change the idle screen. An underway action gets to finish first.
   if (me.data && phase === "idle") return <ConfirmationSignedIn />;
-  return <ConfirmForm token={token} forgetLink={forgetLink} setPhase={setPhase} />;
+  return <ConfirmForm token={token} finishLink={finishLink} setPhase={setPhase} />;
 }
 
 function ConfirmationSignedIn() {
@@ -100,9 +113,9 @@ type Note = { field?: "password" } & (
   | { kind: "server"; message: string }
 );
 
-function ConfirmForm({ token, forgetLink, setPhase }: {
+function ConfirmForm({ token, finishLink, setPhase }: {
   token: string;
-  forgetLink: () => void;
+  finishLink: FinishLink;
   setPhase: (phase: Phase) => void;
 }) {
   const { t } = useTranslation();
@@ -145,7 +158,7 @@ function ConfirmForm({ token, forgetLink, setPhase }: {
       try {
         const confirmed = await confirmation.submit({ token, password });
         setPhase(confirmed ? "entered" : "idle");
-        if (confirmed !== undefined) forgetLink();
+        if (confirmed !== undefined) finishLink(confirmed === null ? "rejected" : "accepted");
       } catch (error) {
         setPhase("idle");
         field.value = "";

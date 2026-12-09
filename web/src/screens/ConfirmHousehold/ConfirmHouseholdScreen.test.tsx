@@ -208,6 +208,54 @@ test.each(["missing", "replayed"])("a %s link shows the same recovery screen", a
   expect(screen.getByLabelText("Password")).toHaveValue("");
 });
 
+test.each(["before", "after"])("a session read finishing %s a 410 requires an explicit account choice", async (order) => {
+  const user = userEvent.setup();
+  const recoveryHeading = { name: "This link can’t be used" };
+  const accountLink = { name: "Open signed-in account" };
+  let rejectLink!: (response: Response) => void;
+  const pending = new Promise<Response>((resolve) => { rejectLink = resolve; });
+  let signedInElsewhere = false;
+  server = mockSession(null, {
+    "GET /api/v1/me": () => signedInElsewhere ? json(200, sam) : notSignedIn(),
+    [endpoint]: () => pending,
+  });
+  const { client, location, back } = renderApp(link);
+  await user.type(await screen.findByLabelText("Password"), password);
+  await user.click(confirm());
+  await waitFor(() => expect(server.requests).toContain(endpoint));
+
+  signedInElsewhere = true;
+  async function readSession() {
+    await act(() => client.refetchQueries({ queryKey: sessionKeys.me }));
+    expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
+  }
+
+  if (order === "before") {
+    await readSession();
+    expect(confirm()).toHaveAttribute("aria-disabled", "true");
+  }
+  rejectLink(json(410, { code: "confirmation_link_unusable", message: "The link cannot be used." }));
+  expect(await screen.findByRole("heading", recoveryHeading)).toHaveFocus();
+  if (order === "after") {
+    expect(screen.getByRole("link", { name: "Send a new link" })).toBeVisible();
+    await readSession();
+  }
+
+  const openAccount = await screen.findByRole("link", accountLink);
+  expect(location()).toBe("/confirm");
+  expect(screen.getByRole("heading", recoveryHeading)).toHaveFocus();
+  expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+  expect(screen.queryByText(/reopen the same link/i)).not.toBeInTheDocument();
+  await user.click(openAccount);
+  await screen.findByRole("heading", { name: "Now" });
+
+  act(() => void back());
+  expect(await screen.findByRole("link", accountLink)).toBeVisible();
+  expect(location()).toBe("/confirm");
+  expect(screen.getByRole("heading", recoveryHeading)).toHaveFocus();
+  expect(server.requests.filter((request) => request === endpoint)).toHaveLength(1);
+});
+
 test("opening the link while signed in keeps the existing member session", async () => {
   const user = userEvent.setup();
   server = mockSession(sam);
