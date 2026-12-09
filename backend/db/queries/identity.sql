@@ -117,6 +117,11 @@ UPDATE rate_limits SET
 WHERE key = sqlc.arg(key)
 RETURNING window_start, hits;
 
+-- name: PeekRateLimits :many
+-- The counters that exist among the keys, without counting a hit or locking
+-- anything: a request a full window refuses is refused before any work.
+SELECT key, window_start, hits FROM rate_limits WHERE key = ANY(sqlc.arg(keys)::bytea[]);
+
 -- name: GiveBackRateLimit :exec
 -- Takes back one hit counted in the window that started at window_start, for
 -- a request refused after it was counted. A window that has been restarted

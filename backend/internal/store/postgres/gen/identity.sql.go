@@ -419,6 +419,32 @@ func (q *Queries) HitRateLimit(ctx context.Context, arg HitRateLimitParams) (Hit
 	return i, err
 }
 
+const peekRateLimits = `-- name: PeekRateLimits :many
+SELECT key, window_start, hits FROM rate_limits WHERE key = ANY($1::bytea[])
+`
+
+// The counters that exist among the keys, without counting a hit or locking
+// anything: a request a full window refuses is refused before any work.
+func (q *Queries) PeekRateLimits(ctx context.Context, keys [][]byte) ([]RateLimit, error) {
+	rows, err := q.db.Query(ctx, peekRateLimits, keys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []RateLimit
+	for rows.Next() {
+		var i RateLimit
+		if err := rows.Scan(&i.Key, &i.WindowStart, &i.Hits); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const peekThrottles = `-- name: PeekThrottles :many
 SELECT key, blocked_until
 FROM sign_in_throttles
