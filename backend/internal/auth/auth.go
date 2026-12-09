@@ -82,6 +82,13 @@ func With(ctx context.Context, id Identity) context.Context {
 	return context.WithValue(tenant.With(ctx, id.HouseholdID), identityKey{}, id)
 }
 
+// Without returns ctx acting as nobody and for no household: an identity
+// and a tenant set further out (by the agent endpoint's gate, say) are
+// hidden from everything below.
+func Without(ctx context.Context) context.Context {
+	return context.WithValue(tenant.With(ctx, uuid.Nil), identityKey{}, nil)
+}
+
 // From returns the identity ctx carries, and false when the request is not
 // signed in.
 func From(ctx context.Context) (Identity, bool) {

@@ -132,8 +132,10 @@ func TestTheGateRefusesBadTokensAlike(t *testing.T) {
 		}
 		assert.Equal(t, first, rec.Body.String(), "%s: one answer for every case", name)
 		assert.NotContains(t, rec.Body.String(), "nope")
+		if name != "unknown" {
+			assert.Equal(t, "", f.token, "%s: a malformed header is looked up as no token, and counted", name)
+		}
 	}
-	assert.Equal(t, "", f.token, "a malformed header is looked up as no token, and counted")
 	assert.Nil(t, s.ctx, "the endpoint was never reached")
 }
 
@@ -198,4 +200,33 @@ func TestATokenIdentityOnlyServesAgentOperations(t *testing.T) {
 	h, _ = authPipeline(t, fakeAuth{id: auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New()}}, NewSessionCookie(true, 0))
 	rec = send(t, h, withSession(t, http.MethodGet, "/private", "good"))
 	assert.Equal(t, http.StatusNoContent, rec.Code)
+}
+
+// Behind the real gate, whose identity the request already carries: an
+// operation not offered to agents never sees it, secured or not, and
+// whether or not the authentication step runs for it.
+func TestTheGatesIdentityNeverReachesAnOperationNotOfferedToAgents(t *testing.T) {
+	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), Agent: &auth.AgentGrant{TokenID: uuid.New()}}
+	p, s := authPipeline(t, fakeAuth{id: id}, AgentTokenCarrier{})
+	h := clientaddr.New(nil).Middleware(AgentTokenGate(&tokens{id: id})(p))
+	get := func(target string) *httptest.ResponseRecorder {
+		t.Helper()
+		s.ctx = nil
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil)
+		req.Header.Set("Authorization", "Bearer good")
+		return send(t, h, req)
+	}
+	require.Equal(t, http.StatusNoContent, get("/secret").Code)
+	got, ok := auth.From(s.ctx)
+	require.True(t, ok, "an operation offered to agents acts as the token's member")
+	assert.Equal(t, id.MemberID, got.MemberID)
+
+	assert.Equal(t, http.StatusUnauthorized, get("/private").Code, "secured")
+	for _, target := range []string{"/private-open", "/private-ignoring"} {
+		require.Equal(t, http.StatusNoContent, get(target).Code, target)
+		_, ok := auth.From(s.ctx)
+		assert.False(t, ok, "%s: no identity", target)
+		_, ok = tenant.From(s.ctx)
+		assert.False(t, ok, "%s: no household", target)
+	}
 }

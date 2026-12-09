@@ -211,7 +211,9 @@ func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *h
 			return ctx, false
 		case id.Agent != nil && !step.agents:
 			// Not this operation: the token stays valid, so nothing is
-			// rejected on the client; the request goes on unidentified.
+			// rejected on the client; the request goes on unidentified,
+			// whatever identity it held before.
+			ctx = auth.Without(ctx)
 			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "access token used on an operation not offered to agents")
 		default:
 			ctx = auth.With(ctx, id)
@@ -232,6 +234,16 @@ func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *h
 		return ctx, false
 	}
 	return ctx, true
+}
+
+// dropAgentIdentity hides a token's identity, which the agent endpoint's
+// gate put on the request, from an operation not offered to agents, secured
+// or not, whether or not the authentication step runs for it.
+func dropAgentIdentity(ctx context.Context, agents bool) context.Context {
+	if id, ok := auth.From(ctx); ok && id.Agent != nil && !agents {
+		return auth.Without(ctx)
+	}
+	return ctx
 }
 
 // findProof returns the first carrier that finds a proof in r, and the

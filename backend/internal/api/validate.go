@@ -129,6 +129,7 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 		if c.upgrade[key] && !c.checkUpgrade(ctx, w, r) {
 			return
 		}
+		ctx = dropAgentIdentity(ctx, c.agents[key])
 		// Signup ignores cookies. Confirmation checks for an active session
 		// without changing the cookie.
 		if c.secured[key] || route.Operation.Extensions["x-ignore-session"] != true {

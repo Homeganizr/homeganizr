@@ -49,6 +49,19 @@ paths:
       operationId: getPrivate
       x-mcp: false
       responses: {"204": {description: ok}}
+  /private-open:
+    get:
+      operationId: getPrivateOpen
+      x-mcp: false
+      security: []
+      responses: {"204": {description: ok}}
+  /private-ignoring:
+    get:
+      operationId: getPrivateIgnoring
+      x-mcp: false
+      x-ignore-session: true
+      security: []
+      responses: {"204": {description: ok}}
 components:
   securitySchemes:
     session: {type: apiKey, in: cookie, name: homeganizr_session}
@@ -91,6 +104,8 @@ func authPipeline(t *testing.T, a Authenticator, carriers ...Carrier) (http.Hand
 		r.Post("/secret", h)
 		r.Get("/open", h)
 		r.Get("/private", h)
+		r.Get("/private-open", h)
+		r.Get("/private-ignoring", h)
 	})
 	require.NoError(t, err)
 	return p, s

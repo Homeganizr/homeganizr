@@ -394,7 +394,8 @@ func TestAgentTokenTableRules(t *testing.T) {
 	}))
 
 	// A revocation is final: neither the application role nor the
-	// migrations' role can clear it or move it.
+	// migrations' role can clear it, move it, or change who revoked it.
+	third := d.addMember(t, hh, "Lou", "violet")
 	_, err = d.admin.Exec(ctx, `UPDATE agent_tokens SET revoked_at = $2, revoked_by = member_id WHERE id = $1`, tok.ID, at.Add(time.Minute))
 	require.NoError(t, err)
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
@@ -403,6 +404,8 @@ func TestAgentTokenTableRules(t *testing.T) {
 		for _, sql := range []string{
 			`UPDATE agent_tokens SET revoked_at = NULL, revoked_by = NULL`,
 			`UPDATE agent_tokens SET revoked_at = revoked_at + interval '1 hour'`,
+			`UPDATE agent_tokens SET revoked_by = '` + third.String() + `'`,
+			`UPDATE agent_tokens SET revoked_by = NULL, revoked_at = now()`,
 		} {
 			_, err := tx.Exec(ctx, "SAVEPOINT s")
 			require.NoError(t, err)
@@ -415,22 +418,28 @@ func TestAgentTokenTableRules(t *testing.T) {
 	}))
 	_, err = d.admin.Exec(ctx, `UPDATE agent_tokens SET revoked_at = NULL, revoked_by = NULL WHERE id = $1`, tok.ID)
 	assert.Equal(t, "23514", pgCode(err), "not even the table's owner")
+	_, err = d.admin.Exec(ctx, `UPDATE agent_tokens SET revoked_by = $2 WHERE id = $1`, tok.ID, third)
+	assert.Equal(t, "23514", pgCode(err), "who revoked it: not even the table's owner")
 
 	// Removing the member, as the app does (the application role, in a
 	// household transaction), takes their tokens; the household's other
 	// tokens keep who revoked them only while that member exists.
 	second := d.addMember(t, hh, "Kim", "lime")
 	kims := d.addToken(t, hh, second, tokenHash("kim"), at)
+	byKim := d.addToken(t, hh, member, tokenHash("revoked by kim"), at)
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
 		tx, err := householdTx(ctx)
 		require.NoError(t, err)
-		_, err = tx.Exec(ctx, `UPDATE agent_tokens SET revoked_by = $2 WHERE id = $1`, tok.ID, second)
+		// Revoked by Kim, both columns set together, once.
+		_, err = tx.Exec(ctx, `UPDATE agent_tokens SET revoked_at = $3, revoked_by = $2 WHERE id = $1`, byKim.ID, second, at.Add(time.Minute))
 		require.NoError(t, err)
 		_, err = tx.Exec(ctx, `DELETE FROM members WHERE id = $1`, second)
 		return err
 	}))
 	assert.Zero(t, count(t, ctx, d.admin, `SELECT count(*) FROM agent_tokens WHERE id = $1`, kims.ID), "their tokens go with them")
-	assert.Equal(t, 1, count(t, ctx, d.admin, `SELECT count(*) FROM agent_tokens WHERE id = $1 AND revoked_by IS NULL AND revoked_at IS NOT NULL`, tok.ID))
+	assert.Equal(t, 1, count(t, ctx, d.admin, `SELECT count(*) FROM agent_tokens WHERE id = $1 AND revoked_by IS NULL AND revoked_at IS NOT NULL`, byKim.ID),
+		"the foreign key's action may still clear who revoked it")
+	assert.Equal(t, 1, count(t, ctx, d.admin, `SELECT count(*) FROM agent_tokens WHERE id = $1 AND revoked_by = $2`, tok.ID, member))
 }
 
 func TestTheHouseholdsLimitsOnAgents(t *testing.T) {
