@@ -15,7 +15,8 @@ import (
 const countActiveAgentTokens = `-- name: CountActiveAgentTokens :one
 SELECT count(*) FROM agent_tokens
 WHERE household_id = $1 AND member_id = $2
-    AND revoked_at IS NULL AND expires_at > $3
+    AND least(revoked_at, expires_at) > $3::timestamptz
+    AND revoked_at IS NULL
 `
 
 type CountActiveAgentTokensParams struct {
@@ -27,6 +28,26 @@ type CountActiveAgentTokensParams struct {
 // A member's tokens that work: not revoked and not expired at now.
 func (q *Queries) CountActiveAgentTokens(ctx context.Context, arg CountActiveAgentTokensParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countActiveAgentTokens, arg.HouseholdID, arg.MemberID, arg.Now)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countRecentAgentTokens = `-- name: CountRecentAgentTokens :one
+SELECT count(*) FROM agent_tokens
+WHERE household_id = $1 AND member_id = $2
+    AND created_at >= $3::timestamptz
+`
+
+type CountRecentAgentTokensParams struct {
+	HouseholdID uuid.UUID
+	MemberID    uuid.UUID
+	Since       time.Time
+}
+
+// The tokens a member created at or after @since, revoked or not.
+func (q *Queries) CountRecentAgentTokens(ctx context.Context, arg CountRecentAgentTokensParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countRecentAgentTokens, arg.HouseholdID, arg.MemberID, arg.Since)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -66,12 +87,13 @@ func (q *Queries) CreateAgentToken(ctx context.Context, arg CreateAgentTokenPara
 
 const getAgentSettings = `-- name: GetAgentSettings :one
 
-SELECT agent_access_enabled, agent_disabled_tools FROM households WHERE id = $1
+SELECT agent_access_enabled, agent_disabled_tools, agent_settings_version FROM households WHERE id = $1
 `
 
 type GetAgentSettingsRow struct {
-	AgentAccessEnabled bool
-	AgentDisabledTools []string
+	AgentAccessEnabled   bool
+	AgentDisabledTools   []string
+	AgentSettingsVersion int64
 }
 
 // Agent access (00012): the household's limits and the members' access
@@ -81,7 +103,7 @@ type GetAgentSettingsRow struct {
 func (q *Queries) GetAgentSettings(ctx context.Context, id uuid.UUID) (GetAgentSettingsRow, error) {
 	row := q.db.QueryRow(ctx, getAgentSettings, id)
 	var i GetAgentSettingsRow
-	err := row.Scan(&i.AgentAccessEnabled, &i.AgentDisabledTools)
+	err := row.Scan(&i.AgentAccessEnabled, &i.AgentDisabledTools, &i.AgentSettingsVersion)
 	return i, err
 }
 
@@ -167,14 +189,20 @@ const listAgentTokens = `-- name: ListAgentTokens :many
 SELECT id, member_id, name, access, tools, created_at, expires_at, last_used_at, revoked_at
 FROM agent_tokens
 WHERE household_id = $1 AND member_id = $2
-    AND (CASE WHEN revoked_at IS NOT NULL AND revoked_at < expires_at THEN revoked_at ELSE expires_at END) >= $3::timestamptz
-ORDER BY created_at DESC, id DESC
+    AND least(revoked_at, expires_at) >= $3::timestamptz
+ORDER BY (revoked_at IS NULL AND expires_at > $4::timestamptz) DESC,
+    CASE WHEN revoked_at IS NULL AND expires_at > $4::timestamptz THEN created_at END DESC,
+    least(revoked_at, expires_at) DESC,
+    id DESC
+LIMIT $5::integer
 `
 
 type ListAgentTokensParams struct {
 	HouseholdID uuid.UUID
 	MemberID    uuid.UUID
 	ListedSince time.Time
+	Now         time.Time
+	MaxRows     int32
 }
 
 type ListAgentTokensRow struct {
@@ -189,11 +217,20 @@ type ListAgentTokensRow struct {
 	RevokedAt  *time.Time
 }
 
-// A member's tokens, the newest first: those that work, and those that
-// stopped working (revoked or expired) at or after listed_since. The others
+// A member's tokens: those that work at @now, the newest first, then those
+// that stopped working (revoked or expired) at or after @listed_since, the
+// most recently ended first; at most @max_rows of them. A token stops
+// working at its revocation if earlier than its expiry, otherwise at its
+// expiry: least(revoked_at, expires_at), as least ignores a NULL. The others
 // stay in the table and are not listed.
 func (q *Queries) ListAgentTokens(ctx context.Context, arg ListAgentTokensParams) ([]ListAgentTokensRow, error) {
-	rows, err := q.db.Query(ctx, listAgentTokens, arg.HouseholdID, arg.MemberID, arg.ListedSince)
+	rows, err := q.db.Query(ctx, listAgentTokens,
+		arg.HouseholdID,
+		arg.MemberID,
+		arg.ListedSince,
+		arg.Now,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -296,27 +333,53 @@ func (q *Queries) TouchAgentToken(ctx context.Context, arg TouchAgentTokenParams
 
 const updateAgentSettings = `-- name: UpdateAgentSettings :one
 UPDATE households SET
-    agent_access_enabled = coalesce($1, agent_access_enabled),
-    agent_disabled_tools = coalesce($2::text[], agent_disabled_tools)
-WHERE id = $3
-RETURNING agent_access_enabled, agent_disabled_tools
+    agent_access_enabled = coalesce($1::boolean, agent_access_enabled),
+    agent_disabled_tools = ARRAY(
+        SELECT DISTINCT t FROM unnest(agent_disabled_tools || $2::text[]) AS t
+        WHERE t <> ALL ($3::text[])
+        ORDER BY t
+    ),
+    agent_settings_version = agent_settings_version + 1
+WHERE id = $4
+    AND (agent_access_enabled IS DISTINCT FROM coalesce($1::boolean, agent_access_enabled)
+        OR agent_disabled_tools IS DISTINCT FROM ARRAY(
+            SELECT DISTINCT t FROM unnest(agent_disabled_tools || $2::text[]) AS t
+            WHERE t <> ALL ($3::text[])
+            ORDER BY t
+        ))
+RETURNING agent_access_enabled, agent_disabled_tools, agent_settings_version
 `
 
 type UpdateAgentSettingsParams struct {
-	Enabled       *bool
-	DisabledTools []string
-	ID            uuid.UUID
+	Enabled   *bool
+	SwitchOff []string
+	SwitchOn  []string
+	ID        uuid.UUID
 }
 
 type UpdateAgentSettingsRow struct {
-	AgentAccessEnabled bool
-	AgentDisabledTools []string
+	AgentAccessEnabled   bool
+	AgentDisabledTools   []string
+	AgentSettingsVersion int64
 }
 
-// Each setting given (not NULL) is written, the other keeps its value.
+// Applies a change to the limits in one statement, against the row as it is
+// when the statement writes: enabled is written when given (not NULL), the
+// tools in switch_off are added to the switched-off list and those in
+// switch_on taken out; every other tool keeps its state. Two changes at the
+// same moment are applied one after the other, the second against the
+// first's result (PostgreSQL evaluates the SET and WHERE again on the newest
+// row), so neither undoes the other. The list is kept sorted and without
+// repeats. The version grows only when something changes: no row comes back
+// when the change would leave everything as it is.
 func (q *Queries) UpdateAgentSettings(ctx context.Context, arg UpdateAgentSettingsParams) (UpdateAgentSettingsRow, error) {
-	row := q.db.QueryRow(ctx, updateAgentSettings, arg.Enabled, arg.DisabledTools, arg.ID)
+	row := q.db.QueryRow(ctx, updateAgentSettings,
+		arg.Enabled,
+		arg.SwitchOff,
+		arg.SwitchOn,
+		arg.ID,
+	)
 	var i UpdateAgentSettingsRow
-	err := row.Scan(&i.AgentAccessEnabled, &i.AgentDisabledTools)
+	err := row.Scan(&i.AgentAccessEnabled, &i.AgentDisabledTools, &i.AgentSettingsVersion)
 	return i, err
 }

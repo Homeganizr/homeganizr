@@ -41,12 +41,13 @@ type Credential struct {
 }
 
 type Household struct {
-	ID                 uuid.UUID
-	TimeZone           string
-	CreatedAt          time.Time
-	RollForwardAt      time.Time
-	AgentAccessEnabled bool
-	AgentDisabledTools []string
+	ID                   uuid.UUID
+	TimeZone             string
+	CreatedAt            time.Time
+	RollForwardAt        time.Time
+	AgentAccessEnabled   bool
+	AgentDisabledTools   []string
+	AgentSettingsVersion int64
 }
 
 type Invite struct {

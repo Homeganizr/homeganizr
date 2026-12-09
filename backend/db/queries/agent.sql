@@ -4,15 +4,34 @@
 -- enforces the same rule a second time.
 
 -- name: GetAgentSettings :one
-SELECT agent_access_enabled, agent_disabled_tools FROM households WHERE id = $1;
+SELECT agent_access_enabled, agent_disabled_tools, agent_settings_version FROM households WHERE id = $1;
 
 -- name: UpdateAgentSettings :one
--- Each setting given (not NULL) is written, the other keeps its value.
+-- Applies a change to the limits in one statement, against the row as it is
+-- when the statement writes: enabled is written when given (not NULL), the
+-- tools in switch_off are added to the switched-off list and those in
+-- switch_on taken out; every other tool keeps its state. Two changes at the
+-- same moment are applied one after the other, the second against the
+-- first's result (PostgreSQL evaluates the SET and WHERE again on the newest
+-- row), so neither undoes the other. The list is kept sorted and without
+-- repeats. The version grows only when something changes: no row comes back
+-- when the change would leave everything as it is.
 UPDATE households SET
-    agent_access_enabled = coalesce(sqlc.narg(enabled), agent_access_enabled),
-    agent_disabled_tools = coalesce(sqlc.narg(disabled_tools)::text[], agent_disabled_tools)
+    agent_access_enabled = coalesce(sqlc.narg(enabled)::boolean, agent_access_enabled),
+    agent_disabled_tools = ARRAY(
+        SELECT DISTINCT t FROM unnest(agent_disabled_tools || @switch_off::text[]) AS t
+        WHERE t <> ALL (@switch_on::text[])
+        ORDER BY t
+    ),
+    agent_settings_version = agent_settings_version + 1
 WHERE id = @id
-RETURNING agent_access_enabled, agent_disabled_tools;
+    AND (agent_access_enabled IS DISTINCT FROM coalesce(sqlc.narg(enabled)::boolean, agent_access_enabled)
+        OR agent_disabled_tools IS DISTINCT FROM ARRAY(
+            SELECT DISTINCT t FROM unnest(agent_disabled_tools || @switch_off::text[]) AS t
+            WHERE t <> ALL (@switch_on::text[])
+            ORDER BY t
+        ))
+RETURNING agent_access_enabled, agent_disabled_tools, agent_settings_version;
 
 -- name: LockAgentTokenOwner :one
 -- Before a token is created: holds the member's row until the transaction
@@ -27,21 +46,35 @@ SELECT id FROM members WHERE household_id = $1 AND id = $2 FOR NO KEY UPDATE;
 -- A member's tokens that work: not revoked and not expired at now.
 SELECT count(*) FROM agent_tokens
 WHERE household_id = @household_id AND member_id = @member_id
-    AND revoked_at IS NULL AND expires_at > @now;
+    AND least(revoked_at, expires_at) > @now::timestamptz
+    AND revoked_at IS NULL;
+
+-- name: CountRecentAgentTokens :one
+-- The tokens a member created at or after @since, revoked or not.
+SELECT count(*) FROM agent_tokens
+WHERE household_id = @household_id AND member_id = @member_id
+    AND created_at >= @since::timestamptz;
 
 -- name: CreateAgentToken :exec
 INSERT INTO agent_tokens (id, household_id, member_id, token_hash, name, access, tools, created_at, expires_at)
 VALUES (@id, @household_id, @member_id, @token_hash, @name, @access, @tools::text[], @created_at, @expires_at);
 
 -- name: ListAgentTokens :many
--- A member's tokens, the newest first: those that work, and those that
--- stopped working (revoked or expired) at or after listed_since. The others
+-- A member's tokens: those that work at @now, the newest first, then those
+-- that stopped working (revoked or expired) at or after @listed_since, the
+-- most recently ended first; at most @max_rows of them. A token stops
+-- working at its revocation if earlier than its expiry, otherwise at its
+-- expiry: least(revoked_at, expires_at), as least ignores a NULL. The others
 -- stay in the table and are not listed.
 SELECT id, member_id, name, access, tools, created_at, expires_at, last_used_at, revoked_at
 FROM agent_tokens
 WHERE household_id = @household_id AND member_id = @member_id
-    AND (CASE WHEN revoked_at IS NOT NULL AND revoked_at < expires_at THEN revoked_at ELSE expires_at END) >= @listed_since::timestamptz
-ORDER BY created_at DESC, id DESC;
+    AND least(revoked_at, expires_at) >= @listed_since::timestamptz
+ORDER BY (revoked_at IS NULL AND expires_at > @now::timestamptz) DESC,
+    CASE WHEN revoked_at IS NULL AND expires_at > @now::timestamptz THEN created_at END DESC,
+    least(revoked_at, expires_at) DESC,
+    id DESC
+LIMIT @max_rows::integer;
 
 -- name: GetAgentToken :one
 -- One token of a member, locked until the transaction ends.
