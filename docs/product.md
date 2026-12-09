@@ -179,7 +179,7 @@ flowchart LR
 - **Order inside a section** (orchestrator's decision). Today: in the order the tasks were created, oldest first. Still open: the earliest date first. Any time: tasks with a deadline first, the nearest deadline first, then tasks with no date, oldest first. Within one day, a [[#Time of day|time of day]] comes before all of this: see [[#The order of a day]].
 - **Empty sections** (from the mockup). Today always shows, with a plain line when nothing is planned. Still open and Any time are hidden while they hold nothing.
 - **The line under a title** (orchestrator's decision, from the mockup's wording). Today: "One-off". Still open: "Since" and the date, then "one-off". Any time: "By" and the date, or "Whenever", then "one-off". A date outside the current year shows its year. No count of days, no word such as "late" or "overdue" ([[#Principles]], principle 1).
-- **The filters** on the mockup (who, room) belong to their own slice and are not on the screen yet.
+- **The filters** (who, room) narrow the three sections: see [[#Filters]].
 - **A new day** (orchestrator's decision). An open Now screen is read again when the window comes back to the front and after any reconnection. It does not yet turn over by itself at midnight while it stays in front; that is its own issue, "Now turns over to the new day by itself at midnight".
 
 ### The editor, for a one-off task
@@ -195,7 +195,7 @@ flowchart LR
 - **Not in the editor yet:** "Done before". Deleting is in the editor's last panel ([[#Deleting]]). A one-off task cannot be paused ([[#Pausing]]).
 - After saving or cancelling, the editor returns to the screen it was opened from (with the one exception of a task saved for a later day, above). While a save is on its way the form cannot be changed.
 - A person or a room removed by someone else while the editor is open falls back, visibly, to "Nobody" or "No room".
-- **Plain notes, at the field concerned.** An empty title, or "on a day" or "by a deadline" with no day chosen, gets a note when the form is submitted, without anything being sent. A date in the past, a person or a room that has just been removed, and the limits below get the server's note. A task that no longer exists shows "This task isn't here any more." with a way back to Now.
+- **Plain notes, at the field concerned.** An empty title, or "on a day" or "by a deadline" with no day chosen, gets a note when the form is submitted, without anything being sent. A date in the past, a person or a room that has just been removed, and the limits below get the server's note. A task that no longer exists shows "This task isn't here any more." with a way back to Now, which keeps the [[#Filters|filter]] the editor was opened with.
 
 Current text validation gaps: the shared room-name and title validator can trim some control characters from the edges before checking them. The editor can omit a note consisting entirely of invalid whitespace before the server sees it.
 
@@ -412,7 +412,7 @@ The screen that shows what is coming: every task with a day after today, grouped
 - **A row** is the row of Now: the [[#On a row|time]] when the task has one, in the member's [[#Time format|time format]], the title, which opens the editor, the schedule in the same words as on Now ("Every 2 weeks", "Every month after it's done", "One-off"), and the person and room. A one-off task shown on its deadline day reads "Deadline", then "one-off". No row says "Since" or "By": the date is the heading it sits under.
 - **Date headings.** Each date has a heading: "Tomorrow" for the first day, the weekday for the others, with the date under it and, except for tomorrow, how far it is ("this week", "next week", "in two weeks", up to "in five weeks"; weeks run Monday to Sunday). On a phone the heading of the date being read stays at the top of the list.
 - **Jumping to a date, on computer** (from the mockup). Beside the list a small calendar shows the weeks the screen covers, Monday to Sunday. Days with something planned are raised keys; pressing one moves the list, and the keyboard, to that date. Today is lit and opens Now. The calendar is not shown on a phone.
-- **The filters** on the mockup (who, room) belong to their own slice.
+- **The filters** (who, room) narrow the list: see [[#Filters]].
 
 ### Acting early
 
@@ -465,11 +465,11 @@ The screen that shows the tasks themselves, not their dates: every task of the h
 
 - "On the list now" gives no date and counts nothing: it says where the task is, not since when ([[#Principles]], principle 1). A paused row says nothing about when or by whom it was paused.
 - **The time of day** follows the next date on the row of a task that has one, in the member's [[#Time format|time format]]. A paused row shows none.
-- **Find.** A field searches by name: a row stays when its title contains what was typed, ignoring case and accents. It applies to both sections. When nothing matches, the screen says "No tasks match" with a "Show every task" key that empties the field.
+- **Find.** A field searches by name: a row stays when its title contains what was typed, ignoring case and accents. It applies to both sections. When nothing matches, the screen says "No tasks match" with a "Show every task" key that empties the field and the [[#Filters|filters]].
 - **Sort**, for Running: **Next date** (the default) or **A to Z**. By next date: the tasks on Now for today first, then those on the list from earlier days, the earliest first, then the later dates in order, then deadlines with them at their date, and the tasks with no date last; inside one date, [[#The order of a day]]. A to Z is by title in the member's language, ignoring case and accents. Paused is always A to Z.
 - **Find and Sort are in the address**, like every choice of view: they are still there after a visit to the editor, a reload or the back key, and are not saved with the account.
 - **Nothing yet.** With no task at all, the screen says "No tasks yet" and offers to add one.
-- **The filters** on the mockup (who, room) belong to their own slice.
+- **The filters** (who, room) narrow the list: see [[#Filters]].
 
 ### Pausing and resuming
 
@@ -520,11 +520,40 @@ stateDiagram-v2
 
 - Each member signs in with their own account. All members see all tasks in the household.
 - A task may be assigned to one member and to one room. Both are optional.
-- Members can filter tasks by "mine", by member, by "nobody's" (unassigned) and by room.
+- Members can filter tasks by "mine", by member, by "nobody's" (unassigned) and by room: see [[#Filters]].
 - Any member can create, edit, complete and discard any task, and manage rooms.
 - The member who created the household is its **owner**. Only the owner can change household settings (such as agent access) and add or remove members. There is one owner in v1 and ownership cannot be transferred.
 - Each member has a colour marker, unique within the household.
 - Removing a room leaves its tasks without a room. Removing a member leaves their tasks unassigned. Both ask for confirmation.
+
+### Filters
+
+A member narrows what they see to their own tasks, another member's, nobody's, or a room. The filters are on Now, Upcoming and All tasks, and behave the same on each. They only choose what is shown: nothing about a task changes, and every member still sees every task by choosing **Everyone**.
+
+- **Who.** Everyone (the start), Mine, one key for each other member in the order House lists them, then Nobody's: the tasks given to no one. Always shown, also when there is no task yet.
+- **Room.** Any room (the start), then one key for each room in the household's order ([[#Rooms]]). Not shown while the household has no room. There is no key for "no room" (owner's decision, 2026-12-08).
+- **Together.** A choice of who and a choice of room combine: a task is shown when it matches both. On All tasks they also combine with Find and with the sort, and narrow the Paused section like the running one; a section left with nothing is not shown.
+- **No scoreboard.** No key carries a count, and nothing near the filters says how much a member has to do, has done or has left ([[#Principles]]).
+- **Nobody's is ordinary.** A task given to no one, or to no room, is not something to fix, and no wording says otherwise.
+- **In the address** (orchestrator's decision, open to the owner's correction): `who=me`, `who=none` or `who=` a member, and `room=` a room; nothing for Everyone and Any room. Reloading keeps the filter. Each choice is a step that back undoes. A link shared with another member shows them the same filter, and `who=me` is always the member reading it.
+- **It follows the member** (owner's decision, 2026-12-08). The links between Now, Upcoming and All tasks carry the filter, so "Mine" stays "Mine" from one screen to the next, and the editor's way back returns to the filtered screen it was opened from; the editor's ways out that lead to Now keep the filter too. All tasks' Find and sort stay its own. Nothing is kept on the device: opening the app starts with Everyone and Any room, and so does reaching a list through the menu from House or from the editor (orchestrator's decision).
+- **A member or a room that is gone.** A filter on a member who was removed or a room that was deleted, in an old link or while the screen is open, goes back to Everyone or Any room without a note or an error (orchestrator's decision); the tasks themselves are then nobody's or without a room, as [[#People and rooms]] says.
+- **Nothing matches.** When the filter hides everything a screen had, the screen says so in its own words ("Nothing here today" on Now, "Nothing coming up here" on Upcoming, "No tasks match" on All tasks), with a key that shows everything again. On All tasks that key also empties Find and keeps the sort. A screen that had nothing anyway keeps its usual words, filter or not (orchestrator's decision): the filter is not what emptied it. On Now, Today alone says "Nothing here today" when the filter hid its rows and the other sections still show some.
+- **A row being undone stays.** On Now and Upcoming a row just completed or discarded keeps its place until its undo ends, whatever the filter.
+- **Upcoming's calendar.** A day with nothing matching is not listed, and its day on the small calendar is not a key.
+- **Live.** A task changed by someone else leaves or joins the filtered list without a reload ([[#Live updates]]); the keys follow members who join or leave and rooms that are added, renamed, moved or removed.
+
+```mermaid
+flowchart TD
+    A[Address read: who and room] --> B{Member and room lists loaded?}
+    B -- not yet --> W[Keep the filter as asked]
+    B -- yes --> C{Member or room still there?}
+    C -- yes --> D[Show the tasks matching both]
+    C -- no --> E[Back to Everyone or Any room, address cleaned]
+    E --> D
+    D --> F{Anything to show?}
+    F -- no --> G[Filtered empty state with a key to show everything]
+```
 
 ### Rooms
 
@@ -625,8 +654,8 @@ How this is built, with the messages sent and a diagram of the path of a change,
 | Sign in | Member login. |
 | Create and confirm a household | Request a confirmation email and finish household creation with the link and the chosen password. |
 | Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. Built for all three kinds of task ([[#One-off tasks on Now]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]). |
-| Upcoming | What is coming in the five weeks from tomorrow, grouped by date, each date in [[#The order of a day\|the order of a day]]. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. The nearest occurrence of a task can be completed or discarded early. Built, without its filters ([[#Upcoming]]). |
-| All tasks | Lists the tasks that have something to do, with the schedule in words and the next date, or "On the list now" for one still open from an earlier day. It searches by name, sorts by next date or name, and groups paused tasks in their own section. Built, without its filters ([[#All tasks]]). |
+| Upcoming | What is coming in the five weeks from tomorrow, grouped by date, each date in [[#The order of a day\|the order of a day]]. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. The nearest occurrence of a task can be completed or discarded early. Built, with its [[#Filters\|filters]] ([[#Upcoming]]). |
+| All tasks | Lists the tasks that have something to do, with the schedule in words and the next date, or "On the list now" for one still open from an earlier day. It searches by name, sorts by next date or name, and groups paused tasks in their own section. Built, with its [[#Filters\|filters]] ([[#All tasks]]). |
 | Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]), with pause and delete ([[#All tasks]]); "Done before" is not in it yet. |
 | House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language and [[#Time format\|time format]] here. The sections come in that order: rooms, members, language, time format. All four are built; members and invites follow [[#Members and invites]]. |
 | Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |

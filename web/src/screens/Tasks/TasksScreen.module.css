@@ -14,7 +14,8 @@
   color: var(--text-strong);
 }
 
-.find { margin-bottom: var(--space-6); }
+/* The Find field is the first thing in the filter panel and spans it. */
+.find { display: grid; gap: 8px; min-width: 0; grid-column: 1 / -1; }
 .search { position: relative; max-width: 520px; }
 .search input { padding-left: 40px; }
 .searchIcon { position: absolute; left: 13px; bottom: 14px; width: 16px; height: 16px; fill: var(--text-faint); pointer-events: none; }

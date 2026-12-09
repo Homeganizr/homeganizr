@@ -19,6 +19,19 @@
     "signedInAs": "Sesión de {{name}}",
     "signOutFailed": "No pudimos cerrar tu sesión, así que sigue abierta. Inténtalo de nuevo en un momento."
   },
+  "filters": {
+    "who": "Quién",
+    "room": "Zona",
+    "everyone": "Todos",
+    "mine": "Yo",
+    "nobodys": "Nadie",
+    "anyRoom": "Cualquier zona",
+    "labelNow": "Filtrar tareas",
+    "labelUpcoming": "Filtrar próximas tareas",
+    "labelTasks": "Buscar y filtrar tareas",
+    "showEverything": "Mostrar todo",
+    "cleared": "Filtros quitados. Se muestra todo."
+  },
   "screens": {
     "now": {
       "title": "Ahora",
@@ -89,7 +102,9 @@
       "metaCalNth_one": "el {{nth}} {{weekday}}, cada mes",
       "metaCalNth_many": "el {{nth}} {{weekday}}, cada {{count}} meses",
       "metaCalNth_other": "el {{nth}} {{weekday}}, cada {{count}} meses",
-      "metaSinceCalendar": "Desde el {{date}} · {{rule}}"
+      "metaSinceCalendar": "Desde el {{date}} · {{rule}}",
+      "filteredTitle": "Nada aquí hoy",
+      "filteredText": "Nada para hoy coincide con estos filtros."
     },
     "upcoming": {
       "title": "Próximas",
@@ -115,7 +130,10 @@
       "calendarRange": "del {{from}} al {{to}}",
       "calendarNote": "Los días en relieve tienen algo previsto. Pulsa uno para ir a él.",
       "calendarToday": "Hoy, {{date}}: abrir Ahora",
-      "calendarNothing": "{{date}}, nada previsto"
+      "calendarNothing": "{{date}}, nada previsto",
+      "filteredTitle": "Nada a la vista aquí",
+      "filteredText": "Nada previsto para las próximas cinco semanas coincide con estos filtros.",
+      "asideLabel": "Filtros y calendario"
     },
     "tasks": {
       "title": "Todas las tareas",
@@ -125,7 +143,6 @@
       "emptyTitle": "Aún no hay tareas",
       "emptyText": "Añade el primer trabajo de la casa y vivirá aquí.",
       "noMatchTitle": "Ninguna tarea coincide",
-      "noMatchText": "Prueba con otra palabra, o vacía la búsqueda para ver todas las tareas.",
       "showAll": "Ver todas las tareas",
       "findLabel": "Buscar",
       "findPlaceholder": "Nombre de la tarea",
@@ -147,7 +164,8 @@
       "nextBy": "A más tardar el {{date}}",
       "nextAnyTime": "Cuando sea",
       "edit": "Editar",
-      "editName": "Editar {{title}}"
+      "editName": "Editar {{title}}",
+      "noMatchText": "Prueba con otra palabra o quita los filtros para ver todas las tareas."
     },
     "house": {
       "title": "Casa",

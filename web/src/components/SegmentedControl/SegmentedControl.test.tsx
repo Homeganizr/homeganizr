@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { SegmentedControl } from "./SegmentedControl";
@@ -84,4 +84,25 @@ test("a disabled key cannot be chosen", async () => {
   );
   await user.click(screen.getByRole("radio", { name: "B" }));
   expect(screen.getByRole("radio", { name: "B" })).toBeDisabled();
+});
+
+test("a scrolling row says on which side more keys wait", () => {
+  const sizes = { scrollWidth: 600, clientWidth: 300 };
+  const spies = [
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(() => sizes.scrollWidth),
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => sizes.clientWidth),
+  ];
+  try {
+    render(<SegmentedControl legend="Room" name="room" scroll value="all" onChange={() => undefined} options={options} />);
+    const box = screen.getByRole("group", { name: "Room" }).querySelector("[data-more]") as HTMLElement;
+    expect(box).toHaveAttribute("data-more", "end");
+    box.scrollLeft = 150;
+    act(() => void box.dispatchEvent(new Event("scroll")));
+    expect(box).toHaveAttribute("data-more", "both");
+    box.scrollLeft = 300;
+    act(() => void box.dispatchEvent(new Event("scroll")));
+    expect(box).toHaveAttribute("data-more", "start");
+  } finally {
+    spies.forEach((spy) => spy.mockRestore());
+  }
 });

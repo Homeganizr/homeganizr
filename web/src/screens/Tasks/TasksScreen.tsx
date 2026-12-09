@@ -9,6 +9,9 @@ import { SegmentedControl } from "../../components/SegmentedControl/SegmentedCon
 import { TextInput } from "../../components/TextInput/TextInput";
 import { TimePlate } from "../../components/TimePlate/TimePlate";
 import { Heading, Label } from "../../components/Type/Type";
+import { FilterPanel } from "../../filters/FilterPanel";
+import { noFilter, withFilter, type Filter } from "../../filters/filter";
+import { useFilter } from "../../filters/useFilter";
 import { useFormat } from "../../i18n/format";
 import { useLanguage } from "../../i18n";
 import { addDays } from "../../lib/days";
@@ -51,6 +54,7 @@ export function TasksScreen() {
   const queryClient = useQueryClient();
   const readMessage = useReadFailure(list);
   const [params, setParams] = useSearchParams();
+  const filters = useFilter();
   const urlSearch = params.get(searchParam) ?? "";
   const urlSort = sortOf(params.get(sortParam));
   // What is typed and chosen is shown at once (so the caret never lags behind the router) and written to the address
@@ -72,14 +76,16 @@ export function TasksScreen() {
     setSearch(urlSearch);
     setSort(urlSort);
   }, [key, urlSearch, urlSort]);
-  function write(nextSearch: string, nextSort: Sort) {
+  // The filter is written with them (Who and Room are in the same address), from the filter the screen is showing.
+  function write(nextSearch: string, nextSort: Sort, nextFilter: Filter = filters.filter, replace = true) {
     setSearch(nextSearch);
     setSort(nextSort);
     const next = new URLSearchParams();
     if (nextSearch !== "") next.set(searchParam, nextSearch);
     if (nextSort !== defaultSort) next.set(sortParam, nextSort);
-    pending.current.push(next.toString());
-    setParams(next, { replace: true });
+    const written = withFilter(next, nextFilter);
+    pending.current.push(written.toString());
+    setParams(written, { replace });
   }
   const find = (value: string) => write(value, sort);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -107,8 +113,10 @@ export function TasksScreen() {
   }, [showError, data]);
   const today = data?.today;
   const total = data ? data.running.length + data.paused.length : 0;
-  const shownRunning = data ? data.running.filter((task) => titleMatches(task.title, search, language)) : [];
-  const shownPaused = data ? data.paused.filter((task) => titleMatches(task.title, search, language)) : [];
+  // Find, Who and Room all apply, to both sections.
+  const passes = (task: RunningTask | PausedTask) => titleMatches(task.title, search, language) && filters.matches(task);
+  const shownRunning = data ? data.running.filter(passes) : [];
+  const shownPaused = data ? data.paused.filter(passes) : [];
   const runningRows = sort === "az" ? byTitle(shownRunning, language) : shownRunning;
 
   function scheduleOf(task: RunningTask | PausedTask) {
@@ -186,6 +194,7 @@ export function TasksScreen() {
     <>
       <PageHead title={t("screens.tasks.title")} sub={t("screens.tasks.sub")} />
 
+      {filters.region}
       {list.isPending && !showError ? <p className={styles.hint}>{t("screens.tasks.loading")}</p> : null}
       {showError && !data ? <EmptyState title={readMessage ?? t("screens.tasks.loadFailed")} action={tryAgain} /> : null}
       {/* A refresh the server refused (while the household is being brought up to date): the list stays, and the reason is said. */}
@@ -196,39 +205,53 @@ export function TasksScreen() {
         </div>
       ) : null}
 
-      {data && total === 0 ? (
-        <EmptyState
-          page
-          title={t("screens.tasks.emptyTitle")}
-          iconPath={listPath}
-          action={
-            <ButtonLink ref={addRef} to="/tasks/new" state={editorLink} variant="primary" size="sm">
-              <ButtonPlus /> {t("shell.addTask")}
-            </ButtonLink>
-          }
-        >
-          {t("screens.tasks.emptyText")}
-        </EmptyState>
-      ) : null}
-
-      {data && total > 0 ? (
+      {data ? (
         <>
-          <div className={styles.find}>
-            <div className={styles.search}>
-              <svg className={styles.searchIcon} viewBox="0 0 16 16" aria-hidden="true">
-                <path d={searchPath} />
-              </svg>
-              <TextInput
-                ref={searchRef}
-                type="search"
-                label={t("screens.tasks.findLabel")}
-                placeholder={t("screens.tasks.findPlaceholder")}
-                autoComplete="off"
-                value={search}
-                onChange={(event) => find(event.target.value)}
-              />
+          <FilterPanel
+            label={t("filters.labelTasks")}
+            filter={filters.filter}
+            others={filters.others}
+            rooms={filters.rooms}
+            onChange={(next) => write(search, sort, { ...filters.filter, ...next }, false)}
+          >
+            {total > 0 ? (
+            <div className={styles.find}>
+              <Label>
+                <span aria-hidden="true">{t("screens.tasks.findLabel")}</span>
+              </Label>
+              <div className={styles.search}>
+                <svg className={styles.searchIcon} viewBox="0 0 16 16" aria-hidden="true">
+                  <path d={searchPath} />
+                </svg>
+                <TextInput
+                  ref={searchRef}
+                  type="search"
+                  label={t("screens.tasks.findLabel")}
+                  hideLabel
+                  placeholder={t("screens.tasks.findPlaceholder")}
+                  autoComplete="off"
+                  value={search}
+                  onChange={(event) => find(event.target.value)}
+                />
+              </div>
             </div>
-          </div>
+            ) : null}
+          </FilterPanel>
+
+          {data && total === 0 ? (
+            <EmptyState
+              page
+              title={t("screens.tasks.emptyTitle")}
+              iconPath={listPath}
+              action={
+                <ButtonLink ref={addRef} to="/tasks/new" state={editorLink} variant="primary" size="sm">
+                  <ButtonPlus /> {t("shell.addTask")}
+                </ButtonLink>
+              }
+            >
+              {t("screens.tasks.emptyText")}
+            </EmptyState>
+          ) : null}
 
           {nothingMatches ? (
             <EmptyState
@@ -239,8 +262,9 @@ export function TasksScreen() {
                 <Button
                   size="sm"
                   onClick={() => {
-                    find("");
-                    searchRef.current?.focus();
+                    // Find, Who and Room are cleared (Sort stays): a new history entry, so that back brings them back.
+                    write("", sort, noFilter, false);
+                    filters.cleared(t("filters.cleared"));
                   }}
                 >
                   {t("screens.tasks.showAll")}

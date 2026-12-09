@@ -52,7 +52,7 @@ const all = {
   paused: (page: Page) => page.getByRole("region", { name: "Paused", exact: true }),
   row: (page: Page, title: string) => page.locator("main li").filter({ has: page.getByRole("link", { name: title, exact: true }) }),
   titles: (section: Locator) => section.locator("li").evaluateAll((items) => items.map((item) => item.querySelector("a")?.textContent ?? "")),
-  find: (page: Page) => page.getByLabel("Find"),
+  find: (page: Page) => page.getByRole("searchbox", { name: "Find" }),
   sort: (page: Page, name: "Next date" | "A to Z") => page.locator("label").filter({ has: page.getByRole("radio", { name, exact: true }) }),
   edit: (page: Page, title: string) => page.getByRole("link", { name: `Edit ${title}`, exact: true }),
   time: (row: Locator) => row.locator("time[datetime*=':']"),
@@ -223,7 +223,8 @@ for (const viewport of [phone, computer]) {
       await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(0);
       await page.getByRole("button", { name: "Show every task" }).click();
       await expect(all.find(page)).toHaveValue("");
-      await expect(all.find(page)).toBeFocused();
+      // the key that was pressed is gone: focus goes to the "Everyone" key of the same panel
+      await expect(page.getByRole("radio", { name: "Everyone", exact: true })).toBeFocused();
       await expect(all.row(page, "Take out the bins")).toBeVisible();
       await expect(all.row(page, "Épousseter les cadres")).toBeVisible();
     });
@@ -620,7 +621,7 @@ for (const [code, name] of [["fr", "Français"], ["es", "Español"]] as const) {
       await expect(page.getByRole("heading", { level: 2, name: words(code, "screens.tasks.running"), exact: true })).toBeVisible();
       await expect(page.getByRole("heading", { level: 2, name: words(code, "screens.tasks.paused"), exact: true })).toBeVisible();
       await expect(page.getByText(words(code, "screens.tasks.pausedNote"))).toBeVisible();
-      await expect(page.getByLabel(words(code, "screens.tasks.findLabel"))).toBeVisible();
+      await expect(page.getByRole("searchbox", { name: words(code, "screens.tasks.findLabel") })).toBeVisible();
       // no English left on the screen
       await expect(page.getByRole("main")).not.toContainText(/All tasks|Running|Nothing new|Next date|A to Z|Tomorrow|Any time/);
       expect(await noSideScroll(page)).toBe(true);

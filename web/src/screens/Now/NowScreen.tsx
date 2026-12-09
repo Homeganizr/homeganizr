@@ -7,6 +7,8 @@ import { EmptyState } from "../../components/EmptyState/EmptyState";
 import { SectionHeader } from "../../components/SectionHeader/SectionHeader";
 import { TaskCard } from "../../components/TaskCard/TaskCard";
 import { UndoRow } from "../../components/UndoRow/UndoRow";
+import { FilterPanel } from "../../filters/FilterPanel";
+import { useFilter } from "../../filters/useFilter";
 import { useFormat } from "../../i18n/format";
 import { PageHead } from "../../shell/PageHead";
 import { savedFor, useEditorLinkState } from "../../tasks/backTarget";
@@ -35,6 +37,7 @@ export function NowScreen() {
   const location = useLocation();
   const navigate = useNavigate();
   const now = useNow();
+  const filters = useFilter();
   const timeFormat = useMe().data?.member.time_format;
   const { region, note, setNote, announce, add, clear, announcedRef } = useRowFeedback<Note | { kind: "savedLater"; date: string }>();
   const todayId = useId();
@@ -141,9 +144,21 @@ export function NowScreen() {
     );
   }
 
+  /**
+   * What a section shows under the filter. A row waiting out its Undo stays whatever the filter says, so that Undo is
+   * there until it ends.
+   */
+  const shown = (name: NowSection) => rows.items[name].filter((item) => item.pending || filters.matches(item.entry));
+
+  // The filter has left the whole of Now with nothing, and took at least one row away somewhere: Today says so in the
+  // filtered words, even when Today itself had no rows. When it hid nothing, the ordinary words stay.
+  const emptiedByFilter = filters.active && sectionKeys.every((name) => shown(name).length === 0) && sectionKeys.some((name) => rows.items[name].length > 0);
+
   function section(name: NowSection, id: string, title: string, noteText: string, always: boolean) {
-    const items = rows.items[name];
+    const items = shown(name);
     if (!items.length && !always) return null;
+    // Empty because of the filter (and not because there is nothing today): its own words, and a way back.
+    const hiddenByFilter = filters.active && (rows.items[name].length > 0 || emptiedByFilter);
     return (
       <section className={styles.sect} aria-labelledby={id}>
         <SectionHeader id={id} title={title} note={noteText} />
@@ -151,8 +166,19 @@ export function NowScreen() {
           {items.length ? (
             items.map((item) => row(name, item))
           ) : (
-            <EmptyState as="li" title={t("screens.now.emptyTitle")} iconPath={housePath}>
-              {t("screens.now.emptyText")}
+            <EmptyState
+              as="li"
+              title={hiddenByFilter ? t("screens.now.filteredTitle") : t("screens.now.emptyTitle")}
+              iconPath={housePath}
+              action={
+                hiddenByFilter ? (
+                  <Button variant="quiet" size="sm" onClick={() => filters.reset(t("filters.cleared"))}>
+                    {t("filters.showEverything")}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {hiddenByFilter ? t("screens.now.filteredText") : t("screens.now.emptyText")}
             </EmptyState>
           )}
         </ul>
@@ -202,6 +228,17 @@ export function NowScreen() {
             <p>{readMessage ?? t("screens.now.loadFailed")}</p>
             {tryAgain}
           </div>
+        ) : null}
+
+        {filters.region}
+        {now.data && today ? (
+          <FilterPanel
+            label={t("filters.labelNow")}
+            filter={filters.filter}
+            others={filters.others}
+            rooms={filters.rooms}
+            onChange={filters.choose}
+          />
         ) : null}
 
         {now.data && today ? (

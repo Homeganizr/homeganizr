@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Label } from "../Type/Type";
 import type { PreviewState } from "../preview";
 import styles from "./SegmentedControl.module.css";
@@ -89,8 +89,40 @@ export function SegmentedControl(props: SegmentedControlProps) {
       <legend className={hideLegend ? "sr-only" : styles.legend}>
         {hideLegend ? legend : <Label>{legend}</Label>}
       </legend>
-      {scroll ? <div className={styles.scroll}>{row}</div> : row}
+      {scroll ? <ScrollRow>{row}</ScrollRow> : row}
     </fieldset>
+  );
+}
+
+/**
+ * A row of keys that stays on one line and scrolls sideways. Where more keys wait past an edge, that edge fades
+ * (`data-more`: "start", "end" or "both"), so that it can be seen there is more. Keyboard focus scrolls the row on its own.
+ */
+function ScrollRow({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const measure = () => {
+      const start = element.scrollLeft > 1;
+      const end = element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
+      setMore(start && end ? "both" : start ? "start" : end ? "end" : undefined);
+    };
+    measure();
+    element.addEventListener("scroll", measure, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure);
+    observer?.observe(element);
+    if (element.firstElementChild) observer?.observe(element.firstElementChild);
+    return () => {
+      element.removeEventListener("scroll", measure);
+      observer?.disconnect();
+    };
+  }, []);
+  return (
+    <div ref={box} className={styles.scroll} data-more={more}>
+      {children}
+    </div>
   );
 }
 

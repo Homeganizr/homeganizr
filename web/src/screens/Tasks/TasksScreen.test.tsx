@@ -137,8 +137,8 @@ describe("the page", () => {
     expect(
       within(sort).getByRole("radio", { name: "A to Z" }),
     ).not.toBeChecked();
-    // Who and Room filters are their own slice.
-    expect(screen.queryByRole("group", { name: "Who" })).toBeNull();
+    // Who is always there; Room only when the household has rooms (this one has none).
+    expect(screen.getByRole("group", { name: "Who" })).toBeVisible();
     expect(screen.queryByRole("group", { name: "Room" })).toBeNull();
   });
 
@@ -294,7 +294,8 @@ describe("Find and sort", () => {
     expect(screen.queryByRole("heading", { name: "Running" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Show every task" }));
     expect(screen.getByRole("searchbox", { name: "Find" })).toHaveValue("");
-    expect(screen.getByRole("searchbox", { name: "Find" })).toHaveFocus();
+    // The key that was pressed is gone: focus goes to the "Everyone" key, as the mockup does.
+    expect(screen.getByRole("radio", { name: "Everyone" })).toHaveFocus();
     expect(titles("Running")).toHaveLength(6);
   });
 });

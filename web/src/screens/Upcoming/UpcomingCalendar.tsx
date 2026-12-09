@@ -14,6 +14,8 @@ export type UpcomingCalendarProps = {
   planned: ReadonlySet<string>;
   /** Moves the list, and the keyboard, to that date. */
   onJump: (date: string) => void;
+  /** Where today's key goes: Now, with the filter the member is looking through. */
+  todayTo?: string;
 };
 
 /**
@@ -22,7 +24,7 @@ export type UpcomingCalendarProps = {
  * other day in the window is plain text that says nothing is planned; a day before today or after the window is dim and
  * says nothing at all. The first day of a month carries its month, so the grid reads without a month title.
  */
-export function UpcomingCalendar({ today, to, planned, onJump }: UpcomingCalendarProps) {
+export function UpcomingCalendar({ today, to, planned, onJump, todayTo = "/now" }: UpcomingCalendarProps) {
   const { t } = useTranslation();
   const format = useFormat();
   const titleId = useId();
@@ -45,7 +47,7 @@ export function UpcomingCalendar({ today, to, planned, onJump }: UpcomingCalenda
     }
     if (day === today) {
       return (
-        <Link key={day} to="/now" className={`${styles.day} ${styles.today}`}>
+        <Link key={day} to={todayTo} className={`${styles.day} ${styles.today}`}>
           <span className="sr-only">{t("screens.upcoming.calendarToday", { date: format.weekdayDayMonth(day, today) })}</span>
           <span aria-hidden="true">
             {mark}
