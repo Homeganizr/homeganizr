@@ -648,12 +648,18 @@ func (s *AgentService) identify(ctx context.Context, tokenHash []byte, renew boo
 		Agent: &auth.AgentGrant{TokenID: g.ID, ReadOnly: g.Access != store.AgentAccessReadWrite, Tools: slices.Clone(g.Tools)},
 	}
 	err = a.HouseholdTx.Do(auth.With(ctx, id), func(ctx context.Context) error {
+		touch := renew && (g.LastUsedAt == nil || now.Sub(*g.LastUsedAt) >= AgentTokenUseEvery)
+		if touch {
+			if err := a.Members.Hold(ctx, g.MemberID); err != nil {
+				return err
+			}
+		}
 		m, err := a.Members.Get(ctx, g.MemberID)
 		if err != nil {
 			return err
 		}
 		id.Language, id.TimeFormat = m.Language, m.TimeFormat
-		if renew && (g.LastUsedAt == nil || now.Sub(*g.LastUsedAt) >= AgentTokenUseEvery) {
+		if touch {
 			return s.tokens.Touch(ctx, g.ID, now, now.Add(-AgentTokenUseEvery))
 		}
 		return nil

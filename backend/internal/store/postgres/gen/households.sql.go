@@ -82,7 +82,7 @@ func (q *Queries) GetHousehold(ctx context.Context, id uuid.UUID) (GetHouseholdR
 const getMember = `-- name: GetMember :one
 SELECT id, household_id, name, colour, language, owner, created_at, updated_at, time_format
 FROM members
-WHERE household_id = $1 AND id = $2
+WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL
 `
 
 type GetMemberParams struct {
@@ -90,9 +90,21 @@ type GetMemberParams struct {
 	ID          uuid.UUID
 }
 
-func (q *Queries) GetMember(ctx context.Context, arg GetMemberParams) (Member, error) {
+type GetMemberRow struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	Name        string
+	Colour      string
+	Language    string
+	Owner       bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	TimeFormat  *string
+}
+
+func (q *Queries) GetMember(ctx context.Context, arg GetMemberParams) (GetMemberRow, error) {
 	row := q.db.QueryRow(ctx, getMember, arg.HouseholdID, arg.ID)
-	var i Member
+	var i GetMemberRow
 	err := row.Scan(
 		&i.ID,
 		&i.HouseholdID,
@@ -137,20 +149,32 @@ func (q *Queries) HouseholdsToRollForward(ctx context.Context) ([]uuid.UUID, err
 const listMembers = `-- name: ListMembers :many
 SELECT id, household_id, name, colour, language, owner, created_at, updated_at, time_format
 FROM members
-WHERE household_id = $1
+WHERE household_id = $1 AND deleted_at IS NULL
 ORDER BY created_at, id
 `
 
+type ListMembersRow struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	Name        string
+	Colour      string
+	Language    string
+	Owner       bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	TimeFormat  *string
+}
+
 // The oldest first.
-func (q *Queries) ListMembers(ctx context.Context, householdID uuid.UUID) ([]Member, error) {
+func (q *Queries) ListMembers(ctx context.Context, householdID uuid.UUID) ([]ListMembersRow, error) {
 	rows, err := q.db.Query(ctx, listMembers, householdID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Member
+	var items []ListMembersRow
 	for rows.Next() {
-		var i Member
+		var i ListMembersRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.HouseholdID,
@@ -229,7 +253,7 @@ func (q *Queries) UnlockRollForward(ctx context.Context, dollar_1 string) (bool,
 const updateMemberPreferences = `-- name: UpdateMemberPreferences :one
 UPDATE members SET language = coalesce($1, language),
     time_format = coalesce($2, time_format), updated_at = $3
-WHERE household_id = $4 AND id = $5
+WHERE household_id = $4 AND id = $5 AND deleted_at IS NULL
 RETURNING id, household_id, name, colour, language, owner, created_at, updated_at, time_format
 `
 
@@ -241,10 +265,22 @@ type UpdateMemberPreferencesParams struct {
 	ID          uuid.UUID
 }
 
+type UpdateMemberPreferencesRow struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	Name        string
+	Colour      string
+	Language    string
+	Owner       bool
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	TimeFormat  *string
+}
+
 // The member's own settings: each one given (not NULL) is written, the
 // others keep their value. A time format, once chosen, is never set back to
 // none here.
-func (q *Queries) UpdateMemberPreferences(ctx context.Context, arg UpdateMemberPreferencesParams) (Member, error) {
+func (q *Queries) UpdateMemberPreferences(ctx context.Context, arg UpdateMemberPreferencesParams) (UpdateMemberPreferencesRow, error) {
 	row := q.db.QueryRow(ctx, updateMemberPreferences,
 		arg.Language,
 		arg.TimeFormat,
@@ -252,7 +288,7 @@ func (q *Queries) UpdateMemberPreferences(ctx context.Context, arg UpdateMemberP
 		arg.HouseholdID,
 		arg.ID,
 	)
-	var i Member
+	var i UpdateMemberPreferencesRow
 	err := row.Scan(
 		&i.ID,
 		&i.HouseholdID,

@@ -39,6 +39,9 @@ const (
 	// maxCheckFailures times in a row. The browser reconnects, and the
 	// handshake decides.
 	reasonSessionCheckFailed closeReason = "session_check_failed"
+	// reasonRemovalUnconfirmed cuts the socket so the browser reconnects
+	// and checks its session without being signed out locally.
+	reasonRemovalUnconfirmed closeReason = "removal_unconfirmed"
 )
 
 // maxCheckFailures is how many session checks in a row may fail, for a
@@ -91,7 +94,12 @@ type conn struct {
 	// and stops the reader and the keeper.
 	abort context.CancelFunc
 
-	send chan outgoing
+	send     chan outgoing
+	terminal chan outgoing
+	revoking chan struct{}
+	// Guarded by hub.mu. A paused socket that lost a message must refetch
+	// after rollback, but still gets the terminal frame if removal commits.
+	overflowed bool
 	// quit is closed by stop, with reason set first.
 	quit   chan struct{}
 	once   sync.Once
@@ -132,23 +140,46 @@ func (c *conn) cut() {
 	_ = c.ws.Cut()
 }
 
-// enqueue queues a message without waiting. A full queue drops the client:
-// it reconnects and refetches. A session.ended that cannot be queued still
-// ends the connection, and one that is queued ends it within the hub's
-// grace even if a write in progress keeps it from being written by then.
+// enqueue queues ordinary work without waiting. The writer checks delivery
+// again because revocation can win after audience selection.
 func (c *conn) enqueue(out outgoing) {
+	c.hub.mu.Lock()
+	if c.res.revoked != "" || c.res.released {
+		c.hub.mu.Unlock()
+		return
+	}
 	select {
 	case c.send <- out:
-		if out.final {
-			time.AfterFunc(c.hub.grace, func() { c.stop(reasonSessionEnded) })
-		}
+		c.hub.mu.Unlock()
+		return
 	default:
-		if out.final {
-			c.stop(reasonSessionEnded)
+	}
+	if c.hub.pauses[ToMember(c.id.HouseholdID, c.id.MemberID)] != nil {
+		c.overflowed = true
+		c.hub.mu.Unlock()
+		return
+	}
+	c.hub.mu.Unlock()
+	c.stop(reasonSlowClient)
+}
+
+// discardQueuedWrites runs after stop releases the reservation, so even a
+// publisher that already selected this connection cannot add another event.
+func (c *conn) discardQueuedWrites() {
+	for {
+		select {
+		case <-c.send:
+		default:
 			return
 		}
-		c.stop(reasonSlowClient)
 	}
+}
+
+// enqueueTerminal bypasses the ordinary backlog. The first revoker owns
+// the terminal frame and the connection ends even if the writer is busy.
+func (c *conn) enqueueTerminal(out outgoing) {
+	c.terminal <- out
+	time.AfterFunc(c.hub.grace, func() { c.stop(reasonSessionEnded) })
 }
 
 // run serves the connection until it ends: a reader, which ends it on any
@@ -204,40 +235,47 @@ const keyQueue = "queue"
 // why. Once stopped it starts no other write, whatever is still queued.
 func (c *conn) write(ctx context.Context) closeReason {
 	for {
+		var out outgoing
 		select {
-		case <-c.quit:
-			return c.reason
-		case <-ctx.Done():
-			c.stop(reasonShutdown)
-			return c.reason
-		case out := <-c.send:
-			// A stop and a queued message may both be ready: the stop wins.
+		case out = <-c.terminal:
+		default:
 			select {
 			case <-c.quit:
 				return c.reason
-			default:
-			}
-			// session.ended ends the connection: a browser that does not
-			// take it within the grace is not waited for any longer.
-			timeout := writeTimeout
-			if out.final {
-				timeout = c.hub.grace
-			}
-			wctx, cancel := context.WithTimeout(ctx, timeout)
-			err := c.ws.Write(wctx, websocket.MessageText, out.data)
-			cancel()
-			if err != nil {
-				// Not an Error: the browser going away mid-write is normal
-				// (a phone's network, a closed lid). The closing line says
-				// write_failed.
-				c.stop(reasonWriteFailed)
+			case <-ctx.Done():
+				c.stop(reasonShutdown)
 				return c.reason
+			case out = <-c.terminal:
+			case out = <-c.send:
 			}
-			c.hub.metrics.delivered.WithLabelValues(string(out.typ)).Inc()
-			if out.final {
-				c.stop(reasonSessionEnded)
-				return c.reason
-			}
+		}
+		// A stop and a queued message may both be ready: the stop wins.
+		select {
+		case <-c.quit:
+			return c.reason
+		default:
+		}
+		if !out.final && !c.beginWrite(ctx) {
+			continue
+		}
+		timeout := writeTimeout
+		if out.final {
+			timeout = c.hub.grace
+		}
+		wctx, cancel := context.WithTimeout(ctx, timeout)
+		err := c.ws.Write(wctx, websocket.MessageText, out.data)
+		cancel()
+		if !out.final {
+			c.finishWrite()
+		}
+		if err != nil {
+			c.stop(reasonWriteFailed)
+			return c.reason
+		}
+		c.hub.metrics.delivered.WithLabelValues(string(out.typ)).Inc()
+		if out.final {
+			c.stop(reasonSessionEnded)
+			return c.reason
 		}
 	}
 }
@@ -321,6 +359,14 @@ func (c *conn) checks(ctx context.Context) {
 
 // endSession sends session.ended to this connection, which then closes.
 func (c *conn) endSession(ctx context.Context) {
+	c.hub.mu.Lock()
+	if c.res.revoked != "" || c.res.released {
+		c.hub.mu.Unlock()
+		return
+	}
+	c.markRevoked()
+	c.hub.mu.Unlock()
+
 	data, err := c.hub.encode(Message{Type: TypeSessionEnded})
 	if err != nil {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "live event could not be delivered",
@@ -328,5 +374,5 @@ func (c *conn) endSession(ctx context.Context) {
 		c.stop(reasonSessionEnded)
 		return
 	}
-	c.enqueue(outgoing{typ: TypeSessionEnded, data: data, final: true})
+	c.enqueueTerminal(outgoing{typ: TypeSessionEnded, data: data, final: true})
 }

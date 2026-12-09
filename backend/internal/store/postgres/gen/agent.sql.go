@@ -260,7 +260,7 @@ func (q *Queries) ListAgentTokens(ctx context.Context, arg ListAgentTokensParams
 }
 
 const lockAgentTokenOwner = `-- name: LockAgentTokenOwner :one
-SELECT id FROM members WHERE household_id = $1 AND id = $2 FOR NO KEY UPDATE
+SELECT id FROM members WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL FOR NO KEY UPDATE
 `
 
 type LockAgentTokenOwnerParams struct {

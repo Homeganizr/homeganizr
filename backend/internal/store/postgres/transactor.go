@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
@@ -33,6 +34,8 @@ var (
 	ErrNotIdentityTransaction = errors.New("identity repository call outside an identity transaction")
 	// ErrNotConfirmationTransaction: a claim ran in an ordinary household transaction.
 	ErrNotConfirmationTransaction = errors.New("confirmation claim outside a confirmation transaction")
+	// ErrNotInviteRedemption: an invite claim ran outside a redemption transaction.
+	ErrNotInviteRedemption = errors.New("invite claim outside a redemption transaction")
 	// ErrInvalidConfirmationHash: confirmation scope needs a SHA-256 hash.
 	ErrInvalidConfirmationHash = errors.New("invalid confirmation token hash")
 	// ErrTenantChanged: the context's tenant is not the household the
@@ -70,6 +73,16 @@ func (t *Transactor) Do(ctx context.Context, fn func(ctx context.Context) error)
 		return ErrNoTenant
 	}
 	return run(ctx, t.db, id, nil, readCommitted, fn)
+}
+
+// DoInviteRedemption runs the household transaction that claims an invite
+// and creates its member. Only this transaction can call InviteRepository.Claim.
+func (t *Transactor) DoInviteRedemption(ctx context.Context, fn func(ctx context.Context) error) error {
+	return t.Do(ctx, func(ctx context.Context) error {
+		scope, _ := ctx.Value(txKey{}).(*txScope)
+		scope.inviteRedemption = true
+		return fn(ctx)
+	})
 }
 
 // DoSnapshot runs fn as Do does, in a read-only transaction at REPEATABLE
@@ -134,9 +147,10 @@ type txKey struct{}
 // txScope is the transaction a context carries, and the household it was
 // opened for (uuid.Nil for an identity transaction).
 type txScope struct {
-	tx           pgx.Tx
-	household    uuid.UUID
-	confirmation bool
+	tx               pgx.Tx
+	household        uuid.UUID
+	confirmation     bool
+	inviteRedemption bool
 }
 
 // setHousehold sets the household for the current transaction only.
@@ -202,6 +216,9 @@ func run(ctx context.Context, db Beginner, household uuid.UUID, confirmationHash
 		return err
 	}
 	if err := tx.Commit(ctx); err != nil {
+		if !errors.Is(err, pgx.ErrTxCommitRollback) && !pgconn.SafeToRetry(err) {
+			return fmt.Errorf("%w: %w", store.ErrCommitOutcomeUnknown, err)
+		}
 		return fmt.Errorf("commit transaction: %w", err)
 	}
 	committed = true

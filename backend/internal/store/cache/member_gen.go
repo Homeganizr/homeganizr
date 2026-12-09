@@ -20,8 +20,8 @@ func (r *MemberRepository) Create(ctx context.Context, m store.NewMember) (store
 
 // Delete passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *MemberRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	return r.next.Delete(ctx, id)
+func (r *MemberRepository) Delete(ctx context.Context, id uuid.UUID, actor uuid.UUID, at time.Time) error {
+	return r.next.Delete(ctx, id, actor, at)
 }
 
 // Get passes the call to the next layer. Write it by hand in a sibling

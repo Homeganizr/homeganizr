@@ -5,9 +5,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
 // invitesHouseholdEmailKey is the unique constraint on a household's invite
@@ -90,34 +92,48 @@ func (r *InviteRepository) Renew(ctx context.Context, id uuid.UUID, tokenHash []
 	return inviteFromRow(gen.ListInvitesRow(row)), nil
 }
 
-func (r *InviteRepository) Delete(ctx context.Context, id uuid.UUID) error {
+func (r *InviteRepository) Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return err
 	}
-	n, err := q.DeleteInvite(ctx, gen.DeleteInviteParams{HouseholdID: household, ID: id})
+	removed, err := q.DeleteInvite(ctx, gen.DeleteInviteParams{HouseholdID: household, ID: id, Actor: actor, At: at})
 	if err != nil {
 		return err
 	}
-	if n == 0 {
+	if !removed {
 		return store.ErrNotFound
 	}
 	return nil
 }
 
-func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, tokenHash []byte, now time.Time) error {
-	q, household, err := householdQueries(ctx)
+func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, proof []byte) error {
+	tx, err := householdTx(ctx)
 	if err != nil {
 		return err
 	}
-	n, err := q.ClaimInvite(ctx, gen.ClaimInviteParams{HouseholdID: household, ID: id, TokenHash: tokenHash, Now: now})
+	scope, _ := ctx.Value(txKey{}).(*txScope)
+	if !scope.inviteRedemption {
+		return ErrNotInviteRedemption
+	}
+	household, _ := tenant.From(ctx)
+	q := gen.New(inviteProofQuery{Tx: tx})
+	claimed, err := q.ClaimInvite(ctx, gen.ClaimInviteParams{HouseholdID: household, ID: id, Proof: proof})
 	if err != nil {
 		return err
 	}
-	if n == 0 {
+	if !claimed {
 		return store.ErrNotFound
 	}
 	return nil
+}
+
+// Keep the proof in a bind parameter even when the pool defaults to simple
+// protocol. PostgreSQL's bind logging is controlled by the database operator.
+type inviteProofQuery struct{ pgx.Tx }
+
+func (q inviteProofQuery) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	return q.Tx.QueryRow(ctx, sql, append([]any{pgx.QueryExecModeExec}, args...)...)
 }
 
 func (r *InviteRepository) FindByToken(ctx context.Context, tokenHash []byte) (store.Invite, error) {

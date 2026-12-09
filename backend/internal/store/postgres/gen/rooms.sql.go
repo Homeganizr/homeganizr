@@ -16,7 +16,7 @@ const createRoom = `-- name: CreateRoom :one
 INSERT INTO rooms (id, household_id, name, name_key, position, created_at, updated_at)
 SELECT $1::uuid, $2::uuid, $3::text, $4::text, COALESCE(MAX(position) + 1, 0), $5::timestamptz, $5::timestamptz
 FROM rooms
-WHERE household_id = $2::uuid
+WHERE household_id = $2::uuid AND deleted_at IS NULL
 RETURNING id, household_id, name, created_at, updated_at
 `
 
@@ -56,21 +56,27 @@ func (q *Queries) CreateRoom(ctx context.Context, arg CreateRoomParams) (CreateR
 	return i, err
 }
 
-const deleteRoom = `-- name: DeleteRoom :execrows
-DELETE FROM rooms WHERE household_id = $1 AND id = $2
+const deleteRoom = `-- name: DeleteRoom :one
+SELECT public.remove_room($1::uuid, $2::uuid, $3::uuid, $4::timestamptz)::boolean AS removed
 `
 
 type DeleteRoomParams struct {
 	HouseholdID uuid.UUID
 	ID          uuid.UUID
+	Actor       uuid.UUID
+	At          time.Time
 }
 
-func (q *Queries) DeleteRoom(ctx context.Context, arg DeleteRoomParams) (int64, error) {
-	result, err := q.db.Exec(ctx, deleteRoom, arg.HouseholdID, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) DeleteRoom(ctx context.Context, arg DeleteRoomParams) (bool, error) {
+	row := q.db.QueryRow(ctx, deleteRoom,
+		arg.HouseholdID,
+		arg.ID,
+		arg.Actor,
+		arg.At,
+	)
+	var removed bool
+	err := row.Scan(&removed)
+	return removed, err
 }
 
 const getLockTimeout = `-- name: GetLockTimeout :one
@@ -89,7 +95,7 @@ func (q *Queries) GetLockTimeout(ctx context.Context) (string, error) {
 const listRooms = `-- name: ListRooms :many
 SELECT id, household_id, name, created_at, updated_at
 FROM rooms
-WHERE household_id = $1
+WHERE household_id = $1 AND deleted_at IS NULL
 ORDER BY position, id
 `
 
@@ -148,7 +154,7 @@ func (q *Queries) LockRooms(ctx context.Context, dollar_1 string) error {
 
 const renameRoom = `-- name: RenameRoom :one
 UPDATE rooms SET name = $3, name_key = $4, updated_at = $5
-WHERE household_id = $1 AND id = $2
+WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL
 RETURNING id, household_id, name, created_at, updated_at
 `
 
@@ -190,7 +196,7 @@ func (q *Queries) RenameRoom(ctx context.Context, arg RenameRoomParams) (RenameR
 const reorderRooms = `-- name: ReorderRooms :exec
 UPDATE rooms SET position = o.place, updated_at = $1::timestamptz
 FROM (SELECT u.id, (u.ord - 1)::int AS place FROM unnest($3::uuid[]) WITH ORDINALITY AS u(id, ord)) AS o
-WHERE rooms.household_id = $2::uuid AND rooms.id = o.id AND rooms.position <> o.place
+WHERE rooms.household_id = $2::uuid AND rooms.id = o.id AND rooms.deleted_at IS NULL AND rooms.position <> o.place
 `
 
 type ReorderRoomsParams struct {

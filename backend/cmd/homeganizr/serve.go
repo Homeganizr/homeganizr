@@ -405,7 +405,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	schedules := service.NewScheduleService(now, households, householdTx,
 		service.NewMemberLimiter(cfg.Preview.RatePerMinute, cfg.Preview.Burst, now)).WithTasks(tasks, occurrences)
 	roomService := &service.RoomService{
-		Rooms: rooms, Tasks: tasks, Tx: householdTx, Now: now, Events: hub,
+		Rooms: rooms, Tasks: tasks, Members: members, Tx: householdTx, Now: now, Events: hub,
 		Limiter: service.NewMemberLimiter(cfg.Rooms.WriteRatePerMinute, cfg.Rooms.WriteBurst, now),
 	}
 	taskService := &service.TaskService{
@@ -418,7 +418,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	memberService := &service.MemberService{Members: members, Tx: householdTx}
 	cookie := api.NewSessionCookie(cfg.Session.CookieSecure, service.SessionLifetime)
 	confirmations := service.NewConfirmations(ctx, accounts, w.confirmationSender, w.publicOrigin)
-	membership := service.NewMembershipService(accounts, confirmations, invites, tasks, service.MembershipConfig{
+	membership := service.NewMembershipService(accounts, confirmations, invites, tasks, householdTx, hub, service.MembershipConfig{
 		InviteLifetime: cfg.Invites.Lifetime, HouseholdMailLimit: cfg.Invites.HouseholdMailLimit,
 	})
 	agents := service.NewAgentService(accounts, agentTokens,

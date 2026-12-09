@@ -1098,6 +1098,15 @@ func newSessionToken() (string, []byte, error) {
 // sessionTokenHash returns the stored hash of a session value, or false
 // when the value cannot be one.
 func sessionTokenHash(token string) ([]byte, bool) {
+	raw, ok := decodeSessionToken(token)
+	if !ok {
+		return nil, false
+	}
+	sum := sha256.Sum256(raw)
+	return sum[:], true
+}
+
+func decodeSessionToken(token string) ([]byte, bool) {
 	if len(token) != base64.RawURLEncoding.EncodedLen(sessionTokenBytes) {
 		return nil, false
 	}
@@ -1105,6 +1114,5 @@ func sessionTokenHash(token string) ([]byte, bool) {
 	if err != nil || len(raw) != sessionTokenBytes {
 		return nil, false
 	}
-	sum := sha256.Sum256(raw)
-	return sum[:], true
+	return raw, true
 }

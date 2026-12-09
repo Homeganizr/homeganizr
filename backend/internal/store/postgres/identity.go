@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 )
 
 // The identity repositories take their queries from the transaction in the
@@ -30,7 +30,7 @@ func (r *CredentialRepository) Create(ctx context.Context, c store.Credential, a
 		return err
 	}
 	err = q.CreateCredential(ctx, gen.CreateCredentialParams{
-		MemberID: c.MemberID, HouseholdID: household, Email: c.Email, PasswordHash: c.PasswordHash, CreatedAt: at,
+		MemberID: c.MemberID, HouseholdID: household, Email: c.Email, PasswordHash: &c.PasswordHash, CreatedAt: at,
 	})
 	if uniqueViolation(err, credentialsEmailKey) {
 		return store.ErrEmailInUse
@@ -47,7 +47,10 @@ func (r *CredentialRepository) FindByEmail(ctx context.Context, email string) (s
 	if err != nil {
 		return store.Credential{}, notFound(err)
 	}
-	return store.Credential{MemberID: c.MemberID, HouseholdID: c.HouseholdID, Email: c.Email, PasswordHash: c.PasswordHash}, nil
+	if c.PasswordHash == nil {
+		return store.Credential{}, store.ErrNotFound
+	}
+	return store.Credential{MemberID: c.MemberID, HouseholdID: c.HouseholdID, Email: c.Email, PasswordHash: *c.PasswordHash}, nil
 }
 
 func (r *CredentialRepository) GetByMember(ctx context.Context, memberID uuid.UUID) (store.Credential, error) {
@@ -59,7 +62,10 @@ func (r *CredentialRepository) GetByMember(ctx context.Context, memberID uuid.UU
 	if err != nil {
 		return store.Credential{}, notFound(err)
 	}
-	return store.Credential{MemberID: c.MemberID, HouseholdID: c.HouseholdID, Email: c.Email, PasswordHash: c.PasswordHash}, nil
+	if c.PasswordHash == nil {
+		return store.Credential{}, store.ErrNotFound
+	}
+	return store.Credential{MemberID: c.MemberID, HouseholdID: c.HouseholdID, Email: c.Email, PasswordHash: *c.PasswordHash}, nil
 }
 
 // SessionRepository stores sessions.

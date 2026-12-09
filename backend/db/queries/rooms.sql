@@ -25,7 +25,7 @@ SELECT set_config('lock_timeout', @wait::text, true);
 -- name: ListRooms :many
 SELECT id, household_id, name, created_at, updated_at
 FROM rooms
-WHERE household_id = $1
+WHERE household_id = $1 AND deleted_at IS NULL
 ORDER BY position, id;
 
 -- name: CreateRoom :one
@@ -33,16 +33,16 @@ ORDER BY position, id;
 INSERT INTO rooms (id, household_id, name, name_key, position, created_at, updated_at)
 SELECT @id::uuid, @household_id::uuid, @name::text, @name_key::text, COALESCE(MAX(position) + 1, 0), @at::timestamptz, @at::timestamptz
 FROM rooms
-WHERE household_id = @household_id::uuid
+WHERE household_id = @household_id::uuid AND deleted_at IS NULL
 RETURNING id, household_id, name, created_at, updated_at;
 
 -- name: RenameRoom :one
 UPDATE rooms SET name = $3, name_key = $4, updated_at = $5
-WHERE household_id = $1 AND id = $2
+WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL
 RETURNING id, household_id, name, created_at, updated_at;
 
--- name: DeleteRoom :execrows
-DELETE FROM rooms WHERE household_id = $1 AND id = $2;
+-- name: DeleteRoom :one
+SELECT public.remove_room(@household_id::uuid, @id::uuid, @actor::uuid, @at::timestamptz)::boolean AS removed;
 
 -- name: ReorderRooms :exec
 -- Gives each listed room its place in the list (from 0); a room that is
@@ -50,4 +50,4 @@ DELETE FROM rooms WHERE household_id = $1 AND id = $2;
 -- the transaction ends.
 UPDATE rooms SET position = o.place, updated_at = @at::timestamptz
 FROM (SELECT u.id, (u.ord - 1)::int AS place FROM unnest(@ids::uuid[]) WITH ORDINALITY AS u(id, ord)) AS o
-WHERE rooms.household_id = @household_id::uuid AND rooms.id = o.id AND rooms.position <> o.place;
+WHERE rooms.household_id = @household_id::uuid AND rooms.id = o.id AND rooms.deleted_at IS NULL AND rooms.position <> o.place;

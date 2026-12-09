@@ -35,6 +35,7 @@ var migrations = []string{
 	"00010_task_time_of_day.sql",
 	"00011_pause_and_delete_tasks.sql",
 	"00012_agent_access.sql",
+	"00013_soft_delete.sql",
 }
 
 // cfg is the run configuration for the database at url, granting the
@@ -299,6 +300,7 @@ func TestTimeOfDayIsHeldToItsFormAndDroppedOnTheWayDown(t *testing.T) {
 	_, err = db.ExecContext(ctx, `UPDATE tasks SET time_of_day = '00:00', one_off_mode = 'deadline', one_off_date = '2026-12-09' WHERE id = $1`, task)
 	require.NoError(t, err, "midnight is a time")
 
+	assert.Equal(t, "00013_soft_delete.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 	assert.Equal(t, "00012_agent_access.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 	assert.Equal(t, "00011_pause_and_delete_tasks.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 	assert.Equal(t, "00010_task_time_of_day.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
@@ -323,6 +325,7 @@ func TestPauseAndDeleteAreHeldToTheirFormAndKeptOnTheWayDown(t *testing.T) {
 	testdb.AppURL(t, url)
 	run(t, url, migrate.Up)
 	// Down to 00011, the migration under test.
+	run(t, url, migrate.Down)
 	run(t, url, migrate.Down)
 	db, err := migrate.OpenDB(url, migrate.LockTimeout)
 	require.NoError(t, err)
@@ -551,7 +554,6 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"households UPDATE(agent_disabled_tools)",
 		"households UPDATE(agent_settings_version)",
 		"households UPDATE(roll_forward_at)",
-		"invites DELETE",
 		"invites INSERT(created_at)",
 		"invites INSERT(email)",
 		"invites INSERT(expires_at)",
@@ -561,6 +563,7 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"invites INSERT(sent_at)",
 		"invites INSERT(token_hash)",
 		"invites SELECT(created_at)",
+		"invites SELECT(deleted_at)",
 		"invites SELECT(email)",
 		"invites SELECT(expires_at)",
 		"invites SELECT(household_id)",
@@ -571,8 +574,15 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"invites UPDATE(expires_at)",
 		"invites UPDATE(sent_at)",
 		"invites UPDATE(token_hash)",
-		"members DELETE",
-		"members INSERT",
+		"members INSERT(colour)",
+		"members INSERT(created_at)",
+		"members INSERT(household_id)",
+		"members INSERT(id)",
+		"members INSERT(language)",
+		"members INSERT(name)",
+		"members INSERT(owner)",
+		"members INSERT(time_format)",
+		"members INSERT(updated_at)",
 		"members SELECT",
 		"members UPDATE(language)",
 		"members UPDATE(time_format)",
@@ -604,8 +614,13 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"rate_limits SELECT",
 		"rate_limits UPDATE(hits)",
 		"rate_limits UPDATE(window_start)",
-		"rooms DELETE",
-		"rooms INSERT",
+		"rooms INSERT(created_at)",
+		"rooms INSERT(household_id)",
+		"rooms INSERT(id)",
+		"rooms INSERT(name)",
+		"rooms INSERT(name_key)",
+		"rooms INSERT(position)",
+		"rooms INSERT(updated_at)",
 		"rooms SELECT",
 		"rooms UPDATE(name)",
 		"rooms UPDATE(name_key)",
@@ -663,9 +678,11 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"tasks UPDATE(updated_at)",
 	}, got)
 
-	// Only the application role and the owner can execute the sweep functions
+	// Only the application role and the owner can execute the privileged functions
 	// (functions are callable by PUBLIC unless revoked).
-	for _, function := range []string{"sweep_expired_sessions()", "sweep_expired_household_confirmations()", "households_to_roll_forward()"} {
+	for _, function := range []string{"sweep_expired_sessions()", "sweep_expired_household_confirmations()", "households_to_roll_forward()",
+		"remove_member(uuid,uuid,uuid,timestamptz)", "remove_room(uuid,uuid,uuid,timestamptz)", "withdraw_invite(uuid,uuid,uuid,timestamptz)",
+		"claim_invite(uuid,uuid,bytea)"} {
 		t.Run(function, func(t *testing.T) {
 			frows, err := db.QueryContext(t.Context(), `
 				SELECT COALESCE(r.rolname, 'PUBLIC')
@@ -821,4 +838,122 @@ func TestRunUsesTheDefaultLockTimeout(t *testing.T) {
 	var v string
 	require.NoError(t, db.QueryRowContext(t.Context(), "SHOW lock_timeout").Scan(&v))
 	assert.Equal(t, "5s", v)
+}
+
+func TestSoftDeleteRollbackRefusesToLoseRetainedRows(t *testing.T) {
+	url := testdb.New(t)
+	appURL := testdb.AppURL(t, url)
+	run(t, url, migrate.Up)
+	assert.Equal(t, "00013_soft_delete.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
+
+	ctx := t.Context()
+	db, err := migrate.OpenDB(url, migrate.LockTimeout)
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	admin, err := db.Conn(ctx)
+	require.NoError(t, err)
+	defer func() { _ = admin.Close() }()
+	const (
+		household = "00000000-0000-0000-0000-000000000001"
+		owner     = "00000000-0000-0000-0000-000000000002"
+		member    = "00000000-0000-0000-0000-000000000003"
+		room      = "00000000-0000-0000-0000-000000000004"
+		invite    = "00000000-0000-0000-0000-000000000005"
+	)
+	// Existing data is migrated before any removal is made.
+	_, err = admin.ExecContext(ctx, `SELECT set_config('app.household_id', $1, false)`, household)
+	require.NoError(t, err)
+	_, err = admin.ExecContext(ctx, `INSERT INTO households (id, time_zone) VALUES ($1, 'UTC')`, household)
+	require.NoError(t, err)
+	_, err = admin.ExecContext(ctx, `INSERT INTO members (household_id, id, name, colour, language, owner)
+		VALUES ($1, $2, 'Owner', 'magenta', 'en', true), ($1, $3, 'Former member', 'lime', 'en', false)`, household, owner, member)
+	require.NoError(t, err)
+	_, err = admin.ExecContext(ctx, `INSERT INTO credentials (household_id, member_id, email, password_hash)
+		VALUES ($1, $2, 'member@example.com', '$argon2id$old')`, household, member)
+	require.NoError(t, err)
+	_, err = admin.ExecContext(ctx, `INSERT INTO rooms (household_id, id, name, name_key, position)
+		VALUES ($1, $2, 'Hall', 'hall', 0)`, household, room)
+	require.NoError(t, err)
+	_, err = admin.ExecContext(ctx, `INSERT INTO invites (household_id, id, name, email, token_hash, created_at, sent_at, expires_at)
+		VALUES ($1, $2, 'Former invite', 'invite@example.com', sha256('old'::bytea), now(), now(), now() + interval '1 day')`, household, invite)
+	require.NoError(t, err)
+
+	_, err = admin.ExecContext(ctx, `INSERT INTO agent_tokens (
+		household_id, member_id, id, token_hash, name, access, tools, created_at, expires_at
+	) VALUES ($1, $2, gen_random_uuid(), sha256('former token'::bytea), 'Bot',
+		'read', ARRAY['list_rooms'], now(), now() + interval '1 day')`, household, member)
+	require.NoError(t, err)
+
+	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 1)
+	require.Len(t, run(t, url, migrate.Down).Find("migration rolled back"), 1, "live rows alone permit downgrade")
+	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 1)
+	app, err := migrate.OpenDB(appURL, migrate.LockTimeout)
+	require.NoError(t, err)
+	defer func() { _ = app.Close() }()
+	tx, err := app.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, `SELECT set_config('app.household_id', $1, true)`, household)
+	require.NoError(t, err)
+	var roomRemoved, memberRemoved, inviteWithdrawn bool
+	// The room's removal actor is removed in the same migration epoch.
+	require.NoError(t, tx.QueryRowContext(ctx, `SELECT remove_room($1, $2, $3, now())`, household, room, member).Scan(&roomRemoved))
+	require.NoError(t, tx.QueryRowContext(ctx, `SELECT remove_member($1, $2, $3, now())`, household, member, owner).Scan(&memberRemoved))
+	require.NoError(t, tx.QueryRowContext(ctx, `SELECT withdraw_invite($1, $2, $3, now())`, household, invite, owner).Scan(&inviteWithdrawn))
+	require.True(t, roomRemoved && memberRemoved && inviteWithdrawn)
+	_, err = tx.ExecContext(ctx, `INSERT INTO rooms (household_id, id, name, name_key, position)
+		VALUES ($1, gen_random_uuid(), 'Hall', 'hall', 0)`, household)
+	require.NoError(t, err)
+	_, err = tx.ExecContext(ctx, `WITH replacement AS (
+		INSERT INTO members (household_id, id, name, colour, language)
+		VALUES ($1, gen_random_uuid(), 'Replacement member', 'lime', 'en') RETURNING id
+	) INSERT INTO credentials (household_id, member_id, email, password_hash)
+	SELECT $1, id, 'member@example.com', '$argon2id$new' FROM replacement`, household)
+	require.NoError(t, err)
+	_, err = tx.ExecContext(ctx, `INSERT INTO invites (household_id, id, name, email, token_hash, created_at, sent_at, expires_at)
+		VALUES ($1, gen_random_uuid(), 'Replacement invite', 'invite@example.com', sha256('new'::bytea), now(), now(), now() + interval '1 day')`, household)
+	require.NoError(t, err)
+	require.NoError(t, tx.Commit())
+
+	snapshot := func() string {
+		t.Helper()
+		var rows string
+		require.NoError(t, admin.QueryRowContext(ctx, `
+			SELECT jsonb_build_array(
+				(SELECT jsonb_agg(r ORDER BY id) FROM rooms AS r),
+				(SELECT jsonb_agg(i ORDER BY id) FROM invites AS i),
+				(SELECT jsonb_agg(m ORDER BY id) FROM members AS m),
+				(SELECT jsonb_agg(c ORDER BY member_id) FROM credentials AS c),
+				(SELECT jsonb_agg(a ORDER BY id) FROM agent_tokens AS a)
+			)::text`).Scan(&rows))
+		return rows
+	}
+	before := snapshot()
+	runCtx, _ := logtest.Context(t, ctx)
+	err = migrate.Run(runCtx, cfg(url), migrate.Down, io.Discard)
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, err, &pgErr)
+	assert.Equal(t, "55000", pgErr.Code)
+	assert.Equal(t, "soft-delete rollback would lose retained data", pgErr.Message)
+	assert.Equal(t, before, snapshot(), "audit, identity metadata and replacements survive the refused rollback")
+	assert.Empty(t, run(t, url, migrate.Up).Find("migration applied"), "the migration remains applied")
+	var forced bool
+	require.NoError(t, admin.QueryRowContext(ctx, `
+		SELECT bool_and(relforcerowsecurity) FROM pg_class
+		WHERE oid IN ('invites'::regclass, 'members'::regclass, 'rooms'::regclass,
+		              'credentials'::regclass, 'agent_tokens'::regclass)`).Scan(&forced))
+	assert.True(t, forced, "the refusal also rolls back the temporary RLS changes")
+
+	// A physical household deletion still cascades the entire household in
+	// this scratch database, including the removed room's historical actor.
+	_, err = admin.ExecContext(ctx, `DELETE FROM households WHERE id = $1`, household)
+	require.NoError(t, err)
+	assert.JSONEq(t, `[null, null, null, null, null]`, snapshot())
+	require.Len(t, run(t, url, migrate.Down).Find("migration rolled back"), 1)
+	var oldClaimPath bool
+	require.NoError(t, app.QueryRowContext(ctx, `
+		SELECT has_table_privilege('public.invites', 'DELETE')
+		   AND to_regprocedure('public.claim_invite(uuid,uuid,bytea)') IS NULL`).Scan(&oldClaimPath))
+	assert.True(t, oldClaimPath)
+	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 1)
 }

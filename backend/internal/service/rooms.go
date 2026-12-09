@@ -40,7 +40,8 @@ const (
 // RoomService lists, adds, renames, reorders and removes the rooms of the
 // signed-in member's household. Any member may do any of it.
 type RoomService struct {
-	Rooms store.RoomRepository
+	Rooms   store.RoomRepository
+	Members MemberHold
 	// Tasks is the household's lock on its tasks. Removing a room empties
 	// the room of its tasks, which writes their rows, so it takes that lock
 	// first, in the order every task change takes it (see TaskService.lock).
@@ -79,6 +80,15 @@ func (s *RoomService) lock(ctx context.Context) error {
 	err := s.Rooms.Lock(ctx)
 	if errors.Is(err, store.ErrRoomsBusy) {
 		return ErrRoomsBusy
+	}
+	return err
+}
+
+// holdActor keeps a room write from racing the removal of the member.
+func (s *RoomService) holdActor(ctx context.Context, member uuid.UUID) error {
+	err := s.Members.Hold(ctx, member)
+	if errors.Is(err, store.ErrNotFound) {
+		return auth.ErrNotSignedIn
 	}
 	return err
 }
@@ -130,6 +140,9 @@ func (s *RoomService) Create(ctx context.Context, name string) (store.Room, erro
 		if err := s.lock(ctx); err != nil {
 			return err
 		}
+		if err := s.holdActor(ctx, id.MemberID); err != nil {
+			return err
+		}
 		current, err := s.Rooms.List(ctx)
 		if err != nil {
 			return err
@@ -174,6 +187,9 @@ func (s *RoomService) Rename(ctx context.Context, roomID uuid.UUID, name string)
 	now := s.now()
 	var room store.Room
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
+		if err := s.holdActor(ctx, id.MemberID); err != nil {
+			return err
+		}
 		var err error
 		room, err = s.Rooms.Rename(ctx, roomID, name, key, now)
 		switch {
@@ -208,10 +224,8 @@ func (s *RoomService) Delete(ctx context.Context, roomID uuid.UUID) error {
 		if err := s.lock(ctx); err != nil {
 			return err
 		}
-		// Before the room's row: a task change holds the tasks' lock, then
-		// its task's row, then the room's row it names; removing the room
-		// holds the room's row, then its tasks' rows. Taking the tasks' lock
-		// first keeps the two from waiting on each other.
+		// Use the same order as task changes: the household's tasks lock,
+		// then the affected task rows, then the room's row.
 		if s.Tasks != nil {
 			if err := s.Tasks.Lock(ctx); errors.Is(err, store.ErrTasksBusy) {
 				return ErrRoomsBusy
@@ -219,7 +233,10 @@ func (s *RoomService) Delete(ctx context.Context, roomID uuid.UUID) error {
 				return err
 			}
 		}
-		if err := s.Rooms.Delete(ctx, roomID); errors.Is(err, store.ErrNotFound) {
+		if err := s.holdActor(ctx, id.MemberID); err != nil {
+			return err
+		}
+		if err := s.Rooms.Delete(ctx, roomID, id.MemberID, s.now()); errors.Is(err, store.ErrNotFound) {
 			return ErrRoomNotFound
 		} else if err != nil {
 			return err
@@ -251,6 +268,9 @@ func (s *RoomService) Reorder(ctx context.Context, order []uuid.UUID) ([]store.R
 	var rooms []store.Room
 	err := s.Tx.Do(ctx, func(ctx context.Context) error {
 		if err := s.lock(ctx); err != nil {
+			return err
+		}
+		if err := s.holdActor(ctx, id.MemberID); err != nil {
 			return err
 		}
 		current, err := s.Rooms.List(ctx)

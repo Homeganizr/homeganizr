@@ -94,6 +94,12 @@ Decided on 2026-12-06 (the owner's choices are marked; the rest are the orchestr
 
 A successful handshake or later authenticated request can renew the session. Signing out publishes `session.ended` to sockets for that session and closes them.
 
+The hub tracks the socket from upgrade through shutdown. Before sending `hello` or joining household broadcasts, it checks the reserved session again with its own timeout. Sign-out, [[tenancy#Members and invites|member removal]] or shutdown can cancel a pending check, free both connection slots immediately and close its socket within the close grace. Shutdown waits for the socket to close. A socket whose check fails or is cancelled closes before `hello`, and the browser rechecks its sign-in.
+
+Before committing a member removal, the hub pauses new activations and ordinary delivery for that member. A write in progress gets 200 milliseconds to finish. The hub cuts any socket still writing and waits up to another 200 milliseconds for that write to stop. If it still cannot drain, the removal rolls back. On a confirmed rollback, delivery resumes. A socket whose queue overflowed during the pause reconnects to refresh its data. On confirmed removal, `session.ended` takes precedence over queued household events and closes the active sockets. Events selected before the pause must still pass the delivery check before they can be written.
+
+If the database does not confirm the commit, a separate check has up to two seconds to take the same household tasks lock and read the member's current state. Delivery stays paused until that check resolves. If the outcome remains unknown, the hub discards queued messages and closes the affected active and pending sockets before resuming delivery. Their browsers reconnect and recheck sign-in.
+
 An open connection rechecks its session through the identity transactor every `live.session-check-interval` (default 1m). The timed check and pings leave the expiry unchanged. An open Now screen's [[product#When a day ends|day-change read]] is an authenticated request and can renew its session. A window with no renewing requests or reconnects can reach expiry after 30 days. On detecting expiry or sign-out handled elsewhere, the server sends `session.ended` and closes the connection. This is the current gap in the [[product#Live updates|open-window sign-in rule]].
 
 ## Shared cache and channel

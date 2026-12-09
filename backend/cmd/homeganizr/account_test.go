@@ -264,7 +264,7 @@ func TestHouseholdSignupValidation(t *testing.T) {
 }
 
 func TestSignupAndInvitesRequireAVisibleNameBase(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	const ownerName = "Jose\u0301"
 	created := s.completeSignup(t, ownerName, "owner@example.com", testPassword, "Europe/Paris", "es")
 	assert.Equal(t, ownerName, decodeMe(t, created).Member.Name)

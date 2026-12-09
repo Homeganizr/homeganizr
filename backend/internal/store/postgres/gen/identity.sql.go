@@ -44,7 +44,7 @@ type CreateCredentialParams struct {
 	MemberID     uuid.UUID
 	HouseholdID  uuid.UUID
 	Email        string
-	PasswordHash string
+	PasswordHash *string
 	CreatedAt    time.Time
 }
 
@@ -268,7 +268,7 @@ type GetCredentialByEmailRow struct {
 	MemberID     uuid.UUID
 	HouseholdID  uuid.UUID
 	Email        string
-	PasswordHash string
+	PasswordHash *string
 }
 
 // Identity transaction presenting the email. The email is the normalised
@@ -300,7 +300,7 @@ type GetCredentialByMemberRow struct {
 	MemberID     uuid.UUID
 	HouseholdID  uuid.UUID
 	Email        string
-	PasswordHash string
+	PasswordHash *string
 }
 
 // Household transaction.

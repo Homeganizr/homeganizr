@@ -20,8 +20,8 @@ func (r2 *RoomRepository) Create(ctx context.Context, r store.NewRoom) (store.Ro
 
 // Delete passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *RoomRepository) Delete(ctx context.Context, id uuid.UUID) error {
-	return r.next.Delete(ctx, id)
+func (r *RoomRepository) Delete(ctx context.Context, id uuid.UUID, actor uuid.UUID, at time.Time) error {
+	return r.next.Delete(ctx, id, actor, at)
 }
 
 // List passes the call to the next layer. Write it by hand in a sibling

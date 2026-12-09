@@ -50,7 +50,7 @@ func (d tenancyDB) roomNames(t *testing.T, hh uuid.UUID) []string {
 
 func TestRoomRepositoryKeepsTheOrder(t *testing.T) {
 	d := newTenancyDB(t)
-	hh, _ := d.household(t, "a@example.com")
+	hh, actor := d.household(t, "a@example.com")
 	rooms := NewRoomRepository()
 
 	assert.Empty(t, d.roomNames(t, hh))
@@ -67,7 +67,7 @@ func TestRoomRepositoryKeepsTheOrder(t *testing.T) {
 
 	// Removing the first room leaves the others in order; a new room still
 	// goes last.
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return rooms.Delete(ctx, garage.ID) }))
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return rooms.Delete(ctx, garage.ID, actor, at) }))
 	d.addRoom(t, hh, "Attic")
 	assert.Equal(t, []string{"Kitchen", "Hall", "Attic"}, d.roomNames(t, hh))
 
@@ -124,7 +124,7 @@ func TestRoomNamesAreUniqueIgnoringCase(t *testing.T) {
 func TestOneHouseholdCannotReachAnothersRooms(t *testing.T) {
 	d := newTenancyDB(t)
 	a, _ := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
+	b, actor := d.household(t, "b@example.com")
 	rooms := NewRoomRepository()
 	kitchen := d.addRoom(t, a, "Kitchen")
 	hall := d.addRoom(t, a, "Hall")
@@ -137,7 +137,7 @@ func TestOneHouseholdCannotReachAnothersRooms(t *testing.T) {
 
 		_, err = rooms.Rename(ctx, kitchen.ID, "Stolen", "stolen", at)
 		assert.ErrorIs(t, err, store.ErrNotFound)
-		assert.ErrorIs(t, rooms.Delete(ctx, kitchen.ID), store.ErrNotFound)
+		assert.ErrorIs(t, rooms.Delete(ctx, kitchen.ID, actor, at), store.ErrNotFound)
 		// A reorder naming a's rooms moves nothing.
 		require.NoError(t, rooms.Reorder(ctx, []uuid.UUID{hall.ID, kitchen.ID, mine.ID}, at.Add(time.Hour)))
 		return nil
@@ -159,7 +159,7 @@ func TestRoomsAreHiddenWithoutATenant(t *testing.T) {
 	_, err := d.app.Exec(t.Context(), `INSERT INTO rooms (id, household_id, name, name_key, position) VALUES ($1, $2, 'Sneaky', 'sneaky', 9)`, uuid.Must(uuid.NewV7()), a)
 	assert.Equal(t, "42501", pgCode(err), "row-level security refuses the row")
 	_, err = d.app.Exec(t.Context(), `DELETE FROM rooms`)
-	require.NoError(t, err)
+	assert.Equal(t, "42501", pgCode(err))
 	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT count(*) FROM rooms`).Scan(&n))
 	assert.Equal(t, 1, n, "the delete reached no row")
 
@@ -233,7 +233,7 @@ func TestRoomsAddedAtOnceKeepDistinctPlaces(t *testing.T) {
 	for err := range errs {
 		require.NoError(t, err)
 	}
-	rows, err := d.admin.Query(t.Context(), `SELECT position FROM rooms WHERE household_id = $1 ORDER BY position`, hh)
+	rows, err := d.admin.Query(t.Context(), `SELECT position FROM rooms WHERE household_id = $1 AND deleted_at IS NULL ORDER BY position`, hh)
 	require.NoError(t, err)
 	positions, err := pgx.CollectRows(rows, pgx.RowTo[int])
 	require.NoError(t, err)

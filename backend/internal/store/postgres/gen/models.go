@@ -12,18 +12,19 @@ import (
 )
 
 type AgentToken struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	MemberID    uuid.UUID
-	TokenHash   []byte
-	Name        string
-	Access      string
-	Tools       []string
-	CreatedAt   time.Time
-	ExpiresAt   time.Time
-	LastUsedAt  *time.Time
-	RevokedAt   *time.Time
-	RevokedBy   *uuid.UUID
+	ID           uuid.UUID
+	HouseholdID  uuid.UUID
+	MemberID     uuid.UUID
+	TokenHash    []byte
+	Name         string
+	Access       string
+	Tools        []string
+	CreatedAt    time.Time
+	ExpiresAt    time.Time
+	LastUsedAt   *time.Time
+	RevokedAt    *time.Time
+	RevokedBy    *uuid.UUID
+	OwnerRemoved bool
 }
 
 type AppMeta struct {
@@ -35,9 +36,10 @@ type Credential struct {
 	MemberID     uuid.UUID
 	HouseholdID  uuid.UUID
 	Email        string
-	PasswordHash string
+	PasswordHash *string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
+	RetiredAt    *time.Time
 }
 
 type Household struct {
@@ -59,6 +61,8 @@ type Invite struct {
 	CreatedAt   time.Time
 	SentAt      time.Time
 	ExpiresAt   time.Time
+	DeletedAt   *time.Time
+	DeletedBy   *uuid.UUID
 }
 
 type Member struct {
@@ -71,6 +75,8 @@ type Member struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
 	TimeFormat  *string
+	DeletedAt   *time.Time
+	DeletedBy   *uuid.UUID
 }
 
 type Occurrence struct {
@@ -104,13 +110,16 @@ type RateLimit struct {
 }
 
 type Room struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	Name        string
-	NameKey     string
-	Position    int32
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID           uuid.UUID
+	HouseholdID  uuid.UUID
+	Name         string
+	NameKey      string
+	Position     int32
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DeletedAt    *time.Time
+	DeletedBy    *uuid.UUID
+	LivePosition *int32
 }
 
 type Session struct {

@@ -305,7 +305,7 @@ func (c cookieTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // Whatever is wrong with a token, the answer is the same 401.
 func TestEveryBadTokenGetsOneAnswer(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	ada := agentsAPI{s, owner.cookie}
 	revoked := ada.create(t, `{"name":"revoked","access":"read"}`)
@@ -567,7 +567,7 @@ func TestChangesToAgentAccessAreLimitedPerMember(t *testing.T) {
 // member, so it waits for the removal and then answers that the member is
 // gone.
 func TestRevokingRacesTheRemovalOfItsMember(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, kimMe := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	kim := agentsAPI{s, kimCookie}
@@ -589,9 +589,13 @@ func TestRevokingRacesTheRemovalOfItsMember(t *testing.T) {
 			WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`).Scan(&waiting)
 		return err == nil && waiting > 0
 	}, 5*time.Second, 5*time.Millisecond, "the revocation waits for the member's row")
-	// The removal deletes the member, and their tokens with them.
-	_, err = tx.Exec(ctx, `DELETE FROM members WHERE id = $1`, kimMe.Member.Id)
-	require.NoError(t, err, "no deadlock")
+	household := kimMe.Household.Id
+	_, err = tx.Exec(ctx, `SELECT set_config('app.household_id', $1, true)`, household.String())
+	require.NoError(t, err)
+	var removed bool
+	require.NoError(t, tx.QueryRow(ctx, `SELECT remove_member($1, $2,
+		(SELECT id FROM members WHERE household_id = $1 AND owner), now())`, household, kimMe.Member.Id).Scan(&removed), "no deadlock")
+	require.True(t, removed)
 	require.NoError(t, tx.Commit(ctx))
 	select {
 	case rec := <-answer:
@@ -657,7 +661,7 @@ func TestEndedTokensAreListedFor30Days(t *testing.T) {
 
 // The limits: any member reads them, only the owner changes them.
 func TestOnlyTheOwnerChangesTheLimits(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, _ := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	ada, kim := agentsAPI{s, owner.cookie}, agentsAPI{s, kimCookie}
@@ -714,7 +718,7 @@ func TestOnlyTheOwnerChangesTheLimits(t *testing.T) {
 
 // Tokens and their tools stay in their household and with their member.
 func TestTokensStayWithTheirMember(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, _ := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	ada, kim := agentsAPI{s, owner.cookie}, agentsAPI{s, kimCookie}
@@ -749,6 +753,7 @@ func TestTokensStayWithTheirMember(t *testing.T) {
 // member's tokens reach that member's screens only.
 func TestAgentAccessChangesAreLive(t *testing.T) {
 	s := newLiveStack(t, liveConfig())
+	s.alignInviteClock(t)
 	owner := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, _ := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	ada, kim := agentsAPI{s.appStack, owner.cookie}, agentsAPI{s.appStack, kimCookie}
@@ -775,4 +780,44 @@ func TestAgentAccessChangesAreLive(t *testing.T) {
 	assert.Equal(t, "agent_settings.changed", adaLive.next(t).typ, "ada's next: nothing of kim's tokens came before, nor of the change that changed nothing")
 	assert.Equal(t, "agent_settings.changed", kimLive.next(t).typ)
 	assert.Len(t, s.logs.Find("agent access limits changed"), 2)
+}
+
+func TestSurvivingAgentListsReplacementRoomsAndMembers(t *testing.T) {
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	ada := decodeMe(t, owner.do(t, http.MethodGet, "/api/v1/me", ""))
+	access := agentsAPI{s, owner.cookie}.create(t, `{"name":"survivor","access":"read"}`)
+	session := agent(t, s.served(t), access.Secret)
+
+	rooms := roomsAPI{s, owner.cookie}
+	oldRoom := rooms.create(t, "Kitchen")
+	_, oldMember := s.inviteMember(t, owner, "Kim", "kim@example.com")
+	checkLists := func(room, member uuid.UUID) {
+		t.Helper()
+		failed, raw := useTool(t, session, "list_rooms", nil)
+		require.False(t, failed, raw)
+		var listedRooms gen.Rooms
+		require.NoError(t, json.Unmarshal([]byte(raw), &listedRooms))
+		assert.Equal(t, []uuid.UUID{room}, roomIDs(listedRooms...))
+
+		failed, raw = useTool(t, session, "list_members", nil)
+		require.False(t, failed, raw)
+		var members gen.Members
+		require.NoError(t, json.Unmarshal([]byte(raw), &members))
+		ids := make([]uuid.UUID, 0, len(members))
+		for _, m := range members {
+			ids = append(ids, m.Id)
+		}
+		assert.ElementsMatch(t, []uuid.UUID{ada.Member.Id, member}, ids)
+	}
+	checkLists(oldRoom.Id, oldMember.Member.Id)
+
+	require.Equal(t, http.StatusNoContent, rooms.do(t, http.MethodDelete, "/api/v1/rooms/"+oldRoom.Id.String(), "").Code)
+	require.Equal(t, http.StatusNoContent, owner.do(t, http.MethodDelete, "/api/v1/members/"+oldMember.Member.Id.String(), "").Code)
+	newRoom := rooms.create(t, oldRoom.Name)
+	s.clock.Advance(time.Minute)
+	_, newMember := s.inviteMember(t, owner, "Kim", "kim@example.com")
+	require.NotEqual(t, oldRoom.Id, newRoom.Id)
+	require.NotEqual(t, oldMember.Member.Id, newMember.Member.Id)
+	checkLists(newRoom.Id, newMember.Member.Id)
 }

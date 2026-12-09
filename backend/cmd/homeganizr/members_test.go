@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,9 +20,31 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
+	"github.com/homeganizr/homeganizr/backend/internal/config"
+	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/mail"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/service"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
+	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
 )
+
+// Invite tests still advance a fake application clock, but start it at
+// database time because the claim's expiry check uses the database clock.
+func (s appStack) alignInviteClock(t *testing.T) {
+	t.Helper()
+	var now time.Time
+	require.NoError(t, s.admin.QueryRow(t.Context(), "SELECT clock_timestamp()").Scan(&now))
+	s.clock.set(now.UTC().Truncate(time.Second))
+}
+
+func newInviteAppStack(t *testing.T, cfg config.Config) appStack {
+	t.Helper()
+	s := newAppStack(t, cfg)
+	s.alignInviteClock(t)
+	return s
+}
 
 // membersAPI calls the member and invite operations as one signed-in member.
 type membersAPI struct {
@@ -112,7 +135,7 @@ func noMail(t *testing.T, m capturedMail) {
 // From the invite to the first sign-in of the new member, through the app as
 // serve wires it.
 func TestInviteFromSendingToJoining(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "fr")}
 
 	inv := owner.invite(t, "  Kim <b>  ", "  Kim@Example.com ")
@@ -182,7 +205,7 @@ func TestInviteFromSendingToJoining(t *testing.T) {
 // Inviting an address that already has an account answers exactly as for a
 // free one; the email it gets has no link, and nothing can be joined with it.
 func TestInvitingAnAddressWithAnAccountLooksTheSame(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	s.createHousehold(t, "taken@example.com", "en")
 
@@ -221,7 +244,7 @@ func TestInvitingAnAddressWithAnAccountLooksTheSame(t *testing.T) {
 
 // An address that got an account after it was invited can no longer join.
 func TestAnInviteWhoseAddressGotAnAccountIsRefused(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	owner.invite(t, "Kim", "kim@example.com")
 	token := inviteToken(t, s.mailbox.receive(t))
@@ -234,26 +257,26 @@ func TestAnInviteWhoseAddressGotAnAccountIsRefused(t *testing.T) {
 
 // Every unusable link gets one answer.
 func TestUnusableInviteLinksGetOneAnswer(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 
 	withdrawn := owner.invite(t, "W", "w@example.com")
 	withdrawnToken := inviteToken(t, s.mailbox.receive(t))
-	require.Equal(t, http.StatusNoContent, owner.do(t, http.MethodDelete, "/api/v1/invites/"+withdrawn.Id.String(), "").Code)
-	assert.Empty(t, owner.invites(t))
 
 	expiring := owner.invite(t, "E", "e@example.com")
 	expiredToken := inviteToken(t, s.mailbox.receive(t))
 	resent := owner.invite(t, "R", "r@example.com")
 	oldToken := inviteToken(t, s.mailbox.receive(t))
-	s.clock.Advance(2 * time.Minute)
+	s.clock.Advance(7*24*time.Hour + time.Minute)
+	require.Len(t, owner.invites(t), 3, "expired invites are still waiting")
+	require.Equal(t, http.StatusNoContent, owner.do(t, http.MethodDelete, "/api/v1/invites/"+withdrawn.Id.String(), "").Code)
+	require.True(t, s.clock.Now().After(resent.ExpiresAt))
 	rec := owner.do(t, http.MethodPost, "/api/v1/invites/"+resent.Id.String()+"/resend", "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var renewed gen.Invite
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &renewed))
 	assert.Equal(t, s.clock.Now().Add(7*24*time.Hour), renewed.ExpiresAt.UTC(), "seven more days")
 	newToken := inviteToken(t, s.mailbox.receive(t))
-	s.clock.Advance(7*24*time.Hour - time.Minute)
 
 	var first gen.Error
 	for name, token := range map[string]string{
@@ -269,14 +292,21 @@ func TestUnusableInviteLinksGetOneAnswer(t *testing.T) {
 	assert.Len(t, owner.invites(t), 2, "an expired invite stays until it is sent again or withdrawn")
 	assert.Equal(t, expiring.Id, owner.invites(t)[0].Id)
 
-	// The renewed link still works.
+	// Both a renewed link and a new invitation to the withdrawn address work.
 	s.join(t, newToken, testPassword)
+	replacement := owner.invite(t, "W again", "w@example.com")
+	assert.NotEqual(t, withdrawn.Id, replacement.Id)
+	s.join(t, inviteToken(t, s.mailbox.receive(t)), testPassword)
+	var marked bool
+	require.NoError(t, s.admin.QueryRow(t.Context(), `SELECT deleted_at > expires_at AND deleted_by IS NOT NULL
+		FROM invites WHERE id = $1`, withdrawn.Id).Scan(&marked))
+	assert.True(t, marked, "an expired withdrawal stays marked")
 }
 
 // A browser that is signed in cannot join: its session and the link stay
 // as they were.
 func TestJoiningWhileSignedInIsRefused(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	owner.invite(t, "Kim", "kim@example.com")
 	token := inviteToken(t, s.mailbox.receive(t))
@@ -296,7 +326,7 @@ func TestJoiningWhileSignedInIsRefused(t *testing.T) {
 // Only the owner manages members and invites; another household's ids are
 // unknown ones.
 func TestMembersAndInvitesBelongToTheOwner(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	adaMe := decodeMe(t, ada.do(t, http.MethodGet, "/api/v1/me", ""))
 	kimCookie, kimMe := s.inviteMember(t, ada, "Kim", "kim@example.com")
@@ -353,7 +383,7 @@ func TestMembersAndInvitesBelongToTheOwner(t *testing.T) {
 
 // The ceiling and the duplicate address.
 func TestInviteRefusals(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	ada.invite(t, "Kim", "kim@example.com")
 	s.mailbox.receive(t)
@@ -384,7 +414,7 @@ func TestInviteRefusals(t *testing.T) {
 
 // Concurrent invites never take the household past five people.
 func TestTheCeilingHoldsUnderConcurrentInvites(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	s.inviteMember(t, ada, "Kim", "kim@example.com")
 
@@ -422,7 +452,7 @@ func TestTheCeilingHoldsUnderConcurrentInvites(t *testing.T) {
 // Concurrent joins and invites never pass the ceiling either: a join takes
 // the place of its own invite.
 func TestJoiningKeepsTheCeiling(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	tokens := make([]string, 4)
 	for i := range tokens {
@@ -462,6 +492,50 @@ func TestJoiningKeepsTheCeiling(t *testing.T) {
 	assert.Len(t, colours, 5, "five distinct colours")
 }
 
+func TestInviteExpiresWhileAcceptanceWaitsForMembersLock(t *testing.T) {
+	httpCfg := testHTTPConfig()
+	httpCfg.RequestTimeout = 5 * time.Second
+	s := newInviteAppStack(t, appConfig(httpCfg))
+	cookie := s.createHousehold(t, "ada@example.com", "en")
+	owner := membersAPI{s, cookie}
+	invite := owner.invite(t, "Kim", "kim@example.com")
+	token := inviteToken(t, s.mailbox.receive(t))
+	ctx := t.Context()
+
+	lock, err := s.admin.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = lock.Rollback(context.WithoutCancel(ctx)) }()
+	_, err = lock.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.members:' || $1::text, 0))`, decodeMe(t, owner.do(t, http.MethodGet, "/api/v1/me", "")).Household.Id.String())
+	require.NoError(t, err)
+	body := confirmBody(t, token, testPassword)
+	answer := make(chan *httptest.ResponseRecorder, 1)
+	go func() { answer <- s.call(t, http.MethodPost, acceptInvitePath, body) }()
+	require.Eventually(t, func() bool {
+		var waiting bool
+		require.NoError(t, lock.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+			AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))`).Scan(&waiting))
+		return waiting
+	}, time.Second, 5*time.Millisecond, "the acceptance reached the members lock")
+
+	// Bring expiry close only after the acceptance is waiting, then keep
+	// the advisory lock until the database clock has crossed that expiry.
+	var expiry time.Time
+	require.NoError(t, s.admin.QueryRow(ctx, `UPDATE invites SET expires_at = clock_timestamp() + interval '100 milliseconds'
+		WHERE id = $1 RETURNING expires_at`, invite.Id).Scan(&expiry))
+	require.True(t, s.clock.Now().Before(expiry), "the app clock still sees a live link")
+	_, err = lock.Exec(ctx, `SELECT pg_sleep_until($1)`, expiry)
+	require.NoError(t, err)
+	require.NoError(t, lock.Commit(ctx))
+
+	rec := <-answer
+	requireRefusal(t, rec, http.StatusGone, "invite_link_unusable")
+	assert.Nil(t, sessionCookie(rec))
+	assert.Len(t, owner.members(t), 1)
+	assert.Len(t, owner.invites(t), 1)
+	assert.Equal(t, 1, s.rows(t, "credentials"))
+	assert.Equal(t, 1, s.rows(t, "sessions"))
+}
+
 // The room an invite needs is counted in one snapshot: a join that commits
 // while the household is being counted (an invite becoming a member) is
 // seen whole or not at all, so a full household is never counted as having
@@ -471,7 +545,7 @@ func TestJoiningKeepsTheCeiling(t *testing.T) {
 func TestAJoinDuringTheCountLeavesTheHouseholdFull(t *testing.T) {
 	httpCfg := testHTTPConfig()
 	httpCfg.RequestTimeout = 5 * time.Second // longer than the members lock's wait
-	s := newAppStack(t, appConfig(httpCfg))
+	s := newInviteAppStack(t, appConfig(httpCfg))
 	cookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := membersAPI{s, cookie}
 	household := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(cookie))).Household.Id
@@ -494,7 +568,9 @@ func TestAJoinDuringTheCountLeavesTheHouseholdFull(t *testing.T) {
 	require.NoError(t, err)
 
 	answer := make(chan *httptest.ResponseRecorder, 1)
-	go func() { answer <- ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Late", "late@example.com")) }()
+	go func() {
+		answer <- ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Late", "late@example.com"))
+	}()
 	require.Eventually(t, func() bool {
 		var waiting int
 		// From the join's own transaction: the stack's admin pool has no
@@ -523,7 +599,7 @@ func TestAJoinDuringTheCountLeavesTheHouseholdFull(t *testing.T) {
 func TestInviteMailIsLimited(t *testing.T) {
 	cfg := appConfig(testHTTPConfig())
 	cfg.Invites.HouseholdMailLimit = 3
-	s := newAppStack(t, cfg)
+	s := newInviteAppStack(t, cfg)
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kim", "kim@example.com")
 	s.mailbox.receive(t)
@@ -572,7 +648,7 @@ func (a membersAPI) resend(t *testing.T, id uuid.UUID) gen.Invite {
 // link already in the person's inbox: another household mailing the same
 // address cannot cut an invite off.
 func TestADroppedResendKeepsTheLinkSent(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	bea := membersAPI{s, s.createHousehold(t, "bea@example.com", "en")}
 	inv := ada.invite(t, "Kim", "kim@example.com")
@@ -598,7 +674,7 @@ func TestADroppedResendKeepsTheLinkSent(t *testing.T) {
 // A first invite whose message the deployment-wide cooldown drops is kept,
 // and sending it again later mails a working link.
 func TestADroppedFirstInviteCanBeSentAgain(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	bea := membersAPI{s, s.createHousehold(t, "bea@example.com", "en")}
 	bea.invite(t, "Kim", "kim@example.com")
@@ -624,7 +700,7 @@ func TestARefusedInviteCostsNoMail(t *testing.T) {
 	httpCfg.RequestTimeout = 5 * time.Second // longer than the members lock's wait
 	cfg := appConfig(httpCfg)
 	cfg.Invites.HouseholdMailLimit = 2
-	s := newAppStack(t, cfg)
+	s := newInviteAppStack(t, cfg)
 	cookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := membersAPI{s, cookie}
 	household := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(cookie))).Household.Id
@@ -655,7 +731,7 @@ func TestARefusedInviteCostsNoMail(t *testing.T) {
 func TestInviteMailAtTheCounterCeiling(t *testing.T) {
 	cfg := appConfig(testHTTPConfig())
 	cfg.Counters.MaxRows = 50
-	s := newAppStack(t, cfg)
+	s := newInviteAppStack(t, cfg)
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kim", "kim@example.com")
 	first := inviteToken(t, s.mailbox.receive(t))
@@ -690,6 +766,7 @@ func TestInviteMailAtTheCounterCeiling(t *testing.T) {
 // their tasks and keeps the history.
 func TestRemovingAMember(t *testing.T) {
 	s := newLiveStack(t, liveConfig())
+	s.alignInviteClock(t)
 	ada := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, kimMe := s.inviteMember(t, ada, "Kim", "kim@example.com")
 	kimPhone := s.signIn(t, "kim@example.com")
@@ -723,7 +800,14 @@ func TestRemovingAMember(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "kim@example.com", testPassword)).Code)
 	assert.Len(t, ada.members(t), 1)
-	assert.Zero(t, s.rows(t, "credentials")-1)
+	var email string
+	var retired time.Time
+	var erased bool
+	require.NoError(t, s.admin.QueryRow(t.Context(), `SELECT email, retired_at, password_hash IS NULL
+		FROM credentials WHERE member_id = $1`, kimMe.Member.Id).Scan(&email, &retired, &erased))
+	assert.Equal(t, "kim@example.com", email)
+	assert.Equal(t, s.clock.Now(), retired.UTC())
+	assert.True(t, erased, "the retired email remains without its verifier")
 
 	adaTasks := tasksAPI{s.appStack, ada.cookie}
 	rec := adaTasks.do(t, http.MethodGet, "/api/v1/tasks/"+assigned.ID, "")
@@ -747,8 +831,15 @@ func TestRemovingAMember(t *testing.T) {
 
 	// Their colour is free again.
 	s.clock.Advance(time.Minute)
-	_, again := s.inviteMember(t, ada, "Kim", "kim@example.com")
+	ada.invite(t, "Kim", "kim@example.com")
+	const newPassword = "a different long password"
+	_, again := s.join(t, inviteToken(t, s.mailbox.receive(t)), newPassword)
 	assert.Equal(t, gen.MemberColour("yellow"), again.Member.Colour)
+	assert.NotEqual(t, kimMe.Member.Id, again.Member.Id)
+	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, email, testPassword)).Code)
+	signedIn := s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, email, newPassword))
+	require.Equal(t, http.StatusOK, signedIn.Code, signedIn.Body.String())
+	assert.Equal(t, again.Member.Id, decodeMe(t, signedIn).Member.Id)
 
 	lines := s.logs.Find("member removed")
 	require.Len(t, lines, 1)
@@ -756,9 +847,129 @@ func TestRemovingAMember(t *testing.T) {
 	assert.Equal(t, kimMe.Member.Id.String(), lines[0].Str(observability.KeyMemberID))
 }
 
+// removalTxs injects faults at the boundary of real scratch transactions.
+type removalTxs struct {
+	postgres.Beginner
+	commit  func(context.Context, pgx.Tx) error
+	confirm func(context.Context) error
+	begins  int
+}
+
+func (f *removalTxs) BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error) {
+	f.begins++
+	if f.begins > 1 {
+		if err := f.confirm(ctx); err != nil {
+			return nil, err
+		}
+		return f.Beginner.BeginTx(ctx, opts)
+	}
+	tx, err := f.Beginner.BeginTx(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	return removalTx{Tx: tx, commit: f.commit}, nil
+}
+
+type removalTx struct {
+	pgx.Tx
+	commit func(context.Context, pgx.Tx) error
+}
+
+func (f removalTx) Commit(ctx context.Context) error { return f.commit(ctx, f.Tx) }
+
+func TestMemberRemovalCommitOutcomes(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		commits          bool
+		explicitRollback bool
+		checkFails       bool
+	}{
+		{name: "committed with lost acknowledgement", commits: true},
+		{name: "explicit rollback", explicitRollback: true},
+		{name: "rollback confirmed by the database"},
+		{name: "confirmation unavailable", checkFails: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newLiveStack(t, liveConfig())
+			s.alignInviteClock(t)
+			ada := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
+			adaMe := decodeMe(t, ada.do(t, http.MethodGet, "/api/v1/me", ""))
+			kimCookie, kimMe := s.inviteMember(t, ada, "Kim", "kim@example.com")
+			adaLive, kimLive := s.open(t, ada.cookie), s.open(t, kimCookie)
+
+			ctx, cancel := context.WithCancel(auth.With(t.Context(), auth.Identity{
+				HouseholdID: adaMe.Household.Id, MemberID: adaMe.Member.Id,
+			}))
+			defer cancel()
+			fault := &removalTxs{Beginner: s.pool,
+				commit: func(ctx context.Context, tx pgx.Tx) error {
+					s.hub.Publish(ctx, events.ToHousehold(adaMe.Household.Id), events.Message{Type: events.TypeRoomsChanged})
+					assert.Equal(t, "rooms.changed", adaLive.next(t).typ)
+					switch {
+					case tc.commits:
+						require.NoError(t, tx.Commit(ctx))
+						cancel() // The request may be gone with the acknowledgement.
+					case tc.explicitRollback:
+						_, err := tx.Exec(ctx, `SELECT 1 / 0`)
+						require.Error(t, err)
+						return tx.Commit(ctx) // PostgreSQL reports ROLLBACK.
+					default:
+						require.NoError(t, tx.Rollback(ctx))
+					}
+					return io.ErrUnexpectedEOF
+				},
+				confirm: func(ctx context.Context) error {
+					require.NoError(t, ctx.Err())
+					if tc.checkFails {
+						return io.ErrClosedPipe
+					}
+					return nil
+				},
+			}
+			accounts := &service.AccountService{AccountDeps: service.AccountDeps{
+				HouseholdTx: postgres.NewTransactor(fault), Members: postgres.NewMemberRepository(), Events: s.hub, Now: s.clock.Now,
+			}}
+			membership := service.NewMembershipService(accounts, nil, nil, postgres.NewTaskRepository(), nil, s.hub, service.MembershipConfig{})
+			err := membership.RemoveMember(ctx, kimMe.Member.Id)
+			kim := membersAPI{s.appStack, kimCookie}
+			switch {
+			case tc.commits:
+				require.NoError(t, err)
+				assert.Equal(t, "session.ended", kimLive.next(t).typ)
+				assert.Equal(t, websocket.StatusNormalClosure, kimLive.closedWith(t))
+				assert.Equal(t, "members.changed", adaLive.next(t).typ)
+				assert.Equal(t, "tasks.changed", adaLive.next(t).typ)
+				assert.Equal(t, http.StatusUnauthorized, kim.do(t, http.MethodGet, "/api/v1/me", "").Code)
+			case tc.checkFails:
+				require.ErrorIs(t, err, store.ErrCommitOutcomeUnknown)
+				assert.Equal(t, noCloseFrame, kimLive.closedWith(t))
+				assert.Equal(t, http.StatusOK, kim.do(t, http.MethodGet, "/api/v1/me", "").Code)
+				s.open(t, kimCookie)
+			default:
+				if tc.explicitRollback {
+					require.ErrorIs(t, err, pgx.ErrTxCommitRollback)
+					assert.NotErrorIs(t, err, store.ErrCommitOutcomeUnknown)
+				} else {
+					require.ErrorIs(t, err, store.ErrCommitOutcomeUnknown)
+				}
+				assert.Equal(t, "rooms.changed", kimLive.next(t).typ)
+				assert.Equal(t, http.StatusOK, kim.do(t, http.MethodGet, "/api/v1/me", "").Code)
+			}
+			if tc.explicitRollback {
+				assert.Equal(t, 1, fault.begins)
+			} else {
+				assert.Equal(t, 2, fault.begins)
+			}
+			s.hub.Publish(t.Context(), events.ToMember(adaMe.Household.Id, adaMe.Member.Id), events.Message{Type: events.TypeRoomsChanged})
+			assert.Equal(t, "rooms.changed", adaLive.next(t).typ, "the owner connection stays open")
+		})
+	}
+}
+
 // invites.changed reaches the owner only; members.changed the household.
 func TestLiveInviteAndMemberChanges(t *testing.T) {
 	s := newLiveStack(t, liveConfig())
+	s.alignInviteClock(t)
 	ada := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, _ := s.inviteMember(t, ada, "Kim", "kim@example.com")
 	bea := s.createHousehold(t, "bea@example.com", "en")

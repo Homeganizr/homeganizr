@@ -35,19 +35,16 @@ func (r *MemberRepository) Hold(ctx context.Context, id uuid.UUID) error {
 
 // Delete removes the member (MemberRepository.Delete): the rows of the tasks
 // given to them first, then the member's row.
-func (r *MemberRepository) Delete(ctx context.Context, id uuid.UUID) error {
+func (r *MemberRepository) Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return err
 	}
-	if err := q.LockTasksOfMember(ctx, gen.LockTasksOfMemberParams{HouseholdID: household, MemberID: id}); err != nil {
-		return err
-	}
-	n, err := q.DeleteMember(ctx, gen.DeleteMemberParams{HouseholdID: household, ID: id})
+	removed, err := q.DeleteMember(ctx, gen.DeleteMemberParams{HouseholdID: household, ID: id, Actor: actor, At: at})
 	if err != nil {
 		return err
 	}
-	if n == 0 {
+	if !removed {
 		return store.ErrNotFound
 	}
 	return nil

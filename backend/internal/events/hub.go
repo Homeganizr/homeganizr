@@ -29,6 +29,8 @@ var (
 	ErrFull = errors.New("the instance holds the most live connections allowed")
 	// ErrStopped: the hub is shutting down.
 	ErrStopped = errors.New("the live hub is shutting down")
+	// ErrRecheck: the reservation was cancelled with an unconfirmed removal.
+	ErrRecheck = errors.New("the live reservation needs a fresh session check")
 )
 
 // Fixed limits of a connection.
@@ -131,6 +133,9 @@ type Hub struct {
 
 	mu         sync.Mutex
 	households map[uuid.UUID]*householdConns
+	pauses     map[Audience]*deliveryPause
+	// Include writes on sockets that have already left the registry.
+	writes map[*conn]chan struct{}
 	// total counts every connection, reserved ones included.
 	total   int
 	stopped bool
@@ -147,8 +152,9 @@ var _ Publisher = (*Hub)(nil)
 type householdConns struct {
 	// members counts each member's connections, reserved ones included.
 	members map[uuid.UUID]int
-	// conns are the open connections.
-	conns map[*conn]struct{}
+	// Pending reservations can be revoked but cannot receive broadcasts.
+	pending map[*Reservation]struct{}
+	conns   map[*conn]struct{}
 }
 
 // hubMetrics are the hub's collectors. They are never labelled by household.
@@ -196,6 +202,7 @@ func NewHub(cfg Config, encode Encoder, sessions SessionChecker, reg prometheus.
 	return &Hub{
 		cfg: cfg, encode: encode, sessions: sessions, metrics: m,
 		now: time.Now, grace: shutdownGrace, households: map[uuid.UUID]*householdConns{},
+		pauses: map[Audience]*deliveryPause{}, writes: map[*conn]chan struct{}{},
 	}, nil
 }
 
@@ -213,7 +220,14 @@ func (h *Hub) Run(ctx context.Context) {
 	h.mu.Lock()
 	h.stopped = true
 	var open []*conn
+	pending := 0
 	for _, hc := range h.households {
+		for res := range hc.pending {
+			if res.cancel != nil {
+				pending++
+			}
+			res.revoke(reasonShutdown)
+		}
 		for c := range hc.conns {
 			open = append(open, c)
 		}
@@ -223,15 +237,18 @@ func (h *Hub) Run(ctx context.Context) {
 		c.shutdown()
 	}
 	h.wg.Wait()
-	log.LogAttrs(ctx, slog.LevelInfo, "live connections closed", slog.Int(keyConnections, len(open)))
+	log.LogAttrs(ctx, slog.LevelInfo, "live connections closed", slog.Int(keyConnections, len(open)+pending))
 }
 
 // Reservation is a place a member holds for a connection about to open. It
 // counts toward the member's limit from Reserve on.
 type Reservation struct {
-	hub  *Hub
-	id   auth.Identity
-	once sync.Once
+	hub *Hub
+	id  auth.Identity
+	// Guarded by hub.mu.
+	released bool
+	revoked  closeReason
+	cancel   context.CancelFunc
 }
 
 // Reserve takes a place for a connection of id's member, or refuses with
@@ -263,56 +280,100 @@ func (h *Hub) Reserve(ctx context.Context, id auth.Identity) (*Reservation, erro
 		return nil, ErrFull
 	}
 	if hc == nil {
-		hc = &householdConns{members: map[uuid.UUID]int{}, conns: map[*conn]struct{}{}}
+		hc = &householdConns{
+			members: map[uuid.UUID]int{}, pending: map[*Reservation]struct{}{}, conns: map[*conn]struct{}{},
+		}
 		h.households[id.HouseholdID] = hc
 	}
+	res := &Reservation{hub: h, id: id}
+	hc.pending[res] = struct{}{}
 	hc.members[id.MemberID]++
 	h.total++
 	h.mu.Unlock()
-	return &Reservation{hub: h, id: id}, nil
+	return res, nil
 }
 
 // Release gives the place back. It is safe to call more than once, and
 // after the connection it was for has closed.
 func (r *Reservation) Release() {
-	r.once.Do(func() {
-		h := r.hub
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		h.total--
-		hc := h.households[r.id.HouseholdID]
-		if hc == nil {
-			return
-		}
-		if hc.members[r.id.MemberID]--; hc.members[r.id.MemberID] <= 0 {
-			delete(hc.members, r.id.MemberID)
-		}
-		if len(hc.members) == 0 && len(hc.conns) == 0 {
-			delete(h.households, r.id.HouseholdID)
-		}
-	})
+	h := r.hub
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	r.release()
 }
 
-// Serve upgrades the request to a WebSocket and serves it until it closes,
-// in goroutines of its own: it returns as soon as the connection is open.
-// The request has passed the pipeline (authenticated, its Origin checked),
-// so the library's own Origin check is off. The connection keeps the
-// request's context values (logger, request id, identity, tenant) but not
-// its cancellation or deadline: it outlives the request. On failure the
-// answer has been written, the place is given back and the failure logged.
-func (r *Reservation) Serve(w http.ResponseWriter, req *http.Request) {
-	ctx := context.WithoutCancel(req.Context())
+// release gives the place back under the hub lock.
+func (r *Reservation) release() {
+	if r.released {
+		return
+	}
+	r.released = true
+	h := r.hub
+	h.total--
+	hc := h.households[r.id.HouseholdID]
+	delete(hc.pending, r)
+	if hc.members[r.id.MemberID]--; hc.members[r.id.MemberID] == 0 {
+		delete(hc.members, r.id.MemberID)
+	}
+	if len(hc.members) == 0 {
+		delete(h.households, r.id.HouseholdID)
+	}
+}
+
+// revoke ends a pending reservation under the hub lock.
+func (r *Reservation) revoke(reason closeReason) {
+	r.revoked = reason
+	if r.cancel != nil {
+		r.cancel()
+	}
+	r.release()
+}
+
+// begin registers the upgrade with the shutdown drain before net/http can
+// hand over the socket. The returned context keeps request values only.
+func (r *Reservation) begin(ctx context.Context) (context.Context, error) {
+	h := r.hub
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.stopped {
+		return nil, ErrStopped
+	}
+	if r.released {
+		if r.revoked == reasonRemovalUnconfirmed {
+			return nil, ErrRecheck
+		}
+		return nil, auth.ErrNotSignedIn
+	}
+	ctx, r.cancel = context.WithCancel(context.WithoutCancel(ctx))
+	h.wg.Add(1)
+	return ctx, nil
+}
+
+// Serve upgrades a request that has passed the pipeline. Once upgraded,
+// the socket and its session check belong to the hub. A refusal before
+// upgrade goes back to the handler; Accept writes its own failure response.
+func (r *Reservation) Serve(w http.ResponseWriter, req *http.Request) error {
+	ctx, err := r.begin(req.Context())
+	if err != nil {
+		return err
+	}
 	hj := &hijackRecorder{ResponseWriter: w}
 	ws, err := websocket.Accept(hj, req, &websocket.AcceptOptions{
 		InsecureSkipVerify: true, // the pipeline applied the Origin rule (api.UpgradeGuard)
 		CompressionMode:    websocket.CompressionDisabled,
 	})
 	if err != nil {
+		defer r.hub.wg.Done()
+		defer r.cancel()
 		r.Release()
+		if hj.raw != nil {
+			_ = hj.raw.Close()
+		}
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "live connection could not be opened", observability.Err(err))
-		return
+		return nil
 	}
-	r.hub.serve(ctx, r, librarySocket{Conn: ws, raw: hj.raw})
+	go r.hub.serve(ctx, r, librarySocket{Conn: ws, raw: hj.raw})
+	return nil
 }
 
 // hijackRecorder keeps the TCP connection the WebSocket library hijacks, so
@@ -368,48 +429,114 @@ func closeWithin(ws socket, d time.Duration, code websocket.StatusCode, reason s
 	_ = ws.Close(code, reason)
 }
 
-// serve registers a connection that has just opened and starts it.
+// serve owns a tracked upgrade through activation or bounded closure.
 func (h *Hub) serve(ctx context.Context, res *Reservation, ws socket) {
-	log := observability.FromContext(ctx)
+	defer h.wg.Done()
+	defer res.cancel()
 	ws.SetReadLimit(readLimit)
 	hello, err := h.encode(Message{Type: TypeHello, Payload: Hello{Version: h.cfg.Version}})
 	if err != nil {
 		res.Release()
-		log.LogAttrs(ctx, slog.LevelError, "live event could not be delivered",
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "live event could not be delivered",
 			slog.String(keyMessageType, string(TypeHello)), observability.Err(err))
 		closeWithin(ws, h.grace, websocket.StatusInternalError, "")
 		return
 	}
-	ctx, cancel := context.WithCancel(ctx)
+
+	checkErr := h.checkUpgrade(ctx)
+	activeCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	c := &conn{
 		hub: h, ws: ws, id: res.id, res: res, abort: cancel,
-		send: make(chan outgoing, h.cfg.SendQueue), quit: make(chan struct{}),
+		send: make(chan outgoing, h.cfg.SendQueue), terminal: make(chan outgoing, 1),
+		revoking: make(chan struct{}), quit: make(chan struct{}),
 	}
-	// Queued before the connection is registered: hello is always first.
 	c.send <- outgoing{typ: TypeHello, data: hello}
-	h.mu.Lock()
-	if h.stopped {
-		h.mu.Unlock()
-		cancel()
-		res.Release()
-		closeWithin(ws, h.grace, websocket.StatusGoingAway, closeText(reasonShutdown))
+	reason := h.activate(ctx, c, checkErr)
+	if reason == "" {
+		go c.run(activeCtx)
 		return
 	}
-	h.households[c.id.HouseholdID].conns[c] = struct{}{}
-	h.wg.Add(1)
-	h.mu.Unlock()
-	h.metrics.connections.Inc()
-	go c.run(ctx)
+	cancel()
+	res.Release()
+	if reason == reasonSessionCheckFailed {
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "live session check failed", observability.Err(checkErr))
+	}
+	if code, handshake := closeCode(reason); handshake {
+		closeWithin(ws, h.grace, code, closeText(reason))
+	} else {
+		_ = ws.Cut()
+	}
+}
+
+// checkUpgrade gives the checker a deadline and lets cancellation close the
+// pending socket even if the checker is slow to return. The worker holds no
+// socket or reservation and its result can never activate a closed upgrade.
+func (h *Hub) checkUpgrade(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, checkTimeout(h.cfg.SessionCheckInterval))
+	defer cancel()
+	result := make(chan error, 1)
+	go func(check SessionChecker) { result <- check(ctx) }(h.sessions)
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case err := <-result:
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return err
+	}
+}
+
+// activate moves a pending upgrade to the broadcast registry under the
+// same lock that revokes it. A removal in progress gets to settle first.
+func (h *Hub) activate(ctx context.Context, c *conn, checkErr error) closeReason {
+	res := c.res
+	to := ToMember(c.id.HouseholdID, c.id.MemberID)
+	for {
+		h.mu.Lock()
+		switch {
+		case res.revoked != "":
+			reason := res.revoked
+			h.mu.Unlock()
+			return reason
+		case h.stopped || res.released:
+			h.mu.Unlock()
+			return reasonShutdown
+		case errors.Is(checkErr, auth.ErrNotSignedIn):
+			h.mu.Unlock()
+			return reasonSessionEnded
+		case checkErr != nil:
+			h.mu.Unlock()
+			return reasonSessionCheckFailed
+		}
+		if pause := h.pauses[to]; pause != nil {
+			h.mu.Unlock()
+			select {
+			case <-pause.resumed:
+			case <-ctx.Done():
+			}
+			continue
+		}
+		hc := h.households[c.id.HouseholdID]
+		delete(hc.pending, res)
+		hc.conns[c] = struct{}{}
+		h.metrics.connections.Inc()
+		h.wg.Add(1)
+		h.mu.Unlock()
+		return ""
+	}
 }
 
 // remove takes a connection out of the registry and gives its place back.
 func (h *Hub) remove(c *conn) {
 	h.mu.Lock()
-	if hc := h.households[c.id.HouseholdID]; hc != nil {
-		delete(hc.conns, c)
-	}
-	h.mu.Unlock()
-	c.res.Release()
+	defer h.mu.Unlock()
+	hc := h.households[c.id.HouseholdID]
+	delete(hc.conns, c)
+	c.res.release()
 	h.metrics.connections.Dec()
 }
 
@@ -417,24 +544,35 @@ func (h *Hub) remove(c *conn) {
 // connections that match, and no other household's.
 func (h *Hub) Publish(ctx context.Context, to Audience, msg Message) {
 	log := observability.FromContext(ctx)
+	final := msg.Type == TypeSessionEnded
+	targets := h.matching(to, final)
 	data, err := h.encode(msg)
 	if err != nil {
+		if final {
+			for _, c := range targets {
+				c.stop(reasonSessionEnded)
+			}
+		}
 		log.LogAttrs(ctx, slog.LevelError, "live event could not be delivered",
 			slog.String(keyMessageType, string(msg.Type)), observability.Err(err))
 		return
 	}
-	out := outgoing{typ: msg.Type, data: data, final: msg.Type == TypeSessionEnded}
-	targets := h.matching(to)
+	out := outgoing{typ: msg.Type, data: data, final: final}
 	for _, c := range targets {
-		c.enqueue(out)
+		if final {
+			c.enqueueTerminal(out)
+		} else {
+			c.enqueue(out)
+		}
 	}
 	log.LogAttrs(ctx, slog.LevelDebug, "live event published",
 		slog.String(keyMessageType, string(msg.Type)), slog.String(keyAudience, to.kind.String()), slog.Int(keyAudienceSize, len(targets)))
 }
 
-// matching returns the open connections of the audience, looked up under
-// its household alone.
-func (h *Hub) matching(to Audience) []*conn {
+// matching returns the open connections of the audience. A terminal
+// event also revokes matching reservations, including pending handshakes,
+// before another publish or an activation can select them.
+func (h *Hub) matching(to Audience, final bool) []*conn {
 	if to.kind == audienceNone {
 		return nil
 	}
@@ -444,18 +582,27 @@ func (h *Hub) matching(to Audience) []*conn {
 	if hc == nil {
 		return nil
 	}
+	if final {
+		for res := range hc.pending {
+			if to.matches(res.id) {
+				res.revoke(reasonSessionEnded)
+			}
+		}
+	}
 	var out []*conn
 	for c := range hc.conns {
-		switch {
-		case c.id.HouseholdID != to.household:
-			// Cannot happen (the registry is keyed by household); checked
-			// anyway, since this is the line between households.
-			continue
-		case to.kind == audienceHousehold,
-			to.kind == audienceMember && c.id.MemberID == to.member,
-			to.kind == audienceSession && c.id.MemberID == to.member && string(c.id.SessionKey) == to.session:
+		if c.res.revoked == "" && to.matches(c.id) {
+			if final {
+				c.markRevoked()
+			}
 			out = append(out, c)
 		}
 	}
 	return out
+}
+
+func (to Audience) matches(id auth.Identity) bool {
+	return id.HouseholdID == to.household && (to.kind == audienceHousehold ||
+		to.kind == audienceMember && id.MemberID == to.member ||
+		to.kind == audienceSession && id.MemberID == to.member && string(id.SessionKey) == to.session)
 }

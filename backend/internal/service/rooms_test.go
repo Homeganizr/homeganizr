@@ -71,7 +71,7 @@ func (m *memRooms) Rename(_ context.Context, id uuid.UUID, name, key string, at 
 	return store.Room{}, store.ErrNotFound
 }
 
-func (m *memRooms) Delete(_ context.Context, id uuid.UUID) error {
+func (m *memRooms) Delete(_ context.Context, id, _ uuid.UUID, _ time.Time) error {
 	for i, r := range m.rooms {
 		if r.ID == id {
 			m.rooms = append(m.rooms[:i], m.rooms[i+1:]...)
@@ -114,6 +114,7 @@ type roomsFixture struct {
 	repo      *memRooms
 	pub       *recorded
 	logs      *logtest.Recorder
+	members   *memTasks
 	household uuid.UUID
 }
 
@@ -121,11 +122,14 @@ func newRoomsFixture(t *testing.T) (roomsFixture, context.Context) {
 	t.Helper()
 	logger, logs := logtest.New(t)
 	hh := uuid.New()
-	ctx := auth.With(observability.WithLogger(t.Context(), logger), auth.Identity{MemberID: uuid.New(), HouseholdID: hh})
+	member := uuid.New()
+	ctx := auth.With(observability.WithLogger(t.Context(), logger), auth.Identity{MemberID: member, HouseholdID: hh})
+	members := newMemTasks()
+	members.members[member] = true
 	repo, pub := &memRooms{}, &recorded{}
 	return roomsFixture{
-		svc:  &service.RoomService{Rooms: repo, Tx: directTx{}, Now: fixedClock, Events: pub},
-		repo: repo, pub: pub, logs: logs, household: hh,
+		svc:  &service.RoomService{Rooms: repo, Members: memMembers{members}, Tx: directTx{}, Now: fixedClock, Events: pub},
+		repo: repo, pub: pub, logs: logs, members: members, household: hh,
 	}, ctx
 }
 
@@ -548,7 +552,9 @@ func TestRoomWritesAreLimitedPerMember(t *testing.T) {
 	// Reading is not limited, and another member has a bucket of their own.
 	_, err = f.svc.List(ctx)
 	assert.NoError(t, err)
-	other := auth.With(ctx, auth.Identity{MemberID: uuid.New(), HouseholdID: f.household})
+	otherID := uuid.New()
+	f.members.members[otherID] = true
+	other := auth.With(ctx, auth.Identity{MemberID: otherID, HouseholdID: f.household})
 	_, err = f.svc.Create(other, "Hall")
 	assert.NoError(t, err)
 }

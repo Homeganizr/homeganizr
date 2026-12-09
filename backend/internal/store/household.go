@@ -61,6 +61,10 @@ type RollForwardLock interface {
 // done until Hold returns.
 var ErrConnectionLost = errors.New("the roll-forward lock's connection is gone")
 
+// ErrCommitOutcomeUnknown means a commit was attempted and the caller
+// cannot assume that the database rolled back.
+var ErrCommitOutcomeUnknown = errors.New("transaction commit outcome is unknown")
+
 // RollForwardRepository finds the households whose tasks are due to be
 // brought up to date. It is the one question asked across households, and
 // runs in an identity transaction (which names no household): it answers
@@ -137,13 +141,13 @@ type MemberRepository interface {
 	// household. It takes the lock a foreign key check takes, so it waits
 	// for nothing else. A change to tasks takes it after the task's row.
 	Hold(ctx context.Context, id uuid.UUID) error
-	// Delete removes the member, with their credentials and sessions; their
-	// tasks are left to nobody and the occurrences they acted on name
+	// Delete retires the member and their credentials, ends their sessions
+	// and tokens, and leaves their tasks to nobody. The occurrences they acted on name
 	// nobody. It first holds the rows of the tasks given to them, then the
 	// member's row: the caller holds the household's tasks lock
 	// (TaskRepository.Lock) before, so the locks follow the one order every
 	// change to tasks follows. It never deletes the household's owner (the
 	// database refuses it too). It returns ErrNotFound for a member of
 	// another household, and for the owner.
-	Delete(ctx context.Context, id uuid.UUID) error
+	Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error
 }

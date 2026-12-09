@@ -95,7 +95,7 @@ func (r *MemberRepository) Get(ctx context.Context, id uuid.UUID) (store.Member,
 	if err != nil {
 		return store.Member{}, notFound(err)
 	}
-	return memberFromRow(m), nil
+	return memberFromRow(gen.GetMemberRow(m)), nil
 }
 
 func (r *MemberRepository) List(ctx context.Context) ([]store.Member, error) {
@@ -109,7 +109,7 @@ func (r *MemberRepository) List(ctx context.Context) ([]store.Member, error) {
 	}
 	members := make([]store.Member, len(rows))
 	for i, m := range rows {
-		members[i] = memberFromRow(gen.Member(m))
+		members[i] = memberFromRow(gen.GetMemberRow(m))
 	}
 	return members, nil
 }
@@ -125,10 +125,10 @@ func (r *MemberRepository) UpdatePreferences(ctx context.Context, id uuid.UUID, 
 	if err != nil {
 		return store.Member{}, notFound(err)
 	}
-	return memberFromRow(m), nil
+	return memberFromRow(gen.GetMemberRow(m)), nil
 }
 
-func memberFromRow(m gen.Member) store.Member {
+func memberFromRow(m gen.GetMemberRow) store.Member {
 	out := store.Member{
 		ID: m.ID, HouseholdID: m.HouseholdID, Name: m.Name, Colour: m.Colour, Language: m.Language,
 		Owner: m.Owner, CreatedAt: m.CreatedAt, UpdatedAt: m.UpdatedAt,

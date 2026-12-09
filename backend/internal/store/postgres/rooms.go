@@ -81,16 +81,16 @@ func (r *RoomRepository) Rename(ctx context.Context, id uuid.UUID, name, nameKey
 	return roomFromRow(gen.ListRoomsRow(row)), nil
 }
 
-func (r *RoomRepository) Delete(ctx context.Context, id uuid.UUID) error {
+func (r *RoomRepository) Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return err
 	}
-	n, err := q.DeleteRoom(ctx, gen.DeleteRoomParams{HouseholdID: household, ID: id})
+	removed, err := q.DeleteRoom(ctx, gen.DeleteRoomParams{HouseholdID: household, ID: id, Actor: actor, At: at})
 	if err != nil {
 		return err
 	}
-	if n == 0 {
+	if !removed {
 		return store.ErrNotFound
 	}
 	return nil

@@ -67,11 +67,11 @@ type InviteRepository interface {
 	Renew(ctx context.Context, id uuid.UUID, tokenHash []byte, at, expiresAt time.Time) (Invite, error)
 	// Delete removes the invite. ErrNotFound for an invite of another
 	// household.
-	Delete(ctx context.Context, id uuid.UUID) error
-	// Claim deletes the invite if its token hash is still tokenHash and it
-	// has not run out at now: the invite is used up, once. ErrNotFound
-	// otherwise.
-	Claim(ctx context.Context, id uuid.UUID, tokenHash []byte, now time.Time) error
+	Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error
+	// Claim uses up a live invite in a redemption transaction. The database
+	// verifies the decoded link proof and checks expiry after taking the row
+	// lock. It returns ErrNotFound if the invite cannot be claimed.
+	Claim(ctx context.Context, id uuid.UUID, proof []byte) error
 	// FindByToken returns the invite whose token hash is presented
 	// (identity transaction), expired or not, or ErrNotFound.
 	FindByToken(ctx context.Context, tokenHash []byte) (Invite, error)

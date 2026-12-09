@@ -24,12 +24,12 @@ func (s appStack) removeDuring(t *testing.T, household, member string, write fun
 	defer func() { _ = tx.Rollback(ctx) }()
 	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.tasks:' || $1::text, 0))`, household)
 	require.NoError(t, err)
-	_, err = tx.Exec(ctx, `SELECT t.id FROM tasks t WHERE t.household_id = $1 AND t.assignee_id = $2
-		ORDER BY t.id FOR UPDATE OF t`, household, member)
+	_, err = tx.Exec(ctx, `SELECT set_config('app.household_id', $1, true)`, household)
 	require.NoError(t, err)
-	tag, err := tx.Exec(ctx, `DELETE FROM members WHERE household_id = $1 AND id = $2`, household, member)
-	require.NoError(t, err)
-	require.EqualValues(t, 1, tag.RowsAffected())
+	var removed bool
+	require.NoError(t, tx.QueryRow(ctx, `SELECT remove_member($1, $2,
+		(SELECT id FROM members WHERE household_id = $1 AND owner), now())`, household, member).Scan(&removed))
+	require.True(t, removed)
 
 	answer := make(chan *httptest.ResponseRecorder, 1)
 	go func() { answer <- write() }()
@@ -63,7 +63,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	}
 	setUp := func(t *testing.T) race {
 		t.Helper()
-		s := newAppStack(t, appConfig(testHTTPConfig()))
+		s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 		adaCookie := s.createHousehold(t, "ada@example.com", "en")
 		owner := membersAPI{s, adaCookie}
 		kimCookie, kimMe := s.inviteMember(t, owner, "Kim", "kim@example.com")
@@ -115,7 +115,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	t.Run("the removed member's edit giving the task to themselves", func(t *testing.T) {
 		r := setUp(t)
 		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
-			return r.kim.do(t, http.MethodPut, "/api/v1/tasks/"+r.task.ID, taskBody(t, "Bins", "scheduledDay", "2026-12-09", map[string]any{"assignee_id": r.kimID}))
+			return r.kim.do(t, http.MethodPut, "/api/v1/tasks/"+r.task.ID, taskBody(t, "Bins", "scheduledDay", r.s.clock.Now().AddDate(0, 0, 4).Format(time.DateOnly), map[string]any{"assignee_id": r.kimID}))
 		})
 		requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
 		noRowNamesKim(t, r)
@@ -137,6 +137,15 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 		})
 		requireRefusal(t, rec, http.StatusUnprocessableEntity, "member_not_found")
 		noRowNamesKim(t, r)
+	})
+
+	t.Run("the removed member creating a room", func(t *testing.T) {
+		r := setUp(t)
+		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+			return r.kim.do(t, http.MethodPost, "/api/v1/rooms", `{"name":"Hall"}`)
+		})
+		requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
+		assert.Zero(t, r.s.rows(t, "rooms"))
 	})
 
 	t.Run("the removed member changing their language", func(t *testing.T) {
@@ -170,7 +179,7 @@ func TestTheRemovalWaitsForATaskWriteInProgress(t *testing.T) {
 		"a task's row":   `SELECT id FROM tasks WHERE household_id = $1 AND assignee_id = $2 FOR UPDATE`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := newAppStack(t, appConfig(testHTTPConfig()))
+			s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 			adaCookie := s.createHousehold(t, "ada@example.com", "en")
 			ada := tasksAPI{s, adaCookie}
 			kimCookie, kimMe := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
@@ -217,7 +226,7 @@ func TestTheRemovalWaitsForATaskWriteInProgress(t *testing.T) {
 // they merely completed is not waited for, so a long write to it does not
 // hold the removal up.
 func TestTheRemovalLeavesTheTasksTheMemberOnlyActedOn(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := tasksAPI{s, adaCookie}
 	kimCookie, kimMe := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
@@ -260,16 +269,20 @@ func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
 		kimID     string
 		task      string // repeats every week, first due today, given to assignee's answer, if any
 		open      string // its open occurrence
+		today     time.Time
 	}
 	setUp := func(t *testing.T, assignee func(kimID string) any) race {
 		t.Helper()
-		s := newAppStack(t, appConfig(testHTTPConfig()))
+		s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 		adaCookie := s.createHousehold(t, "ada@example.com", "en")
 		kimCookie, kimMe := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
 		r := race{s: s, ada: tasksAPI{s, adaCookie}, kim: tasksAPI{s, kimCookie},
 			household: kimMe.Household.Id.String(), kimID: kimMe.Member.Id.String()}
 		var body map[string]any
-		require.NoError(t, json.Unmarshal([]byte(repeatingBody(t, "Filter", 1, "weeks", "2026-12-05", "")), &body))
+		zone, err := time.LoadLocation("Europe/Paris")
+		require.NoError(t, err)
+		r.today = s.clock.Now().In(zone)
+		require.NoError(t, json.Unmarshal([]byte(repeatingBody(t, "Filter", 1, "weeks", r.today.Format(time.DateOnly), "")), &body))
 		if a := assignee(r.kimID); a != nil {
 			body["assignee_id"] = a
 		}
@@ -330,7 +343,7 @@ func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
 			return r.ada.do(t, http.MethodPost, occurrencePath(second, "complete"), "")
 		})
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-		assert.JSONEq(t, `{"next_date":"2026-12-12"}`, rec.Body.String())
+		assert.JSONEq(t, `{"next_date":"`+r.today.AddDate(0, 0, 7).Format(time.DateOnly)+`"}`, rec.Body.String())
 		assert.Equal(t, []string{"done", "done", "open"}, r.s.occurrenceStates(t, r.task))
 		noRowNamesKim(t, r)
 		assert.Empty(t, r.s.logs.Find("handler failed"))

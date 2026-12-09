@@ -25,9 +25,9 @@ func NewInviteRepository(next store.InviteRepository, log QueryLog) *InviteRepos
 	return &InviteRepository{next: next, log: log}
 }
 
-func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, tokenHash []byte, now time.Time) error {
+func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, proof []byte) error {
 	start := time.Now()
-	err := r.next.Claim(ctx, id, tokenHash, now)
+	err := r.next.Claim(ctx, id, proof)
 	r.log.Observe(ctx, "invite", "Claim", start, err)
 	return err
 }
@@ -39,9 +39,9 @@ func (r *InviteRepository) Create(ctx context.Context, n store.NewInvite) (store
 	return r0, err
 }
 
-func (r *InviteRepository) Delete(ctx context.Context, id uuid.UUID) error {
+func (r *InviteRepository) Delete(ctx context.Context, id uuid.UUID, actor uuid.UUID, at time.Time) error {
 	start := time.Now()
-	err := r.next.Delete(ctx, id)
+	err := r.next.Delete(ctx, id, actor, at)
 	r.log.Observe(ctx, "invite", "Delete", start, err)
 	return err
 }
