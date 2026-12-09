@@ -180,7 +180,7 @@ flowchart LR
 - **Empty sections** (from the mockup). Today always shows, with a plain line when nothing is planned. Still open and Any time are hidden while they hold nothing.
 - **The line under a title** (orchestrator's decision, from the mockup's wording). Today: "One-off". Still open: "Since" and the date, then "one-off". Any time: "By" and the date, or "Whenever", then "one-off". A date outside the current year shows its year. No count of days, no word such as "late" or "overdue" ([[#Principles]], principle 1).
 - **The filters** (who, room) narrow the three sections: see [[#Filters]].
-- **A new day** (orchestrator's decision). An open Now screen is read again when the window comes back to the front and after any reconnection. It does not yet turn over by itself at midnight while it stays in front; that is its own issue, "Now turns over to the new day by itself at midnight".
+- **A new day** (orchestrator's decision). An open Now screen refreshes when the household's day turns, even on a quiet night when no task changes. It also reads again when the window comes back to the front and after any reconnection. See [[#When a day ends]].
 
 ### The editor, for a one-off task
 
@@ -310,6 +310,8 @@ sequenceDiagram
     participant S as Server
     actor N as An open Now screen
     C->>S: the day has turned
+    C->>N: the household's date changes
+    N->>S: ask for Now again
     alt auto-discard, not done
         S->>S: close it (expired), set the next one if the task repeats
     else stays until handled, calendar, next date arrived
@@ -319,12 +321,12 @@ sequenceDiagram
     end
     opt Any task changed
         S-->>N: the list changed
-        Note over N: the row leaves or is replaced without an explanation
     end
+    S-->>N: the household's day and current lists
 ```
 
 - The day is the household's day ([[#Schedules]]): midnight in the household's time zone, whatever the daylight-saving change that night.
-- The server brings a household up to date within about a minute of its midnight (owner's decision, 2026-12-07; up to how many households that holds is in [[scheduling#Rolling occurrences forward]], "How far it scales"), and open Now screens follow through [[#Live updates]]. Whenever Now is read, it is brought up to date first, so a task whose day has passed is never shown even if the server was late or was not running. If that is still going on when Now is asked for, the answer is a plain "The list is being brought up to date. Try again in a moment.", and the screen tries twice more by itself, keeping the list it already had in view, then offers "Try again".
+- The server's background job brings a household up to date within about a minute of its midnight (owner's decision, 2026-12-07). Task changes also reach open Now screens through [[#Live updates]]. An open Now screen asks for a fresh list at the change of day, even if there is no live message. Whenever Now is read, the server brings the household up to date first. If that is still going on when Now is asked for, the answer is a plain "The list is being brought up to date. Try again in a moment.", and the screen tries twice more by itself, keeping the list it already had in view, then offers "Try again". See [[scheduling#Rolling occurrences forward]] for how the background job scales.
 - What follows an auto-discarded occurrence is the rule's: the next calendar date for a calendar task, one interval after the missed date for a task that repeats after completion, nothing for a one-off task.
 - **Nothing shows it** ([[#Principles]], principle 1). No message, no mark, no count, on any screen or to an agent. The row leaves as it would if someone had discarded it elsewhere.
 - **Acting at midnight.** Completing or discarding a row that has just expired or been replaced is refused and the screen is read again ("Acting too late", [[#Scheduling details (decided)]]).
