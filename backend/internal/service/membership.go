@@ -333,7 +333,7 @@ func (s *MembershipService) Withdraw(ctx context.Context, inviteID uuid.UUID) er
 		if owner, err = s.owner(ctx); err != nil {
 			return err
 		}
-		err = s.invites.Delete(ctx, inviteID)
+		err = s.invites.Delete(ctx, inviteID, owner.ID, s.accounts.now())
 		if errors.Is(err, store.ErrNotFound) {
 			return ErrInviteNotFound
 		}
@@ -662,8 +662,8 @@ func freeColour(members []store.Member) (string, bool) {
 	return "", false
 }
 
-// RemoveMember removes a member of the household, with their credentials
-// and sessions; their tasks are left to nobody, and what they did stays
+// RemoveMember retires a member and their credentials, ends their sessions
+// and tokens, and leaves their tasks to nobody. What they did stays
 // recorded, naming nobody. Owner only; the owner cannot remove themselves.
 // The locks follow the order of every change to tasks: the household's tasks
 // lock, then the rows of the tasks given to the member, then the member's
@@ -690,7 +690,7 @@ func (s *MembershipService) RemoveMember(ctx context.Context, memberID uuid.UUID
 		} else if err != nil {
 			return err
 		}
-		err = s.accounts.Members.Delete(ctx, memberID)
+		err = s.accounts.Members.Delete(ctx, memberID, owner.ID, s.accounts.now())
 		if errors.Is(err, store.ErrNotFound) {
 			return ErrMemberNotFound
 		}

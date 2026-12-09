@@ -67,7 +67,7 @@ type InviteRepository interface {
 	Renew(ctx context.Context, id uuid.UUID, tokenHash []byte, at, expiresAt time.Time) (Invite, error)
 	// Delete removes the invite. ErrNotFound for an invite of another
 	// household.
-	Delete(ctx context.Context, id uuid.UUID) error
+	Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error
 	// Claim deletes the invite if its token hash is still tokenHash and it
 	// has not run out at now: the invite is used up, once. ErrNotFound
 	// otherwise.

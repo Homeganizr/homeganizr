@@ -32,9 +32,9 @@ func (r2 *RoomRepository) Create(ctx context.Context, r store.NewRoom) (store.Ro
 	return r0, err
 }
 
-func (r *RoomRepository) Delete(ctx context.Context, id uuid.UUID) error {
+func (r *RoomRepository) Delete(ctx context.Context, id uuid.UUID, actor uuid.UUID, at time.Time) error {
 	start := time.Now()
-	err := r.next.Delete(ctx, id)
+	err := r.next.Delete(ctx, id, actor, at)
 	r.log.Observe(ctx, "room", "Delete", start, err)
 	return err
 }

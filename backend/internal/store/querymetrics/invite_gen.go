@@ -40,9 +40,9 @@ func (r *InviteRepository) Create(ctx context.Context, n store.NewInvite) (store
 	return r0, err
 }
 
-func (r *InviteRepository) Delete(ctx context.Context, id uuid.UUID) error {
+func (r *InviteRepository) Delete(ctx context.Context, id uuid.UUID, actor uuid.UUID, at time.Time) error {
 	start := time.Now()
-	err := r.next.Delete(ctx, id)
+	err := r.next.Delete(ctx, id, actor, at)
 	r.c.observe("invite", "Delete", start, err)
 	return err
 }

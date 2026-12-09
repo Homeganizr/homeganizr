@@ -90,16 +90,16 @@ func (r *InviteRepository) Renew(ctx context.Context, id uuid.UUID, tokenHash []
 	return inviteFromRow(gen.ListInvitesRow(row)), nil
 }
 
-func (r *InviteRepository) Delete(ctx context.Context, id uuid.UUID) error {
+func (r *InviteRepository) Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return err
 	}
-	n, err := q.DeleteInvite(ctx, gen.DeleteInviteParams{HouseholdID: household, ID: id})
+	removed, err := q.DeleteInvite(ctx, gen.DeleteInviteParams{HouseholdID: household, ID: id, Actor: actor, At: at})
 	if err != nil {
 		return err
 	}
-	if n == 0 {
+	if !removed {
 		return store.ErrNotFound
 	}
 	return nil

@@ -58,7 +58,7 @@ type RoomRepository interface {
 	Rename(ctx context.Context, id uuid.UUID, name, nameKey string, at time.Time) (Room, error)
 	// Delete removes the room. It returns ErrNotFound for a room of another
 	// household.
-	Delete(ctx context.Context, id uuid.UUID) error
+	Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error
 	// Reorder puts the listed rooms in that order. The list must hold every
 	// room of the household, once each: the caller checks it, under Lock.
 	Reorder(ctx context.Context, ids []uuid.UUID, at time.Time) error
