@@ -1,6 +1,6 @@
 # Homeganizr — product specification
 
-Status: Members can create or join a household, sign in, manage rooms and members, and use Now, Upcoming, All tasks and the task editor, pausing and deleting included. See [[#Screens in v1]] and [[#Agent access]] for the remaining scope.
+Status: Members can create or join a household, sign in, manage rooms and members, and use Now, Upcoming, All tasks and the task editor, pausing and deleting included. A member's agent can use the household with a personal access token ([[#Agent access]]). See [[#Screens in v1]] for the remaining scope.
 
 Homeganizr is a web app for running a house. Version 1 covers household tasks and their scheduling. The purpose is to get things done; the app never judges.
 
@@ -233,7 +233,7 @@ sequenceDiagram
 ### Live, and agents
 
 - Changes by another member appear on Now without a reload, including a room renamed or removed from its tasks. See [[#Live updates]].
-- Now, task edits and occurrence actions have generated MCP tools. Calling tools on behalf of a member depends on the planned [[#Agent access]].
+- Now, task edits and occurrence actions have generated MCP tools. A member's agent calls them with a token ([[#Agent access]]).
 
 ## Tasks that repeat after completion
 
@@ -275,7 +275,7 @@ flowchart LR
 - **The row says when the next one is** (orchestrator's decision). During the 6 seconds of Undo, the row of a repeating task adds "Next one on" and the date, after a completion and after a discard alike. It is what makes the repetition visible at the moment of acting; the next one is then listed on [[#Upcoming]] when it falls within five weeks. When nothing follows, because the next date would fall after the end date, the row says nothing more.
 - **Undo takes the next one back too.** Undoing, in the same time as for any task ([[#Completing, discarding and undoing]]), puts the task back as it was and removes the next one, which leaves no trace: it was never anybody's to do (orchestrator's decision: it is removed, not kept under a hidden state). An undo is refused, with the usual "too late" answer, when the next one is no longer there to take back: completed, discarded, or replaced by an edit of the schedule. An edit of only the interval or the end date keeps the next one, so an undo still works after it.
 - **How many.** A repeating task that has not ended always has something to do, today or later, so it always counts towards the household's 1000 ([[#Limits]]). Completing, discarding and undoing never change that count while the series runs, so none of them is refused for it. The one exception is undoing the action that ended a series: it brings a task back, and is refused at the limit like any other undo.
-- **Live updates and tools.** Now follows changes as it does for one-off tasks. The generated action tools return the next date when there is one. Using them as a member depends on [[#Agent access]].
+- **Live updates and tools.** Now follows changes as it does for one-off tasks. The generated action tools return the next date when there is one. A member's agent uses them with a token ([[#Agent access]]).
 
 ## Tasks that repeat on the calendar, and auto-discard
 
@@ -387,7 +387,7 @@ flowchart LR
 
 ### Agents
 
-The generated task tools use hours and minutes on a 24-hour clock in the household's time zone. When [[#Agent access]] is built, agents will be able to read, set and remove that field. The member's format controls how the time is written for people.
+The generated task tools use hours and minutes on a 24-hour clock in the household's time zone. A member's agent can read, set and remove that field ([[#Agent access]]). The member's format controls how the time is written for people.
 
 ## Upcoming
 
@@ -514,7 +514,7 @@ stateDiagram-v2
 - **The editor.** A task opened from All tasks returns to All tasks after saving, cancelling or deleting, as one opened from Upcoming returns to Upcoming ([[#Staying current]]).
 - **A new day.** All tasks is read again when the window comes back to the front and after any reconnection, and the household is brought up to date first, as for Now and Upcoming ([[#Upcoming]], "Staying current"), with the same plain answer and retries.
 - **How fast.** Pausing, resuming and deleting count among a member's changes to tasks ([[#Limits]]).
-- **Agents.** The list, pausing and resuming have generated MCP tools ([[#Agent access]]); the list holds nothing finished, deleted, missed or discarded. Deleting stays in the app (orchestrator's decision): it cannot be undone, and the app asks a person to confirm it.
+- **Agents.** The list, pausing, resuming and deleting have generated MCP tools ([[#Agent access]]); the list holds nothing finished, deleted, missed or discarded. Deleting has its tool too (owner's decision, 2026-12-08): the task is kept in the database, so an agent may do it; its description says that the task leaves every list and that the app cannot bring it back.
 
 ## People and rooms
 
@@ -565,7 +565,7 @@ Rooms are managed on the House screen (see [[#Screens in v1]]), by any member (o
 - **How fast.** A member can make about 60 changes to the rooms a minute (orchestrator's decision, from the security review); beyond that a change is refused for a moment with a plain note. Nobody arranging rooms by hand should meet it: moving a room with a held key counts as one change.
 - **How many.** A household can have up to 100 rooms (orchestrator's decision: a ceiling nobody should meet, so the list cannot be flooded).
 - **Live.** Room changes appear on every open House screen without a reload. See [[#Live updates]].
-- **Agents.** The room operations have generated MCP tools. Member access to them depends on [[#Agent access]].
+- **Agents.** The room operations have generated MCP tools. A member's agent uses them with a token ([[#Agent access]]).
 
 ```mermaid
 flowchart LR
@@ -594,7 +594,7 @@ Members are managed on the House screen (see [[#Screens in v1]]), in its Members
 - **How often mail is sent** (main orchestrator: sending is limited). A household can write to one address once a minute and send 20 invite messages an hour; beyond that the owner gets the plain wait note. Separately, one address receives at most one invite message a minute from the whole deployment: if another household has just written to it, the message is not sent and nothing tells the owner, so that nobody learns what others do; "Send again" a minute later sends it, and a link already sent keeps working meanwhile. Tries at opening a link are limited like tries at confirming a household. There is no ceiling per day or across the deployment yet; that is its own issue, "Cap invite mail across the deployment and per day".
 - **Removing a member** (main orchestrator) asks for confirmation, naming them. It cannot be undone. Their sign-in stops working and every window they have open shows the sign-in screen at once ([[#Live updates]]). Their tasks keep going, assigned to nobody. Nothing they did is shown differently, and nothing about past work is listed ([[#Principles]], principle 1). Their email is free again: they can be invited again, as a new member.
 - **Live.** A member who joins or is removed appears on, or leaves, every open House screen and the task editor's person choice without a reload; the owner's list of waiting invites follows too.
-- **Agents.** The member list has a generated MCP tool. Invitations, removals and household signup stay in the app because they control who can sign in or send mail outside the household. The member list becomes callable by a signed-in member's agent when [[#Agent access]] is built.
+- **Agents.** The member list has a generated MCP tool. Invitations, removals and household signup stay in the app because they control who can sign in or send mail outside the household. A member's agent can read the member list with a token ([[#Agent access]]).
 - **Not in this slice:** changing a member's name or colour, a marker saying who the owner is, household settings ("Owner view on House: owner marker and settings"), and forgotten passwords ("Forgotten password: reset link by email").
 
 ```mermaid
@@ -657,7 +657,7 @@ How this is built, with the messages sent and a diagram of the path of a change,
 | Upcoming | What is coming in the five weeks from tomorrow, grouped by date, each date in [[#The order of a day\|the order of a day]]. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. The nearest occurrence of a task can be completed or discarded early. Built, with its [[#Filters\|filters]] ([[#Upcoming]]). |
 | All tasks | Lists the tasks that have something to do, with the schedule in words and the next date, or "On the list now" for one still open from an earlier day. It searches by name, sorts by next date or name, and groups paused tasks in their own section. Built, with its [[#Filters\|filters]] ([[#All tasks]]). |
 | Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]), with pause and delete ([[#All tasks]]); "Done before" is not in it yet. |
-| House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language and [[#Time format\|time format]] here. The sections come in that order: rooms, members, language, time format. All four are built; members and invites follow [[#Members and invites]]. |
+| House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language and [[#Time format\|time format]] here. The last section, "Agents", holds the household's limits for agents and the member's own tokens ([[#Agent access]]). The sections come in that order: rooms, members, language, time format, agents. All five are built; members and invites follow [[#Members and invites]]. |
 | Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |
 
 Phone and computer layouts carry equal weight.
@@ -674,9 +674,53 @@ Translated text keeps the product's voice: plain, friendly, informal (French "tu
 
 ## Agent access
 
-The MCP tool catalogue is generated from the app's API contract. Today, the running server can execute the public health tool. Member calls, including the generated [[#Upcoming|Upcoming tool]], need the planned authentication described in [[mcp#Member access]].
+A member can let an agent (an AI assistant or a script) use the household through MCP, as themselves. The tool catalogue is generated from the app's API contract; how a call travels is in [[mcp#Member access]]. Owner's decisions of 2026-12-08 unless marked otherwise.
 
-A member will create a personal access token in the app, give it to their agent and be able to revoke it. The household will be able to disable agent access or individual tools. Eligible tools will let an agent read Now and Upcoming, list tasks, rooms and members, create, edit, pause and resume tasks, and act on occurrences. Deleting a task stays in the app ([[#Deleting]]). The [[#Principles|no-blame rule]] applies to the agent's results.
+### Tokens
+
+- **A token belongs to one member.** A member creates a personal access token on House, gives it to their agent, and the agent then acts as that member in their household: what it does is attributed to the member and appears live in every open window, exactly as if the member had done it in the app ([[#Live updates]]). A token never reaches another household.
+- **Shown once.** The app shows the token once, right after creating it, with a "Copy" key and the address to give the agent. Only its hash is stored: nobody, the member included, can read it again. A lost token is revoked and replaced.
+- **A name.** Each token has a name chosen by the member ("Kitchen assistant"), 1 to 60 characters, cleaned like a room name. Two tokens may share a name.
+- **Several, with a cap.** A member can have up to 10 active tokens, one per agent. Revoked and expired tokens do not count. An eleventh is refused with a plain line. So that kept tokens do not pile up, a member can create at most 50 in any 30 days; past that the app asks to try again later (orchestrator's decision).
+- **It expires.** The member chooses 30 days, 90 days or 1 year when creating it; 90 days is the default and one year the most (orchestrator's choice of the three). The life cannot be extended: a new token is created instead.
+- **Read-only, or read and write.** The member chooses when creating it. Read-only removes every tool that changes something. The form starts on read-only (orchestrator's decision: the narrower choice is the one offered first).
+- **Narrower, tool by tool.** Under that choice the member can leave individual tools out of the token. A token holds the tools it was given at creation and never gains one: a tool added to the app later is not on an existing token (orchestrator's decision). A token is not edited afterwards: to change it, the member revokes it and creates another.
+- **Revoking.** Each active token has a "Revoke" key, with a confirmation dialog that names it. It stops working at once and cannot be brought back.
+- **What the list shows.** The member's own tokens only: name, read-only or read and write, how many tools, "Good until" a date, and "Last used" a date or "Not used yet". A revoked or expired token stays in the list for 30 days with a plain state ("Revoked", "Expired"), then leaves it (orchestrator's decision). The rows stay in the database, marked, like everything a member deletes. Nobody sees another member's tokens, the owner included.
+- **A member who is removed** loses their tokens with their sign-in.
+- The token list follows live to the member's other windows.
+
+### The household's limits
+
+- **Only the owner changes them**; every member sees them on House. The owner has one switch for agent access as a whole and one switch per tool. A new household starts with agent access on and every tool allowed (orchestrator's decision: nothing can use it until a member creates a token). A tool added to the app later arrives allowed.
+- **A token works within both limits**: a tool is available to an agent only when agent access is on, the household allows the tool, and the token has it. A member narrows, never widens.
+- **Switching off acts at once** on every existing token. Switching back on gives the tools back to the tokens that had them; nothing is issued again.
+- When agent access is off, members can still see and revoke their tokens, and creating one is still possible; the screen says plainly that agents cannot use the household right now.
+- A tool the household has switched off is shown as unavailable when creating a token and cannot be chosen.
+- The switches follow live on every open House screen.
+
+### What an agent can do
+
+- **Read:** Now, Upcoming, the list of tasks and one task, rooms, members, the member's own profile, and the schedule preview.
+- **Change:** create and edit tasks; pause, resume and delete them; complete, discard and undo occurrences; add, rename, reorder and remove rooms; the member's own language and time format.
+- **Deleting a task is offered to agents** (owner's decision, replacing "deleting stays in the app"): a task delete keeps the task in the database ([[#Deleting]]). It is a tool that changes something, so a read-only token never has it, the owner can switch it off and a member can leave it out. An agent gets no confirmation dialog, so the tool's description says plainly that the task leaves every list and that the app offers no way to bring it back.
+- **Staying in the app:** sign-in, creating a household, members and invites, tokens themselves and the household's limits. A token is honoured on the agent endpoint only, never on the app's API, so these are out of an agent's reach and not merely out of its tool list.
+- The public health tool needs no token and stays reachable whatever the household's switch says.
+- An agent sees only the tools it may use. Calling another is refused with a plain reason.
+- The same limits apply as in the app ([[#Limits]]): an agent's changes count with its member's.
+- The [[#Principles|no-blame rule]] applies to every result: nothing missed, discarded, expired or superseded, and no count derived from them.
+
+### When a token does not work
+
+- An expired, revoked or unknown token is refused the same way, without saying which. The app, not the agent endpoint, tells the member that a token has expired, in plain words and without blame.
+- Wrong tokens are limited per network address, like wrong sign-in tries; past the limit a wrong token is asked to wait. A token that works is never held back by someone else's wrong tries (orchestrator's decision, from the security review).
+- If the household's limits or the token's tools cannot be read, the tool is hidden and refused.
+
+### On House
+
+- A panel, "Agents", after "Time format". It holds, in this order: the household's limits (switches for the owner, the same list read-only for the others), the member's tokens, and "New token".
+- The switches and the token's tools are grouped: Reading, Tasks, Rooms, You. Each tool has a plain name in the member's language ("Complete a task"), not its technical name. One exception: a window left open across an update can meet a tool it has no name for, and shows its technical name until it is refreshed (orchestrator's decision).
+- Not built here: OAuth for hosted agent clients (the planned cloud version), and the owner marker ("Owner view on House: owner marker and settings").
 
 An eligible operation ships its MCP tool with its HTTP operation. The contract marks operations reserved for the app.
 

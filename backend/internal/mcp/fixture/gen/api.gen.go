@@ -92,11 +92,17 @@ type SignInJSONRequestBody SignInJSONBody
 // CreateThingJSONRequestBody defines body for CreateThing for application/json ContentType.
 type CreateThingJSONRequestBody = Thing
 
+// PreviewThingJSONRequestBody defines body for PreviewThing for application/json ContentType.
+type PreviewThingJSONRequestBody = Thing
+
 // UpdateThingJSONRequestBody defines body for UpdateThing for application/json ContentType.
 type UpdateThingJSONRequestBody = Thing
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetHealth Health
+	// (GET /health)
+	GetHealth(w http.ResponseWriter, r *http.Request)
 	// SignIn Sign in
 	// (POST /sign-in)
 	SignIn(w http.ResponseWriter, r *http.Request)
@@ -106,6 +112,9 @@ type ServerInterface interface {
 	// CreateThing Create a thing
 	// (POST /things)
 	CreateThing(w http.ResponseWriter, r *http.Request)
+	// PreviewThing Preview a thing without saving it
+	// (POST /things/preview)
+	PreviewThing(w http.ResponseWriter, r *http.Request)
 	// DeleteThing Delete a thing
 	// (DELETE /things/{thingId})
 	DeleteThing(w http.ResponseWriter, r *http.Request, thingId openapi_types.UUID)
@@ -119,6 +128,12 @@ type ServerInterface interface {
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 type Unimplemented struct{}
+
+// GetHealth Health
+// (GET /health)
+func (_ Unimplemented) GetHealth(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // SignIn Sign in
 // (POST /sign-in)
@@ -135,6 +150,12 @@ func (_ Unimplemented) ListThings(w http.ResponseWriter, r *http.Request, params
 // CreateThing Create a thing
 // (POST /things)
 func (_ Unimplemented) CreateThing(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PreviewThing Preview a thing without saving it
+// (POST /things/preview)
+func (_ Unimplemented) PreviewThing(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -164,6 +185,20 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetHealth operation middleware
+func (siw *ServerInterfaceWrapper) GetHealth(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHealth(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // SignIn operation middleware
 func (siw *ServerInterfaceWrapper) SignIn(w http.ResponseWriter, r *http.Request) {
@@ -243,6 +278,20 @@ func (siw *ServerInterfaceWrapper) CreateThing(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateThing(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PreviewThing operation middleware
+func (siw *ServerInterfaceWrapper) PreviewThing(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewThing(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -461,6 +510,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	}
 
 	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/health", wrapper.GetHealth)
+	})
+	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/things", wrapper.ListThings)
 	})
 	r.Group(func(r chi.Router) {
@@ -476,10 +528,28 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		r.Put(options.BaseURL+"/things/{thingId}", wrapper.UpdateThing)
 	})
 	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/things/preview", wrapper.PreviewThing)
+	})
+	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/sign-in", wrapper.SignIn)
 	})
 
 	return r
+}
+
+type GetHealthRequestObject struct {
+}
+
+type GetHealthResponseObject interface {
+	VisitGetHealthResponse(w http.ResponseWriter) error
+}
+
+type GetHealth204Response struct {
+}
+
+func (response GetHealth204Response) VisitGetHealthResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
 }
 
 type SignInRequestObject struct {
@@ -556,6 +626,28 @@ func (response CreateThing422JSONResponse) VisitCreateThingResponse(w http.Respo
 	return err
 }
 
+type PreviewThingRequestObject struct {
+	Body *PreviewThingJSONRequestBody
+}
+
+type PreviewThingResponseObject interface {
+	VisitPreviewThingResponse(w http.ResponseWriter) error
+}
+
+type PreviewThing200JSONResponse Thing
+
+func (response PreviewThing200JSONResponse) VisitPreviewThingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteThingRequestObject struct {
 	ThingId openapi_types.UUID `json:"thingId"`
 }
@@ -614,6 +706,9 @@ func (response UpdateThing204Response) VisitUpdateThingResponse(w http.ResponseW
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetHealth Health
+	// (GET /health)
+	GetHealth(ctx context.Context, request GetHealthRequestObject) (GetHealthResponseObject, error)
 	// SignIn Sign in
 	// (POST /sign-in)
 	SignIn(ctx context.Context, request SignInRequestObject) (SignInResponseObject, error)
@@ -623,6 +718,9 @@ type StrictServerInterface interface {
 	// CreateThing Create a thing
 	// (POST /things)
 	CreateThing(ctx context.Context, request CreateThingRequestObject) (CreateThingResponseObject, error)
+	// PreviewThing Preview a thing without saving it
+	// (POST /things/preview)
+	PreviewThing(ctx context.Context, request PreviewThingRequestObject) (PreviewThingResponseObject, error)
 	// DeleteThing Delete a thing
 	// (DELETE /things/{thingId})
 	DeleteThing(ctx context.Context, request DeleteThingRequestObject) (DeleteThingResponseObject, error)
@@ -674,6 +772,30 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// GetHealth operation middleware
+func (sh *strictHandler) GetHealth(w http.ResponseWriter, r *http.Request) {
+	var request GetHealthRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetHealth(ctx, request.(GetHealthRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHealth")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHealthResponseObject); ok {
+		if err := validResponse.VisitGetHealthResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // SignIn operation middleware
@@ -760,6 +882,40 @@ func (sh *strictHandler) CreateThing(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateThingResponseObject); ok {
 		if err := validResponse.VisitCreateThingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PreviewThing operation middleware
+func (sh *strictHandler) PreviewThing(w http.ResponseWriter, r *http.Request) {
+	var request PreviewThingRequestObject
+
+	var body PreviewThingJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PreviewThing(ctx, request.(PreviewThingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PreviewThing")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PreviewThingResponseObject); ok {
+		if err := validResponse.VisitPreviewThingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -861,19 +1017,22 @@ func (sh *strictHandler) UpdateThing(w http.ResponseWriter, r *http.Request, thi
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"zFZNc9s2EP0rnG2PtCTbOeGYpk08zUw7jnvS6ACTKwkx8RFgYYvV8L93AJASRVK2m7aeniiR2Le77+0H",
+	"9lBoabRCRQ7YHlyxRcnjz5+t1Tb8MFYbtCQwvi50ieFJtUFg4MgKtYEmB4nO8c3UtyYHi9+8sFgCWyaE",
+	"4/lV3p3X91+xoIB1q7Ucu1ZcTrs23KKi8OlHi2tg8MP8mNa8zWkeQZscnPgzwki+E9JLYNeHCIQi3KCN",
+	"IY+CutsGdxOE+OR7iJGDKMP7tbaSEzDwXpQQuODlb6qqgZH1mI/TeRAqGqIK0S2h4tJADsWWCwurCYOO",
+	"GNxxaarwrTWRfPcZ1Ya2wC4XU4aaoqHyVcXvKzwbkm0FeZnfgdgx4xjfWOegBRbeCqq/BIzE5wPW4SEU",
+	"MCi0fhDYITBw6JzQCg5Q3IhfsYYmYAm11lEHQZGDX8SOvA3Wj2ijGYPFbDG7DAlpg4obAQyuZ4vZNYQi",
+	"om0MYL5FXgXK9rDBqGyQm5PQ6qYEBh+RPqUTIVVntHIp8qvFu/Ao0RVWGEoeE1h9ki2w5SoH56XktgYG",
+	"LVw4Mndioy5C8nsw2k24/yI26kZBohkdvddlnepQUdsF3JhKFNFk/tVpdezsVzfVuAGapnlNviF+LDOh",
+	"ns04JBHO5LC7kIUBtuaVw0gAhTZzPfZP8W+RvFUuS8fyTOETOsrWwjqaQT4g67NwdJcA45jgEgmtA7Yc",
+	"4n7ST5nkqs5IZzb6CGixCr95tPWxCCshBUHeY/QwSS4XixykUO2/qbmyn8QkvoF+46Q2PHoQhNJNzr72",
+	"BbeW1+fxnVAFnsR8mEolJ4RRyzerkdiLv1Vlh4ifGxl32+ksmnygjn5I5XQooCBsWwNdEV1srPYGWByw",
+	"3WaYbKGfLHLC5Pz7++gViTXNUNRxD13+F05P2StivmUg5N3V1b/mL90QJvxZXHuH5UCyxHrGk2wj1Vox",
+	"ezNgbiw+Cnw6Pwt/TwfeRMnmHzbEdyk3qvs2447F7EnQVnvKHH8MfwWNeO26oXsf/l/ow/2jz/c+Pm/K",
+	"Jo3dCgnHnH+I74+Uv7QQEs6wGBLKi8WQn13BMYD39c0H+F/o8hEp0wrPpNOfSKdLKA7rcPXo7YIkwrP7",
+	"YHinnJjexk9uT1PxAsP6bGMd78w/TNmbjlPxDpZLaetbr062SxvPvdYVctWtkzftzolS9DGzYSmmfF+e",
+	"S6fXmfaiulw1qxOLQFOv51rrVfPXAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

@@ -11,6 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AgentToken struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	MemberID    uuid.UUID
+	TokenHash   []byte
+	Name        string
+	Access      string
+	Tools       []string
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+	LastUsedAt  *time.Time
+	RevokedAt   *time.Time
+	RevokedBy   *uuid.UUID
+}
+
 type AppMeta struct {
 	Key   string
 	Value string
@@ -26,10 +41,13 @@ type Credential struct {
 }
 
 type Household struct {
-	ID            uuid.UUID
-	TimeZone      string
-	CreatedAt     time.Time
-	RollForwardAt time.Time
+	ID                   uuid.UUID
+	TimeZone             string
+	CreatedAt            time.Time
+	RollForwardAt        time.Time
+	AgentAccessEnabled   bool
+	AgentDisabledTools   []string
+	AgentSettingsVersion int64
 }
 
 type Invite struct {

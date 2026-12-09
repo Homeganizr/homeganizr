@@ -166,12 +166,28 @@ func secured(spec *openapi3.T, op *openapi3.Operation) bool {
 	return len(reqs) > 0
 }
 
+// authStep is what the authentication step knows about the operation.
+type authStep struct {
+	// secured: the contract requires a signed-in member.
+	secured bool
+	// checkOnly: the session is checked, never renewed nor cleared.
+	checkOnly bool
+	// agents: the operation is offered to agents (it is not marked x-mcp:
+	// false). An identity that came from an access token is never used for
+	// any other: only the agent endpoint reads a token, and it serves only
+	// the operations offered to agents, but this holds even if a token
+	// identity reached another one some other way.
+	agents bool
+}
+
 // authenticate identifies the request's member, when a carrier finds a
 // proof, and returns ctx with the identity, its tenant, its household id for
 // the log and the member's language. It answers 401 not_signed_in for a
-// secured operation without a valid proof, and 500 when identifying fails;
-// it then returns false.
-func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *http.Request, secured, checkOnly bool) (context.Context, bool) {
+// secured operation without a valid proof, or with an access token's proof
+// on an operation not offered to agents, and 500 when identifying fails; it
+// then returns false.
+func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *http.Request, step authStep) (context.Context, bool) {
+	secured, checkOnly := step.secured, step.checkOnly
 	identified := false
 	// The first carrier with a proof decides.
 	if carrier, proof, found := c.findProof(r); found {
@@ -193,6 +209,12 @@ func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *h
 			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "identifying the request failed", observability.Err(err))
 			writeJSONError(w, http.StatusInternalServerError, "internal", i18n.RenderContext(ctx, i18n.ErrorInternalUnexpected, nil))
 			return ctx, false
+		case id.Agent != nil && !step.agents:
+			// Not this operation: the token stays valid, so nothing is
+			// rejected on the client; the request goes on unidentified,
+			// whatever identity it held before.
+			ctx = auth.Without(ctx)
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "access token used on an operation not offered to agents")
 		default:
 			ctx = auth.With(ctx, id)
 			ctx = observability.WithHouseholdID(ctx, id.HouseholdID.String())
@@ -212,6 +234,16 @@ func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *h
 		return ctx, false
 	}
 	return ctx, true
+}
+
+// dropAgentIdentity hides a token's identity, which the agent endpoint's
+// gate put on the request, from an operation not offered to agents, secured
+// or not, whether or not the authentication step runs for it.
+func dropAgentIdentity(ctx context.Context, agents bool) context.Context {
+	if id, ok := auth.From(ctx); ok && id.Agent != nil && !agents {
+		return auth.Without(ctx)
+	}
+	return ctx
 }
 
 // findProof returns the first carrier that finds a proof in r, and the

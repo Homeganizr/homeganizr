@@ -6,7 +6,7 @@ tags:
 
 # Model Context Protocol
 
-Status: The tool catalogue and public health tool work. Household tool calls require member authentication, which is planned for MCP.
+Status: The tool catalogue is served and a member's agent calls it with a personal access token, within the household's limits and the token's own. OAuth for hosted agent clients is planned.
 
 Part of [[architecture]]. See [[product#Agent access]] for the member-facing specification.
 
@@ -15,7 +15,7 @@ Part of [[architecture]]. See [[product#Agent access]] for the member-facing spe
 The backend serves MCP over streamable HTTP at `/mcp` using the official Go SDK. The tool catalogue comes from the OpenAPI contract.
 
 - **Generated from the contract.** A generator (`backend/tools/mcpgen`, run by `mise run generate`) reads `api/openapi.yaml` and produces one MCP tool per operation: its name from the `operationId` converted to snake_case, its description from the summary and description, its input schema from the parameters and request body, without read-only properties. A generated tool is data, not logic: at run time each call is turned into the operation's HTTP request and sent through the request pipeline, which is the only way the MCP code can reach an operation.
-- The generator skips operations marked `x-mcp: false`, including sign-in, household confirmation, the live upgrade, invite and member administration, and deleting a task ([[product#Deleting]]); listing, pausing and resuming tasks have their tools (`list_tasks`, `pause_task`, `resume_task`). `mise run check-generated` catches output out of step with the contract.
+- The generator skips operations marked `x-mcp: false`, including sign-in, household confirmation, the live upgrade, invite and member administration, and the token and household-limit operations of [[#Member access]]. Deleting a task has its tool, `delete_task` (owner's decision, 2026-12-08: the delete keeps the row, see [[product#Deleting]]). `mise run check-generated` catches output out of step with the contract.
 - Tool calls use the [[architecture#Layers|shared request pipeline]] for operation checks, validation, binding and handler dispatch. The service still enforces domain rules.
 - Each tool call gets its own request id; the id of the HTTP request that carried it is logged beside it as `parent_request_id`. A call logs one Info line when it completes, with the tool, the outcome and the duration, and never its arguments or its result. The server is stateless, so a session's opening (`initialize` or `server/discover`) is logged as `mcp session opened` and there is no closing to log. An MCP method that fails inside the server logs an Error, `mcp method failed`. A transport failure is logged at Error once, by the SDK through our logger; our own line for it is at Debug.
 - A panic in an MCP method is recovered, logged and counted through the shared recovery code. A dispatched tool reports failures in its tool result. Pipeline responses with status 400 or 413 become `invalid_arguments`. A 422 keeps the API error code. JSON-RPC method and protocol errors use the protocol error response.
@@ -28,13 +28,31 @@ The backend serves MCP over streamable HTTP at `/mcp` using the official Go SDK.
 
 ## Member access
 
-Planned rule for tokens (orchestrator's decision, 2026-12-08, from the security review): a personal access token will be honoured on `/mcp` only, never on the HTTP API, so an operation marked `x-mcp: false`, such as deleting a task, stays out of an agent's reach and not merely out of its tool list.
+See [[product#Agent access]] for what a member and the owner see. A member's agent presents a personal access token issued in the app.
 
+```mermaid
+flowchart TD
+    R[Request to /mcp] --> H{Authorization header?}
+    H -- none --> Pub[Public tools only: health]
+    H -- Bearer token --> T{Token known, not expired, not revoked, member exists?}
+    T -- no --> G{Failure counted: address over its limit?}
+    G -- yes --> W[429 with Retry-After]
+    G -- no --> U[401 invalid_token, one answer for every case]
+    T -- yes --> M[This member of this household in the context]
+    M --> P{Policy: household on, tool not switched off, tool on the token, read-write or a reading tool}
+    P -- no, or the limits cannot be read --> X[Hidden from tools/list; a call is refused with its reason]
+    P -- yes --> Pipe[Shared request pipeline, as the member]
+```
 
-The running server uses the default tool policy and lists the generated tools. The public health tool can be called. Calls that require a member return `not_signed_in`. The shared pipeline resolves identities after operation checks, and the synthetic HTTP requests made by MCP carry no session cookie.
+- **The carrier** is `Authorization: Bearer <token>`, read at `/mcp` only and checked before any MCP message is read. The HTTP API never honours a token, and `/mcp` never honours the session cookie. So an operation marked `x-mcp: false` is out of an agent's reach and not merely out of its tool list; as a second barrier, the pipeline drops an identity that came from a token on every such operation, whether or not it needs a member. The token reader is one more [[tenancy#Identity carriers|identity carrier]]: below it, [[tenancy#Households and tenancy|tenant context and row-level security]] apply as for a browser request. How a token is stored is in [[tenancy#Agent tokens]].
+- **A token that does not work** (unknown, malformed, expired, revoked, or of a member who is gone) gets HTTP 401 with `WWW-Authenticate: Bearer error="invalid_token"` and code `invalid_token`, the same answer in every case. Failures are counted per network address ([[tenancy#Agent tokens]]); past the limit a failed use gets 429 `too_many_requests` with `Retry-After`. A valid token is accepted whatever its address has done.
+- **Without a header** only public tools are listed (today, health). A member tool called that way answers `not_signed_in`.
+- **The token is looked up again on every tool call**, so revoking it or removing the member stops the very next call.
+- **The tool policy** is the production implementation of the server's policy hook (`AgentPolicy` in `backend/internal/service/agentpolicy.go`). A tool is available when agent access is on for the household, the household has not switched the tool off, the token holds the tool, and the token is read and write or the tool only reads. The household's limits are read once per request and never kept longer, so a switch acts on existing tokens at once. A tool that is not available is left out of `tools/list`, and a call to it is a tool result with the reason: `agent_access_off`, `tool_disabled` or `tool_not_on_token`. **It fails closed:** when the limits or the token's tools cannot be read, the tool is hidden, a call to it answers `unavailable` (nothing was done; try again in a moment), and one Error is logged per request.
+- **Reading or changing, and the groups, come from the contract.** A `GET` operation reads; any other changes something unless it carries `x-mcp-read-only: true` (the schedule preview; never allowed on a `DELETE`). Every tool that needs a member carries `x-mcp-group`, one of the root `x-mcp-groups` (`reading`, `tasks`, `rooms`, `you`); `mcpgen` fails on a missing or unknown group. It sets the MCP read-only and destructive hints and, with `-catalog`, writes the catalogue the app shows (`backend/internal/toolcatalog/catalog_gen.go`), which `GET /api/v1/agent-settings` returns in display order.
+- **Attribution.** A tool call is the member's action through the same services: the same per-member limits, the same [[live-updates#Real-time events|live events]], the same [[product#Principles|no-blame rule]] on every result.
+- OAuth for hosted agent clients belongs to the planned cloud version.
 
-The planned member carrier is a personal access token issued in the app. The token identifies one member of one household, so [[tenancy#Households and tenancy|tenant context and row-level security]] apply as for a browser request. The app will show the token once, store its hash and let the member revoke it. OAuth for hosted agent clients belongs to the planned cloud version.
+### Pointing a client at a local server
 
-The MCP server has a tool-policy hook. Production household settings and a policy backed by those settings are planned. A configured policy hides disabled tools and refuses their calls, including when a decision cannot be read.
-
-The app's [[product#Principles|no-blame rule]] applies to MCP results. Member writes will use the same services and publish the same [[live-updates#Real-time events|live events]] as the app.
+Create a token on House ("Agents"). The address is `/mcp` on the app's own origin: the screen shows it, and in development the Vite server passes `/mcp` on to the backend. Give the client the address, the streamable HTTP transport and the header `Authorization: Bearer <token>`.

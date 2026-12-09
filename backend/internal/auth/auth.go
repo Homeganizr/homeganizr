@@ -1,7 +1,7 @@
 // Package auth is what identifying a request produces, and nothing about how
 // the proof arrived. One step, the authenticator, turns the proof a carrier
-// read (the session cookie today; a header for apps and access tokens later)
-// into an Identity, "this member of this household", and places it in the
+// read (the session cookie for the web app, a personal access token for an
+// agent at the MCP endpoint) into an Identity, "this member of this household", and places it in the
 // context with the tenant. Nothing below that step knows or asks which
 // carrier brought the proof.
 package auth
@@ -9,6 +9,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -21,6 +22,9 @@ type Kind int
 const (
 	// KindSession is the opaque value of a session: a signed-in device.
 	KindSession Kind = iota + 1
+	// KindAgentToken is a member's personal access token, presented by an
+	// agent to the MCP endpoint (and to no other).
+	KindAgentToken
 )
 
 // Proof is what a carrier read from a request. Its value is a secret: it is
@@ -48,6 +52,26 @@ type Identity struct {
 	// hash of its value, never the value), so that signing out ends that
 	// session alone. It is nil for a proof that is not a session.
 	SessionKey []byte
+	// Agent is what the access token the request was proven with gives,
+	// when it was one; nil otherwise.
+	Agent *AgentGrant
+}
+
+// AgentGrant is what a personal access token gives an agent: which token,
+// whether it may change anything, and the tools it was given. The
+// household's limits apply on top of it.
+type AgentGrant struct {
+	TokenID uuid.UUID
+	// ReadOnly is true for a read-only token: no tool that changes
+	// something is ever available to it.
+	ReadOnly bool
+	// Tools are the tools the token was given, by name.
+	Tools []string
+}
+
+// Has reports whether the token was given the tool.
+func (g *AgentGrant) Has(tool string) bool {
+	return g != nil && slices.Contains(g.Tools, tool)
 }
 
 type identityKey struct{}
@@ -56,6 +80,13 @@ type identityKey struct{}
 // household.
 func With(ctx context.Context, id Identity) context.Context {
 	return context.WithValue(tenant.With(ctx, id.HouseholdID), identityKey{}, id)
+}
+
+// Without returns ctx acting as nobody and for no household: an identity
+// and a tenant set further out (by the agent endpoint's gate, say) are
+// hidden from everything below.
+func Without(ctx context.Context) context.Context {
+	return context.WithValue(tenant.With(ctx, uuid.Nil), identityKey{}, nil)
 }
 
 // From returns the identity ctx carries, and false when the request is not

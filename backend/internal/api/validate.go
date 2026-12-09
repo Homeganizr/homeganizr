@@ -47,6 +47,7 @@ type contract struct {
 	issues  map[string]bool           // by "METHOD /path/{template}": an answer sets a cookie
 	origin  *http.CrossOriginProtection
 	upgrade map[string]bool // by "METHOD /path/{template}": switches protocols (a 101 answer)
+	agents  map[string]bool // by "METHOD /path/{template}": offered to agents (not x-mcp: false)
 	options *openapi3filter.Options
 	auth    Authenticator
 	readers []Carrier
@@ -60,6 +61,7 @@ func newContract(spec *openapi3.T, cfg PipelineConfig) *contract {
 		issues:  map[string]bool{},
 		origin:  http.NewCrossOriginProtection(),
 		upgrade: map[string]bool{},
+		agents:  map[string]bool{},
 		auth:    cfg.Authenticator,
 		readers: cfg.Carriers,
 		// The validated value is what the handler binds (see strictjson.go).
@@ -78,6 +80,7 @@ func newContract(spec *openapi3.T, cfg PipelineConfig) *contract {
 			c.secured[method+" "+path] = secured(spec, op)
 			c.issues[method+" "+path] = setsProof(op)
 			c.upgrade[method+" "+path] = upgrades(op)
+			c.agents[method+" "+path] = op.Extensions["x-mcp"] != false
 		}
 	}
 	return c
@@ -126,12 +129,13 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 		if c.upgrade[key] && !c.checkUpgrade(ctx, w, r) {
 			return
 		}
+		ctx = dropAgentIdentity(ctx, c.agents[key])
 		// Signup ignores cookies. Confirmation checks for an active session
 		// without changing the cookie.
 		if c.secured[key] || route.Operation.Extensions["x-ignore-session"] != true {
 			var ok bool
 			checkOnly := route.Operation.Extensions["x-check-session-only"] == true
-			ctx, ok = c.authenticate(ctx, w, r, c.secured[key], checkOnly)
+			ctx, ok = c.authenticate(ctx, w, r, authStep{secured: c.secured[key], checkOnly: checkOnly, agents: c.agents[key]})
 			if !ok {
 				return
 			}

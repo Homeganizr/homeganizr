@@ -160,7 +160,8 @@ func TestAPolicyErrorRefuses(t *testing.T) {
 	call, err := f.session.CallTool(t.Context(), &sdk.CallToolParams{Name: "get_health"})
 	require.NoError(t, err)
 	assert.True(t, call.IsError)
-	assert.Equal(t, 1.0, count(t, f, "get_health", "disabled"))
+	assert.Equal(t, "unavailable", call.StructuredContent.(map[string]any)["code"], "a failure, not a tool switched off")
+	assert.Equal(t, 1.0, count(t, f, "get_health", "error"))
 }
 
 type panicking struct{ gen.StrictServerInterface } // only GetHealth is served
@@ -233,7 +234,7 @@ func TestStrictMiddlewaresRunForTools(t *testing.T) {
 
 func TestAllowAllByDefault(t *testing.T) {
 	f := start(t, stubHealth{}, nil)
-	assert.Equal(t, []string{"complete_occurrence", "create_room", "create_task", "delete_room", "discard_occurrence", "get_health", "get_me", "get_now", "get_task", "get_upcoming", "list_members", "list_rooms", "list_tasks", "pause_task", "preview_schedule", "rename_room", "reorder_rooms", "resume_task", "undo_occurrence", "update_me", "update_task"}, toolNames(t, f.session))
+	assert.Equal(t, []string{"complete_occurrence", "create_room", "create_task", "delete_room", "delete_task", "discard_occurrence", "get_health", "get_me", "get_now", "get_task", "get_upcoming", "list_members", "list_rooms", "list_tasks", "pause_task", "preview_schedule", "rename_room", "reorder_rooms", "resume_task", "undo_occurrence", "update_me", "update_task"}, toolNames(t, f.session))
 }
 
 func TestUnknownToolIsAProtocolError(t *testing.T) {

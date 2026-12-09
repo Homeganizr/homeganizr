@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -26,8 +27,15 @@ type Options struct {
 
 const (
 	extension = "x-mcp"
-	jsonType  = "application/json"
-	maxName   = 64 // MCP tool names are limited to 64 characters
+	// groupExtension names the group an operation offered to agents is shown
+	// in (reading, tasks, ...); groupsExtension, at the document's root,
+	// lists the groups in their order. readOnlyExtension marks an operation
+	// that is not a GET but changes nothing (a preview).
+	groupExtension    = "x-mcp-group"
+	groupsExtension   = "x-mcp-groups"
+	readOnlyExtension = "x-mcp-read-only"
+	jsonType          = "application/json"
+	maxName           = 64 // MCP tool names are limited to 64 characters
 )
 
 var operationIDPattern = regexp.MustCompile(`^[a-z][a-zA-Z0-9]*$`)
@@ -37,7 +45,12 @@ type tool struct {
 	operationID string
 	description string
 	inputSchema string
-	readOnly    bool // GET and HEAD operations change nothing
+	readOnly    bool // GET and HEAD operations, and those marked x-mcp-read-only, change nothing
+	destructive bool // DELETE operations
+	// public reports an operation the contract does not secure: its tool is
+	// always available, whoever calls, and has no group.
+	public      bool
+	group       string // the x-mcp-group of a tool that needs a member
 	method      string
 	path        string // the contract's path template
 	pathParams  []string
@@ -49,14 +62,42 @@ type tool struct {
 // the generated tools file. It fails, naming the operation, on anything it
 // cannot represent faithfully.
 func Generate(specPath string, opts Options) ([]byte, error) {
+	tools, _, err := collect(specPath)
+	if err != nil {
+		return nil, err
+	}
+	return render(opts, tools)
+}
+
+// GenerateCatalog reads the OpenAPI document at specPath and returns the
+// source of the tool catalogue file, in package pkg: every tool that needs a
+// member, with its group and whether it changes something, by group in the
+// order of the document's x-mcp-groups and by name within a group, and the
+// names of the public tools. The household's limits and a token's tools are
+// chosen from it.
+func GenerateCatalog(specPath, pkg string) ([]byte, error) {
+	tools, groups, err := collect(specPath)
+	if err != nil {
+		return nil, err
+	}
+	return renderCatalog(pkg, tools, groups)
+}
+
+// collect reads the document and builds one tool per operation offered to
+// agents, sorted by name, and the document's groups.
+func collect(specPath string) ([]tool, []string, error) {
 	loader := openapi3.NewLoader()
 	doc, err := loader.LoadFromFile(specPath)
 	if err != nil {
-		return nil, fmt.Errorf("load %s: %w", specPath, err)
+		return nil, nil, fmt.Errorf("load %s: %w", specPath, err)
 	}
 	var comps openapi3.Schemas
 	if doc.Components != nil {
 		comps = doc.Components.Schemas
+	}
+	groups, err := documentGroups(doc)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	var tools []tool
@@ -75,31 +116,105 @@ func Generate(specPath string, opts Options) ([]byte, error) {
 			where := method + " " + p
 			// Whatever MCP does with the operation: the pipeline serves it.
 			if err := checkBodyTypes(op); err != nil {
-				return nil, fmt.Errorf("%s: %w", where, err)
+				return nil, nil, fmt.Errorf("%s: %w", where, err)
 			}
 			skip, err := optedOut(op)
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", where, err)
+				return nil, nil, fmt.Errorf("%s: %w", where, err)
 			}
 			if skip {
 				continue
 			}
 			t, err := buildTool(method, p, op, item.Parameters, comps)
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", where, err)
+				return nil, nil, fmt.Errorf("%s: %w", where, err)
+			}
+			if err := classify(&t, doc, op, groups); err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", where, err)
 			}
 			if other := shadowedBy(method, p, paths); other != "" {
-				return nil, fmt.Errorf("%s: a path argument could reach %s %s instead (the router prefers static segments): rename one of the paths, or mark this operation \"%s: false\"", where, method, other, extension)
+				return nil, nil, fmt.Errorf("%s: a path argument could reach %s %s instead (the router prefers static segments): rename one of the paths, or mark this operation \"%s: false\"", where, method, other, extension)
 			}
 			if prev, dup := byName[t.name]; dup {
-				return nil, fmt.Errorf("%s: tool name %q is already used by %s", where, t.name, prev)
+				return nil, nil, fmt.Errorf("%s: tool name %q is already used by %s", where, t.name, prev)
 			}
 			byName[t.name] = where
 			tools = append(tools, t)
 		}
 	}
 	sort.Slice(tools, func(i, j int) bool { return tools[i].name < tools[j].name })
-	return render(opts, tools)
+	return tools, groups, nil
+}
+
+var groupPattern = regexp.MustCompile(`^[a-z][a-z_]*$`)
+
+// documentGroups returns the document's x-mcp-groups, in order: none when it
+// has no such list.
+func documentGroups(doc *openapi3.T) ([]string, error) {
+	v, ok := doc.Extensions[groupsExtension]
+	if !ok {
+		return nil, nil
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return nil, fmt.Errorf("%s must be a list of group names, got %v", groupsExtension, v)
+	}
+	groups := make([]string, 0, len(list))
+	seen := map[string]bool{}
+	for _, g := range list {
+		name, ok := g.(string)
+		if !ok || !groupPattern.MatchString(name) {
+			return nil, fmt.Errorf("%s: %v is not a group name (lower-case letters and _)", groupsExtension, g)
+		}
+		if seen[name] {
+			return nil, fmt.Errorf("%s: %q is listed twice", groupsExtension, name)
+		}
+		seen[name] = true
+		groups = append(groups, name)
+	}
+	return groups, nil
+}
+
+// classify sets what the household's limits and a token's scope need to
+// know about a tool: whether it is public (the contract does not secure the
+// operation), and otherwise its group (x-mcp-group, one of the document's
+// x-mcp-groups); whether it changes something (any method but GET and HEAD,
+// unless marked x-mcp-read-only); and whether it is destructive (DELETE).
+func classify(t *tool, doc *openapi3.T, op *openapi3.Operation, groups []string) error {
+	reqs := doc.Security
+	if op.Security != nil {
+		reqs = *op.Security
+	}
+	t.public = len(reqs) == 0
+	if v, ok := op.Extensions[readOnlyExtension]; ok {
+		b, isBool := v.(bool)
+		switch {
+		case !isBool:
+			return fmt.Errorf("%s must be true or false, got %v", readOnlyExtension, v)
+		case !b && t.readOnly:
+			return fmt.Errorf("%s: false on a %s: such an operation is a read", readOnlyExtension, t.method)
+		case b && t.method == http.MethodDelete:
+			return fmt.Errorf("%s: true on a DELETE: a delete changes something", readOnlyExtension)
+		}
+		t.readOnly = t.readOnly || b
+	}
+	t.destructive = t.method == http.MethodDelete
+	v, hasGroup := op.Extensions[groupExtension]
+	if t.public {
+		if hasGroup {
+			return fmt.Errorf("%s on a public operation: its tool is always available and is not one a household or a token chooses", groupExtension)
+		}
+		return nil
+	}
+	if !hasGroup {
+		return fmt.Errorf("no %s: every operation offered to agents names the group it is shown in (one of %s), or is marked \"%s: false\"", groupExtension, groupsExtension, extension)
+	}
+	g, ok := v.(string)
+	if !ok || !slices.Contains(groups, g) {
+		return fmt.Errorf("%s %v is not one of the document's %s %v", groupExtension, v, groupsExtension, groups)
+	}
+	t.group = g
+	return nil
 }
 
 // checkBodyTypes refuses a request body that is not JSON, for every
@@ -417,6 +532,9 @@ func render(opts Options, tools []tool) ([]byte, error) {
 		if t.readOnly {
 			w("\t\t\tReadOnly:    true,\n")
 		}
+		if t.destructive {
+			w("\t\t\tDestructive: true,\n")
+		}
 		w("\t\t\tMethod:      %s,\n", strconv.Quote(t.method))
 		w("\t\t\tPath:        %s,\n", strconv.Quote(t.path))
 		if len(t.pathParams) > 0 {
@@ -445,4 +563,58 @@ func goStrings(list []string) string {
 		quoted[i] = strconv.Quote(s)
 	}
 	return "[]string{" + strings.Join(quoted, ", ") + "}"
+}
+
+// renderCatalog writes the catalogue file: the groups in order, the tools
+// that need a member, by group and then by name, and the public tools.
+func renderCatalog(pkg string, tools []tool, groups []string) ([]byte, error) {
+	order := map[string]int{}
+	for i, g := range groups {
+		order[g] = i
+	}
+	var member []tool
+	var public []string
+	for _, t := range tools {
+		if t.public {
+			public = append(public, t.name)
+			continue
+		}
+		member = append(member, t)
+	}
+	// tools is sorted by name already: a stable sort keeps that within a group.
+	sort.SliceStable(member, func(i, j int) bool { return order[member[i].group] < order[member[j].group] })
+
+	var b bytes.Buffer
+	w := func(format string, a ...any) { fmt.Fprintf(&b, format, a...) }
+	w("// Code generated by mcpgen. DO NOT EDIT.\n\n")
+	w("package %s\n\n", pkg)
+	w("// generatedGroups are the contract's %s, in order.\n", groupsExtension)
+	w("func generatedGroups() []Group {\n\treturn []Group{")
+	for i, g := range groups {
+		if i > 0 {
+			w(", ")
+		}
+		w("%q", g)
+	}
+	w("}\n}\n\n")
+	w("// generatedTools are the tools that need a member, by group and by name.\n")
+	w("func generatedTools() []Tool {\n\treturn []Tool{\n")
+	for _, t := range member {
+		w("\t\t{Name: %q, Group: %q, ReadOnly: %t},\n", t.name, t.group, t.readOnly)
+	}
+	w("\t}\n}\n\n")
+	w("// generatedPublic are the tools of operations the contract does not secure.\n")
+	w("func generatedPublic() []string {\n\treturn []string{")
+	for i, name := range public {
+		if i > 0 {
+			w(", ")
+		}
+		w("%q", name)
+	}
+	w("}\n}\n")
+	src, err := format.Source(b.Bytes())
+	if err != nil {
+		return nil, fmt.Errorf("format generated catalogue: %w\n%s", err, b.String())
+	}
+	return src, nil
 }

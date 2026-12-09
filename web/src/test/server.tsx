@@ -7,6 +7,7 @@ import { App } from "../App";
 import type { components } from "../api/gen/schema";
 import { zSchedule, zTaskInput } from "../api/gen/zod.gen";
 import { createQueryClient } from "../lib/query-client";
+import { openSettings } from "./agents";
 
 export type Me = components["schemas"]["Me"];
 
@@ -68,7 +69,26 @@ const bodyShapes = {
     language: ["en", "fr", "es"] satisfies Schemas["Language"][],
     time_format: ["h12", "h24"] satisfies Schemas["TimeFormat"][],
   } satisfies Record<keyof Schemas["UpdateMeRequest"], "string" | string[]>,
+  // Properties these may leave out are listed in `optionalBodies`.
+  "PATCH /api/v1/agent-settings": {
+    enabled: "boolean",
+    switch_off: "strings",
+    switch_on: "strings",
+  } satisfies Record<keyof Schemas["UpdateAgentSettingsRequest"], "boolean" | "strings">,
+  "POST /api/v1/agent-tokens": {
+    name: "string",
+    access: ["read", "read_write"] satisfies Schemas["AgentAccess"][],
+    tools: "strings",
+    lifetime_days: [30, 90, 365] satisfies NonNullable<Schemas["CreateAgentTokenRequest"]["lifetime_days"]>[],
+  } satisfies Record<keyof Schemas["CreateAgentTokenRequest"], "string" | "strings" | readonly (string | number)[]>,
 } as const;
+
+/** Properties a body may leave out, by operation (the contract's optional ones). */
+const optionalBodies: Record<string, readonly string[]> = {
+  "PATCH /api/v1/me": ["language", "time_format"],
+  "PATCH /api/v1/agent-settings": ["enabled", "switch_off", "switch_on"],
+  "POST /api/v1/agent-tokens": ["tools", "lifetime_days"],
+};
 
 const taskInputProperties = ["title", "notes", "schedule", "miss_policy", "assignee_id", "room_id", "time_of_day"];
 
@@ -86,23 +106,33 @@ function bodyProblem(key: string, body: unknown): string | null {
     return extra.length ? `${key}: the contract has no property ${extra.map((name) => `"${name}"`).join(", ")}` : null;
   }
   // A path with an id in it is looked up by its template: "PATCH /api/v1/rooms/<id>" is "PATCH /api/v1/rooms/{roomId}".
-  const shape = (bodyShapes as Record<string, Record<string, "string" | "strings" | readonly string[]>>)[key.replace(/\/rooms\/[^/]+$/, "/rooms/{roomId}")];
+  const shape = (bodyShapes as Record<string, Record<string, "string" | "strings" | "boolean" | readonly (string | number)[]>>)[key.replace(/\/rooms\/[^/]+$/, "/rooms/{roomId}")];
   if (!shape) return body === undefined ? null : `${key} is not an operation of the contract that takes a body`;
   if (typeof body !== "object" || body === null || Array.isArray(body)) return `${key}: the body is not an object`;
   const sent = body as Record<string, unknown>;
   if (key === "PATCH /api/v1/me" && Object.keys(sent).length === 0) return `${key}: at least one preference is required`;
+  if (key === "PATCH /api/v1/agent-settings" && Object.keys(sent).length === 0) return `${key}: at least one setting is required`;
+  if (key === "POST /api/v1/agent-tokens" && Array.isArray(sent.tools) && sent.tools.length === 0) return `${key}: tools needs at least one tool, or none sent`;
   for (const [name, type] of Object.entries(shape)) {
     const value = sent[name];
     if (value === undefined) {
-      if (key === "PATCH /api/v1/me") continue;
+      if (optionalBodies[key]?.includes(name)) continue;
       return `${key}: property "${name}" is required`;
+    }
+    if (type === "boolean") {
+      if (typeof value !== "boolean") return `${key}: property "${name}" must be true or false`;
+      continue;
     }
     if (type === "strings") {
       if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) return `${key}: property "${name}" must be a list of strings`;
       continue;
     }
+    if (typeof type !== "string" && type.some((allowed) => typeof allowed === "number")) {
+      if (typeof value !== "number" || !type.includes(value)) return `${key}: property "${name}" must be one of ${type.join(", ")}`;
+      continue;
+    }
     if (typeof value !== "string") return `${key}: property "${name}" must be a string`;
-    if (type !== "string" && !type.includes(value)) return `${key}: property "${name}" must be one of ${type.join(", ")}`;
+    if (type !== "string" && !(type as readonly (string | number)[]).includes(value)) return `${key}: property "${name}" must be one of ${type.join(", ")}`;
   }
   const extra = Object.keys(sent).filter((name) => !(name in shape));
   return extra.length ? `${key}: the contract has no property ${extra.map((name) => `"${name}"`).join(", ")}` : null;
@@ -169,6 +199,9 @@ export function mockSession(me: Me | null, extra: Record<string, Handler> = {}, 
     "GET /api/v1/rooms": () => json(200, []),
     "GET /api/v1/members": () => json(200, me ? [{ id: me.member.id, name: me.member.name, colour: me.member.colour }] : []),
     "GET /api/v1/invites": () => json(200, []),
+    // Every House screen also asks for the household's limits on agents and the member's own tokens.
+    "GET /api/v1/agent-settings": () => json(200, openSettings),
+    "GET /api/v1/agent-tokens": () => json(200, []),
     // Signing in lands on Now: nothing is planned unless a test says what is.
     "GET /api/v1/now": () => json(200, { today: "2026-12-02", due_today: [], still_open: [], any_time: [] } satisfies Schemas["Now"]),
     // Upcoming likewise: nothing is planned unless a test says what is.

@@ -144,6 +144,12 @@ func TestOutOfBoundsLimitsAreRejected(t *testing.T) {
 		"no live check":             {[]string{"--live.session-check-interval", "0s"}, "live.session-check-interval must be positive"},
 		"no live connections":       {[]string{"--live.max-connections-per-member", "0"}, "live.max-connections-per-member must be positive"},
 		"no live connection at all": {[]string{"--live.max-connections", "0"}, "live.max-connections must be positive"},
+		"no token creations":        {[]string{"--agent-tokens.creation-limit", "0"}, "agent-tokens.creation-limit must be positive"},
+		"negative token creations":  {[]string{"--agent-tokens.creation-limit", "-1"}, "agent-tokens.creation-limit must be positive"},
+		"no failed token uses":      {[]string{"--agent-tokens.failure-limit", "0"}, "agent-tokens.failure-limit must be positive"},
+		"no failed network uses":    {[]string{"--agent-tokens.failure-network-limit", "0"}, "agent-tokens.failure-network-limit must be positive"},
+		"no agent access writes":    {[]string{"--agent-tokens.write-rate-per-minute", "0"}, "agent-tokens.write-rate-per-minute must be positive"},
+		"no agent access burst":     {[]string{"--agent-tokens.write-burst", "0"}, "agent-tokens.write-burst must be positive"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := config.Load(newFlags(t, c.args...))

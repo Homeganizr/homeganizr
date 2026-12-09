@@ -347,11 +347,12 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 	res = call("pause_task", map[string]any{"taskId": later.ID})
 	assert.True(t, res.IsError, "a one-off task cannot be paused")
 	assert.Contains(t, string(text(res)), `"task_not_repeating"`)
-	// Deleting is the app's: there is no tool for it.
-	res, err = session.CallTool(t.Context(), &sdk.CallToolParams{Name: "delete_task", Arguments: map[string]any{"taskId": created.ID}})
-	if err == nil {
-		assert.True(t, res.IsError, "no tool deletes a task")
-	}
+	// Deleting: the task leaves every list at once.
+	res = call("delete_task", map[string]any{"taskId": created.ID})
+	require.False(t, res.IsError, "%+v", res.Content)
+	res = call("get_task", map[string]any{"taskId": created.ID})
+	assert.True(t, res.IsError, "a deleted task is gone")
+	assert.Contains(t, string(text(res)), `"task_not_found"`)
 
 	res = call("create_task", map[string]any{"body": map[string]any{"title": "x", "schedule": map[string]any{
 		"kind": "calendar", "from": "2026-12-06", "rule": map[string]any{"pattern": "interval", "every": 2, "unit": "days"},

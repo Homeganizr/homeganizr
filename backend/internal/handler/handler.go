@@ -28,6 +28,7 @@ type Handler struct {
 	tasks         Tasks
 	members       Members
 	membership    Membership
+	agents        Agents
 }
 
 var _ gen.StrictServerInterface = (*Handler)(nil)

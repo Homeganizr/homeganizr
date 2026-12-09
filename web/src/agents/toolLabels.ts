@@ -1,0 +1,43 @@
+import type { TFunction } from "i18next";
+import { useTranslation } from "react-i18next";
+
+/**
+ * The plain name of every tool of the catalogue, in the language of `t`. The keys are written out one by one, never
+ * built from the tool's name, so that the catalogue check can see each is used (and a tool added to the contract has to
+ * be added here: `toolLabels.test.ts` fails until it is, in all three languages).
+ */
+export function toolLabelsFor(t: TFunction): Record<string, string> {
+  return {
+    complete_occurrence: t("agents.tools.complete_occurrence"),
+    create_room: t("agents.tools.create_room"),
+    create_task: t("agents.tools.create_task"),
+    delete_room: t("agents.tools.delete_room"),
+    delete_task: t("agents.tools.delete_task"),
+    discard_occurrence: t("agents.tools.discard_occurrence"),
+    get_me: t("agents.tools.get_me"),
+    get_now: t("agents.tools.get_now"),
+    get_task: t("agents.tools.get_task"),
+    get_upcoming: t("agents.tools.get_upcoming"),
+    list_members: t("agents.tools.list_members"),
+    list_rooms: t("agents.tools.list_rooms"),
+    list_tasks: t("agents.tools.list_tasks"),
+    pause_task: t("agents.tools.pause_task"),
+    preview_schedule: t("agents.tools.preview_schedule"),
+    rename_room: t("agents.tools.rename_room"),
+    reorder_rooms: t("agents.tools.reorder_rooms"),
+    resume_task: t("agents.tools.resume_task"),
+    undo_occurrence: t("agents.tools.undo_occurrence"),
+    update_me: t("agents.tools.update_me"),
+    update_task: t("agents.tools.update_task"),
+  };
+}
+
+/**
+ * Returns the plain name of a tool in the member's language. A tool the server knows and this app does not (one added
+ * to the app since this build) is shown by its technical name rather than not at all.
+ */
+export function useToolLabel(): (name: string) => string {
+  const { t } = useTranslation();
+  const labels = toolLabelsFor(t);
+  return (name) => (Object.hasOwn(labels, name) ? labels[name]! : name);
+}

@@ -94,6 +94,8 @@ func newAPI(h gen.StrictServerInterface, metrics *observability.Metrics, cfg con
 		Registerer:  metrics.Registerer(),
 		RecordPanic: metrics.RecordPanic,
 		Version:     version,
+		Policy:      a.policy,
+		Gate:        a.gate,
 	})
 	if err != nil {
 		return nil, nil, err

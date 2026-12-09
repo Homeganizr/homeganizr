@@ -34,6 +34,7 @@ var migrations = []string{
 	"00009_repeat_on_calendar.sql",
 	"00010_task_time_of_day.sql",
 	"00011_pause_and_delete_tasks.sql",
+	"00012_agent_access.sql",
 }
 
 // cfg is the run configuration for the database at url, granting the
@@ -107,8 +108,17 @@ func TestUpDownUp(t *testing.T) {
 	require.NoError(t, db.QueryRowContext(t.Context(), `
 		SELECT to_regclass('public.tasks') IS NULL AND to_regclass('public.occurrences') IS NULL`).Scan(&tasksRemoved))
 	assert.True(t, tasksRemoved)
+	var agentObjectsRemoved bool
+	require.NoError(t, db.QueryRowContext(t.Context(), `
+		SELECT to_regclass('public.agent_tokens') IS NULL
+		   AND to_regprocedure('public.agent_tokens_revocation_is_final()') IS NULL`).Scan(&agentObjectsRemoved))
+	assert.True(t, agentObjectsRemoved, "00012's down drops its table and its trigger's function")
 	assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), len(migrations))
 	assert.True(t, ownerKept())
+	var revocationFinal int
+	require.NoError(t, db.QueryRowContext(t.Context(), `
+		SELECT count(*) FROM pg_trigger WHERE tgname = 'agent_tokens_revocation_is_final' AND tgrelid = 'public.agent_tokens'::regclass`).Scan(&revocationFinal))
+	assert.Equal(t, 1, revocationFinal, "applied again, a revocation is final again")
 
 	// Applied again, the tasks' checks are back: every date column refuses
 	// infinity, and an expired occurrence names nobody and is recorded on
@@ -289,6 +299,7 @@ func TestTimeOfDayIsHeldToItsFormAndDroppedOnTheWayDown(t *testing.T) {
 	_, err = db.ExecContext(ctx, `UPDATE tasks SET time_of_day = '00:00', one_off_mode = 'deadline', one_off_date = '2026-12-09' WHERE id = $1`, task)
 	require.NoError(t, err, "midnight is a time")
 
+	assert.Equal(t, "00012_agent_access.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 	assert.Equal(t, "00011_pause_and_delete_tasks.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 	assert.Equal(t, "00010_task_time_of_day.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 	var title, mode string
@@ -311,6 +322,8 @@ func TestPauseAndDeleteAreHeldToTheirFormAndKeptOnTheWayDown(t *testing.T) {
 	url := testdb.New(t)
 	testdb.AppURL(t, url)
 	run(t, url, migrate.Up)
+	// Down to 00011, the migration under test.
+	run(t, url, migrate.Down)
 	db, err := migrate.OpenDB(url, migrate.LockTimeout)
 	require.NoError(t, err)
 	defer func() { _ = db.Close() }()
@@ -498,6 +511,30 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 	}
 	require.NoError(t, rows.Err())
 	assert.Equal(t, []string{
+		"agent_tokens INSERT(access)",
+		"agent_tokens INSERT(created_at)",
+		"agent_tokens INSERT(expires_at)",
+		"agent_tokens INSERT(household_id)",
+		"agent_tokens INSERT(id)",
+		"agent_tokens INSERT(member_id)",
+		"agent_tokens INSERT(name)",
+		"agent_tokens INSERT(token_hash)",
+		"agent_tokens INSERT(tools)",
+		"agent_tokens SELECT(access)",
+		"agent_tokens SELECT(created_at)",
+		"agent_tokens SELECT(expires_at)",
+		"agent_tokens SELECT(household_id)",
+		"agent_tokens SELECT(id)",
+		"agent_tokens SELECT(last_used_at)",
+		"agent_tokens SELECT(member_id)",
+		"agent_tokens SELECT(name)",
+		"agent_tokens SELECT(revoked_at)",
+		"agent_tokens SELECT(revoked_by)",
+		"agent_tokens SELECT(token_hash)",
+		"agent_tokens SELECT(tools)",
+		"agent_tokens UPDATE(last_used_at)",
+		"agent_tokens UPDATE(revoked_at)",
+		"agent_tokens UPDATE(revoked_by)",
 		"credentials INSERT(created_at)",
 		"credentials INSERT(email)",
 		"credentials INSERT(household_id)",
@@ -510,6 +547,9 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"credentials SELECT(password_hash)",
 		"households INSERT",
 		"households SELECT",
+		"households UPDATE(agent_access_enabled)",
+		"households UPDATE(agent_disabled_tools)",
+		"households UPDATE(agent_settings_version)",
 		"households UPDATE(roll_forward_at)",
 		"invites DELETE",
 		"invites INSERT(created_at)",

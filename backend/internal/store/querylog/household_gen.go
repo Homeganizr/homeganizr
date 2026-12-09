@@ -38,9 +38,23 @@ func (r *HouseholdRepository) Get(ctx context.Context) (store.Household, error) 
 	return r0, err
 }
 
+func (r *HouseholdRepository) GetAgentSettings(ctx context.Context) (store.AgentSettings, error) {
+	start := time.Now()
+	r0, err := r.next.GetAgentSettings(ctx)
+	r.log.Observe(ctx, "household", "GetAgentSettings", start, err)
+	return r0, err
+}
+
 func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time) error {
 	start := time.Now()
 	err := r.next.SetRollForwardAt(ctx, at)
 	r.log.Observe(ctx, "household", "SetRollForwardAt", start, err)
 	return err
+}
+
+func (r *HouseholdRepository) UpdateAgentSettings(ctx context.Context, change store.AgentSettingsChange) (store.AgentSettings, bool, error) {
+	start := time.Now()
+	r0, r1, err := r.next.UpdateAgentSettings(ctx, change)
+	r.log.Observe(ctx, "household", "UpdateAgentSettings", start, err)
+	return r0, r1, err
 }

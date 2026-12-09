@@ -378,6 +378,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the household's limits on agents
+         * @description Returns whether agents may use the household at all (enabled), the tools the household has switched off (disabled_tools), and the catalogue of every tool an agent can be given (tools), grouped and in the order the House screen shows them, each saying whether it changes something. A tool added to the app later is not in disabled_tools: it arrives allowed. Any signed-in member may read it; only the owner changes it.
+         */
+        get: operations["getAgentSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the household's limits on agents
+         * @description Switches agent access as a whole on or off (enabled), switches tools off (switch_off) and back on (switch_on). Each list names only the tools to change: a tool named in neither keeps its state, so two owners changing different tools at the same moment never undo each other. Switching off a tool that is already off, or on one that is already on, changes nothing. Send at least one field; a name in both lists is refused (422, code conflicting_switches). It acts at once on every existing token: a token works only within these limits, and switching back on gives the tools back to the tokens that had them. Owner only. The answer is the household's limits after the change, with their version. When something changed, every connection of the household receives an agent_settings.changed message; a request that changes nothing sends none. Limited per member (changes to agent access count together).
+         */
+        patch: operations["updateAgentSettings"];
+        trace?: never;
+    };
+    "/api/v1/agent-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the member's access tokens
+         * @description Returns the signed-in member's own personal access tokens: the active ones first, the newest first, then revoked or expired ones for 30 days after they ended, the most recently ended first. At most 100 tokens are returned. Nobody sees another member's tokens, the owner included. The secret is never returned again, nor any part of it.
+         */
+        get: operations["listAgentTokens"];
+        put?: never;
+        /**
+         * Create an access token
+         * @description Creates a personal access token for the signed-in member, for an agent to use the household through MCP as that member. The answer carries the secret, once: only its hash is stored. The token holds the tools it is given now and never gains one; left out, tools is every tool its access permits that the household allows today. It lasts lifetime_days (30, 90 or 365; 90 when left out) and cannot be extended. A member holds at most 10 active tokens (code too_many_tokens), and creates at most 50 in any 30 days, revoked or not (code too_many_new_tokens; the number is set by the agent-tokens.creation-limit setting). Creating one is possible while agent access is switched off; it works once it is switched on. Every connection of the member receives an agent_tokens.changed message. Limited per member (changes to agent access count together).
+         */
+        post: operations["createAgentToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-tokens/{agentTokenId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of one of the member's access tokens, as listAgentTokens gives it. */
+                agentTokenId: components["parameters"]["AgentTokenId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke an access token
+         * @description Revokes one of the signed-in member's tokens: it stops working at once and cannot be brought back. It stays in the list, marked revoked, for 30 days. Revoking a token that is already revoked or has expired changes nothing. Every connection of the member receives an agent_tokens.changed message. Limited per member (changes to agent access count together).
+         */
+        delete: operations["revokeAgentToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/now": {
         parameters: {
             query?: never;
@@ -465,7 +536,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a task
-         * @description Deletes a task, of any kind, paused or not. It leaves every list at once (Now, Upcoming and the list of tasks), and what it had on Now is taken off silently. It cannot be undone and cannot be brought back: from then on the task is not found by any operation, and an undo of an action taken on it just before is refused with cannot_undo. Any signed-in member may do it. Reserved for the app, which asks a person to confirm it; it is not offered to agents. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         * @description Deletes a task, of any kind, paused or not. It leaves every list at once (Now, Upcoming and the list of tasks), and what it had on Now is taken off silently. It cannot be undone and cannot be brought back: from then on the task is not found by any operation, and an undo of an action taken on it just before is refused with cannot_undo. Any signed-in member may do it. Ask the person before deleting: the task leaves every list at once, and the app offers no way to bring it back (to stop a repeating task for a while, pause it instead). Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
          */
         delete: operations["deleteTask"];
         options?: never;
@@ -599,7 +670,7 @@ export interface components {
             version: string;
         };
         /** @description A message the server pushes over the live connection (openLive), told apart by its type. The browser never sends one. */
-        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"] | components["schemas"]["WSRoomsChanged"] | components["schemas"]["WSTasksChanged"] | components["schemas"]["WSMembersChanged"] | components["schemas"]["WSInvitesChanged"];
+        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"] | components["schemas"]["WSRoomsChanged"] | components["schemas"]["WSTasksChanged"] | components["schemas"]["WSMembersChanged"] | components["schemas"]["WSInvitesChanged"] | components["schemas"]["WSAgentSettingsChanged"] | components["schemas"]["WSAgentTokensChanged"];
         /** @description Sent to the connection that just opened, as its first message. Carries the server's version, so the app can tell whether a new version is out. */
         WSHello: {
             /**
@@ -661,6 +732,22 @@ export interface components {
              * @enum {string}
              */
             type: "invites.changed";
+        };
+        /** @description Sent to every connection of the household when its limits on agents changed (agent access switched on or off, a tool switched on or off), the one that caused it included. A signal only, carrying nothing: the browser reads them again with getAgentSettings. */
+        WSAgentSettingsChanged: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "agent_settings.changed";
+        };
+        /** @description Sent to every connection of one member when their access tokens changed (one was created or revoked), the one that caused it included. A signal only, carrying nothing: the browser reads them again with listAgentTokens. */
+        WSAgentTokensChanged: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "agent_tokens.changed";
         };
         /** @description When a task happens. Exactly one kind: once, repeating a set time after it was last done, or fixed to the calendar. */
         Schedule: components["schemas"]["OneOffSchedule"] | components["schemas"]["AfterCompletionSchedule"] | components["schemas"]["CalendarSchedule"];
@@ -1208,6 +1295,104 @@ export interface components {
         TaskTitle: string;
         /** @description Optional notes. The text is normalised (Unicode NFC), every line ending becomes one line break and every kind of space an ordinary space (runs of spaces are kept). Up to 2000 characters once the surrounding spaces and blank lines are removed, with no control character other than a line break and no invisible character, by the title's rule (see TaskTitle); otherwise refused with 422 and code invalid_notes. Empty, or only spaces and line breaks, means no notes; only invisible characters is refused. At most 4000 characters as sent. */
         TaskNotes: string;
+        /**
+         * @description The group a tool is shown in, on the House screen and when creating a token: reading (everything that only reads), tasks, rooms, and you (the member's own settings).
+         * @enum {string}
+         */
+        AgentToolGroup: "reading" | "tasks" | "rooms" | "you";
+        /** @description A tool an agent can be given, as the catalogue lists it. Its name is the MCP tool's name; the screen shows a plain name of its own for it. */
+        AgentTool: {
+            /** @example complete_occurrence */
+            name: string;
+            group: components["schemas"]["AgentToolGroup"];
+            /** @description True for a tool that changes something: a read-only token never has it. */
+            changes: boolean;
+        };
+        /** @description The name of a tool of the catalogue (AgentTool.name). */
+        AgentToolName: string;
+        /** @description The household's limits on agents, and the tool catalogue. */
+        AgentSettings: {
+            /** @description Whether agents may use the household at all. Off, every tool of the catalogue is refused to every token; tokens can still be listed, created and revoked. get_health is not in the catalogue: it needs no token and stays public whatever this switch says. */
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description Grows by at least one with every change to enabled or disabled_tools, and never goes back. Of two answers, the one with the higher version is the newer: a screen can ignore an answer older than what it already shows.
+             */
+            version: number;
+            /** @description The tools the household has switched off, in the catalogue's order. Every other tool of the catalogue is allowed. */
+            disabled_tools: components["schemas"]["AgentToolName"][];
+            /** @description Every tool an agent can be given, by group (in the order of AgentToolGroup) and in a stable order within each group. */
+            tools: components["schemas"]["AgentTool"][];
+        };
+        UpdateAgentSettingsRequest: {
+            /** @description Switch agent access as a whole on or off. */
+            enabled?: boolean;
+            /** @description Tools to switch off. A name that is not in the catalogue is refused with 422 and code unknown_tool. */
+            switch_off?: components["schemas"]["AgentToolName"][];
+            /** @description Tools to switch back on. A name that is not in the catalogue is refused with 422 and code unknown_tool. */
+            switch_on?: components["schemas"]["AgentToolName"][];
+        };
+        /**
+         * @description What a token may do: read only (no tool that changes something), or read and write.
+         * @enum {string}
+         */
+        AgentAccess: "read" | "read_write";
+        /**
+         * @description active: it works, within the household's limits. expired: its lifetime is over. revoked: the member revoked it. An expired or revoked token never works again.
+         * @enum {string}
+         */
+        AgentTokenState: "active" | "expired" | "revoked";
+        /**
+         * @description The token's name, chosen by the member ("Kitchen assistant"). Cleaned like a room name (see RoomName): normalised, spaces unified and trimmed, then 1 to 60 characters with at least one visible one and no control, separator or invisible character, otherwise refused with 422 and code invalid_name. At most 300 characters as sent. Two tokens may share a name.
+         * @example Kitchen assistant
+         */
+        AgentTokenName: string;
+        /** @description One of the member's access tokens, as the member sees it. Never the secret, nor any part of it. */
+        AgentToken: {
+            /** Format: uuid */
+            id: string;
+            /** @example Kitchen assistant */
+            name: string;
+            access: components["schemas"]["AgentAccess"];
+            /** @description The tools the token was given, in the catalogue's order. A tool the household switches off stays here and is refused while it is off. */
+            tools: string[];
+            state: components["schemas"]["AgentTokenState"];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it stops working ("Good until"). It cannot be extended.
+             */
+            expires_at: string;
+            /**
+             * Format: date-time
+             * @description When an agent last used it, to within about an hour. Absent when it was never used.
+             */
+            last_used_at?: string;
+            /**
+             * Format: date-time
+             * @description When the member revoked it. Absent unless revoked.
+             */
+            revoked_at?: string;
+        };
+        /** @description The member's tokens: active ones first, the newest first, then revoked or expired ones for 30 days after they ended, the most recently ended first. At most 100. */
+        AgentTokens: components["schemas"]["AgentToken"][];
+        CreateAgentTokenRequest: {
+            name: components["schemas"]["AgentTokenName"];
+            access: components["schemas"]["AgentAccess"];
+            /** @description The tools to give the token, from the catalogue. Left out, every tool its access permits that the household allows now. A tool that changes something is refused on a read-only token (422, code tool_needs_read_write), one the household has switched off is refused (422, code tool_switched_off), and an unknown name is refused (422, code unknown_tool). */
+            tools?: components["schemas"]["AgentToolName"][];
+            /**
+             * @description How long the token lasts, in days. Left out, 90.
+             * @enum {integer}
+             */
+            lifetime_days?: 30 | 90 | 365;
+        };
+        CreatedAgentToken: {
+            token: components["schemas"]["AgentToken"];
+            /** @description The token itself, to give the agent, which sends it to /mcp as "Authorization: Bearer <secret>". Shown this once: nobody can read it again. It starts with hgz_ so that secret scanners recognise it. */
+            secret: string;
+        };
         Error: {
             /**
              * @description Stable machine-readable error code.
@@ -1403,6 +1588,8 @@ export interface components {
         MemberId: string;
         /** @description The id of a waiting invite of the household, as listInvites gives it. */
         InviteId: string;
+        /** @description The id of one of the member's access tokens, as listAgentTokens gives it. */
+        AgentTokenId: string;
     };
     requestBodies: never;
     headers: {
@@ -2324,6 +2511,187 @@ export interface operations {
             };
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["MembersBusy"];
+        };
+    };
+    getAgentSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The household's limits and the tool catalogue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSettings"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+        };
+    };
+    updateAgentSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAgentSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The household's limits after the change, with the catalogue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSettings"];
+                };
+            };
+            /** @description The request does not match the contract (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            403: components["responses"]["NotHouseholdOwner"];
+            /** @description The request fits the contract but cannot be used. The code says which: unknown_tool (a tool name that is not in the catalogue) or conflicting_switches (a tool named in both switch_off and switch_on). Nothing was changed. The message is translated. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    listAgentTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member's tokens. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTokens"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+        };
+    };
+    createAgentToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAgentTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description The token, with its secret, shown this once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedAgentToken"];
+                };
+            };
+            /** @description The request does not match the contract (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            /** @description The code says which limit: too_many_tokens (the member already holds 10 active tokens, the most they can have: revoke one first) or too_many_new_tokens (the member created as many tokens in the last 30 days as they may: try again later). Nothing was created. The message is translated. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The request fits the contract but cannot be used. The code says which: invalid_name (after cleaning, the name is empty, shows no visible character, is longer than 60 characters, or holds a control, separator or invisible character, see AgentTokenName), unknown_tool (a tool name that is not in the catalogue), tool_needs_read_write (a tool that changes something, on a read-only token) or tool_switched_off (a tool the household has switched off). The message says why, in the request's language. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    revokeAgentToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of one of the member's access tokens, as listAgentTokens gives it. */
+                agentTokenId: components["parameters"]["AgentTokenId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The token is revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the contract (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            /** @description The member has no such token (code agent_token_not_found). A token of another member gets the same answer. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getNow: {

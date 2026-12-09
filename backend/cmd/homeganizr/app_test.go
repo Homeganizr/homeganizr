@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
-	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/events/eventstest"
 	"github.com/homeganizr/homeganizr/backend/internal/logtest"
@@ -54,7 +53,11 @@ func appConfig(httpCfg config.HTTPConfig) config.Config {
 		Rooms:      config.RoomsConfig{WriteRatePerMinute: 6000, WriteBurst: 1000},
 		Tasks:      config.TasksConfig{WriteRatePerMinute: 6000, WriteBurst: 1000, UndoWindow: service.DefaultUndoWindow, RollForwardInterval: time.Minute},
 		Invites:    config.InvitesConfig{Lifetime: 7 * 24 * time.Hour, HouseholdMailLimit: 20},
-		Passwords:  config.PasswordsConfig{MaxConcurrent: 4, MaxWaiting: service.DefaultMaxWaiting, MaxPerAddress: service.DefaultMaxPerClient},
+		AgentTokens: config.AgentTokensConfig{
+			FailureLimit: service.DefaultAgentTokenFailureLimit, FailureNetworkLimit: service.DefaultAgentTokenFailureNetworkLimit,
+			WriteRatePerMinute: 6000, WriteBurst: 1000, CreationLimit: service.DefaultAgentTokenCreationLimit,
+		},
+		Passwords: config.PasswordsConfig{MaxConcurrent: 4, MaxWaiting: service.DefaultMaxWaiting, MaxPerAddress: service.DefaultMaxPerClient},
 		SignIn: config.SignInConfig{
 			EmailLimit: service.DefaultEmailLimit, EmailWindow: service.DefaultEmailWindow, NetworkLimit: service.DefaultNetworkLimit,
 		},
@@ -92,25 +95,11 @@ type appStack struct {
 	// livePings pings the live connections: when a test ticks them, not on
 	// real time.
 	livePings *eventstest.Ticks
-	// agentMCP is an MCP server over the app's handler whose every tool call
-	// is signed in with the session token, as an agent's will be once
-	// access tokens exist (over /mcp nobody is signed in yet).
-	agentMCP func(t *testing.T, token string) *httptest.Server
 	// otherInstance wires another instance of the app over the same
 	// database and clock, and returns its roll-forward job: what a second
 	// server would run.
 	otherInstance func(t *testing.T) service.RollForwarder
 }
-
-// asAgent is a carrier that finds the same session token in every request,
-// even a tool call's, which carries no header.
-type asAgent struct{ token string }
-
-func (a asAgent) Read(*http.Request) (auth.Proof, bool) {
-	return auth.Proof{Kind: auth.KindSession, Value: a.token}, true
-}
-func (asAgent) Renewed(http.ResponseWriter, auth.Proof)  {}
-func (asAgent) Rejected(http.ResponseWriter, auth.Proof) {}
 
 // cheapHashing hashes passwords with tiny argon2id parameters, so that the
 // app stack's tests check their rule and not the machine's speed under a
@@ -216,15 +205,6 @@ func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, in
 			})
 			require.NoError(t, err)
 			return other.rollForwarder
-		},
-		agentMCP: func(t *testing.T, token string) *httptest.Server {
-			t.Helper()
-			_, srv, err := newAPI(a.handler, observability.NewMetrics(), cfg.HTTP, logger, "t",
-				apiAuth{authenticator: a.auth.authenticator, carriers: []api.Carrier{asAgent{token: token}}})
-			require.NoError(t, err)
-			ts := httptest.NewServer(srv.Handler())
-			t.Cleanup(ts.Close)
-			return ts
 		},
 	}
 }

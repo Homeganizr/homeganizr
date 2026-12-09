@@ -98,3 +98,10 @@ One table for the web catalogues (`web/src/locales/*.json`) and the backend ones
 | Remove (a member) | Retirer | Quitar | same word as for a room; the result is said as "{name} ne fait plus partie du foyer" / "{name} ya no está en el hogar", without a gendered participle |
 | calendar task (kind of schedule) | Suit le calendrier | Sigue el calendario | the same verb as the server note "Calée sur le calendrier" / "Sigue el calendario"; the editor field "Counted from" is "À partir du" / "A partir del", as in the server note |
 | day of the month, in a web line | le 2, chaque mois / le 1er, chaque mois | el día 2, cada mes | Spanish always says "día" before the number; French the number alone |
+| (access) token | jeton | token (plural "tokens") | Spanish keeps the loanword: "clave de acceso" could be taken for the password |
+| agent | agent | agente | |
+| tool (of an agent) | outil | herramienta | |
+| Revoke (a token) | Révoquer | Revocar | never "Supprimer" / "Eliminar", which stay for tasks |
+| agent access (the household switch) | accès des agents | acceso de los agentes | |
+| owner (of the household) | propriétaire | propietario | |
+| token that ran out | expiré | vencido | as for a link; never said of a task |

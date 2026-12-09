@@ -1,9 +1,10 @@
 import { useId } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "../../components/Button/Button";
-import { useMe, useSignOut } from "../../session/queries";
+import { useMe, useSessionEpoch, useSignOut } from "../../session/queries";
 import { LanguageControl } from "../../shell/LanguageControl";
 import { PageHead } from "../../shell/PageHead";
+import { AgentsPanel } from "./AgentsPanel";
 import { TimeFormatPanel } from "./TimeFormatPanel";
 import { Panel } from "./Panel";
 import { MembersPanel } from "./MembersPanel";
@@ -11,7 +12,7 @@ import { RoomsPanel } from "./RoomsPanel";
 import styles from "./HouseScreen.module.css";
 
 /**
- * House. Its panels come in the owner's order: Rooms, Members, Language, Time format. It ends with who is signed in and
+ * House. Its panels come in the owner's order: Rooms, Members, Language, Time format, Agents. It ends with who is signed in and
  * Sign out, which is how the phone signs out (the rail has the key on the computer).
  */
 export function HouseScreen() {
@@ -19,6 +20,7 @@ export function HouseScreen() {
   const languageId = useId();
   const member = useMe().data?.member;
   const signOut = useSignOut();
+  const epoch = useSessionEpoch();
   return (
     <>
       <PageHead eyebrow={t("screens.house.eyebrow")} title={t("screens.house.title")} sub={t("screens.house.sub")} />
@@ -30,6 +32,7 @@ export function HouseScreen() {
           <LanguageControl />
         </Panel>
         {member ? <TimeFormatPanel key={member.id} member={member} /> : null}
+        {member ? <AgentsPanel key={`${member.id}:${epoch}`} /> : null}
       </div>
       {member ? (
         <div className={styles.foot}>

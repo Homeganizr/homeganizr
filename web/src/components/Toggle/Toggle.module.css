@@ -46,12 +46,12 @@
   background: var(--action-face);
   box-shadow: var(--depth-sm) var(--depth-sm) 0 0 var(--action-slab);
 }
-.input:active:not(:disabled) + .track .thumb,
+.input:active:not(:disabled):not([aria-disabled="true"]) + .track .thumb,
 .toggle[data-preview="pressed"] .thumb {
   transform: translate(var(--depth-sm), var(--depth-sm));
   box-shadow: 0 0 0 0 var(--border-key);
 }
-.input:checked:active:not(:disabled) + .track .thumb,
+.input:checked:active:not(:disabled):not([aria-disabled="true"]) + .track .thumb,
 .toggle[data-preview="pressed"] .input:checked + .track .thumb {
   transform: translate(calc(29px + var(--depth-sm)), var(--depth-sm));
   box-shadow: 0 0 0 0 var(--action-slab);
@@ -69,3 +69,6 @@
 }
 .input:disabled ~ .label { color: var(--text-off); }
 .label { font-weight: 700; white-space: nowrap; }
+/* Busy while a request about it is awaited (aria-disabled, still focusable): it does not press, and its words dim; the state stays lit. */
+.input[aria-disabled="true"] { cursor: not-allowed; }
+.input[aria-disabled="true"] ~ .label { color: var(--text-dim); }

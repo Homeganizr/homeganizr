@@ -7,6 +7,12 @@
 // request body (properties marked readOnly left out, as a request must not
 // send them), and the operation's method, path and parameter names, from
 // which the runtime builds the HTTP request it sends through the API pipeline.
+// A tool is read-only for a GET or HEAD, or an operation marked
+// "x-mcp-read-only: true", and destructive for a DELETE; a tool whose
+// operation the contract secures names its group ("x-mcp-group", one of the
+// document's "x-mcp-groups"). With -catalog it also writes the tool
+// catalogue (package toolcatalog) that the household's limits and a token's
+// scope are chosen from.
 //
 // Run it from the backend directory (mise run generate does):
 //
@@ -26,6 +32,7 @@ func main() {
 	out := flag.String("out", "internal/mcp/tools_gen.go", "path of the generated Go file")
 	pkg := flag.String("package", "mcp", "package of the generated file")
 	runtime := flag.String("runtime", "", "import path of the MCP runtime package, when generating outside it")
+	catalog := flag.String("catalog", "", "path of the generated tool catalogue file (package toolcatalog), or empty for none")
 	flag.Parse()
 
 	src, err := Generate(*spec, Options{Package: *pkg, RuntimeImport: *runtime})
@@ -33,12 +40,25 @@ func main() {
 		fmt.Fprintln(os.Stderr, "mcpgen:", err)
 		os.Exit(1)
 	}
-	if old, err := os.ReadFile(*out); err == nil && string(old) == string(src) {
+	write(*out, src)
+	if *catalog != "" {
+		src, err := GenerateCatalog(*spec, "toolcatalog")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "mcpgen:", err)
+			os.Exit(1)
+		}
+		write(*catalog, src)
+	}
+}
+
+// write writes src to path unless it holds exactly that already.
+func write(path string, src []byte) {
+	if old, err := os.ReadFile(path); err == nil && string(old) == string(src) {
 		return
 	}
-	if err := os.WriteFile(*out, src, 0o644); err != nil {
+	if err := os.WriteFile(path, src, 0o644); err != nil {
 		fmt.Fprintln(os.Stderr, "mcpgen:", err)
 		os.Exit(1)
 	}
-	fmt.Println("mcpgen: wrote", *out)
+	fmt.Println("mcpgen: wrote", path)
 }

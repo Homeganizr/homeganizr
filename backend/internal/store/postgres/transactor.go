@@ -106,7 +106,8 @@ func (t *Transactor) DoConfirmation(ctx context.Context, tokenHash []byte, fn fu
 // fails with ErrNotHouseholdTransaction, and the forced row-level security
 // of the household tables would show it no row anyway. It sets, for that
 // transaction alone, what the context presents (lookup.WithEmail,
-// lookup.WithSession, lookup.WithConfirmation, lookup.WithInvite). Row-level security scopes
+// lookup.WithSession, lookup.WithConfirmation, lookup.WithInvite,
+// lookup.WithAgentToken). Row-level security scopes
 // each lookup to its presented value.
 type IdentityTransactor struct {
 	db Beginner
@@ -122,10 +123,11 @@ func (t *IdentityTransactor) Do(ctx context.Context, fn func(ctx context.Context
 }
 
 // setPresented sets, for the current transaction only, the email, the
-// session token hash and the invite token hash (in hex) the identity
-// tables' and the invites' policies compare with.
+// session token hash, the invite token hash and the access token hash (in
+// hex) the identity tables', the invites' and the access tokens' policies
+// compare with.
 const setPresented = "SELECT set_config('app.sign_in_email', $1, true), set_config('app.session_token_hash', $2, true), " +
-	"set_config('app.invite_token_hash', $3, true)"
+	"set_config('app.invite_token_hash', $3, true), set_config('app.agent_token_hash', $4, true)"
 
 type txKey struct{}
 
@@ -184,8 +186,9 @@ func run(ctx context.Context, db Beginner, household uuid.UUID, confirmationHash
 		if _, err := tx.Exec(ctx, setHousehold, household.String()); err != nil {
 			return fmt.Errorf("set the transaction's household: %w", err)
 		}
-	} else if p := lookup.From(ctx); p.Email != "" || p.SessionHash != nil || p.InviteHash != nil {
-		if _, err := tx.Exec(ctx, setPresented, p.Email, hex.EncodeToString(p.SessionHash), hex.EncodeToString(p.InviteHash)); err != nil {
+	} else if p := lookup.From(ctx); p.Email != "" || p.SessionHash != nil || p.InviteHash != nil || p.AgentTokenHash != nil {
+		if _, err := tx.Exec(ctx, setPresented, p.Email, hex.EncodeToString(p.SessionHash), hex.EncodeToString(p.InviteHash),
+			hex.EncodeToString(p.AgentTokenHash)); err != nil {
 			return fmt.Errorf("set what the transaction presents: %w", err)
 		}
 	}

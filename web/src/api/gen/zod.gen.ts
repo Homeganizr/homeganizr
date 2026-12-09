@@ -51,6 +51,20 @@ export const zWsInvitesChanged = z.object({
 });
 
 /**
+ * Sent to every connection of the household when its limits on agents changed (agent access switched on or off, a tool switched on or off), the one that caused it included. A signal only, carrying nothing: the browser reads them again with getAgentSettings.
+ */
+export const zWsAgentSettingsChanged = z.object({
+    type: z.enum(['agent_settings.changed'])
+});
+
+/**
+ * Sent to every connection of one member when their access tokens changed (one was created or revoked), the one that caused it included. A signal only, carrying nothing: the browser reads them again with listAgentTokens.
+ */
+export const zWsAgentTokensChanged = z.object({
+    type: z.enum(['agent_tokens.changed'])
+});
+
+/**
  * Done on this day.
  */
 export const zOneOffOnDay = z.object({
@@ -316,7 +330,9 @@ export const zWsMessage = z.discriminatedUnion('type', [
     z.extend(zWsRoomsChanged, { type: z.literal('rooms.changed') }),
     z.extend(zWsTasksChanged, { type: z.literal('tasks.changed') }),
     z.extend(zWsMembersChanged, { type: z.literal('members.changed') }),
-    z.extend(zWsInvitesChanged, { type: z.literal('invites.changed') })
+    z.extend(zWsInvitesChanged, { type: z.literal('invites.changed') }),
+    z.extend(zWsAgentSettingsChanged, { type: z.literal('agent_settings.changed') }),
+    z.extend(zWsAgentTokensChanged, { type: z.literal('agent_tokens.changed') })
 ]);
 
 /**
@@ -550,6 +566,101 @@ export const zTaskInput = z.object({
     room_id: z.optional(z.uuid())
 });
 
+/**
+ * The group a tool is shown in, on the House screen and when creating a token: reading (everything that only reads), tasks, rooms, and you (the member's own settings).
+ */
+export const zAgentToolGroup = z.enum([
+    'reading',
+    'tasks',
+    'rooms',
+    'you'
+]);
+
+/**
+ * A tool an agent can be given, as the catalogue lists it. Its name is the MCP tool's name; the screen shows a plain name of its own for it.
+ */
+export const zAgentTool = z.object({
+    name: z.string(),
+    group: zAgentToolGroup,
+    changes: z.boolean()
+});
+
+/**
+ * The name of a tool of the catalogue (AgentTool.name).
+ */
+export const zAgentToolName = z.string().check(z.minLength(1), z.maxLength(64), z.regex(/^[a-z][a-z0-9_]*$/));
+
+/**
+ * The household's limits on agents, and the tool catalogue.
+ */
+export const zAgentSettings = z.object({
+    enabled: z.boolean(),
+    version: z.coerce.bigint().check(z.gte(BigInt(0)), z.maximum(BigInt('9223372036854775807'), { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' })),
+    disabled_tools: z.array(zAgentToolName).check(z.maxLength(200)),
+    tools: z.array(zAgentTool).check(z.maxLength(200))
+});
+
+export const zUpdateAgentSettingsRequest = z.object({
+    enabled: z.optional(z.boolean()),
+    switch_off: z.optional(z.array(zAgentToolName).check(z.maxLength(200))),
+    switch_on: z.optional(z.array(zAgentToolName).check(z.maxLength(200)))
+});
+
+/**
+ * What a token may do: read only (no tool that changes something), or read and write.
+ */
+export const zAgentAccess = z.enum(['read', 'read_write']);
+
+/**
+ * active: it works, within the household's limits. expired: its lifetime is over. revoked: the member revoked it. An expired or revoked token never works again.
+ */
+export const zAgentTokenState = z.enum([
+    'active',
+    'expired',
+    'revoked'
+]);
+
+/**
+ * The token's name, chosen by the member ("Kitchen assistant"). Cleaned like a room name (see RoomName): normalised, spaces unified and trimmed, then 1 to 60 characters with at least one visible one and no control, separator or invisible character, otherwise refused with 422 and code invalid_name. At most 300 characters as sent. Two tokens may share a name.
+ */
+export const zAgentTokenName = z.string().check(z.minLength(1), z.maxLength(300));
+
+/**
+ * One of the member's access tokens, as the member sees it. Never the secret, nor any part of it.
+ */
+export const zAgentToken = z.object({
+    id: z.uuid(),
+    name: z.string(),
+    access: zAgentAccess,
+    tools: z.array(z.string()).check(z.maxLength(200)),
+    state: zAgentTokenState,
+    created_at: z.iso.datetime(),
+    expires_at: z.iso.datetime(),
+    last_used_at: z.optional(z.iso.datetime()),
+    revoked_at: z.optional(z.iso.datetime())
+});
+
+/**
+ * The member's tokens: active ones first, the newest first, then revoked or expired ones for 30 days after they ended, the most recently ended first. At most 100.
+ */
+export const zAgentTokens = z.array(zAgentToken).check(z.maxLength(100));
+
+export const zCreateAgentTokenRequest = z.object({
+    name: zAgentTokenName,
+    access: zAgentAccess,
+    tools: z.optional(z.array(zAgentToolName).check(z.minLength(1), z.maxLength(200))),
+    lifetime_days: z.optional(z.union([
+        z.literal(30),
+        z.literal(90),
+        z.literal(365)
+    ]))
+});
+
+export const zCreatedAgentToken = z.object({
+    token: zAgentToken,
+    secret: z.string()
+});
+
 export const zError = z.object({
     code: z.string(),
     message: z.string()
@@ -579,6 +690,11 @@ export const zMemberId = z.uuid();
  * The id of a waiting invite of the household, as listInvites gives it.
  */
 export const zInviteId = z.uuid();
+
+/**
+ * The id of one of the member's access tokens, as listAgentTokens gives it.
+ */
+export const zAgentTokenId = z.uuid();
 
 /**
  * The service is healthy.
@@ -725,6 +841,39 @@ export const zAcceptInviteBody = zAcceptInviteRequest;
  * The person is now a member and is signed in.
  */
 export const zAcceptInviteResponse = zMe;
+
+/**
+ * The household's limits and the tool catalogue.
+ */
+export const zGetAgentSettingsResponse = zAgentSettings;
+
+export const zUpdateAgentSettingsBody = zUpdateAgentSettingsRequest;
+
+/**
+ * The household's limits after the change, with the catalogue.
+ */
+export const zUpdateAgentSettingsResponse = zAgentSettings;
+
+/**
+ * The member's tokens.
+ */
+export const zListAgentTokensResponse = zAgentTokens;
+
+export const zCreateAgentTokenBody = zCreateAgentTokenRequest;
+
+/**
+ * The token, with its secret, shown this once.
+ */
+export const zCreateAgentTokenResponse = zCreatedAgentToken;
+
+export const zRevokeAgentTokenPath = z.object({
+    agentTokenId: z.uuid()
+});
+
+/**
+ * The token is revoked.
+ */
+export const zRevokeAgentTokenResponse = z.void();
 
 /**
  * The household's day and the three lists, each in order.

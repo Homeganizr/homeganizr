@@ -43,6 +43,7 @@ const (
 	KeyOccurrenceID     = "occurrence_id"      // an occurrence of a task, by id
 	KeyNextOccurrenceID = "next_occurrence_id" // the occurrence a completion or discard set, by id
 	KeyInviteID         = "invite_id"          // a waiting invite, by id: never its name, email or token
+	KeyTokenID          = "token_id"           // a personal access token, by id: never its name, secret or hash
 	KeyRetryInMS        = "retry_in_ms"        // how long a refused client is asked to wait, in milliseconds
 	KeyIntervalMS       = "interval_ms"        // how often a recurring job runs, in milliseconds
 )
