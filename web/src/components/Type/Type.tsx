@@ -1,4 +1,4 @@
-import type { ElementType, ReactNode } from "react";
+import type { ElementType, ReactNode, Ref } from "react";
 import styles from "./Type.module.css";
 
 type Tint = "cyan" | "yellow" | "magenta";
@@ -11,6 +11,7 @@ export type HeadingProps = {
   tint?: Tint;
   id?: string;
   className?: string;
+  ref?: Ref<HTMLHeadingElement>;
   /** -1 makes the heading something a script can move focus to (a jump to a date), and no stop in the tab order. */
   tabIndex?: number;
   /** Names the heading by other text too (its date under it), when its own text alone does not say enough. */
