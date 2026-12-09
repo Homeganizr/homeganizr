@@ -448,7 +448,7 @@ func TestRemovingARoomLeavesItsTasksWithoutARoom(t *testing.T) {
 	inKitchen, _ := d.addTask(t, hh, store.TaskFields{Title: "k", Schedule: noDate, AssigneeID: &member, RoomID: &kitchen.ID})
 	inHall, _ := d.addTask(t, hh, store.TaskFields{Title: "h", Schedule: noDate, RoomID: &hall.ID})
 
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return NewRoomRepository().Delete(ctx, kitchen.ID) }))
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return NewRoomRepository().Delete(ctx, kitchen.ID, member, at) }))
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
 		got, err := NewTaskRepository().Get(ctx, inKitchen.ID)
 		require.NoError(t, err)
@@ -461,10 +461,15 @@ func TestRemovingARoomLeavesItsTasksWithoutARoom(t *testing.T) {
 		assert.Equal(t, &hall.ID, got.RoomID, "another room's tasks keep it")
 		return nil
 	}))
+	err := d.inHousehold(t, hh, func(ctx context.Context) error {
+		_, err := NewTaskRepository().Update(ctx, inHall.ID,
+			store.TaskFields{Title: "h", Schedule: noDate, RoomID: &kitchen.ID}, at)
+		return err
+	})
+	assert.ErrorIs(t, err, store.ErrRoomNotFound, "a retained room cannot be reassigned")
 }
 
-// The app cannot remove members yet; the database already empties what
-// named one.
+// Removing a member empties their assignments and anonymizes their actions.
 func TestRemovingAMemberLeavesTheirTasksUnassigned(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, owner := d.household(t, "a@example.com")
@@ -474,8 +479,9 @@ func TestRemovingAMemberLeavesTheirTasksUnassigned(t *testing.T) {
 		return NewOccurrenceRepository().Close(ctx, occ.ID, store.Action{State: schedule.Done, On: tomorrow, By: &kim, At: at})
 	}))
 
-	_, err := d.admin.Exec(t.Context(), `DELETE FROM members WHERE id = $1`, kim)
-	require.NoError(t, err)
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		return NewMemberRepository().Delete(ctx, kim, owner, at)
+	}))
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
 		got, err := NewTaskRepository().Get(ctx, task.ID)
 		require.NoError(t, err)

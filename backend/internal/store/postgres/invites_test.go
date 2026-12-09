@@ -51,7 +51,7 @@ func (d tenancyDB) findByToken(t *testing.T, presented, asked []byte) (store.Inv
 
 func TestInviteRepository(t *testing.T) {
 	d := newTenancyDB(t)
-	hh, _ := d.household(t, "owner@example.com")
+	hh, owner := d.household(t, "owner@example.com")
 	invites := NewInviteRepository()
 
 	kim := d.addInvite(t, hh, "kim@example.com", inviteHash("kim"))
@@ -85,9 +85,9 @@ func TestInviteRepository(t *testing.T) {
 		assert.ErrorIs(t, err, store.ErrNotFound)
 		_, err = invites.Renew(ctx, newID(), inviteHash("x"), later, later.Add(time.Hour))
 		assert.ErrorIs(t, err, store.ErrNotFound)
-		assert.ErrorIs(t, invites.Delete(ctx, newID()), store.ErrNotFound)
-		require.NoError(t, invites.Delete(ctx, lee.ID))
-		assert.ErrorIs(t, invites.Delete(ctx, lee.ID), store.ErrNotFound)
+		assert.ErrorIs(t, invites.Delete(ctx, newID(), owner, at), store.ErrNotFound)
+		require.NoError(t, invites.Delete(ctx, lee.ID, owner, at))
+		assert.ErrorIs(t, invites.Delete(ctx, lee.ID, owner, at), store.ErrNotFound)
 		return nil
 	}))
 
@@ -160,7 +160,7 @@ func TestAnInviteIsClaimedOnceWhileItLasts(t *testing.T) {
 func TestInvitesStayInTheirHousehold(t *testing.T) {
 	d := newTenancyDB(t)
 	a, _ := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
+	b, ownerB := d.household(t, "b@example.com")
 	invA := d.addInvite(t, a, "kim@example.com", inviteHash("a"))
 	d.addInvite(t, b, "kim@example.com", inviteHash("b"))
 	ctx := t.Context()
@@ -173,7 +173,7 @@ func TestInvitesStayInTheirHousehold(t *testing.T) {
 		assert.NotEqual(t, invA.ID, list[0].ID)
 		_, err = invites.Get(ctx, invA.ID)
 		assert.ErrorIs(t, err, store.ErrNotFound)
-		assert.ErrorIs(t, invites.Delete(ctx, invA.ID), store.ErrNotFound)
+		assert.ErrorIs(t, invites.Delete(ctx, invA.ID, ownerB, at), store.ErrNotFound)
 		_, err = invites.Renew(ctx, invA.ID, inviteHash("stolen"), at, at.Add(time.Hour))
 		assert.ErrorIs(t, err, store.ErrNotFound)
 		tx, err := householdTx(ctx)
@@ -303,30 +303,28 @@ func TestRemovingAMemberThroughTheRepository(t *testing.T) {
 	members := NewMemberRepository()
 
 	// Nobody removes the owner: the database refuses it a second time,
-	// whatever the application asks (the DELETE matches no row).
-	err := d.inHousehold(t, hh, func(ctx context.Context) error { return members.Delete(ctx, owner) })
+	// whatever the application asks.
+	err := d.inHousehold(t, hh, func(ctx context.Context) error { return members.Delete(ctx, owner, owner, at) })
 	assert.ErrorIs(t, err, store.ErrNotFound)
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+	assert.Equal(t, "42501", pgCode(d.inHousehold(t, hh, func(ctx context.Context) error {
 		tx, err := householdTx(ctx)
 		require.NoError(t, err)
-		tag, err := tx.Exec(ctx, `DELETE FROM members WHERE owner`)
-		require.NoError(t, err)
-		assert.Zero(t, tag.RowsAffected())
-		return nil
-	}))
-	assert.Equal(t, 1, count(t, t.Context(), d.admin, `SELECT count(*) FROM members WHERE id = $1`, owner))
+		_, err = tx.Exec(ctx, `DELETE FROM members WHERE owner`)
+		return err
+	})))
+	assert.Equal(t, 1, count(t, t.Context(), d.admin, `SELECT count(*) FROM members WHERE id = $1 AND deleted_at IS NULL`, owner))
 
 	// Another household cannot remove Kim, nor see that Kim exists.
-	err = d.inHousehold(t, other, func(ctx context.Context) error { return members.Delete(ctx, kim) })
+	err = d.inHousehold(t, other, func(ctx context.Context) error { return members.Delete(ctx, kim, otherOwner, at) })
 	assert.ErrorIs(t, err, store.ErrNotFound)
 
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
 		if err := NewTaskRepository().Lock(ctx); err != nil {
 			return err
 		}
-		return members.Delete(ctx, kim)
+		return members.Delete(ctx, kim, owner, at)
 	}))
-	assert.Zero(t, count(t, t.Context(), d.admin, `SELECT count(*) FROM credentials WHERE member_id = $1`, kim))
+	assert.Equal(t, 1, count(t, t.Context(), d.admin, `SELECT count(*) FROM credentials WHERE member_id = $1 AND retired_at = $2`, kim, at))
 	assert.Zero(t, count(t, t.Context(), d.admin, `SELECT count(*) FROM sessions WHERE token_hash = $1`, kimHash))
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
 		got, err := NewTaskRepository().Get(ctx, assigned.ID)
@@ -343,7 +341,7 @@ func TestRemovingAMemberThroughTheRepository(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, list, 1)
 		assert.Equal(t, owner, list[0].ID)
-		assert.ErrorIs(t, members.Delete(ctx, kim), store.ErrNotFound)
+		assert.ErrorIs(t, members.Delete(ctx, kim, owner, at), store.ErrNotFound)
 		return nil
 	}))
 	assert.Equal(t, 1, count(t, t.Context(), d.admin, `SELECT count(*) FROM members WHERE id = $1`, otherOwner))
@@ -354,7 +352,7 @@ func TestRemovingAMemberThroughTheRepository(t *testing.T) {
 // task's row before the member's.
 func TestRemovingAMemberWaitsForTheirCompletion(t *testing.T) {
 	d := newTenancyDB(t)
-	hh, _ := d.household(t, "a@example.com")
+	hh, owner := d.household(t, "a@example.com")
 	kim := d.addMember(t, hh, "Kim", "lime")
 	task, occ := d.addTask(t, hh, store.TaskFields{Title: "t", Schedule: noDate, AssigneeID: &kim})
 
@@ -378,7 +376,7 @@ func TestRemovingAMemberWaitsForTheirCompletion(t *testing.T) {
 			if err := NewTaskRepository().Lock(ctx); err != nil {
 				return err
 			}
-			return NewMemberRepository().Delete(ctx, kim)
+			return NewMemberRepository().Delete(ctx, kim, owner, at)
 		})
 	}()
 	// Once the removal waits for the task's row, the completion goes on and
@@ -407,7 +405,7 @@ func lockWaiters(t *testing.T, d tenancyDB) int {
 // that starts while a member is held waits until the holder is done.
 func TestHoldingAMember(t *testing.T) {
 	d := newTenancyDB(t)
-	hh, _ := d.household(t, "a@example.com")
+	hh, owner := d.household(t, "a@example.com")
 	other, _ := d.household(t, "b@example.com")
 	members := NewMemberRepository()
 	hold := func(hh, id uuid.UUID) error {
@@ -418,7 +416,7 @@ func TestHoldingAMember(t *testing.T) {
 			if err := NewTaskRepository().Lock(ctx); err != nil {
 				return err
 			}
-			if err := members.Delete(ctx, id); err != nil {
+			if err := members.Delete(ctx, id, owner, at); err != nil {
 				return err
 			}
 			held()
@@ -498,4 +496,52 @@ func TestTheMembersLockIsBoundedAndPerHousehold(t *testing.T) {
 	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error { return NewMemberRepository().Lock(ctx) }))
 	close(release)
 	require.NoError(t, <-done)
+}
+
+func TestWithdrawalWinsAgainstAWaitingClaim(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, owner := d.household(t, "owner@example.com")
+	hash := inviteHash("waiting claim")
+	invite := d.addInvite(t, hh, "kim@example.com", hash)
+	invites := NewInviteRepository()
+
+	marked, commit := make(chan struct{}), make(chan struct{})
+	withdrawn := make(chan error, 1)
+	go func() {
+		withdrawn <- d.inHousehold(t, hh, func(ctx context.Context) error {
+			if err := invites.Delete(ctx, invite.ID, owner, at); err != nil {
+				return err
+			}
+			close(marked)
+			<-commit
+			return nil
+		})
+	}()
+	select {
+	case <-marked:
+	case err := <-withdrawn:
+		require.NoError(t, err)
+		t.Fatal("withdrawal finished before the commit")
+	}
+	claimed := make(chan error, 1)
+	go func() {
+		claimed <- d.inHousehold(t, hh, func(ctx context.Context) error {
+			return invites.Claim(ctx, invite.ID, hash, at)
+		})
+	}()
+	waiting := assert.Eventually(t, func() bool { return lockWaiters(t, d) > 0 }, 5*time.Second, 5*time.Millisecond)
+	close(commit)
+	require.True(t, waiting, "the competing claim waits for the withdrawal")
+	require.NoError(t, <-withdrawn)
+	require.ErrorIs(t, <-claimed, store.ErrNotFound)
+	assert.Equal(t, 1, count(t, t.Context(), d.admin, `SELECT count(*) FROM invites WHERE id = $1 AND deleted_by = $2`, invite.ID, owner))
+
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		_, err := invites.Renew(ctx, invite.ID, inviteHash("renew"), at, at.Add(time.Hour))
+		require.ErrorIs(t, err, store.ErrNotFound)
+		headcount, err := invites.Headcount(ctx, invite.Email)
+		require.NoError(t, err)
+		assert.Equal(t, store.Headcount{People: 1}, headcount)
+		return nil
+	}))
 }

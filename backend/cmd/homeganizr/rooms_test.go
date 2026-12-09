@@ -128,7 +128,12 @@ func TestRoomsFromAddingToRemoving(t *testing.T) {
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	assert.Empty(t, rec.Body.String())
 	assert.Equal(t, []string{"Garage", "Entrance"}, roomNames(api.list(t)))
-	api.create(t, "Kitchen")
+	replacement := api.create(t, "Kitchen")
+	assert.NotEqual(t, kitchen.Id, replacement.Id)
+	var marked bool
+	require.NoError(t, s.admin.QueryRow(t.Context(), `SELECT deleted_at IS NOT NULL AND deleted_by IS NOT NULL
+		FROM rooms WHERE id = $1`, kitchen.Id).Scan(&marked))
+	assert.True(t, marked)
 	assert.Equal(t, []string{"Garage", "Entrance", "Kitchen"}, roomNames(api.list(t)))
 
 	// Logged with ids, never names.
@@ -432,7 +437,7 @@ func TestRoomOrderHoldsUnderConcurrentChanges(t *testing.T) {
 
 func requireDistinctPlaces(t *testing.T, s appStack, household uuid.UUID) {
 	t.Helper()
-	rows, err := s.admin.Query(t.Context(), `SELECT position FROM rooms WHERE household_id = $1 ORDER BY position`, household)
+	rows, err := s.admin.Query(t.Context(), `SELECT position FROM rooms WHERE household_id = $1 AND deleted_at IS NULL ORDER BY position`, household)
 	require.NoError(t, err)
 	positions, err := pgx.CollectRows(rows, pgx.RowTo[int])
 	require.NoError(t, err)

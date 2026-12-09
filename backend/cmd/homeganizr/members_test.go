@@ -269,8 +269,15 @@ func TestUnusableInviteLinksGetOneAnswer(t *testing.T) {
 	assert.Len(t, owner.invites(t), 2, "an expired invite stays until it is sent again or withdrawn")
 	assert.Equal(t, expiring.Id, owner.invites(t)[0].Id)
 
-	// The renewed link still works.
+	// Both a renewed link and a new invitation to the withdrawn address work.
 	s.join(t, newToken, testPassword)
+	replacement := owner.invite(t, "W again", "w@example.com")
+	assert.NotEqual(t, withdrawn.Id, replacement.Id)
+	s.join(t, inviteToken(t, s.mailbox.receive(t)), testPassword)
+	var marked bool
+	require.NoError(t, s.admin.QueryRow(t.Context(), `SELECT deleted_at IS NOT NULL AND deleted_by IS NOT NULL
+		FROM invites WHERE id = $1 AND expires_at < $2`, withdrawn.Id, s.clock.Now()).Scan(&marked))
+	assert.True(t, marked, "an expired withdrawal stays marked")
 }
 
 // A browser that is signed in cannot join: its session and the link stay
@@ -494,7 +501,9 @@ func TestAJoinDuringTheCountLeavesTheHouseholdFull(t *testing.T) {
 	require.NoError(t, err)
 
 	answer := make(chan *httptest.ResponseRecorder, 1)
-	go func() { answer <- ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Late", "late@example.com")) }()
+	go func() {
+		answer <- ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Late", "late@example.com"))
+	}()
 	require.Eventually(t, func() bool {
 		var waiting int
 		// From the join's own transaction: the stack's admin pool has no
@@ -723,7 +732,9 @@ func TestRemovingAMember(t *testing.T) {
 	}
 	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "kim@example.com", testPassword)).Code)
 	assert.Len(t, ada.members(t), 1)
-	assert.Zero(t, s.rows(t, "credentials")-1)
+	var retired bool
+	require.NoError(t, s.admin.QueryRow(t.Context(), `SELECT retired_at IS NOT NULL FROM credentials WHERE member_id = $1`, kimMe.Member.Id).Scan(&retired))
+	assert.True(t, retired, "the old credential is retained without sign-in access")
 
 	adaTasks := tasksAPI{s.appStack, ada.cookie}
 	rec := adaTasks.do(t, http.MethodGet, "/api/v1/tasks/"+assigned.ID, "")
@@ -749,6 +760,7 @@ func TestRemovingAMember(t *testing.T) {
 	s.clock.Advance(time.Minute)
 	_, again := s.inviteMember(t, ada, "Kim", "kim@example.com")
 	assert.Equal(t, gen.MemberColour("yellow"), again.Member.Colour)
+	assert.NotEqual(t, kimMe.Member.Id, again.Member.Id)
 
 	lines := s.logs.Find("member removed")
 	require.Len(t, lines, 1)

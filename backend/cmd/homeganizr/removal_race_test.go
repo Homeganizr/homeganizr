@@ -24,12 +24,12 @@ func (s appStack) removeDuring(t *testing.T, household, member string, write fun
 	defer func() { _ = tx.Rollback(ctx) }()
 	_, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.tasks:' || $1::text, 0))`, household)
 	require.NoError(t, err)
-	_, err = tx.Exec(ctx, `SELECT t.id FROM tasks t WHERE t.household_id = $1 AND t.assignee_id = $2
-		ORDER BY t.id FOR UPDATE OF t`, household, member)
+	_, err = tx.Exec(ctx, `SELECT set_config('app.household_id', $1, true)`, household)
 	require.NoError(t, err)
-	tag, err := tx.Exec(ctx, `DELETE FROM members WHERE household_id = $1 AND id = $2`, household, member)
-	require.NoError(t, err)
-	require.EqualValues(t, 1, tag.RowsAffected())
+	var removed bool
+	require.NoError(t, tx.QueryRow(ctx, `SELECT remove_member($1, $2,
+		(SELECT id FROM members WHERE household_id = $1 AND owner), now())`, household, member).Scan(&removed))
+	require.True(t, removed)
 
 	answer := make(chan *httptest.ResponseRecorder, 1)
 	go func() { answer <- write() }()
@@ -137,6 +137,15 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 		})
 		requireRefusal(t, rec, http.StatusUnprocessableEntity, "member_not_found")
 		noRowNamesKim(t, r)
+	})
+
+	t.Run("the removed member creating a room", func(t *testing.T) {
+		r := setUp(t)
+		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
+			return r.kim.do(t, http.MethodPost, "/api/v1/rooms", `{"name":"Hall"}`)
+		})
+		requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
+		assert.Zero(t, r.s.rows(t, "rooms"))
 	})
 
 	t.Run("the removed member changing their language", func(t *testing.T) {

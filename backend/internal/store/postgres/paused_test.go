@@ -166,7 +166,7 @@ func TestADeletedTaskIsKeptButHidden(t *testing.T) {
 
 func TestRemovingAMemberKeepsTheTasksTheyDeleted(t *testing.T) {
 	d := newTenancyDB(t)
-	hh, _ := d.household(t, "a@example.com")
+	hh, owner := d.household(t, "a@example.com")
 	kim := d.addMember(t, hh, "Kim", "lime")
 	task, occ := d.addRepeating(t, hh, store.TaskFields{Title: "t"})
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
@@ -174,8 +174,9 @@ func TestRemovingAMemberKeepsTheTasksTheyDeleted(t *testing.T) {
 		return NewTaskRepository().Delete(ctx, task.ID, kim, at)
 	}))
 
-	_, err := d.admin.Exec(t.Context(), `DELETE FROM members WHERE id = $1`, kim)
-	require.NoError(t, err)
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		return NewMemberRepository().Delete(ctx, kim, owner, at)
+	}))
 	var deletedAt *time.Time
 	var deletedBy *uuid.UUID
 	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT deleted_at, deleted_by FROM tasks WHERE id = $1`, task.ID).Scan(&deletedAt, &deletedBy))

@@ -589,9 +589,13 @@ func TestRevokingRacesTheRemovalOfItsMember(t *testing.T) {
 			WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`).Scan(&waiting)
 		return err == nil && waiting > 0
 	}, 5*time.Second, 5*time.Millisecond, "the revocation waits for the member's row")
-	// The removal deletes the member, and their tokens with them.
-	_, err = tx.Exec(ctx, `DELETE FROM members WHERE id = $1`, kimMe.Member.Id)
-	require.NoError(t, err, "no deadlock")
+	household := kimMe.Household.Id
+	_, err = tx.Exec(ctx, `SELECT set_config('app.household_id', $1, true)`, household.String())
+	require.NoError(t, err)
+	var removed bool
+	require.NoError(t, tx.QueryRow(ctx, `SELECT remove_member($1, $2,
+		(SELECT id FROM members WHERE household_id = $1 AND owner), now())`, household, kimMe.Member.Id).Scan(&removed), "no deadlock")
+	require.True(t, removed)
 	require.NoError(t, tx.Commit(ctx))
 	select {
 	case rec := <-answer:
