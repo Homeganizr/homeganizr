@@ -17,7 +17,7 @@ The owner must be able to track the app's performance.
 | Signal | Produced by | Stored in | Viewed in |
 |---|---|---|---|
 | Logs | The backend, as structured JSON on standard output, a request line from the public middleware with `method`, `route`, `status`, `duration_ms`, `bytes` and `request_id` (plus the household id on authenticated requests) | Loki, collected from the containers by Grafana Alloy | Grafana |
-| Metrics | The backend's `/metrics` endpoint: request rate, duration and errors per route, repository call duration, open WebSocket connections, events delivered | Prometheus | Grafana |
+| Metrics | The backend's `/metrics` endpoint. Covers HTTP and repository calls, WebSocket activity, the roll-forward job, the database pool, and the Go runtime and process | Prometheus | Grafana |
 
 - Grafana, Loki, Alloy and Prometheus run in the compose file, with the data sources and a starter dashboard provisioned from files in `ops/`.
 - `/metrics` has its own unauthenticated listener (`metrics.addr`, default `127.0.0.1:9090`). The backend container binds it inside the Compose network for scraping by Prometheus. Compose publishes Prometheus on host port 9091. See [[deployment#Other requirements]] for the operator's network restrictions.
@@ -25,6 +25,28 @@ The owner must be able to track the app's performance.
 - `homeganizr_http_panics_total` counts panics in MCP tools as well as in HTTP handlers.
 - The Alloy collector, limited to this project's containers, reads logs through the Docker socket, which is equivalent to full control of the host. This setup is for development only. How logs are collected in the cloud is decided when the hosting is chosen.
 - Metrics are for the operator and describe the app as a whole. There are no per-household metrics and no household-facing export of them (dropped by the owner on 2026-12-05). Metrics are never labelled by household; the household id appears in log lines only, for debugging.
+
+## Performance metrics
+
+The starter dashboard shows the [[scheduling#Rolling occurrences forward|roll-forward job]], connection pool activity, and Go runtime and process metrics alongside the request panels. Prometheus adds scrape target labels such as `job` and `instance`. The table lists labels supplied by the backend.
+
+| Metric | Type | Labels | What it measures |
+|---|---|---|---|
+| `homeganizr_roll_forward_run_duration_seconds` | Histogram | None | Elapsed time for each background job run, including runs that find no work, return an error, or stop on cancellation. The exported buckets use the standard `le` label. |
+| `homeganizr_roll_forward_households_total` | Counter | `outcome` is `handled`, `busy` or `failed` | Household visits by the background job. `handled` means the visit completed, `busy` means another caller held the local or database roll-forward lock, and `failed` means the visit returned a failure while the job was still running. |
+| `homeganizr_db_pool_connections_in_use` | Gauge | None | Connections currently checked out of the application pool. |
+| `homeganizr_db_pool_connections_idle` | Gauge | None | Connections currently available in the pool. |
+| `homeganizr_db_pool_connections_limit` | Gauge | None | Configured maximum size of the pool. |
+| `homeganizr_db_pool_acquire_waits_total` | Counter | None | Successful pgx pool checkouts that waited for a connection to be returned or created. |
+| `homeganizr_db_pool_acquire_wait_seconds_total` | Counter | None | Total wait time in seconds for those checkouts. |
+
+An error fetching a household batch ends the run and contributes to the duration. The household counters retain the outcomes recorded before the error. These counters cover job visits only. They use no occurrence data.
+
+Pool metrics come from one pgx statistics snapshot per scrape. Connections still being created count toward the pool limit. The wait counters are cumulative from process start. pgx counts a wait when it checks out a pool resource after waiting, even if the connection fails a later pgx check and the caller has to retry. The dashboard shows the increase in wait count and total wait time over the past five minutes.
+
+The Go panels show allocated heap (`go_memstats_heap_alloc_bytes`), memory obtained by the runtime (`go_memstats_sys_bytes`), goroutines (`go_goroutines`) and garbage collection pauses (`go_gc_duration_seconds`). The process panels show the rate of CPU time (`process_cpu_seconds_total`) in cores and file descriptor use (`process_open_fds` and `process_max_fds`). These are standard Prometheus collectors. The process collector also exposes resident memory (`process_resident_memory_bytes`) where supported. Process series availability depends on the operating system. Collector labels include the Go build version on `go_info` and fixed GC pause quantiles on `go_gc_duration_seconds`.
+
+On Linux, the process collector can also expose `process_network_receive_bytes_total` and `process_network_transmit_bytes_total`. These counters cover the process's network namespace, which can include traffic from other processes if they share the namespace.
 
 ## Logging
 

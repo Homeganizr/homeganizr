@@ -15,12 +15,13 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/collectors"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 )
 
-// Metrics records request count and duration.
+// Metrics owns the app's metrics registry and records HTTP metrics.
 type Metrics struct {
 	registry *prometheus.Registry
 	requests *prometheus.CounterVec
@@ -45,7 +46,8 @@ func NewMetrics() *Metrics {
 		Name: "homeganizr_http_panics_total",
 		Help: "Panics recovered and answered with an internal error, in HTTP handlers and MCP tool calls.",
 	})
-	m.registry.MustRegister(m.requests, m.duration, m.panics)
+	m.registry.MustRegister(m.requests, m.duration, m.panics,
+		collectors.NewGoCollector(), collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}))
 	return m
 }
 

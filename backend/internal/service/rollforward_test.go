@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -199,6 +200,105 @@ func TestTheJobRunsEachDueHousehold(t *testing.T) {
 
 	_, err := (&service.TaskService{}).RollForwardDue(t.Context())
 	assert.Error(t, err, "a service built without the job's repositories")
+}
+
+func TestRollForwardJobMetricsKeepCompletedOutcomes(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	handled := mustHousehold(t, ctx)
+	busy, broken, interrupted := uuid.New(), uuid.New(), uuid.New()
+	f.svc.Households = &rollHouseholds{
+		oneHousehold: oneHousehold{timeZone: "Pacific/Auckland"}, broken: broken, next: map[uuid.UUID]time.Time{},
+	}
+	f.svc.IdentityTx = inline{}
+	f.svc.RollForwardLock = rollJobLock(func(ctx context.Context, fn func(context.Context) error) error {
+		id, _ := tenant.From(ctx)
+		if id == busy {
+			return store.ErrTasksBusy
+		}
+		return fn(ctx)
+	})
+	reg := prometheus.NewPedanticRegistry()
+	current := time.Time{}
+	job := service.RollForwarder{Tasks: f.svc, Metrics: observability.NewRollForwardMetrics(reg), Now: func() time.Time {
+		current = current.Add(250 * time.Millisecond)
+		return current
+	}}
+	scrape := func(count uint64, outcomes map[string]float64) {
+		t.Helper()
+		families, err := reg.Gather()
+		require.NoError(t, err)
+		require.Len(t, families, 2)
+		assert.Equal(t, "homeganizr_roll_forward_households_total", families[0].GetName())
+		require.Len(t, families[0].Metric, 3)
+		got := make(map[string]float64)
+		for _, m := range families[0].Metric {
+			require.Len(t, m.Label, 1)
+			require.NotNil(t, m.Counter)
+			assert.Equal(t, "outcome", m.Label[0].GetName())
+			got[m.Label[0].GetValue()] = m.Counter.GetValue()
+		}
+		assert.Equal(t, outcomes, got)
+
+		assert.Equal(t, "homeganizr_roll_forward_run_duration_seconds", families[1].GetName())
+		require.Len(t, families[1].Metric, 1)
+		metric := families[1].Metric[0]
+		require.Empty(t, metric.Label)
+		require.NotNil(t, metric.Histogram)
+		assert.Equal(t, count, metric.Histogram.GetSampleCount())
+		assert.Equal(t, float64(count)*0.25, metric.Histogram.GetSampleSum())
+		var bounds []float64
+		for _, bucket := range metric.Histogram.Bucket {
+			bounds = append(bounds, bucket.GetUpperBound())
+		}
+		assert.Equal(t, []float64{0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 120}, bounds)
+	}
+	zero := map[string]float64{"handled": 0, "busy": 0, "failed": 0}
+	scrape(0, zero)
+	f.svc.RollForward = dueHouseholds{}
+	job.RunOnce(ctx)
+	scrape(1, zero)
+
+	batch := make([]uuid.UUID, store.RollForwardBatch)
+	batch[0], batch[1], batch[2] = handled, busy, broken
+	for i := 3; i < len(batch); i++ {
+		batch[i] = busy
+	}
+	f.svc.RollForward = &rollJobBatches{first: batch}
+	job.RunOnce(ctx)
+	scrape(2, map[string]float64{"handled": 1, "busy": 1, "failed": 1})
+	assert.Equal(t, "ERROR", f.logs.One("rolling tasks forward failed").Level)
+
+	canceling, cancel := context.WithCancel(ctx)
+	defer cancel()
+	f.svc.RollForwardLock = rollJobLock(func(ctx context.Context, fn func(context.Context) error) error {
+		if id, _ := tenant.From(ctx); id == interrupted {
+			cancel()
+			return store.ErrTasksBusy
+		}
+		return fn(ctx)
+	})
+	f.svc.RollForward = dueHouseholds{ids: []uuid.UUID{handled, interrupted}}
+	job.RunOnce(canceling)
+	scrape(3, map[string]float64{"handled": 2, "busy": 1, "failed": 1})
+}
+
+type rollJobLock func(context.Context, func(context.Context) error) error
+
+func (lock rollJobLock) Hold(ctx context.Context, fn func(context.Context) error) error {
+	return lock(ctx, fn)
+}
+
+type rollJobBatches struct {
+	first []uuid.UUID
+}
+
+func (b *rollJobBatches) Due(context.Context) ([]uuid.UUID, error) {
+	if b.first == nil {
+		return nil, errors.New("the next batch could not be read")
+	}
+	first := b.first
+	b.first = nil
+	return first, nil
 }
 
 // rollHouseholds is the fixture's household, a broken one, and when each is

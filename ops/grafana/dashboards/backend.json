@@ -35,6 +35,101 @@
       "datasource": { "type": "loki", "uid": "loki" },
       "options": { "wrapLogMessage": true, "sortOrder": "Descending" },
       "targets": [{ "refId": "A", "expr": "{service=\"backend\"}" }]
+    },
+    {
+      "id": 5, "type": "timeseries", "title": "Roll-forward run duration",
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "histogram_quantile(0.5, sum by (le) (rate(homeganizr_roll_forward_run_duration_seconds_bucket[5m])))", "legendFormat": "p50" },
+        { "refId": "B", "expr": "histogram_quantile(0.95, sum by (le) (rate(homeganizr_roll_forward_run_duration_seconds_bucket[5m])))", "legendFormat": "p95" }
+      ]
+    },
+    {
+      "id": 6, "type": "timeseries", "title": "Roll-forward household outcomes (last 5m)",
+      "gridPos": { "x": 12, "y": 16, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "sum by (outcome) (increase(homeganizr_roll_forward_households_total[5m]))", "legendFormat": "{{outcome}}" }
+      ]
+    },
+    {
+      "id": 7, "type": "timeseries", "title": "Database pool connections",
+      "gridPos": { "x": 0, "y": 24, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "homeganizr_db_pool_connections_in_use", "legendFormat": "In use · {{instance}}" },
+        { "refId": "B", "expr": "homeganizr_db_pool_connections_idle", "legendFormat": "Idle · {{instance}}" },
+        { "refId": "C", "expr": "homeganizr_db_pool_connections_limit", "legendFormat": "Limit · {{instance}}" }
+      ]
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "Database pool acquisition waits (last 5m)",
+      "gridPos": { "x": 12, "y": 24, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "increase(homeganizr_db_pool_acquire_waits_total[5m])", "legendFormat": "{{instance}}" }
+      ]
+    },
+    {
+      "id": 9, "type": "timeseries", "title": "Database pool acquisition wait time (last 5m)",
+      "gridPos": { "x": 0, "y": 32, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "increase(homeganizr_db_pool_acquire_wait_seconds_total[5m])", "legendFormat": "{{instance}}" }
+      ]
+    },
+    {
+      "id": 10, "type": "timeseries", "title": "Go memory",
+      "gridPos": { "x": 12, "y": 32, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "go_memstats_heap_alloc_bytes", "legendFormat": "Heap allocated · {{instance}}" },
+        { "refId": "B", "expr": "go_memstats_sys_bytes", "legendFormat": "Runtime system memory · {{instance}}" }
+      ]
+    },
+    {
+      "id": 11, "type": "timeseries", "title": "Go goroutines",
+      "gridPos": { "x": 0, "y": 40, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "go_goroutines", "legendFormat": "{{instance}}" }
+      ]
+    },
+    {
+      "id": 12, "type": "timeseries", "title": "Go garbage collection pauses",
+      "gridPos": { "x": 12, "y": 40, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "go_gc_duration_seconds{quantile=~\"0[.]5|1([.]0)?\"}", "legendFormat": "Quantile {{quantile}} · {{instance}}" }
+      ]
+    },
+    {
+      "id": 13, "type": "timeseries", "title": "Process CPU usage (cores)",
+      "gridPos": { "x": 0, "y": 48, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "rate(process_cpu_seconds_total[1m])", "legendFormat": "{{instance}}" }
+      ]
+    },
+    {
+      "id": 14, "type": "timeseries", "title": "Process file descriptors",
+      "gridPos": { "x": 12, "y": 48, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "process_open_fds", "legendFormat": "Open · {{instance}}" },
+        { "refId": "B", "expr": "process_max_fds", "legendFormat": "Limit · {{instance}}" }
+      ]
     }
   ]
 }

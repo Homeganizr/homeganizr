@@ -59,6 +59,7 @@ const (
 // RollForwardSummary is what one run of the job did.
 type RollForwardSummary struct {
 	Households int // households visited and brought up to date
+	Busy       int // households passed over because another caller was walking them
 	Failed     int // households whose visit failed (put off, tried again later)
 	Tasks      int // tasks that changed
 }
@@ -132,6 +133,7 @@ func (s *TaskService) RollForwardDue(ctx context.Context) (RollForwardSummary, e
 			case ctx.Err() != nil:
 				return sum, ctx.Err()
 			case errors.Is(err, ErrTasksBusy):
+				sum.Busy++
 				// Another instance, or Now, is walking it.
 				observability.FromContext(hctx).LogAttrs(hctx, slog.LevelDebug, "household passed over: another is bringing it up to date")
 			default:
@@ -492,6 +494,7 @@ func householdDay(h store.Household, now time.Time) (schedule.Date, *time.Locati
 type RollForwarder struct {
 	Tasks    *TaskService
 	Interval time.Duration
+	Metrics  *observability.RollForwardMetrics
 	// Now is the clock the run's duration is measured with; time.Now when
 	// nil.
 	Now func() time.Time
@@ -526,8 +529,12 @@ func (w RollForwarder) RunOnce(ctx context.Context) {
 	log := observability.FromContext(ctx)
 	start := now()
 	sum, err := w.Tasks.RollForwardDue(ctx)
+	elapsed := now().Sub(start)
+	if w.Metrics != nil {
+		w.Metrics.RecordRun(elapsed, sum.Households, sum.Busy, sum.Failed)
+	}
 	attrs := []slog.Attr{
-		observability.DurationMS(now().Sub(start)),
+		observability.DurationMS(elapsed),
 		slog.Int(keyHouseholds, sum.Households), slog.Int(keyHouseholdsFailed, sum.Failed), slog.Int(keyTasks, sum.Tasks),
 	}
 	switch {
