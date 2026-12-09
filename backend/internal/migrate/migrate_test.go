@@ -682,7 +682,7 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 	// (functions are callable by PUBLIC unless revoked).
 	for _, function := range []string{"sweep_expired_sessions()", "sweep_expired_household_confirmations()", "households_to_roll_forward()",
 		"remove_member(uuid,uuid,uuid,timestamptz)", "remove_room(uuid,uuid,uuid,timestamptz)", "withdraw_invite(uuid,uuid,uuid,timestamptz)",
-		"claim_invite(uuid,uuid,bytea,timestamptz)"} {
+		"claim_invite(uuid,uuid,bytea)"} {
 		t.Run(function, func(t *testing.T) {
 			frows, err := db.QueryContext(t.Context(), `
 				SELECT COALESCE(r.rolname, 'PUBLIC')
@@ -953,7 +953,7 @@ func TestSoftDeleteRollbackRefusesToLoseRetainedRows(t *testing.T) {
 	var oldClaimPath bool
 	require.NoError(t, app.QueryRowContext(ctx, `
 		SELECT has_table_privilege('public.invites', 'DELETE')
-		   AND to_regprocedure('public.claim_invite(uuid,uuid,bytea,timestamptz)') IS NULL`).Scan(&oldClaimPath))
+		   AND to_regprocedure('public.claim_invite(uuid,uuid,bytea)') IS NULL`).Scan(&oldClaimPath))
 	assert.True(t, oldClaimPath)
 	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 1)
 }

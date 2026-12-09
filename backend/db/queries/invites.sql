@@ -40,10 +40,9 @@ RETURNING id, household_id, email, name, created_at, sent_at, expires_at;
 SELECT public.withdraw_invite(@household_id::uuid, @id::uuid, @actor::uuid, @at::timestamptz)::boolean AS removed;
 
 -- name: ClaimInvite :one
--- Uses an invite up, once: only while its token is still the one presented
--- and its link has not run out by the server's clock (@now). Two joins with
--- one link cannot both delete it.
-SELECT public.claim_invite(@household_id::uuid, @id::uuid, @token_hash::bytea, @now::timestamptz)::boolean AS claimed;
+-- The database hashes the presented proof and checks expiry after locking
+-- the live invite. Two joins with one link cannot both delete it.
+SELECT public.claim_invite(@household_id::uuid, @id::uuid, @proof::bytea)::boolean AS claimed;
 
 -- name: FindInviteByToken :one
 -- The join screen's lookup, in an identity transaction presenting the hash

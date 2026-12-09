@@ -109,6 +109,7 @@ var ownFormats = []string{
 	"invalid schedule",
 	"invalid smtp.addr, smtp.from, smtp.mode or SMTP credentials: %w",
 	"invalid time of day",
+	"invite claim outside a redemption transaction",
 	"invite email refused by a limit",
 	"invite emails cannot be accepted for delivery right now",
 	"invite id: %w",

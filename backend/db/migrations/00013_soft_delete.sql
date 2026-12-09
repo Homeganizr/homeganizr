@@ -222,19 +222,28 @@ BEGIN
 END
 $$;
 
--- Redemption runs in the join transaction. The presented digest and the
--- server's timestamp must still match the live link at the point of claim.
-CREATE FUNCTION public.claim_invite(p_household uuid, p_id uuid, p_hash bytea, p_now timestamptz) RETURNS boolean
+-- Lock the matching live row before sampling time. The proof is the decoded
+-- link token; storing only its digest keeps a read of the row from granting
+-- the power to redeem it.
+CREATE FUNCTION public.claim_invite(p_household uuid, p_id uuid, p_proof bytea) RETURNS boolean
     LANGUAGE plpgsql SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
 AS $$
+DECLARE
+    expiry timestamptz;
 BEGIN
-    IF p_household IS DISTINCT FROM NULLIF(current_setting('app.household_id', true), '')::uuid THEN
+    IF p_household IS DISTINCT FROM NULLIF(current_setting('app.household_id', true), '')::uuid
+        OR octet_length(p_proof) IS DISTINCT FROM 32 THEN
         RETURN false;
     END IF;
-    DELETE FROM public.invites
+    SELECT expires_at INTO expiry FROM public.invites
     WHERE household_id = p_household AND id = p_id AND deleted_at IS NULL
-        AND token_hash = p_hash AND expires_at > p_now;
+        AND token_hash = sha256(p_proof)
+    FOR UPDATE;
+    IF NOT FOUND OR expiry <= clock_timestamp() THEN
+        RETURN false;
+    END IF;
+    DELETE FROM public.invites WHERE household_id = p_household AND id = p_id;
     RETURN FOUND;
 END
 $$;
@@ -247,10 +256,10 @@ DECLARE
 BEGIN
     REVOKE ALL ON FUNCTION public.remove_member(uuid, uuid, uuid, timestamptz),
         public.remove_room(uuid, uuid, uuid, timestamptz), public.withdraw_invite(uuid, uuid, uuid, timestamptz),
-        public.claim_invite(uuid, uuid, bytea, timestamptz) FROM PUBLIC;
+        public.claim_invite(uuid, uuid, bytea) FROM PUBLIC;
     EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION public.remove_member(uuid, uuid, uuid, timestamptz), '
         'public.remove_room(uuid, uuid, uuid, timestamptz), public.withdraw_invite(uuid, uuid, uuid, timestamptz), '
-        'public.claim_invite(uuid, uuid, bytea, timestamptz) TO %I', app);
+        'public.claim_invite(uuid, uuid, bytea) TO %I', app);
 END
 $$;
 -- +goose StatementEnd
@@ -292,7 +301,7 @@ ALTER TABLE public.agent_tokens FORCE ROW LEVEL SECURITY;
 
 DROP FUNCTION public.remove_member(uuid, uuid, uuid, timestamptz),
     public.remove_room(uuid, uuid, uuid, timestamptz), public.withdraw_invite(uuid, uuid, uuid, timestamptz),
-    public.claim_invite(uuid, uuid, bytea, timestamptz);
+    public.claim_invite(uuid, uuid, bytea);
 DROP TRIGGER tasks_live_assignee ON public.tasks;
 DROP TRIGGER tasks_live_room ON public.tasks;
 DROP TRIGGER tasks_live_deleter ON public.tasks;

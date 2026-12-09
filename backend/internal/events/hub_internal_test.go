@@ -296,7 +296,9 @@ func (h testHub) openSocket(t *testing.T, id auth.Identity, f *fakeSocket) {
 	t.Helper()
 	res, err := h.Reserve(h.ctx, id)
 	require.NoError(t, err)
-	h.serve(auth.With(h.ctx, id), res, f)
+	ctx, err := res.begin(auth.With(h.ctx, id))
+	require.NoError(t, err)
+	h.serve(ctx, res, f)
 }
 
 func identity(household, member uuid.UUID, session string) auth.Identity {
@@ -390,48 +392,186 @@ func TestTerminalEventRevokesPendingHandshake(t *testing.T) {
 		t.Run(audience, func(t *testing.T) {
 			hh, member := uuid.New(), uuid.New()
 			revoked := identity(hh, member, "revoked")
-			checking, checked := make(chan struct{}), make(chan struct{})
-			h := newTestHub(t, Config{}, func(ctx context.Context) error {
+			checking := make(chan context.Context, 1)
+			release := make(chan struct{})
+			defer close(release)
+			h := newTestHub(t, Config{MaxConnectionsPerMember: 1, MaxConnections: 2}, func(ctx context.Context) error {
 				id, _ := auth.From(ctx)
 				if string(id.SessionKey) == string(revoked.SessionKey) {
-					close(checking)
-					select {
-					case <-checked:
-					case <-ctx.Done():
-						return ctx.Err()
-					}
+					checking <- ctx
+					<-release // Model a paused checker returning a stale success.
 				}
-				// Model a successful snapshot taken just before revocation.
 				return nil
 			})
-			survivor := identity(hh, member, "survivor")
 			to := ToSession(hh, member, revoked.SessionKey)
 			if audience == "member" {
 				to = ToMember(hh, member)
-				survivor.MemberID = uuid.New()
 			}
-			stays := h.open(t, survivor)
-			res, err := h.Reserve(h.ctx, revoked)
-			require.NoError(t, err)
+			stays := h.open(t, identity(hh, uuid.New(), "survivor"))
 			f := newFakeSocket()
-			go h.serve(auth.With(h.ctx, revoked), res, f)
-			select {
-			case <-checking:
-			case <-time.After(5 * time.Second):
-				t.Fatal("the handshake didn't recheck the session")
-			}
+			pending := startPending(t, h, revoked, f)
+			checkCtx := <-checking
 
 			h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypeRoomsChanged})
 			assert.Equal(t, TypeRoomsChanged, stays.next(t).Type)
 			h.Publish(h.ctx, to, Message{Type: TypeSessionEnded})
-			close(checked)
+			require.ErrorIs(t, checkCtx.Err(), context.Canceled)
+
+			// The pending check is still paused. Both places are already free.
+			replacement := h.open(t, identity(hh, member, "replacement"))
 			code, _ := f.waitClosed(t)
 			assert.Equal(t, websocket.StatusNormalClosure, code)
-
+			<-pending
+			require.Empty(t, f.written, "a revoked pending socket never writes even hello")
+			assert.InDelta(t, 2, testutil.ToFloat64(h.metrics.connections), 0)
 			h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypeMembersChanged})
 			assert.Equal(t, TypeMembersChanged, stays.next(t).Type)
-			require.Empty(t, f.written, "a revoked pending socket never writes even hello")
-			assert.InDelta(t, 1, testutil.ToFloat64(h.metrics.connections), 0)
+			assert.Equal(t, TypeMembersChanged, replacement.next(t).Type)
+		})
+	}
+}
+
+func startPending(t *testing.T, h testHub, id auth.Identity, f *fakeSocket) <-chan struct{} {
+	t.Helper()
+	res, err := h.Reserve(h.ctx, id)
+	require.NoError(t, err)
+	ctx, err := res.begin(auth.With(h.ctx, id))
+	require.NoError(t, err)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.serve(ctx, res, f)
+	}()
+	return done
+}
+
+func TestShutdownDrainsPendingHandshakeWithPausedChecker(t *testing.T) {
+	checking := make(chan context.Context, 1)
+	release := make(chan struct{})
+	defer close(release)
+	h := newTestHub(t, Config{}, func(ctx context.Context) error {
+		checking <- ctx
+		<-release
+		return nil
+	})
+	h.grace = 30 * time.Millisecond
+	f := newFakeSocket()
+	f.hangClose = true
+	pending := startPending(t, h, identity(uuid.New(), uuid.New(), "pending"), f)
+	checkCtx := <-checking
+
+	stopped := make(chan struct{})
+	go func() {
+		h.stop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("shutdown waited for the paused checker")
+	}
+	require.ErrorIs(t, checkCtx.Err(), context.Canceled)
+	select {
+	case <-f.closed:
+	default:
+		t.Fatal("shutdown returned before the pending socket closed")
+	}
+	<-pending
+	code, _ := f.waitClosed(t)
+	assert.Equal(t, websocket.StatusGoingAway, code)
+	assert.Empty(t, f.written)
+	assert.Zero(t, h.total)
+}
+
+func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
+	for _, commit := range []bool{true, false} {
+		name := "rollback"
+		if commit {
+			name = "commit"
+		}
+		t.Run(name, func(t *testing.T) {
+			hh, member := uuid.New(), uuid.New()
+			to := ToMember(hh, member)
+			newCheck := make(chan context.Context, 1)
+			h := newTestHub(t, Config{SendQueue: 2}, func(ctx context.Context) error {
+				id, _ := auth.From(ctx)
+				if string(id.SessionKey) == "new" {
+					newCheck <- ctx
+				}
+				return nil
+			})
+			f := newFakeSocket()
+			hold := make(chan struct{})
+			f.hold = hold
+			var releaseWrite sync.Once
+			t.Cleanup(func() { releaseWrite.Do(func() { close(hold) }) })
+			h.openSocket(t, identity(hh, member, "open"), f)
+			select {
+			case <-f.writing:
+			case <-time.After(time.Second):
+				t.Fatal("hello never started writing")
+			}
+			selected := h.matching(to, false)
+			require.Len(t, selected, 1)
+			h.Publish(h.ctx, to, Message{Type: TypeRoomsChanged})
+			survivor := h.open(t, identity(hh, uuid.New(), "other member"))
+
+			type paused struct {
+				resume func()
+				err    error
+			}
+			wait := make(chan paused, 1)
+			go func() {
+				resume, err := h.PauseMemberDelivery(h.ctx, hh, member)
+				wait <- paused{resume, err}
+			}()
+			require.Eventually(t, func() bool {
+				h.mu.Lock()
+				defer h.mu.Unlock()
+				return h.pauses[to] != nil
+			}, time.Second, time.Millisecond)
+			require.Empty(t, wait, "the transaction still needs the in-flight write to finish")
+			releaseWrite.Do(func() { close(hold) })
+			assert.Equal(t, TypeHello, f.next(t).Type)
+			pause := <-wait
+			defer func() { pause.resume() }()
+			require.NoError(t, pause.err)
+
+			newcomer := newFakeSocket()
+			pending := startPending(t, h, identity(hh, member, "new"), newcomer)
+			select {
+			case checkCtx := <-newCheck:
+				<-checkCtx.Done()
+			case <-time.After(time.Second):
+				t.Fatal("the new upgrade did not recheck its session")
+			}
+			h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypeTasksChanged})
+			assert.Equal(t, TypeTasksChanged, survivor.next(t).Type)
+			require.Empty(t, f.written, "ordinary backlog waits while removal is unresolved")
+
+			if commit {
+				// The commit is visible while publication is still pending.
+				data, err := testEncode(Message{Type: TypeMembersChanged})
+				require.NoError(t, err)
+				for range cap(selected[0].send) + 2 {
+					selected[0].enqueue(outgoing{typ: TypeMembersChanged, data: data})
+				}
+				h.Publish(h.ctx, to, Message{Type: TypeSessionEnded})
+				assert.Equal(t, TypeSessionEnded, f.next(t).Type)
+				code, _ := f.waitClosed(t)
+				assert.Equal(t, websocket.StatusNormalClosure, code)
+				<-pending
+				assert.Empty(t, f.written)
+				assert.Empty(t, newcomer.written, "a new upgrade closes before hello")
+				return
+			}
+
+			pause.resume()
+			pause.resume = func() {}
+			assert.Equal(t, TypeRoomsChanged, f.next(t).Type)
+			assert.Equal(t, TypeTasksChanged, f.next(t).Type)
+			assert.Equal(t, TypeHello, newcomer.next(t).Type)
+			<-pending
 		})
 	}
 }
@@ -955,11 +1095,10 @@ func TestShutdownClosesEveryConnection(t *testing.T) {
 		code, _ := f.waitClosed(t)
 		assert.Equal(t, websocket.StatusGoingAway, code)
 	}
-	// A handshake that was under way when the hub stopped is closed at once.
-	late := newFakeSocket()
-	h.serve(h.ctx, pending, late)
-	code, _ := late.waitClosed(t)
-	assert.Equal(t, websocket.StatusGoingAway, code)
+	// A reservation that never started upgrading is refused and released.
+	_, err = pending.begin(h.ctx)
+	require.ErrorIs(t, err, ErrStopped)
+	assert.Zero(t, h.total)
 	_, err = h.Reserve(h.ctx, identity(uuid.New(), uuid.New(), "d"))
 	require.ErrorIs(t, err, ErrStopped)
 
@@ -1018,7 +1157,9 @@ func TestOpeningAndClosingAreLogged(t *testing.T) {
 	f := newFakeSocket()
 	res, err := h.Reserve(h.ctx, identity(hh, m, "secret-session-key"))
 	require.NoError(t, err)
-	h.serve(auth.With(ctx, identity(hh, m, "secret-session-key")), res, f)
+	ctx, err = res.begin(auth.With(ctx, identity(hh, m, "secret-session-key")))
+	require.NoError(t, err)
+	h.serve(ctx, res, f)
 	f.next(t)
 	f.frames <- errors.New("gone")
 	f.waitClosed(t)

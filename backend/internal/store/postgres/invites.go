@@ -105,12 +105,16 @@ func (r *InviteRepository) Delete(ctx context.Context, id, actor uuid.UUID, at t
 	return nil
 }
 
-func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, tokenHash []byte, now time.Time) error {
+func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, proof []byte) error {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return err
 	}
-	claimed, err := q.ClaimInvite(ctx, gen.ClaimInviteParams{HouseholdID: household, ID: id, TokenHash: tokenHash, Now: now})
+	scope, _ := ctx.Value(txKey{}).(*txScope)
+	if !scope.inviteRedemption {
+		return ErrNotInviteRedemption
+	}
+	claimed, err := q.ClaimInvite(ctx, gen.ClaimInviteParams{HouseholdID: household, ID: id, Proof: proof})
 	if err != nil {
 		return err
 	}

@@ -14,8 +14,8 @@ var _ store.InviteRepository = (*InviteRepository)(nil)
 
 // Claim passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, tokenHash []byte, now time.Time) error {
-	return r.next.Claim(ctx, id, tokenHash, now)
+func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, proof []byte) error {
+	return r.next.Claim(ctx, id, proof)
 }
 
 // Create passes the call to the next layer. Write it by hand in a sibling

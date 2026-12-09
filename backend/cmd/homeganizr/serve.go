@@ -418,7 +418,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	memberService := &service.MemberService{Members: members, Tx: householdTx}
 	cookie := api.NewSessionCookie(cfg.Session.CookieSecure, service.SessionLifetime)
 	confirmations := service.NewConfirmations(ctx, accounts, w.confirmationSender, w.publicOrigin)
-	membership := service.NewMembershipService(accounts, confirmations, invites, tasks, service.MembershipConfig{
+	membership := service.NewMembershipService(accounts, confirmations, invites, tasks, householdTx, hub, service.MembershipConfig{
 		InviteLifetime: cfg.Invites.Lifetime, HouseholdMailLimit: cfg.Invites.HouseholdMailLimit,
 	})
 	agents := service.NewAgentService(accounts, agentTokens,

@@ -16,8 +16,13 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
+func inviteProof(label string) []byte {
+	proof := sha256.Sum256([]byte("invite " + label))
+	return proof[:]
+}
+
 func inviteHash(label string) []byte {
-	sum := sha256.Sum256([]byte("invite " + label))
+	sum := sha256.Sum256(inviteProof(label))
 	return sum[:]
 }
 
@@ -142,16 +147,30 @@ func TestAnInviteIsClaimedOnceWhileItLasts(t *testing.T) {
 	other, _ := d.household(t, "other@example.com")
 	invites := NewInviteRepository()
 	inv := d.addInvite(t, hh, "kim@example.com", inviteHash("kim"))
-	claim := func(household uuid.UUID, hash []byte, now time.Time) error {
-		return d.inHousehold(t, household, func(ctx context.Context) error { return invites.Claim(ctx, inv.ID, hash, now) })
+	claim := func(household uuid.UUID, proof []byte) error {
+		return NewTransactor(d.app).DoInviteRedemption(tenant.With(t.Context(), household), func(ctx context.Context) error {
+			return invites.Claim(ctx, inv.ID, proof)
+		})
 	}
-	expiry := at.Add(7 * 24 * time.Hour)
+	setExpiry := func(offsetSeconds int) {
+		t.Helper()
+		_, err := d.admin.Exec(t.Context(), `UPDATE invites SET created_at = clock_timestamp() - interval '1 day',
+			sent_at = clock_timestamp() - interval '1 day',
+			expires_at = clock_timestamp() + make_interval(secs => $2) WHERE id = $1`, inv.ID, offsetSeconds)
+		require.NoError(t, err)
+	}
+	setExpiry(-1)
+	assert.ErrorIs(t, claim(hh, inviteProof("kim")), store.ErrNotFound, "the database clock says it ran out")
+	setExpiry(3600)
 
-	assert.ErrorIs(t, claim(hh, inviteHash("other"), at), store.ErrNotFound, "a replaced token")
-	assert.ErrorIs(t, claim(hh, inviteHash("kim"), expiry), store.ErrNotFound, "run out at its end")
-	assert.ErrorIs(t, claim(other, inviteHash("kim"), at), store.ErrNotFound, "another household's")
-	require.NoError(t, claim(hh, inviteHash("kim"), expiry.Add(-time.Microsecond)))
-	assert.ErrorIs(t, claim(hh, inviteHash("kim"), at), store.ErrNotFound, "used up")
+	assert.ErrorIs(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		return invites.Claim(ctx, inv.ID, inviteProof("kim"))
+	}), ErrNotInviteRedemption)
+	assert.ErrorIs(t, claim(hh, inviteProof("other")), store.ErrNotFound, "the wrong proof leaves the invite live")
+	assert.ErrorIs(t, claim(hh, inviteHash("kim")), store.ErrNotFound, "the stored digest cannot serve as link proof")
+	assert.ErrorIs(t, claim(other, inviteProof("kim")), store.ErrNotFound, "another household's")
+	require.NoError(t, claim(hh, inviteProof("kim")))
+	assert.ErrorIs(t, claim(hh, inviteProof("kim")), store.ErrNotFound, "used up")
 	assert.Zero(t, count(t, t.Context(), d.admin, `SELECT count(*) FROM invites`))
 }
 
@@ -217,7 +236,7 @@ func TestInvitesStayInTheirHousehold(t *testing.T) {
 		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM invites`))
 		var canDelete, claimed bool
 		require.NoError(t, tx.QueryRow(ctx, `SELECT has_table_privilege('public.invites', 'DELETE'),
-			public.claim_invite($1, $2, $3, $4)`, a, invA.ID, inviteHash("a"), at).Scan(&canDelete, &claimed))
+			public.claim_invite($1, $2, $3)`, a, invA.ID, inviteProof("a")).Scan(&canDelete, &claimed))
 		assert.False(t, canDelete, "only the checked claim may physically delete an invite")
 		assert.False(t, claimed, "presenting the link still requires a household transaction to claim it")
 		_, err = tx.Exec(ctx, `UPDATE invites SET expires_at = now() + interval '1 year'`)
@@ -501,6 +520,40 @@ func TestTheMembersLockIsBoundedAndPerHousehold(t *testing.T) {
 	require.NoError(t, <-done)
 }
 
+func TestInviteClaimChecksExpiryAfterWaitingForTheRow(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, _ := d.household(t, "owner@example.com")
+	invite := d.addInvite(t, hh, "kim@example.com", inviteHash("locked"))
+	ctx := t.Context()
+
+	var expiry time.Time
+	require.NoError(t, d.admin.QueryRow(ctx, `UPDATE invites SET created_at = clock_timestamp() - interval '1 day',
+		sent_at = clock_timestamp() - interval '1 day', expires_at = clock_timestamp() + interval '2 seconds'
+		WHERE id = $1 RETURNING expires_at`, invite.ID).Scan(&expiry))
+	lock, err := d.admin.Begin(ctx)
+	require.NoError(t, err)
+	defer func() { _ = lock.Rollback(context.WithoutCancel(ctx)) }()
+	_, err = lock.Exec(ctx, `SELECT id FROM invites WHERE id = $1 FOR UPDATE`, invite.ID)
+	require.NoError(t, err)
+	claimed := make(chan error, 1)
+	go func() {
+		claimed <- NewTransactor(d.app).DoInviteRedemption(tenant.With(ctx, hh), func(ctx context.Context) error {
+			return NewInviteRepository().Claim(ctx, invite.ID, inviteProof("locked"))
+		})
+	}()
+	require.Eventually(t, func() bool { return lockWaiters(t, d) > 0 }, time.Second, 5*time.Millisecond)
+
+	var unexpired bool
+	require.NoError(t, lock.QueryRow(ctx, `SELECT clock_timestamp() < $1`, expiry).Scan(&unexpired))
+	require.True(t, unexpired, "the claim started before expiry")
+	_, err = lock.Exec(ctx, `SELECT pg_sleep_until($1)`, expiry)
+	require.NoError(t, err)
+	require.NoError(t, lock.Commit(ctx))
+
+	require.ErrorIs(t, <-claimed, store.ErrNotFound)
+	assert.Equal(t, 1, count(t, ctx, d.admin, `SELECT count(*) FROM invites WHERE id = $1 AND deleted_at IS NULL`, invite.ID))
+}
+
 func TestWithdrawalWinsAgainstAWaitingClaim(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, owner := d.household(t, "owner@example.com")
@@ -528,8 +581,8 @@ func TestWithdrawalWinsAgainstAWaitingClaim(t *testing.T) {
 	}
 	claimed := make(chan error, 1)
 	go func() {
-		claimed <- d.inHousehold(t, hh, func(ctx context.Context) error {
-			return invites.Claim(ctx, invite.ID, hash, at)
+		claimed <- NewTransactor(d.app).DoInviteRedemption(tenant.With(t.Context(), hh), func(ctx context.Context) error {
+			return invites.Claim(ctx, invite.ID, inviteProof("waiting claim"))
 		})
 	}()
 	waiting := assert.Eventually(t, func() bool { return lockWaiters(t, d) > 0 }, 5*time.Second, 5*time.Millisecond)

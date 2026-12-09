@@ -26,9 +26,9 @@ func NewInviteRepository(next store.InviteRepository, reg prometheus.Registerer)
 	return &InviteRepository{next: next, c: collectorsFor(reg)}
 }
 
-func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, tokenHash []byte, now time.Time) error {
+func (r *InviteRepository) Claim(ctx context.Context, id uuid.UUID, proof []byte) error {
 	start := time.Now()
-	err := r.next.Claim(ctx, id, tokenHash, now)
+	err := r.next.Claim(ctx, id, proof)
 	r.c.observe("invite", "Claim", start, err)
 	return err
 }

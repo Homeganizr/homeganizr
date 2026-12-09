@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -62,6 +63,16 @@ type MembershipConfig struct {
 	HouseholdMailLimit int
 }
 
+// InviteRedemptionTransactor scopes a join and its claim to one transaction.
+type InviteRedemptionTransactor interface {
+	DoInviteRedemption(ctx context.Context, fn func(ctx context.Context) error) error
+}
+
+// MemberDelivery guards ordinary WebSocket writes while removal commits.
+type MemberDelivery interface {
+	PauseMemberDelivery(ctx context.Context, householdID, memberID uuid.UUID) (resume func(), err error)
+}
+
 // MembershipService manages who belongs to a household: the owner invites,
 // sends again, withdraws and removes; a person joins with the emailed link.
 // Invite emails go through the same bounded delivery queue and worker as the
@@ -70,6 +81,8 @@ type MembershipService struct {
 	accounts *AccountService
 	mail     *Confirmations
 	invites  store.InviteRepository
+	redeemTx InviteRedemptionTransactor
+	delivery MemberDelivery
 	// tasks is the household's tasks lock, taken before a member's row when
 	// a member is removed (store.TaskRepository's Lock).
 	tasks TasksLock
@@ -78,8 +91,8 @@ type MembershipService struct {
 
 // NewMembershipService returns the service. mail is the delivery queue the
 // confirmation emails use.
-func NewMembershipService(accounts *AccountService, mail *Confirmations, invites store.InviteRepository, tasks TasksLock, cfg MembershipConfig) *MembershipService {
-	return &MembershipService{accounts: accounts, mail: mail, invites: invites, tasks: tasks, cfg: cfg}
+func NewMembershipService(accounts *AccountService, mail *Confirmations, invites store.InviteRepository, tasks TasksLock, redeemTx InviteRedemptionTransactor, delivery MemberDelivery, cfg MembershipConfig) *MembershipService {
+	return &MembershipService{accounts: accounts, mail: mail, invites: invites, tasks: tasks, redeemTx: redeemTx, delivery: delivery, cfg: cfg}
 }
 
 // owner returns the signed-in member, inside a household transaction, when
@@ -541,10 +554,12 @@ func (s *MembershipService) Accept(ctx context.Context, token, password, languag
 	if err := a.checkLimits(ctx, LimitAcceptInvite, limits); err != nil {
 		return SignedIn{}, err
 	}
-	hash, ok := sessionTokenHash(token)
+	proof, ok := decodeSessionToken(token)
 	if !ok {
 		return SignedIn{}, ErrInviteLink
 	}
+	digest := sha256.Sum256(proof)
+	hash := digest[:]
 	var invite store.Invite
 	err := a.IdentityTx.Do(lookup.WithInvite(ctx, hash), func(ctx context.Context) error {
 		var err error
@@ -588,13 +603,13 @@ func (s *MembershipService) Accept(ctx context.Context, token, password, languag
 	now := a.now()
 	var me Me
 	var owner uuid.UUID
-	err = a.HouseholdTx.Do(tenant.With(ctx, invite.HouseholdID), func(ctx context.Context) error {
+	err = s.redeemTx.DoInviteRedemption(tenant.With(ctx, invite.HouseholdID), func(ctx context.Context) error {
 		if err := a.Members.Lock(ctx); errors.Is(err, store.ErrMembersBusy) {
 			return ErrMembersBusy
 		} else if err != nil {
 			return err
 		}
-		if err := s.invites.Claim(ctx, invite.ID, hash, now); errors.Is(err, store.ErrNotFound) {
+		if err := s.invites.Claim(ctx, invite.ID, proof); errors.Is(err, store.ErrNotFound) {
 			return ErrInviteLink
 		} else if err != nil {
 			return err
@@ -677,6 +692,12 @@ func (s *MembershipService) RemoveMember(ctx context.Context, memberID uuid.UUID
 	if !ok {
 		return errNotSignedIn
 	}
+	var resume func()
+	defer func() {
+		if resume != nil {
+			resume()
+		}
+	}()
 	err := s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
 		owner, err := s.owner(ctx)
 		if err != nil {
@@ -694,6 +715,12 @@ func (s *MembershipService) RemoveMember(ctx context.Context, memberID uuid.UUID
 		if errors.Is(err, store.ErrNotFound) {
 			return ErrMemberNotFound
 		}
+		if err != nil {
+			return err
+		}
+		// DB changes remain invisible while we drain ordinary writes.
+		// Keep the gate through transaction completion and terminal publish.
+		resume, err = s.delivery.PauseMemberDelivery(ctx, id.HouseholdID, memberID)
 		return err
 	})
 	if err != nil {

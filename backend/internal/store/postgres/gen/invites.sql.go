@@ -13,26 +13,19 @@ import (
 )
 
 const claimInvite = `-- name: ClaimInvite :one
-SELECT public.claim_invite($1::uuid, $2::uuid, $3::bytea, $4::timestamptz)::boolean AS claimed
+SELECT public.claim_invite($1::uuid, $2::uuid, $3::bytea)::boolean AS claimed
 `
 
 type ClaimInviteParams struct {
 	HouseholdID uuid.UUID
 	ID          uuid.UUID
-	TokenHash   []byte
-	Now         time.Time
+	Proof       []byte
 }
 
-// Uses an invite up, once: only while its token is still the one presented
-// and its link has not run out by the server's clock (@now). Two joins with
-// one link cannot both delete it.
+// The database hashes the presented proof and checks expiry after locking
+// the live invite. Two joins with one link cannot both delete it.
 func (q *Queries) ClaimInvite(ctx context.Context, arg ClaimInviteParams) (bool, error) {
-	row := q.db.QueryRow(ctx, claimInvite,
-		arg.HouseholdID,
-		arg.ID,
-		arg.TokenHash,
-		arg.Now,
-	)
+	row := q.db.QueryRow(ctx, claimInvite, arg.HouseholdID, arg.ID, arg.Proof)
 	var claimed bool
 	err := row.Scan(&claimed)
 	return claimed, err

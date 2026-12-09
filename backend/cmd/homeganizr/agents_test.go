@@ -305,7 +305,7 @@ func (c cookieTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // Whatever is wrong with a token, the answer is the same 401.
 func TestEveryBadTokenGetsOneAnswer(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	ada := agentsAPI{s, owner.cookie}
 	revoked := ada.create(t, `{"name":"revoked","access":"read"}`)
@@ -567,7 +567,7 @@ func TestChangesToAgentAccessAreLimitedPerMember(t *testing.T) {
 // member, so it waits for the removal and then answers that the member is
 // gone.
 func TestRevokingRacesTheRemovalOfItsMember(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, kimMe := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	kim := agentsAPI{s, kimCookie}
@@ -661,7 +661,7 @@ func TestEndedTokensAreListedFor30Days(t *testing.T) {
 
 // The limits: any member reads them, only the owner changes them.
 func TestOnlyTheOwnerChangesTheLimits(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, _ := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	ada, kim := agentsAPI{s, owner.cookie}, agentsAPI{s, kimCookie}
@@ -718,7 +718,7 @@ func TestOnlyTheOwnerChangesTheLimits(t *testing.T) {
 
 // Tokens and their tools stay in their household and with their member.
 func TestTokensStayWithTheirMember(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, _ := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	ada, kim := agentsAPI{s, owner.cookie}, agentsAPI{s, kimCookie}
@@ -753,6 +753,7 @@ func TestTokensStayWithTheirMember(t *testing.T) {
 // member's tokens reach that member's screens only.
 func TestAgentAccessChangesAreLive(t *testing.T) {
 	s := newLiveStack(t, liveConfig())
+	s.alignInviteClock(t)
 	owner := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, _ := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	ada, kim := agentsAPI{s.appStack, owner.cookie}, agentsAPI{s.appStack, kimCookie}
@@ -782,7 +783,7 @@ func TestAgentAccessChangesAreLive(t *testing.T) {
 }
 
 func TestSurvivingAgentListsReplacementRoomsAndMembers(t *testing.T) {
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	ada := decodeMe(t, owner.do(t, http.MethodGet, "/api/v1/me", ""))
 	access := agentsAPI{s, owner.cookie}.create(t, `{"name":"survivor","access":"read"}`)
