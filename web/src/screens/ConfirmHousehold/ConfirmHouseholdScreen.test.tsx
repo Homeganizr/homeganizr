@@ -209,11 +209,30 @@ test.each(["missing", "replayed"])("a %s link shows the same recovery screen", a
 });
 
 test("opening the link while signed in keeps the existing member session", async () => {
+  const user = userEvent.setup();
   server = mockSession(sam);
   const { client } = renderApp(link);
-  await screen.findByRole("heading", { name: "Now" });
+  expect(await screen.findByRole("heading", { name: "Confirm your email" })).toBeVisible();
   expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
   expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
+  expect(server.requests).not.toContain(endpoint);
+  await user.click(screen.getByRole("link", { name: "Open signed-in account" }));
+  await screen.findByRole("heading", { name: "Now" });
+  expect(server.requests).not.toContain(endpoint);
+});
+
+test("a later session read replaces the idle password form with the signed-in notice", async () => {
+  let signedInElsewhere = false;
+  server = mockSession(null, {
+    "GET /api/v1/me": () => signedInElsewhere ? json(200, sam) : notSignedIn(),
+  });
+  const { client } = renderApp(link);
+  await screen.findByLabelText("Password");
+  signedInElsewhere = true;
+  await act(() => client.refetchQueries({ queryKey: sessionKeys.me }));
+  expect(await screen.findByRole("link", { name: "Open signed-in account" })).toBeVisible();
+  expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "Now" })).not.toBeInTheDocument();
   expect(server.requests).not.toContain(endpoint);
 });
 

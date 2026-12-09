@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate } from "react-router";
+import { Navigate, useLocation, useNavigate } from "react-router";
 import { ServerMessage } from "../../api/serverMessage";
-import { Button } from "../../components/Button/Button";
+import { Button, ButtonLink } from "../../components/Button/Button";
 import { TextInput } from "../../components/TextInput/TextInput";
 import { AuthHeading, AuthLayout, authStyles } from "../Auth/AuthLayout";
 import { NoteRegion, useNote } from "../Auth/Note";
 import { maxPasswordLength } from "../Auth/password";
-import { RedirectIfMember } from "../../session/RequireMember";
+import { RedirectIfMember, SessionStatus } from "../../session/RequireMember";
 import { useConfirmHousehold, useCookieRequest, useMe } from "../../session/queries";
 import { ConfirmationNotice } from "./ConfirmationNotice";
 
@@ -23,7 +23,6 @@ export function ConfirmHouseholdScreen({ links, setLinks }: {
   links: ConfirmationLinks;
   setLinks: Dispatch<SetStateAction<ConfirmationLinks>>;
 }) {
-  const { t } = useTranslation();
   const location = useLocation();
   const { hash, pathname, search, state } = location;
   const navigate = useNavigate();
@@ -43,22 +42,56 @@ export function ConfirmHouseholdScreen({ links, setLinks }: {
   if (hash) return null;
   const entry = (state as ConfirmationHistoryState | null)?.confirmationEntry;
   const token = entry === undefined ? undefined : links.get(entry);
+  if (entry !== undefined) {
+    return (
+      <ConfirmationEntry
+        key={entry}
+        token={token}
+        forgetLink={() => setLinks((current) => {
+          const remaining = new Map(current);
+          remaining.delete(entry);
+          return remaining;
+        })}
+      />
+    );
+  }
+  return <UnusableConfirmation />;
+}
+
+function UnusableConfirmation() {
+  const { t } = useTranslation();
   return (
     <RedirectIfMember>
-      {entry !== undefined && token ? (
-        <ConfirmForm
-          key={entry}
-          token={token}
-          forgetLink={() => setLinks((current) => {
-            const remaining = new Map(current);
-            remaining.delete(entry);
-            return remaining;
-          })}
-        />
-      ) : (
-        <ConfirmationNotice title={t("screens.confirmation.unusableTitle")} intro={t("screens.confirmation.unusableIntro")} />
-      )}
+      <ConfirmationNotice title={t("screens.confirmation.unusableTitle")} intro={t("screens.confirmation.unusableIntro")} />
     </RedirectIfMember>
+  );
+}
+
+type Phase = "idle" | "working" | "entered";
+
+function ConfirmationEntry({ token, forgetLink }: { token?: string; forgetLink: () => void }) {
+  const me = useMe();
+  const [phase, setPhase] = useState<Phase>("idle");
+  if (phase === "entered") return <Navigate to="/now" replace />;
+  if (me.data === undefined) return <SessionStatus />;
+  if (!token) return <UnusableConfirmation />;
+  // A late session read can change the idle screen. An underway action gets to finish first.
+  if (me.data && phase === "idle") return <ConfirmationSignedIn />;
+  return <ConfirmForm token={token} forgetLink={forgetLink} setPhase={setPhase} />;
+}
+
+function ConfirmationSignedIn() {
+  const { t } = useTranslation();
+  return (
+    <AuthLayout variant="compact" headingId="confirm-title">
+      <AuthHeading id="confirm-title" title={t("screens.confirmation.title")} />
+      <p className={[authStyles.intro, authStyles.confirmationIntro].join(" ")}>{t("screens.confirmation.alreadySignedIn")}</p>
+      <div className={authStyles.start}>
+        <ButtonLink to="/now" variant="primary" size="lg" block>
+          {t("screens.confirmation.openAccount")}
+        </ButtonLink>
+      </div>
+    </AuthLayout>
   );
 }
 
@@ -67,7 +100,11 @@ type Note = { field?: "password" } & (
   | { kind: "server"; message: string }
 );
 
-function ConfirmForm({ token, forgetLink }: { token: string; forgetLink: () => void }) {
+function ConfirmForm({ token, forgetLink, setPhase }: {
+  token: string;
+  forgetLink: () => void;
+  setPhase: (phase: Phase) => void;
+}) {
   const { t } = useTranslation();
   const passwordField = useRef<HTMLInputElement>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -80,10 +117,14 @@ function ConfirmForm({ token, forgetLink }: { token: string; forgetLink: () => v
   const conflict = note?.kind === "conflict";
 
   function openAccount() {
-    // RedirectIfMember opens the account once the session query knows who is signed in.
     void once(async () => {
+      setPhase("working");
       const refreshed = await me.refetch();
-      if (refreshed.isSuccess && refreshed.data === null) clear();
+      if (refreshed.isSuccess && refreshed.data) setPhase("entered");
+      else {
+        setPhase("idle");
+        if (refreshed.isSuccess) clear();
+      }
     });
   }
 
@@ -98,11 +139,15 @@ function ConfirmForm({ token, forgetLink }: { token: string; forgetLink: () => v
       return;
     }
     void once(async () => {
+      setPhase("working");
       clear();
       setShowPassword(false);
       try {
-        if (await confirmation.submit({ token, password }) !== undefined) forgetLink();
+        const confirmed = await confirmation.submit({ token, password });
+        setPhase(confirmed ? "entered" : "idle");
+        if (confirmed !== undefined) forgetLink();
       } catch (error) {
+        setPhase("idle");
         field.value = "";
         if (error instanceof ServerMessage && error.status === 409) {
           show({ kind: "conflict" });
