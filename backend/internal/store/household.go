@@ -30,6 +30,11 @@ type HouseholdRepository interface {
 	// a visit failed. A time earlier than the one recorded is ignored, and
 	// one more than four days ahead of the database's clock is cut to that.
 	SetRollForwardAt(ctx context.Context, at time.Time) error
+	// GetAgentSettings returns the household's limits on agents.
+	GetAgentSettings(ctx context.Context) (AgentSettings, error)
+	// UpdateAgentSettings changes the household's limits on agents and
+	// returns them as they now are.
+	UpdateAgentSettings(ctx context.Context, change AgentSettingsChange) (AgentSettings, error)
 }
 
 // RollForwardLock lets one caller at a time, across instances, bring a

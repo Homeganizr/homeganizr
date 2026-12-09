@@ -45,6 +45,14 @@ func (h oneHousehold) SetRollForwardAt(context.Context, time.Time) error {
 	return errors.New("not in this test")
 }
 
+func (h oneHousehold) GetAgentSettings(context.Context) (store.AgentSettings, error) {
+	return store.AgentSettings{}, errors.New("not in this test")
+}
+
+func (h oneHousehold) UpdateAgentSettings(context.Context, store.AgentSettingsChange) (store.AgentSettings, error) {
+	return store.AgentSettings{}, errors.New("not in this test")
+}
+
 // inline runs fn without a database.
 type inline struct{}
 

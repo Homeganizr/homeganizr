@@ -852,3 +852,36 @@ other = "Únete al hogar"
 
 ["mail.invite_existing_account.body"]
 other = "Hola,\n\n{{.Inviter}} te invita a unirte a su hogar en Homeganizr. Esta dirección de correo ya tiene una cuenta de Homeganizr, y una cuenta pertenece a un solo hogar, así que no tienes nada que hacer. No ha cambiado nada.\n\nSi no esperabas este correo, puedes ignorarlo."
+
+["error.invalid_token.refused"]
+other = "Este token de acceso no funciona. Crea uno nuevo en los ajustes de Homeganizr y dáselo a tu agente."
+
+["error.agent_access_off.off"]
+other = "El acceso de los agentes está desactivado para este hogar."
+
+["error.tool_not_on_token.missing"]
+other = "Este token de acceso no incluye esta herramienta."
+
+["error.invalid_name.token_blank"]
+other = "El nombre de un token no puede ser solo espacios."
+
+["error.invalid_name.token_characters"]
+other = "Ese nombre de token tiene caracteres invisibles que no se pueden usar. Escríbelo de nuevo."
+
+["error.invalid_name.token_too_long"]
+other = "El nombre de un token no puede tener más de 60 caracteres."
+
+["error.too_many_tokens.limit"]
+other = "Ya tienes 10 tokens de acceso que funcionan. Revoca primero uno que ya no uses."
+
+["error.agent_token_not_found.missing"]
+other = "Ese token de acceso ya no existe."
+
+["error.unknown_tool.unknown"]
+other = "Una de esas herramientas ya no existe. Recarga la página y elige de nuevo."
+
+["error.tool_needs_read_write.read_only"]
+other = "Un token de solo lectura no puede incluir herramientas que cambian cosas."
+
+["error.tool_switched_off.off"]
+other = "Una de esas herramientas está desactivada para tu hogar."

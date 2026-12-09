@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -182,19 +181,11 @@ func TestPreviewingAnotherHouseholdsTaskOverMCP(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &task))
 
+	base := s.served(t)
 	call := func(cookie *http.Cookie, args map[string]any) (bool, string) {
 		t.Helper()
-		ts := s.agentMCP(t, cookie.Value)
-		session, err := sdk.NewClient(&sdk.Implementation{Name: "t", Version: "0"}, nil).
-			Connect(t.Context(), &sdk.StreamableClientTransport{Endpoint: ts.URL}, nil)
-		require.NoError(t, err)
-		t.Cleanup(func() { _ = session.Close() })
-		res, err := session.CallTool(t.Context(), &sdk.CallToolParams{Name: "preview_schedule", Arguments: args})
-		require.NoError(t, err)
-		require.NotEmpty(t, res.Content)
-		text, ok := res.Content[0].(*sdk.TextContent)
-		require.True(t, ok)
-		return res.IsError, text.Text
+		secret := agentsAPI{s, cookie}.create(t, `{"name":"agent","access":"read"}`).Secret
+		return useTool(t, agent(t, base, secret), "preview_schedule", args)
 	}
 
 	isError, text := call(api.cookie, map[string]any{"taskId": task.ID, "body": body})

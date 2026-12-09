@@ -241,6 +241,22 @@ func (r *RateLimitRepository) HitExisting(ctx context.Context, key []byte, now t
 	return store.RateWindow{Start: w.WindowStart, Hits: int(w.Hits)}, nil
 }
 
+func (r *RateLimitRepository) Peek(ctx context.Context, keys [][]byte) ([]store.RateCounter, error) {
+	q, err := identityQueries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.PeekRateLimits(ctx, keys)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]store.RateCounter, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, store.RateCounter{Key: row.Key, Start: row.WindowStart, Hits: int(row.Hits)})
+	}
+	return out, nil
+}
+
 func (r *RateLimitRepository) GiveBack(ctx context.Context, key []byte, start time.Time) error {
 	q, err := identityQueries(ctx)
 	if err != nil {

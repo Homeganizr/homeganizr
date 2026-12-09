@@ -1136,3 +1136,47 @@ other = "Join the household"
 ["mail.invite_existing_account.body"]
 description = "Body of the email sent instead of an invite when the address already has a Homeganizr account (an account belongs to one household). It has no link. {{.Inviter}} is the owner's sign-in email address (the email never carries a name or any other text the owner typed). Blank lines separate paragraphs."
 other = "Hello,\n\n{{.Inviter}} invited you to join their household on Homeganizr. This email address already has a Homeganizr account, and an account belongs to one household, so there is nothing to do. Nothing has changed.\n\nIf you weren't expecting this email, you can ignore it."
+
+["error.invalid_token.refused"]
+description = "Answer of the MCP endpoint to an AI agent whose access token does not work: unknown, mistyped, expired, revoked, or its member left the household. The same answer whichever it is. The agent's user sees it in their AI tool, not in Homeganizr."
+other = "This access token doesn't work. Create a new one in Homeganizr's settings and give it to your agent."
+
+["error.agent_access_off.off"]
+description = "An AI agent called an MCP tool while the household's owner has switched agent access off for the whole household."
+other = "Agent access is switched off for this household."
+
+["error.tool_not_on_token.missing"]
+description = "An AI agent called an MCP tool its access token was not given (when the token was created, the member chose which tools it can use)."
+other = "This access token wasn't given this tool."
+
+["error.invalid_name.token_blank"]
+description = "Agent access settings: the name given to a new access token is only spaces."
+other = "A token's name can't be only spaces."
+
+["error.invalid_name.token_characters"]
+description = "Agent access settings: the name given to a new access token holds invisible control characters (such as a line break), usually pasted by accident."
+other = "That token name has invisible characters that can't be used. Type it again."
+
+["error.invalid_name.token_too_long"]
+description = "Agent access settings: the name given to a new access token is longer than 60 characters."
+other = "A token's name can't be longer than 60 characters."
+
+["error.too_many_tokens.limit"]
+description = "Agent access settings: the member tried to create an access token while 10 of their tokens still work. Revoking one makes room."
+other = "You already have 10 access tokens that work. Revoke one you no longer use first."
+
+["error.agent_token_not_found.missing"]
+description = "Agent access settings: the access token to revoke is not one of the member's own (it no longer exists, or the list was out of date)."
+other = "That access token isn't there any more."
+
+["error.unknown_tool.unknown"]
+description = "Agent access settings: a tool chosen for a token, or switched off for the household, no longer exists (the screen was out of date)."
+other = "One of those tools doesn't exist any more. Reload and choose again."
+
+["error.tool_needs_read_write.read_only"]
+description = "Agent access settings: a new read-only access token was given a tool that changes something. Choosing \"read and change\" access, or leaving that tool out, solves it."
+other = "A read-only token can't be given tools that change things."
+
+["error.tool_switched_off.off"]
+description = "Agent access settings: a new access token was given a tool the household's owner has switched off, or every tool its access allows is switched off."
+other = "One of those tools is switched off for your household."

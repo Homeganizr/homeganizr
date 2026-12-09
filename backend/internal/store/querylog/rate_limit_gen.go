@@ -58,3 +58,10 @@ func (r *RateLimitRepository) HitExisting(ctx context.Context, key []byte, now t
 	r.log.Observe(ctx, "rate_limit", "HitExisting", start, err)
 	return r0, err
 }
+
+func (r *RateLimitRepository) Peek(ctx context.Context, keys [][]byte) ([]store.RateCounter, error) {
+	start := time.Now()
+	r0, err := r.next.Peek(ctx, keys)
+	r.log.Observe(ctx, "rate_limit", "Peek", start, err)
+	return r0, err
+}

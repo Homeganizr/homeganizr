@@ -333,3 +333,19 @@ const (
 	MailInviteLink                MessageID = "mail.invite.link"
 	MailInviteExistingAccountBody MessageID = "mail.invite_existing_account.body"
 )
+
+// Agent access: access tokens, the household's limits, and the agent
+// endpoint's refusals.
+const (
+	ErrorInvalidToken               MessageID = "error.invalid_token.refused"
+	ErrorAgentAccessOff             MessageID = "error.agent_access_off.off"
+	ErrorToolNotOnToken             MessageID = "error.tool_not_on_token.missing"
+	ErrorInvalidTokenNameBlank      MessageID = "error.invalid_name.token_blank"
+	ErrorInvalidTokenNameCharacters MessageID = "error.invalid_name.token_characters"
+	ErrorInvalidTokenNameTooLong    MessageID = "error.invalid_name.token_too_long"
+	ErrorTooManyTokens              MessageID = "error.too_many_tokens.limit"
+	ErrorAgentTokenNotFound         MessageID = "error.agent_token_not_found.missing"
+	ErrorUnknownTool                MessageID = "error.unknown_tool.unknown"
+	ErrorToolNeedsReadWrite         MessageID = "error.tool_needs_read_write.read_only"
+	ErrorToolSwitchedOff            MessageID = "error.tool_switched_off.off"
+)

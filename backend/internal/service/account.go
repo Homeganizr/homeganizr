@@ -62,6 +62,10 @@ type TooManyError struct {
 
 func (e *TooManyError) Error() string { return "refused for a while: too many requests" }
 
+// Wait is how long the client is asked to wait, for a caller that cannot
+// name this package's type (the agent endpoint's gate).
+func (e *TooManyError) Wait() time.Duration { return e.RetryAfter }
+
 // The rules for names and passwords (docs/product.md, "Joining and signing
 // in"), counted in characters, not bytes.
 const (
@@ -933,7 +937,7 @@ func (s *AccountService) Sweep(ctx context.Context) (SweepResult, error) {
 		var n int64
 		err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
 			var err error
-			n, err = s.RateLimits.DeleteStale(ctx, now.Add(-max(s.cfg.CreationWindow, recipientCooldown, confirmationAttemptWindow, inviteMailWindow)), sweepBatch)
+			n, err = s.RateLimits.DeleteStale(ctx, now.Add(-max(s.cfg.CreationWindow, recipientCooldown, confirmationAttemptWindow, inviteMailWindow, agentTokenFailureWindow)), sweepBatch)
 			return err
 		})
 		if err != nil {

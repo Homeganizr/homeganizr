@@ -56,6 +56,9 @@ type Config struct {
 	RecordPanic func(ctx context.Context, recovered any)
 	// Version is reported to MCP clients.
 	Version string
+	// Gate wraps the endpoint, outermost: it authenticates the caller (the
+	// access token) before any MCP message is read. Nil means none.
+	Gate func(http.Handler) http.Handler
 }
 
 // Server is the MCP endpoint.
@@ -66,6 +69,7 @@ type Server struct {
 	logger      *slog.Logger
 	calls       *prometheus.CounterVec
 	recordPanic func(ctx context.Context, recovered any)
+	gate        func(http.Handler) http.Handler
 }
 
 // New builds the server and registers every tool.
@@ -78,6 +82,7 @@ func New(cfg Config) (*Server, error) {
 		policy:      cfg.Policy,
 		logger:      cfg.Logger,
 		recordPanic: cfg.RecordPanic,
+		gate:        cfg.Gate,
 		calls: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "homeganizr_mcp_tool_calls_total",
 			Help: "MCP tool calls by tool and outcome (ok, error, invalid, disabled).",
@@ -124,8 +129,13 @@ func New(cfg Config) (*Server, error) {
 			Description: t.Description,
 			InputSchema: json.RawMessage(t.InputSchema),
 		}
+		// The hints tell an agent what a call does: a read changes nothing; a
+		// change either removes something (DELETE) or only adds and edits.
 		if t.ReadOnly {
 			tool.Annotations = &sdk.ToolAnnotations{ReadOnlyHint: true}
+		} else {
+			destructive := t.Destructive
+			tool.Annotations = &sdk.ToolAnnotations{DestructiveHint: &destructive}
 		}
 		s.sdk.AddTool(tool, s.handler(t))
 	}
@@ -152,7 +162,11 @@ func (s *Server) Handler() http.Handler {
 		PropagateRequestCancellation: true,
 		Logger:                       warnAndAbove(s.logger),
 	})
-	return s.withRequestLogger(refuseBatches(standardErrors(fixedRPCErrors(h))))
+	served := s.withRequestLogger(refuseBatches(standardErrors(fixedRPCErrors(h))))
+	if s.gate == nil {
+		return served
+	}
+	return s.withRequestLogger(s.gate(served))
 }
 
 // withRequestLogger gives a request the configured logger when its context
@@ -257,16 +271,41 @@ const (
 	keyHidden    = "hidden"
 )
 
-// enabled asks the policy; an error counts as refused, and is logged here,
-// where it is handled.
-func (s *Server) enabled(ctx context.Context, tool string) bool {
-	ok, err := s.policy.ToolEnabled(ctx, tool)
+// refusal asks the policy why the tool is refused: "" when it is available.
+// An error counts as refused (tool_disabled), and is logged here, where it
+// is handled: a failing policy never opens a tool.
+func (s *Server) refusal(ctx context.Context, tool string) (string, i18n.MessageID) {
+	code, message := "", i18n.MessageID("")
+	var err error
+	if p, ok := s.policy.(ReasonedToolPolicy); ok {
+		code, message, err = p.ToolRefusal(ctx, tool)
+	} else {
+		var enabled bool
+		enabled, err = s.policy.ToolEnabled(ctx, tool)
+		if !enabled {
+			code, message = refusedDisabled, i18n.ErrorToolDisabled
+		}
+	}
 	if err != nil {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "mcp tool policy failed",
 			slog.String(observability.KeyTool, tool), observability.Err(err))
-		return false
+		return refusedDisabled, i18n.ErrorToolDisabled
 	}
-	return ok
+	if code != "" && message == "" {
+		message = i18n.ErrorToolDisabled
+	}
+	return code, message
+}
+
+// refusedDisabled is the refusal of a policy that gives no reason, or fails.
+const refusedDisabled = "tool_disabled"
+
+// scope gives the policy its per-request context, when it keeps one.
+func (s *Server) scope(ctx context.Context) context.Context {
+	if p, ok := s.policy.(ScopedToolPolicy); ok {
+		return p.Scope(ctx)
+	}
+	return ctx
 }
 
 // filterToolList leaves tools the policy refuses out of tools/list.
@@ -280,10 +319,11 @@ func (s *Server) filterToolList(next sdk.MethodHandler) sdk.MethodHandler {
 		if !ok {
 			return res, nil
 		}
+		ctx = s.scope(ctx)
 		filtered := *list
 		filtered.Tools = make([]*sdk.Tool, 0, len(list.Tools))
 		for _, t := range list.Tools {
-			if s.enabled(ctx, t.Name) {
+			if code, _ := s.refusal(ctx, t.Name); code == "" {
 				filtered.Tools = append(filtered.Tools, t)
 			}
 		}
@@ -331,10 +371,10 @@ func (s *Server) handler(t Tool) sdk.ToolHandler {
 
 func (s *Server) run(ctx context.Context, t Tool, args json.RawMessage) (*sdk.CallToolResult, string) {
 	log := observability.FromContext(ctx)
-	if !s.enabled(ctx, t.Name) {
+	if code, message := s.refusal(s.scope(ctx), t.Name); code != "" {
 		log.LogAttrs(ctx, slog.LevelWarn, "mcp tool refused",
-			slog.String(observability.KeyTool, t.Name), slog.String(observability.KeyRule, "tool_disabled"))
-		return toolError(ctx, "tool_disabled", i18n.RenderContext(ctx, i18n.ErrorToolDisabled, nil)), outcomeDisabled
+			slog.String(observability.KeyTool, t.Name), slog.String(observability.KeyRule, code))
+		return toolError(ctx, code, i18n.RenderContext(ctx, message, nil)), outcomeDisabled
 	}
 	httpReq, err := t.request(ctx, args)
 	if err != nil {

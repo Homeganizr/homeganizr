@@ -1,0 +1,175 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
+	"github.com/homeganizr/homeganizr/backend/internal/clientaddr"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
+	"github.com/homeganizr/homeganizr/backend/internal/tenant"
+)
+
+// waitError is a refusal with a wait, as service.TooManyError is.
+type waitError struct{ d time.Duration }
+
+func (e waitError) Error() string       { return "wait" }
+func (e waitError) Wait() time.Duration { return e.d }
+
+// tokens accepts the token "good", asks "busy" to wait, fails on "boom",
+// and records what it was given.
+type tokens struct {
+	id                      auth.Identity
+	token, address, network string
+	calls                   int
+}
+
+func (f *tokens) AuthenticateToken(_ context.Context, token, address, network string) (auth.Identity, error) {
+	f.calls++
+	f.token, f.address, f.network = token, address, network
+	switch token {
+	case "good":
+		return f.id, nil
+	case "busy":
+		return auth.Identity{}, waitError{d: 1500 * time.Millisecond}
+	case "boom":
+		return auth.Identity{}, errors.New("db down")
+	}
+	return auth.Identity{}, auth.ErrNotSignedIn
+}
+
+// gated serves the gate in front of a handler that records its context, the
+// client address resolved as clientaddr does.
+func gated(t *testing.T, a TokenAuthenticator) (http.Handler, *seen) {
+	t.Helper()
+	s := &seen{}
+	h := AgentTokenGate(a)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.ctx = r.Context()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	return clientaddr.New(nil).Middleware(h), s
+}
+
+func mcpRequest(t *testing.T, authorization ...string) *http.Request {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/mcp", nil)
+	req.RemoteAddr = "[2001:db8:1:2:3::4]:5555"
+	for _, v := range authorization {
+		req.Header.Add("Authorization", v)
+	}
+	return req
+}
+
+func TestTheGateLetsAnonymousRequestsThrough(t *testing.T) {
+	f := &tokens{}
+	h, s := gated(t, f)
+	rec := send(t, h, mcpRequest(t))
+	assert.Equal(t, http.StatusNoContent, rec.Code)
+	assert.Zero(t, f.calls, "no token, nothing looked up")
+	_, ok := auth.From(s.ctx)
+	assert.False(t, ok)
+	_, found := AgentTokenCarrier{}.Read(httptest.NewRequestWithContext(s.ctx, http.MethodGet, "/", nil))
+	assert.False(t, found)
+}
+
+// An accepted token: the request goes on as the member, in their household
+// and language, and the carrier finds the token for the pipeline.
+func TestTheGateAcceptsAToken(t *testing.T) {
+	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), Language: "es", Agent: &auth.AgentGrant{TokenID: uuid.New()}}
+	f := &tokens{id: id}
+	h, s := gated(t, f)
+	for _, header := range []string{"Bearer good", "bearer good", "BEARER  good "} {
+		rec := send(t, h, mcpRequest(t, header))
+		require.Equal(t, http.StatusNoContent, rec.Code, header)
+		assert.Equal(t, "good", f.token, header)
+	}
+	assert.Equal(t, "2001:db8:1:2::/64", f.address, "limited by its /64")
+	assert.Equal(t, "2001:db8:1::/48", f.network)
+	got, ok := auth.From(s.ctx)
+	require.True(t, ok)
+	assert.Equal(t, id.MemberID, got.MemberID)
+	hh, ok := tenant.From(s.ctx)
+	require.True(t, ok)
+	assert.Equal(t, id.HouseholdID, hh)
+	assert.Equal(t, i18n.Spanish, i18n.Language(s.ctx))
+	proof, found := AgentTokenCarrier{}.Read(httptest.NewRequestWithContext(s.ctx, http.MethodGet, "/", nil))
+	require.True(t, found)
+	assert.Equal(t, auth.Proof{Kind: auth.KindAgentToken, Value: "good"}, proof)
+}
+
+// Every token that identifies nobody gets the same answer, whatever was
+// wrong with it; the token is never echoed.
+func TestTheGateRefusesBadTokensAlike(t *testing.T) {
+	f := &tokens{}
+	h, s := gated(t, f)
+	var first string
+	for name, headers := range map[string][]string{
+		"unknown":     {"Bearer nope"},
+		"empty":       {"Bearer "},
+		"no scheme":   {"good"},
+		"basic":       {"Basic Z29vZA=="},
+		"two headers": {"Bearer good", "Bearer good"},
+	} {
+		rec := send(t, h, mcpRequest(t, headers...))
+		require.Equal(t, http.StatusUnauthorized, rec.Code, name)
+		assert.Equal(t, `Bearer error="invalid_token"`, rec.Header().Get("WWW-Authenticate"), name)
+		var e gen.Error
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &e), name)
+		assert.Equal(t, "invalid_token", e.Code, name)
+		assert.Equal(t, i18n.Render(i18n.English, i18n.ErrorInvalidToken, nil), e.Message, name)
+		if first == "" {
+			first = rec.Body.String()
+		}
+		assert.Equal(t, first, rec.Body.String(), "%s: one answer for every case", name)
+		assert.NotContains(t, rec.Body.String(), "nope")
+	}
+	assert.Equal(t, "", f.token, "a malformed header is looked up as no token, and counted")
+	assert.Nil(t, s.ctx, "the endpoint was never reached")
+}
+
+func TestTheGateAsksToWaitOrFails(t *testing.T) {
+	f := &tokens{}
+	h, s := gated(t, f)
+	rec := send(t, h, mcpRequest(t, "Bearer busy"))
+	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+	assert.Equal(t, "2", rec.Header().Get("Retry-After"), "rounded up to whole seconds")
+	var e gen.Error
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &e))
+	assert.Equal(t, "too_many_requests", e.Code)
+
+	rec = send(t, h, mcpRequest(t, "Bearer boom"))
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.NotContains(t, rec.Body.String(), "db down")
+	assert.Nil(t, s.ctx)
+}
+
+// The pipeline's carrier reads no header: an API request with a valid token
+// in Authorization is nobody's.
+func TestTheAPINeverReadsTheAuthorizationHeader(t *testing.T) {
+	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New()}
+	h, s := authPipeline(t, fakeAuth{id: id}, NewSessionCookie(true, 0), AgentTokenCarrier{})
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/secret", nil)
+	req.Header.Set("Authorization", "Bearer good")
+	rec := send(t, h, req)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	var e gen.Error
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &e))
+	assert.Equal(t, "not_signed_in", e.Code)
+	assert.Nil(t, s.ctx)
+
+	// A request the gate accepted carries the token in its context: the
+	// carrier finds it there (a tool call's request is built from it).
+	ctx := context.WithValue(t.Context(), agentTokenKey{}, "good")
+	rec = send(t, h, httptest.NewRequestWithContext(ctx, http.MethodGet, "/secret", nil))
+	assert.Equal(t, http.StatusNoContent, rec.Code)
+}

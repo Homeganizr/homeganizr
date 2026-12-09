@@ -36,25 +36,26 @@ type Config struct {
 	// Migrate is what `migrate` uses.
 	Migrate MigrateConfig `mapstructure:"migrate"`
 	// ValkeyURL is read but not used yet; the cache is a pass-through.
-	ValkeyURL       DSN              `mapstructure:"valkey-url"`
-	Log             LogConfig        `mapstructure:"log"`
-	Metrics         MetricsConfig    `mapstructure:"metrics"`
-	HTTP            HTTPConfig       `mapstructure:"http"`
-	Database        DatabaseConfig   `mapstructure:"database"`
-	Repository      RepositoryConfig `mapstructure:"repository"`
-	Session         SessionConfig    `mapstructure:"session"`
-	Households      HouseholdsConfig `mapstructure:"households"`
-	Preview         PreviewConfig    `mapstructure:"preview"`
-	Rooms           RoomsConfig      `mapstructure:"rooms"`
-	Tasks           TasksConfig      `mapstructure:"tasks"`
-	Invites         InvitesConfig    `mapstructure:"invites"`
-	Passwords       PasswordsConfig  `mapstructure:"passwords"`
-	SignIn          SignInConfig     `mapstructure:"sign-in"`
-	Counters        CountersConfig   `mapstructure:"counters"`
-	Sweep           SweepConfig      `mapstructure:"sweep"`
-	Live            LiveConfig       `mapstructure:"live"`
-	PublicWebOrigin MaskedString     `mapstructure:"public-web-origin"`
-	SMTP            SMTPConfig       `mapstructure:"smtp"`
+	ValkeyURL       DSN               `mapstructure:"valkey-url"`
+	Log             LogConfig         `mapstructure:"log"`
+	Metrics         MetricsConfig     `mapstructure:"metrics"`
+	HTTP            HTTPConfig        `mapstructure:"http"`
+	Database        DatabaseConfig    `mapstructure:"database"`
+	Repository      RepositoryConfig  `mapstructure:"repository"`
+	Session         SessionConfig     `mapstructure:"session"`
+	Households      HouseholdsConfig  `mapstructure:"households"`
+	Preview         PreviewConfig     `mapstructure:"preview"`
+	Rooms           RoomsConfig       `mapstructure:"rooms"`
+	Tasks           TasksConfig       `mapstructure:"tasks"`
+	Invites         InvitesConfig     `mapstructure:"invites"`
+	AgentTokens     AgentTokensConfig `mapstructure:"agent-tokens"`
+	Passwords       PasswordsConfig   `mapstructure:"passwords"`
+	SignIn          SignInConfig      `mapstructure:"sign-in"`
+	Counters        CountersConfig    `mapstructure:"counters"`
+	Sweep           SweepConfig       `mapstructure:"sweep"`
+	Live            LiveConfig        `mapstructure:"live"`
+	PublicWebOrigin MaskedString      `mapstructure:"public-web-origin"`
+	SMTP            SMTPConfig        `mapstructure:"smtp"`
 }
 
 // LiveConfig is the live connection (GET /api/v1/live): the WebSocket that
@@ -152,6 +153,20 @@ type TasksConfig struct {
 	// whose day has turned and brings their tasks up to date (it also does
 	// at start-up).
 	RollForwardInterval time.Duration `mapstructure:"roll-forward-interval"`
+}
+
+// AgentTokensConfig limits agent access: failed uses of access tokens at the
+// agent endpoint, per network address, and a member's changes to agent
+// access (creating and revoking tokens, the household's limits).
+type AgentTokensConfig struct {
+	// FailureLimit failed token uses from one network address (an IPv6 /64)
+	// within an hour pause that address's token uses until the hour is over;
+	// FailureNetworkLimit from one IPv6 /48.
+	FailureLimit        int `mapstructure:"failure-limit"`
+	FailureNetworkLimit int `mapstructure:"failure-network-limit"`
+	// WriteRatePerMinute changes a minute, after a WriteBurst at once.
+	WriteRatePerMinute int `mapstructure:"write-rate-per-minute"`
+	WriteBurst         int `mapstructure:"write-burst"`
 }
 
 // InvitesConfig is how long an invite link lasts and how many invite emails
@@ -329,23 +344,27 @@ func (c Config) Validate() error {
 		errs = append(errs, errors.New("database.max-conns must be positive"))
 	}
 	for name, n := range map[string]int{
-		"households.creation-limit":         c.Households.CreationLimit,
-		"households.creation-network-limit": c.Households.CreationNetworkLimit,
-		"preview.rate-per-minute":           c.Preview.RatePerMinute,
-		"preview.burst":                     c.Preview.Burst,
-		"rooms.write-rate-per-minute":       c.Rooms.WriteRatePerMinute,
-		"rooms.write-burst":                 c.Rooms.WriteBurst,
-		"tasks.write-rate-per-minute":       c.Tasks.WriteRatePerMinute,
-		"tasks.write-burst":                 c.Tasks.WriteBurst,
-		"invites.household-mail-limit":      c.Invites.HouseholdMailLimit,
-		"passwords.max-concurrent":          c.Passwords.MaxConcurrent,
-		"passwords.max-waiting":             c.Passwords.MaxWaiting,
-		"passwords.max-per-address":         c.Passwords.MaxPerAddress,
-		"sign-in.email-limit":               c.SignIn.EmailLimit,
-		"sign-in.network-limit":             c.SignIn.NetworkLimit,
-		"counters.max-rows":                 c.Counters.MaxRows,
-		"live.max-connections-per-member":   c.Live.MaxConnectionsPerMember,
-		"live.max-connections":              c.Live.MaxConnections,
+		"households.creation-limit":          c.Households.CreationLimit,
+		"households.creation-network-limit":  c.Households.CreationNetworkLimit,
+		"preview.rate-per-minute":            c.Preview.RatePerMinute,
+		"preview.burst":                      c.Preview.Burst,
+		"rooms.write-rate-per-minute":        c.Rooms.WriteRatePerMinute,
+		"rooms.write-burst":                  c.Rooms.WriteBurst,
+		"tasks.write-rate-per-minute":        c.Tasks.WriteRatePerMinute,
+		"tasks.write-burst":                  c.Tasks.WriteBurst,
+		"invites.household-mail-limit":       c.Invites.HouseholdMailLimit,
+		"agent-tokens.failure-limit":         c.AgentTokens.FailureLimit,
+		"agent-tokens.failure-network-limit": c.AgentTokens.FailureNetworkLimit,
+		"agent-tokens.write-rate-per-minute": c.AgentTokens.WriteRatePerMinute,
+		"agent-tokens.write-burst":           c.AgentTokens.WriteBurst,
+		"passwords.max-concurrent":           c.Passwords.MaxConcurrent,
+		"passwords.max-waiting":              c.Passwords.MaxWaiting,
+		"passwords.max-per-address":          c.Passwords.MaxPerAddress,
+		"sign-in.email-limit":                c.SignIn.EmailLimit,
+		"sign-in.network-limit":              c.SignIn.NetworkLimit,
+		"counters.max-rows":                  c.Counters.MaxRows,
+		"live.max-connections-per-member":    c.Live.MaxConnectionsPerMember,
+		"live.max-connections":               c.Live.MaxConnections,
 	} {
 		if n <= 0 {
 			errs = append(errs, fmt.Errorf("%s must be positive", name))
@@ -433,6 +452,10 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Duration("tasks.roll-forward-interval", time.Minute, "how often to bring up to date the tasks of households whose day has turned (also done at start-up)")
 	fs.Duration("invites.lifetime", 7*24*time.Hour, "how long an invite link works after it was sent or sent again")
 	fs.Int("invites.household-mail-limit", 20, "invite emails (new invites and sending again) one household may send per hour")
+	fs.Int("agent-tokens.failure-limit", 20, "failed access token uses from one network address (an IPv6 /64) within an hour that pause that address's token uses")
+	fs.Int("agent-tokens.failure-network-limit", 200, "failed access token uses from one IPv6 /48, whatever the /64, within an hour that pause that /48's token uses")
+	fs.Int("agent-tokens.write-rate-per-minute", 10, "changes to agent access (creating or revoking a token, the household's limits) a member may make per minute, after a burst")
+	fs.Int("agent-tokens.write-burst", 5, "changes to agent access a member may make at once")
 	fs.Int("passwords.max-concurrent", 4, "password hashes computed at once (19 MiB each); others wait")
 	fs.Int("passwords.max-waiting", 64, "sign-ins and household creations that may wait to hash beyond passwords.max-concurrent; more are refused at once")
 	fs.Int("passwords.max-per-address", 3, "sign-ins and household creations one network address may have hashing or waiting at once; more are refused at once")

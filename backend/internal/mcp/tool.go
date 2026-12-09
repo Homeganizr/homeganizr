@@ -34,8 +34,11 @@ type Tool struct {
 	// InputSchema is the JSON Schema of the arguments object, published to
 	// agents. It describes the request; the pipeline is what enforces it.
 	InputSchema string
-	// ReadOnly marks operations that change nothing (GET and HEAD).
+	// ReadOnly marks operations that change nothing: GET and HEAD, and
+	// those the contract marks x-mcp-read-only (a preview).
 	ReadOnly bool
+	// Destructive marks operations that remove something (DELETE).
+	Destructive bool
 	// Method and Path are the operation's, Path as the contract's template
 	// ("/api/v1/tasks/{taskId}").
 	Method string

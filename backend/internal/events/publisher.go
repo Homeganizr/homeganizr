@@ -36,11 +36,19 @@ const (
 	// when the waiting invites changed; it has no payload: the owner's
 	// screen reads the invites again.
 	TypeInvitesChanged MessageType = "invites.changed"
+	// TypeAgentSettingsChanged goes to the whole household when its limits
+	// on agents changed; it has no payload: a screen reads them again.
+	TypeAgentSettingsChanged MessageType = "agent_settings.changed"
+	// TypeAgentTokensChanged goes to one member when one of their access
+	// tokens was created or revoked; it has no payload: the member's screen
+	// reads their tokens again.
+	TypeAgentTokensChanged MessageType = "agent_tokens.changed"
 )
 
 // messageTypes is every MessageType, for the metric's labels.
 var messageTypes = []MessageType{
 	TypeHello, TypeMeUpdated, TypeSessionEnded, TypeRoomsChanged, TypeTasksChanged, TypeMembersChanged, TypeInvitesChanged,
+	TypeAgentSettingsChanged, TypeAgentTokensChanged,
 }
 
 // Message is what is pushed: its type and the changed resource, as the

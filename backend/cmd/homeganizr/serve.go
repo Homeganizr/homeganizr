@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,6 +18,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/handler"
+	"github.com/homeganizr/homeganizr/backend/internal/mcp"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/service"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
@@ -355,6 +357,16 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		func(r store.PendingConfirmationRepository) store.PendingConfirmationRepository {
 			return cache.NewPendingConfirmationRepository(r)
 		})
+	agentTokens := wire(c, store.AgentTokenRepository(postgres.NewAgentTokenRepository()),
+		func(r store.AgentTokenRepository, l querylog.QueryLog) store.AgentTokenRepository {
+			return querylog.NewAgentTokenRepository(r, l)
+		},
+		func(r store.AgentTokenRepository, g prometheus.Registerer) store.AgentTokenRepository {
+			return querymetrics.NewAgentTokenRepository(r, g)
+		},
+		func(r store.AgentTokenRepository) store.AgentTokenRepository {
+			return cache.NewAgentTokenRepository(r)
+		})
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "repository chain wired", slog.Any(keyLayers, c.layers()))
 
 	householdTx := postgres.NewTransactor(pool)
@@ -409,12 +421,22 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	membership := service.NewMembershipService(accounts, confirmations, invites, tasks, service.MembershipConfig{
 		InviteLifetime: cfg.Invites.Lifetime, HouseholdMailLimit: cfg.Invites.HouseholdMailLimit,
 	})
+	agents := service.NewAgentService(accounts, agentTokens,
+		service.NewMemberLimiter(cfg.AgentTokens.WriteRatePerMinute, cfg.AgentTokens.WriteBurst, now),
+		service.AgentConfig{FailureLimit: cfg.AgentTokens.FailureLimit, FailureNetworkLimit: cfg.AgentTokens.FailureNetworkLimit})
 	return app{
 		handler: handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).
 			WithLive(hub).WithRooms(roomService).WithTasks(taskService).WithMembers(memberService).
-			WithConfirmations(confirmations).WithMembership(membership),
+			WithConfirmations(confirmations).WithMembership(membership).WithAgents(agents),
 		confirmations: confirmations,
-		auth:          apiAuth{authenticator: accounts, carriers: []api.Carrier{cookie}},
+		auth: apiAuth{
+			authenticator: service.Authenticator{Sessions: accounts, Tokens: agents},
+			// The cookie on the app's requests; an access token only on a
+			// tool call through the agent endpoint, which its gate accepted.
+			carriers: []api.Carrier{cookie, api.AgentTokenCarrier{}},
+			policy:   service.AgentPolicy{Agents: agents},
+			gate:     api.AgentTokenGate(agents),
+		},
 		clients:       clientaddr.New(trusted),
 		sweeper:       service.Sweeper{Accounts: accounts, Interval: cfg.Sweep.Interval},
 		rollForwarder: service.RollForwarder{Tasks: taskService, Interval: cfg.Tasks.RollForwardInterval},
@@ -424,10 +446,15 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 }
 
 // apiAuth is how the pipeline identifies requests: the authenticator, and
-// the carriers a proof can arrive in, in the order they are read.
+// the carriers a proof can arrive in, in the order they are read; and how
+// the agent endpoint does: its gate (the access token) and its tool policy.
 type apiAuth struct {
 	authenticator api.Authenticator
 	carriers      []api.Carrier
+	// policy decides which tools a caller may use; nil allows all.
+	policy mcp.ToolPolicy
+	// gate authenticates a request to the agent endpoint; nil for none.
+	gate func(http.Handler) http.Handler
 }
 
 // chain is the repository layer configuration every repository is wired
