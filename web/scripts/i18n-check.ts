@@ -54,7 +54,7 @@ function flatten(node: unknown, prefix: string, out: Entry[]) {
   }
 }
 
-function entriesOf(catalogue: Catalogue): Entry[] {
+export function entriesOf(catalogue: Catalogue): Entry[] {
   const out: Entry[] = [];
   flatten(catalogue, "", out);
   return out;
