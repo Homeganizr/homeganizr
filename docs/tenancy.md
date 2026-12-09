@@ -6,7 +6,7 @@ tags:
 
 # Household data and tenancy
 
-Status: Household isolation, sign-in, email confirmation, rooms, members and invites are implemented.
+Status: Household isolation, sign-in, email confirmation, rooms, members, invites and agent tokens are implemented.
 
 Part of [[architecture]]. See [[deployment#Database users]] for operator setup and [[product#People and rooms]] for member behaviour.
 
@@ -67,7 +67,17 @@ Wrong sign-in tries and household confirmation requests are counted in PostgreSQ
 
 ### Identity carriers
 
-The web app carries its session in a cookie. The [[mcp#Member access|planned MCP carrier]] uses access tokens. Native apps can later add a carrier of their own. One step, the authenticator, turns a request into "this member of this household" and places it in the context; each carrier (the session cookie today; a header for apps and tokens later) is a small reader in front of it. Nothing below that step knows or asks how the member was identified. A session is a record of a signed-in device, not a cookie: nothing about it depends on the browser. Protections that exist only because of cookies, such as those against cross-site requests, belong to the cookie reader and are not required of other carriers.
+The web app carries its session in a cookie. The [[mcp#Member access|MCP carrier]] is a personal access token in a header, read at `/mcp` only ([[#Agent tokens]]). Native apps can later add a carrier of their own. One step, the authenticator, turns a request into "this member of this household" and places it in the context; each carrier (the session cookie, the agent token's header; a header for apps later) is a small reader in front of it. Nothing below that step knows or asks how the member was identified. A session is a record of a signed-in device, not a cookie: nothing about it depends on the browser. Protections that exist only because of cookies, such as those against cross-site requests, belong to the cookie reader and are not required of other carriers.
+
+### Agent tokens
+
+A personal access token ([[product#Agent access]]) is a random value of at least 32 bytes behind the prefix `hgz_`, which lets secret scanners recognise one. Only its SHA-256 is stored, unique across the deployment; the token is looked up by that hash and returned once, by the operation that creates it.
+
+- **Table `agent_tokens`**, with forced row-level security and two policies: the household's, as for every household table, and `agent_tokens_presented_read`, which lets an identity transaction that presents `app.agent_token_hash` read that one row before any tenant is known, as sessions and invites are found.
+- **A row is never deleted by the application** (everything a member deletes is kept, marked): revoking sets `revoked_at` and `revoked_by`, and an expired row stays. The application role may only update `last_used_at` (written at most about once an hour), `revoked_at` and `revoked_by`. The one exception is the removal of a member, which still deletes the member's row and takes their tokens by cascade.
+- **What a token may do** is stored on it: read or read and write, and the explicit list of tool names it was given, so it never gains a tool added later. A member has at most 10 active tokens; the count is checked in the same transaction as the insert. A life is 30, 90 or 365 days, computed by the server.
+- **The household's limits** are two columns of `households`: agent access on or off (on by default) and the list of tools switched off (empty by default, so a new tool arrives allowed). Only the owner changes them.
+- **Failed uses** are counted in `rate_limits` with the wrong sign-in tries, under hashed keys, per address (an IPv6 address counts as its /64; `agent-tokens.failure-limit`, default 20 an hour) and per IPv6 /48 (`agent-tokens.failure-network-limit`, default 200). They are swept and count toward the table's ceiling. Past the limit that address is paused until the hour ends, a valid token from it included. Changes to tokens and limits are limited per member (`agent-tokens.write-rate-per-minute`, default 10, `agent-tokens.write-burst`, default 5).
 
 Custom domains remain a planned paid option. The resolver design leaves room for them.
 
