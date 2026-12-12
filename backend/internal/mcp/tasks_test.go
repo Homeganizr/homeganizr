@@ -26,10 +26,12 @@ type fakeTasks struct {
 	tasks map[uuid.UUID]store.Task
 	// open is each open occurrence's task; done each closed one's.
 	open, done map[uuid.UUID]uuid.UUID
+	// history is each task's recent completions, newest first.
+	history map[uuid.UUID][]store.TaskCompletion
 }
 
 func newFakeTasks() *fakeTasks {
-	return &fakeTasks{tasks: map[uuid.UUID]store.Task{}, open: map[uuid.UUID]uuid.UUID{}, done: map[uuid.UUID]uuid.UUID{}}
+	return &fakeTasks{tasks: map[uuid.UUID]store.Task{}, open: map[uuid.UUID]uuid.UUID{}, done: map[uuid.UUID]uuid.UUID{}, history: map[uuid.UUID][]store.TaskCompletion{}}
 }
 
 func (f *fakeTasks) GetNow(context.Context) (service.Now, error) {
@@ -47,12 +49,12 @@ func (f *fakeTasks) GetUpcoming(context.Context) (service.Upcoming, error) {
 	}, nil
 }
 
-func (f *fakeTasks) Get(_ context.Context, id uuid.UUID) (store.Task, error) {
+func (f *fakeTasks) Get(_ context.Context, id uuid.UUID) (service.TaskDetail, error) {
 	t, ok := f.tasks[id]
 	if !ok {
-		return store.Task{}, service.ErrTaskNotFound
+		return service.TaskDetail{}, service.ErrTaskNotFound
 	}
-	return t, nil
+	return service.TaskDetail{Task: t, DoneBefore: f.history[id]}, nil
 }
 
 func (f *fakeTasks) Create(_ context.Context, in service.TaskInput) (service.SavedTask, error) {
@@ -64,6 +66,12 @@ func (f *fakeTasks) Create(_ context.Context, in service.TaskInput) (service.Sav
 		// schedule.
 		return service.SavedTask{}, &schedule.ValidationError{Field: "calendar.every", Reason: schedule.EveryOutOfRange}
 	}
+	// The fake's today is 2026-12-06; the schedule rules are the engine's.
+	resolved, err := schedule.ResolveNewSchedule(in.Schedule, schedule.Date{Year: 2026, Month: 12, Day: 6})
+	if err != nil {
+		return service.SavedTask{}, err
+	}
+	in.Schedule = resolved
 	t := store.Task{ID: uuid.New(), Title: in.Title, Notes: in.Notes, Schedule: in.Schedule, AssigneeID: in.AssigneeID, RoomID: in.RoomID}
 	f.tasks[t.ID] = t
 	f.open[uuid.New()] = t.ID
@@ -201,8 +209,9 @@ func (f fakeMembers) List(context.Context) ([]store.Member, error) { return f.me
 // member the request is identified as.
 func TestTaskToolsCallTheTaskService(t *testing.T) {
 	id := auth.Identity{MemberID: uuid.New(), HouseholdID: uuid.New(), Language: "en"}
+	tasks := newFakeTasks()
 	sam := store.Member{ID: id.MemberID, Name: "Sam", Colour: "lime"}
-	h, err := api.NewHandler(handler.New(stubHealth{}, nil, nil, nil).WithTasks(newFakeTasks()).WithMembers(fakeMembers{[]store.Member{sam}}), api.PipelineConfig{
+	h, err := api.NewHandler(handler.New(stubHealth{}, nil, nil, nil).WithTasks(tasks).WithMembers(fakeMembers{[]store.Member{sam}}), api.PipelineConfig{
 		MaxBodyBytes: 1 << 20, Authenticator: oneMember{id: id}, Carriers: []api.Carrier{everyRequest{}},
 	})
 	require.NoError(t, err)
@@ -320,6 +329,37 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 	res = call("discard_occurrence", map[string]any{"occurrenceId": repeating})
 	require.False(t, res.IsError, "%+v", res.Content)
 	assert.JSONEq(t, `{"next_date":"2026-12-13"}`, string(text(res)))
+	// A new task can start from the day it was last done; the answer holds
+	// only the stored first due date.
+	res = call("create_task", map[string]any{"body": map[string]any{"title": "Descale",
+		"schedule": map[string]any{"kind": "afterCompletion", "every": 2, "unit": "days", "lastDone": "2026-12-05"}}})
+	require.False(t, res.IsError, "%+v", res.Content)
+	assert.Contains(t, string(text(res)), `"firstDue":"2026-12-07"`)
+	assert.NotContains(t, string(text(res)), "lastDone")
+	var descale struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal(text(res), &descale))
+	res = call("create_task", map[string]any{"body": map[string]any{"title": "Descale",
+		"schedule": map[string]any{"kind": "afterCompletion", "every": 2, "unit": "days", "lastDone": "2026-12-06"}}})
+	assert.True(t, res.IsError)
+	assert.Contains(t, string(text(res)), `"invalid_schedule"`)
+	assert.Contains(t, string(text(res)), `"field":"afterCompletion.lastDone"`)
+	// Reading a task lists the days it was done before, newest first.
+	kim := uuid.New()
+	descaleID, err := uuid.Parse(descale.ID)
+	require.NoError(t, err)
+	tasks.history[descaleID] = []store.TaskCompletion{
+		{Date: schedule.Date{Year: 2026, Month: 12, Day: 5}, MemberID: &kim},
+		{Date: schedule.Date{Year: 2026, Month: 12, Day: 1}},
+	}
+	res = call("get_task", map[string]any{"taskId": descale.ID})
+	require.False(t, res.IsError, "%+v", res.Content)
+	var read struct {
+		DoneBefore []map[string]string `json:"done_before"`
+	}
+	require.NoError(t, json.Unmarshal(text(res), &read))
+	assert.Equal(t, []map[string]string{{"date": "2026-12-05", "member_id": kim.String()}, {"date": "2026-12-01"}}, read.DoneBefore)
 	// Pausing and resuming, and the list of tasks.
 	res = call("pause_task", map[string]any{"taskId": created.ID})
 	require.False(t, res.IsError, "%+v", res.Content)

@@ -191,6 +191,8 @@ type AfterCompletion struct {
 	Interval Interval
 	FirstDue Date
 	End      Date // optional, inclusive; zero means no end
+	// LastDone is a new-task input, resolved to FirstDue before validation.
+	LastDone Date
 }
 
 // Pattern is the shape of a calendar rule.
@@ -405,6 +407,9 @@ func (o OneOff) validate() error {
 }
 
 func (a AfterCompletion) validate() error {
+	if !a.LastDone.IsZero() {
+		return invalid("afterCompletion.lastDone", LastDoneNewTaskOnly)
+	}
 	if err := a.Interval.validate("afterCompletion.interval"); err != nil {
 		return err
 	}

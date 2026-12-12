@@ -157,6 +157,24 @@ other = "La première date prévue n'existe pas : choisis-en une autre."
 [schedule.invalid.first_due_past]
 other = "Choisis une première date prévue à partir d'aujourd'hui."
 
+[schedule.invalid.last_done_new_task_only]
+other = "La dernière fois ne peut être indiquée qu'à la création de la tâche."
+
+[schedule.invalid.last_done_with_first_due]
+other = "Choisis la dernière fois ou la première date prévue, pas les deux."
+
+[schedule.invalid.last_done_invalid]
+other = "Cette date n'existe pas : choisis-en une autre pour la dernière fois."
+
+[schedule.invalid.last_done_not_earlier]
+other = "Choisis pour la dernière fois un jour avant aujourd'hui."
+
+[schedule.invalid.last_done_due_invalid]
+other = "Avec cette dernière fois et cet intervalle, la première date prévue n'existe pas : change l'un des deux."
+
+[schedule.invalid.last_done_due_past]
+other = "Avec cet intervalle, la première date prévue doit être aujourd'hui ou plus tard : choisis un jour plus récent."
+
 [schedule.invalid.end_invalid]
 other = "La date de fin n'existe pas : choisis-en une autre."
 

@@ -166,7 +166,7 @@ func TestPreviewInvalidSchedule(t *testing.T) {
 
 	rec := s.preview(t, "en", `{"kind":"calendar","from":"2026-12-01","end":"2026-11-01","rule":{"pattern":"interval","every":1,"unit":"days"}}`)
 	assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
-	assert.JSONEq(t, `{"code":"invalid_schedule","message":"The end date must not be before Tuesday 1 December 2026."}`, rec.Body.String())
+	assert.JSONEq(t, `{"code":"invalid_schedule","field":"calendar.end","message":"The end date must not be before Tuesday 1 December 2026."}`, rec.Body.String())
 
 	// Each refusal is logged once, at Warn, with the engine's field and its
 	// stable reason, in English whatever the answer's language, and never

@@ -159,6 +159,24 @@ other = "La primera fecha prevista no existe: elige otra."
 [schedule.invalid.first_due_past]
 other = "Elige una primera fecha prevista a partir de hoy."
 
+[schedule.invalid.last_done_new_task_only]
+other = "La última vez solo se puede indicar al crear la tarea."
+
+[schedule.invalid.last_done_with_first_due]
+other = "Elige la última vez o la primera fecha prevista, no las dos."
+
+[schedule.invalid.last_done_invalid]
+other = "Esa fecha no existe: elige otra para la última vez."
+
+[schedule.invalid.last_done_not_earlier]
+other = "Elige para la última vez un día anterior a hoy."
+
+[schedule.invalid.last_done_due_invalid]
+other = "Con esta última vez y este intervalo, la primera fecha prevista no existe: cambia uno de los dos."
+
+[schedule.invalid.last_done_due_past]
+other = "Con este intervalo, la primera fecha prevista debe ser hoy o después: elige un día más reciente."
+
 [schedule.invalid.end_invalid]
 other = "La fecha de fin no existe: elige otra."
 
