@@ -6,7 +6,7 @@ tags:
 
 # Household data and tenancy
 
-Status: Household isolation, sign-in, email confirmation, rooms, members, invites and agent tokens are implemented.
+Status: Household isolation, sign-in, email confirmation, password reset, rooms, members, invites and agent tokens are implemented.
 
 Part of [[architecture]]. See [[deployment#Database users]] for operator setup and [[product#People and rooms]] for member behaviour.
 
@@ -21,7 +21,7 @@ One deployment serves many households from one database. A self-hosted install i
   - There are two database roles. The **migration role** owns the tables and is used only by `homeganizr migrate`. The **application role** is used by `serve`; it is not a superuser, owns nothing and cannot bypass row-level security. Each has its own connection setting.
   - **The application role is not created by migrations** (owner's decision, 2026-12-05). In development, a database init script in the Docker setup (`ops/postgres/init/`) creates it when the database is first started, and `mise run db:role`, run by `db:up` and safe to repeat, creates it in a database that already existed. CI creates it in its own step. The role's name is a setting of the migrations (`migrate.app-role`, default `homeganizr_app`). Anywhere else, the operator creates it before the first start; [[deployment]] gives the exact statements. Migrations only grant that role its rights on the tables they create, and fail with a clear message if the role does not exist.
   - Every table of household data (`households`, `members`, and every later one: tasks, occurrences, rooms, invites) has row-level security enabled **and forced**, with a policy on the transaction-local setting `app.household_id`. An unset value matches no row.
-  - **Identity tables are filtered by what the request presents** (orchestrator's decision, 2026-12-05, changed after the database and security reviews). Some questions must be answered before any household is known: which account has this email, which session has this token. `credentials` (email, password hash, member and household ids) and `sessions` (token hash, member and household ids) have row-level security enabled and forced like household tables, with policies keyed on transaction-local settings: a sign-in can read only the row for the normalised email it was given; a request can read, renew or end only the session whose token hash it presents; a household transaction reaches only its own household's rows and cannot insert a row for another. No code path can list or read emails, hashes or sessions across households. Only the **identity transactor** sets the credential-email and session-token lookup settings, and only for its transaction. Ordinary household transactions and identity transactions refuse each other's queries. The [[#Household email confirmation|confirmation transaction]] also sets a pending-confirmation lookup to let it consume the link atomically with signup. Joining a household has a lookup of the same kind, `app.invite_token_hash`, set only in a transaction with no household, which can read the one invite whose token hash was presented (see [[#Members and invites]]). Expired sessions are removed by one `SECURITY DEFINER` function with a fixed search path, which only the application role may run: it takes no argument, deletes only sessions that have ended by the database's own clock, across households, and returns how many. Stored emails carry a check that they are lower-case. Grants are per column and per command. `sign_in_throttles` and `rate_limits` hold hashed keys only and have no row-level security.
+  - **Identity tables are filtered by what the request presents** (orchestrator's decision, 2026-12-05, changed after the database and security reviews). Some questions must be answered before any household is known: which account has this email, which session has this token. `credentials` (email, password hash, member and household ids) and `sessions` (token hash, member and household ids) have row-level security enabled and forced like household tables, with policies keyed on transaction-local settings: a sign-in can read only the row for the normalised email it was given; a request can read, renew or end only the session whose token hash it presents; a household transaction reaches only its own household's rows and cannot insert a row for another. No code path can list or read emails, hashes or sessions across households. Only the **identity transactor** sets the credential-email and session-token lookup settings, and only for its transaction. Ordinary household transactions and identity transactions refuse each other's queries. The [[#Household email confirmation|confirmation transaction]] also sets a pending-confirmation lookup to let it consume the link atomically with signup. A [[#Password reset|password reset]] has its own, `app.password_reset_token_hash`. Joining a household has a lookup of the same kind, `app.invite_token_hash`, set only in a transaction with no household, which can read the one invite whose token hash was presented (see [[#Members and invites]]). Expired sessions are removed by one `SECURITY DEFINER` function with a fixed search path, which only the application role may run: it takes no argument, deletes only sessions that have ended by the database's own clock, across households, and returns how many. Stored emails carry a check that they are lower-case. Grants are per column and per command. `sign_in_throttles` and `rate_limits` hold hashed keys only and have no row-level security.
   - `serve` refuses to start when its role could take the policies apart: a superuser; a role that can bypass row-level security or create roles; the owner of the database, a schema or relations in non-system schemas, including through role membership; a role that can create objects in the database or in a schema; a member of PostgreSQL's built-in all-data, maintenance or server-file roles; a role holding TRUNCATE, TRIGGER or REFERENCES on a table; a role with REPLICATION (a copy of the database skips every policy) or CREATEDB; a member of the built-in monitoring roles (`pg_monitor`, `pg_read_all_stats`, `pg_read_all_settings`, `pg_stat_scan_tables`), which show other sessions' queries and settings.
   - PostgreSQL 15 or later is required; `migrate` and `serve` refuse an older server. Migrations pin the search path around their dynamic SQL and name every object with its schema; a migration's down revokes what its up granted. The pool's search path is `public, pg_temp`, so a temporary table cannot hide a real one.
   - Household repositories reach the database only through one helper, the **transactor** (owner's decision, 2026-12-05). A service calls `tx.Do(ctx, func(ctx) error { ... })`; the helper opens a transaction, sets `app.household_id` for that transaction from the tenant context, puts the transaction in the context, and commits or rolls back. The transaction is opened at READ COMMITTED explicitly, whatever the server's default, because the advisory locks taken inside it (see [[#Rooms]]) rely on each statement seeing what was committed before it. Repository methods take their queries from the transaction in the context and return an error if there is none, so no household query can run outside `Do`. Services never import the database driver, and neither services nor handlers may import `internal/store/postgres` (a lint rule refuses it); repository interfaces carry no transaction method, so the cache and metrics layers are unaffected. `repogen` keeps refusing extra exported methods on repository structs. The setting is never made at session level, because connections are pooled.
@@ -59,7 +59,7 @@ A session is a random 32-byte value; only its SHA-256 is stored. It lasts 30 day
 
 ### Passwords
 
-Passwords use Argon2id, with its parameters stored alongside the hash. The shared queue covers sign-in, household creation and confirmation, and invite acceptance. At most `passwords.max-concurrent` (default 4) hashes run at once. Sign-in with an unknown email costs the same time as a wrong password and leaves the same rows. Waiting for a turn to hash is bounded: admission allows the active limit plus `passwords.max-waiting` (64) slots, with `passwords.max-per-address` (3) waiting or in flight per network address. A request over either limit receives 429 immediately. A sign-in refused by the hashing queue is given back on the email-and-address pair and the per-email count. Its address and IPv6 /48 counts remain. Signup can also have charged its network counters before reaching the queue. (When many refused tries for one email arrive at the same instant, a pause can still start before they are given back.) The Warn names which cap refused and is written at most once a minute per cap, with a count. A sign-in that still waits too long is answered with the standard timeout and logged at Warn.
+Passwords use Argon2id, with its parameters stored alongside the hash. The shared queue covers sign-in, household creation and confirmation, invite acceptance and [[#Password reset|choosing a new password]]. At most `passwords.max-concurrent` (default 4) hashes run at once. Sign-in with an unknown email costs the same time as a wrong password and leaves the same rows. Waiting for a turn to hash is bounded: admission allows the active limit plus `passwords.max-waiting` (64) slots, with `passwords.max-per-address` (3) waiting or in flight per network address. A request over either limit receives 429 immediately. A sign-in refused by the hashing queue is given back on the email-and-address pair and the per-email count. Its address and IPv6 /48 counts remain. Signup can also have charged its network counters before reaching the queue. (When many refused tries for one email arrive at the same instant, a pause can still start before they are given back.) The Warn names which cap refused and is written at most once a minute per cap, with a count. A sign-in that still waits too long is answered with the standard timeout and logged at Warn.
 
 ### Sign-in and creation limits
 
@@ -128,6 +128,54 @@ sequenceDiagram
             API-->>Web: Set session cookie
             Web-->>Person: Open household
         end
+    end
+```
+
+## Password reset
+
+The member-facing rules are in [[product#Forgotten password]]. A reset follows the pattern of [[#Household email confirmation]] and [[#Members and invites|invites]]: a random token sent by email, only its hash stored, carried in the URL fragment of a public screen (`/reset-password`), exchanged together with a password for a session. It reuses their mail queue, counters, password queue and session code. Neither operation is an MCP tool.
+
+| Operation | Address | Who | Notes |
+|---|---|---|---|
+| Ask for a link | `POST /api/v1/password-reset-requests` | Public | Email. 202 with no body, whatever the address. 403 `cross_origin`, 422 `invalid_email` (shape only), 429, 503 `unavailable`. The session is neither read nor changed. |
+| Choose a new password | `POST /api/v1/password-resets` | Public | Token and password; 201 with the `Me` resource and the session cookie. 403 `cross_origin`, 409 `password_reset_already_signed_in` (session and link both left as they are), 410 `password_reset_link_unusable`, 422 `password_too_short`, 429, 503 `unavailable`. |
+
+- **The request learns nothing about the address.** It checks the shape of the email, charges the limits, reserves a place in the mail queue (16 per instance, 503 when full) and answers 202. It does the same work and writes the same counter rows for a member's address and for any other. Only the mail worker looks the address up, after the answer has gone. For an address without a current member (unknown, a removed member, or only a waiting invite) the worker sends nothing, stores nothing and logs nothing.
+- **Storage.** `password_resets` holds the token's SHA-256 as its key, the member and household, when it was created and when it stops working (`password-resets.lifetime`, default 1h, between 5m and 24h). Row-level security is enabled and forced, with grants per column and per command. Outside any household, a transaction can insert a row only for the hash it presents in `app.password_reset_token_hash` and only for the member whose live credential matches the email it presents, and can read or delete only the row whose hash it presents. No code path lists resets or emails across households. The rows follow the member: removing a member deletes their links in the same transaction.
+- **A newer link replaces the earlier ones only once the mail is accepted.** The worker stores the new link, sends the message, and after the mail server accepts it deletes that member's other links. If the send fails it deletes the new link and leaves the earlier ones alone. Several links for one member can therefore be live for a moment; each works once.
+- **Choosing the password** runs in one database function, in one transaction: it holds the member's row (`FOR KEY SHARE`, first in the lock order, so a removal under way wins and the answer is 410, never 500), claims the link by its hash and checks its expiry on the database clock, writes the new Argon2id verifier, deletes all the member's links and all their sessions, and the new session is created. Any failure rolls the claim back. The database receives the hash of the token, never the token. After commit the member's other open windows receive `session.ended` ([[live-updates#Session checks]]). [[#Agent tokens]] are not touched.
+- **One answer for a link that cannot be used.** Unknown, used, replaced, too old, or for a member since removed: always 410 `password_reset_link_unusable`.
+- **Limits**, under hashed keys in `rate_limits`, across instances. Per recipient address: one message a minute and `password-resets.recipient-limit` (5) an hour; past that, and when the counter table is full, the message is suppressed and the answer is still 202. Per network address (an IPv6 address counts as its /64): `password-resets.request-limit` (5) requests an hour; per IPv6 /48: `password-resets.request-network-limit` (50); past either, 429 with `Retry-After`, whatever the email. Choosing a password uses the confirmation limits (20 tries per address and 200 per /48 an hour) plus 10 tries an hour per token.
+- **Sign-in counters are separate.** Neither operation counts as a sign-in try or clears a sign-in count ([[#Sign-in and creation limits]]).
+- **Clean-up and logs.** Expired links are swept in batches with the expired sessions and confirmations. Log lines carry ids only, never an email or a token ([[observability#Logging]]).
+- **Known limit.** A member's message keeps the mail worker busy while it is sent, so a full queue (503) is slightly more likely just after requests for members' addresses. Signup and invites share this.
+
+```mermaid
+sequenceDiagram
+    actor Person
+    participant API as Backend
+    participant W as Mail worker
+    participant Inbox
+    Person->>API: ask for a link (email)
+    API->>API: check the shape, charge the limits, reserve a queue place
+    API-->>Person: 202, the same for every address
+    API->>W: queue the request
+    W->>W: look the address up
+    opt a current member has that email
+        W->>W: store the new link (hash only)
+        W->>Inbox: mail with the link, in the member's language
+        alt mail accepted
+            W->>W: delete the member's earlier links
+        else mail refused
+            W->>W: delete the new link, earlier ones keep working
+        end
+    end
+    Person->>API: token and a new password
+    alt link usable
+        API->>API: one transaction: claim the link, set the password, end all sessions and links, new session
+        API-->>Person: 201, signed in on this device
+    else unknown, used, replaced, too old, member removed
+        API-->>Person: 410
     end
 ```
 
