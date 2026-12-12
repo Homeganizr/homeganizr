@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Page } from "@playwright/test";
 import { agentsPanel, callTool, makeToken } from "./agents";
-import { expectNoTokenKept, mailCount, openResetLink, resetLinksOf, waitForResetMail } from "./password-reset";
+import { expectNoTokenKept, mailCount, openResetLink, resetLinksOf, resetLinkStored, waitForResetMail } from "./password-reset";
 import { createMember, expect, field, newBrowserContext, note, open, password, test, uniqueEmail, whoAmI, words } from "./support";
 import { computer, phone } from "./tasks";
 
@@ -68,8 +68,15 @@ for (const viewport of [phone, computer]) {
           // the typed email is kept in memory: it is not in the address
           expect(mine.url()).not.toContain(encodeURIComponent(member.email));
           expect(mine.url()).not.toContain("@");
-          await expect(mine.getByRole("link", { name: en("screens.forgot.backToSignIn"), exact: true })).toBeVisible();
-          await expect(mine.getByRole("button", { name: en("screens.forgot.again"), exact: true })).toBeVisible();
+          // "Send it again" is the raised key and comes first; "Back to sign in" is a plain link in the paragraph under it
+          const again = mine.getByRole("button", { name: en("screens.forgot.again"), exact: true });
+          const back = mine.getByRole("link", { name: en("screens.forgot.backToSignIn"), exact: true });
+          await expect(again).toBeVisible();
+          await expect(back).toBeVisible();
+          await expect(mine.getByRole("button", { name: en("screens.forgot.backToSignIn"), exact: true })).toHaveCount(0);
+          const [againBox, backBox] = [await again.boundingBox(), await back.boundingBox()];
+          expect(againBox!.y, "Send it again comes before Back to sign in").toBeLessThan(backBox!.y);
+          await expect(back.locator("xpath=parent::p")).toBeVisible();
         });
 
         const mail = await waitForResetMail(member.email);
@@ -140,6 +147,8 @@ for (const viewport of [phone, computer]) {
           await openResetLink(again, mail.link);
           await chooseNewPassword(again, "yet another passphrase");
           await expect(again.getByRole("heading", { level: 1, name: en("screens.reset.unusableTitle") })).toBeVisible();
+          await expect(again.getByText(en("screens.reset.unusableIntro"), { exact: true })).toBeVisible();
+          await expect(again.getByText("A link works once, and for 1 hour. Ask for a new one and it will be on its way.", { exact: true })).toBeVisible();
           await expect(again.getByRole("link", { name: en("screens.reset.newLink"), exact: true })).toBeVisible();
           // it signed nobody in, and did not change the password
           expect((await whoAmI(again)).status).toBe(401);
@@ -248,6 +257,25 @@ test.describe("what the answer gives away", () => {
   });
 });
 
+test.describe("a reset page with no link", () => {
+  test.use({ viewport: phone });
+
+  test("says so, with the one sentence about the link and a way to ask for a new one", async ({ page }) => {
+    await page.goto("/reset-password");
+    const heading = page.getByRole("heading", { level: 1, name: en("screens.reset.unusableTitle") });
+    await expect(heading).toBeVisible();
+    const intro = page.getByText(en("screens.reset.unusableIntro"), { exact: true });
+    await expect(intro).toBeVisible();
+    const ask = page.getByRole("link", { name: en("screens.reset.newLink"), exact: true });
+    // the sentence sits between the heading and the key
+    const [h, i, k] = [await heading.boundingBox(), await intro.boundingBox(), await ask.boundingBox()];
+    expect(h!.y).toBeLessThan(i!.y);
+    expect(i!.y).toBeLessThan(k!.y);
+    await ask.click();
+    await expect(page).toHaveURL(/\/forgot-password$/);
+  });
+});
+
 test.describe("in French and Spanish", () => {
   test("the mail is in the member's saved language, whatever the browser asking uses, and the screens follow the browser", async ({ context, browser }) => {
     const french = await createMember(context.request, { language: "fr" });
@@ -336,6 +364,7 @@ test.describe("asking twice", () => {
     await expect(mine.getByRole("status")).toHaveText(en("screens.forgot.sent"));
     expect(await mailCount(member.email), "one mail a minute").toBe(2); // the confirmation and the first reset link
     expect(resetLinksOf(member.id)).toBe(1);
+    expect(resetLinkStored(first.token), "the one stored link is the first").toBe(true);
 
     await sleep(61_000);
     await mine.getByRole("button", { name: en("screens.forgot.again"), exact: true }).click();
@@ -343,8 +372,11 @@ test.describe("asking twice", () => {
     await expect(mine.getByRole("status")).toHaveText(en("screens.forgot.sent"));
     const second = await waitForResetMail(member.email, [first.id]);
     expect(second.token).not.toBe(first.token);
-    // the earlier link is retired after the mail server accepted the new message
-    await expect.poll(() => resetLinksOf(member.id)).toBe(1);
+    // the new link is stored before its mail is sent and the earlier one is deleted only after the mail server accepted it:
+    // wait on the first link's own row going, then the stored set must be exactly the second link
+    await expect.poll(() => resetLinkStored(first.token), { message: "the first link is retired" }).toBe(false);
+    expect(resetLinkStored(second.token), "the second link stays").toBe(true);
+    expect(resetLinksOf(member.id)).toBe(1);
 
     const stranger = await newBrowserContext(browser, { viewport: phone });
     const old = await stranger.newPage();
@@ -352,10 +384,13 @@ test.describe("asking twice", () => {
     await chooseNewPassword(old, "from the first link");
     await expect(old.getByRole("heading", { level: 1, name: en("screens.reset.unusableTitle") })).toBeVisible();
     expect((await whoAmI(old)).status).toBe(401);
+    // the second link was not touched by the failed attempt on the first
+    expect(resetLinkStored(second.token)).toBe(true);
 
     await openResetLink(mine, second.link);
     await chooseNewPassword(mine);
     await expect(mine).toHaveURL(/\/now$/);
+    expect(resetLinkStored(second.token), "a used link is gone").toBe(false);
     expect(resetLinksOf(member.id)).toBe(0);
     await stranger.close();
     await device.close();

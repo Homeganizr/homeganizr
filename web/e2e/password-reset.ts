@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Page } from "@playwright/test";
 import { expect, words } from "./support";
@@ -61,6 +62,14 @@ export function resetLinksOf(memberId: string): number {
   if (!/^[0-9a-f-]{36}$/.test(memberId)) throw new Error("not a member id");
   const out = inScratchDatabase(() => `SELECT count(*) FROM password_resets WHERE member_id = '${memberId}';`);
   return Number(/\d+/.exec(out)?.[0]);
+}
+
+/** Whether the database still holds the link with this token: it stores only the token's SHA-256, so the row is found by that. */
+export function resetLinkStored(token: string): boolean {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error("not a reset token");
+  const hash = createHash("sha256").update(Buffer.from(token, "base64url")).digest("hex");
+  const out = inScratchDatabase(() => `SELECT count(*) FROM password_resets WHERE token_hash = decode('${hash}', 'hex');`);
+  return Number(/\d+/.exec(out)?.[0]) === 1;
 }
 
 /** The page's address and history as a person could copy them: nothing of the link's token in them. */
