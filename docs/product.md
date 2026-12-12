@@ -268,7 +268,7 @@ flowchart LR
 
 When creating a task that repeats after completion, **First due** starts as today. Switch to **Last done** to count the interval from an earlier day in the household's time zone. For example, a task repeated every week and last done three days ago is first due in four days.
 
-The editor previews the calculated date. The same calendar arithmetic applies as after an ordinary completion, including shortening a month or year to its last day when needed. The first due date must be today or later and on or before the end date, if one is set. The editor gives a note at the field if the date or interval needs adjusting.
+The editor previews the calculated date. The same calendar arithmetic applies as after an ordinary completion, including shortening a month or year to its last day when needed. The first due date must be today or later and on or before the end date, if one is set. The editor gives a note at the field if the date or interval needs adjusting. A last-done date of today or later gets its note as soon as it is picked.
 
 The earlier date is used once to calculate the first due date. The task starts with that first occurrence, and [[#Done before|its history]] starts with completions recorded in the app. Editing an existing task uses its first due date and follows [[#Scheduling details (decided)]]. A calendar task continues to use its own counted-from date to select its cycle.
 
@@ -351,7 +351,7 @@ An existing task's editor shows its three most recent completions, newest first,
 
 The editor puts a short, localized weekday tag beside each date. It highlights today in the household's time zone and marks it in words. The sentence includes the [[#Time of day|time of day]] when set, written in the member's [[#Time format|time format]].
 
-The first preview appears as soon as the editor has enough information. While a member changes a valid schedule, the editor waits briefly for them to finish and keeps the previous preview visible until the new answer arrives. The server calculates the dates using the same scheduling rules it applies when saving.
+The first preview appears as soon as the editor has enough information. While a member changes a valid schedule, the editor waits briefly for them to finish and keeps the previous preview visible until the new answer arrives. A schedule the server refuses stays explained in the same way until the next answer arrives. While the rule is incomplete, the box stays in place and says what is still needed; it shows no dates. The server calculates the dates using the same scheduling rules it applies when saving.
 
 ## Time of day
 
