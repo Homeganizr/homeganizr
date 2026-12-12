@@ -275,3 +275,97 @@ func TestTheTimeZoneChangeIsLive(t *testing.T) {
 		assert.Equal(t, "tasks.changed", l.next(t).typ, "the lists are read again in the new zone")
 	}
 }
+
+const stillDue = "tasks not brought up to date after a time zone change; the household stays due"
+
+// walkCannotRun arranges the household as in the later-day test (the 5th in
+// Paris, the 6th in Auckland), with an auto-discard task of the 5th that the
+// change must end.
+func walkCannotRun(t *testing.T) (appStack, tasksAPI, string) {
+	t.Helper()
+	// A request may last longer than the 2 seconds a walk waits for another.
+	cfg := testHTTPConfig()
+	cfg.RequestTimeout = 10 * time.Second
+	s := newAppStack(t, appConfig(cfg))
+	s.clock.set(time.Date(2026, 12, 5, 15, 0, 0, 0, time.UTC))
+	ada := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	ada.create(t, taskBody(t, "Auto", "scheduledDay", "2026-12-05", autoDiscard()))
+	return s, ada, ada.householdID(t)
+}
+
+// finish is what the job and Now do afterwards: the day is brought up to
+// date, and the next visit is the new zone's next day start.
+func finish(t *testing.T, s appStack, ada tasksAPI, household string) {
+	t.Helper()
+	assert.Equal(t, "2026-12-06", ada.now(t).Today)
+	assert.Equal(t, "expired", ada.taskRow(t, s, "Auto")[0].State)
+	// The test's clock runs behind the database's, so the mark the change left
+	// ("now", by the database) is later than any day start by the test's clock,
+	// and the job's write never moves it back: put it where the two clocks
+	// agreeing would have it.
+	_, err := s.admin.Exec(t.Context(), `UPDATE households SET roll_forward_at = '2026-12-01T00:00:00Z' WHERE id = $1`, household)
+	require.NoError(t, err)
+	s.rollForward(t)
+	assert.True(t, firstMomentOf(t, "2026-12-07", mustZone(t, "Pacific/Auckland")).Equal(s.rollForwardAt(t, household)))
+}
+
+// The roll forward cannot run when the zone changes (another walk holds the
+// household): the zone is still changed, the answer says so, the household
+// stays due, a warning is logged, and Now and the job finish the work.
+func TestTheTimeZoneChangeStandsWhenTheWalkIsBusy(t *testing.T) {
+	s, ada, household := walkCannotRun(t)
+
+	// Another instance's walk: the session-level lock the walk asks for.
+	conn, err := s.admin.Acquire(t.Context())
+	require.NoError(t, err)
+	released := false
+	release := func() {
+		if !released {
+			released = true
+			_, _ = conn.Exec(t.Context(), `SELECT pg_advisory_unlock(hashtextextended('homeganizr.roll_forward:' || $1::text, 0))`, household)
+			conn.Release()
+		}
+	}
+	t.Cleanup(release)
+	_, err = conn.Exec(t.Context(), `SELECT pg_advisory_lock(hashtextextended('homeganizr.roll_forward:' || $1::text, 0))`, household)
+	require.NoError(t, err)
+
+	before := s.databaseNow(t)
+	assert.Equal(t, "Pacific/Auckland", ada.changeZone(t, "Pacific/Auckland").TimeZone, "the answer is the new zone")
+	assert.Equal(t, "Pacific/Auckland", ada.household(t).TimeZone)
+	assert.False(t, s.rollForwardAt(t, household).Before(before), "still due from the change, not moved to a day start: %s", s.rollForwardAt(t, household))
+	assert.Equal(t, "open", ada.taskRow(t, s, "Auto")[0].State, "nothing was rolled")
+	warn := s.logs.One(stillDue)
+	assert.Equal(t, "WARN", warn.Level)
+	assert.NotContains(t, fmt.Sprint(warn.Attrs), "Auckland")
+
+	release()
+	finish(t, s, ada, household)
+}
+
+// A task that cannot be brought up to date does not leave the household
+// marked as up to date: the zone is changed, the household stays due, and the
+// next visit retries.
+func TestTheTimeZoneChangeStandsWhenATaskFails(t *testing.T) {
+	s, ada, household := walkCannotRun(t)
+	for _, sql := range []string{
+		`CREATE FUNCTION fail_expiry() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'cannot expire'; END $$`,
+		`CREATE TRIGGER fail_expiry BEFORE UPDATE ON occurrences FOR EACH ROW WHEN (NEW.state = 'expired') EXECUTE FUNCTION fail_expiry()`,
+	} {
+		_, err := s.admin.Exec(t.Context(), sql)
+		require.NoError(t, err)
+	}
+
+	before := s.databaseNow(t)
+	assert.Equal(t, "Pacific/Auckland", ada.changeZone(t, "Pacific/Auckland").TimeZone, "the answer is the new zone")
+	assert.False(t, s.rollForwardAt(t, household).Before(before), "still due, not moved to a day start: %s", s.rollForwardAt(t, household))
+	assert.Equal(t, "open", ada.taskRow(t, s, "Auto")[0].State)
+	assert.Len(t, s.logs.Find("bringing a task up to date failed"), 1)
+	warn := s.logs.One(stillDue)
+	assert.Equal(t, "WARN", warn.Level)
+	assert.InDelta(t, 1, warn.Attrs["tasks_failed"], 0)
+
+	_, err := s.admin.Exec(t.Context(), `DROP TRIGGER fail_expiry ON occurrences; DROP FUNCTION fail_expiry()`)
+	require.NoError(t, err)
+	finish(t, s, ada, household)
+}

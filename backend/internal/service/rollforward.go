@@ -157,7 +157,7 @@ func (s *TaskService) RollForwardDue(ctx context.Context) (RollForwardSummary, e
 func (s *TaskService) putOff(ctx context.Context) error {
 	at := s.now().Add(rollForwardBackoff)
 	return s.Tx.Do(ctx, func(ctx context.Context) error {
-		return s.Households.SetRollForwardAt(ctx, at)
+		return s.Households.DeferRollForwardAt(ctx, at)
 	})
 }
 
@@ -180,11 +180,21 @@ func (s *TaskService) rollHousehold(ctx context.Context) (int, error) {
 	// starts. If that moment has already passed (the day turned while this
 	// ran), the household is due again at once.
 	next := schedule.DayStart(w.today.AddDays(1), w.loc)
+	var written bool
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
-		return s.Households.SetRollForwardAt(ctx, next)
+		var err error
+		written, err = s.Households.SetRollForwardAt(ctx, next, w.loc.String())
+		return err
 	})
 	if err != nil {
 		return w.changed, err
+	}
+	if !written {
+		// The owner changed the time zone while this visit ran: next was
+		// worked out for the old one. The household is left due, and the next
+		// visit works it out again.
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelDebug, "next roll forward not recorded: the time zone changed meanwhile")
+		return w.changed, nil
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelDebug, "household brought up to date",
 		slog.Int(keyTasks, w.changed), slog.Time(keyNextAt, next))

@@ -31,6 +31,13 @@ func (r *HouseholdRepository) Create(ctx context.Context, timeZone string, creat
 	return r0, err
 }
 
+func (r *HouseholdRepository) DeferRollForwardAt(ctx context.Context, at time.Time) error {
+	start := time.Now()
+	err := r.next.DeferRollForwardAt(ctx, at)
+	r.log.Observe(ctx, "household", "DeferRollForwardAt", start, err)
+	return err
+}
+
 func (r *HouseholdRepository) Get(ctx context.Context) (store.Household, error) {
 	start := time.Now()
 	r0, err := r.next.Get(ctx)
@@ -45,23 +52,23 @@ func (r *HouseholdRepository) GetAgentSettings(ctx context.Context) (store.Agent
 	return r0, err
 }
 
-func (r *HouseholdRepository) MoveRollForwardAt(ctx context.Context, at time.Time) error {
+func (r *HouseholdRepository) MoveRollForwardAt(ctx context.Context, at time.Time, timeZone string) (bool, error) {
 	start := time.Now()
-	err := r.next.MoveRollForwardAt(ctx, at)
+	r0, err := r.next.MoveRollForwardAt(ctx, at, timeZone)
 	r.log.Observe(ctx, "household", "MoveRollForwardAt", start, err)
-	return err
+	return r0, err
 }
 
-func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time) error {
+func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time, timeZone string) (bool, error) {
 	start := time.Now()
-	err := r.next.SetRollForwardAt(ctx, at)
+	r0, err := r.next.SetRollForwardAt(ctx, at, timeZone)
 	r.log.Observe(ctx, "household", "SetRollForwardAt", start, err)
-	return err
+	return r0, err
 }
 
-func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string, dueAt time.Time) error {
+func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string) error {
 	start := time.Now()
-	err := r.next.SetTimeZone(ctx, timeZone, dueAt)
+	err := r.next.SetTimeZone(ctx, timeZone)
 	r.log.Observe(ctx, "household", "SetTimeZone", start, err)
 	return err
 }

@@ -39,28 +39,38 @@ func (r *HouseholdRepository) Get(ctx context.Context) (store.Household, error) 
 	return store.Household{ID: h.ID, TimeZone: h.TimeZone, CreatedAt: h.CreatedAt}, nil
 }
 
-func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time) error {
+func (r *HouseholdRepository) DeferRollForwardAt(ctx context.Context, at time.Time) error {
 	q, id, err := householdQueries(ctx)
 	if err != nil {
 		return err
 	}
-	return q.SetRollForwardAt(ctx, gen.SetRollForwardAtParams{ID: id, At: at})
+	return q.DeferRollForwardAt(ctx, gen.DeferRollForwardAtParams{ID: id, At: at})
 }
 
-func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string, dueAt time.Time) error {
+func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time, timeZone string) (bool, error) {
 	q, id, err := householdQueries(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return q.SetHouseholdTimeZone(ctx, gen.SetHouseholdTimeZoneParams{ID: id, TimeZone: timeZone, DueAt: dueAt})
+	n, err := q.SetRollForwardAt(ctx, gen.SetRollForwardAtParams{ID: id, At: at, TimeZone: timeZone})
+	return n > 0, err
 }
 
-func (r *HouseholdRepository) MoveRollForwardAt(ctx context.Context, at time.Time) error {
+func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string) error {
 	q, id, err := householdQueries(ctx)
 	if err != nil {
 		return err
 	}
-	return q.MoveRollForwardAt(ctx, gen.MoveRollForwardAtParams{ID: id, At: at})
+	return q.SetHouseholdTimeZone(ctx, gen.SetHouseholdTimeZoneParams{ID: id, TimeZone: timeZone})
+}
+
+func (r *HouseholdRepository) MoveRollForwardAt(ctx context.Context, at time.Time, timeZone string) (bool, error) {
+	q, id, err := householdQueries(ctx)
+	if err != nil {
+		return false, err
+	}
+	n, err := q.MoveRollForwardAt(ctx, gen.MoveRollForwardAtParams{ID: id, At: at, TimeZone: timeZone})
+	return n > 0, err
 }
 
 // RollForwardRepository finds the households whose tasks are due to be

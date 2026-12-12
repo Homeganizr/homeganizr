@@ -17,6 +17,12 @@ func (r *HouseholdRepository) Create(ctx context.Context, timeZone string, creat
 	return r.next.Create(ctx, timeZone, createdAt)
 }
 
+// DeferRollForwardAt passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *HouseholdRepository) DeferRollForwardAt(ctx context.Context, at time.Time) error {
+	return r.next.DeferRollForwardAt(ctx, at)
+}
+
 // Get passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *HouseholdRepository) Get(ctx context.Context) (store.Household, error) {
@@ -31,20 +37,20 @@ func (r *HouseholdRepository) GetAgentSettings(ctx context.Context) (store.Agent
 
 // MoveRollForwardAt passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *HouseholdRepository) MoveRollForwardAt(ctx context.Context, at time.Time) error {
-	return r.next.MoveRollForwardAt(ctx, at)
+func (r *HouseholdRepository) MoveRollForwardAt(ctx context.Context, at time.Time, timeZone string) (bool, error) {
+	return r.next.MoveRollForwardAt(ctx, at, timeZone)
 }
 
 // SetRollForwardAt passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time) error {
-	return r.next.SetRollForwardAt(ctx, at)
+func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time, timeZone string) (bool, error) {
+	return r.next.SetRollForwardAt(ctx, at, timeZone)
 }
 
 // SetTimeZone passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string, dueAt time.Time) error {
-	return r.next.SetTimeZone(ctx, timeZone, dueAt)
+func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string) error {
+	return r.next.SetTimeZone(ctx, timeZone)
 }
 
 // UpdateAgentSettings passes the call to the next layer. Write it by hand in a sibling

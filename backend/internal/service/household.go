@@ -24,7 +24,7 @@ type HouseholdService struct {
 }
 
 // Log keys of the household's lines.
-const keyTimeZoneChanged = "time_zone_changed"
+const keyTasksFailed = "tasks_failed"
 
 // ChangeTimeZone sets the household's time zone and returns the household as
 // it now is. Owner only (ErrNotOwner); a name the server cannot load is
@@ -69,7 +69,7 @@ func (s *HouseholdService) ChangeTimeZone(ctx context.Context, zone string) (sto
 		if h.TimeZone == zone {
 			return nil
 		}
-		if err := t.Households.SetTimeZone(ctx, zone, t.now()); err != nil {
+		if err := t.Households.SetTimeZone(ctx, zone); err != nil {
 			return err
 		}
 		h.TimeZone, changed = zone, true
@@ -91,15 +91,30 @@ func (s *HouseholdService) ChangeTimeZone(ctx context.Context, zone string) (sto
 	switch {
 	case err == nil && w.failed == 0:
 		// Brought up to date: the next visit is the next day start of the new
-		// zone, which can come before the one stored for the old zone.
+		// zone, which can come before the one stored for the old zone. It is
+		// written only if the household still has the zone it was worked out
+		// for; if the owner changed it again meanwhile, the household stays
+		// due from that change.
 		next := schedule.DayStart(w.today.AddDays(1), w.loc)
-		if err := t.Tx.Do(ctx, func(ctx context.Context) error { return t.Households.MoveRollForwardAt(ctx, next) }); err != nil {
-			log.LogAttrs(ctx, slog.LevelWarn, "the next roll forward after a time zone change could not be recorded; the job will find the household due",
+		var written bool
+		err := t.Tx.Do(ctx, func(ctx context.Context) error {
+			var err error
+			written, err = t.Households.MoveRollForwardAt(ctx, next, w.loc.String())
+			return err
+		})
+		switch {
+		case err != nil:
+			log.LogAttrs(ctx, slog.LevelWarn, "the next roll forward after a time zone change could not be recorded; the household stays due",
 				observability.Err(err))
+		case !written:
+			log.LogAttrs(ctx, slog.LevelDebug, "next roll forward not recorded: the time zone changed again meanwhile")
 		}
-	case err != nil && ctx.Err() == nil && !errors.Is(err, store.ErrNotFound):
-		log.LogAttrs(ctx, slog.LevelWarn, "tasks not brought up to date after a time zone change; the job and Now will",
-			slog.Bool(keyTimeZoneChanged, true), observability.Err(err))
+	case err == nil:
+		log.LogAttrs(ctx, slog.LevelWarn, "tasks not brought up to date after a time zone change; the household stays due",
+			slog.Int(keyTasksFailed, w.failed))
+	case !errors.Is(err, store.ErrNotFound):
+		log.LogAttrs(ctx, slog.LevelWarn, "tasks not brought up to date after a time zone change; the household stays due",
+			observability.Err(err))
 	}
 	if w.changed == 0 {
 		// The walk tells the screens when it changed something. The new zone

@@ -62,6 +62,30 @@ func (q *Queries) CreateMember(ctx context.Context, arg CreateMemberParams) erro
 	return err
 }
 
+const deferRollForwardAt = `-- name: DeferRollForwardAt :exec
+UPDATE households
+SET roll_forward_at = LEAST(GREATEST(roll_forward_at, $1::timestamptz), statement_timestamp() + interval '4 days')
+WHERE id = $2
+`
+
+type DeferRollForwardAtParams struct {
+	At time.Time
+	ID uuid.UUID
+}
+
+// When the household's tasks are next to be brought up to date (00009), for a
+// visit that failed: put off a little. It never moves back: two instances
+// finishing the same household with clocks a little apart leave the later
+// time. It is never more than four days ahead of the database's clock either
+// (a day starts at most about 26 hours ahead): a value written by a clock far
+// ahead, or a wrong one, is bounded to four days ahead, so it cannot hide the
+// household from the job for longer than that. It is not brought back
+// nearer: the later time is kept.
+func (q *Queries) DeferRollForwardAt(ctx context.Context, arg DeferRollForwardAtParams) error {
+	_, err := q.db.Exec(ctx, deferRollForwardAt, arg.At, arg.ID)
+	return err
+}
+
 const getHousehold = `-- name: GetHousehold :one
 SELECT id, time_zone, created_at FROM households WHERE id = $1
 `
@@ -196,68 +220,77 @@ func (q *Queries) ListMembers(ctx context.Context, householdID uuid.UUID) ([]Lis
 	return items, nil
 }
 
-const moveRollForwardAt = `-- name: MoveRollForwardAt :exec
+const moveRollForwardAt = `-- name: MoveRollForwardAt :execrows
 UPDATE households
 SET roll_forward_at = LEAST($1::timestamptz, statement_timestamp() + interval '4 days')
-WHERE id = $2
+WHERE id = $2 AND time_zone = $3
 `
 
 type MoveRollForwardAtParams struct {
-	At time.Time
-	ID uuid.UUID
+	At       time.Time
+	ID       uuid.UUID
+	TimeZone string
 }
 
 // Sets when the household's tasks are next to be brought up to date, earlier
-// or later than before. Only a change of time zone needs it: the next day
-// start of the new zone can come before the one stored for the old zone,
-// which SetRollForwardAt would keep. Never more than four days ahead of the
-// database's clock, as there.
-func (q *Queries) MoveRollForwardAt(ctx context.Context, arg MoveRollForwardAtParams) error {
-	_, err := q.db.Exec(ctx, moveRollForwardAt, arg.At, arg.ID)
-	return err
+// or later than before, as worked out in the time zone given. Only a change
+// of time zone needs it: the next day start of the new zone can come before
+// the one stored for the old zone, which SetRollForwardAt would keep. Written
+// only while the household still has that time zone (no row otherwise, as in
+// SetRollForwardAt). Never more than four days ahead of the database's
+// clock, as there.
+func (q *Queries) MoveRollForwardAt(ctx context.Context, arg MoveRollForwardAtParams) (int64, error) {
+	result, err := q.db.Exec(ctx, moveRollForwardAt, arg.At, arg.ID, arg.TimeZone)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setHouseholdTimeZone = `-- name: SetHouseholdTimeZone :exec
 UPDATE households
-SET time_zone = $1, roll_forward_at = LEAST($2::timestamptz, statement_timestamp() + interval '4 days')
-WHERE id = $3
+SET time_zone = $1, roll_forward_at = statement_timestamp()
+WHERE id = $2
 `
 
 type SetHouseholdTimeZoneParams struct {
 	TimeZone string
-	DueAt    time.Time
 	ID       uuid.UUID
 }
 
 // The owner's change of time zone (00014), with the household due to be
-// brought up to date at once (the day it is in has changed, or may have). Both
-// are written together, so no reader sees one without the other.
+// brought up to date at once, by the database's clock (the day it is in has
+// changed, or may have). Both are written together, so no reader sees one
+// without the other.
 func (q *Queries) SetHouseholdTimeZone(ctx context.Context, arg SetHouseholdTimeZoneParams) error {
-	_, err := q.db.Exec(ctx, setHouseholdTimeZone, arg.TimeZone, arg.DueAt, arg.ID)
+	_, err := q.db.Exec(ctx, setHouseholdTimeZone, arg.TimeZone, arg.ID)
 	return err
 }
 
-const setRollForwardAt = `-- name: SetRollForwardAt :exec
+const setRollForwardAt = `-- name: SetRollForwardAt :execrows
 UPDATE households
 SET roll_forward_at = LEAST(GREATEST(roll_forward_at, $1::timestamptz), statement_timestamp() + interval '4 days')
-WHERE id = $2
+WHERE id = $2 AND time_zone = $3
 `
 
 type SetRollForwardAtParams struct {
-	At time.Time
-	ID uuid.UUID
+	At       time.Time
+	ID       uuid.UUID
+	TimeZone string
 }
 
-// When the household's tasks are next to be brought up to date (00009). It
-// never moves back: two instances finishing the same household with clocks a
-// little apart leave the later time. It is never more than four days ahead
-// of the database's clock either (a day starts at most about 26 hours
-// ahead): a value written by a clock far ahead, or a wrong one, is bounded
-// to four days ahead, so it cannot hide the household from the job for
-// longer than that. It is not brought back nearer: the later time is kept.
-func (q *Queries) SetRollForwardAt(ctx context.Context, arg SetRollForwardAtParams) error {
-	_, err := q.db.Exec(ctx, setRollForwardAt, arg.At, arg.ID)
-	return err
+// The household's next day start, as a visit worked it out in the time zone
+// it read (00009), with the same bounds as DeferRollForwardAt. It writes only
+// while the household still has that time zone: when the owner changed it
+// meanwhile, the time was worked out for a zone the household no longer has,
+// no row is written, and the household stays as the change left it, due, so
+// the next visit works it out again.
+func (q *Queries) SetRollForwardAt(ctx context.Context, arg SetRollForwardAtParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setRollForwardAt, arg.At, arg.ID, arg.TimeZone)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const tryLockRollForward = `-- name: TryLockRollForward :one

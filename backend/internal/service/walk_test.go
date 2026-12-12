@@ -90,7 +90,14 @@ func (b *board) Get(ctx context.Context) (store.Household, error) {
 	return b.oneHousehold.Get(ctx)
 }
 
-func (b *board) SetRollForwardAt(ctx context.Context, at time.Time) error {
+func (b *board) SetRollForwardAt(ctx context.Context, at time.Time, zone string) (bool, error) {
+	if b.timeZone != zone {
+		return false, nil
+	}
+	return true, b.DeferRollForwardAt(ctx, at)
+}
+
+func (b *board) DeferRollForwardAt(ctx context.Context, at time.Time) error {
 	id, _ := tenant.From(ctx)
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -421,10 +428,10 @@ func TestAnUndoIsRefusedOnceTheNextOccurrenceIsOvertaken(t *testing.T) {
 	assert.Equal(t, day(7), f.openOf(t, ctx, task.ID).Due)
 }
 
-func (b *board) SetTimeZone(context.Context, string, time.Time) error {
+func (b *board) SetTimeZone(context.Context, string) error {
 	return errors.New("not in this test")
 }
 
-func (b *board) MoveRollForwardAt(context.Context, time.Time) error {
-	return errors.New("not in this test")
+func (b *board) MoveRollForwardAt(context.Context, time.Time, string) (bool, error) {
+	return false, errors.New("not in this test")
 }

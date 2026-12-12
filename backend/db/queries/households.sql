@@ -11,35 +11,50 @@ INSERT INTO households (id, time_zone, created_at, roll_forward_at) VALUES ($1, 
 -- name: GetHousehold :one
 SELECT id, time_zone, created_at FROM households WHERE id = $1;
 
--- name: SetRollForwardAt :exec
--- When the household's tasks are next to be brought up to date (00009). It
--- never moves back: two instances finishing the same household with clocks a
--- little apart leave the later time. It is never more than four days ahead
--- of the database's clock either (a day starts at most about 26 hours
--- ahead): a value written by a clock far ahead, or a wrong one, is bounded
--- to four days ahead, so it cannot hide the household from the job for
--- longer than that. It is not brought back nearer: the later time is kept.
+-- name: DeferRollForwardAt :exec
+-- When the household's tasks are next to be brought up to date (00009), for a
+-- visit that failed: put off a little. It never moves back: two instances
+-- finishing the same household with clocks a little apart leave the later
+-- time. It is never more than four days ahead of the database's clock either
+-- (a day starts at most about 26 hours ahead): a value written by a clock far
+-- ahead, or a wrong one, is bounded to four days ahead, so it cannot hide the
+-- household from the job for longer than that. It is not brought back
+-- nearer: the later time is kept.
 UPDATE households
 SET roll_forward_at = LEAST(GREATEST(roll_forward_at, @at::timestamptz), statement_timestamp() + interval '4 days')
 WHERE id = @id;
 
+-- name: SetRollForwardAt :execrows
+-- The household's next day start, as a visit worked it out in the time zone
+-- it read (00009), with the same bounds as DeferRollForwardAt. It writes only
+-- while the household still has that time zone: when the owner changed it
+-- meanwhile, the time was worked out for a zone the household no longer has,
+-- no row is written, and the household stays as the change left it, due, so
+-- the next visit works it out again.
+UPDATE households
+SET roll_forward_at = LEAST(GREATEST(roll_forward_at, @at::timestamptz), statement_timestamp() + interval '4 days')
+WHERE id = @id AND time_zone = @time_zone;
+
 -- name: SetHouseholdTimeZone :exec
 -- The owner's change of time zone (00014), with the household due to be
--- brought up to date at once (the day it is in has changed, or may have). Both
--- are written together, so no reader sees one without the other.
+-- brought up to date at once, by the database's clock (the day it is in has
+-- changed, or may have). Both are written together, so no reader sees one
+-- without the other.
 UPDATE households
-SET time_zone = @time_zone, roll_forward_at = LEAST(@due_at::timestamptz, statement_timestamp() + interval '4 days')
+SET time_zone = @time_zone, roll_forward_at = statement_timestamp()
 WHERE id = @id;
 
--- name: MoveRollForwardAt :exec
+-- name: MoveRollForwardAt :execrows
 -- Sets when the household's tasks are next to be brought up to date, earlier
--- or later than before. Only a change of time zone needs it: the next day
--- start of the new zone can come before the one stored for the old zone,
--- which SetRollForwardAt would keep. Never more than four days ahead of the
--- database's clock, as there.
+-- or later than before, as worked out in the time zone given. Only a change
+-- of time zone needs it: the next day start of the new zone can come before
+-- the one stored for the old zone, which SetRollForwardAt would keep. Written
+-- only while the household still has that time zone (no row otherwise, as in
+-- SetRollForwardAt). Never more than four days ahead of the database's
+-- clock, as there.
 UPDATE households
 SET roll_forward_at = LEAST(@at::timestamptz, statement_timestamp() + interval '4 days')
-WHERE id = @id;
+WHERE id = @id AND time_zone = @time_zone;
 
 -- name: TryLockRollForward :one
 -- Takes, for the session, the lock that lets one caller at a time bring the
