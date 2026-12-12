@@ -20,9 +20,11 @@ export function EditorHistory({ completions, members }: { completions: TaskCompl
       ) : (
         <ul className={styles.history} role="list">
           {completions.map(({ date, member_id }, index) => {
+            // Rows have no id: a day, a person and which of that pair it is keep a row itself when another is added above it.
+            const sameBefore = completions.slice(0, index).filter((other) => other.date === date && other.member_id === member_id).length;
             const member = members.find(({ id }) => id === member_id);
             return (
-              <li key={index} className={styles.historyRow}>
+              <li key={`${date}:${member_id ?? "former"}:${sameBefore}`} className={styles.historyRow}>
                 <time dateTime={date}>
                   <span aria-hidden="true">{format.shortDayWithYear(date)}</span>
                   <span className="sr-only">{format.longDay(date)}</span>

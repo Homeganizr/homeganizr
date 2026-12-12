@@ -94,3 +94,14 @@ test("a live change brings a new completion and takes an undone one away, withou
   await vi.waitFor(() => expect(within(panel()).getAllByRole("listitem")).toHaveLength(1));
   expect(screen.getByLabelText("Title")).toHaveValue("Water the plants (mine)");
 });
+
+test("a row that was there keeps its element when a newer completion arrives above it", async () => {
+  let detail: object = { ...repeating, done_before: [{ date: "2026-11-24", member_id: samMember.id }] };
+  await openTask(detail, { [`GET ${path}`]: () => json(200, detail) });
+  const row = within(panel()).getAllByRole("listitem")[0]!;
+  act(() => FakeWebSocket.all[0]!.open());
+  detail = { ...repeating, done_before: [{ date: "2026-12-01", member_id: alex.id }, { date: "2026-11-24", member_id: samMember.id }] };
+  act(() => FakeWebSocket.all[0]!.receive({ type: "tasks.changed" }));
+  await within(panel()).findByText("Alex");
+  expect(within(panel()).getAllByRole("listitem")[1]).toBe(row);
+});

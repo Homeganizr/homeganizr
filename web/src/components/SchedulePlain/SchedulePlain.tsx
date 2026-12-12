@@ -63,7 +63,8 @@ export function SchedulePlainResult({
         {isPending ? (
           <p className={styles.dim}>{t("schedulePlain.loading")}</p>
         ) : error ? (
-          fieldRefusal ? null : <p className={styles.problem}>{problem}</p>
+          // The field's own note says it and is announced; the box repeats it, silently, so that it is not empty.
+          fieldRefusal ? <p className={styles.dim} aria-hidden="true">{problem}</p> : <p className={styles.problem}>{problem}</p>
         ) : data ? (
           <>
             <p className={styles.sentence}>{data.sentence}</p>
@@ -120,6 +121,18 @@ export function SchedulePlainWaiting({ sentence, dates, children }: { sentence: 
         <Label as="p">{t("schedulePlain.nextDates")}</Label>
         <p className={styles.more}>{dates}</p>
       </div>
+    </Frame>
+  );
+}
+
+/**
+ * The box while the rule is incomplete: it stays where it is and says what to fill in, instead of leaving the panel.
+ * `echo` marks a hint that repeats a note at a field, which is announced there and so is not announced twice.
+ */
+export function SchedulePlainHint({ hint, echo, children }: { hint: string; echo?: boolean; children?: ReactNode }) {
+  return (
+    <Frame extra={children}>
+      <p className={styles.dim} aria-hidden={echo ? "true" : undefined}>{hint}</p>
     </Frame>
   );
 }

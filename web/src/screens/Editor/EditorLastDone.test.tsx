@@ -86,7 +86,9 @@ test("a Last done that is not before today gets its note at the field, with no r
   await user.type(screen.getByLabelText("Title"), "Water");
   fireEvent.change(dateField("Last done"), { target: { value: today } });
   await user.click(screen.getByRole("button", { name: "Add task" }));
-  expect(await screen.findByText("Pick a day before today.")).toBeVisible();
+  // Said once where it is announced (the field's note); the box repeats it for the eye only.
+  const copies = await screen.findAllByText("Pick a day before today.");
+  expect(copies.filter((copy) => copy.getAttribute("aria-hidden") !== "true")).toHaveLength(1);
   expect(dateField("Last done")).toHaveFocus();
   expect(dateField("Last done")).toBeInvalid();
   expect(dateField("Last done")).toHaveAccessibleDescription(expect.stringContaining("Pick a day before today."));
@@ -104,9 +106,10 @@ test("the server's refusal of the preview names the field and its note sits at L
   });
   await user.click(screen.getByRole("radio", { name: "Last done" }));
   fireEvent.change(dateField("Last done"), { target: { value: "2020-01-01" } });
-  const note = await screen.findByText("That day is too long ago.");
-  expect(note).toBeVisible();
-  expect(screen.getAllByText("That day is too long ago.")).toHaveLength(1);
+  const copies = await screen.findAllByText("That day is too long ago.");
+  expect(copies).toHaveLength(2);
+  expect(copies.filter((copy) => copy.getAttribute("aria-hidden") !== "true")).toHaveLength(1);
+  expect(within(screen.getByRole("complementary")).getByText("That day is too long ago.")).toBeVisible();
   expect(dateField("Last done")).toBeInvalid();
   expect(dateField("Last done")).toHaveAccessibleDescription(expect.stringContaining("That day is too long ago."));
   // Changing the date takes the note away.
@@ -142,4 +145,20 @@ test("pressing Add task twice with Last done sends one request", async () => {
   release();
   await screen.findByRole("heading", { level: 1, name: "Now" });
   expect(count("POST /api/v1/tasks")).toBe(1);
+});
+
+test("a Last done that is not before today is noted as soon as it is picked, and the plain words do not ask for a day", async () => {
+  const user = await openRepeating();
+  await user.click(screen.getByRole("radio", { name: "Last done" }));
+  const side = screen.getByRole("complementary");
+  expect(within(side).getByText("Pick the day it was last done to see the dates.")).toBeVisible();
+  fireEvent.change(dateField("Last done"), { target: { value: today } });
+  expect(await screen.findAllByText("Pick a day before today.")).not.toHaveLength(0);
+  expect(dateField("Last done")).toBeInvalid();
+  expect(dateField("Last done")).toHaveAccessibleDescription(expect.stringContaining("Pick a day before today."));
+  expect(within(side).queryByText("Pick the day it was last done to see the dates.")).toBeNull();
+  expect(within(side).getByText("In plain words")).toBeVisible();
+  expect(count("POST /api/v1/tasks")).toBe(0);
+  fireEvent.change(dateField("Last done"), { target: { value: "2026-11-28" } });
+  await waitFor(() => expect(screen.queryByText("Pick a day before today.")).toBeNull());
 });

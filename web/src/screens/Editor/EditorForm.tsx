@@ -5,7 +5,7 @@ import { ServerMessage } from "../../api/serverMessage";
 import { pathWithFilter, searchOf } from "../../filters/filter";
 import { Button, ButtonLink } from "../../components/Button/Button";
 import { Chip } from "../../components/Chip/Chip";
-import { SchedulePlainResult, SchedulePlainWaiting } from "../../components/SchedulePlain/SchedulePlain";
+import { SchedulePlainHint, SchedulePlainResult, SchedulePlainWaiting } from "../../components/SchedulePlain/SchedulePlain";
 import { OptionCards } from "../../components/OptionCards/OptionCards";
 import { SegmentedControl } from "../../components/SegmentedControl/SegmentedControl";
 import { Select } from "../../components/Select/Select";
@@ -23,6 +23,7 @@ import {
   everyMin,
   hasDay,
   inputOf,
+  isDay,
   isEvery,
   ordinals,
   patterns,
@@ -153,7 +154,9 @@ export function EditorForm({ taskId, initial, members, rooms, today, from, retur
   const preview = useSchedulePreview(schedule, taskId, policyOf(draft), timeOf(draft), today);
   const usesLastDone = draft.kind === "afterCompletion" && draft.afterStart === "lastDone";
   const seedRefusal = usesLastDone && preview.error instanceof ServerMessage && preview.error.code === "invalid_schedule" ? preview.error : undefined;
-  const lastDoneProblem = problems.lastDone ?? (seedRefusal?.field === "afterCompletion.lastDone" ? seedRefusal.message : undefined);
+  // A day that is today or later is noted as soon as it is picked, as the interval is, not only on saving.
+  const lastDoneLate = usesLastDone && isDay(draft.lastDone) && today !== undefined && draft.lastDone >= today;
+  const lastDoneProblem = problems.lastDone ?? (lastDoneLate ? t("screens.editor.noteLastDone") : undefined) ?? (seedRefusal?.field === "afterCompletion.lastDone" ? seedRefusal.message : undefined);
   const endProblem = problems.end ?? (seedRefusal?.field === "afterCompletion.end" ? seedRefusal.message : undefined);
 
   const focus = (field: Exclude<Field, "save">) => {
@@ -811,13 +814,19 @@ export function EditorForm({ taskId, initial, members, rooms, today, from, retur
               {facts}
             </SchedulePlainWaiting>
           ) : (
-            <p className={styles.hint}>
-              {missingTime ? t("screens.editor.noteTime")
+            <SchedulePlainHint
+              echo={lastDoneLate}
+              hint={
+                missingTime ? t("screens.editor.noteTime")
+                : lastDoneLate ? t("screens.editor.noteLastDone")
                 : missing === "lastDone" ? t("screens.editor.pickLastDone")
                 : draft.kind === "oneOff" ? t("screens.editor.pickDay")
                 : missing === "end" ? t("screens.editor.noteEnd")
-                : t("screens.editor.pickRule")}
-            </p>
+                : t("screens.editor.pickRule")
+              }
+            >
+              {facts}
+            </SchedulePlainHint>
           )}
         </div>
         <EditorNote id={noteIds.save} text={problems.save} />

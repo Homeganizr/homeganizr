@@ -4,7 +4,7 @@ import { json, mockSession, renderApp, sam } from "../test/server";
 import { FakeWebSocket } from "../test/fakeWebSocket";
 import { alex, emptyNow, kitchen, samMember, task } from "../test/tasks";
 import { SchedulePlain } from "../components/SchedulePlain/SchedulePlain";
-import type { Schedule } from "./queries";
+import { useSchedulePreview, type Schedule } from "./queries";
 
 const every = (n: number): Schedule => ({ kind: "calendar", from: "2026-12-05", rule: { pattern: "interval", every: n, unit: "days" } });
 const body = (request: Request) => request.clone().json() as Promise<{ rule: { every: number } }>;
@@ -46,6 +46,45 @@ test("the first preview is asked for at once, without waiting", async () => {
   const server = held();
   view(1);
   await waitFor(() => expect(server.asked).toEqual([1]));
+});
+
+test("the first preview after the rule becomes complete is asked for at once, not after the wait", async () => {
+  const server = held();
+  const client = new QueryClient();
+  function Probe({ schedule }: { schedule: Schedule | null }) {
+    useSchedulePreview(schedule);
+    return null;
+  }
+  const page = (schedule: Schedule | null) => (
+    <QueryClientProvider client={client}>
+      <Probe schedule={schedule} />
+    </QueryClientProvider>
+  );
+  const result = render(page(null));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect(server.asked).toEqual([]);
+  result.rerender(page(every(1)));
+  // Well before the 300 ms of typing.
+  await waitFor(() => expect(server.asked).toEqual([1]), { timeout: 150 });
+});
+
+test("a refusal stays on screen until the next answer arrives, instead of the loading text", async () => {
+  let refuse = true;
+  fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+    const { rule } = await body(input as Request);
+    if (refuse) return json(422, { code: "invalid_schedule", message: "Not that one.", field: "rule" });
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    return json(200, { sentence: `Every ${rule.every} days.`, nextDates: [] });
+  });
+  const { change } = view(1);
+  await screen.findByText("Not that one.");
+  refuse = false;
+  change(2);
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 100)));
+  expect(screen.getByText("Not that one.")).toBeVisible();
+  expect(screen.queryByText("Working out the schedule…")).toBeNull();
+  expect(await screen.findByText("Every 2 days.")).toBeVisible();
+  expect(screen.queryByText("Not that one.")).toBeNull();
 });
 
 test("typing is waited out: a burst of changes sends one request, for the last one", async () => {

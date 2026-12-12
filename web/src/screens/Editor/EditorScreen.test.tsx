@@ -426,6 +426,8 @@ describe("the kind of schedule", () => {
     await screen.findByText("Every month after it's done.");
     const before = count("POST /api/v1/schedule/preview");
     await user.clear(screen.getByLabelText("Interval"));
+    // The box stays, with the hint inside it, and no stale sentence.
+    expect(within(screen.getByRole("complementary")).getByText("In plain words")).toBeVisible();
     expect(screen.getByText("Fill in how often to see it in plain words.")).toBeVisible();
     expect(screen.queryByText("Every month after it's done.")).toBeNull();
     expect(count("POST /api/v1/schedule/preview")).toBe(before);

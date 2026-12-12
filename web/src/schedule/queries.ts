@@ -47,19 +47,23 @@ export function useSchedulePreview(schedule: Schedule | null, taskId?: string, m
   const member = useConfirmedMember();
   const timeFormat = member?.time_format;
   const draft = hashKey([schedule, taskId, missPolicy, timeOfDay]);
-  const [settled, setSettled] = useState(draft);
+  const valid = schedule !== null;
+  const [settled, setSettled] = useState({ draft, valid });
 
+  // Only a change from one valid schedule to another is waited out (the member is typing). The first preview, once
+  // there is enough to ask about, and the end of an incomplete rule, do not wait.
+  if (settled.draft !== draft && (!settled.valid || !valid)) setSettled({ draft, valid });
   useEffect(() => {
-    if (settled === draft) return;
-    const timer = window.setTimeout(() => setSettled(draft), debounceMs);
+    if (settled.draft === draft || !settled.valid || !valid) return;
+    const timer = window.setTimeout(() => setSettled({ draft, valid }), debounceMs);
     return () => window.clearTimeout(timer);
-  }, [draft, settled]);
+  }, [draft, valid, settled]);
 
   // Switch away from the old query as soon as the draft changes. Its answer can no longer replace the last
   // settled preview during the debounce, and focus and live invalidation cannot start another read of it.
   // Wait for the saved language before asking: authenticated responses follow the account's preferences.
-  const ready = draft === settled && (!member || member.language === language);
-  return useQuery({
+  const ready = (draft === settled.draft || !settled.valid) && (!member || member.language === language);
+  const result = useQuery({
     ...schedulePreviewQuery(language, ready ? schedule : null, taskId, ready ? missPolicy : undefined, ready ? timeOfDay : undefined, timeFormat, today),
     placeholderData: (previous, query) =>
       schedule && (!member || member.language === language) && query?.queryKey[1] === language &&
@@ -67,6 +71,13 @@ export function useSchedulePreview(schedule: Schedule | null, taskId?: string, m
         ? keepPreviousData(previous)
         : undefined,
   });
+
+  // A refusal stays until the next answer arrives, as the previous dates do: the failed query has no data to keep,
+  // so it is kept here. It goes with an answer, or with a rule too incomplete to ask about.
+  const [refusal, setRefusal] = useState<unknown>(null);
+  if (result.error && refusal !== result.error) setRefusal(result.error);
+  else if (!result.error && refusal && (!schedule || (result.data && !result.isPlaceholderData))) setRefusal(null);
+  return refusal && !result.error && result.isPending ? ({ ...result, error: refusal, isError: true, status: "error", isPending: false } as unknown as typeof result) : result;
 }
 
 /**
