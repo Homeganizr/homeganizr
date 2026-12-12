@@ -212,3 +212,11 @@ func TestSchedulePreviewIsLimitedPerMember(t *testing.T) {
 	_, err = svc.Preview(signedIn(t.Context()), s, nil)
 	assert.NoError(t, err, "each member has their own allowance")
 }
+
+func (h oneHousehold) SetTimeZone(context.Context, string, time.Time) error {
+	return errors.New("not in this test")
+}
+
+func (h oneHousehold) MoveRollForwardAt(context.Context, time.Time) error {
+	return errors.New("not in this test")
+}

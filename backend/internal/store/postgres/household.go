@@ -47,6 +47,22 @@ func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time
 	return q.SetRollForwardAt(ctx, gen.SetRollForwardAtParams{ID: id, At: at})
 }
 
+func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string, dueAt time.Time) error {
+	q, id, err := householdQueries(ctx)
+	if err != nil {
+		return err
+	}
+	return q.SetHouseholdTimeZone(ctx, gen.SetHouseholdTimeZoneParams{ID: id, TimeZone: timeZone, DueAt: dueAt})
+}
+
+func (r *HouseholdRepository) MoveRollForwardAt(ctx context.Context, at time.Time) error {
+	q, id, err := householdQueries(ctx)
+	if err != nil {
+		return err
+	}
+	return q.MoveRollForwardAt(ctx, gen.MoveRollForwardAtParams{ID: id, At: at})
+}
+
 // RollForwardRepository finds the households whose tasks are due to be
 // brought up to date. It takes its queries from the identity transaction in
 // the context (IdentityTransactor.Do): it names no household, and asks the

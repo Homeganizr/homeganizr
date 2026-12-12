@@ -30,6 +30,18 @@ type HouseholdRepository interface {
 	// a visit failed. A time earlier than the one recorded is ignored, and
 	// one more than four days ahead of the database's clock is cut to that.
 	SetRollForwardAt(ctx context.Context, at time.Time) error
+	// SetTimeZone changes the household's time zone and, in the same
+	// statement, records the household as due to be brought up to date at
+	// dueAt (the owner's change of time zone: the day it is in may have
+	// changed). Neither task nor occurrence is touched. The caller has checked
+	// the name and that the member is the owner.
+	SetTimeZone(ctx context.Context, timeZone string, dueAt time.Time) error
+	// MoveRollForwardAt records when the household's tasks are next to be
+	// brought up to date, earlier or later than the time recorded, unlike
+	// SetRollForwardAt, which only moves it on. Only a change of time zone
+	// needs this: the next day start of the new zone can come first. One
+	// more than four days ahead of the database's clock is cut to that.
+	MoveRollForwardAt(ctx context.Context, at time.Time) error
 	// GetAgentSettings returns the household's limits on agents.
 	GetAgentSettings(ctx context.Context) (AgentSettings, error)
 	// UpdateAgentSettings applies a change to the household's limits on

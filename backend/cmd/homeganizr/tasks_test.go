@@ -126,7 +126,7 @@ func TestTasksFromCreationToUndo(t *testing.T) {
 
 	rec := api.do(t, http.MethodGet, "/api/v1/members", "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.JSONEq(t, fmt.Sprintf(`[{"id":%q,"name":"Ada","colour":%q}]`, me.Member.Id, me.Member.Colour), rec.Body.String())
+	assert.JSONEq(t, fmt.Sprintf(`[{"id":%q,"name":"Ada","colour":%q,"owner":true}]`, me.Member.Id, me.Member.Colour), rec.Body.String())
 
 	room := roomsAPI{s, api.cookie}.create(t, "Kitchen")
 	bins := api.create(t, taskBody(t, "  Take the bins out ", "scheduledDay", "2026-12-05", map[string]any{

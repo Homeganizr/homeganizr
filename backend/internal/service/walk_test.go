@@ -420,3 +420,11 @@ func TestAnUndoIsRefusedOnceTheNextOccurrenceIsOvertaken(t *testing.T) {
 	assert.Equal(t, schedule.Done, f.repo.occurrences[first.ID].State, "nothing changed")
 	assert.Equal(t, day(7), f.openOf(t, ctx, task.ID).Due)
 }
+
+func (b *board) SetTimeZone(context.Context, string, time.Time) error {
+	return errors.New("not in this test")
+}
+
+func (b *board) MoveRollForwardAt(context.Context, time.Time) error {
+	return errors.New("not in this test")
+}

@@ -331,3 +331,11 @@ type dueHouseholds struct {
 }
 
 func (d dueHouseholds) Due(context.Context) ([]uuid.UUID, error) { return d.ids, d.err }
+
+func (h *rollHouseholds) SetTimeZone(context.Context, string, time.Time) error {
+	return errors.New("not in this test")
+}
+
+func (h *rollHouseholds) MoveRollForwardAt(context.Context, time.Time) error {
+	return errors.New("not in this test")
+}
