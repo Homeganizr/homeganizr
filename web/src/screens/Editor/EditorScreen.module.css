@@ -2,6 +2,8 @@
 
 /* The panels count themselves: 01, 02, 03 (see Panel.module.css). */
 .editor { display: grid; gap: 18px; counter-reset: panel; }
+/* Leave room for the policy panel's number when it is absent on an existing undated task. */
+.withoutPolicy > section:nth-of-type(3) { counter-increment: panel; }
 .body { display: grid; gap: 18px; }
 .fields { display: grid; gap: 18px; }
 .cols { display: grid; gap: 18px; }
@@ -59,6 +61,21 @@
 .lifeSub { padding-top: 18px; border-top: 2px dashed var(--border-line); }
 .lifeDelete { margin: 0 var(--depth) var(--depth) 0; }
 .strong { color: var(--text-strong); }
+
+.history { display: grid; gap: 8px; padding: 0; list-style: none; }
+.historyRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 2px solid var(--border-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-page);
+}
+.historyRow time { font-weight: 700; }
 
 @media (min-width: 640px) {
   .cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }

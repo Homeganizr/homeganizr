@@ -63,6 +63,7 @@ export type TaskList = components["schemas"]["TaskList"];
 export type RunningTask = components["schemas"]["RunningTask"];
 export type PausedTask = components["schemas"]["PausedTask"];
 export type Task = components["schemas"]["Task"];
+type TaskDetail = components["schemas"]["TaskDetail"];
 /** What saving answers: the task, and the day it first shows on Now when that is a later day. */
 export type SavedTask = components["schemas"]["SavedTask"];
 export type TaskInput = components["schemas"]["TaskInput"];
@@ -248,7 +249,7 @@ export const taskQuery = (taskId: string | undefined) =>
   queryOptions({
     queryKey: taskKeys.one(taskId ?? ""),
     enabled: taskId !== undefined,
-    queryFn: async ({ signal }): Promise<Task> => {
+    queryFn: async ({ signal }): Promise<TaskDetail> => {
       const number = (readsStarted += 1);
       const task = ensureOk(await api.GET("/api/v1/tasks/{taskId}", { params: { path: { taskId: taskId ?? "" } }, signal }));
       readNumber.set(task, number);
@@ -778,7 +779,7 @@ export function useTaskLife(taskId: string) {
   const keepPaused = async (saved: SavedTask, sentAfter: number) => {
     const entry = taskKeys.one(taskId);
     await queryClient.cancelQueries({ queryKey: entry, exact: true });
-    queryClient.setQueryData<Task>(entry, (was) => (was && (readNumber.get(was) ?? 0) <= sentAfter ? { ...was, paused: saved.paused } : was));
+    queryClient.setQueryData<TaskDetail>(entry, (was) => (was && (readNumber.get(was) ?? 0) <= sentAfter ? { ...was, paused: saved.paused } : was));
     await invalidateEntries(queryClient, { queryKey: entry, exact: true });
   };
   const pause = useMutation({

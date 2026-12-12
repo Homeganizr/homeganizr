@@ -7,12 +7,14 @@
 export class ServerMessage extends Error {
   readonly status: number;
   readonly code?: string;
+  readonly field?: string;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, field?: string) {
     super(message);
     this.name = "ServerMessage";
     this.status = status;
     this.code = code;
+    this.field = field;
   }
 }
 

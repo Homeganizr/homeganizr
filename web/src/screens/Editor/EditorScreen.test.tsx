@@ -372,8 +372,8 @@ describe("the kind of schedule", () => {
     expect(screen.getByLabelText("Interval")).toHaveValue(1);
     expect(screen.getByRole("combobox", { name: "Unit" })).toHaveDisplayValue("month");
     expect(screen.getByText("after it's done")).toBeVisible();
-    expect(screen.getByLabelText("First due")).toHaveValue(today);
-    expect(screen.getByLabelText("First due")).toHaveAccessibleDescription(
+    expect(screen.getByLabelText("First due", { selector: "input[type=date]" })).toHaveValue(today);
+    expect(screen.getByLabelText("First due", { selector: "input[type=date]" })).toHaveAccessibleDescription(
       "The very first one. After that, each one is due a full interval after the day the last was done.",
     );
     expect(screen.getByRole("switch", { name: "Ends on a date" })).not.toBeChecked();
@@ -401,7 +401,8 @@ describe("the kind of schedule", () => {
   test("the plain words ask the server about the repeating schedule, and say what the dates assume", async () => {
     const { user } = await openRepeating();
     expect(await screen.findByText("Every month after it's done.")).toBeVisible();
-    expect(lastPreviewBody()).toEqual({ kind: "afterCompletion", every: 1, unit: "months", firstDue: today });
+    // The first preview of a new kind waits for the typing to settle.
+    await waitFor(() => expect(lastPreviewBody()).toEqual({ kind: "afterCompletion", every: 1, unit: "months", firstDue: today }));
     expect(screen.getByText("If each one is done on its day. Done early or late, the rest move with it.")).toBeVisible();
     await user.click(screen.getByRole("switch", { name: "Ends on a date" }));
     fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2027-01-10" } });
@@ -447,7 +448,7 @@ describe("the kind of schedule", () => {
     await user.clear(screen.getByLabelText("Interval"));
     await user.type(screen.getByLabelText("Interval"), "5");
     await user.selectOptions(screen.getByRole("combobox", { name: "Unit" }), "weeks");
-    fireEvent.change(screen.getByLabelText("First due"), { target: { value: "2026-12-20" } });
+    fireEvent.change(screen.getByLabelText("First due", { selector: "input[type=date]" }), { target: { value: "2026-12-20" } });
 
     await user.click(screen.getByRole("radio", { name: /One-off/ }));
     expect(screen.getByRole("radio", { name: "By a deadline" })).toBeChecked();
@@ -457,7 +458,7 @@ describe("the kind of schedule", () => {
     await user.click(screen.getByRole("radio", { name: /Repeats after completion/ }));
     expect(screen.getByLabelText("Interval")).toHaveValue(5);
     expect(screen.getByRole("combobox", { name: "Unit" })).toHaveDisplayValue("weeks");
-    expect(screen.getByLabelText("First due")).toHaveValue("2026-12-20");
+    expect(screen.getByLabelText("First due", { selector: "input[type=date]" })).toHaveValue("2026-12-20");
   });
 
   test("the cards move with the arrow keys", async () => {
@@ -465,7 +466,7 @@ describe("the kind of schedule", () => {
     screen.getByRole("radio", { name: /One-off/ }).focus();
     await user.keyboard("{ArrowRight}");
     expect(screen.getByRole("radio", { name: /Repeats after completion/ })).toBeChecked();
-    expect(screen.getByLabelText("First due")).toBeVisible();
+    expect(screen.getByLabelText("First due", { selector: "input[type=date]" })).toBeVisible();
   });
 
   test("the end switch shows its date when on and keeps it when switched off and on again", async () => {
@@ -512,7 +513,7 @@ describe("saving a task that repeats after completion", () => {
   test("a first due date later than today goes to Now, which says so, once", async () => {
     const { user } = await openRepeating({ "POST /api/v1/tasks": () => json(201, { ...savedAfter({ firstDue: "2026-12-12" }), shows_on_now_from: "2026-12-12" }) }, "/house");
     await user.type(screen.getByLabelText("Title"), "Change AC filter");
-    fireEvent.change(screen.getByLabelText("First due"), { target: { value: "2026-12-12" } });
+    fireEvent.change(screen.getByLabelText("First due", { selector: "input[type=date]" }), { target: { value: "2026-12-12" } });
     await user.click(screen.getByRole("button", { name: "Add task" }));
     await screen.findByRole("heading", { level: 1, name: "Now" });
     expect(await screen.findByText("Saved. It will show on Now on Saturday 12 December 2026.")).toBeVisible();
@@ -531,15 +532,16 @@ describe("saving a task that repeats after completion", () => {
     ["an interval of 0", "Interval", "0", "Pick a whole number from 1 to 999."],
     ["an interval of 1000", "Interval", "1000", "Pick a whole number from 1 to 999."],
     ["an empty first due date", "First due", "", "Pick the day it is first due."],
-  ])("%s gets its note at the field on submit, with no request", async (_name, field, value, note) => {
+  ])("%s gets its note at the field on submit, with no request", async (_name, label, value, note) => {
     const { user } = await openRepeating();
+    const field = () => screen.getByLabelText(label, { selector: "input:not([type=radio])" });
     await user.type(screen.getByLabelText("Title"), "Change AC filter");
-    fireEvent.change(screen.getByLabelText(field), { target: { value } });
+    fireEvent.change(field(), { target: { value } });
     await user.click(screen.getByRole("button", { name: "Add task" }));
     expect(await screen.findByText(note)).toBeVisible();
-    expect(screen.getByLabelText(field)).toHaveFocus();
-    expect(screen.getByLabelText(field)).toBeInvalid();
-    expect(screen.getByLabelText(field)).toHaveAccessibleDescription(expect.stringContaining(note));
+    expect(field()).toHaveFocus();
+    expect(field()).toBeInvalid();
+    expect(field()).toHaveAccessibleDescription(expect.stringContaining(note));
     expect(count("POST /api/v1/tasks")).toBe(0);
   });
 
@@ -559,18 +561,18 @@ describe("saving a task that repeats after completion", () => {
   test("the server's note about a date in the past is shown at First due", async () => {
     const { user } = await openRepeating({ "POST /api/v1/tasks": () => refusal(422, "invalid_schedule", "The first due date is in the past.") });
     await user.type(screen.getByLabelText("Title"), "Change AC filter");
-    fireEvent.change(screen.getByLabelText("First due"), { target: { value: "2026-11-01" } });
+    fireEvent.change(screen.getByLabelText("First due", { selector: "input[type=date]" }), { target: { value: "2026-11-01" } });
     await user.click(screen.getByRole("button", { name: "Add task" }));
     expect(await screen.findByText("The first due date is in the past.")).toBeVisible();
-    expect(screen.getByLabelText("First due")).toHaveFocus();
-    expect(screen.getByLabelText("First due")).toHaveAccessibleDescription(expect.stringContaining("The first due date is in the past."));
+    expect(screen.getByLabelText("First due", { selector: "input[type=date]" })).toHaveFocus();
+    expect(screen.getByLabelText("First due", { selector: "input[type=date]" })).toHaveAccessibleDescription(expect.stringContaining("The first due date is in the past."));
     expect(screen.getByLabelText("Title")).toHaveValue("Change AC filter");
   });
 
   test("the server's note about an end before the first due date is shown at the End date", async () => {
     const { user } = await openRepeating({ "POST /api/v1/tasks": () => refusal(422, "invalid_schedule", "The end date is before the first due date.") });
     await user.type(screen.getByLabelText("Title"), "Change AC filter");
-    fireEvent.change(screen.getByLabelText("First due"), { target: { value: "2026-12-20" } });
+    fireEvent.change(screen.getByLabelText("First due", { selector: "input[type=date]" }), { target: { value: "2026-12-20" } });
     await user.click(screen.getByRole("switch", { name: "Ends on a date" }));
     fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-12-10" } });
     await user.click(screen.getByRole("button", { name: "Add task" }));
@@ -582,7 +584,7 @@ describe("saving a task that repeats after completion", () => {
   test("a server note goes as soon as the field it sits on changes; the two dates answer for each other", async () => {
     const { user } = await openRepeating({ "POST /api/v1/tasks": () => refusal(422, "invalid_schedule", "The end date is before the first due date.") });
     await user.type(screen.getByLabelText("Title"), "Change AC filter");
-    fireEvent.change(screen.getByLabelText("First due"), { target: { value: "2026-12-20" } });
+    fireEvent.change(screen.getByLabelText("First due", { selector: "input[type=date]" }), { target: { value: "2026-12-20" } });
     await user.click(screen.getByRole("switch", { name: "Ends on a date" }));
     fireEvent.change(screen.getByLabelText("End date"), { target: { value: "2026-12-10" } });
     await user.click(screen.getByRole("button", { name: "Add task" }));
@@ -591,7 +593,7 @@ describe("saving a task that repeats after completion", () => {
     expect(screen.queryByText("The end date is before the first due date.")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Add task" }));
     expect(await screen.findByText("The end date is before the first due date.")).toBeVisible();
-    fireEvent.change(screen.getByLabelText("First due"), { target: { value: "2026-12-05" } });
+    fireEvent.change(screen.getByLabelText("First due", { selector: "input[type=date]" }), { target: { value: "2026-12-05" } });
     expect(screen.queryByText("The end date is before the first due date.")).toBeNull();
   });
 
@@ -637,7 +639,7 @@ describe("saving a task that repeats after completion", () => {
     await user.type(screen.getByLabelText("Title"), "Change AC filter");
     await user.click(screen.getByRole("button", { name: "Add task" }));
     await waitFor(() => expect(count("POST /api/v1/tasks")).toBe(1));
-    for (const field of [screen.getByLabelText("Interval"), screen.getByLabelText("First due"), screen.getByRole("combobox", { name: "Unit" }), screen.getByRole("switch", { name: "Ends on a date" }), screen.getByRole("radio", { name: /One-off/ })]) {
+    for (const field of [screen.getByLabelText("Interval"), screen.getByLabelText("First due", { selector: "input[type=date]" }), screen.getByRole("combobox", { name: "Unit" }), screen.getByRole("switch", { name: "Ends on a date" }), screen.getByRole("radio", { name: /One-off/ })]) {
       expect(field).toHaveAttribute("aria-disabled", "true");
     }
     await user.click(screen.getByRole("radio", { name: /One-off/ }));
@@ -880,7 +882,7 @@ describe("editing a task that repeats after completion", () => {
     expect(screen.getByRole("radio", { name: /Repeats after completion/ })).toBeChecked();
     expect(screen.getByLabelText("Interval")).toHaveValue(1);
     expect(screen.getByRole("combobox", { name: "Unit" })).toHaveDisplayValue("month");
-    expect(screen.getByLabelText("First due")).toHaveValue("2026-11-02");
+    expect(screen.getByLabelText("First due", { selector: "input[type=date]" })).toHaveValue("2026-11-02");
     expect(screen.getByRole("switch", { name: "Ends on a date" })).not.toBeChecked();
     expect(screen.getByRole("radio", { name: "Alex" })).toBeChecked();
   });
@@ -983,7 +985,7 @@ describe("editing a task that repeats after completion", () => {
     await screen.findByLabelText("Title");
     await user.click(screen.getByRole("radio", { name: /Repeats after completion/ }));
     expect(screen.getByLabelText("Interval")).toHaveValue(1);
-    expect(screen.getByLabelText("First due")).toHaveValue(today);
+    expect(screen.getByLabelText("First due", { selector: "input[type=date]" })).toHaveValue(today);
     await user.click(screen.getByRole("button", { name: "Save task" }));
     await screen.findByRole("heading", { level: 1, name: "Now" });
     expect(server.bodies[`PUT /api/v1/tasks/${oneOff.id}`]).toEqual([
@@ -1078,7 +1080,7 @@ describe("tasks that repeat on the calendar", () => {
     );
     expect(screen.getByRole("switch", { name: "Ends on a date" })).not.toBeChecked();
     expect(await screen.findByText("Every week, counted from Wednesday 2 December 2026.")).toBeVisible();
-    expect(previews().at(-1)).toEqual({ kind: "calendar", from: today, rule: { pattern: "interval", every: 1, unit: "weeks" } });
+    await waitFor(() => expect(previews().at(-1)).toEqual({ kind: "calendar", from: today, rule: { pattern: "interval", every: 1, unit: "weeks" } }));
     expect(previewSearches().at(-1)).toBe("?missPolicy=autoDiscard");
     expect(screen.getByText("Fixed to the calendar: doing it early or late never moves the next one.")).toBeVisible();
     expect(screen.getByText("Wednesday 2 December 2026")).toBeVisible();
