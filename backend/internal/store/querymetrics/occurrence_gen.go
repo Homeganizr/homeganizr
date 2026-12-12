@@ -69,6 +69,13 @@ func (r *OccurrenceRepository) Latest(ctx context.Context, taskID uuid.UUID) (st
 	return r0, err
 }
 
+func (r *OccurrenceRepository) ListCompletions(ctx context.Context, taskID uuid.UUID) ([]store.TaskCompletion, error) {
+	start := time.Now()
+	r0, err := r.next.ListCompletions(ctx, taskID)
+	r.c.observe("occurrence", "ListCompletions", start, err)
+	return r0, err
+}
+
 func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurrence, error) {
 	start := time.Now()
 	r0, err := r.next.ListOpen(ctx)

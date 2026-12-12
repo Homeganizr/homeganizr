@@ -26,9 +26,15 @@ const (
 	FirstDueRequired     Reason = "first_due_required"
 	FirstDueInvalid      Reason = "first_due_invalid" // not a real date
 	FirstDuePast         Reason = "first_due_past"    // before today
-	EndInvalid           Reason = "end_invalid"       // not a real date
-	EndBeforeStart       Reason = "end_before_start"  // ValidationError.Start is the start
-	EndPast              Reason = "end_past"          // an edited end date before today
+	LastDoneNewTaskOnly  Reason = "last_done_new_task_only"
+	LastDoneWithFirstDue Reason = "last_done_with_first_due"
+	LastDoneInvalid      Reason = "last_done_invalid"
+	LastDoneNotEarlier   Reason = "last_done_not_earlier"
+	LastDoneDueInvalid   Reason = "last_done_due_invalid"
+	LastDoneDuePast      Reason = "last_done_due_past"
+	EndInvalid           Reason = "end_invalid"      // not a real date
+	EndBeforeStart       Reason = "end_before_start" // ValidationError.Start is the start
+	EndPast              Reason = "end_past"         // an edited end date before today
 	NoDateBeforeEnd      Reason = "no_date_before_end"
 	PatternUnknown       Reason = "pattern_unknown"
 	FromRequired         Reason = "from_required"
@@ -59,6 +65,12 @@ var reasonMessages = map[Reason]i18n.MessageID{
 	FirstDueRequired:     i18n.ScheduleInvalidFirstDueRequired,
 	FirstDueInvalid:      i18n.ScheduleInvalidFirstDueInvalid,
 	FirstDuePast:         i18n.ScheduleInvalidFirstDuePast,
+	LastDoneNewTaskOnly:  i18n.ScheduleInvalidLastDoneNewTaskOnly,
+	LastDoneWithFirstDue: i18n.ScheduleInvalidLastDoneWithFirstDue,
+	LastDoneInvalid:      i18n.ScheduleInvalidLastDoneInvalid,
+	LastDoneNotEarlier:   i18n.ScheduleInvalidLastDoneNotEarlier,
+	LastDoneDueInvalid:   i18n.ScheduleInvalidLastDoneDueInvalid,
+	LastDoneDuePast:      i18n.ScheduleInvalidLastDoneDuePast,
 	EndInvalid:           i18n.ScheduleInvalidEndInvalid,
 	EndBeforeStart:       i18n.ScheduleInvalidEndBeforeStart,
 	EndPast:              i18n.ScheduleInvalidEndPast,

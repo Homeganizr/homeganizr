@@ -4,7 +4,8 @@ import { ServerMessage } from "./serverMessage";
 export function serverError(error: unknown, status: number): Error {
   if (typeof error === "object" && error !== null && "message" in error && typeof error.message === "string") {
     const code = "code" in error && typeof error.code === "string" ? error.code : undefined;
-    return new ServerMessage(error.message, status, code); // already in our language: the request sent Accept-Language
+    const field = "field" in error && typeof error.field === "string" ? error.field : undefined;
+    return new ServerMessage(error.message, status, code, field);
   }
   return Object.assign(new Error(`unexpected answer (${status})`), { status });
 }

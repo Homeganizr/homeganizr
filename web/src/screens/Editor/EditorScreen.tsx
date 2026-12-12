@@ -8,6 +8,7 @@ import { EmptyState } from "../../components/EmptyState/EmptyState";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { useMembers } from "../../members/queries";
 import { useRooms } from "../../rooms/queries";
+import { useMe } from "../../session/queries";
 import { PageHead } from "../../shell/PageHead";
 import { backTarget, openedFromTasks, openedFromUpcoming } from "../../tasks/backTarget";
 import { useNow, useTask } from "../../tasks/queries";
@@ -31,7 +32,8 @@ export function EditorScreen() {
   const { state } = useLocation();
   const from = backTarget(state);
   const upcoming = openedFromUpcoming(state);
-  const now = useNow();
+  const me = useMe().data;
+  const now = useNow({ householdTimeZone: me?.household.time_zone });
   const members = useMembers();
   const rooms = useRooms();
   const task = useTask(malformed ? undefined : taskId);
@@ -97,6 +99,7 @@ export function EditorScreen() {
           from={from}
           onDeleting={setDeleting}
           returnsHere={upcoming || openedFromTasks(state)}
+          completions={task.data?.done_before}
           current={task.data ? { title: task.data.title, paused: task.data.paused, repeats: task.data.schedule.kind !== "oneOff" } : undefined}
         />
       ) : (

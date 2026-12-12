@@ -49,6 +49,12 @@ func (r *OccurrenceRepository) Latest(ctx context.Context, taskID uuid.UUID) (st
 	return r.next.Latest(ctx, taskID)
 }
 
+// ListCompletions passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *OccurrenceRepository) ListCompletions(ctx context.Context, taskID uuid.UUID) ([]store.TaskCompletion, error) {
+	return r.next.ListCompletions(ctx, taskID)
+}
+
 // ListOpen passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurrence, error) {

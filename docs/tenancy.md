@@ -135,7 +135,7 @@ sequenceDiagram
 
 Member and invite reads, limits and uniqueness rules apply to current rows. The identity lookup for an invite also excludes withdrawn rows. See the [[product#Principles|deletion rule]].
 
-Restrictive row-level policies hide removed rooms, members and invites from the application role, including identity lookups. Removal runs through household-scoped database functions that check the actor and perform the mark and clean-up together. Foreign keys still enforce household and row identity. New task assignments and other operational references also check that the target is current and lock it against removal. The audit fields can still name a former member.
+Restrictive row-level policies hide removed rooms, members and invites from the application role, including identity lookups. Removal runs through household-scoped database functions that check the actor and perform the mark and clean-up together. Foreign keys still enforce household and row identity. New task assignments and other operational references also check that the target is current and lock it against removal. The audit fields can still name a former member. The task editor's [[scheduling#Completion history|completion history]] is read in the household's snapshot through the same policies, so a completion by a removed member keeps its date and carries no member id.
 
 The member-facing rules are in [[product#Members and invites]]. An invite follows the pattern of [[#Household email confirmation]]: a random token sent by email, only its hash stored, carried in the URL fragment of a public screen (`/join`), and exchanged together with a password for a member and a session. It reuses that slice's mail queue and counters.
 

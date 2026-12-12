@@ -79,13 +79,7 @@ func (h *Handler) PreviewSchedule(ctx context.Context, req gen.PreviewScheduleRe
 	}
 	var invalid *schedule.ValidationError
 	if errors.As(err, &invalid) {
-		// A refusal: logged once, here, with the engine's field path and its
-		// stable reason, never the values the client sent.
-		observability.Refused(ctx, http.StatusUnprocessableEntity, codeInvalidSchedule, invalid.Field, string(invalid.Reason))
-		return gen.PreviewSchedule422JSONResponse{
-			Code:    codeInvalidSchedule,
-			Message: invalid.Message(i18n.Language(ctx)),
-		}, nil
+		return gen.PreviewSchedule422JSONResponse(invalidTaskSchedule(ctx, invalid)), nil
 	}
 	if err != nil {
 		return nil, err
@@ -180,10 +174,11 @@ func decodeSchedule(in gen.Schedule) (schedule.Schedule, error) {
 			return schedule.Schedule{}, err
 		}
 		return schedule.Schedule{Kind: schedule.OneOffKind, OneOff: o}, nil
-	case gen.AfterCompletionSchedule:
+	case gen.AfterCompletionInput:
 		return schedule.Schedule{Kind: schedule.AfterCompletionKind, AfterCompletion: schedule.AfterCompletion{
 			Interval: schedule.Interval{Every: s.Every, Unit: unitFromAPI(s.Unit)},
-			FirstDue: dateFromAPI(s.FirstDue),
+			FirstDue: optionalDateFromAPI(s.FirstDue),
+			LastDone: optionalDateFromAPI(s.LastDone),
 			End:      optionalDateFromAPI(s.End),
 		}}, nil
 	case gen.CalendarSchedule:

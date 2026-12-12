@@ -288,21 +288,32 @@ func byCreation(a, b store.NowOccurrence) int {
 	return cmp.Or(a.Task.CreatedAt.Compare(b.Task.CreatedAt), slices.Compare(a.Task.ID[:], b.Task.ID[:]))
 }
 
-// Get returns a task. A task that is not the household's is ErrTaskNotFound.
-func (s *TaskService) Get(ctx context.Context, id uuid.UUID) (store.Task, error) {
+// TaskDetail is the task definition and its recent completions for the editor.
+type TaskDetail struct {
+	store.Task
+	DoneBefore []store.TaskCompletion
+}
+
+// Get returns an editor's task and completions from the same snapshot.
+// A task that is not the household's is ErrTaskNotFound.
+func (s *TaskService) Get(ctx context.Context, id uuid.UUID) (TaskDetail, error) {
 	if _, ok := auth.From(ctx); !ok {
-		return store.Task{}, errNotSignedIn
+		return TaskDetail{}, errNotSignedIn
 	}
-	var task store.Task
-	err := s.Tx.Do(ctx, func(ctx context.Context) error {
-		var err error
-		task, err = s.Tasks.Get(ctx, id)
+	var detail TaskDetail
+	err := s.Tx.DoSnapshot(ctx, func(ctx context.Context) error {
+		task, err := s.Tasks.Get(ctx, id)
 		if errors.Is(err, store.ErrNotFound) {
 			return ErrTaskNotFound
 		}
+		if err != nil {
+			return err
+		}
+		detail.Task = task
+		detail.DoneBefore, err = s.Occurrences.ListCompletions(ctx, id)
 		return err
 	})
-	return task, err
+	return detail, err
 }
 
 // SavedTask is a task just created or edited, and the first day it will be
@@ -366,6 +377,10 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (SavedTask, erro
 		// moment the change is made, not when it started waiting.
 		now := s.now()
 		today, err := s.today(ctx, now)
+		if err != nil {
+			return err
+		}
+		fields.Schedule, err = schedule.ResolveNewSchedule(fields.Schedule, today)
 		if err != nil {
 			return err
 		}

@@ -14,15 +14,28 @@
 .problem { color: var(--text-strong); font-weight: 700; line-height: 1.35; }
 .preview { margin-top: 16px; padding-top: 14px; border-top: 2px dashed var(--border-line); }
 .list { display: grid; gap: 8px; margin-top: 10px; padding: 0; list-style: none; }
-.item { font-weight: 700; }
-.item::before {
-  content: "";
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 10px;
-  background: var(--state-lit);
+.item { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.weekday {
+  flex: none;
+  min-width: 46px;
+  padding: 4px 3px 3px;
+  border: 2px solid var(--state-slab);
+  text-align: center;
+  font-family: var(--font-pixel);
+  font-size: 0.6875rem;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--state-soft);
 }
+.item[aria-current="date"] .weekday {
+  border-color: var(--state-lit);
+  background: var(--state-lit);
+  color: var(--text-on-lit);
+}
+.today { margin-left: 10px; font-size: var(--fs-small); font-weight: 700; color: var(--state-soft); }
+.today::before { content: "· "; }
 .more { margin-top: 8px; font-size: var(--fs-small); color: var(--text-dim); }
 .extra { margin-top: 16px; padding-top: 14px; border-top: 2px dashed var(--border-line); }
 @media (min-width: 1000px) {

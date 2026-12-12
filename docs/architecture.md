@@ -195,5 +195,5 @@ Wiring, at startup, from configuration:
 | `backend/internal/auth/` | The authenticator: from a carried proof to a member of a household. |
 | `backend/internal/clientaddr/` | The client's network address, with trusted proxies. |
 | `backend/internal/events/` | Event publisher and WebSocket hub. |
-| `backend/db/migrations/`, `backend/db/queries/` | SQL migrations and sqlc queries. |
+| `backend/db/migrations/`, `backend/db/queries/` | SQL migrations and sqlc queries. An index on a table that already holds rows is built without blocking writes: the migration is marked `-- +goose NO TRANSACTION`, drops the index concurrently if it exists (a concurrent build that failed leaves an invalid index behind, and this lets the migration run again), then creates it concurrently. The down drops it concurrently. |
 | `web/` | The React app; `web/src/api/gen/` holds generated client types, never edited. |

@@ -15,6 +15,8 @@ export type SchedulePlainProps = {
   /** What happens when the day passes, so that the dates take it into account. */
   missPolicy?: MissPolicy;
   timeOfDay?: string;
+  /** The household's calendar day. */
+  today?: string;
   /** Facts the editor adds under a dashed rule (the person, the room, what happens if the day passes). */
   children?: ReactNode;
 };
@@ -37,10 +39,21 @@ function Frame({ children, extra }: { children: ReactNode; extra?: ReactNode }) 
  * "In plain words": the sentence, its secondary note and the next dates, for a schedule.
  * `children` are facts the editor adds under a dashed rule (the person and the room). The editor shows it beside the fields; the text comes from the server, in the current language.
  */
-export function SchedulePlain({ schedule, taskId, missPolicy, timeOfDay, children }: SchedulePlainProps) {
+export function SchedulePlain({ schedule, taskId, missPolicy, timeOfDay, today, children }: SchedulePlainProps) {
+  const preview = useSchedulePreview(schedule, taskId, missPolicy, timeOfDay, today);
+  return <SchedulePlainResult preview={preview} today={today}>{children}</SchedulePlainResult>;
+}
+
+export function SchedulePlainResult({
+  preview: { data, error, isPending }, today, fieldRefusal, children,
+}: {
+  preview: ReturnType<typeof useSchedulePreview>;
+  today?: string;
+  fieldRefusal?: boolean;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
   const format = useFormat();
-  const { data, error, isPending } = useSchedulePreview(schedule, taskId, missPolicy, timeOfDay);
   // The server's own message when it gave one; otherwise (unreachable, or no answer) our plain sentence.
   const problem = error instanceof ServerMessage ? error.message : t("schedulePlain.unavailable");
 
@@ -50,32 +63,40 @@ export function SchedulePlain({ schedule, taskId, missPolicy, timeOfDay, childre
         {isPending ? (
           <p className={styles.dim}>{t("schedulePlain.loading")}</p>
         ) : error ? (
-          <p className={styles.problem}>{problem}</p>
-        ) : (
+          // The field's own note says it and is announced; the box repeats it, silently, so that it is not empty.
+          fieldRefusal ? <p className={styles.dim} aria-hidden="true">{problem}</p> : <p className={styles.problem}>{problem}</p>
+        ) : data ? (
           <>
             <p className={styles.sentence}>{data.sentence}</p>
             {data.note && <p className={styles.note}>{data.note}</p>}
           </>
-        )}
+        ) : null}
       </div>
       {!error && data && data.nextDates.length > 0 && (
         <div className={styles.preview}>
           <Label as="p">{t("schedulePlain.nextDates")}</Label>
           <ol className={styles.list}>
             {data.nextDates.map((day) => (
-              <li key={day} className={styles.item}>
-                <time dateTime={day}>{format.longDay(day)}</time>
+              <li key={day} className={styles.item} aria-current={day === today ? "date" : undefined}>
+                <span className={styles.weekday} aria-hidden="true">{format.weekdayShort(day)}</span>
+                <span>
+                  <time dateTime={day}>
+                    <span aria-hidden="true">{format.shortDayMonthYear(day)}</span>
+                    <span className="sr-only">{format.longDay(day)}</span>
+                  </time>
+                  {day === today ? <span className={styles.today}>{t("schedulePlain.today")}</span> : null}
+                </span>
               </li>
             ))}
           </ol>
-          {schedule.kind === "afterCompletion" ? (
+          {data.kind === "afterCompletion" ? (
             <p className={styles.more}>{data.nextDates.length < 3 ? t("schedulePlain.thenEnds") : t("schedulePlain.afterAssumption")}</p>
-          ) : schedule.kind === "calendar" && data.nextDates.length < 3 ? (
+          ) : data.kind === "calendar" && data.nextDates.length < 3 ? (
             <p className={styles.more}>{t("schedulePlain.thenEnds")}</p>
           ) : null}
         </div>
       )}
-      {!error && data && data.nextDates.length === 0 && schedule.kind === "calendar" ? (
+      {!error && data && data.nextDates.length === 0 && data.kind === "calendar" ? (
         <div className={styles.preview}>
           <Label as="p">{t("schedulePlain.nextDates")}</Label>
           <p className={styles.more}>{t("schedulePlain.noDatesLeft")}</p>
@@ -100,6 +121,18 @@ export function SchedulePlainWaiting({ sentence, dates, children }: { sentence: 
         <Label as="p">{t("schedulePlain.nextDates")}</Label>
         <p className={styles.more}>{dates}</p>
       </div>
+    </Frame>
+  );
+}
+
+/**
+ * The box while the rule is incomplete: it stays where it is and says what to fill in, instead of leaving the panel.
+ * `echo` marks a hint that repeats a note at a field, which is announced there and so is not announced twice.
+ */
+export function SchedulePlainHint({ hint, echo, children }: { hint: string; echo?: boolean; children?: ReactNode }) {
+  return (
+    <Frame extra={children}>
+      <p className={styles.dim} aria-hidden={echo ? "true" : undefined}>{hint}</p>
     </Frame>
   );
 }
