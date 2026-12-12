@@ -3,7 +3,7 @@ import type { components } from "../api/gen/schema";
 import { applyAgentSettingsChanged, applyAgentTokensChanged } from "../agents/queries";
 import { applyInvitesChanged, applyMembersChanged } from "../members/queries";
 import { applyRoomsChanged } from "../rooms/queries";
-import { applyMeUpdated, endSession } from "../session/queries";
+import { applyHouseholdChanged, applyMeUpdated, endSession } from "../session/queries";
 import { applyTasksChanged, invalidateNow, invalidateTaskList, invalidateUpcoming } from "../tasks/queries";
 import { setServerVersion } from "./version";
 
@@ -33,6 +33,9 @@ export function applyMessage(queryClient: QueryClient, message: WSMessage, conne
       void invalidateUpcoming(queryClient);
       void invalidateTaskList(queryClient);
       return;
+    case "household.changed":
+      // The time zone changed. A tasks.changed message follows it, so Now, Upcoming and All tasks read their lists again.
+      return applyHouseholdChanged(queryClient);
     case "tasks.changed":
       return applyTasksChanged(queryClient);
     case "members.changed":

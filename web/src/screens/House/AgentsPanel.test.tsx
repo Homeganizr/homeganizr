@@ -56,15 +56,21 @@ async function open(initial: Partial<State> = {}, extra: Handlers | ((state: Sta
   await waitFor(() => expect(FakeWebSocket.all).toHaveLength(1));
   const socket = FakeWebSocket.all[0]!;
   act(() => socket.open());
-  await within(panel()).findByText("What agents may do");
-  await within(panel()).findAllByText(/^Agents (can|cannot) use the household/);
+  await within(limits()).findByText("What agents may do");
+  await within(limits()).findAllByText(/^Agents (can|cannot) use the household/);
   return { state, socket, user: userEvent.setup(), ...view };
 }
 const panel = () => screen.getByRole("region", { name: "Agents" });
+const limits = () => screen.getByRole("region", { name: "Household" });
 const count = (key: string) => server.requests.filter((request) => request === key).length;
-const master = () => within(panel()).getByRole("switch", { name: "Agents can use the household" });
-const toolSwitch = (name: string) => within(panel()).getByRole("switch", { name });
-const disclosure = (index: number) => within(panel()).getAllByRole("button", { name: /^Choose allowed tools$|^Choose tools$|^See tools$/ })[index]!;
+const master = () => within(limits()).getByRole("switch", { name: "Agents can use the household" });
+const formSwitch = (name: string) => within(panel()).getByRole("switch", { name });
+const toolSwitch = (name: string) => within(limits()).getByRole("switch", { name });
+/** Index 0 is the limits' key (Household panel); index 1 is the new-token form's "Choose tools" (Agents panel). */
+const disclosure = (index: number) =>
+  index === 0
+    ? within(limits()).getByRole("button", { name: /^Choose allowed tools$|^See tools$/ })
+    : within(panel()).getByRole("button", { name: "Choose tools" });
 const signal = (socket: FakeWebSocket, type: string) => act(() => socket.receive({ type }));
 const pressTwice = (element: HTMLElement) =>
   act(() => {
@@ -81,10 +87,12 @@ function held(answer: () => Response) {
   return { release: () => release(), handler: async () => (await wait, answer()) };
 }
 
-test("the panel holds the limits, the tokens and the new-token form in that order", async () => {
+test("the Agents panel holds the tokens and the new-token form, and says where the limits are", async () => {
   await open();
   const headings = within(panel()).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-  expect(headings).toEqual(["What agents may do", "Your tokens", "New token"]);
+  expect(headings).toEqual(["Your tokens", "New token"]);
+  expect(within(panel()).getByText("The household's limits on what agents may do are in the Household panel.")).toBeVisible();
+  expect(within(limits()).getByText("What agents may do")).toBeVisible();
   expect(within(panel()).getByText("You have no tokens yet. Make one below to give an agent access.")).toBeVisible();
 });
 
@@ -92,27 +100,27 @@ describe("the household's limits", () => {
   test("the owner has a switch for agent access as a whole, and one per tool under the four groups, behind Choose tools", async () => {
     const { user } = await open();
     expect(master()).toBeChecked();
-    expect(within(panel()).queryByRole("switch", { name: "Read Now" })).toBeNull();
+    expect(within(limits()).queryByRole("switch", { name: "Read Now" })).toBeNull();
     await user.click(disclosure(0));
     expect(disclosure(0)).toHaveAttribute("aria-expanded", "true");
-    expect(Array.from(panel().querySelectorAll("legend")).map((legend) => legend.textContent).slice(0, 4)).toEqual(["Reading", "Tasks", "Rooms", "You"]);
+    expect(Array.from(limits().querySelectorAll("legend")).map((legend) => legend.textContent).slice(0, 4)).toEqual(["Reading", "Tasks", "Rooms", "You"]);
     expect(toolSwitch("Complete a task")).toBeChecked();
     expect(toolSwitch("Read Now")).toBeChecked();
-    expect(within(panel()).queryByText("get_now")).toBeNull();
-    expect(within(panel()).queryByText("complete_occurrence")).toBeNull();
+    expect(within(limits()).queryByText("get_now")).toBeNull();
+    expect(within(limits()).queryByText("complete_occurrence")).toBeNull();
   });
 
   test("a member who is not the owner reads the same facts in plain words, with no switch to press", async () => {
     const { user } = await open({ settings: { ...openSettings, disabled_tools: ["delete_task", "delete_room"] } }, {}, notOwner);
-    expect(within(panel()).getByText(/^Agents can use the household\./)).toBeVisible();
-    expect(within(panel()).getByText(/Switched off: .*Delete a task.*Only the owner of the household changes this\./)).toBeVisible();
-    expect(within(panel()).queryAllByRole("switch")).toHaveLength(0);
+    expect(within(limits()).getByText(/^Agents can use the household\./)).toBeVisible();
+    expect(within(limits()).getByText(/Switched off: .*Delete a task.*Only the owner of the household changes this\./)).toBeVisible();
+    expect(within(limits()).queryAllByRole("switch")).toHaveLength(0);
     await user.click(disclosure(0));
-    expect(within(panel()).getByRole("button", { name: "See tools" })).toHaveAttribute("aria-expanded", "true");
-    const row = within(panel()).getByText("Delete a task", { selector: "span[class*=toolName]" }).closest("li")!;
+    expect(within(limits()).getByRole("button", { name: "See tools" })).toHaveAttribute("aria-expanded", "true");
+    const row = within(limits()).getByText("Delete a task", { selector: "span[class*=toolName]" }).closest("li")!;
     expect(within(row).getByText("Switched off")).toBeVisible();
-    expect(within(within(panel()).getByText("Read Now").closest("li")!).getByText("Allowed")).toBeVisible();
-    expect(within(panel()).queryAllByRole("switch")).toHaveLength(0);
+    expect(within(within(limits()).getByText("Read Now").closest("li")!).getByText("Allowed")).toBeVisible();
+    expect(within(limits()).queryAllByRole("switch")).toHaveLength(0);
     await act(async () => {});
     expect(count(patch)).toBe(0);
   });
@@ -120,7 +128,7 @@ describe("the household's limits", () => {
   test("switching agent access off saves at once, says so, shows the plain line and keeps the tool switches as stored", async () => {
     const { user, state } = await open({ settings: { ...openSettings, disabled_tools: ["delete_task"] } });
     await user.click(master());
-    expect(await within(panel()).findByText(/Agents cannot use the household right now/)).toBeVisible();
+    expect(await within(limits()).findByText(/Agents cannot use the household right now/)).toBeVisible();
     expect(server.bodies[patch]).toEqual([{ enabled: false }]);
     expect(state.settings.enabled).toBe(false);
     expect(await screen.findByText("Agent access switched off.")).toBeInTheDocument();
@@ -128,7 +136,7 @@ describe("the household's limits", () => {
     expect(toolSwitch("Delete a task")).not.toBeChecked();
     expect(toolSwitch("Read Now")).toBeChecked();
     await user.click(master());
-    await waitFor(() => expect(within(panel()).queryByText(/cannot use the household right now/)).toBeNull());
+    await waitFor(() => expect(within(limits()).queryByText(/cannot use the household right now/)).toBeNull());
   });
 
   test("switching a tool off or on sends only that tool, as a delta, and the others stay as they are", async () => {
@@ -145,7 +153,7 @@ describe("the household's limits", () => {
   test("a refused save puts the switch back and shows the server's note in the note style", async () => {
     const { user } = await open({}, { [patch]: () => refusal(403, "not_household_owner", "Only the household's owner can change this.") });
     await user.click(master());
-    expect(await within(panel()).findByText("Only the household's owner can change this.")).toBeVisible();
+    expect(await within(limits()).findByText("Only the household's owner can change this.")).toBeVisible();
     expect(master()).toBeChecked();
     await user.click(disclosure(0));
     await user.click(toolSwitch("Read Now"));
@@ -156,7 +164,7 @@ describe("the household's limits", () => {
   test("a failure with no words of the server's shows our plain note", async () => {
     const { user } = await open({}, { [patch]: () => json(500, { nope: true }) });
     await user.click(master());
-    expect(await within(panel()).findByText("That could not be saved. Try again in a moment.")).toBeVisible();
+    expect(await within(limits()).findByText("That could not be saved. Try again in a moment.")).toBeVisible();
     expect(master()).toBeChecked();
   });
 
@@ -254,14 +262,14 @@ describe("the household's limits", () => {
     let fail = true;
     server = mockSession(sam, { [settingsPath]: () => (fail ? json(500, { code: "internal", message: "x" }) : json(200, openSettings)), [tokensPath]: () => json(200, []) });
     renderApp("/house");
-    const retry = await within(await screen.findByRole("region", { name: "Agents" })).findByRole("button", { name: "Try again" });
+    const retry = await within(await screen.findByRole("region", { name: "Household" })).findByRole("button", { name: "Try again" });
     fail = false;
     retry.focus();
     pressTwice(retry);
-    await within(panel()).findByRole("switch", { name: "Agents can use the household" });
+    await within(limits()).findByRole("switch", { name: "Agents can use the household" });
     expect(count(settingsPath)).toBe(2);
     expect(document.body).not.toHaveFocus();
-    expect(panel().contains(document.activeElement)).toBe(true);
+    expect(limits().contains(document.activeElement)).toBe(true);
   });
 
   test("a limit that cannot be read says so and offers Try again", async () => {
@@ -269,10 +277,10 @@ describe("the household's limits", () => {
     server = mockSession(sam, { [settingsPath]: () => (fail ? json(500, { code: "internal", message: "x" }) : json(200, openSettings)), [tokensPath]: () => json(200, []) });
     const user = userEvent.setup();
     renderApp("/house");
-    expect(await within(await screen.findByRole("region", { name: "Agents" })).findByText("The household's limits could not be loaded.")).toBeVisible();
+    expect(await within(await screen.findByRole("region", { name: "Household" })).findByText("The household's limits could not be loaded.")).toBeVisible();
     fail = false;
-    await user.click(within(panel()).getByRole("button", { name: "Try again" }));
-    expect(await within(panel()).findByRole("switch", { name: "Agents can use the household" })).toBeVisible();
+    await user.click(within(limits()).getByRole("button", { name: "Try again" }));
+    expect(await within(limits()).findByRole("switch", { name: "Agents can use the household" })).toBeVisible();
   });
 });
 
@@ -372,33 +380,33 @@ describe("a new token", () => {
     expect(within(panel()).getByRole("radio", { name: "1 year" })).not.toBeChecked();
     expect(within(panel()).getByText("8 tools chosen")).toBeVisible();
     await user.click(disclosure(1));
-    expect(toolSwitch("Read Now")).toBeChecked();
-    expect(toolSwitch("Complete a task")).toBeDisabled();
+    expect(formSwitch("Read Now")).toBeChecked();
+    expect(formSwitch("Complete a task")).toBeDisabled();
   });
 
   test("Read-only locks every tool that changes something, and Read and write chooses them all again", async () => {
     const { user } = await open();
     await user.click(disclosure(1));
     expect(within(panel()).getByText("8 tools chosen")).toBeVisible();
-    const locked = toolSwitch("Complete a task");
+    const locked = formSwitch("Complete a task");
     expect(locked).not.toBeChecked();
     expect(locked).toBeDisabled();
     expect(locked).toHaveAccessibleDescription("Needs read and write");
-    expect(toolSwitch("Read Now")).toBeChecked();
-    expect(toolSwitch("Read Now")).toBeEnabled();
+    expect(formSwitch("Read Now")).toBeChecked();
+    expect(formSwitch("Read Now")).toBeEnabled();
     await user.click(accessKey("Read and write"));
-    expect(toolSwitch("Complete a task")).toBeChecked();
-    expect(toolSwitch("Complete a task")).toBeEnabled();
+    expect(formSwitch("Complete a task")).toBeChecked();
+    expect(formSwitch("Complete a task")).toBeEnabled();
     expect(within(panel()).getByText("21 tools chosen")).toBeVisible();
     await user.click(accessKey("Read-only"));
-    expect(toolSwitch("Complete a task")).toBeDisabled();
+    expect(formSwitch("Complete a task")).toBeDisabled();
   });
 
   test("a tool the household switched off is unavailable and cannot be chosen", async () => {
     const { user } = await open({ settings: { ...openSettings, disabled_tools: ["delete_task"] } });
     await user.click(disclosure(1));
     await user.click(accessKey("Read and write"));
-    const locked = toolSwitch("Delete a task");
+    const locked = formSwitch("Delete a task");
     expect(locked).toBeDisabled();
     expect(locked).not.toBeChecked();
     expect(locked).toHaveAccessibleDescription("Switched off by the owner");
@@ -415,7 +423,7 @@ describe("a new token", () => {
     await user.type(nameField(), "  Pantry agent ");
     await user.click(within(panel()).getByRole("radio", { name: "30 days" }));
     await user.click(disclosure(1));
-    await user.click(toolSwitch("Read Now"));
+    await user.click(formSwitch("Read Now"));
     await user.click(createKey());
     const block = await within(panel()).findByRole("group", { name: "Your new token" });
     const sent = (server.bodies[create]![0] ?? {}) as { name: string; access: string; lifetime_days: number; tools: string[] };
@@ -510,7 +518,7 @@ describe("a new token", () => {
     await user.type(nameField(), "Nothing");
     await user.click(disclosure(1));
     for (const name of ["Read your profile", "Read Now", "Read one task", "Read Upcoming", "Read the members", "Read the rooms", "Read all tasks", "Preview a schedule"]) {
-      await user.click(toolSwitch(name));
+      await user.click(formSwitch(name));
     }
     await user.click(createKey());
     expect(await within(panel()).findByText("Choose at least one tool.")).toBeVisible();
@@ -564,13 +572,13 @@ describe("live", () => {
     const { user, state, socket } = await open({}, {}, notOwner);
     await user.click(disclosure(0));
     await user.type(nameField(), "Mine");
-    expect(within(within(panel()).getByText("Delete a task", { selector: "span[class*=toolName]" }).closest("li")!).getByText("Allowed")).toBeVisible();
+    expect(within(within(limits()).getByText("Delete a task", { selector: "span[class*=toolName]" }).closest("li")!).getByText("Allowed")).toBeVisible();
     state.settings = { ...openSettings, enabled: false, disabled_tools: ["delete_task"] };
     signal(socket, "agent_settings.changed");
-    expect(await within(panel()).findByText(/Agents cannot use the household right now/)).toBeVisible();
-    expect(within(within(panel()).getByText("Delete a task", { selector: "span[class*=toolName]" }).closest("li")!).getByText("Switched off")).toBeVisible();
+    expect(await within(limits()).findByText(/Agents cannot use the household right now/)).toBeVisible();
+    expect(within(within(limits()).getByText("Delete a task", { selector: "span[class*=toolName]" }).closest("li")!).getByText("Switched off")).toBeVisible();
     expect(nameField()).toHaveValue("Mine");
-    expect(within(panel()).getByRole("button", { name: "See tools" })).toHaveAttribute("aria-expanded", "true");
+    expect(within(limits()).getByRole("button", { name: "See tools" })).toHaveAttribute("aria-expanded", "true");
   });
 
   test("an owner's own window follows a change made in another window", async () => {
@@ -595,13 +603,13 @@ describe("live", () => {
     const { user, state, socket } = await open();
     await user.click(disclosure(1));
     await user.click(accessKey("Read and write"));
-    expect(toolSwitch("Delete a task")).toBeEnabled();
+    expect(formSwitch("Delete a task")).toBeEnabled();
     state.settings = { ...openSettings, disabled_tools: ["delete_task"] };
     signal(socket, "agent_settings.changed");
-    await waitFor(() => expect(toolSwitch("Delete a task")).toBeDisabled());
+    await waitFor(() => expect(formSwitch("Delete a task")).toBeDisabled());
     state.settings = openSettings;
     signal(socket, "agent_settings.changed");
-    await waitFor(() => expect(toolSwitch("Delete a task")).toBeChecked());
+    await waitFor(() => expect(formSwitch("Delete a task")).toBeChecked());
   });
 });
 
@@ -662,9 +670,9 @@ describe("review fixes", () => {
     await user.click(disclosure(1));
     await user.click(createKey());
     await waitFor(() => expect(count(create)).toBe(1));
-    expect(toolSwitch("Read Now")).toHaveAttribute("aria-disabled", "true");
-    await user.click(toolSwitch("Read Now"));
-    expect(toolSwitch("Read Now")).toBeChecked();
+    expect(formSwitch("Read Now")).toHaveAttribute("aria-disabled", "true");
+    await user.click(formSwitch("Read Now"));
+    expect(formSwitch("Read Now")).toBeChecked();
     expect(within(panel()).getByText("8 tools chosen")).toBeVisible();
     wait.release();
     await within(panel()).findByLabelText("Token");
@@ -755,24 +763,24 @@ describe("review round 2", () => {
         [tokensPath]: () => json(200, []),
       });
       renderApp("/house");
-      const retry = await within(await screen.findByRole("region", { name: "Agents" })).findByRole("button", { name: "Try again" });
+      const retry = await within(await screen.findByRole("region", { name: "Household" })).findByRole("button", { name: "Try again" });
       retry.focus();
       mode = "hold";
       pressTwice(retry);
       await waitFor(() => expect(count(settingsPath)).toBe(2));
-      expect(within(panel()).getByRole("button", { name: "Try again" })).toBe(retry); // the same key, still in the page
+      expect(within(limits()).getByRole("button", { name: "Try again" })).toBe(retry); // the same key, still in the page
       expect(retry).toHaveAttribute("aria-disabled", "true");
       expect(retry).toHaveFocus();
       act(() => wait.release()); // fails again
       await waitFor(() => expect(retry).not.toHaveAttribute("aria-disabled"));
-      expect(within(panel()).getByRole("button", { name: "Try again" })).toBe(retry);
+      expect(within(limits()).getByRole("button", { name: "Try again" })).toBe(retry);
       expect(retry).toHaveFocus();
       mode = "ok";
       pressTwice(retry);
-      await within(panel()).findByRole("switch", { name: "Agents can use the household" });
+      await within(limits()).findByRole("switch", { name: "Agents can use the household" });
       expect(count(settingsPath)).toBe(3);
       expect(document.body).not.toHaveFocus();
-      expect(panel().contains(document.activeElement)).toBe(true);
+      expect(limits().contains(document.activeElement)).toBe(true);
     });
 
     test("tokens: the same", async () => {
@@ -844,7 +852,7 @@ describe("review round 2", () => {
       const view = renderApp("/house");
       const user = userEvent.setup();
       await screen.findByRole("heading", { level: 1, name: "House" });
-      await within(panel()).findAllByText(/^Agents (can|cannot) use the household/);
+      await within(limits()).findAllByText(/^Agents (can|cannot) use the household/);
       const signOutAndIn = async () => {
         await user.click(screen.getAllByRole("button", { name: "Sign out" })[0]!);
         await screen.findByRole("heading", { level: 1, name: "Welcome home" });

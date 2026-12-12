@@ -15,7 +15,7 @@ import { isExpectedRefusal, ServerMessage } from "../api/serverMessage";
 import type { components } from "../api/gen/schema";
 import { setLanguage, type Language } from "../i18n";
 import type { TimeFormat } from "../i18n/format";
-import { publicKey, refetchFollowingQueries, removeMemberQueries, sessionKey } from "../lib/queryKeys";
+import { invalidateEntries, publicKey, refetchFollowingQueries, removeMemberQueries, sessionKey } from "../lib/queryKeys";
 import { useSingleShot } from "../lib/useSingleShot";
 import { clearPendingLanguage, readPendingLanguage, writePendingLanguage } from "./pendingLanguage";
 
@@ -229,6 +229,36 @@ export function applyMeUpdated(queryClient: QueryClient, me: Me) {
   void queryClient.cancelQueries({ queryKey: sessionKeys.me }); // older than this; its answer would not be applied anyway
   const next = commit(queryClient, me);
   if (replaceEqualDeep(current, next) !== current) queryClient.setQueryData(sessionKeys.me, next);
+}
+
+/**
+ * The server says the household's time zone changed (`household.changed`, a signal with no body): `me`, which holds the
+ * household, is read again. A read on its way is cancelled first, since it may predate the change.
+ */
+export function applyHouseholdChanged(queryClient: QueryClient) {
+  void invalidateEntries(queryClient, { queryKey: sessionKeys.me, exact: true });
+}
+
+/**
+ * Saves the household's time zone (the owner's). Resolves when the server accepted it and the answer is laid in `me`;
+ * rejects with the server's refusal. An answer that lands after the session changed writes nothing. Not a `useMutation`:
+ * the caller guards the press and shows the refusal itself.
+ */
+export function useSaveTimeZone() {
+  const queryClient = useQueryClient();
+  return async (time_zone: string): Promise<void> => {
+    const sentIn = sessionEpoch(queryClient);
+    const here = (work: () => void) => {
+      if (sessionEpoch(queryClient) === sentIn) work();
+    };
+    try {
+      const household = ensureOk(await api.PATCH("/api/v1/household", { body: { time_zone } }));
+      here(() => queryClient.setQueryData<Me | null>(sessionKeys.me, (shown) => (shown ? { ...shown, household } : shown)));
+    } finally {
+      // The live message does the same for the other windows; here the entry is read again whatever the outcome.
+      here(() => applyHouseholdChanged(queryClient));
+    }
+  };
 }
 
 /** Whether the last sign-out was the person's own choice. */

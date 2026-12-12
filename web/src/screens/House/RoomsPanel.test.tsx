@@ -69,7 +69,7 @@ test("the screen's panels come in order: Rooms, Members, Language, Time format, 
   await open(four);
   await listed();
   const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-  expect(headings).toEqual(["Rooms", "Members", "Language", "Time format", "Agents"]);
+  expect(headings).toEqual(["Rooms", "Members", "Household", "Language", "Time format", "Agents"]);
 });
 
 test("with no rooms it says so, and offers the add form", async () => {

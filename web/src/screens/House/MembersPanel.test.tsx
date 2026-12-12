@@ -7,12 +7,12 @@ import type { components } from "../../api/gen/schema";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { json, mockSession, renderApp, sam, type Me } from "../../test/server";
 
-type Member = components["schemas"]["HouseholdMember"];
+type Member = components["schemas"]["ListedMember"];
 type Invite = components["schemas"]["Invite"];
 
-const samRow: Member = { id: sam.member.id, name: "Sam", colour: "yellow" };
-const noor: Member = { id: "0198a000-0000-7000-8000-000000000011", name: "Noor", colour: "lime" };
-const lee: Member = { id: "0198a000-0000-7000-8000-000000000012", name: "Lee", colour: "sky" };
+const samRow: Member = { id: sam.member.id, name: "Sam", colour: "yellow", owner: true };
+const noor: Member = { id: "0198a000-0000-7000-8000-000000000011", name: "Noor", colour: "lime", owner: false };
+const lee: Member = { id: "0198a000-0000-7000-8000-000000000012", name: "Lee", colour: "sky", owner: false };
 const kim: Invite = { id: "0198c000-0000-7000-8000-000000000021", name: "Kim", email: "kim@example.com", expires_at: "2099-01-10T12:00:00Z" };
 const robin: Invite = { id: "0198c000-0000-7000-8000-000000000022", name: "Robin", email: "robin@example.com", expires_at: "2020-01-01T00:00:00Z" };
 
@@ -79,9 +79,30 @@ test("the owner sees every member with a marker, their own row tagged You, no em
   expect(panel().textContent).not.toMatch(/@/);
 });
 
-test("the panel comes between Rooms and Language, as the second", async () => {
+test("the owner's row says Owner after You, for the owner; Remove is still on the others only", async () => {
+  await open({ members: [samRow, noor] });
+  const own = rows()[0]!;
+  const tags = Array.from(own.querySelectorAll("[class*=tag]")).map((tag) => tag.textContent);
+  expect(tags).toEqual(["You", "Owner"]);
+  expect(within(rows()[1]!).queryByText("Owner")).toBeNull();
+  expect(within(rows()[1]!).queryByText("You")).toBeNull();
+});
+
+test("an ordinary member sees Owner on the owner's row and You on their own, and nothing else on the rows", async () => {
+  // Noor is the viewer; Sam, who created the household, is the owner.
+  await open({ members: [samRow, noor] }, {}, notSam);
+  expect(within(rows()[0]!).getByText("Owner")).toBeVisible();
+  expect(within(rows()[0]!).queryByText("You")).toBeNull();
+  expect(within(rows()[1]!).getByText("You")).toBeVisible();
+  expect(within(rows()[1]!).queryByText("Owner")).toBeNull();
+  expect(within(panel()).queryByRole("button", { name: /^Remove / })).toBeNull();
+  // The accessible name of the row reads the tag as text, after the name.
+  expect(rows()[0]!.textContent).toBe("SSamOwner");
+});
+
+test("the panel is the second, before Household and Language", async () => {
   await open();
-  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Rooms", "Members", "Language", "Time format", "Agents"]);
+  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Rooms", "Members", "Household", "Language", "Time format", "Agents"]);
 });
 
 test("a member who is not the owner sees the list only, and no invites are even asked for", async () => {
@@ -312,7 +333,7 @@ test("invites.changed reads the waiting invites again, and an invite used to joi
   const { state, socket } = await open({ invites: [kim] });
   await within(panel()).findByText("Kim");
   state.invites = [];
-  state.members = [samRow, noor, { id: "0198a000-0000-7000-8000-000000000013", name: "Kim", colour: "violet" }];
+  state.members = [samRow, noor, { id: "0198a000-0000-7000-8000-000000000013", name: "Kim", colour: "violet", owner: false }];
   signal(socket, "invites.changed");
   signal(socket, "members.changed");
   await waitFor(() => expect(within(panel()).queryByText("Invited")).toBeNull());
@@ -514,4 +535,13 @@ describe("review round 2", () => {
     await waitFor(() => expect(within(panel()).getByRole("button", { name: "Send again to Kim" })).not.toHaveAttribute("aria-disabled"));
     expect(within(panel()).queryByText(/Wait a little/)).toBeNull();
   });
+});
+
+test("who is the owner follows the members' live message without a reload", async () => {
+  const { state, socket } = await open({ members: [samRow, noor] });
+  expect(within(rows()[0]!).getByText("Owner")).toBeVisible();
+  state.members = [{ ...samRow, owner: false }, { ...noor, owner: true }];
+  signal(socket, "members.changed");
+  await waitFor(() => expect(within(rows()[1]!).getByText("Owner")).toBeVisible());
+  expect(within(rows()[0]!).queryByText("Owner")).toBeNull();
 });
