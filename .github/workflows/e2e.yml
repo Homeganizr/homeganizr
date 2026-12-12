@@ -113,10 +113,18 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           mkdir -p web/all-blobs
-          # The blob names carry the shard number, so the files of the shards do not collide.
-          find shards -path '*/blob-report/*.zip' -exec cp {} web/all-blobs/ \;
+          # The blob names carry the shard number (report-1.zip ... report-6.zip), so the files of the shards do not collide.
+          # upload-artifact roots the artifact at the least common ancestor of its two paths: shards/e2e-shard-N/web/blob-report/
+          # when the shard had a test-results folder, shards/e2e-shard-N/ itself when it had none. Find the blobs in both
+          # layouts by name, and skip everything under test-results (its trace.zip files are not blobs).
+          find shards -type f -name 'report*.zip' -not -path '*/test-results/*' -exec cp {} web/all-blobs/ \;
           ls web/all-blobs
           if ! ls web/all-blobs/*.zip > /dev/null 2>&1; then
+            if [ "$SHARDS" = success ]; then
+              echo "::error::Every shard passed but no blob report was found in the downloaded artifacts: the report cannot be merged."
+              find shards -type f | head -50
+              exit 1
+            fi
             echo "No blob report to merge: no shard got as far as running specs."
             exit 0
           fi
