@@ -241,7 +241,7 @@
       <!-- 04 Language -->
       <section class="panel" aria-labelledby="h-lang">
         <div class="panel__head"><span class="panel__no" aria-hidden="true">04</span><h2 class="h3" id="h-lang">Language</h2></div>
-        <p class="field__hint" style="margin-bottom:16px">Saved to your profile, so it follows you to every device. It changes at once.</p>
+        <p class="dim" style="margin-bottom:16px">Saved to your profile, so it follows you to every device. It changes at once.</p>
         <fieldset>
           <legend class="sr-only">Language</legend>
           <div class="seg" role="radiogroup">
@@ -255,7 +255,7 @@
       <!-- 05 Time format -->
       <section class="panel" aria-labelledby="h-timefmt">
         <div class="panel__head"><span class="panel__no" aria-hidden="true">05</span><h2 class="h3" id="h-timefmt">Time format</h2></div>
-        <p class="field__hint" style="margin-bottom:16px">How times show on tasks and in the editor. Your own choice. Other members keep theirs.</p>
+        <p class="dim" style="margin-bottom:16px">How times show on tasks and in the editor. Your own choice. Other members keep theirs.</p>
         <fieldset>
           <legend class="sr-only">Time format</legend>
           <div class="seg seg--example" role="radiogroup">
@@ -268,7 +268,8 @@
       <!-- 06 Agents: the member's own tokens -->
       <section class="panel" aria-labelledby="h-agents">
         <div class="panel__head"><span class="panel__no" aria-hidden="true">06</span><h2 class="h3" id="h-agents">Agents</h2></div>
-        <p class="field__hint" style="margin-bottom:16px">Let an AI assistant or a script use the house as you, through MCP. A token is yours and works only within the household's limits, set in the Household panel.</p>
+        <p class="dim" style="margin-bottom:16px">Let an AI assistant or a script use the house as you, through MCP. A token is yours and works only within the household's limits.</p>
+        <p class="dim" style="margin-bottom:16px">The household's limits on what agents may do are in the Household panel.</p>
 
         <div class="hsec">
           <span class="px t-yellow">Your tokens</span>
@@ -281,14 +282,14 @@
           <span class="px t-yellow">New token</span>
           <label class="field"><span class="field__label">Name</span><input class="input" name="token-name" autocomplete="off" required><span class="field__hint">What the agent is for, for example Kitchen assistant.</span></label>
           <fieldset class="field">
-            <legend class="field__label" style="margin-bottom:8px">What it can do</legend>
+            <legend class="px" style="margin-bottom:8px">What it can do</legend>
             <div class="seg" role="radiogroup">
               <label class="seg__opt"><input type="radio" name="access" checked><span class="seg__key">Read-only</span></label>
               <label class="seg__opt"><input type="radio" name="access"><span class="seg__key">Read and write</span></label>
             </div>
           </fieldset>
           <fieldset class="field">
-            <legend class="field__label" style="margin-bottom:8px">Good for</legend>
+            <legend class="px" style="margin-bottom:8px">Good for</legend>
             <div class="seg" role="radiogroup">
               <label class="seg__opt"><input type="radio" name="goodfor"><span class="seg__key">30 days</span></label>
               <label class="seg__opt"><input type="radio" name="goodfor" checked><span class="seg__key">90 days</span></label>
