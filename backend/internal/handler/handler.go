@@ -29,6 +29,7 @@ type Handler struct {
 	members       Members
 	membership    Membership
 	agents        Agents
+	households    Households
 }
 
 var _ gen.StrictServerInterface = (*Handler)(nil)

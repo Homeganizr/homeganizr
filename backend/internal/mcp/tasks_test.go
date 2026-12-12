@@ -241,7 +241,7 @@ func TestTaskToolsCallTheTaskService(t *testing.T) {
 
 	res := call("list_members", map[string]any{})
 	require.False(t, res.IsError, "%+v", res.Content)
-	assert.JSONEq(t, `[{"id":"`+sam.ID.String()+`","name":"Sam","colour":"lime"}]`, string(text(res)))
+	assert.JSONEq(t, `[{"id":"`+sam.ID.String()+`","name":"Sam","colour":"lime","owner":false}]`, string(text(res)))
 
 	res = call("create_task", map[string]any{"body": map[string]any{"title": "Water the plants", "notes": "Twice", "schedule": whenever}})
 	require.False(t, res.IsError, "%+v", res.Content)

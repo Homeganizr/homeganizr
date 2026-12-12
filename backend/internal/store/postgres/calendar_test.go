@@ -255,8 +255,10 @@ func TestTheHouseholdsToRollForward(t *testing.T) {
 
 	households := NewHouseholdRepository()
 	later := time.Now().Add(24 * time.Hour)
-	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error { return households.SetRollForwardAt(ctx, later) }))
-	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error { return households.SetRollForwardAt(ctx, at) }), "an older time")
+	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
+		return deferred(households.SetRollForwardAt(ctx, later, "Europe/Paris"))
+	}))
+	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error { return deferred(households.SetRollForwardAt(ctx, at, "Europe/Paris")) }), "an older time")
 	var stored time.Time
 	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT roll_forward_at FROM households WHERE id = $1`, a).Scan(&stored))
 	assert.WithinDuration(t, later, stored, time.Microsecond, "never moved back")
@@ -294,14 +296,16 @@ func TestTheHouseholdsToRollForward(t *testing.T) {
 	_, err = d.admin.Exec(t.Context(), `UPDATE households SET roll_forward_at = 'infinity' WHERE id = $1`, c)
 	assert.Equal(t, "23514", pgCode(err), "never infinity")
 	require.NoError(t, d.inHousehold(t, c, func(ctx context.Context) error {
-		return households.SetRollForwardAt(ctx, time.Now().Add(400*24*time.Hour))
+		return deferred(households.SetRollForwardAt(ctx, time.Now().Add(400*24*time.Hour), "Europe/Paris"))
 	}))
 	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT roll_forward_at FROM households WHERE id = $1`, c).Scan(&stored))
 	assert.WithinDuration(t, time.Now().Add(96*time.Hour), stored, time.Minute, "cut to four days ahead")
 	_, err = d.admin.Exec(t.Context(), `UPDATE households SET roll_forward_at = now() + interval '1 year' WHERE id = $1`, c)
 	require.NoError(t, err)
 	next := time.Now().Add(20 * time.Hour)
-	require.NoError(t, d.inHousehold(t, c, func(ctx context.Context) error { return households.SetRollForwardAt(ctx, next) }))
+	require.NoError(t, d.inHousehold(t, c, func(ctx context.Context) error {
+		return deferred(households.SetRollForwardAt(ctx, next, "Europe/Paris"))
+	}))
 	require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT roll_forward_at FROM households WHERE id = $1`, c).Scan(&stored))
 	assert.WithinDuration(t, time.Now().Add(96*time.Hour), stored, time.Minute, "a wrong far-future value is brought back")
 }
@@ -477,4 +481,61 @@ func TestALostRollForwardConnectionIsSaid(t *testing.T) {
 	require.NoError(t, err)
 	d.requireRollForwardFree(t, a)
 	require.NoError(t, tx.Do(ctx, func(context.Context) error { return nil }), "the pool carries on")
+}
+
+// deferred drops the "written" answer of a roll-forward write that must have
+// written.
+func deferred(written bool, err error) error {
+	if err == nil && !written {
+		return errors.New("the household's next visit was not written")
+	}
+	return err
+}
+
+// A next visit worked out for a time zone the household no longer has is not
+// written: the change of zone made the household due, and the stale value
+// would hide that from the job.
+func TestRollForwardWritesAreTiedToTheTimeZoneTheyWereWorkedOutFor(t *testing.T) {
+	d := newTenancyDB(t)
+	a, _ := d.household(t, "a@example.com")
+	households := NewHouseholdRepository()
+	stored := func() time.Time {
+		var at time.Time
+		require.NoError(t, d.admin.QueryRow(t.Context(), `SELECT roll_forward_at FROM households WHERE id = $1`, a).Scan(&at))
+		return at
+	}
+	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error { return households.SetTimeZone(ctx, "Asia/Tokyo") }))
+	due := stored()
+	assert.WithinDuration(t, time.Now(), due, time.Minute, "due at once, by the database's clock")
+
+	// A visit that read Europe/Paris finishes after the change.
+	later := time.Now().Add(20 * time.Hour)
+	var written bool
+	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) (err error) {
+		written, err = households.SetRollForwardAt(ctx, later, "Europe/Paris")
+		return err
+	}))
+	assert.False(t, written)
+	assert.True(t, due.Equal(stored()), "the household stays due")
+	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) (err error) {
+		written, err = households.MoveRollForwardAt(ctx, later, "Europe/Paris")
+		return err
+	}))
+	assert.False(t, written)
+	assert.True(t, due.Equal(stored()))
+
+	// The zone the household has: written, earlier or later than before.
+	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) (err error) {
+		written, err = households.MoveRollForwardAt(ctx, later, "Asia/Tokyo")
+		return err
+	}))
+	assert.True(t, written)
+	assert.WithinDuration(t, later, stored(), time.Microsecond)
+	earlier := time.Now().Add(2 * time.Hour)
+	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) (err error) {
+		written, err = households.MoveRollForwardAt(ctx, earlier, "Asia/Tokyo")
+		return err
+	}))
+	assert.True(t, written)
+	assert.WithinDuration(t, earlier, stored(), time.Microsecond, "moved back")
 }

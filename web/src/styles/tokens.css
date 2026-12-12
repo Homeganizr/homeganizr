@@ -68,6 +68,8 @@
   --action-label: var(--palette-ink-950);
 
   /* State (selected, done, current; rooms) */
+  /* A role (the owner), as opposed to a state (cyan): the brand magenta, on the outline of a tag. */
+  --tag-role: var(--palette-magenta);
   --state-lit: var(--palette-cyan);
   --state-slab: var(--palette-cyan-deep);
   --state-soft: var(--palette-cyan-soft);

@@ -254,7 +254,7 @@ export interface paths {
         };
         /**
          * List the members
-         * @description Returns every member of the household (id, name, colour marker), the oldest first. Use it to choose who a task is given to: the id goes in a task's assignee_id. Needs a signed-in member; any member may use it.
+         * @description Returns every member of the household (id, name, colour marker, and whether they are the household's owner), the oldest first. Use it to choose who a task is given to: the id goes in a task's assignee_id. Needs a signed-in member; any member may use it.
          */
         get: operations["listMembers"];
         put?: never;
@@ -376,6 +376,26 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/household": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the household's time zone
+         * @description Changes the household's time zone. Owner only. Dates and times stay as written: nothing on a task or an occurrence is converted. Today is worked out again in the new zone before the answer: when the new zone is already on a later day, the household is brought up to date at once exactly as at the end of a day; when it is still on the previous day, nothing that left a list comes back and nothing that was done changes. Choosing the zone the household already has changes nothing and sends nothing. The answer is the household as the signed-in member sees it (the same as in Me). When the zone changed, every connection of the household receives a household.changed message and a tasks.changed message. A name the server cannot load is refused (422, code invalid_time_zone), as when a household is created. Limited per member (the same limit as changes to tasks).
+         */
+        patch: operations["updateHousehold"];
         trace?: never;
     };
     "/api/v1/agent-settings": {
@@ -670,7 +690,7 @@ export interface components {
             version: string;
         };
         /** @description A message the server pushes over the live connection (openLive), told apart by its type. The browser never sends one. */
-        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"] | components["schemas"]["WSRoomsChanged"] | components["schemas"]["WSTasksChanged"] | components["schemas"]["WSMembersChanged"] | components["schemas"]["WSInvitesChanged"] | components["schemas"]["WSAgentSettingsChanged"] | components["schemas"]["WSAgentTokensChanged"];
+        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"] | components["schemas"]["WSRoomsChanged"] | components["schemas"]["WSTasksChanged"] | components["schemas"]["WSMembersChanged"] | components["schemas"]["WSInvitesChanged"] | components["schemas"]["WSHouseholdChanged"] | components["schemas"]["WSAgentSettingsChanged"] | components["schemas"]["WSAgentTokensChanged"];
         /** @description Sent to the connection that just opened, as its first message. Carries the server's version, so the app can tell whether a new version is out. */
         WSHello: {
             /**
@@ -732,6 +752,14 @@ export interface components {
              * @enum {string}
              */
             type: "invites.changed";
+        };
+        /** @description Sent to every connection of the household when its time zone changed, the one that caused it included. A signal only, carrying nothing: the browser reads the household again with getMe. A tasks.changed message follows it, so that Now, Upcoming and All tasks read their lists again in the new zone. */
+        WSHouseholdChanged: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "household.changed";
         };
         /** @description Sent to every connection of the household when its limits on agents changed (agent access switched on or off, a tool switched on or off), the one that caused it included. A signal only, carrying nothing: the browser reads them again with getAgentSettings. */
         WSAgentSettingsChanged: {
@@ -1052,8 +1080,18 @@ export interface components {
             name: string;
             colour: components["schemas"]["MemberColour"];
         };
+        /** @description A member in the household's list of members: a HouseholdMember that also says whether they are the household's owner. Exactly one member of a household is. */
+        ListedMember: {
+            /** Format: uuid */
+            id: string;
+            /** @example Sam */
+            name: string;
+            colour: components["schemas"]["MemberColour"];
+            /** @description True for the member who created the household. */
+            owner: boolean;
+        };
         /** @description The members of the household, the oldest first. Each member has their own colour marker, so a household has at most as many members as there are colours. */
-        Members: components["schemas"]["HouseholdMember"][];
+        Members: components["schemas"]["ListedMember"][];
         /** @description What follows marking an occurrence done or discarding it. Nothing about the occurrence that was closed. */
         OccurrenceActed: {
             /**
@@ -1364,6 +1402,13 @@ export interface components {
             disabled_tools: components["schemas"]["AgentToolName"][];
             /** @description Every tool an agent can be given, by group (in the order of AgentToolGroup) and in a stable order within each group. */
             tools: components["schemas"]["AgentTool"][];
+        };
+        UpdateHouseholdRequest: {
+            /**
+             * @description The household's new IANA time zone name.
+             * @example Asia/Tokyo
+             */
+            time_zone: string;
         };
         UpdateAgentSettingsRequest: {
             /** @description Switch agent access as a whole on or off. */
@@ -2557,6 +2602,51 @@ export interface operations {
             };
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["MembersBusy"];
+        };
+    };
+    updateHousehold: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateHouseholdRequest"];
+            };
+        };
+        responses: {
+            /** @description The household after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Household"];
+                };
+            };
+            /** @description The request does not match the contract (code invalid_request). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            403: components["responses"]["NotHouseholdOwner"];
+            /** @description The time zone is not an IANA name the server can load (code invalid_time_zone). Nothing was changed. The message is translated. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
         };
     };
     getAgentSettings: {

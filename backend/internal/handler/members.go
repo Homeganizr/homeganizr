@@ -25,7 +25,7 @@ func (h *Handler) ListMembers(ctx context.Context, _ gen.ListMembersRequestObjec
 	}
 	out := make(gen.Members, len(members))
 	for i, m := range members {
-		out[i] = memberToAPI(m)
+		out[i] = gen.ListedMember{Id: m.ID, Name: m.Name, Colour: gen.MemberColour(m.Colour), Owner: m.Owner}
 	}
 	return gen.ListMembers200JSONResponse(out), nil
 }

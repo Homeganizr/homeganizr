@@ -381,7 +381,7 @@ func TestAgentTokenTableRules(t *testing.T) {
 			`UPDATE agent_tokens SET member_id = member_id`,
 			`DELETE FROM agent_tokens`,
 			`TRUNCATE agent_tokens`,
-			`UPDATE households SET time_zone = 'UTC'`,
+			`UPDATE households SET created_at = now()`,
 		} {
 			_, err := tx.Exec(ctx, "SAVEPOINT s")
 			require.NoError(t, err)

@@ -766,7 +766,8 @@
     "removeText": "{{name}} ya no podrá iniciar sesión. Sus tareas siguen en la lista, sin nadie asignado. Esto no se puede deshacer.",
     "keepKey": "Conservar miembro",
     "removeConfirmKey": "Quitar miembro",
-    "removed": "{{name}} ya no está en el hogar."
+    "removed": "{{name}} ya no está en el hogar.",
+    "ownerTag": "Propietario"
   },
   "agents": {
     "title": "Agentes",
@@ -883,6 +884,20 @@
       "copyFailed": "Aquí no funcionó la copia. Selecciona el token y cópialo tú.",
       "doneKey": "Hecho",
       "doneSaid": "El token se quitó de esta pantalla."
-    }
+    },
+    "limitsIn": "Los límites del hogar sobre lo que pueden hacer los agentes están en el panel Hogar."
+  },
+  "household": {
+    "title": "Hogar",
+    "zoneLine": "Zona horaria: <b>{{zone}}</b>",
+    "saveKey": "Guardar",
+    "cancelKey": "Cancelar",
+    "confirmBar": "Cambiar la zona horaria",
+    "confirmTitle": "¿Cambiar la zona horaria a {{zone}}?",
+    "confirmText": "Las fechas y las horas se quedan como están escritas. A partir de ahora el día empieza y termina en la hora de {{zone}}.",
+    "confirmKey": "Cambiar zona horaria",
+    "keepKey": "Conservar {{zone}}",
+    "changed": "Zona horaria cambiada a {{zone}}.",
+    "noteFailed": "No se pudo guardar. Inténtalo de nuevo en un momento."
   }
 }

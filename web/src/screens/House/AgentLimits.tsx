@@ -92,7 +92,7 @@ export function AgentLimits({
     // A read that failed and is being tried again is "pending" once more; the error view stays, with its key, until it lands.
     const failed = settings.isError || settings.errorUpdateCount > 0;
     return (
-      <div ref={section} tabIndex={-1} className={styles.section + " " + styles.first}>
+      <div ref={section} tabIndex={-1} className={styles.section}>
         <Label as="h3" tint="yellow">
           {t("agents.limits.title")}
         </Label>
@@ -152,7 +152,7 @@ export function AgentLimits({
   const switchedOff = data.tools.filter((tool) => !allowed(tool.name)).map((tool) => toolLabel(tool.name));
 
   return (
-    <div ref={section} tabIndex={-1} className={styles.section + " " + styles.first}>
+    <div ref={section} tabIndex={-1} className={styles.section}>
       <Label as="h3" tint="yellow">
         {t("agents.limits.title")}
       </Label>

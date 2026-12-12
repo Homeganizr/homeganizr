@@ -743,7 +743,8 @@
     "removeText": "{{name}} will no longer be able to sign in. Their tasks stay, with nobody on them. This cannot be undone.",
     "keepKey": "Keep member",
     "removeConfirmKey": "Remove member",
-    "removed": "{{name}} removed."
+    "removed": "{{name}} removed.",
+    "ownerTag": "Owner"
   },
   "agents": {
     "title": "Agents",
@@ -858,6 +859,20 @@
       "copyFailed": "Copying did not work here. Select the token and copy it yourself.",
       "doneKey": "Done",
       "doneSaid": "The token has been cleared from this screen."
-    }
+    },
+    "limitsIn": "The household's limits on what agents may do are in the Household panel."
+  },
+  "household": {
+    "title": "Household",
+    "zoneLine": "Time zone: <b>{{zone}}</b>",
+    "saveKey": "Save",
+    "cancelKey": "Cancel",
+    "confirmBar": "Change time zone",
+    "confirmTitle": "Change the time zone to {{zone}}?",
+    "confirmText": "Dates and times stay as they are written. From now on the day begins and ends on {{zone}} time.",
+    "confirmKey": "Change time zone",
+    "keepKey": "Keep {{zone}}",
+    "changed": "Time zone changed to {{zone}}.",
+    "noteFailed": "That could not be saved. Try again in a moment."
   }
 }

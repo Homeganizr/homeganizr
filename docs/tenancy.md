@@ -141,7 +141,7 @@ The member-facing rules are in [[product#Members and invites]]. An invite follow
 
 **Storage.** `invites` is household data under the rules of [[#Households and tenancy]]: row-level security enabled and forced, grants per column and per command. A row holds the household, the token's hash (unique), the email (lower-case), the name, when it was created and last sent, and when it stops working. A household can have one waiting invite per email. The unique index on household and email excludes withdrawn invites, so the new invite can coexist with the retained row. Besides the household policy, a second policy lets a transaction that has **no** household set read the one row whose token hash it presents; that is the only way the public join request finds an invite, and no code path lists invites or emails across households. Invites whose time has passed are not swept: they stay, shown to the owner as run out, until sent again or withdrawn, and the ceiling below bounds them. The instance's clock is used for the initial expiry check. The database clock decides expiry when the invite is claimed.
 
-**Operations.** None is an MCP tool (`x-mcp: false`; [[product#Members and invites]], "Agents"). `listMembers` stays one.
+**Operations.** None is an MCP tool (`x-mcp: false`; [[product#Members and invites]], "Agents"). `listMembers` stays one, and says which member is the owner. The owner check is one function, `requireOwner`, shared with the owner's time-zone change ([[scheduling#The owner changes the time zone]]).
 
 | Operation | Address | Who | Notes |
 |---|---|---|---|
