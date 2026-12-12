@@ -529,19 +529,40 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 		return err
 	})
 	if err != nil {
-		// Refused here (removed, or the password changed), the try stays
-		// counted, as a wrong password's does.
+		// Refused here as for a wrong password (removed, or the password
+		// changed since it was checked), the try stays counted, as a wrong
+		// password's does. Any other failure (the database, the client
+		// gone) says nothing against the password: the try is given back.
+		if !errors.Is(err, ErrInvalidCredentials) {
+			s.settleRight(ctx, cred, keys, before, after, now)
+		}
 		return SignedIn{}, err
 	}
-	// A right password, and the session is made: the pair starts again from
-	// zero, and the try is given back to the address and to the email.
-	if err := s.settle(ctx, keys, before, after, now, true); err != nil {
-		return SignedIn{}, err
-	}
+	// The session is committed: the sign-in has succeeded, whatever becomes
+	// of giving the try back.
+	s.settleRight(ctx, cred, keys, before, after, now)
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "member signed in",
 		slog.String(observability.KeyHouseholdID, cred.HouseholdID.String()), slog.String(observability.KeyMemberID, cred.MemberID.String()))
 	return SignedIn{Me: me, Token: token}, nil
 }
+
+// settleRight settles a try whose password was right: the pair starts again
+// from zero, and the try is given back to the address and to the email. It
+// runs even when the client has gone away, within settleTimeout; a failure is
+// logged at Warn (the try then simply stays counted) and fails nothing.
+func (s *AccountService) settleRight(ctx context.Context, cred store.Credential, keys []throttleKeyed, before, after []store.Throttle, now time.Time) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), settleTimeout)
+	defer cancel()
+	if err := s.settle(ctx, keys, before, after, now, true); err != nil {
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "sign-in try not given back",
+			slog.String(observability.KeyHouseholdID, cred.HouseholdID.String()), slog.String(observability.KeyMemberID, cred.MemberID.String()),
+			observability.Err(err))
+	}
+}
+
+// settleTimeout bounds giving back a right password's try, which runs
+// whether or not the client is still there.
+const settleTimeout = 5 * time.Second
 
 // settle gives back a counted try whose password turned out right (right)
 // or was never checked because the hashing queue refused it. For a right

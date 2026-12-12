@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -286,4 +287,88 @@ func TestALinkRacingTheRemovalOfItsMember(t *testing.T) {
 		require.NoError(t, finished(t, removed))
 		assert.Zero(t, d.resetRows(t), "the removal deleted the link")
 	})
+}
+
+// The session sweep deletes expired sessions in the order they end (the
+// plan a large table gets); a reset ends a member's sessions in the order
+// they were stored. With two expired sessions of a member stored in the
+// other order, a reset waiting for the first one, held by a request, and a
+// sweep that took the second and waits for the first too, both finish once
+// the request lets go: the reset never waits for a session while holding
+// another, so the two do not deadlock, and every session of the member ends.
+func TestAResetAndTheSessionSweepDoNotDeadlock(t *testing.T) {
+	d := newTenancyDB(t)
+	ctx := t.Context()
+	a, member := d.household(t, "a@example.com")
+	link := resetHash("a")
+	_, err := d.issueResetFor(t, a, member, link)
+	require.NoError(t, err)
+	first, second := sessionHash("stored first"), sessionHash("stored second")
+	for _, s := range []struct {
+		hash     []byte
+		endedMin int
+	}{{first, 1}, {second, 2}} {
+		_, err := d.admin.Exec(ctx, `INSERT INTO sessions (token_hash, member_id, household_id, expires_at)
+			VALUES ($1, $2, $3, now() - make_interval(mins => $4))`, s.hash, member, a, s.endedMin)
+		require.NoError(t, err)
+	}
+
+	commit := heldTx(t, func(ctx context.Context, fn func(ctx context.Context) error) error {
+		return pgx.BeginFunc(ctx, d.admin, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `SELECT 1 FROM sessions WHERE token_hash = $1 FOR UPDATE`, first); err != nil {
+				return err
+			}
+			return fn(ctx)
+		})
+	}, func(context.Context) error { return nil })
+	reset := inBackground(func() error { return d.redeem(t, a, member, link, "$argon2id$new") })
+	waitsForALock(t, d, 1, "the reset waits for the session held")
+	swept := inBackground(func() error {
+		return pgx.BeginFunc(ctx, d.app, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `SET LOCAL enable_seqscan = off; SET LOCAL enable_bitmapscan = off`); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `SELECT sweep_expired_sessions()`)
+			return err
+		})
+	})
+	waitsForALock(t, d, 2, "the sweep took the second session and waits for the first")
+	require.NoError(t, commit())
+	require.NoError(t, finished(t, reset), "the reset is not cancelled")
+	require.NoError(t, finished(t, swept), "the sweep is not cancelled")
+	assert.Zero(t, d.sessionsOf(t, member))
+	assert.Zero(t, d.resetRows(t), "the link was used")
+}
+
+// A session that has ended by the database's clock, but that a request
+// which still found it live (its own clock behind, or a moment earlier) is
+// renewing, ends with the reset too: the reset waits for the renewal and
+// then deletes it, rather than passing over an expired session that is about
+// to last another 30 days.
+func TestAResetEndsAnExpiredSessionBeingRenewed(t *testing.T) {
+	d := newTenancyDB(t)
+	ctx := t.Context()
+	a, member := d.household(t, "a@example.com")
+	link := resetHash("a")
+	_, err := d.issueResetFor(t, a, member, link)
+	require.NoError(t, err)
+	renewed := sessionHash("renewed")
+	_, err = d.admin.Exec(ctx, `INSERT INTO sessions (token_hash, member_id, household_id, expires_at)
+		VALUES ($1, $2, $3, now() - interval '1 second')`, renewed, member, a)
+	require.NoError(t, err)
+
+	commit := heldTx(t, func(ctx context.Context, fn func(ctx context.Context) error) error {
+		return pgx.BeginFunc(ctx, d.admin, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, `UPDATE sessions SET last_used_at = now(), expires_at = now() + interval '30 days'
+				WHERE token_hash = $1`, renewed); err != nil {
+				return err
+			}
+			return fn(ctx)
+		})
+	}, func(context.Context) error { return nil })
+	reset := inBackground(func() error { return d.redeem(t, a, member, link, "$argon2id$new") })
+	waitsForALock(t, d, 1, "the reset waits for the renewal")
+	require.NoError(t, commit())
+	require.NoError(t, finished(t, reset))
+	assert.Zero(t, d.sessionsOf(t, member), "the renewed session ended with the reset")
 }
