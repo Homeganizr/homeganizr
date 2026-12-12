@@ -107,7 +107,7 @@ The repository is public, under the MIT licence.
 
 | Setting | State |
 |---|---|
-| `main` | The "Protect main" ruleset requires a pull request and blocks force pushes and branch deletion. GitHub requires zero approvals and has no required status checks. The team still checks CI before handover. |
+| `main` | The "Protect main" ruleset requires a pull request and blocks force pushes and branch deletion. GitHub requires zero approvals. **The `ci` check must be green before a pull request can merge** (owner's decision, 2026-12-11), and nobody can bypass the ruleset, the owner included: if GitHub Actions is down, merging waits. The branch does not have to be up to date with `main`. The browser tests are not a required check; they stay a rule the team follows before handover. |
 | Secret scanning and push protection | On. GitHub blocks a push that contains a recognised secret. |
 | Browser tests | The `e2e` workflow runs the Playwright specs on every push to `main`. On a pull request they run only on request: add the label `run-e2e`; the workflow removes the label and runs the tests once. Add it again to run them again. (Owner's rule, 2026-12-05.) |
 | Dependabot alerts | On. Automatic security updates are off. |
