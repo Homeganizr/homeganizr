@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -285,9 +286,7 @@ func TestANewerLinkReplacesTheEarlierOnlyOnceSent(t *testing.T) {
 	s.askedReset(t, "ada@example.com")
 	s.waitForLog(t, "password reset delivery failed", 1)
 	assert.Equal(t, "ERROR", s.logs.One("password reset delivery failed").Level)
-	var kept []byte
-	require.NoError(t, s.admin.QueryRow(t.Context(), `SELECT token_hash FROM password_resets`).Scan(&kept))
-	assert.Equal(t, tokenHash(t, first), kept, "the unsent link is gone, the earlier one stays")
+	assert.Equal(t, [][]byte{tokenHash(t, first)}, s.resetLinks(t), "the unsent link is gone, the earlier one stays")
 
 	failing.Store(false)
 	s.clock.Advance(time.Minute)
@@ -304,6 +303,17 @@ func TestANewerLinkReplacesTheEarlierOnlyOnceSent(t *testing.T) {
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 }
 
+// resetLinks are the hashes of every stored link, in their order of
+// creation.
+func (s appStack) resetLinks(t *testing.T) [][]byte {
+	t.Helper()
+	rows, err := s.admin.Query(t.Context(), `SELECT token_hash FROM password_resets ORDER BY created_at, token_hash`)
+	require.NoError(t, err)
+	links, err := pgx.CollectRows(rows, pgx.RowTo[[]byte])
+	require.NoError(t, err)
+	return links
+}
+
 // Several links sent for one member each work once; using one uses up the
 // others.
 func TestUsingOneLinkUsesUpTheOthers(t *testing.T) {
@@ -311,6 +321,9 @@ func TestUsingOneLinkUsesUpTheOthers(t *testing.T) {
 	s.createHousehold(t, "ada@example.com", "en")
 	s.askedReset(t, "ada@example.com")
 	first := resetToken(t, s.mailbox.receive(t))
+	// The worker is done with the first link (it retires the earlier links
+	// once the mail is accepted) before the second is stored.
+	s.waitForLog(t, "password reset email sent", 1)
 	// The second's worker has not retired the first yet: both are stored.
 	_, err := s.admin.Exec(t.Context(), `INSERT INTO password_resets (token_hash, member_id, household_id, expires_at)
 		SELECT sha256('second'::bytea), member_id, household_id, expires_at FROM password_resets`)
@@ -471,11 +484,25 @@ func TestAFullDeliveryQueueRefusesEveryResetRequest(t *testing.T) {
 		}
 	}
 	requireRefusal(t, full, http.StatusServiceUnavailable, "unavailable")
+	// Past the one-a-minute rule of the first email: had the refused
+	// request been counted against its recipient, it would hold that rule
+	// for the next minute.
+	s.clock.Advance(time.Minute)
 	rec := s.askReset(t, "ada@example.com", "X-Forwarded-For", "198.51.100.200")
 	requireRefusal(t, rec, http.StatusServiceUnavailable, "unavailable")
 	assert.Equal(t, full.Body.String(), rec.Body.String(), "the refusal does not depend on the email")
 	assert.Empty(t, rec.Header().Values("Set-Cookie"))
 
+	assert.Equal(t, "ada@example.com", blocked.receive(t).To)
+	// Once the queue has drained, the same minute, the recipient is sent
+	// the email: the refused request was not counted against them.
+	from := 200
+	require.Eventually(t, func() bool {
+		from++ // a fresh address each time: a refused request is counted on its own
+		rec = s.askReset(t, "ada@example.com", "X-Forwarded-For", fmt.Sprintf("198.51.100.%d", from))
+		return rec.Code != http.StatusServiceUnavailable || from == 254
+	}, 10*time.Second, 50*time.Millisecond, "the queue drains")
+	acceptedSignup(t, rec)
 	assert.Equal(t, "ada@example.com", blocked.receive(t).To)
 }
 

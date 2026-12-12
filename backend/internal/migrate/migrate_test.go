@@ -605,10 +605,6 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"occurrences UPDATE(acted_on)",
 		"occurrences UPDATE(state)",
 		"password_resets DELETE",
-		"password_resets INSERT(expires_at)",
-		"password_resets INSERT(household_id)",
-		"password_resets INSERT(member_id)",
-		"password_resets INSERT(token_hash)",
 		"password_resets SELECT(expires_at)",
 		"password_resets SELECT(household_id)",
 		"password_resets SELECT(member_id)",
@@ -702,7 +698,7 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 	for _, function := range []string{"sweep_expired_sessions()", "sweep_expired_household_confirmations()", "households_to_roll_forward()",
 		"remove_member(uuid,uuid,uuid,timestamptz)", "remove_room(uuid,uuid,uuid,timestamptz)", "withdraw_invite(uuid,uuid,uuid,timestamptz)",
 		"claim_invite(uuid,uuid,bytea)", "reset_member_password(uuid,uuid,bytea,text)", "supersede_password_resets(uuid,bytea)",
-		"sweep_expired_password_resets()"} {
+		"sweep_expired_password_resets()", "issue_password_reset(uuid,uuid,bytea,bigint)", "hold_credential_verifier(uuid,uuid,text)"} {
 		t.Run(function, func(t *testing.T) {
 			frows, err := db.QueryContext(t.Context(), `
 				SELECT COALESCE(r.rolname, 'PUBLIC')

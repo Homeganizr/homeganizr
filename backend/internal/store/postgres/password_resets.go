@@ -10,27 +10,27 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 )
 
-// PasswordResetRepository stores password reset links. Issue, Find, Discard
-// and DeleteExpired take their queries from the identity transaction in the
-// context (IdentityTransactor.Do), Supersede from a household transaction
-// (Transactor.Do) and Redeem from a password reset transaction
+// PasswordResetRepository stores password reset links. Find, Discard and
+// DeleteExpired take their queries from the identity transaction in the
+// context (IdentityTransactor.Do), Issue and Supersede from a household
+// transaction (Transactor.Do) and Redeem from a password reset transaction
 // (Transactor.DoPasswordReset).
 type PasswordResetRepository struct{}
 
 func NewPasswordResetRepository() *PasswordResetRepository { return &PasswordResetRepository{} }
 
-func (r *PasswordResetRepository) Issue(ctx context.Context, tokenHash []byte, email string, lifetime time.Duration) (store.PasswordReset, error) {
-	q, err := identityQueries(ctx)
+func (r *PasswordResetRepository) Issue(ctx context.Context, memberID uuid.UUID, tokenHash []byte, lifetime time.Duration) (store.PasswordReset, error) {
+	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return store.PasswordReset{}, err
 	}
-	row, err := q.IssuePasswordReset(ctx, gen.IssuePasswordResetParams{
-		TokenHash: tokenHash, LifetimeUs: lifetime.Microseconds(), Email: email,
+	expires, err := q.IssuePasswordReset(ctx, gen.IssuePasswordResetParams{
+		HouseholdID: household, MemberID: memberID, TokenHash: tokenHash, LifetimeUs: lifetime.Microseconds(),
 	})
 	if err != nil {
 		return store.PasswordReset{}, notFound(err)
 	}
-	return store.PasswordReset{MemberID: row.MemberID, HouseholdID: row.HouseholdID, ExpiresAt: row.ExpiresAt}, nil
+	return store.PasswordReset{MemberID: memberID, HouseholdID: household, ExpiresAt: expires}, nil
 }
 
 func (r *PasswordResetRepository) Find(ctx context.Context, tokenHash []byte) (store.PasswordReset, error) {

@@ -494,12 +494,6 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 		return SignedIn{}, ErrInvalidCredentials
 	}
 
-	// A right password: the pair starts again from zero, and the try is
-	// given back to the address and to the email.
-	if err := s.settle(ctx, keys, before, after, now, true); err != nil {
-		return SignedIn{}, err
-	}
-
 	token, tokenHash, err := newSessionToken()
 	if err != nil {
 		return SignedIn{}, err
@@ -515,6 +509,16 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 		} else if err != nil {
 			return err
 		}
+		// The password may have been changed (a reset) since it was
+		// checked: the old password no longer opens a session, so the try
+		// is refused as for a wrong password. Holding the credential until
+		// commit makes a reset that starts now wait, and then end this
+		// session with the others.
+		if err := s.Credentials.HoldVerifier(ctx, cred.MemberID, cred.PasswordHash); errors.Is(err, store.ErrNotFound) {
+			return ErrInvalidCredentials
+		} else if err != nil {
+			return err
+		}
 		if err := s.Sessions.Create(ctx, store.Session{
 			TokenHash: tokenHash, MemberID: cred.MemberID, CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(SessionLifetime),
 		}); err != nil {
@@ -525,6 +529,13 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 		return err
 	})
 	if err != nil {
+		// Refused here (removed, or the password changed), the try stays
+		// counted, as a wrong password's does.
+		return SignedIn{}, err
+	}
+	// A right password, and the session is made: the pair starts again from
+	// zero, and the try is given back to the address and to the email.
+	if err := s.settle(ctx, keys, before, after, now, true); err != nil {
 		return SignedIn{}, err
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "member signed in",

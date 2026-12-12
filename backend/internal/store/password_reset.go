@@ -20,11 +20,12 @@ type PasswordReset struct {
 // to its methods is the SHA-256 of the link's token; the token itself never
 // reaches storage. Each method says which transaction it works in.
 type PasswordResetRepository interface {
-	// Issue stores a link for the member whose live credential has the
-	// normalised email, lasting lifetime from now by the database's clock
-	// (identity transaction presenting the email and the hash). ErrNotFound,
-	// and nothing stored, when no member has the email.
-	Issue(ctx context.Context, tokenHash []byte, email string, lifetime time.Duration) (PasswordReset, error)
+	// Issue stores a link for memberID, lasting lifetime from now by the
+	// database's clock (household transaction). It holds the member's row,
+	// as every write naming a member does, so a removal under way is waited
+	// for. ErrNotFound, and nothing stored, when the member is not current
+	// or has no live credential.
+	Issue(ctx context.Context, memberID uuid.UUID, tokenHash []byte, lifetime time.Duration) (PasswordReset, error)
 	// Find returns the link of the hash if it has not run out by the
 	// database's clock (identity transaction presenting the hash), without
 	// locking it; ErrNotFound otherwise.
@@ -32,9 +33,11 @@ type PasswordResetRepository interface {
 	// Discard deletes the link of the hash (identity transaction presenting
 	// it): its email could not be sent. A link already gone is no error.
 	Discard(ctx context.Context, tokenHash []byte) error
-	// Supersede deletes the other links of the member the hash's link names
-	// (household transaction), once its email was accepted, and says how
-	// many it deleted. Nothing when the link is gone.
+	// Supersede deletes the links created before the hash's link of the
+	// member it names (household transaction), once its email was
+	// accepted, and says how many it deleted; a newer link stays. Nothing
+	// when the link is gone. It holds the member's row as Redeem does, so
+	// the two take turns.
 	Supersede(ctx context.Context, tokenHash []byte) (int64, error)
 	// Redeem uses the link of the hash for memberID (a password reset
 	// transaction, PasswordResetTransactor): it holds the member's row,

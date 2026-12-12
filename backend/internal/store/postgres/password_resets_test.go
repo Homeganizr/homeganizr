@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -21,14 +22,28 @@ func resetHash(label string) []byte {
 	return sum[:]
 }
 
-// issueReset stores a link for the member with email, as the mail worker
-// does: an identity transaction presenting the email and the hash.
+// issueReset stores a link for the member whose credential has email, as
+// the mail worker does: the credential found by its email, then a household
+// transaction of the member's household. ErrNotFound when no credential has
+// the email.
 func (d tenancyDB) issueReset(t *testing.T, email string, hash []byte) (store.PasswordReset, error) {
 	t.Helper()
+	var hh, member uuid.UUID
+	err := d.admin.QueryRow(t.Context(), `SELECT household_id, member_id FROM credentials WHERE email = $1`, email).Scan(&hh, &member)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.PasswordReset{}, store.ErrNotFound
+	}
+	require.NoError(t, err)
+	return d.issueResetFor(t, hh, member, hash)
+}
+
+// issueResetFor stores a link for member of hh in a household transaction.
+func (d tenancyDB) issueResetFor(t *testing.T, hh, member uuid.UUID, hash []byte) (store.PasswordReset, error) {
+	t.Helper()
 	var reset store.PasswordReset
-	err := d.inIdentityPresenting(t, lookup.WithPasswordReset(lookup.WithEmail(t.Context(), email), hash), func(ctx context.Context) error {
+	err := d.inHousehold(t, hh, func(ctx context.Context) error {
 		var err error
-		reset, err = NewPasswordResetRepository().Issue(ctx, hash, email, time.Hour)
+		reset, err = NewPasswordResetRepository().Issue(ctx, member, hash, time.Hour)
 		return err
 	})
 	return reset, err
@@ -154,11 +169,11 @@ func TestPasswordResetsShowOnlyWhatIsPresented(t *testing.T) {
 		}))
 	})
 
-	t.Run("a link cannot be made for anyone but the presented email's member", func(t *testing.T) {
+	t.Run("the application role makes a link only through the function", func(t *testing.T) {
 		for name, ctx := range map[string]context.Context{
-			"another member's email": lookup.WithPasswordReset(lookup.WithEmail(t.Context(), "b@example.com"), other),
-			"no email":               lookup.WithPasswordReset(t.Context(), other),
-			"another hash":           lookup.WithPasswordReset(lookup.WithEmail(t.Context(), "a@example.com"), hashA),
+			"the member's email and the hash": lookup.WithPasswordReset(lookup.WithEmail(t.Context(), "a@example.com"), other),
+			"another member's email":          lookup.WithPasswordReset(lookup.WithEmail(t.Context(), "b@example.com"), other),
+			"no email":                        lookup.WithPasswordReset(t.Context(), other),
 		} {
 			err := d.inIdentityPresenting(t, ctx, func(ctx context.Context) error {
 				tx, err := identityTx(ctx)
@@ -182,7 +197,9 @@ func TestPasswordResetsShowOnlyWhatIsPresented(t *testing.T) {
 
 	t.Run("the privileged steps refuse the wrong transaction", func(t *testing.T) {
 		require.NoError(t, d.inIdentityPresenting(t, lookup.WithPasswordReset(t.Context(), hashA), func(ctx context.Context) error {
-			_, err := repo.Supersede(ctx, hashA)
+			_, err := repo.Issue(ctx, memberA, other, time.Hour)
+			assert.ErrorIs(t, err, ErrNotHouseholdTransaction)
+			_, err = repo.Supersede(ctx, hashA)
 			assert.ErrorIs(t, err, ErrNotHouseholdTransaction)
 			assert.ErrorIs(t, repo.Redeem(ctx, memberA, hashA, "$argon2id$new"), ErrNotHouseholdTransaction)
 			return nil
@@ -202,8 +219,16 @@ func TestPasswordResetsShowOnlyWhatIsPresented(t *testing.T) {
 			var n int64
 			require.NoError(t, tx.QueryRow(ctx, `SELECT public.supersede_password_resets($1, $2)`, a, other).Scan(&n))
 			assert.Zero(t, n)
+			var issued *time.Time
+			require.NoError(t, tx.QueryRow(ctx, `SELECT public.issue_password_reset($1, $2, $3, 3600000000)`, a, memberA, other).Scan(&issued))
+			assert.Nil(t, issued, "no link for another household's member")
+			var held bool
+			require.NoError(t, tx.QueryRow(ctx, `SELECT public.hold_credential_verifier($1, $2, '$argon2id$x')`, a, memberA).Scan(&held))
+			assert.False(t, held, "another household's credential")
 			return nil
 		}))
+		_, err := d.issueResetFor(t, b, memberA, other)
+		assert.ErrorIs(t, err, store.ErrNotFound, "a member of another household")
 		assert.Equal(t, 1, d.resetRows(t))
 	})
 
@@ -217,6 +242,27 @@ func TestPasswordResetsShowOnlyWhatIsPresented(t *testing.T) {
 		assert.ErrorIs(t, err, store.ErrNotFound)
 		assert.Equal(t, 1, d.resetRows(t))
 	})
+}
+
+// A link lasts at most 24 hours: the table refuses a longer one, whoever
+// writes it.
+func TestAResetLinkLastsAtMostADay(t *testing.T) {
+	d := newTenancyDB(t)
+	a, memberA := d.household(t, "a@example.com")
+	err := d.inHousehold(t, a, func(ctx context.Context) error {
+		_, err := NewPasswordResetRepository().Issue(ctx, memberA, resetHash("long"), 24*time.Hour+time.Microsecond)
+		return err
+	})
+	assert.Equal(t, checkViolation, pgCode(err))
+	_, err = d.admin.Exec(t.Context(), `INSERT INTO password_resets (token_hash, member_id, household_id, expires_at)
+		VALUES ($1, $2, $3, 'infinity')`, resetHash("forever"), memberA, a)
+	assert.Equal(t, checkViolation, pgCode(err))
+	err = d.inHousehold(t, a, func(ctx context.Context) error {
+		_, err := NewPasswordResetRepository().Issue(ctx, memberA, resetHash("day"), 24*time.Hour)
+		return err
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 1, d.resetRows(t))
 }
 
 // A link works once, before it runs out by the database's clock, for its own

@@ -205,14 +205,10 @@ func (s *PasswordResetService) deliver(ctx context.Context, job passwordResetDel
 	if err == nil {
 		// The SMTP sender applies its configured timeout from this point.
 		if err = s.mail.sender.Send(ctx, s.message(job, lang)); err != nil {
-			s.discard(ctx, job.hash)
+			s.discard(ctx, reset, job.hash)
 		}
 	}
-	var attrs []slog.Attr
-	if reset.MemberID != uuid.Nil {
-		attrs = append(attrs, slog.String(observability.KeyHouseholdID, reset.HouseholdID.String()),
-			slog.String(observability.KeyMemberID, reset.MemberID.String()))
-	}
+	attrs := resetAttrs(reset)
 	switch {
 	case errors.Is(err, context.Canceled):
 	case err != nil:
@@ -223,33 +219,52 @@ func (s *PasswordResetService) deliver(ctx context.Context, job passwordResetDel
 	}
 }
 
-// issue stores the link for the member whose live credential has the
-// delivery's address, and reads that member's language. store.ErrNotFound
-// when no member has the address, or the member was removed meanwhile (the
-// link is then deleted again). It has its own bounded budget, like the
-// lookups of the other emails: the SMTP send that follows gets its
-// configured timeout from a fresh start.
+// resetAttrs are the ids a log line about a link carries: none before the
+// link is stored.
+func resetAttrs(reset store.PasswordReset) []slog.Attr {
+	if reset.MemberID == uuid.Nil {
+		return nil
+	}
+	return []slog.Attr{
+		slog.String(observability.KeyHouseholdID, reset.HouseholdID.String()),
+		slog.String(observability.KeyMemberID, reset.MemberID.String()),
+	}
+}
+
+// issue finds the member whose live credential has the delivery's address,
+// then stores the link for them and reads their language, in one household
+// transaction that holds the member's row: a removal under way is waited
+// for, and then no link is stored. store.ErrNotFound when no current member
+// has the address. It has its own bounded budget, like the lookups of the
+// other emails: the SMTP send that follows gets its configured timeout from
+// a fresh start.
 func (s *PasswordResetService) issue(ctx context.Context, job passwordResetDelivery) (store.PasswordReset, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, mailLookupTimeout)
 	defer cancel()
 	a := s.accounts
-	var reset store.PasswordReset
-	err := a.IdentityTx.Do(lookup.WithPasswordReset(lookup.WithEmail(ctx, job.email), job.hash), func(ctx context.Context) error {
+	var cred store.Credential
+	err := a.IdentityTx.Do(lookup.WithEmail(ctx, job.email), func(ctx context.Context) error {
 		var err error
-		reset, err = s.resets.Issue(ctx, job.hash, job.email, s.cfg.Lifetime)
+		cred, err = a.Credentials.FindByEmail(ctx, job.email)
 		return err
 	})
 	if err != nil {
 		return store.PasswordReset{}, "", err
 	}
-	var lang string
-	err = a.HouseholdTx.Do(tenant.With(ctx, reset.HouseholdID), func(ctx context.Context) error {
-		m, err := a.Members.Get(ctx, reset.MemberID)
+	var (
+		reset store.PasswordReset
+		lang  string
+	)
+	err = a.HouseholdTx.Do(tenant.With(ctx, cred.HouseholdID), func(ctx context.Context) error {
+		var err error
+		if reset, err = s.resets.Issue(ctx, cred.MemberID, job.hash, s.cfg.Lifetime); err != nil {
+			return err
+		}
+		m, err := a.Members.Get(ctx, cred.MemberID)
 		lang = m.Language
 		return err
 	})
 	if err != nil {
-		s.discard(ctx, job.hash)
 		return store.PasswordReset{}, "", err
 	}
 	return reset, lang, nil
@@ -258,14 +273,15 @@ func (s *PasswordResetService) issue(ctx context.Context, job passwordResetDeliv
 // discard deletes a link whose email will not be sent. It runs even when the
 // worker is stopping; a failure is logged at Warn (the link then simply runs
 // out).
-func (s *PasswordResetService) discard(ctx context.Context, hash []byte) {
+func (s *PasswordResetService) discard(ctx context.Context, reset store.PasswordReset, hash []byte) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), passwordResetCleanupTimeout)
 	defer cancel()
 	err := s.accounts.IdentityTx.Do(lookup.WithPasswordReset(ctx, hash), func(ctx context.Context) error {
 		return s.resets.Discard(ctx, hash)
 	})
 	if err != nil {
-		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "unsent password reset link not deleted", observability.Err(err))
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "unsent password reset link not deleted",
+			append(resetAttrs(reset), observability.Err(err))...)
 	}
 }
 
@@ -281,7 +297,7 @@ func (s *PasswordResetService) supersede(ctx context.Context, reset store.Passwo
 	})
 	if err != nil {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "earlier password reset links not retired",
-			slog.String(observability.KeyMemberID, reset.MemberID.String()), observability.Err(err))
+			append(resetAttrs(reset), observability.Err(err))...)
 	}
 }
 
