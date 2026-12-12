@@ -53,9 +53,11 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   // In CI one retry, so that a timing flake does not cost a whole re-run. A spec that passed only on its retry stays
-  // visible: the JSON report names it (the workflow puts it in the job summary) and its trace is kept. Locally: no retries.
+  // visible: the merged report names it (the workflow puts it in the job summary) and its trace is kept. Locally: no retries.
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [["list"], ["json", { outputFile: "playwright-report/results.json" }]] : [["list"]],
+  // In CI each shard writes a blob report (blob-report/); the e2e workflow merges the shards' blobs into one HTML and JSON
+  // report. Locally only the list.
+  reporter: process.env.CI ? [["list"], ["blob"]] : [["list"]],
   use: {
     trace: process.env.CI ? "on-first-retry" : "off",
     baseURL: `http://localhost:${port}`,
