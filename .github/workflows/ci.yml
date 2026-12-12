@@ -5,8 +5,11 @@ on:
   pull_request:
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A pull request has one group, so a newer push cancels the older run. A push to main has a group of its own per
+  # commit: GitHub keeps only one pending run per group and cancels the older pending ones, so a shared main group would
+  # drop results. Every commit on main gets a full run.
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -24,6 +27,10 @@ jobs:
       HOMEGANIZR_MIGRATE_DATABASE_URL: postgres://homeganizr_ci:ci-only-not-a-secret@localhost:5432/homeganizr_ci?sslmode=disable
       HOMEGANIZR_DATABASE_URL: postgres://homeganizr_app:ci-app-only-not-a-secret@localhost:5432/homeganizr_ci?sslmode=disable
       HOMEGANIZR_MIGRATE_APP_ROLE: homeganizr_app
+      # A restored Go build cache also holds test results: without this, go test would print "(cached)" and skip a
+      # package whose inputs look unchanged. The database tests must run against PostgreSQL in every run. Flags that a
+      # go command does not know (build, run, vet, govulncheck) are ignored; a local `mise run test` is not affected.
+      GOFLAGS: -count=1
     services:
       postgres:
         image: postgres:18.7 # same version as compose.yaml
@@ -45,6 +52,27 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
         with:
           version: 2026.12.3 # keep in step with the mise that wrote mise.lock; with mise.lock present the action installs tools with --locked
+      - name: Find the Go cache directories
+        id: go-dirs
+        # Ask the tools, so the paths are never assumed. Nothing secret lives there: build and test results, public modules, lint results.
+        run: |
+          {
+            echo "dirs<<EOF"
+            go env GOCACHE GOMODCACHE
+            golangci-lint cache status | sed -n 's/^Dir: //p'
+            echo "EOF"
+            echo "week=$(date -u +%G-W%V)"
+          } >> "$GITHUB_OUTPUT"
+      - name: Restore the Go caches
+        id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-dirs.outputs.dirs }}
+          # One entry per week, refreshed by main (see the save step at the end). A pull request restores the newest one.
+          key: go-${{ runner.os }}-${{ hashFiles('mise.lock', 'backend/go.sum') }}-${{ steps.go-dirs.outputs.week }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ hashFiles('mise.lock', 'backend/go.sum') }}-
+            go-${{ runner.os }}-
       - name: Create the application role
         # The service container starts before the checkout, so it cannot run
         # the compose init script: the same SQL runs here, in the container.
@@ -54,6 +82,10 @@ jobs:
           -v app_user=homeganizr_app -v app_password=ci-app-only-not-a-secret
           -f - < ops/postgres/app-role.sql
       - run: mise run setup
+      # Cheap checks first: a finding here fails the run in under a minute.
+      - run: mise run secrets
+      - run: mise run govulncheck
+      - run: mise run check-generated
       - run: mise run lint
       - name: Migrations apply, revert and apply again
         run: |
@@ -129,6 +161,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - run: mise run build
-      - run: mise run check-generated
-      - run: mise run secrets
-      - run: mise run govulncheck
+      # Only main writes the cache, so a pull request cannot plant one that main or another pull request restores.
+      - name: Save the Go caches
+        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.go-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-dirs.outputs.dirs }}
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
