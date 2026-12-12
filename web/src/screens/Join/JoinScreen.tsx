@@ -13,7 +13,7 @@ import { useAcceptInvite, useCookieRequest, useMe } from "../../session/queries"
 /** The password must have at least this many characters (counted as characters, as the server does). */
 const minPasswordLength = 10;
 
-function readToken(hash: string) {
+export function readToken(hash: string) {
   const [token, duplicate] = new URLSearchParams(hash.slice(1)).getAll("token");
   return token && duplicate === undefined && [...token].length <= 256 ? token : null;
 }
