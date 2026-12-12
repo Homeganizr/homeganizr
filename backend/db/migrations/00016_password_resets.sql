@@ -140,6 +140,7 @@ CREATE FUNCTION public.reset_member_password(p_household uuid, p_member uuid, p_
 AS $$
 DECLARE
     expiry timestamptz;
+    held bytea;
 BEGIN
     IF p_household IS DISTINCT FROM NULLIF(current_setting('app.household_id', true), '')::uuid
         OR octet_length(p_token_hash) IS DISTINCT FROM 32
@@ -163,6 +164,30 @@ BEGIN
         RETURN false;
     END IF;
     DELETE FROM public.password_resets WHERE household_id = p_household AND member_id = p_member;
+    -- Every session of the member ends, expired or not. The session sweep
+    -- deletes expired sessions in an order of its own, waiting for each one
+    -- held: waiting here for one session while holding another could
+    -- deadlock with it. So the sessions are taken all at once or not at all;
+    -- when one is held elsewhere, the reset waits for each in turn, holding
+    -- none (rolling back to before it took it), and tries again.
+    LOOP
+        BEGIN
+            PERFORM 1 FROM public.sessions
+            WHERE household_id = p_household AND member_id = p_member FOR UPDATE NOWAIT;
+            EXIT;
+        EXCEPTION WHEN lock_not_available THEN
+            NULL;
+        END;
+        FOR held IN SELECT token_hash FROM public.sessions WHERE household_id = p_household AND member_id = p_member LOOP
+            BEGIN
+                PERFORM 1 FROM public.sessions
+                WHERE household_id = p_household AND token_hash = held FOR UPDATE;
+                RAISE SQLSTATE 'HGW01';
+            EXCEPTION WHEN SQLSTATE 'HGW01' THEN
+                NULL;
+            END;
+        END LOOP;
+    END LOOP;
     DELETE FROM public.sessions WHERE household_id = p_household AND member_id = p_member;
     RETURN true;
 END
