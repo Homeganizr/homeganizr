@@ -98,6 +98,18 @@ test("choosing the zone the household already has closes the picker and asks not
   await waitFor(() => expect(changeKey()).toHaveFocus());
 });
 
+test("Escape in the picker closes it, sends nothing and puts the keyboard back on Change", async () => {
+  const { user } = await open();
+  await user.click(changeKey());
+  await user.selectOptions(select(), "Asia/Tokyo");
+  expect(select()).toHaveFocus();
+  await user.keyboard("{Escape}");
+  expect(within(panel()).queryByLabelText("Time zone")).toBeNull();
+  await waitFor(() => expect(changeKey()).toHaveFocus());
+  expect(count(patch)).toBe(0);
+  expect(within(panel()).getByText(/^Time zone:/)).toHaveTextContent("Time zone: Paris");
+});
+
 test("Cancel closes the picker without a request", async () => {
   const { user } = await open();
   await user.click(changeKey());

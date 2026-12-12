@@ -104,6 +104,14 @@ function TimeZoneSection({ say }: { say: (text: string) => void }) {
         ) : null}
       </TimeZoneRow>
       {owner && open ? (
+        // Escape in the picker closes it and puts the keyboard back on "Change" (the dialog has its own Escape).
+        <div
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || event.defaultPrevented) return;
+            event.stopPropagation();
+            closePicker();
+          }}
+        >
         <TimeZonePicker
           id={zoneId}
           pickerId={zonePickerId}
@@ -122,6 +130,7 @@ function TimeZoneSection({ say }: { say: (text: string) => void }) {
             </Button>
           </div>
         </TimeZonePicker>
+        </div>
       ) : null}
       <AgentNote id={noteId} text={problem} />
 
