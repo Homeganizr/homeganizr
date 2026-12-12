@@ -1,19 +1,16 @@
--- Password reset links (00016_password_resets.sql). Issue, Find and Discard
--- run in an identity transaction presenting the link's hash
--- (app.password_reset_token_hash), and Issue also the email
--- (app.sign_in_email); the policies show that one row and nothing else.
--- Supersede and Redeem run in a household transaction, through the owner's
--- functions, which name the household themselves.
+-- Password reset links (00016_password_resets.sql). Find and Discard run in
+-- an identity transaction presenting the link's hash
+-- (app.password_reset_token_hash); the policies show that one row and
+-- nothing else. Issue, Supersede and Redeem run in a household transaction,
+-- through the owner's functions, which name the household themselves.
 
 -- name: IssuePasswordReset :one
--- The link of the member whose live credential has the email, if any: no
--- credential, no row. The database's clock sets when it stops working.
-INSERT INTO password_resets (token_hash, member_id, household_id, expires_at)
-SELECT sqlc.arg(token_hash)::bytea, c.member_id, c.household_id,
-       statement_timestamp() + sqlc.arg(lifetime_us)::bigint * interval '1 microsecond'
-FROM credentials c
-WHERE c.email = sqlc.arg(email)
-RETURNING member_id, household_id, expires_at;
+-- The link of the member, if they are current and have a live credential:
+-- otherwise no row, and nothing stored. The database's clock sets when it
+-- stops working.
+SELECT issued.expires_at::timestamptz AS expires_at
+FROM public.issue_password_reset(@household_id::uuid, @member_id::uuid, @token_hash::bytea, @lifetime_us::bigint) AS issued(expires_at)
+WHERE issued.expires_at IS NOT NULL;
 
 -- name: FindPasswordReset :one
 -- A link that has not run out by the database's clock.

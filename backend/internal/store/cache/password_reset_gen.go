@@ -32,8 +32,8 @@ func (r *PasswordResetRepository) Find(ctx context.Context, tokenHash []byte) (s
 
 // Issue passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *PasswordResetRepository) Issue(ctx context.Context, tokenHash []byte, email string, lifetime time.Duration) (store.PasswordReset, error) {
-	return r.next.Issue(ctx, tokenHash, email, lifetime)
+func (r *PasswordResetRepository) Issue(ctx context.Context, memberID uuid.UUID, tokenHash []byte, lifetime time.Duration) (store.PasswordReset, error) {
+	return r.next.Issue(ctx, memberID, tokenHash, lifetime)
 }
 
 // Redeem passes the call to the next layer. Write it by hand in a sibling

@@ -57,39 +57,36 @@ func (q *Queries) FindPasswordReset(ctx context.Context, tokenHash []byte) (Find
 
 const issuePasswordReset = `-- name: IssuePasswordReset :one
 
-INSERT INTO password_resets (token_hash, member_id, household_id, expires_at)
-SELECT $1::bytea, c.member_id, c.household_id,
-       statement_timestamp() + $2::bigint * interval '1 microsecond'
-FROM credentials c
-WHERE c.email = $3
-RETURNING member_id, household_id, expires_at
+SELECT issued.expires_at::timestamptz AS expires_at
+FROM public.issue_password_reset($1::uuid, $2::uuid, $3::bytea, $4::bigint) AS issued(expires_at)
+WHERE issued.expires_at IS NOT NULL
 `
 
 type IssuePasswordResetParams struct {
-	TokenHash  []byte
-	LifetimeUs int64
-	Email      string
-}
-
-type IssuePasswordResetRow struct {
-	MemberID    uuid.UUID
 	HouseholdID uuid.UUID
-	ExpiresAt   time.Time
+	MemberID    uuid.UUID
+	TokenHash   []byte
+	LifetimeUs  int64
 }
 
-// Password reset links (00016_password_resets.sql). Issue, Find and Discard
-// run in an identity transaction presenting the link's hash
-// (app.password_reset_token_hash), and Issue also the email
-// (app.sign_in_email); the policies show that one row and nothing else.
-// Supersede and Redeem run in a household transaction, through the owner's
-// functions, which name the household themselves.
-// The link of the member whose live credential has the email, if any: no
-// credential, no row. The database's clock sets when it stops working.
-func (q *Queries) IssuePasswordReset(ctx context.Context, arg IssuePasswordResetParams) (IssuePasswordResetRow, error) {
-	row := q.db.QueryRow(ctx, issuePasswordReset, arg.TokenHash, arg.LifetimeUs, arg.Email)
-	var i IssuePasswordResetRow
-	err := row.Scan(&i.MemberID, &i.HouseholdID, &i.ExpiresAt)
-	return i, err
+// Password reset links (00016_password_resets.sql). Find and Discard run in
+// an identity transaction presenting the link's hash
+// (app.password_reset_token_hash); the policies show that one row and
+// nothing else. Issue, Supersede and Redeem run in a household transaction,
+// through the owner's functions, which name the household themselves.
+// The link of the member, if they are current and have a live credential:
+// otherwise no row, and nothing stored. The database's clock sets when it
+// stops working.
+func (q *Queries) IssuePasswordReset(ctx context.Context, arg IssuePasswordResetParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, issuePasswordReset,
+		arg.HouseholdID,
+		arg.MemberID,
+		arg.TokenHash,
+		arg.LifetimeUs,
+	)
+	var expires_at time.Time
+	err := row.Scan(&expires_at)
+	return expires_at, err
 }
 
 const resetMemberPassword = `-- name: ResetMemberPassword :one

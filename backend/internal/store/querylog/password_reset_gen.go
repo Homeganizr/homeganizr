@@ -46,9 +46,9 @@ func (r *PasswordResetRepository) Find(ctx context.Context, tokenHash []byte) (s
 	return r0, err
 }
 
-func (r *PasswordResetRepository) Issue(ctx context.Context, tokenHash []byte, email string, lifetime time.Duration) (store.PasswordReset, error) {
+func (r *PasswordResetRepository) Issue(ctx context.Context, memberID uuid.UUID, tokenHash []byte, lifetime time.Duration) (store.PasswordReset, error) {
 	start := time.Now()
-	r0, err := r.next.Issue(ctx, tokenHash, email, lifetime)
+	r0, err := r.next.Issue(ctx, memberID, tokenHash, lifetime)
 	r.log.Observe(ctx, "password_reset", "Issue", start, err)
 	return r0, err
 }
