@@ -110,14 +110,14 @@ for (const viewport of [phone, computer]) {
       await makeToken(context.request, { name: "Listed", access: "read" });
 
       for (const part of [
-        { pattern: "**/api/v1/agent-settings", failed: words("en", "agents.limits.loadFailed"), arrives: (p: ReturnType<typeof agentsPanel>) => p.master },
-        { pattern: "**/api/v1/agent-tokens", failed: words("en", "agents.tokens.loadFailed"), arrives: (p: ReturnType<typeof agentsPanel>) => p.row("Listed") },
+        { area: (p: ReturnType<typeof agentsPanel>) => p.limits, pattern: "**/api/v1/agent-settings", failed: words("en", "agents.limits.loadFailed"), arrives: (p: ReturnType<typeof agentsPanel>) => p.master },
+        { area: (p: ReturnType<typeof agentsPanel>) => p.root, pattern: "**/api/v1/agent-tokens", failed: words("en", "agents.tokens.loadFailed"), arrives: (p: ReturnType<typeof agentsPanel>) => p.row("Listed") },
       ]) {
         const read = await flaky(page, part.pattern);
         await open(page, "/house", "House");
         const panel = agentsPanel(page);
-        await expect(panel.root.getByText(part.failed, { exact: true })).toBeVisible({ timeout: 30_000 });
-        const again = panel.root.getByRole("button", { name: "Try again", exact: true });
+        await expect(part.area(panel).getByText(part.failed, { exact: true })).toBeVisible({ timeout: 30_000 });
+        const again = part.area(panel).getByRole("button", { name: "Try again", exact: true });
         await expect(again).toHaveCount(1);
 
         // fails again: the key is still there, and the keyboard is still on it
@@ -127,7 +127,7 @@ for (const viewport of [phone, computer]) {
         await expect.poll(() => read.state.hits).toBeGreaterThan(hitsBefore);
         await expect(again).toHaveAttribute("aria-disabled", "true"); // busy while the read is on its way
         await expect(again).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
-        await expect(panel.root.getByText(part.failed, { exact: true })).toBeVisible();
+        await expect(part.area(panel).getByText(part.failed, { exact: true })).toBeVisible();
         await expect(again).toBeFocused();
 
         // a double click, with the read held: one read, and the key says it is busy
