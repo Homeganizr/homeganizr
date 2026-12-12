@@ -196,6 +196,47 @@ func (q *Queries) ListMembers(ctx context.Context, householdID uuid.UUID) ([]Lis
 	return items, nil
 }
 
+const moveRollForwardAt = `-- name: MoveRollForwardAt :exec
+UPDATE households
+SET roll_forward_at = LEAST($1::timestamptz, statement_timestamp() + interval '4 days')
+WHERE id = $2
+`
+
+type MoveRollForwardAtParams struct {
+	At time.Time
+	ID uuid.UUID
+}
+
+// Sets when the household's tasks are next to be brought up to date, earlier
+// or later than before. Only a change of time zone needs it: the next day
+// start of the new zone can come before the one stored for the old zone,
+// which SetRollForwardAt would keep. Never more than four days ahead of the
+// database's clock, as there.
+func (q *Queries) MoveRollForwardAt(ctx context.Context, arg MoveRollForwardAtParams) error {
+	_, err := q.db.Exec(ctx, moveRollForwardAt, arg.At, arg.ID)
+	return err
+}
+
+const setHouseholdTimeZone = `-- name: SetHouseholdTimeZone :exec
+UPDATE households
+SET time_zone = $1, roll_forward_at = LEAST($2::timestamptz, statement_timestamp() + interval '4 days')
+WHERE id = $3
+`
+
+type SetHouseholdTimeZoneParams struct {
+	TimeZone string
+	DueAt    time.Time
+	ID       uuid.UUID
+}
+
+// The owner's change of time zone (00014), with the household due to be
+// brought up to date at once (the day it is in has changed, or may have). Both
+// are written together, so no reader sees one without the other.
+func (q *Queries) SetHouseholdTimeZone(ctx context.Context, arg SetHouseholdTimeZoneParams) error {
+	_, err := q.db.Exec(ctx, setHouseholdTimeZone, arg.TimeZone, arg.DueAt, arg.ID)
+	return err
+}
+
 const setRollForwardAt = `-- name: SetRollForwardAt :exec
 UPDATE households
 SET roll_forward_at = LEAST(GREATEST(roll_forward_at, $1::timestamptz), statement_timestamp() + interval '4 days')

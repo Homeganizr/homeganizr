@@ -46,10 +46,24 @@ func (r *HouseholdRepository) GetAgentSettings(ctx context.Context) (store.Agent
 	return r0, err
 }
 
+func (r *HouseholdRepository) MoveRollForwardAt(ctx context.Context, at time.Time) error {
+	start := time.Now()
+	err := r.next.MoveRollForwardAt(ctx, at)
+	r.c.observe("household", "MoveRollForwardAt", start, err)
+	return err
+}
+
 func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time) error {
 	start := time.Now()
 	err := r.next.SetRollForwardAt(ctx, at)
 	r.c.observe("household", "SetRollForwardAt", start, err)
+	return err
+}
+
+func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string, dueAt time.Time) error {
+	start := time.Now()
+	err := r.next.SetTimeZone(ctx, timeZone, dueAt)
+	r.c.observe("household", "SetTimeZone", start, err)
 	return err
 }
 

@@ -29,10 +29,22 @@ func (r *HouseholdRepository) GetAgentSettings(ctx context.Context) (store.Agent
 	return r.next.GetAgentSettings(ctx)
 }
 
+// MoveRollForwardAt passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *HouseholdRepository) MoveRollForwardAt(ctx context.Context, at time.Time) error {
+	return r.next.MoveRollForwardAt(ctx, at)
+}
+
 // SetRollForwardAt passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *HouseholdRepository) SetRollForwardAt(ctx context.Context, at time.Time) error {
 	return r.next.SetRollForwardAt(ctx, at)
+}
+
+// SetTimeZone passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *HouseholdRepository) SetTimeZone(ctx context.Context, timeZone string, dueAt time.Time) error {
+	return r.next.SetTimeZone(ctx, timeZone, dueAt)
 }
 
 // UpdateAgentSettings passes the call to the next layer. Write it by hand in a sibling

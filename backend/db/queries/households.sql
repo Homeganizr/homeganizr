@@ -23,6 +23,24 @@ UPDATE households
 SET roll_forward_at = LEAST(GREATEST(roll_forward_at, @at::timestamptz), statement_timestamp() + interval '4 days')
 WHERE id = @id;
 
+-- name: SetHouseholdTimeZone :exec
+-- The owner's change of time zone (00014), with the household due to be
+-- brought up to date at once (the day it is in has changed, or may have). Both
+-- are written together, so no reader sees one without the other.
+UPDATE households
+SET time_zone = @time_zone, roll_forward_at = LEAST(@due_at::timestamptz, statement_timestamp() + interval '4 days')
+WHERE id = @id;
+
+-- name: MoveRollForwardAt :exec
+-- Sets when the household's tasks are next to be brought up to date, earlier
+-- or later than before. Only a change of time zone needs it: the next day
+-- start of the new zone can come before the one stored for the old zone,
+-- which SetRollForwardAt would keep. Never more than four days ahead of the
+-- database's clock, as there.
+UPDATE households
+SET roll_forward_at = LEAST(@at::timestamptz, statement_timestamp() + interval '4 days')
+WHERE id = @id;
+
 -- name: TryLockRollForward :one
 -- Takes, for the session, the lock that lets one caller at a time bring the
 -- household's tasks up to date (the roll-forward job, or Now), if no other
