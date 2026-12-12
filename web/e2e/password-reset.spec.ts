@@ -392,6 +392,8 @@ test.describe("asking twice", () => {
     await expect(mine).toHaveURL(/\/now$/);
     expect(resetLinkStored(second.token), "a used link is gone").toBe(false);
     expect(resetLinksOf(member.id)).toBe(0);
+    // the confirmation, the first link and the second link: no stray mail arrived after the second ask
+    expect(await mailCount(member.email), "no mail beyond the two asks").toBe(3);
     await stranger.close();
     await device.close();
   });
