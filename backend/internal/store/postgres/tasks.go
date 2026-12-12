@@ -294,6 +294,26 @@ func (r *OccurrenceRepository) GetOpen(ctx context.Context, taskID uuid.UUID) (s
 	return occurrenceFromRow(row)
 }
 
+func (r *OccurrenceRepository) ListCompletions(ctx context.Context, taskID uuid.UUID) ([]store.TaskCompletion, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListTaskCompletions(ctx, gen.ListTaskCompletionsParams{HouseholdID: household, TaskID: taskID})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]store.TaskCompletion, 0, len(rows))
+	for _, row := range rows {
+		on, err := dateFromPG(row.ActedOn)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, store.TaskCompletion{Date: on, MemberID: row.MemberID})
+	}
+	return out, nil
+}
+
 func (r *OccurrenceRepository) Following(ctx context.Context, id uuid.UUID) (store.Occurrence, error) {
 	q, household, err := householdQueries(ctx)
 	if err != nil {

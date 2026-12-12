@@ -653,6 +653,53 @@ func (q *Queries) ListPausedTasks(ctx context.Context, householdID uuid.UUID) ([
 	return items, nil
 }
 
+const listTaskCompletions = `-- name: ListTaskCompletions :many
+SELECT recent.acted_on, m.id AS member_id
+FROM (
+    SELECT o.household_id, o.acted_on, o.acted_by, o.acted_at, o.id
+    FROM occurrences o
+    WHERE o.household_id = $1 AND o.task_id = $2 AND o.state = 'done'
+    AND EXISTS (SELECT 1 FROM tasks t
+        WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
+    ORDER BY o.acted_at DESC, o.id DESC
+    LIMIT 3
+) recent
+LEFT JOIN members m ON m.household_id = recent.household_id AND m.id = recent.acted_by
+ORDER BY recent.acted_at DESC, recent.id DESC
+`
+
+type ListTaskCompletionsParams struct {
+	HouseholdID uuid.UUID
+	TaskID      uuid.UUID
+}
+
+type ListTaskCompletionsRow struct {
+	ActedOn  pgtype.Date
+	MemberID *uuid.UUID
+}
+
+// The editor reads this alongside GetTask in the same snapshot. Join the
+// actor through the live-members policy so no former member's id is returned.
+func (q *Queries) ListTaskCompletions(ctx context.Context, arg ListTaskCompletionsParams) ([]ListTaskCompletionsRow, error) {
+	rows, err := q.db.Query(ctx, listTaskCompletions, arg.HouseholdID, arg.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTaskCompletionsRow
+	for rows.Next() {
+		var i ListTaskCompletionsRow
+		if err := rows.Scan(&i.ActedOn, &i.MemberID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockTasks = `-- name: LockTasks :exec
 
 SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.tasks:' || $1::text, 0))

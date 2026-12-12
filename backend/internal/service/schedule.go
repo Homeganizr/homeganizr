@@ -95,6 +95,10 @@ func (s *ScheduleService) Preview(ctx context.Context, sch schedule.Schedule, ti
 	if err != nil {
 		return SchedulePreview{}, err
 	}
+	sch, err = schedule.ResolveNewSchedule(sch, today)
+	if err != nil {
+		return SchedulePreview{}, err
+	}
 	task := schedule.Task{Schedule: sch, Policy: schedule.DefaultMissPolicy(sch.Kind)}
 	dates, err := schedule.Preview(task, today, PreviewDates)
 	if err != nil {

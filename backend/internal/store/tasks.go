@@ -142,6 +142,13 @@ type Occurrence struct {
 	CreatedAt time.Time
 }
 
+// TaskCompletion is the household day a task was completed and the current
+// member who did it, if that member still belongs to the household.
+type TaskCompletion struct {
+	Date     schedule.Date
+	MemberID *uuid.UUID
+}
+
 // Action is a state change of an open occurrence.
 type Action struct {
 	State schedule.State // Done, Discarded, Expired or Superseded
@@ -199,6 +206,8 @@ type OccurrenceRepository interface {
 	// GetOpen returns the task's open occurrence, or ErrNotFound when it has
 	// none.
 	GetOpen(ctx context.Context, taskID uuid.UUID) (Occurrence, error)
+	// ListCompletions returns up to three completions of a task, newest first.
+	ListCompletions(ctx context.Context, taskID uuid.UUID) ([]TaskCompletion, error)
 	// Latest returns the task's most recently created occurrence, or
 	// ErrNotFound when it has none.
 	Latest(ctx context.Context, taskID uuid.UUID) (Occurrence, error)

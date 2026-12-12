@@ -1,7 +1,7 @@
 import type { components } from "../api/gen/schema";
 import type { Task, TaskInput } from "./queries";
 
-type Schedule = components["schemas"]["TaskSchedule"];
+type Schedule = components["schemas"]["Schedule"];
 export type IntervalUnit = components["schemas"]["IntervalUnit"];
 export type MissPolicy = components["schemas"]["MissPolicy"];
 export type Weekday = components["schemas"]["Weekday"];
@@ -15,6 +15,7 @@ export const ordinals: readonly Ordinal[] = ["first", "second", "third", "fourth
 export const patterns: readonly Pattern[] = ["interval", "weekdays", "dayOfMonth", "nthWeekday"];
 
 export type DateMode = "scheduledDay" | "deadline" | "noDate";
+export type AfterStart = "firstDue" | "lastDone";
 /** The kinds of schedule the editor offers. */
 export type Kind = "oneOff" | "afterCompletion" | "calendar";
 
@@ -36,6 +37,8 @@ export type Draft = {
   unit: IntervalUnit;
   /** The first due date. */
   firstDue: string;
+  afterStart: AfterStart;
+  lastDone: string;
   /** The "Ends on a date" switch. */
   hasEnd: boolean;
   /** The end date, kept while the switch is off. */
@@ -91,6 +94,8 @@ export const newDraft = (today: string): Draft => ({
   every: "1",
   unit: "months",
   firstDue: today,
+  afterStart: "firstDue",
+  lastDone: "",
   hasEnd: false,
   endDate: "",
   pattern: "interval",
@@ -154,9 +159,9 @@ export function draftOf(task: Task, today: string): Draft {
 }
 
 /** The part of a schedule that is missing or unusable, for the note that says so; null when the schedule can be sent. */
-export type ScheduleProblem = "date" | "every" | "firstDue" | "end" | "weekdays" | "day" | "from";
+export type ScheduleProblem = "date" | "every" | "firstDue" | "lastDone" | "end" | "weekdays" | "day" | "from";
 
-export function problemOf(draft: Draft): ScheduleProblem | null {
+export function problemOf(draft: Draft, today?: string): ScheduleProblem | null {
   if (draft.kind === "oneOff") return draft.mode !== "noDate" && !isDay(draft.date) ? "date" : null;
   if (draft.kind === "calendar") {
     // In the order the form reads: the pattern's own fields, then how often, then the dates.
@@ -168,14 +173,16 @@ export function problemOf(draft: Draft): ScheduleProblem | null {
     return null;
   }
   if (!isEvery(draft.every)) return "every";
-  if (!isDay(draft.firstDue)) return "firstDue";
+  if (draft.afterStart === "lastDone") {
+    if (!isDay(draft.lastDone) || (today !== undefined && draft.lastDone >= today)) return "lastDone";
+  } else if (!isDay(draft.firstDue)) return "firstDue";
   if (draft.hasEnd && !isDay(draft.endDate)) return "end";
   return null;
 }
 
 /** The schedule the draft describes, or null while something it needs is missing (see `problemOf`). */
-export function scheduleOf(draft: Draft): Schedule | null {
-  if (problemOf(draft)) return null;
+export function scheduleOf(draft: Draft, today?: string): Schedule | null {
+  if (problemOf(draft, today)) return null;
   if (draft.kind === "calendar") {
     const every = Number(draft.calEvery);
     const rule: CalendarRule =
@@ -193,7 +200,7 @@ export function scheduleOf(draft: Draft): Schedule | null {
       kind: "afterCompletion",
       every: Number(draft.every),
       unit: draft.unit,
-      firstDue: draft.firstDue,
+      ...(draft.afterStart === "lastDone" ? { lastDone: draft.lastDone } : { firstDue: draft.firstDue }),
       ...(draft.hasEnd ? { end: draft.endDate } : {}),
     };
   }
@@ -203,14 +210,14 @@ export function scheduleOf(draft: Draft): Schedule | null {
 
 /**
  * Which field of a repeating schedule the server's refusal (a date in the past, an end before the first due date, a
- * rule that never occurs) is about. The refusal carries words and no field, so it is told from the dates: an end date
- * that is before the first due date or before today is the end's; anything else is the first due date's. A calendar
- * rule is refused for its end date when it has one (before the counted-from date, or no date of the rule before it),
- * else for the rule as a whole.
+ * rule that never occurs) is about. The server identifies the field for a seeded start and validates its calculated
+ * first due date against the end. Older refusals without a field use the dates already in the form.
  */
-export function refusedFieldOf(draft: Draft, today: string): "date" | "firstDue" | "end" | "rule" {
+export function refusedFieldOf(draft: Draft, today: string, field?: string): "date" | AfterStart | "end" | "rule" {
   if (draft.kind === "oneOff") return "date";
   if (draft.kind === "calendar") return draft.hasEnd ? "end" : "rule";
+  if (draft.hasEnd && field === "afterCompletion.end") return "end";
+  if (field === "afterCompletion.firstDue" || field === "afterCompletion.lastDone" || draft.afterStart === "lastDone") return draft.afterStart;
   return draft.hasEnd && isDay(draft.endDate) && (draft.endDate < draft.firstDue || draft.endDate < today) ? "end" : "firstDue";
 }
 
@@ -239,8 +246,8 @@ export function withChange(draft: Draft, patch: Partial<Draft>): Draft {
 }
 
 /** The body of the request: every field, since a PUT empties what it leaves out. Nothing is cut or cleaned here. */
-export function inputOf(draft: Draft): TaskInput | null {
-  const schedule = scheduleOf(draft);
+export function inputOf(draft: Draft, today?: string): TaskInput | null {
+  const schedule = scheduleOf(draft, today);
   if (!schedule) return null;
   const time = timeOf(draft);
   return {

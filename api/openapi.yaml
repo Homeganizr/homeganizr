@@ -421,7 +421,9 @@ paths:
         passed is not refused as being in the past), changing only the
         interval or end date of a task that repeats after completion keeps
         the date it has on Now, and any other change starts the schedule anew
-        from today. The dates take the miss policy into account (missPolicy,
+        from today. A new after-completion schedule can use lastDone instead
+        of firstDue, as in createTask. With taskId, lastDone is refused.
+        The dates take the miss policy into account (missPolicy,
         or when it is left out the task's own policy with taskId and
         otherwise the default of the schedule's kind). With timeOfDay, the
         sentence also gives that time, written in the member's time format;
@@ -1431,7 +1433,10 @@ paths:
         date, inclusive), or repeats on the calendar (the dates of a rule
         counted from a date, until an optional end date, inclusive; see
         CalendarSchedule). A one-off date and a first due date must be today
-        or later, in the household's time zone, and an end date must not be
+        or later, in the household's time zone. For an after-completion
+        schedule, lastDone may replace firstDue. It must be before today.
+        The first due date is one interval after lastDone and must still be
+        today or later. An end date must not be
         before the first due date or the counted-from date. miss_policy says
         what happens when an occurrence's day passes; left out, it is the
         default of the schedule's kind. time_of_day is an optional time
@@ -1488,8 +1493,9 @@ paths:
       description: >-
         Returns a task's definition, as the task editor shows it: its title,
         notes, schedule, time of day, miss policy, the member it is given to,
-        its room, and whether it is paused. A deleted task is not found. Needs
-        a signed-in member; any member may use it.
+        its room, whether it is paused, and the three most recent completions
+        (if any). A deleted task is not found. Needs a signed-in member; any
+        member may use it.
       tags: [tasks]
       x-mcp-group: reading
       security:
@@ -1500,7 +1506,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/Task"
+                $ref: "#/components/schemas/TaskDetail"
         "400":
           description: The request does not match the contract.
           content:
@@ -1516,7 +1522,8 @@ paths:
       summary: Edit a task
       description: >-
         Replaces a task's definition with the one sent. The fields listed in
-        TaskInput describe what to send. Leaving out notes, time_of_day,
+        TaskInput describe what to send. An after-completion schedule uses
+        firstDue when editing (lastDone is refused). Leaving out notes, time_of_day,
         assignee_id or room_id removes that value. Only miss_policy keeps its
         stored value when left out. The last save wins. Changing only the
         title, notes, time of day, member or room leaves the task where it is
@@ -2322,13 +2329,13 @@ components:
         it was last done, or fixed to the calendar.
       oneOf:
         - $ref: "#/components/schemas/OneOffSchedule"
-        - $ref: "#/components/schemas/AfterCompletionSchedule"
+        - $ref: "#/components/schemas/AfterCompletionInput"
         - $ref: "#/components/schemas/CalendarSchedule"
       discriminator:
         propertyName: kind
         mapping:
           oneOff: "#/components/schemas/OneOffSchedule"
-          afterCompletion: "#/components/schemas/AfterCompletionSchedule"
+          afterCompletion: "#/components/schemas/AfterCompletionInput"
           calendar: "#/components/schemas/CalendarSchedule"
     TaskSchedule:
       description: >-
@@ -2420,6 +2427,36 @@ components:
         firstDue:
           type: string
           format: date
+        end:
+          type: string
+          format: date
+          description: Last possible day, inclusive. Absent when the task never ends.
+    AfterCompletionInput:
+      type: object
+      description: >-
+        An after-completion schedule to preview or save. Give exactly one
+        of firstDue and lastDone. lastDone applies only to a new task; its
+        first due date is one interval after that earlier household day.
+      additionalProperties: false
+      required: [kind, every, unit]
+      properties:
+        kind:
+          type: string
+          enum: [afterCompletion]
+        every:
+          $ref: "#/components/schemas/Every"
+        unit:
+          $ref: "#/components/schemas/IntervalUnit"
+        firstDue:
+          type: string
+          format: date
+          description: First due day, today or later when creating a task.
+        lastDone:
+          type: string
+          format: date
+          description: >-
+            For a new task only. The earlier day on which the task was last
+            done, strictly before today in the household's time zone.
         end:
           type: string
           format: date
@@ -3269,6 +3306,30 @@ components:
           type: string
           format: uuid
           description: Its room. Absent when none.
+    TaskDetail:
+      allOf:
+        - $ref: "#/components/schemas/Task"
+        - type: object
+          required: [done_before]
+          properties:
+            done_before:
+              type: array
+              description: The most recent completions, newest first.
+              maxItems: 3
+              items:
+                $ref: "#/components/schemas/TaskCompletion"
+    TaskCompletion:
+      type: object
+      required: [date]
+      properties:
+        date:
+          type: string
+          format: date
+          description: The household day on which the task was marked done.
+        member_id:
+          type: string
+          format: uuid
+          description: The member who marked it done. Absent for a former member.
     SavedTask:
       description: >-
         A task's definition just after it was created or edited, with the day
@@ -3306,7 +3367,7 @@ components:
         notes:
           $ref: "#/components/schemas/TaskNotes"
         schedule:
-          $ref: "#/components/schemas/TaskSchedule"
+          $ref: "#/components/schemas/Schedule"
         time_of_day:
           allOf:
             - $ref: "#/components/schemas/TimeOfDay"
@@ -3609,3 +3670,7 @@ components:
         message:
           type: string
           description: Human-readable explanation.
+        field:
+          type: string
+          description: A schedule field path on a schedule validation error.
+          example: afterCompletion.lastDone

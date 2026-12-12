@@ -240,6 +240,10 @@ func (m memOccurrences) GetOpen(_ context.Context, taskID uuid.UUID) (store.Occu
 	return store.Occurrence{}, store.ErrNotFound
 }
 
+func (m memOccurrences) ListCompletions(context.Context, uuid.UUID) ([]store.TaskCompletion, error) {
+	return nil, nil // completion history is exercised through PostgreSQL
+}
+
 func (m memOccurrences) Latest(_ context.Context, taskID uuid.UUID) (store.Occurrence, error) {
 	var latest store.Occurrence
 	found := false
@@ -1054,7 +1058,7 @@ func TestGettingATask(t *testing.T) {
 	task := f.create(t, ctx, "t", noDate())
 	got, err := f.svc.Get(ctx, task.ID)
 	require.NoError(t, err)
-	assert.Equal(t, task, got)
+	assert.Equal(t, task, got.Task)
 	_, err = f.svc.Get(ctx, uuid.New())
 	assert.ErrorIs(t, err, service.ErrTaskNotFound)
 	_, err = f.svc.Update(ctx, uuid.New(), service.TaskInput{Title: "t", Schedule: noDate()})

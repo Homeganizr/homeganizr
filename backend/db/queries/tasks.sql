@@ -122,6 +122,22 @@ SELECT * FROM occurrences o WHERE o.household_id = $1 AND o.task_id = $2 AND o.s
 AND EXISTS (SELECT 1 FROM tasks t
     WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL);
 
+-- name: ListTaskCompletions :many
+-- The editor reads this alongside GetTask in the same snapshot. Join the
+-- actor through the live-members policy so no former member's id is returned.
+SELECT recent.acted_on, m.id AS member_id
+FROM (
+    SELECT o.household_id, o.acted_on, o.acted_by, o.acted_at, o.id
+    FROM occurrences o
+    WHERE o.household_id = $1 AND o.task_id = $2 AND o.state = 'done'
+    AND EXISTS (SELECT 1 FROM tasks t
+        WHERE t.household_id = o.household_id AND t.id = o.task_id AND t.deleted_at IS NULL)
+    ORDER BY o.acted_at DESC, o.id DESC
+    LIMIT 3
+) recent
+LEFT JOIN members m ON m.household_id = recent.household_id AND m.id = recent.acted_by
+ORDER BY recent.acted_at DESC, recent.id DESC;
+
 -- name: GetFollowingOccurrence :one
 -- The occurrence that the completion or discard of $2 set, whatever its
 -- state now: at most one (occurrences_follows_key).

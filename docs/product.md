@@ -40,7 +40,7 @@ Example: change the AC filter every month.
 - The rule is an interval: every N days, weeks, months or years.
 - The next occurrence is due one interval after the day the previous one was **actually completed**, whether that was late or early.
 - If the occurrence is discarded instead of completed, the next one is due one interval after the day it was discarded.
-- The task has a **first due date**, which sets the very first occurrence.
+- The task has a **first due date**, which sets the very first occurrence. When creating it, a member can choose that date directly or give an earlier [[#Starting from the last time it was done|last-done date]] to count the interval from.
 
 ### Repeats on the calendar
 
@@ -63,7 +63,7 @@ A repeating task runs until it is paused or deleted. It can optionally have an e
 - Any open occurrence can be completed or discarded by hand, whatever its miss policy.
 - Neither action asks for confirmation. The row stays in place for 6 seconds with an **Undo** control, then leaves the list.
 - Discarding leaves no visible trace once the undo period is over.
-- There is no "done today" list. A completion is visible during the undo period and afterwards only in the task's own "Done before" list in the editor.
+- There is no "done today" list. A completion is visible during the undo period and afterwards only in the task's own [[#Done before]] list in the editor.
 - Future dates of a calendar task are projections. Only the nearest occurrence of a task can be completed early or discarded; later ones cannot be acted on.
 
 ## Pausing
@@ -193,7 +193,7 @@ flowchart LR
 - **Person** offers "Nobody" and each member of the household; **room** offers "No room" and the household's rooms in the household's order. Both start empty and both can be emptied again.
 - **Editing.** The title of a task on Now opens the editor on it. Changing its title, notes, person or room leaves it where it is on Now. Changing its date is a schedule change and follows [[#Scheduling details (decided)]]: the new date must be today or later, the entry on the list is replaced silently, and a date left unchanged is never checked again, so a task from an earlier day can still be renamed.
 - **Two people editing the same task** (orchestrator's decision): the last save wins. What is being typed in an open editor is never replaced by a change made elsewhere.
-- **Not in the editor yet:** "Done before". Deleting is in the editor's last panel ([[#Deleting]]). A one-off task cannot be paused ([[#Pausing]]).
+- The editor shows the task's [[#Done before|completion history]]. Deleting is in the editor's last panel ([[#Deleting]]). A one-off task cannot be paused ([[#Pausing]]).
 - After saving or cancelling, the editor returns to the screen it was opened from (with the one exception of a task saved for a later day, above). While a save is on its way the form cannot be changed.
 - A person or a room removed by someone else while the editor is open falls back, visibly, to "Nobody" or "No room".
 - **Plain notes, at the field concerned.** An empty title, or "on a day" or "by a deadline" with no day chosen, gets a note when the form is submitted, without anything being sent. A date in the past, a person or a room that has just been removed, and the limits below get the server's note. A task that no longer exists shows "This task isn't here any more." with a way back to Now, which keeps the [[#Filters|filter]] the editor was opened with.
@@ -262,7 +262,15 @@ flowchart LR
 - **In plain words.** The sentence and its note come from the server, as for a one-off task. Under the dates, one line says what they assume: "If each one is done on its day. Done early or late, the rest move with it." When an end date leaves fewer than three dates, that line is replaced by "Then it ends.", as on the mockup.
 - **The dates shown for a task that already exists** (orchestrator's decision) are the ones saving would give, not the ones a new task would get: a task whose first due date has passed is never told its date is in the past unless that date was changed ([[#Scheduling details (decided)]], "Editing dates"). This holds for one-off tasks too. For a task that is on Now, the list starts with the date it has there.
 - **Changing the kind** of an existing task, in either direction, is a schedule change like any other. Changing only the interval or the end date keeps what is on the list, as the owner decided ([[#Scheduling details (decided)]]).
-- **Not in the editor yet:** "Done before", which has its own issue, "Task editor: Done before". Pausing and deleting are in the editor's last panel ([[#All tasks]]).
+- Pausing and deleting are in the editor's last panel ([[#All tasks]]).
+
+### Starting from the last time it was done
+
+When creating a task that repeats after completion, **First due** starts as today. Switch to **Last done** to count the interval from an earlier day in the household's time zone. For example, a task repeated every week and last done three days ago is first due in four days.
+
+The editor previews the calculated date. The same calendar arithmetic applies as after an ordinary completion, including shortening a month or year to its last day when needed. The first due date must be today or later and on or before the end date, if one is set. The editor gives a note at the field if the date or interval needs adjusting. A last-done date of today or later gets its note as soon as it is picked.
+
+The earlier date is used once to calculate the first due date. The task starts with that first occurrence, and [[#Done before|its history]] starts with completions recorded in the app. Editing an existing task uses its first due date and follows [[#Scheduling details (decided)]]. A calendar task continues to use its own counted-from date to select its cycle.
 
 ### On Now
 
@@ -287,7 +295,7 @@ The third kind of task: [[#Repeats on the calendar]]. A member creates "Bulk tra
 - **The rule.** A choice of four, in a list whose labels are short enough to show whole on a phone ("Regular interval", "Chosen weekdays", "A day of the month", "Weekday of the month"): every so many days, weeks, months or years; chosen weekdays, every N weeks; a day of the month, every N months; an Nth weekday of the month, every N months. N is 1 to 999. Choosing this kind for a new task starts it at every 1 week (orchestrator's decision). Chosen weekdays start with none chosen and the day of the month at 1.
 - **Counted from** a date, which starts as today and may be in the past: it only selects the cycle ([[#Scheduling details (decided)]]). A line under it says so, as on the mockup, and adds that a new schedule never starts before today.
 - **Ends on a date**, as for the other repeating kind.
-- **In plain words.** The sentence, its note ("Fixed to the calendar: doing it early or late never moves the next one.") and the next three dates come from the server. Two more lines exist because a calendar rule cannot be understood without them: while no weekday is chosen, "Pick at least one weekday." and "Pick a weekday to see the dates."; and when the rule has no date before its end, the server's own note for a new task, or "No dates left before it ends." for an existing task whose series has run out. The weekday tag beside each date, the lit "today" and the calmer refresh while typing are not here: they are their own issue, "Task editor: next dates with weekday tag and today highlight, debounced preview".
+- **In plain words.** The sentence, its note ("Fixed to the calendar: doing it early or late never moves the next one.") and the next three dates come from the server. Two more lines exist because a calendar rule cannot be understood without them: while no weekday is chosen, "Pick at least one weekday." and "Pick a weekday to see the dates."; and when the rule has no date before its end, the server's own note for a new task, or "No dates left before it ends." for an existing task whose series has run out. See [[#Next dates in the editor]] for how the dates are displayed and refreshed.
 - **Saved for a later day.** A calendar task whose first date is after today behaves like the others: the editor goes to Now and says "Saved. It will show on Now on" and the date.
 
 ### If the day passes
@@ -334,6 +342,16 @@ sequenceDiagram
 - **Acting at midnight.** Completing or discarding a row that has just expired or been replaced is refused and the screen is read again ("Acting too late", [[#Scheduling details (decided)]]).
 - **Undo across midnight** (orchestrator's decision, from what the scheduling rules give). An undo pressed in time is accepted even if midnight fell in between; the task comes back and is then treated like any other task of the new day: under auto-discard it is gone, with today's occurrence in its place if the rule has one. An undo is refused, with the usual "too late" answer, when the next occurrence it would take back has itself been overtaken by the new day.
 - **There is no way to move the clock** to try this (owner's decision, 2026-12-07): no setting shifts the server's time. The behaviour around midnight and daylight-saving changes is proved by tests that hand the time to the code.
+
+## Done before
+
+An existing task's editor shows its three most recent completions, newest first, for every kind of task, including paused tasks. Each row gives the day the member actually completed it in the household's time zone and who did it. A completion by someone who has since been removed names a former member. If there are no recorded completions, the panel says so plainly. Undoing a completion removes it from the panel. The panel follows changes while the editor is open and preserves what the member has typed.
+
+## Next dates in the editor
+
+The editor puts a short, localized weekday tag beside each date. It highlights today in the household's time zone and marks it in words. The sentence includes the [[#Time of day|time of day]] when set, written in the member's [[#Time format|time format]].
+
+The first preview appears as soon as the editor has enough information. While a member changes a valid schedule, the editor waits briefly for them to finish and keeps the previous preview visible until the new answer arrives. A schedule the server refuses stays explained in the same way until the next answer arrives. While the rule is incomplete, the box stays in place and says what is still needed; it shows no dates. The server calculates the dates using the same scheduling rules it applies when saving.
 
 ## Time of day
 
@@ -678,7 +696,7 @@ How this is built, with the messages sent and a diagram of the path of a change,
 | Now | The home screen, in three sections: **Today**; **Still open** (from earlier days); **Any time** (one-off tasks with no date, and one-off tasks with a deadline that has not arrived yet, shown with their "by" date). A deadline task moves to Today on its deadline day. Built for all three kinds of task ([[#One-off tasks on Now]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]). |
 | Upcoming | What is coming in the five weeks from tomorrow, grouped by date, each date in [[#The order of a day\|the order of a day]]. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. The nearest occurrence of a task can be completed or discarded early. Built, with its [[#Filters\|filters]] ([[#Upcoming]]). |
 | All tasks | Lists the tasks that have something to do, with the schedule in words and the next date, or "On the list now" for one still open from an earlier day. It searches by name, sorts by next date or name, and groups paused tasks in their own section. Built, with its [[#Filters\|filters]] ([[#All tasks]]). |
-| Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]), with pause and delete ([[#All tasks]]); "Done before" is not in it yet. |
+| Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, room. Restates the schedule in a plain sentence and [[#Next dates in the editor\|previews the next three dates]]. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]), with [[#Done before\|completion history]], pause and delete ([[#All tasks]]). |
 | House | Manage the list of rooms (see [[#Rooms]]) and the household's members, with the owner marked. "Household" holds the household's time zone and its limits for agents, changed by the owner and read by everyone ([[#The household]]). Each member also chooses their own language and [[#Time format\|time format]] here. The last section, "Agents", holds the member's own tokens ([[#Agent access]]). The sections come in that order: rooms, members, household, language, time format, agents. All six are built; members and invites follow [[#Members and invites]]. |
 | Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |
 | Crash recovery | When the app fails to render, it apologizes in the current language and offers to reload this page or go back to Now. The person chooses when to try either action. See [[frontend#Crash recovery]]. |
