@@ -135,7 +135,7 @@ Returns what is planned for the 35 days that start tomorrow, in the household's 
 			OperationID: "listMembers",
 			Description: `List the members
 
-Returns every member of the household (id, name, colour marker), the oldest first. Use it to choose who a task is given to: the id goes in a task's assignee_id. Needs a signed-in member; any member may use it.`,
+Returns every member of the household (id, name, colour marker, and whether they are the household's owner), the oldest first. Use it to choose who a task is given to: the id goes in a task's assignee_id. Needs a signed-in member; any member may use it.`,
 			InputSchema: `{"additionalProperties":false,"type":"object"}`,
 			ReadOnly:    true,
 			Method:      "GET",
