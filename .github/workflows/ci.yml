@@ -88,8 +88,7 @@ jobs:
       # Only main writes the cache, so a pull request cannot plant one that main or another pull request restores.
       # This entry holds the Go build of the backend; the e2e workflow restores it.
       - name: Save the Go caches
-        # TEMPORARY, to measure the caches on this pull request; reverted before handover.
-        if: ${{ success() && steps.tools.outputs.go-cache-hit != 'true' }}
+        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.tools.outputs.go-cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.tools.outputs.go-cache-dirs }}
@@ -108,8 +107,7 @@ jobs:
           go-cache: lint
       - run: mise run lint:go
       - name: Save the Go caches
-        # TEMPORARY, to measure the caches on this pull request; reverted before handover.
-        if: ${{ success() && steps.tools.outputs.go-cache-hit != 'true' }}
+        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.tools.outputs.go-cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.tools.outputs.go-cache-dirs }}
@@ -236,8 +234,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
       - name: Save the Go caches
-        # TEMPORARY, to measure the caches on this pull request; reverted before handover.
-        if: ${{ success() && steps.tools.outputs.go-cache-hit != 'true' }}
+        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.tools.outputs.go-cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.tools.outputs.go-cache-dirs }}
