@@ -35,10 +35,10 @@ for (const viewport of [phone, computer]) {
         // A new household starts with agent access on and every tool allowed. The owner has switches; the member has none.
         await expect(mine.master).toBeChecked();
         await expect(his.master).toHaveCount(0);
-        await expect(his.root.getByRole("switch")).toHaveCount(0);
+        await expect(his.limits.getByRole("switch")).toHaveCount(0);
         await expect(his.onLine).toBeVisible();
-        await expect(his.root).toContainText(words("en", "agents.limits.allAllowed"));
-        await expect(his.root).toContainText(words("en", "agents.limits.ownerOnly"));
+        await expect(his.limits).toContainText(words("en", "agents.limits.allAllowed"));
+        await expect(his.limits).toContainText(words("en", "agents.limits.ownerOnly"));
 
         // Off: the owner's screen says so, and the other window follows without a reload.
         await press(mine.master);
@@ -58,11 +58,11 @@ for (const viewport of [phone, computer]) {
         await expect(mine.tool("delete_task")).toBeChecked();
         await press(mine.tool("delete_task"));
         await expect(mine.tool("delete_task")).not.toBeChecked();
-        await expect(his.root).toContainText(words("en", "agents.limits.someOff").replace("{{tools}}", words("en", "agents.tools.delete_task")));
+        await expect(his.limits).toContainText(words("en", "agents.limits.someOff").replace("{{tools}}", words("en", "agents.tools.delete_task")));
         await his.seeLimits.click();
-        const row = his.root.locator("li").filter({ hasText: words("en", "agents.tools.delete_task") });
+        const row = his.limits.locator("li").filter({ hasText: words("en", "agents.tools.delete_task") });
         await expect(row.first()).toContainText(words("en", "agents.limits.offTag"));
-        await expect(his.root.getByRole("switch")).toHaveCount(0);
+        await expect(his.limits.getByRole("switch")).toHaveCount(0);
         // The tool the household switched off cannot be chosen when making a token.
         await press(his.access("readWrite"));
         await his.toolsKey.click();
@@ -79,7 +79,7 @@ for (const viewport of [phone, computer]) {
         // Back on: the same facts return.
         await press(mine.tool("delete_task"));
         await expect(mine.tool("delete_task")).toBeChecked();
-        await expect(his.root).toContainText(words("en", "agents.limits.allAllowed"));
+        await expect(his.limits).toContainText(words("en", "agents.limits.allAllowed"));
         await expect(his.tool("delete_task")).toBeEnabled();
         // nothing here talks about what was missed or left undone
         await expect(page.getByRole("main")).not.toContainText(forbidden);
@@ -280,7 +280,8 @@ for (const language of ["fr", "es"] as const) {
         await expect(panel.tool("delete_task")).toBeVisible();
         await panel.toolsKey.click();
         await press(panel.access("readWrite"));
-        await expectNothingClips(panel.root, `${language} ${width}px, limits and form open`);
+        await expectNothingClips(panel.limits, `${language} ${width}px, limits open`);
+        await expectNothingClips(panel.root, `${language} ${width}px, form open`);
         // a token's secret is shown once; the block holds the long address and token
         await panel.nameField.fill("Cuisine");
         await panel.createKey.click();
@@ -478,9 +479,10 @@ for (const language of ["fr", "es"] as const) {
           expect(saved.status()).toBe(200);
           await open(ben.page, "/house", words(language, "screens.house.title"));
           const his = agentsPanel(ben.page, language);
-          await expect(his.root.getByRole("switch")).toHaveCount(0);
+          await expect(his.limits.getByRole("switch")).toHaveCount(0);
           await his.seeLimits.click();
-          await expect(his.root).toContainText(words(language, "agents.limits.offTag"));
+          await expect(his.limits).toContainText(words(language, "agents.limits.offTag"));
+          await expectNothingClips(his.limits, `${language} ${width}px, member's limits`);
           await expectNothingClips(his.root, `${language} ${width}px, member's view`);
           // and the form for the member, tools open
           await press(his.access("readWrite"));

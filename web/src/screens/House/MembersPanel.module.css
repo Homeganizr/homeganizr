@@ -34,6 +34,7 @@
   color: var(--state-lit);
 }
 .dim { color: var(--text-dim); }
+.role { color: var(--tag-role); }
 
 .sub { display: block; font-size: var(--fs-small); color: var(--text-dim); overflow-wrap: anywhere; }
 .waiting { border-style: dashed; }

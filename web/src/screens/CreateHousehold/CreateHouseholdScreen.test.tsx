@@ -423,7 +423,7 @@ test("Change on the language line moves focus to the chosen language key, and Do
 });
 
 test("the Change and Done keys stay small keys, with a 44px touch target reaching into the gaps, so the form is no taller", () => {
-  const css = readFileSync("src/screens/CreateHousehold/CreateHouseholdScreen.module.css", "utf8");
+  const css = readFileSync("src/components/TimeZone/TimeZone.module.css", "utf8");
   const rule = /\.tz > button::after \{([^}]*)\}/.exec(css)?.[1] ?? "";
   // 34px (a small key) plus 5px each side, measured from inside the 2px border
   expect(rule).toMatch(/position:\s*absolute/);

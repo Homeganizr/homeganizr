@@ -308,16 +308,30 @@ type rollHouseholds struct {
 	broken uuid.UUID
 	mu     sync.Mutex
 	next   map[uuid.UUID]time.Time
+	// afterGet, when set, runs once a visit has read the household: the
+	// owner's change of time zone can come then.
+	afterGet func()
 }
 
 func (h *rollHouseholds) Get(ctx context.Context) (store.Household, error) {
 	if id, _ := tenant.From(ctx); id == h.broken {
 		return store.Household{}, errors.New("the household cannot be read")
 	}
-	return h.oneHousehold.Get(ctx)
+	got, err := h.oneHousehold.Get(ctx)
+	if h.afterGet != nil {
+		h.afterGet()
+	}
+	return got, err
 }
 
-func (h *rollHouseholds) SetRollForwardAt(ctx context.Context, at time.Time) error {
+func (h *rollHouseholds) SetRollForwardAt(ctx context.Context, at time.Time, zone string) (bool, error) {
+	if h.timeZone != zone {
+		return false, nil
+	}
+	return true, h.DeferRollForwardAt(ctx, at)
+}
+
+func (h *rollHouseholds) DeferRollForwardAt(ctx context.Context, at time.Time) error {
 	id, _ := tenant.From(ctx)
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -331,3 +345,44 @@ type dueHouseholds struct {
 }
 
 func (d dueHouseholds) Due(context.Context) ([]uuid.UUID, error) { return d.ids, d.err }
+
+func (h *rollHouseholds) SetTimeZone(context.Context, string) error {
+	return errors.New("not in this test")
+}
+
+func (h *rollHouseholds) MoveRollForwardAt(context.Context, time.Time, string) (bool, error) {
+	return false, errors.New("not in this test")
+}
+
+// A visit that read the household's time zone before the owner changed it
+// does not write its next visit: it was worked out for the old zone, and the
+// household stays due.
+func TestAVisitWorkedOutForTheOldTimeZoneWritesNothing(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	hh := mustHousehold(t, ctx)
+	f.create(t, ctx, "Feed the cat", daily())
+	f.clock.Advance(24 * time.Hour)
+
+	households := &rollHouseholds{oneHousehold: oneHousehold{timeZone: "Pacific/Auckland"}, next: map[uuid.UUID]time.Time{}}
+	due := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	households.next[hh] = due
+	f.svc.Households = households
+	f.svc.IdentityTx = lockedTx{&sync.Mutex{}}
+	f.svc.RollForward = dueHouseholds{ids: []uuid.UUID{hh}}
+	changed := false
+	households.afterGet = func() {
+		if !changed {
+			changed = true
+			households.timeZone = "Asia/Tokyo" // the owner's change, just after the read
+		}
+	}
+	job := service.RollForwarder{Tasks: f.svc, Interval: time.Minute}
+	job.RunOnce(observability.WithLogger(t.Context(), observability.FromContext(ctx)))
+
+	assert.True(t, due.Equal(households.next[hh]), "the stale value was not written: %s", households.next[hh])
+	assert.Len(t, f.logs.Find("next roll forward not recorded: the time zone changed meanwhile"), 1)
+
+	// The next visit reads the new zone and records its day start.
+	job.RunOnce(observability.WithLogger(t.Context(), observability.FromContext(ctx)))
+	assert.True(t, households.next[hh].After(due))
+}

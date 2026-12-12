@@ -25,11 +25,31 @@ type HouseholdRepository interface {
 	Create(ctx context.Context, timeZone string, createdAt time.Time) (Household, error)
 	// Get returns the transaction's household.
 	Get(ctx context.Context) (Household, error)
+	// DeferRollForwardAt puts the household's next visit off to at, after a
+	// visit failed. A time earlier than the one recorded is ignored, and one
+	// more than four days ahead of the database's clock is cut to that.
+	DeferRollForwardAt(ctx context.Context, at time.Time) error
 	// SetRollForwardAt records when the household's tasks are next to be
-	// brought up to date: the start of its next day, or a little later after
-	// a visit failed. A time earlier than the one recorded is ignored, and
-	// one more than four days ahead of the database's clock is cut to that.
-	SetRollForwardAt(ctx context.Context, at time.Time) error
+	// brought up to date: the start of its next day in timeZone, the zone the
+	// visit read. It writes only while the household still has that zone, and
+	// says whether it did: false means the zone was changed meanwhile and the
+	// household stays due, for the next visit to work out again. A time earlier
+	// than the one recorded is ignored, and one more than four days ahead of
+	// the database's clock is cut to that.
+	SetRollForwardAt(ctx context.Context, at time.Time, timeZone string) (bool, error)
+	// SetTimeZone changes the household's time zone and, in the same
+	// statement, makes the household due to be brought up to date at once, by
+	// the database's clock (the owner's change of time zone: the day it is in
+	// may have changed). Neither task nor occurrence is touched. The caller
+	// has checked the name and that the member is the owner.
+	SetTimeZone(ctx context.Context, timeZone string) error
+	// MoveRollForwardAt records when the household's tasks are next to be
+	// brought up to date, earlier or later than the time recorded, unlike
+	// SetRollForwardAt, which only moves it on, as worked out in timeZone.
+	// Like it, it writes only while the household still has that zone, and
+	// says whether it did. One more than four days ahead of the database's
+	// clock is cut to that.
+	MoveRollForwardAt(ctx context.Context, at time.Time, timeZone string) (bool, error)
 	// GetAgentSettings returns the household's limits on agents.
 	GetAgentSettings(ctx context.Context) (AgentSettings, error)
 	// UpdateAgentSettings applies a change to the household's limits on

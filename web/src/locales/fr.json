@@ -757,7 +757,8 @@
     "removeText": "{{name}} ne pourra plus se connecter. Ses tâches restent dans la liste, sans personne assignée. Cette action est définitive.",
     "keepKey": "Garder le membre",
     "removeConfirmKey": "Retirer le membre",
-    "removed": "{{name}} ne fait plus partie du foyer."
+    "removed": "{{name}} ne fait plus partie du foyer.",
+    "ownerTag": "Propriétaire"
   },
   "agents": {
     "title": "Agents",
@@ -874,6 +875,20 @@
       "copyFailed": "La copie n'a pas marché ici. Sélectionne le jeton et copie-le toi-même.",
       "doneKey": "Fait",
       "doneSaid": "Le jeton a été effacé de cet écran."
-    }
+    },
+    "limitsIn": "Les limites du foyer sur ce que les agents peuvent faire se trouvent dans le panneau Foyer."
+  },
+  "household": {
+    "title": "Foyer",
+    "zoneLine": "Fuseau horaire : <b>{{zone}}</b>",
+    "saveKey": "Enregistrer",
+    "cancelKey": "Annuler",
+    "confirmBar": "Changer le fuseau horaire",
+    "confirmTitle": "Passer au fuseau horaire {{zone}} ?",
+    "confirmText": "Les dates et les heures restent telles qu'elles sont écrites. À partir de maintenant, la journée commence et finit à l'heure de {{zone}}.",
+    "confirmKey": "Changer de fuseau",
+    "keepKey": "Garder {{zone}}",
+    "changed": "Fuseau horaire changé pour {{zone}}.",
+    "noteFailed": "Impossible d'enregistrer. Réessaie dans un instant."
   }
 }

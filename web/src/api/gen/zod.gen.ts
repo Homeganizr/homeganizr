@@ -51,6 +51,13 @@ export const zWsInvitesChanged = z.object({
 });
 
 /**
+ * Sent to every connection of the household when its time zone changed, the one that caused it included. A signal only, carrying nothing: the browser reads the household again with getMe. A tasks.changed message follows it, so that Now, Upcoming and All tasks read their lists again in the new zone.
+ */
+export const zWsHouseholdChanged = z.object({
+    type: z.enum(['household.changed'])
+});
+
+/**
  * Sent to every connection of the household when its limits on agents changed (agent access switched on or off, a tool switched on or off), the one that caused it included. A signal only, carrying nothing: the browser reads them again with getAgentSettings.
  */
 export const zWsAgentSettingsChanged = z.object({
@@ -331,6 +338,7 @@ export const zWsMessage = z.discriminatedUnion('type', [
     z.extend(zWsTasksChanged, { type: z.literal('tasks.changed') }),
     z.extend(zWsMembersChanged, { type: z.literal('members.changed') }),
     z.extend(zWsInvitesChanged, { type: z.literal('invites.changed') }),
+    z.extend(zWsHouseholdChanged, { type: z.literal('household.changed') }),
     z.extend(zWsAgentSettingsChanged, { type: z.literal('agent_settings.changed') }),
     z.extend(zWsAgentTokensChanged, { type: z.literal('agent_tokens.changed') })
 ]);
@@ -375,9 +383,19 @@ export const zHouseholdMember = z.object({
 });
 
 /**
+ * A member in the household's list of members: a HouseholdMember that also says whether they are the household's owner. Exactly one member of a household is.
+ */
+export const zListedMember = z.object({
+    id: z.uuid(),
+    name: z.string(),
+    colour: zMemberColour,
+    owner: z.boolean()
+});
+
+/**
  * The members of the household, the oldest first. Each member has their own colour marker, so a household has at most as many members as there are colours.
  */
-export const zMembers = z.array(zHouseholdMember).check(z.maxLength(5));
+export const zMembers = z.array(zListedMember).check(z.maxLength(5));
 
 /**
  * What follows marking an occurrence done or discarding it. Nothing about the occurrence that was closed.
@@ -598,6 +616,10 @@ export const zAgentSettings = z.object({
     version: z.coerce.bigint().check(z.gte(BigInt(0)), z.maximum(BigInt('9223372036854775807'), { error: 'Invalid value: Expected int64 to be <= 9223372036854775807' })),
     disabled_tools: z.array(zAgentToolName).check(z.maxLength(200)),
     tools: z.array(zAgentTool).check(z.maxLength(200))
+});
+
+export const zUpdateHouseholdRequest = z.object({
+    time_zone: z.string().check(z.maxLength(64))
 });
 
 export const zUpdateAgentSettingsRequest = z.object({
@@ -841,6 +863,13 @@ export const zAcceptInviteBody = zAcceptInviteRequest;
  * The person is now a member and is signed in.
  */
 export const zAcceptInviteResponse = zMe;
+
+export const zUpdateHouseholdBody = zUpdateHouseholdRequest;
+
+/**
+ * The household after the change.
+ */
+export const zUpdateHouseholdResponse = zHousehold;
 
 /**
  * The household's limits and the tool catalogue.

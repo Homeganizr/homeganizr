@@ -100,11 +100,18 @@ func NewMembershipService(accounts *AccountService, mail *Confirmations, invites
 // owner returns the signed-in member, inside a household transaction, when
 // they own the household; ErrNotOwner otherwise.
 func (s *MembershipService) owner(ctx context.Context) (store.Member, error) {
+	return requireOwner(ctx, s.accounts.Members)
+}
+
+// requireOwner returns the signed-in member, inside a household transaction,
+// when they own the household; ErrNotOwner otherwise. Every owner-only
+// operation goes through it.
+func requireOwner(ctx context.Context, members store.MemberRepository) (store.Member, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
 		return store.Member{}, errNotSignedIn
 	}
-	m, err := s.accounts.Members.Get(ctx, id.MemberID)
+	m, err := members.Get(ctx, id.MemberID)
 	if errors.Is(err, store.ErrNotFound) {
 		// Removed while this request was on its way.
 		return store.Member{}, ErrNotOwner

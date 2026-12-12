@@ -698,8 +698,8 @@ paths:
       operationId: listMembers
       summary: List the members
       description: >-
-        Returns every member of the household (id, name, colour marker), the
-        oldest first. Use it to choose who a task is given to: the id goes in a
+        Returns every member of the household (id, name, colour marker, and
+        whether they are the household's owner), the oldest first. Use it to choose who a task is given to: the id goes in a
         task's assignee_id. Needs a signed-in member; any member may use it.
       tags: [members]
       x-mcp-group: reading
@@ -1009,6 +1009,63 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/MembersBusy"
+  # The household's own settings. Reserved for the app (x-mcp: false), like the
+  # household's limits on agents.
+  /api/v1/household:
+    patch:
+      operationId: updateHousehold
+      summary: Change the household's time zone
+      description: >-
+        Changes the household's time zone. Owner only. Dates and times stay as
+        written: nothing on a task or an occurrence is converted. Today is
+        worked out again in the new zone before the answer: when the new zone
+        is already on a later day, the household is brought up to date at once
+        exactly as at the end of a day; when it is still on the previous day,
+        nothing that left a list comes back and nothing that was done changes.
+        Choosing the zone the household already has changes nothing and sends
+        nothing. The answer is the household as the signed-in member sees it
+        (the same as in Me). When the zone changed, every connection of the
+        household receives a household.changed message and a tasks.changed
+        message. A name the server cannot load is refused (422, code
+        invalid_time_zone), as when a household is created. Limited per member
+        (the same limit as changes to tasks).
+      tags: [household]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateHouseholdRequest"
+      responses:
+        "200":
+          description: The household after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Household"
+        "400":
+          description: The request does not match the contract (code invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "403":
+          $ref: "#/components/responses/NotHouseholdOwner"
+        "422":
+          description: >-
+            The time zone is not an IANA name the server can load (code
+            invalid_time_zone). Nothing was changed. The message is translated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   # Agent access: the household's limits and the member's personal access
   # tokens. Reserved for the app (x-mcp: false): an agent never creates a
   # token or changes the limits, and a token is honoured on /mcp only, never
@@ -2108,6 +2165,7 @@ components:
         - $ref: "#/components/schemas/WSTasksChanged"
         - $ref: "#/components/schemas/WSMembersChanged"
         - $ref: "#/components/schemas/WSInvitesChanged"
+        - $ref: "#/components/schemas/WSHouseholdChanged"
         - $ref: "#/components/schemas/WSAgentSettingsChanged"
         - $ref: "#/components/schemas/WSAgentTokensChanged"
       discriminator:
@@ -2120,6 +2178,7 @@ components:
           tasks.changed: "#/components/schemas/WSTasksChanged"
           members.changed: "#/components/schemas/WSMembersChanged"
           invites.changed: "#/components/schemas/WSInvitesChanged"
+          household.changed: "#/components/schemas/WSHouseholdChanged"
           agent_settings.changed: "#/components/schemas/WSAgentSettingsChanged"
           agent_tokens.changed: "#/components/schemas/WSAgentTokensChanged"
     WSHello:
@@ -2217,6 +2276,20 @@ components:
         type:
           type: string
           enum: [invites.changed]
+    WSHouseholdChanged:
+      type: object
+      description: >-
+        Sent to every connection of the household when its time zone changed,
+        the one that caused it included. A signal only, carrying nothing: the
+        browser reads the household again with getMe. A tasks.changed message
+        follows it, so that Now, Upcoming and All tasks read their lists again
+        in the new zone.
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [household.changed]
     WSAgentSettingsChanged:
       type: object
       description: >-
@@ -2756,6 +2829,25 @@ components:
           example: Sam
         colour:
           $ref: "#/components/schemas/MemberColour"
+    ListedMember:
+      type: object
+      description: >-
+        A member in the household's list of members: a HouseholdMember that
+        also says whether they are the household's owner. Exactly one member
+        of a household is.
+      required: [id, name, colour, owner]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Sam
+        colour:
+          $ref: "#/components/schemas/MemberColour"
+        owner:
+          type: boolean
+          description: True for the member who created the household.
     Members:
       type: array
       description: >-
@@ -2764,7 +2856,7 @@ components:
         are colours.
       maxItems: 5
       items:
-        $ref: "#/components/schemas/HouseholdMember"
+        $ref: "#/components/schemas/ListedMember"
     OccurrenceActed:
       type: object
       description: >-
@@ -3353,6 +3445,16 @@ components:
           maxItems: 200
           items:
             $ref: "#/components/schemas/AgentTool"
+    UpdateHouseholdRequest:
+      type: object
+      additionalProperties: false
+      required: [time_zone]
+      properties:
+        time_zone:
+          type: string
+          description: The household's new IANA time zone name.
+          maxLength: 64
+          example: Asia/Tokyo
     UpdateAgentSettingsRequest:
       type: object
       additionalProperties: false

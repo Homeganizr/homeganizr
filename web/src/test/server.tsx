@@ -69,6 +69,9 @@ const bodyShapes = {
     language: ["en", "fr", "es"] satisfies Schemas["Language"][],
     time_format: ["h12", "h24"] satisfies Schemas["TimeFormat"][],
   } satisfies Record<keyof Schemas["UpdateMeRequest"], "string" | string[]>,
+  "PATCH /api/v1/household": {
+    time_zone: "string",
+  } satisfies Record<keyof Schemas["UpdateHouseholdRequest"], "string">,
   // Properties these may leave out are listed in `optionalBodies`.
   "PATCH /api/v1/agent-settings": {
     enabled: "boolean",
@@ -197,7 +200,7 @@ export function mockSession(me: Me | null, extra: Record<string, Handler> = {}, 
     // Every House screen asks for the rooms and the members (and the owner for the waiting invites); a test about them
     // says what they are.
     "GET /api/v1/rooms": () => json(200, []),
-    "GET /api/v1/members": () => json(200, me ? [{ id: me.member.id, name: me.member.name, colour: me.member.colour }] : []),
+    "GET /api/v1/members": () => json(200, me ? [{ id: me.member.id, name: me.member.name, colour: me.member.colour, owner: me.member.owner }] : []),
     "GET /api/v1/invites": () => json(200, []),
     // Every House screen also asks for the household's limits on agents and the member's own tokens.
     "GET /api/v1/agent-settings": () => json(200, openSettings),

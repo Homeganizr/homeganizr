@@ -416,6 +416,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		UndoWindow:      cfg.Tasks.UndoWindow,
 		IdentityTx:      postgres.NewIdentityTransactor(pool), RollForward: rollForward,
 	}
+	householdService := &service.HouseholdService{Tasks: taskService, Members: members}
 	memberService := &service.MemberService{Members: members, Tx: householdTx}
 	cookie := api.NewSessionCookie(cfg.Session.CookieSecure, service.SessionLifetime)
 	confirmations := service.NewConfirmations(ctx, accounts, w.confirmationSender, w.publicOrigin)
@@ -431,7 +432,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	return app{
 		handler: handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).
 			WithLive(hub).WithRooms(roomService).WithTasks(taskService).WithMembers(memberService).
-			WithConfirmations(confirmations).WithMembership(membership).WithAgents(agents),
+			WithConfirmations(confirmations).WithMembership(membership).WithAgents(agents).WithHouseholds(householdService),
 		confirmations: confirmations,
 		auth: apiAuth{
 			authenticator: service.Authenticator{Sessions: accounts, Tokens: agents},

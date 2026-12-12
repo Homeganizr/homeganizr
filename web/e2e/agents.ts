@@ -152,19 +152,24 @@ export const press = (control: Locator) => control.locator("xpath=ancestor::labe
 
 type Language = "en" | "fr" | "es";
 
-/** The House screen's "Agents" panel. `language` names the catalogue the labels come from. */
+/**
+ * The House screen's "Agents" panel and, in `limits`, the "Household" panel that holds the household's limits on agents
+ * (the switches for the owner, the words for everyone else). `language` names the catalogue the labels come from.
+ */
 export function agentsPanel(page: Page, language: Language = "en") {
   const root = page.getByRole("region", { name: words(language, "agents.title"), exact: true });
+  const limits = page.getByRole("region", { name: words(language, "household.title"), exact: true });
   const w = (key: string, values: Record<string, string> = {}) => Object.entries(values).reduce((text, [k, v]) => text.split(`{{${k}}}`).join(v), words(language, key));
   return {
     root,
+    limits,
     w,
-    master: root.getByRole("switch", { name: words(language, "agents.limits.masterSwitch"), exact: true }),
-    offLine: root.getByText(words(language, "agents.limits.offLine"), { exact: true }),
-    onLine: root.getByText(words(language, "agents.limits.onLine"), { exact: true }),
-    chooseLimits: root.getByRole("button", { name: words(language, "agents.limits.chooseTools"), exact: true }),
-    seeLimits: root.getByRole("button", { name: words(language, "agents.limits.seeTools"), exact: true }),
-    tool: (key: string) => root.getByRole("switch", { name: words(language, `agents.tools.${key}`), exact: true }),
+    master: limits.getByRole("switch", { name: words(language, "agents.limits.masterSwitch"), exact: true }),
+    offLine: limits.getByText(words(language, "agents.limits.offLine"), { exact: true }),
+    onLine: limits.getByText(words(language, "agents.limits.onLine"), { exact: true }),
+    chooseLimits: limits.getByRole("button", { name: words(language, "agents.limits.chooseTools"), exact: true }),
+    seeLimits: limits.getByRole("button", { name: words(language, "agents.limits.seeTools"), exact: true }),
+    tool: (key: string) => page.getByRole("switch", { name: words(language, `agents.tools.${key}`), exact: true }),
     row: (name: string) => root.locator("li[data-row^='token:']").filter({ hasText: name }),
     nameField: root.getByRole("textbox", { name: words(language, "agents.form.nameLabel"), exact: true }),
     createKey: root.getByRole("button", { name: words(language, "agents.form.createKey"), exact: true }),

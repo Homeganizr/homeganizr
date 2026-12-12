@@ -6,6 +6,7 @@ import type { components } from "../api/gen/schema";
 import { memberKey } from "../lib/queryKeys";
 
 export type HouseholdMember = components["schemas"]["HouseholdMember"];
+export type ListedMember = components["schemas"]["ListedMember"];
 export type Invite = components["schemas"]["Invite"];
 
 export const memberKeys = {
@@ -18,7 +19,7 @@ export const memberKeys = {
 export const membersQuery = () =>
   queryOptions({
     queryKey: memberKeys.list,
-    queryFn: async ({ signal }): Promise<HouseholdMember[]> => ensureOk(await api.GET("/api/v1/members", { signal })),
+    queryFn: async ({ signal }): Promise<ListedMember[]> => ensureOk(await api.GET("/api/v1/members", { signal })),
     // `members.changed` keeps it current, and a reconnect refetches it. The entry only ever holds what the server returned.
     staleTime: 60_000,
   });

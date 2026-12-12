@@ -14,7 +14,7 @@ import {
   useRemoveMember,
   useResendInvite,
   useWithdrawInvite,
-  type HouseholdMember,
+  type ListedMember,
   type Invite,
 } from "../../members/queries";
 import { useMe } from "../../session/queries";
@@ -113,7 +113,7 @@ export function MembersPanel() {
   /** Counts the requests about invites (and adds): only the latest one may publish the shared note. */
   const noteTicket = useRef(0);
 
-  const [removing, setRemoving] = useState<HouseholdMember | null>(null);
+  const [removing, setRemoving] = useState<ListedMember | null>(null);
   const [removeProblem, setRemoveProblem] = useState<ListNote>(null);
   const removeBusy = useRef(false);
   const [removePending, setRemovePending] = useState(false);
@@ -237,7 +237,7 @@ export function MembersPanel() {
     });
   }
 
-  function askRemove(member: HouseholdMember) {
+  function askRemove(member: ListedMember) {
     setRemoveProblem(null);
     setRemoving(member);
   }
@@ -271,7 +271,7 @@ export function MembersPanel() {
       setRemovePending(false);
       if (!gone) {
         // Refused, and the member may have gone from the list meanwhile (the list was told while this request was out).
-        const current = queryClient.getQueryData<HouseholdMember[]>(memberKeys.list);
+        const current = queryClient.getQueryData<ListedMember[]>(memberKeys.list);
         if (current && !current.some((other) => other.id === member.id)) {
           setRemoving(null);
           setRemoveProblem(null);
@@ -320,6 +320,7 @@ export function MembersPanel() {
                   <span className={rooms.main}>
                     <span className={rooms.name}>{member.name}</span>
                     {own ? <span className={`${styles.tag} ${styles.dim}`}>{t("members.you")}</span> : null}
+                    {member.owner ? <span className={`${styles.tag} ${styles.role}`}>{t("members.ownerTag")}</span> : null}
                   </span>
                   {owner && !own ? (
                     <span className={rooms.keys}>

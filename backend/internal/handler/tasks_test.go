@@ -497,8 +497,8 @@ func TestMembersAnswer(t *testing.T) {
 	require.NoError(t, err)
 	raw, err := json.Marshal(resp)
 	require.NoError(t, err)
-	assert.JSONEq(t, `[{"id":"`+a.ID.String()+`","name":"Sam","colour":"magenta"},{"id":"`+b.ID.String()+`","name":"Kim","colour":"sky"}]`, string(raw),
-		"no email, language or owner flag")
+	assert.JSONEq(t, `[{"id":"`+a.ID.String()+`","name":"Sam","colour":"magenta","owner":true},{"id":"`+b.ID.String()+`","name":"Kim","colour":"sky","owner":false}]`, string(raw),
+		"no email or language; the owner marked")
 
 	resp, err = handler.New(nil, nil, nil, nil).WithMembers(stubMembers{}).ListMembers(t.Context(), gen.ListMembersRequestObject{})
 	require.NoError(t, err)

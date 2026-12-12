@@ -4,7 +4,7 @@ import { Trans, useTranslation } from "react-i18next";
 import { Link, Navigate } from "react-router";
 import { ServerMessage } from "../../api/serverMessage";
 import { Button } from "../../components/Button/Button";
-import { Select } from "../../components/Select/Select";
+import { TimeZonePicker, TimeZoneRow } from "../../components/TimeZone/TimeZone";
 import { TextInput } from "../../components/TextInput/TextInput";
 import { Label } from "../../components/Type/Type";
 import { languageNames, useLanguage } from "../../i18n";
@@ -261,10 +261,7 @@ function CreateForm({ onAccepted }: { onAccepted: () => void }) {
           }
         />
 
-        <div className={styles.tz}>
-          <p className={styles.tzLine}>
-            <Trans i18nKey="screens.create.zoneLine" values={{ zone: zoneCity(canonicalTimeZone(zone)) }} components={{ b: <b /> }} />
-          </p>
+        <TimeZoneRow line={<Trans i18nKey="screens.create.zoneLine" values={{ zone: zoneCity(canonicalTimeZone(zone)) }} components={{ b: <b /> }} />}>
           <Button
             ref={zoneKey}
             size="sm"
@@ -272,29 +269,21 @@ function CreateForm({ onAccepted }: { onAccepted: () => void }) {
             aria-expanded={zoneOpen} aria-controls={zonePickerId} onClick={toggleZone}>
             {zoneOpen ? t("screens.create.zoneDone") : t("screens.create.zoneChange")}
           </Button>
-        </div>
+        </TimeZoneRow>
         {zoneOpen ? (
-          <div id={zonePickerId} className={styles.picker}>
-            <label className={styles.pickerLabel} htmlFor={zoneId}>
-              {t("screens.create.zoneLabel")}
-            </label>
-            <Select id={zoneId} block value={zone} onChange={(event) => setZone(event.target.value)} {...marks.timezone}>
-              {alternateZone ? (
-                <option value={alternateZone}>{t("screens.create.browserZone", { zone: alternateZone })}</option>
-              ) : null}
-              {zones.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </Select>
-          </div>
+          <TimeZonePicker
+            id={zoneId}
+            pickerId={zonePickerId}
+            label={t("screens.create.zoneLabel")}
+            value={zone}
+            onChange={setZone}
+            zones={zones}
+            alternate={alternateZone ? { value: alternateZone, label: t("screens.create.browserZone", { zone: alternateZone }) } : undefined}
+            {...marks.timezone}
+          />
         ) : null}
 
-        <div className={styles.tz}>
-          <p className={styles.tzLine}>
-            <Trans i18nKey="screens.create.languageLine" values={{ language: languageNames[language] }} components={{ b: <b lang={language} /> }} />
-          </p>
+        <TimeZoneRow line={<Trans i18nKey="screens.create.languageLine" values={{ language: languageNames[language] }} components={{ b: <b lang={language} /> }} />}>
           <Button
             ref={languageKey}
             size="sm"
@@ -302,7 +291,7 @@ function CreateForm({ onAccepted }: { onAccepted: () => void }) {
             aria-expanded={languageOpen} aria-controls={languageId} onClick={toggleLanguage}>
             {languageOpen ? t("screens.create.zoneDone") : t("screens.create.zoneChange")}
           </Button>
-        </div>
+        </TimeZoneRow>
         {languageOpen ? (
           <div id={languageId} className={styles.languageKeys}>
             <LanguageControl size="sm" />

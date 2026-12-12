@@ -152,3 +152,21 @@ test("agent_tokens.changed marks the member's tokens out of date and leaves the 
   expect(client.getQueryState(agentKeys.tokens)?.isInvalidated).toBe(true);
   expect(client.getQueryState(agentKeys.settings)?.isInvalidated).toBe(false);
 });
+
+test("household.changed carries nothing: it marks `me`, which holds the household, out of date and writes nothing, again and again", () => {
+  const { client, connection } = setup();
+  const message = { type: "household.changed" } as WSMessage;
+  applyMessage(client, message, connection);
+  applyMessage(client, message, connection);
+  expect(client.getQueryData(sessionKeys.me)).toEqual(sam);
+  expect(client.getQueryState(sessionKeys.me)?.isInvalidated).toBe(true);
+  expect(connection.stop).not.toHaveBeenCalled();
+});
+
+test("the tasks.changed that follows household.changed marks Now, Upcoming and All tasks out of date", () => {
+  const { client, connection } = setup();
+  client.setQueryData(taskKeys.now, { today: "2026-12-02", due_today: [], still_open: [], any_time: [] });
+  applyMessage(client, { type: "household.changed" } as WSMessage, connection);
+  applyMessage(client, { type: "tasks.changed" } as WSMessage, connection);
+  expect(client.getQueryState(taskKeys.now)?.isInvalidated).toBe(true);
+});
