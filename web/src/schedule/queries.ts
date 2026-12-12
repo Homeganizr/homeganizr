@@ -73,11 +73,16 @@ export function useSchedulePreview(schedule: Schedule | null, taskId?: string, m
   });
 
   // A refusal stays until the next answer arrives, as the previous dates do: the failed query has no data to keep,
-  // so it is kept here. It goes with an answer, or with a rule too incomplete to ask about.
-  const [refusal, setRefusal] = useState<unknown>(null);
-  if (result.error && refusal !== result.error) setRefusal(result.error);
-  else if (!result.error && refusal && (!schedule || (result.data && !result.isPlaceholderData))) setRefusal(null);
-  return refusal && !result.error && result.isPending ? ({ ...result, error: refusal, isError: true, status: "error", isPending: false } as unknown as typeof result) : result;
+  // so it is kept here with what it answered (the task and the kind of schedule, counting from the last done day or
+  // not). It outranks older placeholder dates, and goes with a real answer, a rule too incomplete to ask about, or a
+  // different kind of draft.
+  const shape = schedule ? hashKey([taskId, schedule.kind, "lastDone" in schedule]) : null;
+  const [refusal, setRefusal] = useState<{ error: unknown; shape: string | null } | null>(null);
+  if (result.error && refusal?.error !== result.error) setRefusal({ error: result.error, shape });
+  else if (!result.error && refusal && (refusal.shape !== shape || (result.data && !result.isPlaceholderData))) setRefusal(null);
+  return refusal && refusal.shape === shape && !result.error && (result.isPending || result.isPlaceholderData)
+    ? ({ ...result, data: undefined, error: refusal.error, isError: true, isPlaceholderData: false, status: "error", isPending: false } as unknown as typeof result)
+    : result;
 }
 
 /**

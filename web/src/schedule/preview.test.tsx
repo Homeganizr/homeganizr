@@ -87,6 +87,59 @@ test("a refusal stays on screen until the next answer arrives, instead of the lo
   expect(screen.queryByText("Not that one.")).toBeNull();
 });
 
+/** Shows what the hook hands over: the refusal's text, else the sentence, else a loading word. */
+function probed() {
+  const client = new QueryClient();
+  function Probe({ schedule }: { schedule: Schedule | null }) {
+    const preview = useSchedulePreview(schedule);
+    const error = preview.error as { message?: string } | null;
+    return <p>{error ? `refused: ${error.message}` : preview.data ? `sentence: ${preview.data.sentence}` : "nothing"}</p>;
+  }
+  const page = (schedule: Schedule | null) => (
+    <QueryClientProvider client={client}>
+      <Probe schedule={schedule} />
+    </QueryClientProvider>
+  );
+  const result = render(page(null));
+  return { show: (schedule: Schedule | null) => result.rerender(page(schedule)) };
+}
+
+test("a refusal that follows a valid answer stays instead of the older dates until the next answer arrives", async () => {
+  const release: { current: (() => void) | null } = { current: null };
+  fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+    const { rule } = await body(input as Request);
+    if (rule.every === 99) return json(422, { code: "invalid_schedule", message: "Not that one.", field: "rule" });
+    if (rule.every === 3) await new Promise<void>((resolve) => (release.current = resolve));
+    return json(200, { sentence: `Every ${rule.every} days.`, nextDates: [] });
+  });
+  const { show } = probed();
+  show(every(1));
+  await screen.findByText("sentence: Every 1 days.");
+  show(every(99));
+  await screen.findByText("refused: Not that one.");
+  show(every(3));
+  await waitFor(() => expect(release.current).not.toBeNull());
+  expect(screen.getByText("refused: Not that one.")).toBeVisible();
+  expect(screen.queryByText("sentence: Every 1 days.")).toBeNull();
+  await act(async () => release.current!());
+  expect(await screen.findByText("sentence: Every 3 days.")).toBeVisible();
+  expect(screen.queryByText("refused: Not that one.")).toBeNull();
+});
+
+test("a remembered refusal goes when the rule turns incomplete", async () => {
+  fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+    const { rule } = await body(input as Request);
+    if (rule.every === 99) return json(422, { code: "invalid_schedule", message: "Not that one.", field: "rule" });
+    return json(200, { sentence: `Every ${rule.every} days.`, nextDates: [] });
+  });
+  const { show } = probed();
+  show(every(99));
+  await screen.findByText("refused: Not that one.");
+  show(null);
+  expect(await screen.findByText("nothing")).toBeVisible();
+  expect(screen.queryByText("refused: Not that one.")).toBeNull();
+});
+
 test("typing is waited out: a burst of changes sends one request, for the last one", async () => {
   const server = held();
   const { change } = view(1);

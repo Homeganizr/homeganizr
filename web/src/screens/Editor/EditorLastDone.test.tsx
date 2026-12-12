@@ -99,7 +99,7 @@ test("the server's refusal of the preview names the field and its note sits at L
   const user = await openRepeating({
     "POST /api/v1/schedule/preview": async (request) => {
       const body = (await request.clone().json()) as { lastDone?: string };
-      return body.lastDone
+      return body.lastDone === "2020-01-01"
         ? json(422, { code: "invalid_schedule", message: "That day is too long ago.", field: "afterCompletion.lastDone" })
         : after();
     },
@@ -115,6 +115,26 @@ test("the server's refusal of the preview names the field and its note sits at L
   // Changing the date takes the note away.
   fireEvent.change(dateField("Last done"), { target: { value: "2026-11-28" } });
   await waitFor(() => expect(screen.queryByText("That day is too long ago.")).toBeNull());
+});
+
+test("a Last done refusal does not outlive Last done: switching to First due drops it from the box and the field", async () => {
+  const user = await openRepeating({
+    "POST /api/v1/schedule/preview": async (request) => {
+      const body = (await request.clone().json()) as { lastDone?: string };
+      if (body.lastDone) return json(422, { code: "invalid_schedule", message: "That day is too long ago.", field: "afterCompletion.lastDone" });
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return after();
+    },
+  });
+  await user.click(screen.getByRole("radio", { name: "Last done" }));
+  fireEvent.change(dateField("Last done"), { target: { value: "2020-01-01" } });
+  await screen.findAllByText("That day is too long ago.");
+  await user.click(screen.getByRole("radio", { name: "First due" }));
+  fireEvent.change(dateField("First due"), { target: { value: "2026-12-10" } });
+  // While the new answer is awaited, the old refusal is not shown anywhere.
+  expect(screen.queryByText("That day is too long ago.")).toBeNull();
+  expect(dateField("First due")).toBeValid();
+  expect(await screen.findByText("Every week after it's done.")).toBeVisible();
 });
 
 test("a refused save routes the note to Last done through the field the server names", async () => {
