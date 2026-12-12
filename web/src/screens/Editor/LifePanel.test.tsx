@@ -42,11 +42,14 @@ const life = () => screen.getByRole("region", { name: "Pause or delete" });
 const pausedSwitch = () => within(life()).getByRole("switch", { name: "Paused" });
 
 describe("the panel", () => {
-  test("it is the fifth, after the four that exist, with the switch, its hint and the delete key", async () => {
+  test("it is the last, after the history, with the switch, its hint and the delete key", async () => {
     await open(repeating);
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toContain("Pause or delete");
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(headings.indexOf("Pause or delete")).toBe(headings.indexOf("Who and where") + 1);
+    // The mockup's order: What, When, If the day passes, Who and where, Done before, Pause or delete.
+    expect(headings.slice(headings.indexOf("What"), headings.indexOf("Pause or delete") + 1)).toEqual([
+      "What", "When", "If the day passes", "Who and where", "Done before", "Pause or delete",
+    ]);
     expect(pausedSwitch()).not.toBeChecked();
     expect(pausedSwitch()).toHaveAccessibleDescription(/While it is paused, it is off Now and Upcoming and nothing new turns up\. Turn the switch off to pick it up again\./);
     expect(within(life()).getByRole("button", { name: "Delete task" })).toBeVisible();

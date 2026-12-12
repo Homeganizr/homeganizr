@@ -11,14 +11,14 @@ const json = (status: number, body: unknown) =>
 afterEach(() => vi.restoreAllMocks());
 
 test("the key belongs to the member, carries the language and the schedule", () => {
-  expect(scheduleKeys.preview("fr", schedule)).toEqual(["member", "follows", "schedule-preview", schedule, { language: "fr" }]);
+  expect(scheduleKeys.preview("fr", schedule)).toEqual(["member", "fr", "schedule-preview", schedule, {}]);
   expect(schedulePreviewQuery("fr", schedule).queryKey).toEqual(scheduleKeys.preview("fr", schedule));
 });
 
 test("it posts the schedule and is dropped at sign-out", async () => {
   const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json(200, preview));
   const client = new QueryClient();
-  await expect(client.fetchQuery(schedulePreviewQuery("en", schedule))).resolves.toEqual(preview);
+  await expect(client.fetchQuery(schedulePreviewQuery("en", schedule))).resolves.toEqual({ ...preview, kind: "calendar" });
   expect(fetchSpy).toHaveBeenCalledTimes(1);
   removeMemberQueries(client);
   expect(client.getQueryData(scheduleKeys.preview("en", schedule))).toBeUndefined();

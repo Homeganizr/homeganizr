@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { createMember, expect, fillSignIn, submitSignIn, test, type Member } from "./support";
 
 /** Helpers for the specs about one-off tasks on Now and in the editor. */
@@ -291,7 +291,11 @@ export const editor = {
   save: (page: Page) => page.getByRole("button", { name: "Save task", exact: true }),
   every: (page: Page) => page.getByLabel("Interval"),
   unit: (page: Page) => page.getByLabel("Unit"),
-  firstDue: (page: Page) => page.getByLabel("First due"),
+  // "First due" is also a key of the Count from choice: only the date field is a textbox
+  firstDue: (page: Page) => page.getByRole("textbox", { name: "First due" }),
+  lastDone: (page: Page) => page.getByRole("textbox", { name: "Last done" }),
+  countFrom: (page: Page, name: "First due" | "Last done") => page.locator("label").filter({ has: page.getByRole("radio", { name, exact: true }) }),
+  doneBefore: (page: Page) => page.getByRole("region", { name: "Done before" }),
   endSwitch: (page: Page) => page.getByRole("switch", { name: "Ends on a date" }),
   endDate: (page: Page) => page.getByLabel("End date"),
   /** The "In plain words" box beside (or below) the form. */
@@ -313,4 +317,57 @@ export const titles = (page: Page, name: "Today" | "Still open" | "Any time") =>
 /** A day in the same calendar year as `today` that is not today, and how to put a task on it. */
 export function sameYearDay(today: string): { day: string; passed: boolean } {
   return today.slice(5) === "01-01" ? { day: addDays(today, 1), passed: false } : { day: addDays(today, -1), passed: true };
+}
+
+/** The id of a task's open occurrence, on Now or (when it is due later) on Upcoming. */
+export async function openOccurrence(request: APIRequestContext, taskId: string): Promise<string> {
+  for (const path of ["/api/v1/now", "/api/v1/upcoming"]) {
+    const response = await request.get(path);
+    expect(response.status()).toBe(200);
+    const found = findOccurrence(await response.json(), taskId);
+    if (found) return found;
+  }
+  throw new Error(`no open occurrence for ${taskId}`);
+}
+
+function findOccurrence(node: unknown, taskId: string): string | undefined {
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = findOccurrence(item, taskId);
+      if (found) return found;
+    }
+  } else if (node && typeof node === "object") {
+    const record = node as Record<string, unknown>;
+    if (record.task_id === taskId && typeof record.occurrence_id === "string") return record.occurrence_id;
+    for (const value of Object.values(record)) {
+      const found = findOccurrence(value, taskId);
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
+
+/** Completes or discards a task's open occurrence through the API; returns its id (what Undo needs). */
+export async function act(request: APIRequestContext, taskId: string, action: "complete" | "discard"): Promise<string> {
+  const id = await openOccurrence(request, taskId);
+  const response = await request.post(`/api/v1/occurrences/${id}/${action}`);
+  expect(response.status(), await response.text()).toBe(200);
+  return id;
+}
+
+export async function undoOccurrence(request: APIRequestContext, occurrenceId: string) {
+  const response = await request.post(`/api/v1/occurrences/${occurrenceId}/undo`);
+  expect(response.status(), await response.text()).toBe(204);
+}
+
+/**
+ * Where a box is on the page and how tall: its top is counted from the top of the document, so scrolling a field into
+ * view does not count as a move. At computer size the box is pinned beside the form (sticky), so only its height says
+ * whether it jumped there.
+ */
+export async function placement(page: Page, box: Locator) {
+  const rect = (await box.boundingBox())!;
+  const scrolled = await page.evaluate(() => window.scrollY);
+  const pinned = (page.viewportSize()?.width ?? 0) >= 1000;
+  return { top: pinned ? 0 : Math.round(rect.y + scrolled), height: Math.round(rect.height) };
 }

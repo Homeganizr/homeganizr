@@ -194,3 +194,53 @@ describe("a schedule that repeats after completion", () => {
     expect(new URL(sentRequest(0).url).search).toBe("?taskId=0198d000-0000-7000-8000-000000000007");
   });
 });
+
+describe("the next dates carry a weekday tag, and today is marked in words", () => {
+  const days = ["2026-12-07", "2026-12-10", "2026-12-12"];
+  afterEach(async () => {
+    await act(async () => {
+      await setLanguage("en");
+    });
+  });
+  const shown = (today?: string) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <SchedulePlain schedule={schedule} today={today} />
+      </QueryClientProvider>,
+    );
+
+  test.each([
+    ["en", ["Mon", "Thu", "Sat"]],
+    ["fr", ["lun", "jeu", "sam"]],
+    ["es", ["lun", "jue", "sáb"]],
+  ] as const)("in %s each date has its short weekday", async (language, tags) => {
+    fetchSpy.mockResolvedValue(json(200, { sentence: "A sentence.", nextDates: days }));
+    await act(async () => {
+      await setLanguage(language);
+    });
+    shown();
+    await screen.findByText("A sentence.");
+    const items = screen.getAllByRole("listitem");
+    expect(items.map((item) => item.querySelector("span")!.textContent)).toEqual(tags);
+  });
+
+  test("today is highlighted, marked in words and for assistive technology; other days are not", async () => {
+    fetchSpy.mockResolvedValue(json(200, { sentence: "A sentence.", nextDates: days }));
+    shown("2026-12-10");
+    await screen.findByText("A sentence.");
+    const items = screen.getAllByRole("listitem");
+    expect(items.map((item) => item.getAttribute("aria-current"))).toEqual([null, "date", null]);
+    expect(items[1]).toHaveTextContent("Today");
+    expect(items[0]).not.toHaveTextContent("Today");
+    expect(items[2]).not.toHaveTextContent("Today");
+    expect(screen.getAllByText("Today")).toHaveLength(1);
+  });
+
+  test("no day is marked when none of the dates is today", async () => {
+    fetchSpy.mockResolvedValue(json(200, { sentence: "A sentence.", nextDates: days }));
+    shown("2026-12-02");
+    await screen.findByText("A sentence.");
+    expect(screen.queryByText("Today")).toBeNull();
+    expect(document.querySelector("[aria-current]")).toBeNull();
+  });
+});

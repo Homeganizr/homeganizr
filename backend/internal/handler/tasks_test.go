@@ -39,7 +39,9 @@ type stubTasks struct {
 
 func (s stubTasks) GetNow(context.Context) (service.Now, error)           { return s.now, s.err }
 func (s stubTasks) GetUpcoming(context.Context) (service.Upcoming, error) { return s.up, s.err }
-func (s stubTasks) Get(context.Context, uuid.UUID) (store.Task, error)    { return s.task, s.err }
+func (s stubTasks) Get(context.Context, uuid.UUID) (service.TaskDetail, error) {
+	return service.TaskDetail{Task: s.task}, s.err
+}
 func (s stubTasks) Complete(context.Context, uuid.UUID) (schedule.Date, error) {
 	return s.next, s.err
 }
@@ -76,7 +78,7 @@ func (s stubMembers) List(context.Context) ([]store.Member, error) { return s.me
 
 func tasksHandler(s stubTasks) *handler.Handler { return handler.New(nil, nil, nil, nil).WithTasks(s) }
 
-func when(t *testing.T, w any) gen.TaskSchedule {
+func when(t *testing.T, w any) gen.Schedule {
 	t.Helper()
 	s := gen.OneOffSchedule{Kind: gen.OneOff}
 	switch v := w.(type) {
@@ -87,7 +89,7 @@ func when(t *testing.T, w any) gen.TaskSchedule {
 	case gen.OneOffNoDate:
 		require.NoError(t, s.When.FromOneOffNoDate(v))
 	}
-	var out gen.TaskSchedule
+	var out gen.Schedule
 	require.NoError(t, out.FromOneOffSchedule(s))
 	return out
 }
@@ -114,7 +116,7 @@ func TestTaskAnswers(t *testing.T) {
 		require.NoError(t, err)
 		raw, err := json.Marshal(resp)
 		require.NoError(t, err)
-		assert.JSONEq(t, wantTask, string(raw))
+		assert.JSONEq(t, strings.TrimSuffix(wantTask, "}")+`,"done_before":[]}`, string(raw))
 	})
 	t.Run("a task with nothing optional", func(t *testing.T) {
 		bare := store.Task{ID: task.ID, Title: "x", Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}
@@ -122,7 +124,7 @@ func TestTaskAnswers(t *testing.T) {
 		require.NoError(t, err)
 		raw, err := json.Marshal(resp)
 		require.NoError(t, err)
-		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"staysUntilHandled","paused":false}`, string(raw))
+		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"x","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"miss_policy":"staysUntilHandled","paused":false,"done_before":[]}`, string(raw))
 	})
 	t.Run("create maps the body", func(t *testing.T) {
 		var got service.TaskInput
@@ -180,7 +182,7 @@ func TestTaskAnswers(t *testing.T) {
 		require.NoError(t, err)
 		assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Filter",
 			"schedule":{"kind":"afterCompletion","every":2,"unit":"weeks","firstDue":"2026-12-09","end":"2027-03-01"},
-			"miss_policy":"staysUntilHandled","paused":false}`, string(raw))
+			"miss_policy":"staysUntilHandled","paused":false,"done_before":[]}`, string(raw))
 
 		var body gen.TaskInput
 		require.NoError(t, json.Unmarshal([]byte(`{"title":"Filter","schedule":{"kind":"afterCompletion","every":2,"unit":"weeks","firstDue":"2026-12-09","end":"2027-03-01"}}`), &body))
@@ -236,7 +238,7 @@ func TestTaskAnswers(t *testing.T) {
 				require.NoError(t, err)
 				raw, err := json.Marshal(resp)
 				require.NoError(t, err)
-				assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Bins","schedule":`+sch+`,"miss_policy":"autoDiscard","paused":false}`, string(raw))
+				assert.JSONEq(t, `{"id":"`+task.ID.String()+`","title":"Bins","schedule":`+sch+`,"miss_policy":"autoDiscard","paused":false,"done_before":[]}`, string(raw))
 				now := service.Now{DueToday: []store.NowOccurrence{{ID: uuid.New(), Due: from, Task: cal}}}
 				nowResp, err := tasksHandler(stubTasks{now: now}).GetNow(ctx, gen.GetNowRequestObject{})
 				require.NoError(t, err)

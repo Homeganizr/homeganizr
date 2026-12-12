@@ -21,7 +21,7 @@ import (
 type Tasks interface {
 	GetNow(ctx context.Context) (service.Now, error)
 	GetUpcoming(ctx context.Context) (service.Upcoming, error)
-	Get(ctx context.Context, id uuid.UUID) (store.Task, error)
+	Get(ctx context.Context, id uuid.UUID) (service.TaskDetail, error)
 	Create(ctx context.Context, in service.TaskInput) (service.SavedTask, error)
 	Update(ctx context.Context, id uuid.UUID, in service.TaskInput) (service.SavedTask, error)
 	// Complete and Discard return the date of the next occurrence they set,
@@ -100,11 +100,19 @@ func (h *Handler) GetTask(ctx context.Context, req gen.GetTaskRequestObject) (ge
 	task, err := h.tasks.Get(ctx, req.TaskId)
 	switch {
 	case err == nil:
-		out, err := taskToAPI(task)
+		out, err := taskToAPI(task.Task)
 		if err != nil {
 			return nil, err
 		}
-		return gen.GetTask200JSONResponse(out), nil
+		done := make([]gen.TaskCompletion, 0, len(task.DoneBefore))
+		for _, completion := range task.DoneBefore {
+			done = append(done, gen.TaskCompletion{Date: dateToAPI(completion.Date), MemberId: completion.MemberID})
+		}
+		return gen.GetTask200JSONResponse{
+			Id: out.Id, Title: out.Title, Notes: out.Notes, Schedule: out.Schedule,
+			TimeOfDay: out.TimeOfDay, MissPolicy: out.MissPolicy, Paused: out.Paused,
+			AssigneeId: out.AssigneeId, RoomId: out.RoomId, DoneBefore: done,
+		}, nil
 	case errors.Is(err, service.ErrTaskNotFound):
 		return gen.GetTask404JSONResponse{TaskNotFoundJSONResponse: gen.TaskNotFoundJSONResponse(refuse(ctx, taskNotFound()))}, nil
 	}
@@ -378,7 +386,7 @@ func timeOfDayRefusal(err error, field string) (refusal, bool) {
 // values the client sent.
 func invalidTaskSchedule(ctx context.Context, invalid *schedule.ValidationError) gen.Error {
 	observability.Refused(ctx, http.StatusUnprocessableEntity, codeInvalidSchedule, invalid.Field, string(invalid.Reason))
-	return gen.Error{Code: codeInvalidSchedule, Message: invalid.Message(i18n.Language(ctx))}
+	return gen.Error{Code: codeInvalidSchedule, Message: invalid.Message(i18n.Language(ctx)), Field: &invalid.Field}
 }
 
 // undecodableBody is the answer to a body the contract's validation let
@@ -421,7 +429,7 @@ func taskInputFromAPI(body *gen.TaskInput) (service.TaskInput, bool) {
 	if body == nil {
 		return service.TaskInput{}, false
 	}
-	sch, err := taskScheduleFromAPI(body.Schedule)
+	sch, err := scheduleFromAPI(body.Schedule)
 	if err != nil {
 		return service.TaskInput{}, false
 	}
@@ -439,21 +447,6 @@ func taskInputFromAPI(body *gen.TaskInput) (service.TaskInput, bool) {
 		in.Notes = *body.Notes
 	}
 	return in, true
-}
-
-// taskScheduleFromAPI maps a task's schedule onto the engine's, with the
-// same reading as the schedule preview's (scheduleFromAPI). Whether a task
-// may have the kind is the service's rule.
-func taskScheduleFromAPI(in gen.TaskSchedule) (schedule.Schedule, error) {
-	raw, err := in.MarshalJSON()
-	if err != nil {
-		return schedule.Schedule{}, err
-	}
-	var full gen.Schedule
-	if err := full.UnmarshalJSON(raw); err != nil {
-		return schedule.Schedule{}, err
-	}
-	return scheduleFromAPI(full)
 }
 
 // errTaskKind is a stored schedule whose kind the contract has no form for.
@@ -496,7 +489,7 @@ func taskScheduleToAPI(s schedule.Schedule) (gen.TaskSchedule, error) {
 	case schedule.AfterCompletionKind:
 		a := s.AfterCompletion
 		v := gen.AfterCompletionSchedule{
-			Kind: gen.AfterCompletion, Every: a.Interval.Every, Unit: unitToAPI(a.Interval.Unit), FirstDue: dateToAPI(a.FirstDue),
+			Kind: gen.AfterCompletionScheduleKindAfterCompletion, Every: a.Interval.Every, Unit: unitToAPI(a.Interval.Unit), FirstDue: dateToAPI(a.FirstDue),
 		}
 		if !a.End.IsZero() {
 			end := dateToAPI(a.End)

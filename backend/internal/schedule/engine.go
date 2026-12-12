@@ -6,6 +6,40 @@ import (
 	"time"
 )
 
+// ResolveNewSchedule converts a new task's last-done day to a first due
+// date. The result contains only the canonical fields that can be stored.
+func ResolveNewSchedule(s Schedule, today Date) (Schedule, error) {
+	a := s.AfterCompletion
+	if s.Kind != AfterCompletionKind || a.LastDone.IsZero() {
+		return s, nil
+	}
+	if !a.FirstDue.IsZero() {
+		return Schedule{}, invalid("afterCompletion.lastDone", LastDoneWithFirstDue)
+	}
+	if err := validDay("today", today); err != nil {
+		return Schedule{}, err
+	}
+	if !a.LastDone.Valid() {
+		return Schedule{}, invalid("afterCompletion.lastDone", LastDoneInvalid)
+	}
+	if !a.LastDone.Before(today) {
+		return Schedule{}, invalid("afterCompletion.lastDone", LastDoneNotEarlier)
+	}
+	if err := a.Interval.validate("afterCompletion.interval"); err != nil {
+		return Schedule{}, err
+	}
+	a.FirstDue = a.Interval.add(a.LastDone, 1)
+	if !a.FirstDue.Valid() {
+		return Schedule{}, invalid("afterCompletion.lastDone", LastDoneDueInvalid)
+	}
+	if a.FirstDue.Before(today) {
+		return Schedule{}, invalid("afterCompletion.lastDone", LastDoneDuePast)
+	}
+	a.LastDone = Date{}
+	s.AfterCompletion = a
+	return s, nil
+}
+
 // Create starts a new task on today and returns its first open occurrence,
 // which is always set. It is the single entry point for a new task.
 //

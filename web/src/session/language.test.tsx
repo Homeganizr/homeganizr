@@ -87,9 +87,13 @@ test("confirming a language choice refreshes a timed preview even when the clock
   await user.click(await screen.findByRole("radio", { name: "Français" }));
   await waitFor(() => expect(currentLanguage()).toBe("fr"));
   await act(async () => navigate(`/tasks/${timed.id}`));
-  expect(await screen.findByText(english)).toBeVisible();
+  // Sentences follow the confirmed language: until the server confirms French, no preview is asked for.
+  await screen.findByDisplayValue("Put out the bins");
+  expect(screen.queryByText(english)).toBeNull();
+  expect(server.bodies["POST /api/v1/schedule/preview"] ?? []).toEqual([]);
   confirm();
   expect(await screen.findByText(french)).toBeVisible();
+  expect(screen.queryByText(english)).toBeNull();
 });
 
 test("on the next load a pending choice wins over the account's language, and is saved again", async () => {

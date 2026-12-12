@@ -200,6 +200,24 @@ other = "The first due date does not exist."
 description = "A task that repeats after it is done, with a first due date before today."
 other = "The first due date must be today or later."
 
+[schedule.invalid.last_done_new_task_only]
+other = "A last-done date can only be set when creating a task."
+
+[schedule.invalid.last_done_with_first_due]
+other = "Choose a last-done date or a first due date."
+
+[schedule.invalid.last_done_invalid]
+other = "Enter a valid last-done date."
+
+[schedule.invalid.last_done_not_earlier]
+other = "Choose a last-done date before today."
+
+[schedule.invalid.last_done_due_invalid]
+other = "Choose a last-done date and interval that give a valid first due date."
+
+[schedule.invalid.last_done_due_past]
+other = "With this interval, the first due date must be today or later."
+
 [schedule.invalid.end_invalid]
 description = "A repeating task with an end date that does not exist (such as 30 February)."
 other = "The end date does not exist."

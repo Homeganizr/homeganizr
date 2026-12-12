@@ -195,7 +195,7 @@ func TestPreviewScheduleInvalid(t *testing.T) {
 		ctx := i18n.WithLanguage(t.Context(), lang)
 		resp, err := handler.New(nil, p, nil, nil).PreviewSchedule(ctx, gen.PreviewScheduleRequestObject{Body: body(t, `{"kind":"oneOff","when":{"mode":"noDate"}}`)})
 		require.NoError(t, err)
-		assert.Equal(t, gen.PreviewSchedule422JSONResponse{Code: "invalid_schedule", Message: refused.Message(lang)}, resp, lang.String())
+		assert.Equal(t, gen.PreviewSchedule422JSONResponse{Code: "invalid_schedule", Message: refused.Message(lang), Field: &refused.Field}, resp, lang.String())
 	}
 }
 
