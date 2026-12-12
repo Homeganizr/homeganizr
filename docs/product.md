@@ -526,7 +526,7 @@ stateDiagram-v2
 - A task may be assigned to one member and to one room. Both are optional.
 - Members can filter tasks by "mine", by member, by "nobody's" (unassigned) and by room: see [[#Filters]].
 - Any member can create, edit, complete and discard any task, and manage rooms.
-- The member who created the household is its **owner**. Only the owner can change household settings (such as agent access) and add or remove members. There is one owner in v1 and ownership cannot be transferred.
+- The member who created the household is its **owner**. Only the owner can change household settings (the time zone and agent access: [[#The household]]) and add or remove members. There is one owner in v1 and ownership cannot be transferred.
 - Each member has a colour marker, unique within the household.
 - Removing a room leaves its tasks without a room. Removing a member leaves their tasks unassigned. Both ask for confirmation.
 
@@ -586,7 +586,7 @@ flowchart LR
 
 Members are managed on the House screen (see [[#Screens in v1]]), in its Members panel. Every point here was decided on 2026-12-06 while the owner was away, by the orchestrators, and is **open to the owner's correction**; those marked "main orchestrator" were given to this slice, the others were decided while building it.
 
-- **Who sees what** (main orchestrator). Every member sees the list of members: a colour marker and a name each, oldest first, with "You" on their own row. Only the household's owner sees the rest: the invites still waiting, the form to add a member, and the key to remove one. The owner cannot remove themselves. Emails of members are shown to nobody; the owner sees the address of an invite that is still waiting, since they typed it.
+- **Who sees what** (main orchestrator). Every member sees the list of members: a colour marker and a name each, oldest first, with "You" on their own row and "Owner" on the owner's row ([[#The household]]). Only the household's owner sees the rest: the invites still waiting, the form to add a member, and the key to remove one. The owner cannot remove themselves. Emails of members are shown to nobody; the owner sees the address of an invite that is still waiting, since they typed it.
 - **Adding a member.** The owner gives a name (the same rule as the name on the create-household screen: 1 to 80 characters, at least one visible) and an email. The app sends an invite to that address and the person shows in the owner's list as "Invited", with the address and the day the link stops working. Nobody chooses a colour: the new member gets the first free one when they join (main orchestrator).
 - **The invite email** (main orchestrator) is written in the owner's current language, since the app does not know the new person's yet. It says who is asking by the owner's own email address, which was confirmed when the household was created (there is one owner and ownership cannot move), and carries one link. It holds no text the sender chose, neither the owner's name nor the name given for the new person, so an invite cannot be used to send someone a message of the sender's making (decided after the security review). No copy of the link is shown in the app: the link only ever travels by email.
 - **Joining.** The link opens a screen that asks for a password ([[#Joining and signing in]], "Passwords") and nothing else; the screen follows the device's saved language choice or the browser default. That becomes the new member's language. Setting the password creates the member, signs them in and opens Now. It also confirms the address, since the link was sent there: no second message is sent (main orchestrator). If that browser is already signed in to an account, nothing is changed and the screen offers to open that account so the person can sign out; the link stays usable, as for [[#Joining and signing in|confirming a household]].
@@ -599,7 +599,7 @@ Members are managed on the House screen (see [[#Screens in v1]]), in its Members
 - **Removing a member** (main orchestrator) asks for confirmation, naming them. It cannot be undone. Their sign-in stops working. Open windows with a live connection go straight to sign-in. A window still connecting returns to sign-in when it rechecks the session ([[#Live updates]]). Their tasks keep going, assigned to nobody. Nothing they did is shown differently, and nothing about past work is listed ([[#Principles]], principle 1). Their email is free again: they can be invited again, as a new member.
 - **Live.** A member who joins or is removed appears on, or leaves, every open House screen and the task editor's person choice without a reload; the owner's list of waiting invites follows too.
 - **Agents.** The member list has a generated MCP tool. Invitations, removals and household signup stay in the app because they control who can sign in or send mail outside the household. A member's agent can read the member list with a token ([[#Agent access]]).
-- **Not in this slice:** changing a member's name or colour, a marker saying who the owner is, household settings ("Owner view on House: owner marker and settings"), and forgotten passwords ("Forgotten password: reset link by email").
+- **Not in this slice:** changing a member's name or colour, and forgotten passwords ("Forgotten password: reset link by email"). The owner marker and the household's settings are in [[#The household]].
 
 ```mermaid
 stateDiagram-v2
@@ -614,6 +614,23 @@ stateDiagram-v2
 ```
 
 How this is built is in [[tenancy#Members and invites]].
+
+### The household
+
+What belongs to the household as a whole is in one panel on House, "Household", after "Members". Owner's decisions of 2026-12-11 are marked; the other points are the orchestrator's, of the same day, and open to the owner's correction.
+
+- **Who the owner is.** In the member list the owner's row carries an "Owner" tag, seen by every member. On the owner's own row it comes after "You". Nothing else on the row changes. There is no key to hand ownership over ([[#People and rooms]]).
+- **One panel for the household's settings** (owner's decision). "Household" holds, in this order: the time zone, then what agents may do ([[#The household's limits]]). The owner has the controls. Every other member reads the same facts in words, with one line, "Only the owner of the household changes this.", and no control, nothing dimmed and nothing switched off.
+- **The time zone is shown to everyone** as one line naming the city only ("Time zone: Paris"), as on the create-household screen ([[#Joining and signing in]]).
+- **The owner can change the time zone** (owner's decision). A "Change" key opens the picker of the create-household screen. Saving asks once, in a dialog: "Change the time zone to Tokyo? Dates and times stay as they are written. From now on the day begins and ends on Tokyo time." with "Change time zone" and "Keep Paris". Choosing the zone the household already has changes nothing and asks nothing. The server refuses a zone it does not know, and refuses anyone but the owner, whatever they sent.
+- **Dates and times stay as written.** A task due on 12 December at 8:00 PM is due on 12 December at 8:00 PM in the new zone. Nothing is converted, on any task, occurrence or end date.
+- **Today is worked out again at once**, in the new zone ([[#Where a task shows on Now]]).
+  - *The new zone is already on a later day.* The days in between end at that moment, exactly as a day ends at midnight ([[#When a day ends]]). Nothing warns about it, for the reason given under [[#If the day passes]].
+  - *The new zone is still on the day before.* Today is that earlier day again. Nothing that left a list comes back, and what was done stays done on the day it was done. A task dated for the day that had begun shows where a task of tomorrow shows. That day begins once more at the new zone's midnight, and nothing ends twice.
+- **How often.** There is no limit on changing it beyond the ordinary request limits.
+- **Live.** The new zone reaches every open House screen, and every open Now, Upcoming and All tasks screen reads its list again ([[#Live updates]]).
+- **Agents.** Changing the time zone stays in the app, like the household's limits ([[#What an agent can do]]). The task tools work in the new zone from the next call. The member list an agent reads says who the owner is.
+- **Not in this slice:** a name for the household, handing ownership over, and trusted devices.
 
 ### Joining and signing in
 
@@ -642,6 +659,7 @@ What a member sees stays current without reloading: a change made by someone els
 - **Members follow.** A member who joins or is removed appears on, or leaves, every open House screen and the task editor's person choice; the owner's waiting invites follow too ([[#Members and invites]]).
 - **Rooms follow.** A room added, renamed, moved or removed by anyone in the household appears on every open House screen ([[#Rooms]]). Something being typed there, a new name for instance, is not lost when the list changes.
 - **Tasks follow.** All three kinds of task update the open Now, Upcoming and All tasks lists, a pause, a resume and a delete included. An open editor refreshes its server data while keeping what the member typed.
+- **The household follows.** A change of the household's time zone reaches every open House screen, and the open lists are read again ([[#The household]]).
 - **Preferences follow.** A member's language and time format changes reach their other signed-in windows.
 - **A session that ends, ends everywhere it is open.** Signing out sends every open window on that session to sign-in. An expired session is detected by the next session check or request. The usual check interval is one minute. Signing out still ends that device's session only. The window where the member pressed "Sign out" starts afresh: the next sign-in there opens Now. Any other window whose session ended (signed out from another window, or run out) remembers where the member was, and signing in again there brings them back to it (orchestrator's decision, 2026-12-06, the same as for any session that ends on its own).
 - **New version.** When the server has been updated while a window stayed open, a small note says "A new version is ready." with a "Refresh" key. The app never refreshes on its own, so nothing being typed is lost. The note stays until the member refreshes.
@@ -661,7 +679,7 @@ How this is built, with the messages sent and a diagram of the path of a change,
 | Upcoming | What is coming in the five weeks from tomorrow, grouped by date, each date in [[#The order of a day\|the order of a day]]. Nothing from today or the past. A deadline task also appears here on its deadline date. A repeats-after-completion task appears only once its next date is known. The nearest occurrence of a task can be completed or discarded early. Built, with its [[#Filters\|filters]] ([[#Upcoming]]). |
 | All tasks | Lists the tasks that have something to do, with the schedule in words and the next date, or "On the list now" for one still open from an earlier day. It searches by name, sorts by next date or name, and groups paused tasks in their own section. Built, with its [[#Filters\|filters]] ([[#All tasks]]). |
 | Task editor | Create and edit a task: title, notes, schedule, optional [[#Time of day\|time of day]], miss policy, person, room. Restates the schedule in a plain sentence and previews the next three dates. Also holds pause and delete. Built for all three kinds of task ([[#The editor, for a one-off task]], [[#Tasks that repeat after completion]], [[#Tasks that repeat on the calendar, and auto-discard]]), with pause and delete ([[#All tasks]]); "Done before" is not in it yet. |
-| House | Manage the list of rooms (see [[#Rooms]]) and the household's members. Each member also chooses their own language and [[#Time format\|time format]] here. The last section, "Agents", holds the household's limits for agents and the member's own tokens ([[#Agent access]]). The sections come in that order: rooms, members, language, time format, agents. All five are built; members and invites follow [[#Members and invites]]. |
+| House | Manage the list of rooms (see [[#Rooms]]) and the household's members, with the owner marked. "Household" holds the household's time zone and its limits for agents, changed by the owner and read by everyone ([[#The household]]). Each member also chooses their own language and [[#Time format\|time format]] here. The last section, "Agents", holds the member's own tokens ([[#Agent access]]). The sections come in that order: rooms, members, household, language, time format, agents. All six are built; members and invites follow [[#Members and invites]]. |
 | Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |
 | Crash recovery | When the app fails to render, it apologizes in the current language and offers to reload this page or go back to Now. The person chooses when to try either action. See [[frontend#Crash recovery]]. |
 
@@ -697,7 +715,7 @@ A member can let an agent (an AI assistant or a script) use the household throug
 
 ### The household's limits
 
-- **Only the owner changes them**; every member sees them on House. The owner has one switch for agent access as a whole and one switch per tool. A new household starts with agent access on and every tool allowed (orchestrator's decision: nothing can use it until a member creates a token). A tool added to the app later arrives allowed.
+- **Only the owner changes them**; every member sees them on House, in the "Household" panel ([[#The household]]). The owner has one switch for agent access as a whole and one switch per tool. A new household starts with agent access on and every tool allowed (orchestrator's decision: nothing can use it until a member creates a token). A tool added to the app later arrives allowed.
 - **A token works within both limits**: a tool is available to an agent only when agent access is on, the household allows the tool, and the token has it. A member narrows, never widens.
 - **Switching off acts at once** on every existing token. Switching back on gives the tools back to the tokens that had them; nothing is issued again.
 - When agent access is off, members can still see and revoke their tokens, and creating one is still possible; the screen says plainly that agents cannot use the household right now.
@@ -709,7 +727,7 @@ A member can let an agent (an AI assistant or a script) use the household throug
 - **Read:** Now, Upcoming, the list of tasks and one task, rooms, members, the member's own profile, and the schedule preview.
 - **Change:** create and edit tasks; pause, resume and delete them; complete, discard and undo occurrences; add, rename, reorder and remove rooms; the member's own language and time format.
 - **Deleting a task is offered to agents** (owner's decision, replacing "deleting stays in the app"): a task delete keeps the task in the database ([[#Deleting]]). It is a tool that changes something, so a read-only token never has it, the owner can switch it off and a member can leave it out. An agent gets no confirmation dialog, so the tool's description says plainly that the task leaves every list and that the app offers no way to bring it back.
-- **Staying in the app:** sign-in, creating a household, members and invites, tokens themselves and the household's limits. A token is honoured on the agent endpoint only, never on the app's API, so these are out of an agent's reach and not merely out of its tool list.
+- **Staying in the app:** sign-in, creating a household, members and invites, tokens themselves, the household's time zone and the household's limits. A token is honoured on the agent endpoint only, never on the app's API, so these are out of an agent's reach and not merely out of its tool list.
 - The public health tool needs no token and stays reachable whatever the household's switch says.
 - An agent sees only the tools it may use. Calling another is refused with a plain reason.
 - The same limits apply as in the app ([[#Limits]]): an agent's changes count with its member's.
@@ -723,9 +741,10 @@ A member can let an agent (an AI assistant or a script) use the household throug
 
 ### On House
 
-- A panel, "Agents", after "Time format". It holds, in this order: the household's limits (switches for the owner, the same list read-only for the others), the member's tokens, and "New token".
+- The household's limits are in the "Household" panel ([[#The household]]): switches for the owner, the same list read-only for the others.
+- A panel, "Agents", after "Time format". It holds the member's tokens and "New token", and says where the household's limits are.
 - The switches and the token's tools are grouped: Reading, Tasks, Rooms, You. Each tool has a plain name in the member's language ("Complete a task"), not its technical name. One exception: a window left open across an update can meet a tool it has no name for, and shows its technical name until it is refreshed (orchestrator's decision).
-- Not built here: OAuth for hosted agent clients (the planned cloud version), and the owner marker ("Owner view on House: owner marker and settings").
+- Not built here: OAuth for hosted agent clients (the planned cloud version).
 
 An eligible operation ships its MCP tool with its HTTP operation. The contract marks operations reserved for the app.
 
