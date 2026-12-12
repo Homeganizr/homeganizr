@@ -60,11 +60,12 @@ test("the answer has one key, Send it again; Back to sign in is a plain text lin
   await user.type(await screen.findByLabelText("Email"), "anyone@example.com");
   await user.click(send());
   await screen.findByRole("heading", { name: "Check your inbox" });
-  expect(screen.getAllByRole("button").map((key) => key.textContent)).toEqual(expect.arrayContaining(["Send it again"]));
+  const buttons = screen.getAllByRole("button");
+  expect(buttons).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "Send it again" })).toBe(buttons[0]);
+  expect(screen.getByRole("link", { name: "Back to sign in" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Back to sign in" })).not.toBeInTheDocument();
-  const back = screen.getByRole("link", { name: "Back to sign in" });
-  expect(back.className).not.toMatch(/key|button/i);
-  expect(back.closest("p")).not.toBeNull();
+  expect(screen.getByRole("link", { name: "Back to sign in" }).closest("p")).not.toBeNull();
 });
 
 test("a modified click on Forgot your password? is left to the browser", async () => {
