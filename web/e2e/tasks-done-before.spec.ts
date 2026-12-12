@@ -43,8 +43,11 @@ for (const viewport of [phone, computer]) {
       await editor.title(page).fill("Wipe the counters twice");
       await editor.notes(page).fill("Typed while it was open");
       // the newest goes, the oldest of the four takes its place: still three
+      // Three rows before and three after, so the count alone cannot tell the old panel from the new: the answer to the reload says it.
+      const reloaded = page.waitForResponse((response) => response.request().method() === "GET" && new URL(response.url()).pathname === `/api/v1/tasks/${task.id}`);
       await undoOccurrence(context.request, done[3]);
       await expect.poll(() => live.count("tasks.changed")).toBeGreaterThan(0);
+      expect(((await (await reloaded).json()) as { done_before: unknown[] }).done_before).toHaveLength(3);
       await expect(rows(page)).toHaveCount(3);
       // the next undo leaves two
       await undoOccurrence(context.request, done[2]);

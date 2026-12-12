@@ -156,7 +156,8 @@ for (const viewport of [phone, computer]) {
       // now the older answer arrives
       held[0]();
       await answeredOlder;
-      await page.evaluate(() => fetch("/api/v1/me").then((response) => response.status));
+      // let the page take the late answer in (a round trip, then two frames) before saying it was not shown
+      await page.evaluate(() => fetch("/api/v1/me").then(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))));
       await expect(times(page).first()).toHaveAttribute("datetime", addDays(today, 3));
       await expect(editor.plainWords(page)).toContainText("Every 3 days after it's done.");
       await expect(editor.plainWords(page)).not.toContainText("Every 2 days after it's done.");

@@ -100,10 +100,14 @@ for (const viewport of [phone, computer]) {
       await expect(page.getByText("Pick a day before today.")).toHaveCount(0);
       await editor.lastDone(page).fill(today);
       await expect(page.getByText("Pick a day before today.").first()).toBeVisible();
+      // the note goes with the wrong day, so the one that follows is its own and not the one still on screen
+      await editor.lastDone(page).fill(addDays(today, -1));
+      await expect(page.getByText("Pick a day before today.")).toHaveCount(0);
       await editor.lastDone(page).fill(addDays(today, 2));
       await expect(page.getByText("Pick a day before today.").first()).toBeVisible();
       await editor.add(page).click();
       await expect(page).toHaveURL(/\/tasks\/new$/);
+      await expect(page.getByText("Pick a day before today.").first()).toBeVisible();
       await editor.lastDone(page).fill(addDays(today, -1));
       await expect(page.getByText("Pick a day before today.")).toHaveCount(0);
       await editor.add(page).click();
@@ -113,20 +117,24 @@ for (const viewport of [phone, computer]) {
     signedIn("clearing and retyping the interval keeps the box in place and does not move the page", async ({ page, context }) => {
       const today = await householdToday(context.request);
       await startLastDone(page, "Steady box");
-      await editor.lastDone(page).fill(addDays(today, -2));
-      // the same interval is typed before and after, so the box holds the same words (a different interval gives different dates and weekday names, which can wrap differently)
+      const lastDone = addDays(today, -2);
+      await editor.lastDone(page).fill(lastDone);
+      // The same interval is typed before and after, so the box holds the same words (a different interval gives different dates and weekday names, which can wrap differently).
+      // The dates are counted here, not read off the page: while a changed schedule is being answered the page keeps the
+      // previous dates, so only the date of this very interval proves its answer has arrived.
+      const firstDate = addMonths(lastDone, 2);
       await editor.every(page).fill("2");
+      await expect(dates(page).first()).toHaveAttribute("datetime", firstDate);
       await expect(dates(page)).toHaveCount(3);
       const box = editor.plainWords(page);
-      const firstDate = await dates(page).first().getAttribute("datetime");
       const before = await placement(page, box);
       await editor.every(page).fill("");
       await expect(box).toBeVisible();
       await expect(dates(page)).toHaveCount(0);
       const during = await placement(page, box);
       await editor.every(page).fill("2");
+      await expect(dates(page).first()).toHaveAttribute("datetime", firstDate);
       await expect(dates(page)).toHaveCount(3);
-      await expect(dates(page).first()).toHaveAttribute("datetime", firstDate!);
       const after = await placement(page, box);
       expect(during.top).toBe(before.top);
       expect(after.top).toBe(before.top);
