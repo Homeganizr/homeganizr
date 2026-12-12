@@ -123,6 +123,7 @@ const (
 	keyLimit              = "limit"
 	keyPauseMS            = "pause_ms"
 	keySweptConfirmations = "swept_confirmations"
+	keySweptResets        = "swept_password_resets"
 	keySweptSessions      = "swept_sessions"
 	keySweptThrottles     = "swept_throttles"
 	keySweptRateLimits    = "swept_rate_limits"
@@ -164,6 +165,8 @@ type AccountDeps struct {
 	RateLimits           store.RateLimitRepository
 	PendingConfirmations store.PendingConfirmationRepository
 	ConfirmationTx       ConfirmationTransactor
+	// PasswordResets is swept with the rest; nil sweeps none.
+	PasswordResets store.PasswordResetRepository
 	// HouseholdTx scopes household work to the context's tenant; IdentityTx
 	// runs the lookups made before a household is known.
 	HouseholdTx Transactor
@@ -891,13 +894,14 @@ func (s *AccountService) load(ctx context.Context, memberID uuid.UUID, member *s
 
 // SweepResult is what one sweep deleted.
 type SweepResult struct {
-	Sessions, Throttles, RateLimits, Confirmations int64
+	Sessions, Throttles, RateLimits, Confirmations, PasswordResets int64
 }
 
 // sweepBatch is how many stale counters one sweep transaction deletes.
 const sweepBatch = 1000
 
-// Sweep deletes expired sessions and the counters that no longer count
+// Sweep deletes expired sessions, household confirmations and password
+// reset links, and the counters that no longer count
 // anything: a throttle untouched for ForgetAfter and not paused (its next
 // wrong try would start from zero anyway), a household-creation window that
 // is over. Each kind is deleted in its own transactions, the counters in
@@ -937,7 +941,7 @@ func (s *AccountService) Sweep(ctx context.Context) (SweepResult, error) {
 		var n int64
 		err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
 			var err error
-			n, err = s.RateLimits.DeleteStale(ctx, now.Add(-max(s.cfg.CreationWindow, recipientCooldown, confirmationAttemptWindow, inviteMailWindow, agentTokenFailureWindow)), sweepBatch)
+			n, err = s.RateLimits.DeleteStale(ctx, now.Add(-max(s.cfg.CreationWindow, recipientCooldown, confirmationAttemptWindow, inviteMailWindow, agentTokenFailureWindow, passwordResetWindow)), sweepBatch)
 			return err
 		})
 		if err != nil {
@@ -959,6 +963,21 @@ func (s *AccountService) Sweep(ctx context.Context) (SweepResult, error) {
 			return SweepResult{}, err
 		}
 		r.Confirmations += n
+		if n < sweepBatch {
+			break
+		}
+	}
+	for s.PasswordResets != nil {
+		var n int64
+		err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
+			var err error
+			n, err = s.PasswordResets.DeleteExpired(ctx)
+			return err
+		})
+		if err != nil {
+			return SweepResult{}, err
+		}
+		r.PasswordResets += n
 		if n < sweepBatch {
 			break
 		}
@@ -1002,12 +1021,12 @@ func (w Sweeper) sweepOnce(ctx context.Context) {
 		log.LogAttrs(ctx, slog.LevelError, "sweeping expired sessions and counters failed", observability.Err(err))
 	default:
 		level := slog.LevelDebug
-		if r.Sessions+r.Throttles+r.RateLimits+r.Confirmations > 0 {
+		if r.Sessions+r.Throttles+r.RateLimits+r.Confirmations+r.PasswordResets > 0 {
 			level = slog.LevelInfo
 		}
 		log.LogAttrs(ctx, level, "expired sessions and counters swept",
 			slog.Int64(keySweptSessions, r.Sessions), slog.Int64(keySweptThrottles, r.Throttles), slog.Int64(keySweptRateLimits, r.RateLimits),
-			slog.Int64(keySweptConfirmations, r.Confirmations))
+			slog.Int64(keySweptConfirmations, r.Confirmations), slog.Int64(keySweptResets, r.PasswordResets))
 	}
 }
 
