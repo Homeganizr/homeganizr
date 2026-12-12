@@ -114,8 +114,11 @@ for (const viewport of [phone, computer]) {
       const today = await householdToday(context.request);
       await startLastDone(page, "Steady box");
       await editor.lastDone(page).fill(addDays(today, -2));
+      // the same interval is typed before and after, so the box holds the same words (a different interval gives different dates and weekday names, which can wrap differently)
+      await editor.every(page).fill("2");
       await expect(dates(page)).toHaveCount(3);
       const box = editor.plainWords(page);
+      const firstDate = await dates(page).first().getAttribute("datetime");
       const before = await placement(page, box);
       await editor.every(page).fill("");
       await expect(box).toBeVisible();
@@ -123,6 +126,7 @@ for (const viewport of [phone, computer]) {
       const during = await placement(page, box);
       await editor.every(page).fill("2");
       await expect(dates(page)).toHaveCount(3);
+      await expect(dates(page).first()).toHaveAttribute("datetime", firstDate!);
       const after = await placement(page, box);
       expect(during.top).toBe(before.top);
       expect(after.top).toBe(before.top);
