@@ -132,7 +132,8 @@ sh -c 'trap "kill 0" EXIT INT TERM; npm --prefix web run dev -- --strictPort & (
 description = "Build backend binary and web bundle"
 run = [
   "cd backend && go build -ldflags \"-X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)\" -o ../bin/homeganizr ./cmd/homeganizr",
-  "npm --prefix web run build",
+  # No tsc here: mise run lint type-checks (npm run build still does, for anyone who calls it directly).
+  "npm --prefix web run build:bundle",
 ]
 
 [tasks.test]
