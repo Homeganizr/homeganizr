@@ -192,7 +192,7 @@ sequenceDiagram
     participant DB as PostgreSQL
     participant H as Hub
     O->>S: PATCH /api/v1/household {time_zone}
-    S->>DB: one transaction: check owner, write time_zone, set roll_forward_at to now
+    S->>DB: one transaction: check owner, write time_zone, set roll_forward_at to the database's now
     DB-->>S: committed
     S->>H: household.changed, whole household
     S->>DB: walk the household (the job's own code path)
@@ -202,8 +202,9 @@ sequenceDiagram
 ```
 
 - **Nothing is converted.** No task, occurrence or end date is rewritten. Dates are whole days and a time of day belongs to the task, so both read the same in any zone.
-- **One expiry path.** The change makes the household due at once and then runs the same walk as [[#Rolling occurrences forward]]. If the new zone is on a later day, the days in between end there. If the walk is busy or fails, a warning is logged, the household stays due, and the job or the next `getNow` finishes; the answer is still the new zone.
+- **One expiry path.** The change makes the household due at once and then runs the same walk as [[#Rolling occurrences forward]]. If the new zone is on a later day, the days in between end there. If the walk cannot run (another walk holds the household), fails, or leaves some tasks failed, the change stands and the answer is the new zone. `roll_forward_at` stays at the moment the change set it (now, by the database's clock), so the job and `getNow` finish the roll forward. One Warn is logged.
 - **Nothing ends twice.** A walk acts only on occurrences dated before today. When the new zone is on the day before, the walk finds nothing, and the day that begins again at the new zone's midnight ends nothing a second time.
+- **A write belongs to its zone.** `SetRollForwardAt` (the job's) and `MoveRollForwardAt` (the owner's change) write only while the household still has the zone they were worked out for. A visit that read the old zone and finishes after the change writes nothing, so the household stays due and the next visit works with the new zone, even when the owner changes the zone twice in a row. The failed-visit backoff (`DeferRollForwardAt`) is not tied to a zone and can delay the due mark by at most five minutes.
 - **`roll_forward_at` afterwards** is the next day start in the new zone, written exactly (still capped at 4 days), since it can be earlier than the stored value: from Paris to Kolkata in the morning, the next midnight is hours nearer.
 - **The database grant.** The application role may update `time_zone` on `households` (migration `00014_household_time_zone`), beside `roll_forward_at` and the agent limits ([[tenancy#Households and tenancy]]).
 - **Events and logs.** `household.changed`, then `tasks.changed`, only when the zone really changed ([[live-updates#Real-time events]]). One Info line, `household time zone changed`, with the member and household ids and no zone name.
