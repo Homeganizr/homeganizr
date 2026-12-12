@@ -152,6 +152,15 @@ export function useSessionEpoch(): number {
   );
 }
 
+/** Server-made sentences follow the confirmed preferences, including during an optimistic language change. */
+export function useConfirmedMember() {
+  const state = stateOf(useQueryClient());
+  return useSyncExternalStore(
+    (listener) => (state.listeners.add(listener), () => state.listeners.delete(listener)),
+    () => state.server?.member,
+  );
+}
+
 /** A new session (or none) begins: one member's unsaved choice never reaches the next account. */
 function nextEpoch(queryClient: QueryClient) {
   const state = stateOf(queryClient);
@@ -184,12 +193,14 @@ function commit(queryClient: QueryClient, me: Me): Me {
   const previous = state.server ?? queryClient.getQueryData<Me | null>(sessionKeys.me);
   state.revision += 1;
   state.server = me;
+  const shown = reconcile(me);
+  state.listeners.forEach((listener) => listener());
   if (previous?.member.id === me.member.id && (
     previous.member.language !== me.member.language || previous.member.time_format !== me.member.time_format
   )) {
     void refetchFollowingQueries(queryClient);
   }
-  return reconcile(me);
+  return shown;
 }
 
 /** Nobody is signed in any more: drop everything the last member could see and remember it. */

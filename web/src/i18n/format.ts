@@ -187,6 +187,8 @@ export function useFormat() {
       longDay: (day: string) => formatLongDate(language, calendarDay(day), "utc"),
       /** With its year when it is not in the year of `today` (the household's day, as the server writes it). */
       shortDay: (day: string, today?: string) => formatShortDate(language, calendarDay(day), today ? yearOfDay(today) : undefined, "utc"),
+      shortDayWithYear: (day: string) => dateLayouts[language].shortWithYear(dateParts(language, "short", namesShort, calendarDay(day), "utc")),
+      shortDayMonthYear: (day: string) => dateLayouts[language].dayMonthYear(dateParts(language, "short", namesShort, calendarDay(day), "utc")),
       /** "2 December", with its year when it is not in the year of `today`. */
       dayMonth: (day: string, today?: string) => formatDayMonth(language, calendarDay(day), today ? yearOfDay(today) : undefined, "utc"),
       /** "Wednesday 2 December", with its year when it is not in the year of `today`. */
