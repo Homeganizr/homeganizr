@@ -5,14 +5,23 @@ name: e2e
 on:
   push:
     branches: [main]
+    # Documents and agent files cannot change what the browser tests see. Only the push trigger is filtered: the run-e2e label always works.
+    paths-ignore:
+      - docs/**
+      - AGENTS.md
+      - README.md
+      - CLAUDE.md
+      - .claude/**
   pull_request:
     types: [labeled]
 
 concurrency:
   # The label name is part of the key so that adding an unrelated label cannot
   # cancel a running browser test.
-  group: e2e-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name }}
-  cancel-in-progress: true
+  # A push to main has a group per commit (GitHub keeps one pending run per group), so every main commit gets its run;
+  # a second run-e2e on the same pull request cancels the first.
+  group: e2e-${{ github.event.pull_request.number || github.sha }}-${{ github.event.label.name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -33,16 +42,66 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5
         with:
           version: 2026.12.3 # keep in step with the mise that wrote mise.lock
+      - name: Find the Go cache directories
+        id: go-dirs
+        run: |
+          {
+            echo "dirs<<EOF"
+            go env GOCACHE GOMODCACHE
+            golangci-lint cache status | sed -n 's/^Dir: //p'
+            echo "EOF"
+            echo "week=$(date -u +%G-W%V)"
+          } >> "$GITHUB_OUTPUT"
+      - name: Restore the Go caches (written by the ci workflow on main, never here)
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.go-dirs.outputs.dirs }}
+          # The same path list as ci, on purpose: a cache entry is only found with the same paths (they are part of its version).
+          key: go-${{ runner.os }}-${{ hashFiles('mise.lock', 'backend/go.sum') }}-${{ steps.go-dirs.outputs.week }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ hashFiles('mise.lock', 'backend/go.sum') }}-
+            go-${{ runner.os }}-
       - run: mise run setup
       - name: Install the Playwright browser inside the project (web/node_modules)
         run: mise run e2e:install
       - name: End-to-end specs
         run: mise run e2e
-      - name: Keep the Playwright results when a spec fails
-        if: failure()
+      - name: Name the flaky specs in the job summary
+        # A spec that failed and then passed on its retry makes the job green; it is listed here so that it is not forgotten.
+        if: ${{ !cancelled() }}
+        run: |
+          node - web/playwright-report/results.json >> "$GITHUB_STEP_SUMMARY" <<'JS'
+          const fs = require("node:fs");
+          const file = process.argv[2];
+          if (!fs.existsSync(file)) process.exit(0);
+          const flaky = [];
+          const walk = (suite, titles) => {
+            const here = suite.title && !suite.file ? [...titles, suite.title] : titles;
+            for (const spec of suite.specs ?? []) {
+              for (const test of spec.tests ?? []) {
+                if (test.status === "flaky") flaky.push(`${spec.file}: ${[...here, spec.title].join(" > ")} (${test.projectName})`);
+              }
+            }
+            for (const child of suite.suites ?? []) walk(child, here);
+          };
+          for (const suite of JSON.parse(fs.readFileSync(file, "utf8")).suites ?? []) walk(suite, []);
+          console.log("### End-to-end specs");
+          console.log("");
+          if (flaky.length === 0) {
+            console.log("No spec needed a retry.");
+          } else {
+            console.log(`${flaky.length} spec(s) failed and passed on retry (flaky); their traces are in the playwright-results artifact:`);
+            console.log("");
+            for (const line of flaky) console.log(`- \`${line}\``);
+          }
+          JS
+      - name: Keep the Playwright results, traces and report
+        if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: playwright-results
-          path: web/test-results
+          path: |
+            web/test-results
+            web/playwright-report
           if-no-files-found: ignore
           retention-days: 7
