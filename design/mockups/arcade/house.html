@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Rooms and members — Homeganizr (arcade)</title>
+<title>House — Homeganizr (arcade)</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bungee&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
@@ -42,32 +42,38 @@
       <a class="btn btn--quiet btn--sm rail__house" href="house.html" aria-current="page"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>House</a>
     </div>
     <div class="who">
-      <span class="avatar" aria-hidden="true">J</span>
-      <span class="rail__who-text"><b>Julien</b><a class="rail__signout" href="signin.html">Sign out</a></span>
-      <span class="sr-only">Signed in as Julien</span>
+      <span class="avatar" aria-hidden="true" data-me-avatar>J</span>
+      <span class="rail__who-text"><b data-me>Julien</b><a class="rail__signout" href="signin.html">Sign out</a></span>
+      <span class="sr-only">Signed in as <span data-me>Julien</span></span>
     </div>
     <div class="floor rail__floor" aria-hidden="true"></div>
   </header>
 
   <main class="main">
+    <nav class="variant" aria-label="Mockup view">
+      <span class="px">Mockup: view as</span>
+      <a class="btn btn--quiet btn--sm" href="house.html" data-variant="owner">The owner</a>
+      <a class="btn btn--quiet btn--sm" href="house.html?as=member" data-variant="member">An ordinary member</a>
+    </nav>
+
     <div class="pagehead">
       <div>
         <p class="px pagehead__eyebrow">Rooms and members</p>
         <h1 class="mega">House</h1>
-        <p class="pagehead__sub">The rooms a task can belong to, and the people who share the list.</p>
+        <p class="pagehead__sub">The rooms a task can belong to, and who lives here.</p>
       </div>
     </div>
 
     <div class="house">
-      <!-- Rooms -->
+      <!-- 01 Rooms: any member -->
       <section class="panel" aria-labelledby="h-rooms">
         <div class="panel__head"><span class="panel__no" aria-hidden="true">01</span><h2 class="h3" id="h-rooms">Rooms</h2></div>
         <p class="field__hint" style="margin-bottom:16px">Giving a task a room is always optional. Rooms are what the room filter offers.</p>
         <ul class="lrows" id="rooms">
-          <li class="lrow"><span class="lrow__mark" aria-hidden="true"></span><span class="lrow__main"><span class="lrow__name">Kitchen</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="rename">Rename<span class="sr-only"> Kitchen</span></button><button class="btn btn--discard btn--sm" type="button" data-act="remove">Remove<span class="sr-only"> Kitchen</span></button></span></li>
-          <li class="lrow"><span class="lrow__mark" aria-hidden="true"></span><span class="lrow__main"><span class="lrow__name">Garage</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="rename">Rename<span class="sr-only"> Garage</span></button><button class="btn btn--discard btn--sm" type="button" data-act="remove">Remove<span class="sr-only"> Garage</span></button></span></li>
-          <li class="lrow"><span class="lrow__mark" aria-hidden="true"></span><span class="lrow__main"><span class="lrow__name">Attic</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="rename">Rename<span class="sr-only"> Attic</span></button><button class="btn btn--discard btn--sm" type="button" data-act="remove">Remove<span class="sr-only"> Attic</span></button></span></li>
-          <li class="lrow"><span class="lrow__mark" aria-hidden="true"></span><span class="lrow__main"><span class="lrow__name">Garden</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="rename">Rename<span class="sr-only"> Garden</span></button><button class="btn btn--discard btn--sm" type="button" data-act="remove">Remove<span class="sr-only"> Garden</span></button></span></li>
+          <li class="lrow"><button class="lrow__handle" type="button" aria-label="Move Kitchen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1h3v3H3zM10 1h3v3h-3zM3 6h3v3H3zM10 6h3v3h-3zM3 11h3v3H3zM10 11h3v3h-3z"/></svg></button><span class="lrow__main"><span class="lrow__name">Kitchen</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="rename">Rename<span class="sr-only"> Kitchen</span></button><button class="btn btn--discard btn--sm" type="button" data-act="remove-room">Remove<span class="sr-only"> Kitchen</span></button></span></li>
+          <li class="lrow"><button class="lrow__handle" type="button" aria-label="Move Garage"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1h3v3H3zM10 1h3v3h-3zM3 6h3v3H3zM10 6h3v3h-3zM3 11h3v3H3zM10 11h3v3h-3z"/></svg></button><span class="lrow__main"><span class="lrow__name">Garage</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="rename">Rename<span class="sr-only"> Garage</span></button><button class="btn btn--discard btn--sm" type="button" data-act="remove-room">Remove<span class="sr-only"> Garage</span></button></span></li>
+          <li class="lrow"><button class="lrow__handle" type="button" aria-label="Move Attic"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1h3v3H3zM10 1h3v3h-3zM3 6h3v3H3zM10 6h3v3h-3zM3 11h3v3H3zM10 11h3v3h-3z"/></svg></button><span class="lrow__main"><span class="lrow__name">Attic</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="rename">Rename<span class="sr-only"> Attic</span></button><button class="btn btn--discard btn--sm" type="button" data-act="remove-room">Remove<span class="sr-only"> Attic</span></button></span></li>
+          <li class="lrow"><button class="lrow__handle" type="button" aria-label="Move Garden"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1h3v3H3zM10 1h3v3h-3zM3 6h3v3H3zM10 6h3v3h-3zM3 11h3v3H3zM10 11h3v3h-3z"/></svg></button><span class="lrow__main"><span class="lrow__name">Garden</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="rename">Rename<span class="sr-only"> Garden</span></button><button class="btn btn--discard btn--sm" type="button" data-act="remove-room">Remove<span class="sr-only"> Garden</span></button></span></li>
         </ul>
         <div class="empty" id="rooms-empty" hidden>
           <svg class="empty__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>
@@ -83,44 +89,159 @@
         </form>
       </section>
 
-      <!-- Members -->
+      <!-- 02 Members: the list for everyone, the rest for the owner -->
       <section class="panel" aria-labelledby="h-members">
         <div class="panel__head"><span class="panel__no" aria-hidden="true">02</span><h2 class="h3" id="h-members">Members</h2></div>
         <p class="field__hint" style="margin-bottom:16px">Everyone signs in with their own account and sees every task in the house.</p>
         <ul class="lrows" id="members">
-          <li class="lrow" data-colour="magenta">
+          <li class="lrow" data-owner-row>
             <span class="avatar" aria-hidden="true">J</span>
-            <span class="lrow__main"><span class="lrow__name">Julien</span> <span class="tag tag--dim">You</span><span class="lrow__sub">julien@example.com</span></span>
-            <span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="edit">Edit<span class="sr-only"> Julien</span></button></span>
+            <span class="lrow__main"><span class="lrow__name">Julien</span><span data-for="owner"><span class="tag tag--dim">You</span><span class="tag tag--role">Owner</span></span><span data-for="member"><span class="tag tag--role">Owner</span></span></span>
           </li>
-          <li class="lrow" data-colour="yellow">
+          <li class="lrow">
             <span class="avatar avatar--sam" aria-hidden="true">S</span>
-            <span class="lrow__main"><span class="lrow__name">Sam</span><span class="lrow__sub">sam@example.com</span></span>
-            <span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="edit">Edit<span class="sr-only"> Sam</span></button></span>
+            <span class="lrow__main"><span class="lrow__name">Sam</span><span data-for="member"><span class="tag tag--dim">You</span></span></span>
+            <span class="lrow__keys" data-for="owner"><button class="btn btn--discard btn--sm" type="button" data-act="remove-member">Remove<span class="sr-only"> Sam</span></button></span>
           </li>
-          <li class="lrow is-pending" data-colour="lime">
-            <span class="avatar avatar--lime" aria-hidden="true">N</span>
-            <span class="lrow__main"><span class="lrow__name">Noor</span> <span class="tag">Invited</span><span class="lrow__sub">Has not signed in yet</span></span>
-            <span class="lrow__keys"><button class="btn btn--secondary btn--sm" type="button" data-act="copy">Copy invite link</button><button class="btn btn--discard btn--sm" type="button" data-act="cancel">Cancel invite<span class="sr-only"> for Noor</span></button></span>
+          <li class="lrow is-pending" data-for="owner">
+            <span class="avatar avatar--wait" aria-hidden="true">N</span>
+            <span class="lrow__main"><span class="lrow__name">Noor</span><span class="tag">Invited</span><span class="lrow__sub">noor@example.com</span><span class="lrow__sub">Link good until Fri 18 Dec</span></span>
+            <span class="lrow__keys"><button class="btn btn--secondary btn--sm" type="button" data-act="resend">Send again<span class="sr-only"> to Noor</span></button><button class="btn btn--discard btn--sm" type="button" data-act="withdraw">Withdraw<span class="sr-only"> the invite for Noor</span></button></span>
+          </li>
+          <li class="lrow is-pending" data-for="owner">
+            <span class="avatar avatar--wait" aria-hidden="true">R</span>
+            <span class="lrow__main"><span class="lrow__name">Ravi</span><span class="tag">Invited</span><span class="lrow__sub">ravi@example.com</span><span class="lrow__sub">The link has run out.</span></span>
+            <span class="lrow__keys"><button class="btn btn--secondary btn--sm" type="button" data-act="resend">Send again<span class="sr-only"> to Ravi</span></button><button class="btn btn--discard btn--sm" type="button" data-act="withdraw">Withdraw<span class="sr-only"> the invite for Ravi</span></button></span>
           </li>
         </ul>
 
-        <form class="addrow" id="add-member">
-          <span class="px">Add a member</span>
+        <form class="addrow" id="add-member" data-for="owner">
+          <span class="px t-yellow">Add a member</span>
           <label class="field"><span class="field__label">Name</span><input class="input" name="name" autocomplete="off" required></label>
-          <label class="field"><span class="field__label">Email</span><input class="input" type="email" name="email" autocomplete="off" required><span class="field__hint">They sign in with it. You get a link to send them.</span></label>
-          <fieldset class="field">
-            <legend class="field__label" style="margin-bottom:8px">Colour marker</legend>
-            <div class="seg colorpick" data-colours></div>
-          </fieldset>
+          <label class="field"><span class="field__label">Email</span><input class="input" type="email" name="email" autocomplete="off" required><span class="field__hint">They will get an email with a link to join.</span></label>
           <div style="padding:0 var(--depth) var(--depth) 0"><button class="btn btn--primary" type="submit">Add member</button></div>
         </form>
       </section>
 
-      <!-- Language: a member preference -->
+      <!-- 03 Household: new -->
+      <section class="panel" aria-labelledby="h-household">
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">03</span><h2 class="h3" id="h-household">Household</h2></div>
+
+        <div class="hsec">
+          <div class="tz">
+            <p class="tz__line">Time zone: <b id="tz-name">Paris</b></p>
+            <button class="btn btn--quiet btn--sm" type="button" id="tz-change" data-for="owner" aria-expanded="false" aria-controls="tz-picker">Change</button>
+          </div>
+          <div class="field tz__picker" id="tz-picker" data-for="owner" hidden>
+            <label class="field__label" for="tz-select">Time zone</label>
+            <select class="select select--block" id="tz-select" name="timezone">
+            <option>Europe/Paris</option>
+            <option>Europe/London</option>
+            <option>Europe/Madrid</option>
+            <option>Europe/Berlin</option>
+            <option>America/New_York</option>
+            <option>America/Chicago</option>
+            <option>America/Denver</option>
+            <option>America/Los_Angeles</option>
+            <option>America/Mexico_City</option>
+            <option>America/Bogota</option>
+            <option>America/Argentina/Buenos_Aires</option>
+            <option>America/Sao_Paulo</option>
+            <option>Africa/Casablanca</option>
+            <option>Africa/Johannesburg</option>
+            <option>Asia/Dubai</option>
+            <option>Asia/Kolkata</option>
+            <option>Asia/Tokyo</option>
+            <option>Australia/Sydney</option>
+            <option>Pacific/Auckland</option>
+            <option>UTC</option>
+            </select>
+            <div class="hkeys"><button class="btn btn--primary btn--sm" type="button" id="tz-save">Save</button><button class="btn btn--quiet btn--sm" type="button" id="tz-cancel">Cancel</button></div>
+          </div>
+        </div>
+
+        <div class="hsec addrow">
+          <span class="px t-yellow" id="h-limits">What agents may do</span>
+          <div data-for="owner">
+            <label class="toggle">
+              <input class="toggle__input" type="checkbox" role="switch" checked>
+              <span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span>
+              <span class="toggle__label">Agents can use the household</span>
+            </label>
+          </div>
+          <p data-for="member">Agents can use the household. Switched off: Delete a task. Only the owner of the household changes this.</p>
+          <div class="hkeys"><button class="btn btn--quiet btn--sm" type="button" id="tools-key" aria-expanded="false" aria-controls="tools-list"><span data-for="owner">Choose allowed tools</span><span data-for="member">See tools</span></button></div>
+          <div class="htools" id="tools-list" hidden>
+            <div data-for="owner">
+            <fieldset class="hgroup"><legend><span class="px t-yellow">Reading</span></legend><ul>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Read Now</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Read Upcoming</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Read all tasks</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Read one task</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Read the rooms</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Read the members</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Preview a schedule</span></label></li>
+            </ul></fieldset>
+            <fieldset class="hgroup"><legend><span class="px t-yellow">Tasks</span></legend><ul>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Add a task</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Change a task</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Pause a task</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Resume a task</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch"><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Delete a task</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Complete a task</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Discard a task</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Undo a completed or discarded task</span></label></li>
+            </ul></fieldset>
+            <fieldset class="hgroup"><legend><span class="px t-yellow">Rooms</span></legend><ul>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Add a room</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Rename a room</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Reorder the rooms</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Remove a room</span></label></li>
+            </ul></fieldset>
+            <fieldset class="hgroup"><legend><span class="px t-yellow">You</span></legend><ul>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Read your profile</span></label></li>
+              <li><label class="toggle"><input class="toggle__input" type="checkbox" role="switch" checked><span class="toggle__track" aria-hidden="true"><span class="toggle__thumb"></span></span><span class="toggle__label">Change your language and time format</span></label></li>
+            </ul></fieldset>
+            </div>
+            <div data-for="member">
+            <div class="hgroup"><h4 class="px t-yellow">Reading</h4><ul>
+              <li><span>Read Now</span><span class="tag">Allowed</span></li>
+              <li><span>Read Upcoming</span><span class="tag">Allowed</span></li>
+              <li><span>Read all tasks</span><span class="tag">Allowed</span></li>
+              <li><span>Read one task</span><span class="tag">Allowed</span></li>
+              <li><span>Read the rooms</span><span class="tag">Allowed</span></li>
+              <li><span>Read the members</span><span class="tag">Allowed</span></li>
+              <li><span>Preview a schedule</span><span class="tag">Allowed</span></li>
+            </ul></div>
+            <div class="hgroup"><h4 class="px t-yellow">Tasks</h4><ul>
+              <li><span>Add a task</span><span class="tag">Allowed</span></li>
+              <li><span>Change a task</span><span class="tag">Allowed</span></li>
+              <li><span>Pause a task</span><span class="tag">Allowed</span></li>
+              <li><span>Resume a task</span><span class="tag">Allowed</span></li>
+              <li><span>Delete a task</span><span class="tag tag--dim">Switched off</span></li>
+              <li><span>Complete a task</span><span class="tag">Allowed</span></li>
+              <li><span>Discard a task</span><span class="tag">Allowed</span></li>
+              <li><span>Undo a completed or discarded task</span><span class="tag">Allowed</span></li>
+            </ul></div>
+            <div class="hgroup"><h4 class="px t-yellow">Rooms</h4><ul>
+              <li><span>Add a room</span><span class="tag">Allowed</span></li>
+              <li><span>Rename a room</span><span class="tag">Allowed</span></li>
+              <li><span>Reorder the rooms</span><span class="tag">Allowed</span></li>
+              <li><span>Remove a room</span><span class="tag">Allowed</span></li>
+            </ul></div>
+            <div class="hgroup"><h4 class="px t-yellow">You</h4><ul>
+              <li><span>Read your profile</span><span class="tag">Allowed</span></li>
+              <li><span>Change your language and time format</span><span class="tag">Allowed</span></li>
+            </ul></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 04 Language -->
       <section class="panel" aria-labelledby="h-lang">
-        <div class="panel__head"><span class="panel__no" aria-hidden="true">03</span><h2 class="h3" id="h-lang">Language</h2></div>
-        <p class="field__hint" style="margin-bottom:16px">Your own choice. Other members keep theirs.</p>
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">04</span><h2 class="h3" id="h-lang">Language</h2></div>
+        <p class="field__hint" style="margin-bottom:16px">Saved to your profile, so it follows you to every device. It changes at once.</p>
         <fieldset>
           <legend class="sr-only">Language</legend>
           <div class="seg" role="radiogroup">
@@ -131,9 +252,9 @@
         </fieldset>
       </section>
 
-      <!-- Time format: a member preference, same control as the language -->
+      <!-- 05 Time format -->
       <section class="panel" aria-labelledby="h-timefmt">
-        <div class="panel__head"><span class="panel__no" aria-hidden="true">04</span><h2 class="h3" id="h-timefmt">Time format</h2></div>
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">05</span><h2 class="h3" id="h-timefmt">Time format</h2></div>
         <p class="field__hint" style="margin-bottom:16px">How times show on tasks and in the editor. Your own choice. Other members keep theirs.</p>
         <fieldset>
           <legend class="sr-only">Time format</legend>
@@ -143,60 +264,100 @@
           </div>
         </fieldset>
       </section>
+
+      <!-- 06 Agents: the member's own tokens -->
+      <section class="panel" aria-labelledby="h-agents">
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">06</span><h2 class="h3" id="h-agents">Agents</h2></div>
+        <p class="field__hint" style="margin-bottom:16px">Let an AI assistant or a script use the house as you, through MCP. A token is yours and works only within the household's limits, set in the Household panel.</p>
+
+        <div class="hsec">
+          <span class="px t-yellow">Your tokens</span>
+          <ul class="lrows" id="tokens">
+            <li class="lrow"><span class="lrow__main"><span class="lrow__name">Kitchen assistant</span><span class="lrow__sub">Read-only · 8 tools</span><span class="lrow__sub">Good until Thu 11 Mar 2027</span></span><span class="lrow__keys"><button class="btn btn--discard btn--sm" type="button">Revoke<span class="sr-only"> Kitchen assistant</span></button></span></li>
+          </ul>
+        </div>
+
+        <form class="hsec addrow" id="new-token">
+          <span class="px t-yellow">New token</span>
+          <label class="field"><span class="field__label">Name</span><input class="input" name="token-name" autocomplete="off" required><span class="field__hint">What the agent is for, for example Kitchen assistant.</span></label>
+          <fieldset class="field">
+            <legend class="field__label" style="margin-bottom:8px">What it can do</legend>
+            <div class="seg" role="radiogroup">
+              <label class="seg__opt"><input type="radio" name="access" checked><span class="seg__key">Read-only</span></label>
+              <label class="seg__opt"><input type="radio" name="access"><span class="seg__key">Read and write</span></label>
+            </div>
+          </fieldset>
+          <fieldset class="field">
+            <legend class="field__label" style="margin-bottom:8px">Good for</legend>
+            <div class="seg" role="radiogroup">
+              <label class="seg__opt"><input type="radio" name="goodfor"><span class="seg__key">30 days</span></label>
+              <label class="seg__opt"><input type="radio" name="goodfor" checked><span class="seg__key">90 days</span></label>
+              <label class="seg__opt"><input type="radio" name="goodfor"><span class="seg__key">1 year</span></label>
+            </div>
+          </fieldset>
+          <div class="hkeys"><button class="btn btn--quiet btn--sm" type="button">Choose tools</button><span class="field__hint">8 tools chosen</span></div>
+          <div style="padding:0 var(--depth) var(--depth) 0"><button class="btn btn--primary" type="submit">Create token</button></div>
+        </form>
+      </section>
     </div>
 
     <div class="house__foot">
-      <span>Signed in as <b>Julien</b></span>
+      <span>Signed in as <b data-me>Julien</b></span>
       <a class="btn btn--quiet btn--sm" href="signin.html">Sign out</a>
     </div>
   </main>
 </div>
 
 <dialog class="dialog" id="remove-dialog" aria-labelledby="rm-title">
-  <div class="dialog__bar"><span>Remove room</span><span aria-hidden="true">■ ■</span></div>
+  <div class="dialog__bar"><span id="rm-bar">Remove room</span><span aria-hidden="true">■ ■</span></div>
   <div class="dialog__body">
-    <h2 class="h2" id="rm-title">Remove the <span id="rm-name"></span>?</h2>
-    <p>Tasks in this room keep going, just without a room.</p>
+    <h2 class="h2" id="rm-title">Remove <span id="rm-name"></span>?</h2>
+    <p id="rm-text">Tasks in this room keep going, just without a room.</p>
   </div>
   <form class="dialog__actions" method="dialog">
-    <button class="btn btn--quiet" value="keep">Keep it</button>
-    <button class="btn btn--discard" value="remove">Remove room</button>
+    <button class="btn btn--quiet" value="keep" id="rm-keep">Keep it</button>
+    <button class="btn btn--discard" value="remove" id="rm-go">Remove room</button>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="tz-dialog" aria-labelledby="tzd-title">
+  <div class="dialog__bar"><span>Change time zone</span><span aria-hidden="true">■ ■</span></div>
+  <div class="dialog__body">
+    <h2 class="h2" id="tzd-title">Change the time zone to <span id="tzd-new">Tokyo</span>?</h2>
+    <p>Dates and times stay as they are written. From now on the day begins and ends on <span id="tzd-new2">Tokyo</span> time.</p>
+  </div>
+  <form class="dialog__actions" method="dialog">
+    <button class="btn btn--quiet" value="keep" id="tzd-keep">Keep Paris</button>
+    <button class="btn btn--primary" value="change">Change time zone</button>
   </form>
 </dialog>
 
 <script src="app.js"></script>
 <script>
 (function () {
-  var COLOURS = [['magenta', 'Magenta'], ['yellow', 'Yellow'], ['lime', 'Lime'], ['violet', 'Violet'], ['sky', 'Sky blue']];
-  var AVATAR = { magenta: 'avatar', yellow: 'avatar avatar--sam', lime: 'avatar avatar--lime', violet: 'avatar avatar--violet', sky: 'avatar avatar--sky' };
+  /* Mockup-only: ?as=member shows the screen to an ordinary member (Sam); the default is the owner (Julien). */
+  var member = /[?&]as=member/.test(location.search);
+  var variant = member ? 'member' : 'owner';
+  document.querySelectorAll('[data-for]').forEach(function (el) { if (el.getAttribute('data-for') !== variant) el.hidden = true; else if (el.hasAttribute('data-shown')) el.hidden = false; });
+  document.querySelectorAll('[data-variant]').forEach(function (a) { if (a.getAttribute('data-variant') === variant) a.setAttribute('aria-current', 'page'); });
+  if (member) {
+    document.querySelectorAll('[data-me]').forEach(function (el) { el.textContent = 'Sam'; });
+    var av = document.querySelector('[data-me-avatar]'); av.textContent = 'S'; av.className = 'avatar avatar--sam';
+  }
+
   var rooms = document.getElementById('rooms');
   var members = document.getElementById('members');
-  var n = 0;
+  var GRIP = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1h3v3H3zM10 1h3v3h-3zM3 6h3v3H3zM10 6h3v3h-3zM3 11h3v3H3zM10 11h3v3h-3z"/></svg>';
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-
-  /* colour keys: a colour in use by someone else is unavailable */
-  function picker(container, current, self) {
-    var name = 'colour-' + (++n);
-    var taken = {};
-    members.querySelectorAll('.lrow').forEach(function (li) { if (li !== self) taken[li.getAttribute('data-colour')] = li.querySelector('.lrow__name').textContent; });
-    var first = current || COLOURS.filter(function (c) { return !taken[c[0]]; })[0][0];
-    container.innerHTML = COLOURS.map(function (c) {
-      var who = taken[c[0]];
-      return '<label class="seg__opt"><input type="radio" name="' + name + '" value="' + c[0] + '"' + (c[0] === first ? ' checked' : '') + (who ? ' disabled' : '') + '>' +
-        '<span class="seg__key"><span class="colorpick__dot" style="background:var(--mark-' + c[0] + ')"></span></span>' +
-        '<span class="sr-only">' + c[1] + (who ? ', used by ' + esc(who) : '') + '</span></label>';
-    }).join('');
-  }
-  picker(document.querySelector('[data-colours]'));
+  function city(zone) { return zone.split('/').pop().replace(/_/g, ' '); }
 
   function roomRow(name) {
-    return '<span class="lrow__mark" aria-hidden="true"></span><span class="lrow__main"><span class="lrow__name">' + esc(name) + '</span></span>' +
+    return '<button class="lrow__handle" type="button" aria-label="Move ' + esc(name) + '">' + GRIP + '</button><span class="lrow__main"><span class="lrow__name">' + esc(name) + '</span></span>' +
       '<span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button" data-act="rename">Rename<span class="sr-only"> ' + esc(name) + '</span></button>' +
-      '<button class="btn btn--discard btn--sm" type="button" data-act="remove">Remove<span class="sr-only"> ' + esc(name) + '</span></button></span>';
+      '<button class="btn btn--discard btn--sm" type="button" data-act="remove-room">Remove<span class="sr-only"> ' + esc(name) + '</span></button></span>';
   }
   function syncRooms() { document.getElementById('rooms-empty').hidden = rooms.children.length > 0; }
 
-  /* rename in place */
   function renameForm(li) {
     var name = li.querySelector('.lrow__name').textContent;
     li.classList.add('lrow--edit');
@@ -211,67 +372,100 @@
     li.querySelector('[data-act=rename]').focus();
   }
 
-  /* edit member in place */
-  function memberForm(li) {
-    var name = li.querySelector('.lrow__name').textContent;
-    li.setAttribute('data-html', li.innerHTML);
-    li.classList.add('lrow--edit');
-    li.innerHTML = '<form class="lrow__form"><label class="field"><span class="field__label">Name</span><input class="input" value="' + esc(name) + '" required autocomplete="off"></label>' +
-      '<fieldset class="field"><legend class="field__label" style="margin-bottom:8px">Colour marker</legend><div class="seg colorpick"></div></fieldset>' +
-      '<span class="lrow__keys"><button class="btn btn--primary btn--sm" type="submit">Save</button><button class="btn btn--quiet btn--sm" type="button" data-act="cancel-edit">Cancel</button></span></form>';
-    picker(li.querySelector('.colorpick'), li.getAttribute('data-colour'), li);
-    li.querySelector('input').focus();
-  }
-  function closeMember(li, name, colour) {
-    li.classList.remove('lrow--edit');
-    li.innerHTML = li.getAttribute('data-html');
-    if (name) {
-      li.querySelector('.lrow__name').textContent = name;
-      li.querySelector('.avatar').textContent = name.charAt(0).toUpperCase();
-      li.querySelector('.avatar').className = AVATAR[colour];
-      li.setAttribute('data-colour', colour);
-      li.querySelector('[data-act=edit] .sr-only').textContent = ' ' + name;
-    }
-    li.querySelector('[data-act=edit]').focus();
-  }
-
+  /* One dialog for removing a room and for removing a member */
   var dialog = document.getElementById('remove-dialog');
   var pending = null;
+  function askRemove(li, kind) {
+    pending = li;
+    var name = li.querySelector('.lrow__name').textContent;
+    var isRoom = kind === 'room';
+    document.getElementById('rm-bar').textContent = isRoom ? 'Remove room' : 'Remove member';
+    document.getElementById('rm-name').textContent = name;
+    document.getElementById('rm-text').textContent = isRoom ? 'Tasks in this room keep going, just without a room.' : name + ' will no longer be able to sign in. Their tasks stay, with nobody on them. This cannot be undone.';
+    document.getElementById('rm-keep').textContent = isRoom ? 'Keep it' : 'Keep member';
+    document.getElementById('rm-go').textContent = isRoom ? 'Remove room' : 'Remove member';
+    dialog.showModal();
+  }
+  dialog.addEventListener('close', function () {
+    if (dialog.returnValue === 'remove' && pending) {
+      var name = pending.querySelector('.lrow__name').textContent;
+      var next = pending.nextElementSibling || pending.previousElementSibling;
+      var wasRoom = pending.parentNode === rooms;
+      pending.remove();
+      if (wasRoom) syncRooms();
+      (next && next.querySelector('button') ? next.querySelector('button') : document.getElementById(wasRoom ? 'new-room' : 'add-member').querySelector('input')).focus();
+      HG.say(name + ' removed.');
+    }
+    pending = null;
+    dialog.returnValue = '';
+  });
+
+  /* Time zone */
+  var tzName = document.getElementById('tz-name');
+  var tzChange = document.getElementById('tz-change');
+  var tzPicker = document.getElementById('tz-picker');
+  var tzSelect = document.getElementById('tz-select');
+  var tzDialog = document.getElementById('tz-dialog');
+  var zone = 'Europe/Paris';
+  tzSelect.value = zone;
+  function tzClose() {
+    tzPicker.hidden = true;
+    tzChange.setAttribute('aria-expanded', 'false');
+    tzSelect.value = zone;
+    tzChange.focus();
+  }
+  tzChange.addEventListener('click', function () {
+    var open = tzPicker.hidden;
+    if (!open) { tzClose(); return; }
+    tzPicker.hidden = false;
+    tzChange.setAttribute('aria-expanded', 'true');
+    tzSelect.focus();
+  });
+  document.getElementById('tz-cancel').addEventListener('click', tzClose);
+  document.getElementById('tz-save').addEventListener('click', function () {
+    if (tzSelect.value === zone) { tzClose(); return; } /* the same zone: nothing changes, nothing is asked */
+    document.getElementById('tzd-new').textContent = city(tzSelect.value);
+    document.getElementById('tzd-new2').textContent = city(tzSelect.value);
+    document.getElementById('tzd-keep').textContent = 'Keep ' + city(zone);
+    tzDialog.showModal();
+  });
+  tzDialog.addEventListener('close', function () {
+    if (tzDialog.returnValue === 'change') {
+      zone = tzSelect.value;
+      tzName.textContent = city(zone);
+      tzClose();
+      HG.say('Time zone changed to ' + city(zone) + '.');
+    }
+    tzDialog.returnValue = '';
+  });
+
+  /* Agent tools */
+  var toolsKey = document.getElementById('tools-key');
+  var toolsList = document.getElementById('tools-list');
+  toolsKey.addEventListener('click', function () {
+    toolsList.hidden = !toolsList.hidden;
+    toolsKey.setAttribute('aria-expanded', String(!toolsList.hidden));
+  });
+
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-act]');
     if (!b) return;
     var li = b.closest('.lrow');
     var act = b.getAttribute('data-act');
+    var who = li.querySelector('.lrow__name').textContent;
     if (act === 'rename') renameForm(li);
     else if (act === 'cancel-rename') closeRename(li, li.getAttribute('data-was'));
-    else if (act === 'remove') {
-      pending = li;
-      document.getElementById('rm-name').textContent = li.querySelector('.lrow__name').textContent;
-      dialog.showModal();
-    } else if (act === 'edit') memberForm(li);
-    else if (act === 'cancel-edit') closeMember(li);
-    else if (act === 'copy') {
-      b.textContent = 'Link copied';
-      HG.say('Invite link copied.');
-      setTimeout(function () { b.textContent = 'Copy invite link'; }, 2200);
-    } else if (act === 'cancel') {
-      var who = li.querySelector('.lrow__name').textContent;
+    else if (act === 'remove-room') askRemove(li, 'room');
+    else if (act === 'remove-member') askRemove(li, 'member');
+    else if (act === 'resend') {
+      li.querySelector('.lrow__sub:last-of-type').textContent = 'Link good until Fri 18 Dec';
+      HG.say('Invite sent again to ' + who + '.');
+    } else if (act === 'withdraw') {
+      var next = li.nextElementSibling;
       li.remove();
-      document.querySelector('#add-member input').focus();
-      HG.say('Invite for ' + who + ' cancelled.');
+      (next && next.querySelector('button') ? next.querySelector('button') : document.querySelector('#add-member input')).focus();
+      HG.say('Invite for ' + who + ' withdrawn.');
     }
-  });
-  dialog.addEventListener('close', function () {
-    if (dialog.returnValue === 'remove' && pending) {
-      var name = pending.querySelector('.lrow__name').textContent;
-      var next = pending.nextElementSibling || pending.previousElementSibling;
-      pending.remove();
-      syncRooms();
-      (next ? next.querySelector('button') : document.getElementById('new-room')).focus();
-      HG.say(name + ' removed.');
-    }
-    pending = null;
-    dialog.returnValue = '';
   });
 
   document.addEventListener('submit', function (e) {
@@ -291,31 +485,28 @@
       HG.say(name + ' added.');
     } else if (f.id === 'add-member') {
       var nm = f.elements.name.value.trim();
-      var colour = (f.querySelector('input[type=radio]:checked') || {}).value || 'violet';
+      var em = f.elements.email.value.trim();
+      if (!nm) return;
       var row = document.createElement('li');
       row.className = 'lrow is-pending';
-      row.setAttribute('data-colour', colour);
-      row.innerHTML = '<span class="' + AVATAR[colour] + '" aria-hidden="true">' + esc(nm.charAt(0).toUpperCase()) + '</span>' +
-        '<span class="lrow__main"><span class="lrow__name">' + esc(nm) + '</span> <span class="tag">Invited</span><span class="lrow__sub">Has not signed in yet</span></span>' +
-        '<span class="lrow__keys"><button class="btn btn--secondary btn--sm" type="button" data-act="copy">Copy invite link</button><button class="btn btn--discard btn--sm" type="button" data-act="cancel">Cancel invite<span class="sr-only"> for ' + esc(nm) + '</span></button></span>';
+      row.innerHTML = '<span class="avatar avatar--wait" aria-hidden="true">' + esc(nm.charAt(0).toUpperCase()) + '</span>' +
+        '<span class="lrow__main"><span class="lrow__name">' + esc(nm) + '</span><span class="tag">Invited</span><span class="lrow__sub">' + esc(em) + '</span><span class="lrow__sub">Link good until Fri 18 Dec</span></span>' +
+        '<span class="lrow__keys"><button class="btn btn--secondary btn--sm" type="button" data-act="resend">Send again<span class="sr-only"> to ' + esc(nm) + '</span></button><button class="btn btn--discard btn--sm" type="button" data-act="withdraw">Withdraw<span class="sr-only"> the invite for ' + esc(nm) + '</span></button></span>';
       members.appendChild(row);
       f.reset();
-      picker(f.querySelector('[data-colours]'));
-      row.querySelector('[data-act=copy]').focus();
-      HG.say(nm + ' added. Copy the invite link and send it to them.');
+      HG.say(nm + ' invited. An email with a link is on its way.');
+    } else if (f.id === 'new-token') {
+      HG.say('Token created.');
     } else if (f.closest('.lrow')) {
       var li2 = f.closest('.lrow');
       var val = f.querySelector('input.input').value.trim();
-      if (!val) return;
-      if (li2.closest('#rooms')) closeRename(li2, val);
-      else closeMember(li2, val, f.querySelector('input[type=radio]:checked').value);
+      if (val) closeRename(li2, val);
     }
   });
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
     var li = e.target.closest && e.target.closest('.lrow--edit');
-    if (!li) return;
-    if (li.closest('#rooms')) closeRename(li, li.getAttribute('data-was')); else closeMember(li);
+    if (li) closeRename(li, li.getAttribute('data-was'));
   });
 })();
 </script>
