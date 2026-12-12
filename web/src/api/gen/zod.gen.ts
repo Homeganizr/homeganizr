@@ -137,6 +137,18 @@ export const zAfterCompletionSchedule = z.object({
 });
 
 /**
+ * An after-completion schedule to preview or save. Give exactly one of firstDue and lastDone. lastDone applies only to a new task; its first due date is one interval after that earlier household day.
+ */
+export const zAfterCompletionInput = z.object({
+    kind: z.enum(['afterCompletion']),
+    every: zEvery,
+    unit: zIntervalUnit,
+    firstDue: z.optional(z.iso.date()),
+    lastDone: z.optional(z.iso.date()),
+    end: z.optional(z.iso.date())
+});
+
+/**
  * Every N days, weeks, months or years from the start date.
  */
 export const zIntervalRule = z.object({
@@ -205,7 +217,7 @@ export const zCalendarSchedule = z.object({
  */
 export const zSchedule = z.discriminatedUnion('kind', [
     z.extend(zOneOffSchedule, { kind: z.literal('oneOff') }),
-    z.extend(zAfterCompletionSchedule, { kind: z.literal('afterCompletion') }),
+    z.extend(zAfterCompletionInput, { kind: z.literal('afterCompletion') }),
     z.extend(zCalendarSchedule, { kind: z.literal('calendar') })
 ]);
 
@@ -536,6 +548,15 @@ export const zTask = z.object({
     room_id: z.optional(z.uuid())
 });
 
+export const zTaskCompletion = z.object({
+    date: z.iso.date(),
+    member_id: z.optional(z.uuid())
+});
+
+export const zTaskDetail = z.intersection(zTask, z.object({
+    done_before: z.array(zTaskCompletion).check(z.maxLength(3))
+}));
+
 /**
  * A task's definition just after it was created or edited, with the day from which it shows on Now when that is later than today.
  */
@@ -559,7 +580,7 @@ export const zTaskNotes = z.string().check(z.maxLength(4000));
 export const zTaskInput = z.object({
     title: zTaskTitle,
     notes: z.optional(zTaskNotes),
-    schedule: zTaskSchedule,
+    schedule: zSchedule,
     time_of_day: z.optional(zTimeOfDay),
     miss_policy: z.optional(zMissPolicy),
     assignee_id: z.optional(z.uuid()),
@@ -663,7 +684,8 @@ export const zCreatedAgentToken = z.object({
 
 export const zError = z.object({
     code: z.string(),
-    message: z.string()
+    message: z.string(),
+    field: z.optional(z.string())
 });
 
 /**
@@ -913,7 +935,7 @@ export const zGetTaskPath = z.object({
 /**
  * The task.
  */
-export const zGetTaskResponse = zTask;
+export const zGetTaskResponse = zTaskDetail;
 
 export const zUpdateTaskBody = zTaskInput;
 
