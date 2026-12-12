@@ -41,7 +41,10 @@ jobs:
           # The merge commit has two parents: the base branch tip (first) and the pull request head (second).
           elif [ "$(git rev-list --parents -n 1 HEAD | wc -w)" -ne 3 ]; then
             echo "HEAD is not a merge commit of two parents: everything runs."
-          elif ! files=$(git diff --name-only HEAD^1 HEAD); then
+          # --no-renames: a moved file is listed twice (the old path as a deletion, the new path as an addition), so
+          # moving a code file into docs/ is not hidden. It also turns off copy detection, and overrides diff.renames from
+          # any configuration; --ignore-submodules=none overrides diff.ignoreSubmodules; --no-ext-diff ignores diff drivers.
+          elif ! files=$(git diff --no-renames --ignore-submodules=none --no-ext-diff --name-only HEAD^1 HEAD); then
             echo "git diff failed: everything runs."
           else
             echo "Changed files (merge commit against its base):"

@@ -132,4 +132,6 @@ flowchart LR
 
 The gate passes only when `changes` and `secrets` succeeded and each of `checks`, `go-lint`, `go-test` and `web` succeeded. A failed or cancelled job makes it red. A skipped job is accepted in one case: `changes` succeeded and found documents only. GitHub treats a skipped required check as passed, so the gate itself must never be skipped, renamed, or put behind a filter: a pull request whose `ci` check does not report cannot merge, and neither can the pull request that would repair it.
 
-The list of what counts as documents is in `.github/scripts/docs-only.sh`. It names the document paths; every other path counts as code, as does a change it cannot read. To see its answer for a branch, run `git diff --name-only origin/main...HEAD | sh .github/scripts/docs-only.sh`.
+The list of what counts as documents is in `.github/scripts/docs-only.sh`. It names the document paths; every other path counts as code, as does a change it cannot read. A moved or renamed file counts under both its old and its new path, so moving code into `docs/` is a code change. To see its answer for a branch, run `git diff --no-renames --name-only origin/main...HEAD | sh .github/scripts/docs-only.sh`.
+
+A pull request runs its own copy of the workflow and of that script. The control for a change under `.github/` is the owner's review before merging, as for any other code.
