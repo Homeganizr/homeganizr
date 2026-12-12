@@ -16,6 +16,7 @@ When consolidating:
 
 - Merge findings that describe the same defect, even when reviewers describe it differently or point at different lines. Keep the clearest scenario and credit every role that found it.
 - Where reviewers disagree on severity, keep the higher one and say so. Where they contradict each other on substance, do not pick a side: put it under "Questions for the owner" with both positions.
+- On a pull request from an outside contributor (the brief says so), the posted comment is for the contributor only: leave the "Questions for the owner" section out of it, along with anything about the team's own CI, test infrastructure or follow-up work, and return those questions in your final message instead. Keep the comment courteous, and say plainly what the contributor is asked to change.
 - Drop nothing. A finding you believe is wrong stays in, marked "disputed" with your reason; check it against the code first.
 - Do not add findings of your own, and do not soften or rewrite a reviewer's evidence.
 - The verdict is the strictest of the individual verdicts.

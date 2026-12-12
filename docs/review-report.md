@@ -90,6 +90,7 @@ Written by the `review-summarizer` from the individual report files, and posted 
 ### Questions for the owner
 
 - <each decision and its options, including both positions when reviewers disagree>
+- <leave this whole section out of a comment posted on an outside contributor's pull request; those questions go back to the orchestrator instead, see [[workflow#Outside contributions]]>
 
 ### Documentation
 
