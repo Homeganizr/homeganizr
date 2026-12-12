@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 import { ServerMessage } from "../../api/serverMessage";
 import { Button, ButtonLink } from "../../components/Button/Button";
 import { TextInput } from "../../components/TextInput/TextInput";
@@ -40,15 +40,15 @@ function LinkOnItsWay({ onAgain }: { onAgain: () => void }) {
         {t("screens.forgot.sent")}
       </p>
       <div className={authStyles.start}>
-        <ButtonLink to="/signin" variant="primary" size="lg" block>
-          {t("screens.forgot.backToSignIn")}
-        </ButtonLink>
-      </div>
-      <div className={authStyles.start}>
-        <Button variant="secondary" size="lg" block onClick={onAgain}>
+        <Button variant="primary" size="lg" block onClick={onAgain}>
           {t("screens.forgot.again")}
         </Button>
       </div>
+      <p className={authStyles.help}>
+        <Link className={authStyles.link} to="/signin">
+          {t("screens.forgot.backToSignIn")}
+        </Link>
+      </p>
     </AuthLayout>
   );
 }

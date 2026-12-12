@@ -53,6 +53,38 @@ test("an accepted request shows the same answer, with a way back and a way to as
   expect(location()).toBe("/signin");
 });
 
+test("the answer has one key, Send it again; Back to sign in is a plain text link", async () => {
+  const user = userEvent.setup();
+  server = mockSession(null, { [endpoint]: accepted });
+  renderApp("/forgot-password");
+  await user.type(await screen.findByLabelText("Email"), "anyone@example.com");
+  await user.click(send());
+  await screen.findByRole("heading", { name: "Check your inbox" });
+  expect(screen.getAllByRole("button").map((key) => key.textContent)).toEqual(expect.arrayContaining(["Send it again"]));
+  expect(screen.queryByRole("button", { name: "Back to sign in" })).not.toBeInTheDocument();
+  const back = screen.getByRole("link", { name: "Back to sign in" });
+  expect(back.className).not.toMatch(/key|button/i);
+  expect(back.closest("p")).not.toBeNull();
+});
+
+test("a modified click on Forgot your password? is left to the browser", async () => {
+  const user = userEvent.setup();
+  server = mockSession(null);
+  const { location } = renderApp("/signin");
+  const link = await screen.findByRole("link", { name: "Forgot your password?" });
+  await user.keyboard("{Control>}");
+  await user.click(link);
+  await user.keyboard("{/Control}");
+  await user.keyboard("{Shift>}");
+  await user.click(link);
+  await user.keyboard("{/Shift}");
+  await user.pointer({ keys: "[MouseRight]", target: link });
+  expect(location()).toBe("/signin");
+  expect(screen.queryByRole("heading", { name: "Forgot your password?" })).not.toBeInTheDocument();
+  await user.click(link);
+  expect(await screen.findByRole("heading", { name: "Forgot your password?" })).toBeInTheDocument();
+});
+
 test("an empty email is told so without a request", async () => {
   const user = userEvent.setup();
   server = mockSession(null);

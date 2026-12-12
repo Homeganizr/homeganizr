@@ -130,6 +130,7 @@ test.each(["missing", "unusable"])("a %s link shows the one plain screen, with a
     await user.click(save());
   }
   expect(await screen.findByRole("heading", { name: "This link can’t be used any more." })).toHaveFocus();
+  expect(screen.getByText("A link works once, and for 1 hour. Ask for a new one and it will be on its way.")).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Open signed-in account" })).not.toBeInTheDocument();
   expect(client.getQueryData(sessionKeys.me)).toBeNull();
   expect(server.requests.filter((request) => request === endpoint)).toHaveLength(kind === "missing" ? 0 : 1);

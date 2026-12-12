@@ -107,8 +107,8 @@
 .press::after { margin-inline-start: 0.6em; clip-path: polygon(100% 0, 0 50%, 100% 100%); }
 @keyframes blink { 50% { opacity: 0; } }
 .forgot { margin-top: 16px; font-size: var(--fs-small); }
-h1 + .start { margin-top: 22px; }
-.start + .start { margin-top: 14px; }
+/* A second key under the first (the unusable reset link, signed in) */
+.afterKey { margin-top: 14px; }
 .help { margin-top: 26px; padding-top: 18px; border-top: 2px dashed var(--border-line); color: var(--text-dim); font-size: var(--fs-small); }
 .helpAlt { margin-top: 14px; padding-top: 0; border-top: 0; }
 .link { font-weight: 700; text-underline-offset: 3px; }

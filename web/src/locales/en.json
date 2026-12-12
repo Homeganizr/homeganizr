@@ -375,6 +375,7 @@
       "alreadySignedIn": "You’re already signed in. Sign out and reopen the same link to choose a new password.",
       "openAccount": "Open signed-in account",
       "unusableTitle": "This link can’t be used any more.",
+      "unusableIntro": "A link works once, and for 1 hour. Ask for a new one and it will be on its way.",
       "newLink": "Ask for a new link",
       "unavailable": "We couldn’t save your password right now. Try again in a moment."
     }

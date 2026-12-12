@@ -397,6 +397,7 @@
       "alreadySignedIn": "Ya tienes una sesión abierta. Cierra sesión y vuelve a abrir el mismo enlace para elegir una contraseña nueva.",
       "openAccount": "Abrir la sesión activa",
       "unusableTitle": "Este enlace ya no se puede usar.",
+      "unusableIntro": "Un enlace funciona una sola vez, y durante 1 hora. Pide uno nuevo y va en camino.",
       "newLink": "Pedir un enlace nuevo",
       "unavailable": "Ahora mismo no podemos guardar tu contraseña. Inténtalo de nuevo en un momento."
     }

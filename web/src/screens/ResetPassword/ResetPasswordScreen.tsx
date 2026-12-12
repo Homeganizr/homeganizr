@@ -1,22 +1,16 @@
-import { useEffect, useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
+import { useRef, useState, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
-import { useLocation, useNavigate } from "react-router";
-import { ServerMessage } from "../../api/serverMessage";
 import { Button, ButtonLink } from "../../components/Button/Button";
 import { TextInput } from "../../components/TextInput/TextInput";
 import { AuthHeading, AuthLayout, authStyles } from "../Auth/AuthLayout";
 import { NoteRegion, useNote } from "../Auth/Note";
+import { forgetLink, linkFailure, newPasswordProblem, useLinkEntry, useOpenAccount, type LinkMap } from "../Auth/emailLink";
 import { maxPasswordLength } from "../Auth/password";
-import { readToken } from "../Join/JoinScreen";
 import { RedirectIfMember, SessionStatus } from "../../session/RequireMember";
 import { useCookieRequest, useMe, useResetPassword } from "../../session/queries";
 
-/** The password must have at least this many characters (counted as characters, as the server does). */
-const minPasswordLength = 10;
-
-export type ResetLinks = Map<string, string>;
+export type ResetLinks = LinkMap;
 type Phase = "idle" | "working" | "entered";
-type ResetHistoryState = { resetEntry?: string };
 
 /**
  * The page the password-reset email opens (`/reset-password#token=...`). Same mechanics as the invite page: the token is
@@ -24,20 +18,7 @@ type ResetHistoryState = { resetEntry?: string };
  * the browser history points to; it is sent only in the body of the request the person starts by pressing the key.
  */
 export function ResetPasswordScreen({ links, setLinks }: { links: ResetLinks; setLinks: Dispatch<SetStateAction<ResetLinks>> }) {
-  const location = useLocation();
-  const { hash, pathname, search, state } = location;
-  const navigate = useNavigate();
-  const scrubbed = useRef<typeof location | null>(null);
-
-  useEffect(() => {
-    if (!hash || scrubbed.current === location) return;
-    scrubbed.current = location;
-    // Native fragment navigation can reuse a router key: give each replacement its own id and keep the token in memory.
-    const resetEntry = crypto.getRandomValues(new Uint32Array(4)).join("-");
-    const token = readToken(hash);
-    if (token) setLinks((current) => new Map(current).set(resetEntry, token));
-    void navigate({ pathname, search }, { replace: true, state: { ...state, resetEntry } });
-  }, [hash, location, navigate, pathname, search, setLinks, state]);
+  const { cleaning, entry } = useLinkEntry("resetEntry", setLinks);
 
   // A session is sent on to Now only when this screen's own action confirmed it ("entered"). One found any other way,
   // however late and even while an action is "working", is told (the signed-in screen or the conflict note), not skipped.
@@ -45,8 +26,7 @@ export function ResetPasswordScreen({ links, setLinks }: { links: ResetLinks; se
   const me = useMe();
 
   // Clean the address before mounting anything that may redirect an already signed-in member.
-  if (hash) return null;
-  const entry = (state as ResetHistoryState | null)?.resetEntry;
+  if (cleaning) return null;
   const token = entry === undefined ? undefined : links.get(entry);
   if (me.data === undefined) return <SessionStatus />;
   if (me.data && phase === "idle" && token) return <ResetSignedIn />;
@@ -56,13 +36,7 @@ export function ResetPasswordScreen({ links, setLinks }: { links: ResetLinks; se
         key={entry}
         token={token}
         setPhase={setPhase}
-        forgetLink={() =>
-          setLinks((current) => {
-            const remaining = new Map(current);
-            remaining.delete(entry);
-            return remaining;
-          })
-        }
+        forgetLink={() => forgetLink(setLinks, entry)}
       />
     ) : (
       <ResetUnusable signedIn={Boolean(me.data)} />
@@ -94,13 +68,14 @@ function ResetUnusable({ signedIn }: { signedIn: boolean }) {
   return (
     <AuthLayout variant="compact" headingId="reset-unusable">
       <AuthHeading id="reset-unusable" title={t("screens.reset.unusableTitle")} />
+      <p className={[authStyles.intro, authStyles.confirmationIntro].join(" ")}>{t("screens.reset.unusableIntro")}</p>
       <div className={authStyles.start}>
         <ButtonLink to="/forgot-password" variant="primary" size="lg" block>
           {t("screens.reset.newLink")}
         </ButtonLink>
       </div>
       {signedIn ? (
-        <div className={authStyles.start}>
+        <div className={[authStyles.start, authStyles.afterKey].join(" ")}>
           <ButtonLink to="/now" variant="secondary" size="lg" block>
             {t("screens.reset.openAccount")}
           </ButtonLink>
@@ -115,7 +90,7 @@ type Note = { field?: "password" } & (
   | { kind: "server"; message: string }
 );
 
-function ResetForm({ token, setPhase, forgetLink }: { token: string; setPhase: (phase: Phase) => void; forgetLink: () => void }) {
+function ResetForm({ token, setPhase, forgetLink: forget }: { token: string; setPhase: (phase: Phase) => void; forgetLink: () => void }) {
   const { t } = useTranslation();
   const passwordField = useRef<HTMLInputElement>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -123,31 +98,19 @@ function ResetForm({ token, setPhase, forgetLink }: { token: string; setPhase: (
   const reset = useResetPassword();
   const me = useMe();
   const once = useCookieRequest();
+  const openAccount = useOpenAccount(setPhase, clear);
   const passwordId = "reset-password";
   const passwordMark = about("password");
   const conflict = note?.kind === "conflict";
-
-  function openAccount() {
-    setPhase("working");
-    void once(async () => {
-      const refreshed = await me.refetch();
-      // Only this read's own success lets RedirectIfMember open the account.
-      if (refreshed.isSuccess && refreshed.data) setPhase("entered");
-      else {
-        setPhase("idle");
-        if (refreshed.isSuccess) clear();
-      }
-    });
-  }
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const field = passwordField.current;
     if (!field?.value) return;
     const password = field.value;
-    const length = [...password].length;
-    if (length < minPasswordLength || length > maxPasswordLength) {
-      show({ kind: length < minPasswordLength ? "passwordShort" : "passwordLong", field: "password" });
+    const problem = newPasswordProblem(password);
+    if (problem) {
+      show({ kind: problem, field: "password" });
       field.focus();
       return;
     }
@@ -159,19 +122,13 @@ function ResetForm({ token, setPhase, forgetLink }: { token: string; setPhase: (
         // null: the server cannot use the link. Either way the link is not needed any more: the person is in, or told.
         const done = await reset.submit({ token, password });
         setPhase(done === null ? "idle" : "entered");
-        if (done !== undefined) forgetLink();
+        if (done !== undefined) forget();
       } catch (error) {
         setPhase("idle");
         field.value = "";
-        if (error instanceof ServerMessage && error.status === 409) {
-          show({ kind: "conflict" });
-        } else if (error instanceof ServerMessage) {
-          const short = error.code === "password_too_short";
-          show({ kind: "server", message: error.message, field: short ? "password" : undefined }, { inLanguage: true });
-          if (short) field.focus();
-        } else {
-          show({ kind: "unavailable" });
-        }
+        const failure = linkFailure(error, "password_too_short");
+        show(failure.note, { inLanguage: failure.inLanguage });
+        if (failure.focusPassword) field.focus();
       }
     });
   }

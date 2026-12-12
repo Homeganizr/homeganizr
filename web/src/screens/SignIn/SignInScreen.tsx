@@ -38,6 +38,8 @@ export function SignInScreen() {
 
   /** The email typed here goes along in memory (router state), never in the address. */
   function openForgotPassword(event: MouseEvent<HTMLAnchorElement>) {
+    // A modified or non-primary click is the browser's own (new tab, new window): the plain link is followed.
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     const typed = form.current?.elements.namedItem("email");
     const email = typed instanceof HTMLInputElement ? typed.value.trim() : "";
