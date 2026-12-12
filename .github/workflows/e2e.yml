@@ -1,7 +1,7 @@
 name: e2e
 # Browser tests do not run on every push. They run on main, and on a pull
 # request when the run-e2e label is added (the label is removed again at once,
-# so adding it again re-runs them). The specs run in 3 shards; the job named e2e at the end is the one check that is
+# so adding it again re-runs them). The specs run in 6 shards (see the matrix of the shard job); the job named e2e at the end is the one check that is
 # green only when every shard passed, and the place where the merged report is.
 on:
   push:
@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   label:
-    # Runs first and alone: the only job that may write to the pull request. Three shards removing the label would race.
+    # Runs first and alone: the only job that may write to the pull request. Several shards removing the label would race.
     name: remove the run-e2e label
     if: github.event_name == 'push' || github.event.label.name == 'run-e2e'
     runs-on: ubuntu-latest
@@ -45,7 +45,7 @@ jobs:
         run: gh pr edit "$PR" --remove-label run-e2e
 
   shard:
-    name: e2e shard ${{ matrix.shard }}/3
+    name: e2e shard ${{ matrix.shard }}/${{ matrix.total }}
     needs: label
     # The same condition as the label job: an unrelated label starts nothing.
     if: github.event_name == 'push' || github.event.label.name == 'run-e2e'
@@ -55,7 +55,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        # Playwright cuts the test list into contiguous slices of equal test COUNT, not equal time, and the few specs that
+        # wait out a real cooldown (about a minute each) sit in two places of that list. Six slices keep those clusters apart
+        # from the rest. total is the number of slices: keep it equal to the length of the shard list.
+        shard: [1, 2, 3, 4, 5, 6]
+        total: [6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The Go cache entry written by the checks job of the ci workflow on main (it holds the build of the backend), never written here.
@@ -66,9 +70,9 @@ jobs:
       - run: mise run setup:web
       - name: Install the Playwright browser inside the project (web/node_modules)
         run: mise run e2e:install
-      - name: End-to-end specs (one third)
+      - name: End-to-end specs (one slice)
         env:
-          SHARD: ${{ matrix.shard }}/3
+          SHARD: ${{ matrix.shard }}/${{ matrix.total }}
         run: mise run e2e -- --shard="$SHARD"
       - name: Keep this shard's blob report and traces
         if: ${{ !cancelled() }}
@@ -109,7 +113,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           mkdir -p web/all-blobs
-          # The blob names carry the shard number, so the files of the three shards do not collide.
+          # The blob names carry the shard number, so the files of the shards do not collide.
           find shards -path '*/blob-report/*.zip' -exec cp {} web/all-blobs/ \;
           ls web/all-blobs
           if ! ls web/all-blobs/*.zip > /dev/null 2>&1; then
