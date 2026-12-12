@@ -156,7 +156,8 @@ for (const viewport of [phone, computer]) {
       await toggleTime(page);
       const requests = writes(page);
       await editor.add(page).click();
-      await expect(page.getByText("Enter a time of day.", { exact: true })).toBeVisible();
+      // the note at the field; the "In plain words" box repeats it as its hint
+      await expect(page.locator("[id$='-note']").getByText("Enter a time of day.", { exact: true })).toBeVisible();
       expect(await settled(page)).toBe(200);
       expect(requests.calls).toEqual([]);
       await expect(page).toHaveURL(/\/tasks\/new$/);
