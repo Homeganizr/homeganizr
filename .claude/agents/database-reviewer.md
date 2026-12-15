@@ -1,7 +1,7 @@
 ---
 name: database-reviewer
 description: Reviews SQL migrations and queries for safety, reversibility, indexing, and tenancy enforcement. Read-only; reports findings. Use on any pull request touching backend/db/.
-model: opus
+model: sonnet
 skills:
   - database-reviewer
 ---

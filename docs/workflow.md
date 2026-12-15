@@ -48,24 +48,50 @@ Every slice follows the [[development#Development workflow|contract workflow]], 
 
 The orchestrator hands each piece of work to a role. Each role's instructions are the skill of the same name in `.agents/skills/<role>/SKILL.md`, a folder that any provider reads ([[development#Agent skills]]). For Claude, `.claude/agents/<role>.md` is a thin file that names the role, the model and the tools, and preloads that skill. The rules common to all are in `AGENTS.md`. How to orchestrate (briefs, model choice, running a slice and a review) is the `orchestrator` skill in `.agents/skills/orchestrator/`.
 
-| Role | Does | Model |
-|---|---|---|
-| `backend-dev` | Go code for a slice, with tests | Sonnet |
-| `backend-reviewer` | Reviews Go changes: correctness, layering, context use, tests | Sonnet; Opus for lock order, transactions, tenancy boundaries and data rewrites |
-| `frontend-dev` | React code for a slice, from the arcade mockups, with tests | Sonnet |
-| `frontend-reviewer` | Reviews React changes: data flow, accessibility, tokens, tests | Sonnet; Codex `gpt-6.2-sol`, medium effort, for state shared between clients or a disputed fix |
-| `database-reviewer` | Reviews migrations and SQL: safety, indexes, tenancy rules | Opus; Sonnet for a query change with no migration |
-| `security-reviewer` | Reviews a change for auth, tenancy isolation, input handling, secrets | Opus, always; the brief names it |
-| `review-summarizer` | Reads the reviewers' report files, merges them into one consolidated report, submits it as one GitHub review with comments on the changed lines, and gives the orchestrator a short summary | Sonnet |
-| `qa` | Tries the slice as a member would, writes end-to-end tests and records the final walkthrough when asked | Sonnet |
-| `design-reviewer` | Screenshots the built screen in a browser and compares it with the mockup | Sonnet |
-| `translator` | Fills in missing French and Spanish text after each change, looking at the screen each text appears on | Sonnet |
-| `integrator` | Git and GitHub mechanics: commits, pull requests and their descriptions, pre-push checks, issue and board upkeep | Sonnet; Haiku for a routine commit and push |
-| `docs-checker` | Compares code with the docs and reports mismatches to the orchestrator | Haiku |
+| Role | Does |
+|---|---|
+| `backend-dev` | Go code for a slice, with tests |
+| `backend-reviewer` | Reviews Go changes: correctness, layering, context use, tests |
+| `frontend-dev` | React code for a slice, from the arcade mockups, with tests |
+| `frontend-reviewer` | Reviews React changes: data flow, accessibility, tokens, tests |
+| `database-reviewer` | Reviews migrations and SQL: safety, indexes, tenancy rules |
+| `security-reviewer` | Reviews a change for auth, tenancy isolation, input handling, secrets |
+| `review-summarizer` | Reads the reviewers' report files, merges them into one consolidated report, submits it as one GitHub review with comments on the changed lines, and gives the orchestrator a short summary |
+| `qa` | Tries the slice as a member would, writes end-to-end tests and records the final walkthrough when asked |
+| `design-reviewer` | Screenshots the built screen in a browser and compares it with the mockup |
+| `translator` | Fills in missing French and Spanish text after each change, looking at the screen each text appears on |
+| `integrator` | Git and GitHub mechanics: commits, pull requests and their descriptions, pre-push checks, issue and board upkeep |
+| `docs-checker` | Compares code with the docs and reports mismatches to the orchestrator |
 
-The model table gives the default dispatch. Where it gives two models, the brief names the one to use and the risk that justifies the stronger one; a brief never leaves that choice to a word like "hard". A thread can use an owner-approved override.
+### Models
 
-The thread that coordinates one ticket runs on Sonnet for an ordinary fix, and on Fable when the change cuts across areas or still has decisions open (owner's decision, 2026-12-15). The long-lived orchestrator stays on Fable. A commit's trailer names the model that made the commit; nobody rewrites history to change it. The model field of the Claude agent file applies to Claude launches. For Codex launches, the brief names the role's skill file, `.agents/skills/<role>/SKILL.md`, `AGENTS.md` and [[review-report]] when the role reviews.
+| Role | Case: normal / high-risk | Claude: normal / high-risk | Codex `gpt-6.2-sol` effort: normal / high-risk |
+|---|---|---|---|
+| Long-lived orchestrator | all | Fable | high, only when the owner asks |
+| Thread for one ticket | ordinary fix / cross-area change or open decisions | Sonnet / Fable | medium / high |
+| `backend-dev` | ordinary / identity rules or a data rewrite | Sonnet / Opus | medium / high |
+| `frontend-dev` | ordinary / updates shared between clients | Sonnet / Sonnet | medium / high |
+| `backend-reviewer` | ordinary / lock order, transactions, tenancy boundaries, data rewrites | Sonnet / Opus | medium / high |
+| `frontend-reviewer` | ordinary / state shared between clients or a disputed fix | Sonnet / Sonnet | medium / medium |
+| `database-reviewer` | query change with no migration / migration, locking or isolation | Sonnet / Opus | medium / high |
+| `security-reviewer` | every required security review | Opus | high, as a second opinion only |
+| `review-summarizer` | several reviewers / reviewers disagree | Sonnet / Sonnet | low / medium |
+| `qa` | standard flows / races or isolation | Sonnet / Sonnet | medium / high |
+| `design-reviewer` | all | Sonnet | medium |
+| `translator` | routine text / a new kind of text (plus a separate fluent reader) | Sonnet / Sonnet | medium / medium |
+| `integrator` | routine commit and push / conflict or recovery | Haiku / Sonnet | low / medium |
+| `docs-checker` | links and paths / claims about behaviour | Haiku / Sonnet | low / medium |
+
+This table is the one place where models are chosen (owner's decision, 2026-12-15). Each thin agent file in `.claude/agents/` carries only the Claude model of its role's normal case, and a test fails when the two disagree. The orchestrator checks the table against the models the installation offers once a week and proposes a change when a model is gone or a better fit exists.
+
+- Claude is the default provider for every role. The brief names the role, the case, the model and, on Codex, the effort; it names the risk when it takes the high-risk column, and never leaves the choice to a word like "hard".
+- Fable runs coordinating threads only, never a subagent. Astra is never used for a subagent.
+- Codex is used in two cases: a frontend review of state shared between clients or of a disputed fix, and a second read that the owner asks for. A Codex opinion never replaces the required Opus security review.
+- Codex runs one task at a time, with at most one retry after a passing error. The Codex plan is small: no routine pairing of reviewers across providers.
+- When a provider runs out of allowance in the middle of the work, the thread records the head, the scope, the evidence, the open findings and what is still to do, then pauses and reports. The one automatic fallback is Sonnet for a frontend review. Any other switch of provider needs the owner.
+- A commit's trailer names the model that made the commit; nobody rewrites history to change it.
+
+For a Codex launch, the brief names the role's skill file, `.agents/skills/<role>/SKILL.md`, `AGENTS.md` and [[review-report]] when the role reviews.
 
 The orchestrator coordinates roles and owns product decisions and documentation. The implementation roles handle code and configuration. The integrator handles git and GitHub. The orchestrator updates affected docs in the same pull request.
 
@@ -265,7 +291,7 @@ The repository is public, under the MIT licence.
 | Rules check on outside pull requests | The `outside-pr-rules` workflow comments on each pull request from a fork and reports the check `outside-pr-rules` (owner's decision, 2026-12-13). It is not a required check and is not part of the "Protect main" ruleset. It closes a pull request in one case: the author is outside the team and already has two older open pull requests (owner's decision, 2026-12-14). It uses the `pull-requests: write` permission of its last job for that, which the job already had for the comment. It can also be started by hand, as a dry run by default. See [[#The automated rules check]]. |
 | Actions policy for `pull_request_target` | Since 2 December 2026 GitHub blocks the `pull_request_target` event on public repositories unless an Actions policy allows it; a blocked run ends as `startup_failure` with no jobs. One repository policy, "Allow pull_request_target for outside-pr-rules only", allows the events `pull_request_target` and `workflow_dispatch` for the file `.github/workflows/outside-pr-rules.yml` and for no other file (owner's decision, 2026-12-14). It is under Settings, Actions, Policies; the Policy insights page next to it shows blocked runs and why. The policy is an allowlist for that file: an event added to the workflow must be added to the policy too, or the run does not start. GitHub does not state whether its default block still covers other workflows once a repository has a policy of its own, so a script test in `ci` fails if any other workflow file uses `pull_request_target`, and if `outside-pr-rules.yml` declares an event other than those two. To allow nothing again, delete the policy. |
 | Actions secrets | One, once the owner has set it: `CLAUDE_CODE_OAUTH_TOKEN`, a Claude subscription token created with `claude setup-token`. It is valid for one year; the owner replaces it with `gh secret set CLAUDE_CODE_OAUTH_TOKEN`. Only the model step of `outside-pr-rules` reads it. Until it is set, and whenever it is missing or expired, that workflow reports "could not check" and stays red. |
-| CI | The `ci` workflow runs as parallel jobs: `secrets` (the secret scan), `checks` (the [[development#Local tooling\|Go vulnerability check]], the generated-code check and the build), `go-lint`, `go-test` and `web` (lint, type check and unit tests, and the tests of the scripts under `.github/scripts/`, run with `mise run test:scripts`). The last job, named `ci`, is the gate and the required check: it always runs and is red unless every other job succeeded. Only that job may carry the name `ci`, and the workflow has no path or branch filter; see [[#The ci gate]]. On a pull request that changes only `docs/`, `.agents/`, `.claude/`, or the root `AGENTS.md`, `README.md` or `CLAUDE.md`, the four heavy jobs are skipped; the secret scan still runs and `ci` still reports. Any other path, and every push to `main`, runs everything. The workflow runs once per pull request update and on every push to `main`. On a pull request a newer push cancels the previous run; runs on `main` never cancel each other, so every merged commit gets a full result (owner's decision, 2026-12-11). The `go-test` job starts a PostgreSQL service, creates the migration and application roles in a bootstrap step, runs the migrations up, reverts all of them with `migrate down-all`, fails unless `migrate check-empty` finds version zero and no object left, and runs them up again, all as the migration role, which is not a superuser, and runs the database tests against it ([[tenancy#The roles in tests and development]]). The Go test results appear in the job summary, and the JUnit report is kept as an artifact. In CI (`CI=true`) a database test that cannot reach PostgreSQL fails; locally, without Docker, it is skipped. Both workflows restore a cache of Go's build output, modules and lint results. Only the `ci` workflow on `main` writes it, one entry per kind of job, at most once a week or after a tool or dependency change, so a pull request cannot plant a cache that another run restores. The Go tests run with `GOFLAGS=-count=1`, so a restored cache never stands in for running a test. |
+| CI | The `ci` workflow runs as parallel jobs: `secrets` (the secret scan, and the test that the model of each Claude agent file matches the table in [[#Models]]), `checks` (the [[development#Local tooling\|Go vulnerability check]], the generated-code check and the build), `go-lint`, `go-test` and `web` (lint, type check and unit tests, and the tests of the scripts under `.github/scripts/`, run with `mise run test:scripts`). The last job, named `ci`, is the gate and the required check: it always runs and is red unless every other job succeeded. Only that job may carry the name `ci`, and the workflow has no path or branch filter; see [[#The ci gate]]. On a pull request that changes only `docs/`, `.agents/`, `.claude/`, or the root `AGENTS.md`, `README.md` or `CLAUDE.md`, the four heavy jobs are skipped; the `secrets` job still runs, with the model-table test, and `ci` still reports. Any other path, and every push to `main`, runs everything. The workflow runs once per pull request update and on every push to `main`. On a pull request a newer push cancels the previous run; runs on `main` never cancel each other, so every merged commit gets a full result (owner's decision, 2026-12-11). The `go-test` job starts a PostgreSQL service, creates the migration and application roles in a bootstrap step, runs the migrations up, reverts all of them with `migrate down-all`, fails unless `migrate check-empty` finds version zero and no object left, and runs them up again, all as the migration role, which is not a superuser, and runs the database tests against it ([[tenancy#The roles in tests and development]]). The Go test results appear in the job summary, and the JUnit report is kept as an artifact. In CI (`CI=true`) a database test that cannot reach PostgreSQL fails; locally, without Docker, it is skipped. Both workflows restore a cache of Go's build output, modules and lint results. Only the `ci` workflow on `main` writes it, one entry per kind of job, at most once a week or after a tool or dependency change, so a pull request cannot plant a cache that another run restores. The Go tests run with `GOFLAGS=-count=1`, so a restored cache never stands in for running a test. |
 
 ### The ci gate
 
