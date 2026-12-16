@@ -239,6 +239,7 @@ func (s *Confirmations) message(job confirmationDelivery, used bool) mail.Messag
 		To: job.email, Link: link,
 		Subject: i18n.Render(lang, subject, nil), Text: i18n.Render(lang, body, nil),
 		LinkText: i18n.Render(lang, linkText, nil),
+		LinkLine: linkLine(lang, linkText, link),
 	}
 }
 
