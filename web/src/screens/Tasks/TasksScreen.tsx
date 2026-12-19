@@ -15,6 +15,7 @@ import { useFilter } from "../../filters/useFilter";
 import { useFormat } from "../../i18n/format";
 import { useLanguage } from "../../i18n";
 import { addDays } from "../../lib/days";
+import { useErrorView } from "../../lib/useErrorView";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { useMe } from "../../session/queries";
 import { PageHead } from "../../shell/PageHead";
@@ -95,10 +96,7 @@ export function TasksScreen() {
   const data = list.data;
   // The error view stays while the retry's read is on its way (a first read that failed is "pending" again meanwhile), so
   // the focused key is not removed under the member; once the read lands and the view goes, focus is put somewhere that stays.
-  const [failedBefore, setFailedBefore] = useState(false);
-  if (list.isError && !failedBefore) setFailedBefore(true);
-  if (data && !list.isError && failedBefore) setFailedBefore(false);
-  const showError = list.isError || (failedBefore && !data);
+  const showError = useErrorView(list.isError, Boolean(data));
   const hadError = useRef(false);
   useEffect(() => {
     if (showError) {
