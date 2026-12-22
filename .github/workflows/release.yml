@@ -1,0 +1,82 @@
+name: release
+# Builds the production image and pushes it to ghcr.io/homeganizr/homeganizr when a version tag is pushed.
+#
+#  * Trigger: a pushed tag `v*`, and nothing else. No pull request, no branch push, no manual run, never
+#    `pull_request_target`. Only someone who can push a tag to this repository starts it.
+#  * The tag `v1.2.3` gives the image tag `1.2.3` and the build argument VERSION=1.2.3. The tag text is read from the
+#    runner's own environment, checked against a strict version pattern, and never written into a `run:` line.
+#  * No `latest` tag: a deployment names its version (deploy/.env.example). A moving tag would let a push change a
+#    running deployment at its next pull.
+#  * Permissions: none for the workflow, `contents: read` and `packages: write` for the one job that needs them.
+#    The only secret used is the built-in GITHUB_TOKEN, to log in to ghcr.io.
+#  * Provenance and an SBOM are attached to the image by BuildKit (--provenance, --sbom). They need no permission beyond
+#    the two above: they are attestations stored next to the image in the registry, not signed GitHub attestations.
+#  * Two platforms, linux/amd64 and linux/arm64, with no emulation: the Dockerfile builds the web app and compiles the Go
+#    server on the build host's own platform (the Go cross-compiler does the rest) and its last stage runs nothing.
+#  * The first push creates the package as private. The owner makes it public in the package's settings, once, so that
+#    a host can pull it without logging in.
+on:
+  push:
+    tags: ["v*"]
+
+# Never two releases of the same tag at once, and never cancel a release that is half pushed.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  image:
+    name: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/homeganizr/homeganizr
+    steps:
+      - name: Read the version from the tag
+        id: version
+        env:
+          # The tag name, e.g. v1.2.3. It reaches the shell as a variable only.
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          # A version such as v1.2.3 or v1.2.3-rc.1. Anything else (a path, a space, a quote, a leading zero in
+          # a number) is refused before anything is built or pushed.
+          if ! printf '%s' "$TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'; then
+            echo "The tag is not a version like v1.2.3 or v1.2.3-rc.1: nothing was built." >&2
+            exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A builder with its own BuildKit: the default builder cannot attach provenance and an SBOM.
+      - name: Set up the builder
+        run: docker buildx create --name release --driver docker-container --use
+
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      - name: Build and push the image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -eu
+          docker buildx build \
+            --file backend/Dockerfile \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg "VERSION=${VERSION}" \
+            --tag "${IMAGE}:${VERSION}" \
+            --provenance=mode=max \
+            --sbom=true \
+            --push \
+            .
