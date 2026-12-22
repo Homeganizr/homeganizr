@@ -881,6 +881,9 @@ test("the Try again key stays on the page while its retry is on its way", async 
   expect(busy).toBeVisible();
   expect(busy).toHaveAttribute("aria-busy", "true");
   expect(document.activeElement).toBe(key);
+  // The title still says the server's words, not the generic line, while the retry is on its way.
+  expect(screen.getByText("Nothing.")).toBeVisible();
+  expect(screen.queryByText("Now could not be loaded.")).toBeNull();
   act(() => retry.release());
   expect(await screen.findByRole("link", { name: "Take the recycling out" })).toBeVisible();
   await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Now" })).toHaveFocus());
@@ -911,6 +914,7 @@ test("Enter on the focused Try again key sends one read for two presses, keeps f
   await waitFor(() => expect(count("GET /api/v1/now")).toBe(reads + 1));
   expect(screen.getByRole("button", { name: "Try again" })).toHaveAttribute("aria-busy", "true");
   expect(key).toHaveFocus();
+  expect(screen.getByText("Nothing.")).toBeVisible();
   release();
   expect(await screen.findByText("Still nothing.")).toBeVisible();
   await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).not.toHaveAttribute("aria-busy"));

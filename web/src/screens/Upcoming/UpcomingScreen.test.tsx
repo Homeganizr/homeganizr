@@ -295,9 +295,53 @@ describe("empty, and a read the server cannot answer", () => {
     expect(busy).toBeVisible();
     expect(busy).toHaveAttribute("aria-busy", "true");
     expect(document.activeElement).toBe(key);
+    // The title still says the server's words, not the generic line, while the retry is on its way.
+    expect(screen.getByText("Nothing.")).toBeVisible();
+    expect(screen.queryByText("Upcoming could not be loaded.")).toBeNull();
     act(() => retry.release());
     expect(await screen.findByRole("link", { name: "Vacuum the stairs" })).toBeVisible();
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Upcoming" })).toHaveFocus());
+  });
+
+  test("a second failure keeps the Try again key focused and no longer busy, with the new words", async () => {
+    let answers = 0;
+    const retry = held(() => refusal(404, "not_found", "Still nothing."));
+    server = mockSession(sam, {
+      "GET /api/v1/upcoming": () => (answers++ === 0 ? refusal(404, "not_found", "Nothing.") : retry.handler()),
+    });
+    renderApp("/upcoming");
+    expect(await screen.findByText("Nothing.")).toBeVisible();
+    const key = screen.getByRole("button", { name: "Try again" });
+    key.focus();
+    await userEvent.setup().click(key);
+    expect(screen.getByRole("button", { name: "Try again" })).toHaveAttribute("aria-busy", "true");
+    expect(screen.getByText("Nothing.")).toBeVisible();
+    act(() => retry.release());
+    expect(await screen.findByText("Still nothing.")).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Try again" })).not.toHaveAttribute("aria-busy"));
+    expect(key).toHaveFocus();
+  });
+
+  test("Enter pressed twice on the Try again key sends one read, and success hands focus to the heading", async () => {
+    let fail = true;
+    const retry = held(() => json(200, sample));
+    server = mockSession(sam, {
+      "GET /api/v1/upcoming": () => (fail ? refusal(404, "not_found", "Nothing.") : retry.handler()),
+    });
+    const user = userEvent.setup();
+    renderApp("/upcoming");
+    expect(await screen.findByText("Nothing.")).toBeVisible();
+    const key = screen.getByRole("button", { name: "Try again" });
+    key.focus();
+    fail = false;
+    const reads = count("GET /api/v1/upcoming");
+    await user.keyboard("{Enter}{Enter}");
+    await waitFor(() => expect(count("GET /api/v1/upcoming")).toBe(reads + 1));
+    expect(key).toHaveFocus();
+    act(() => retry.release());
+    expect(await screen.findByRole("link", { name: "Vacuum the stairs" })).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Upcoming" })).toHaveFocus());
+    expect(count("GET /api/v1/upcoming")).toBe(reads + 1);
   });
 
   test("a read that failed without the server's words says ours", async () => {

@@ -261,7 +261,8 @@ export function UpcomingScreen() {
     heading.focus({ preventScroll: true });
   }
 
-  const showError = useErrorView(upcoming.isError, Boolean(data));
+  const errorView = useErrorView(upcoming.isError, Boolean(data), readMessage);
+  const showError = errorView.show;
   const tryAgain = (
     <Button
       size="sm"
@@ -302,7 +303,7 @@ export function UpcomingScreen() {
 
         {upcoming.isPending && !showError ? <p className={styles.hint}>{t("screens.upcoming.loading")}</p> : null}
         {showError && !data ? (
-          <EmptyState title={readMessage ?? t("screens.upcoming.loadFailed")} action={tryAgain} />
+          <EmptyState title={errorView.message ?? t("screens.upcoming.loadFailed")} action={tryAgain} />
         ) : null}
         {/* A refresh the server refused (while the list is being brought up to date): the list stays, and the reason is said. */}
         {upcoming.isError && data ? (
