@@ -313,13 +313,14 @@ func (s *PasswordResetService) message(job passwordResetDelivery, language strin
 		body, count = i18n.MailPasswordResetBodyHours, int(s.cfg.Lifetime/time.Hour)
 	}
 	link := s.mail.origin + "/reset-password#token=" + job.token
+	label, line := linkLine(lang, i18n.MailPasswordResetLink, link)
 	return mail.Message{
 		To:       job.email,
 		Subject:  i18n.Render(lang, i18n.MailPasswordResetSubject, nil),
 		Text:     i18n.RenderPlural(lang, body, count, nil),
 		Link:     link,
-		LinkText: i18n.Render(lang, i18n.MailPasswordResetLink, nil),
-		LinkLine: linkLine(lang, i18n.MailPasswordResetLink, link),
+		LinkText: label,
+		LinkLine: line,
 	}
 }
 

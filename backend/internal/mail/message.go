@@ -122,8 +122,14 @@ func validLink(value string) bool {
 		!strings.ContainsFunc(value, unicode.IsSpace)
 }
 
+// hasControl reports whether value holds a character that can end or hide a
+// line: a control character, the Unicode line and paragraph separators, or a
+// format character such as a bidirectional mark or a zero-width character.
+// A no-break space (category Zs) is none of these and stays allowed.
 func hasControl(value string) bool {
-	return strings.ContainsFunc(value, unicode.IsControl)
+	return strings.ContainsFunc(value, func(r rune) bool {
+		return unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp, unicode.Cf)
+	})
 }
 
 func isASCII(value string) bool {
