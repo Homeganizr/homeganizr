@@ -671,8 +671,9 @@ const inviteCleanupTimeout = 5 * time.Second
 // leave both links working. The whole effort has its own bound.
 const (
 	invitePromoteAttempts = 4
-	// invitePromoteTimeout fits inside the default time the server gives
-	// the worker to finish at shutdown (http.shutdown-timeout, 10 s).
+	// invitePromoteTimeout is short so that a hung database cannot hold the
+	// mail worker, and with it a shutdown that waits for the worker, for
+	// long.
 	invitePromoteTimeout = 5 * time.Second
 	// invitePromoteBackoff is the wait after the first failed attempt; each
 	// further wait doubles.
