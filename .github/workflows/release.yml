@@ -19,9 +19,9 @@ name: release
 #  * Two platforms, linux/amd64 and linux/arm64, with no emulation: the Dockerfile builds the web app and compiles the Go
 #    server on the build host's own platform (the Go cross-compiler does the rest) and its last stage runs nothing.
 #  * The image carries the `org.opencontainers.image.source` label, which links the package to this repository. The
-#    first push creates the package as private. The owner makes it public in the package's settings, once, so that a
-#    host can pull it without logging in. Repository settings that go with this file (not in the file): a tag ruleset
-#    for `v*` that only the owner may create, and that nobody may move or delete.
+#    first push creates the package as private. A maintainer makes it public in the package's settings, once, so that
+#    anyone can pull it without logging in. Repository settings that go with this file (not in the file): a tag ruleset
+#    for `v*` that only maintainers may create, and that nobody may move or delete.
 on:
   push:
     tags: ["v*"]

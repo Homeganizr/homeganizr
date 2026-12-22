@@ -1,9 +1,11 @@
 # Homeganizr in production: one image, PostgreSQL, Valkey and a nightly backup.
 #
 # What this file does not hold: a proxy, TLS, a mail server, metrics or log
-# collection. Your own reverse proxy (Nginx Proxy Manager, in Docker, on the
-# same host) joins the app through an existing Docker network that you name in
-# .env, and it is the only way in: nothing here publishes a port on the host.
+# collection. Your own reverse proxy (for example Nginx Proxy Manager, Traefik or
+# Caddy, running in Docker) reaches the app through an existing Docker network
+# that you name in .env, and it is the only way in: nothing here publishes a port
+# on the host. The proxy must forward Host and Origin unchanged, the WebSocket
+# upgrade on /api/v1/live, and /mcp with its Authorization header.
 #
 # Set up:   cp .env.example .env       then fill in every empty value
 #           docker compose config      checks the file; a missing value stops it with a message
@@ -169,7 +171,7 @@ services:
       HOMEGANIZR_DATABASE_URL: postgres://homeganizr_app:${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in deploy/.env (make one with the command openssl rand -hex 32)}@homeganizr-postgres:5432/homeganizr?sslmode=disable
       # Who counts as a proxy whose X-Forwarded-For is believed. No default: see .env.example.
       HOMEGANIZR_HTTP_TRUSTED_PROXIES: ${HOMEGANIZR_HTTP_TRUSTED_PROXIES:?set HOMEGANIZR_HTTP_TRUSTED_PROXIES in deploy/.env to the subnet of the proxy network (see .env.example)}
-      HOMEGANIZR_PUBLIC_WEB_ORIGIN: ${HOMEGANIZR_PUBLIC_WEB_ORIGIN:?set HOMEGANIZR_PUBLIC_WEB_ORIGIN in deploy/.env to the public https address, such as https://home.example.org}
+      HOMEGANIZR_PUBLIC_WEB_ORIGIN: ${HOMEGANIZR_PUBLIC_WEB_ORIGIN:?set HOMEGANIZR_PUBLIC_WEB_ORIGIN in deploy/.env to the public https address, such as https://household.example}
       HOMEGANIZR_SMTP_ADDR: ${HOMEGANIZR_SMTP_ADDR:?set HOMEGANIZR_SMTP_ADDR in deploy/.env to your mail server as host:port}
       HOMEGANIZR_SMTP_FROM: ${HOMEGANIZR_SMTP_FROM:?set HOMEGANIZR_SMTP_FROM in deploy/.env to the sender address}
       HOMEGANIZR_SMTP_MODE: ${HOMEGANIZR_SMTP_MODE:?set HOMEGANIZR_SMTP_MODE in deploy/.env to starttls or tls}
@@ -259,8 +261,8 @@ networks:
   # PostgreSQL and Valkey live here, and the containers that talk to them. No route in or out.
   internal:
     internal: true
-  # The network of your reverse proxy: it exists already (created by the proxy's own compose
-  # project), and its name is set in .env. Only the app joins it.
+  # The network of your reverse proxy: it exists already (created outside this file), and its
+  # name is set in .env. Only the app joins it.
   proxy:
     external: true
     name: ${HOMEGANIZR_PROXY_NETWORK:?set HOMEGANIZR_PROXY_NETWORK in deploy/.env to the name of the proxy's Docker network (see .env.example)}
