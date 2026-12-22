@@ -322,6 +322,8 @@ var ownFormats = []string{
 	"unmapped one-off mode",
 	"unmapped schedule kind",
 	"wait for a password hashing slot: %w",
+	"webui: %w",
+	"webui: no index.html",
 	"withdraw an invite: %w",
 	"write status: %w",
 }

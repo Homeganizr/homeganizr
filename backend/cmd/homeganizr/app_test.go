@@ -208,7 +208,7 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 		cookieName = api.InsecureSessionCookieName
 	}
 	return appStack{
-		stack:         stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients), metrics: m, pinger: p, logs: rec},
+		stack:         stack{public: newPublicHandler(apiHandler, srv, m, cfg.HTTP, logger, a.clients, nil), metrics: m, pinger: p, logs: rec},
 		clock:         c,
 		superuser:     superuser,
 		pool:          pool,
@@ -220,7 +220,7 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 		passwords:     a.passwords,
 		stopHub:       stopHub,
 		publicWith: func(h config.HTTPConfig) http.Handler {
-			return newPublicHandler(apiHandler, srv, m, h, logger, a.clients)
+			return newPublicHandler(apiHandler, srv, m, h, logger, a.clients, nil)
 		},
 		liveChecks: checks,
 		livePings:  pings,

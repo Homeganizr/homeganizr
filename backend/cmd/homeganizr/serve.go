@@ -26,6 +26,7 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres"
 	"github.com/homeganizr/homeganizr/backend/internal/store/querylog"
 	"github.com/homeganizr/homeganizr/backend/internal/store/querymetrics"
+	"github.com/homeganizr/homeganizr/backend/internal/webui"
 )
 
 const keyLayers = "layers"
@@ -110,7 +111,16 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	if err != nil {
 		return err
 	}
-	public := newPublicHandler(apiHandler, mcpServer, metrics, cfg.HTTP, log, app.clients)
+	web, err := webui.Embedded(http.HandlerFunc(api.NotFound))
+	switch {
+	case errors.Is(err, webui.ErrNoIndex):
+		// A binary built without the web app (go build in a checkout that
+		// never ran mise run build:web): the API alone.
+		log.LogAttrs(ctx, slog.LevelInfo, "no web app is built in: serving the API only")
+	case err != nil:
+		return err
+	}
+	public := newPublicHandler(apiHandler, mcpServer, metrics, cfg.HTTP, log, app.clients, web)
 
 	var lc net.ListenConfig
 	publicLn, err := lc.Listen(ctx, "tcp", cfg.Addr)

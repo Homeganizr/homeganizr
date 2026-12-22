@@ -1,0 +1,134 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"testing/fstest"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/api"
+	"github.com/homeganizr/homeganizr/backend/internal/webui"
+)
+
+const testIndex = "<!doctype html><title>the page</title>"
+
+func newWebStack(t *testing.T) stack {
+	t.Helper()
+	web, err := webui.New(fstest.MapFS{
+		"index.html":         {Data: []byte(testIndex)},
+		"assets/app-1a2b.js": {Data: []byte("console.log('app')")},
+		"favicon.svg":        {Data: []byte("<svg/>")},
+	}, http.HandlerFunc(api.NotFound))
+	require.NoError(t, err)
+	return newStackWithWeb(t, testHTTPConfig(), &pinger{}, web)
+}
+
+func TestWebClientRoutesAnswerThePage(t *testing.T) {
+	s := newWebStack(t)
+	for _, target := range []string{"/", "/rooms/abc", "/rooms/abc/", "/house", "/api-assets/app.js", "/apix", "/mcpx", "/API/v1/health"} {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			rec := s.do(t, method, target, "")
+			assert.Equal(t, http.StatusOK, rec.Code, method+" "+target)
+			assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"), method+" "+target)
+			assert.Equal(t, "text/html; charset=utf-8", rec.Header().Get("Content-Type"))
+			assert.NotEmpty(t, rec.Header().Get("X-Request-Id"), "the page goes through the same middleware")
+			if method == http.MethodGet {
+				assert.Equal(t, testIndex, rec.Body.String())
+			}
+		}
+	}
+}
+
+func TestWebNeverAnswersInsideTheAPIOrMCPNamespaces(t *testing.T) {
+	s := newWebStack(t)
+	for _, target := range []string{
+		"/api", "/api/", "/api/v1/missing", "/api/v1/rooms/abc/nowhere", "/api/index.html", "/api/%2e%2e/rooms", "/api/../rooms",
+		"/mcp/", "/mcp/anything", "/mcp/index.html", "/mcp/%2e%2e/rooms",
+	} {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			rec := s.do(t, method, target, "")
+			assert.Equal(t, http.StatusNotFound, rec.Code, method+" "+target)
+			assert.NotContains(t, rec.Body.String(), "the page", target)
+			if method == http.MethodGet {
+				assert.JSONEq(t, `{"code":"not_found","message":"no such path"}`, rec.Body.String(), target)
+				assert.Equal(t, "application/json", rec.Header().Get("Content-Type"), target)
+			}
+		}
+	}
+	// Under /api, the API's own refusal is no-store, as without a web app.
+	assert.Equal(t, "no-store", s.do(t, http.MethodGet, "/api/v1/missing", "").Header().Get("Cache-Control"))
+}
+
+func TestWebLeavesRealAPIRoutesToTheAPI(t *testing.T) {
+	s := newWebStack(t)
+	rec := s.do(t, http.MethodGet, healthRoute, "")
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+	assert.Contains(t, rec.Header().Get("Content-Type"), "application/json")
+	assert.NotContains(t, rec.Body.String(), "the page")
+	// The contract has no HEAD for it: the API says so, the page does not answer.
+	head := s.do(t, http.MethodHead, healthRoute, "")
+	assert.Equal(t, http.StatusMethodNotAllowed, head.Code)
+	assert.NotContains(t, head.Body.String(), "the page")
+	// The MCP endpoint is its own route: a GET is the SDK's answer, not the page.
+	assert.NotContains(t, s.do(t, http.MethodGet, "/mcp", "").Body.String(), "the page")
+	// The API still refuses a method it does not have.
+	assert.Equal(t, http.StatusMethodNotAllowed, s.do(t, http.MethodPost, healthRoute, "").Code)
+}
+
+func TestWebCacheHeaders(t *testing.T) {
+	s := newWebStack(t)
+	for target, cache := range map[string]string{
+		"/assets/app-1a2b.js": "public, max-age=31536000, immutable",
+		"/index.html":         "no-store",
+		"/":                   "no-store",
+		"/favicon.svg":        "no-cache",
+	} {
+		assert.Equal(t, cache, s.do(t, http.MethodGet, target, "").Header().Get("Cache-Control"), target)
+	}
+}
+
+func TestWebAnswersOnlyReads(t *testing.T) {
+	s := newWebStack(t)
+	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions, "BREW"} {
+		for _, target := range []string{"/", "/rooms/abc", "/assets/app-1a2b.js", "/favicon.svg"} {
+			rec := s.do(t, method, target, "")
+			assert.Contains(t, []int{http.StatusNotFound, http.StatusMethodNotAllowed}, rec.Code, method+" "+target)
+			assert.NotContains(t, rec.Body.String(), "the page", method+" "+target)
+		}
+	}
+}
+
+func TestWebNeverReadsOutsideItsFiles(t *testing.T) {
+	s := newWebStack(t)
+	for _, target := range []string{"/../", "/%2e%2e/", "/assets/../index.html", "//", `/assets\app-1a2b.js`, "/.env", "/assets%2f..%2findex.html"} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		req.URL.Path, req.URL.RawPath = rawPath(t, target)
+		rec := httptest.NewRecorder()
+		s.public.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusNotFound, rec.Code, target)
+		assert.NotContains(t, rec.Body.String(), "the page", target)
+	}
+}
+
+func rawPath(t *testing.T, target string) (string, string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://x"+target, nil)
+	require.NoError(t, err)
+	return req.URL.Path, req.URL.RawPath
+}
+
+// A binary built without the web app serves the API alone: every path
+// outside it is the API's not-found, as before.
+func TestWithoutAWebAppNonAPIPathsAreNotFound(t *testing.T) {
+	s := newStack(t, testHTTPConfig())
+	assert.Equal(t, http.StatusOK, s.do(t, http.MethodGet, healthRoute, "").Code)
+	for _, target := range []string{"/", "/rooms/abc", "/assets/app.js", "/index.html"} {
+		rec := s.do(t, http.MethodGet, target, "")
+		assert.Equal(t, http.StatusNotFound, rec.Code, target)
+		assert.JSONEq(t, `{"code":"not_found","message":"no such path"}`, rec.Body.String(), target)
+	}
+}

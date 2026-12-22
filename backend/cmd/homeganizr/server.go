@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -47,7 +48,12 @@ import (
 // same response, and there is no long-lived stream to protect.
 // If a tool ever needs more time, raise http.request-timeout for everything
 // rather than exempting the endpoint silently.
-func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *observability.Metrics, cfg config.HTTPConfig, logger *slog.Logger, clients *clientaddr.Resolver) http.Handler {
+//
+// web serves the built web app from the same origin; nil serves the API
+// alone. A GET or HEAD outside /api and /mcp goes to it: a path under /api or
+// /mcp that matches no route, and every other method, stay with the API's own
+// answers (see withWeb).
+func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *observability.Metrics, cfg config.HTTPConfig, logger *slog.Logger, clients *clientaddr.Resolver, web http.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.NotFound(api.NotFound)
 	r.MethodNotAllowed(api.MethodNotAllowed)
@@ -63,8 +69,31 @@ func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *o
 	// Inline middleware runs after routing, so a refused body is still
 	// recorded under the route.
 	r.With(api.MaxBody(cfg.MaxBodyBytes)).Handle("/mcp", mcpServer.Handler())
-	r.Mount("/", apiHandler)
+	r.Mount("/", withWeb(apiHandler, web))
 	return r
+}
+
+// withWeb sends the reads of the web app's pages and files to web, and
+// everything else to the API pipeline: the API answers its own unknown paths
+// and refuses what it does not serve, with its JSON errors, never with the
+// page. A nil web changes nothing.
+func withWeb(apiHandler, web http.Handler) http.Handler {
+	if web == nil {
+		return apiHandler
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && !isAPIPath(r.URL.Path) {
+			web.ServeHTTP(w, r)
+			return
+		}
+		apiHandler.ServeHTTP(w, r)
+	})
+}
+
+// isAPIPath reports whether p is the HTTP API's or the MCP endpoint's: the
+// two namespaces the web app never answers in.
+func isAPIPath(p string) bool {
+	return p == "/api" || strings.HasPrefix(p, "/api/") || p == "/mcp" || strings.HasPrefix(p, "/mcp/")
 }
 
 // healthRoute is the health check's route pattern (operation getHealth),
