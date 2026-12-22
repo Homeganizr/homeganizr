@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -580,4 +581,40 @@ func TestMCPToolCallsAreLogged(t *testing.T) {
 	assert.Equal(t, "invalid_arguments", refused.Str(observability.KeyRule))
 	assert.NotContains(t, s.logs.Text(), "s3cr3t")
 	assert.Empty(t, s.logs.AtLevel("ERROR"))
+}
+
+// A panic that no middleware recovered, as one raised ahead of the
+// recoverer, is reported by net/http through the server's ErrorLog. That
+// line keeps the stack and never the panic value or the client's address.
+func TestAPanicNobodyRecoveredLeavesNoValueInTheLog(t *testing.T) {
+	const marker = "SECRET-HOUSEHOLD-TITLE"
+	for name, value := range map[string]any{
+		"a string":                        marker,
+		"an error":                        fmt.Errorf("task %q: %w", marker, errors.New(marker)),
+		"a value that looks like a stack": "x\ngoroutine 1 [running]:\n" + marker,
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, rec := logtest.Context(t, t.Context())
+			srv := newServer(ctx, http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(value) }), testHTTPConfig())
+			var lc net.ListenConfig
+			ln, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
+			require.NoError(t, err)
+			go func() { _ = srv.Serve(ln) }()
+			t.Cleanup(func() { _ = srv.Close() })
+
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+ln.Addr().String(), nil)
+			require.NoError(t, err)
+			resp, err := http.DefaultClient.Do(req)
+			if err == nil {
+				_ = resp.Body.Close()
+			}
+
+			require.Eventually(t, func() bool { return len(rec.AtLevel("WARN")) > 0 }, 5*time.Second, 5*time.Millisecond)
+			assert.NotContains(t, rec.Text(), marker, "nothing of the panic value reaches the log")
+			assert.NotContains(t, rec.Text(), "127.0.0.1")
+			warn := rec.AtLevel("WARN")[0]
+			assert.Equal(t, "http: panic serving (value withheld)", strings.SplitN(warn.Message, "\n", 2)[0])
+			assert.Contains(t, warn.Message, "TestAPanicNobodyRecoveredLeavesNoValueInTheLog", "the stack shows where it happened")
+		})
+	}
 }

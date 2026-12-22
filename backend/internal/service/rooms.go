@@ -327,7 +327,8 @@ func sameRooms(current []store.Room, order []uuid.UUID) bool {
 // follows the rule of every one-line text members type (cleanLine): it is
 // normalised, its spaces unified and trimmed, then must be 1 to 40
 // characters with at least one visible one, and hold no control character,
-// line or paragraph separator, or invisible character.
+// line or paragraph separator, or invisible character, at its ends as
+// anywhere (only spaces are trimmed, never a control character).
 //
 // The key is what the household's uniqueness rule compares, and does not
 // depend on the database's locale. It is built in this order: the name is
