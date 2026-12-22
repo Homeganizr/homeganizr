@@ -23,3 +23,7 @@ docs/.obsidian/workspace*.json
 docs/.obsidian/appearance.json
 docs/.obsidian/cache
 docs/.trash/
+
+# Production stack: the real settings and the dump folder (deploy/.env.example stays in git)
+/deploy/.env
+/deploy/backups/
