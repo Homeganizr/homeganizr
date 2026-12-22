@@ -2,7 +2,6 @@ package service
 
 import (
 	"bufio"
-	"context"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -74,8 +73,15 @@ func sendThroughSMTP(t *testing.T, message mail.Message) (plain, html string) {
 	listener, err := listen.Listen(t.Context(), "tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	received := make(chan []byte, 1)
+	done := make(chan struct{})
+	// Closing the listener ends Accept when the sender never dials, so the
+	// goroutine and the port are gone when the test ends.
+	t.Cleanup(func() {
+		_ = listener.Close()
+		<-done
+	})
 	go func() {
-		defer func() { _ = listener.Close() }()
+		defer close(done)
 		conn, err := listener.Accept()
 		if err != nil {
 			received <- nil
@@ -88,7 +94,7 @@ func sendThroughSMTP(t *testing.T, message mail.Message) (plain, html string) {
 
 	sender, err := mail.NewSMTP(mail.Config{Addr: listener.Addr().String(), Mode: mail.Mailpit, From: "sender@example.test"})
 	require.NoError(t, err)
-	require.NoError(t, sender.Send(context.Background(), message))
+	require.NoError(t, sender.Send(t.Context(), message))
 
 	payload := <-received
 	require.NotEmpty(t, payload, "the relay received a message")
