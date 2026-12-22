@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"runtime/debug"
@@ -144,11 +145,13 @@ func (m *Metrics) RecordPanic(ctx context.Context, recovered any) {
 	LogPanic(ctx, recovered)
 }
 
-// LogPanic logs a recovered panic at Error, with its value and stack. Call it
-// from the deferred function that recovered.
+// LogPanic logs a recovered panic at Error, with the Go type of its value and
+// the stack. The value itself is never logged: it can be a message that
+// quotes household content. Call it from the deferred function that
+// recovered.
 func LogPanic(ctx context.Context, recovered any) {
 	FromContext(ctx).LogAttrs(ctx, slog.LevelError, "panic in handler",
-		slog.Any(KeyPanic, recovered), slog.String(KeyStack, string(debug.Stack())))
+		slog.String(KeyPanicType, fmt.Sprintf("%T", recovered)), slog.String(KeyStack, string(debug.Stack())))
 }
 
 // Recoverer turns a handler panic into a logged, counted 500 in the standard

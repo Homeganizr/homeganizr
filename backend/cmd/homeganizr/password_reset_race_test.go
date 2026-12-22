@@ -80,3 +80,32 @@ func TestASignInWithTheOldPasswordRacingAReset(t *testing.T) {
 
 	assert.Equal(t, http.StatusOK, s.signInFrom(t, home, "ada@example.com", newPassword))
 }
+
+// A member removed between the delivery worker's lookup of the address and
+// the storing of the link is a member that is not there: nothing is stored,
+// nothing is sent, and nothing is logged as a failure. The worker takes its
+// jobs one at a time, so once the next address's email is sent, the removed
+// member's job is over.
+func TestARemovalRacingTheResetEmailDeliveryIsSilent(t *testing.T) {
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	_, kim := s.inviteMember(t, owner, "Kim", "kim@example.com")
+
+	// The removal holds the member's row until the worker, which has found
+	// the address, waits for it to store the link; then it commits.
+	rec := s.removeDuring(t, kim.Household.Id.String(), kim.Member.Id.String(), func() *httptest.ResponseRecorder {
+		return s.askReset(t, "kim@example.com")
+	})
+	acceptedSignup(t, rec)
+
+	s.askedReset(t, "ada@example.com")
+	m := s.mailbox.receive(t)
+	assert.Equal(t, "ada@example.com", m.To)
+	s.waitForLog(t, "password reset email sent", 1)
+	noMail(t, s.mailbox)
+
+	assert.Empty(t, s.logs.AtLevel("ERROR"), "a member removed under the worker is not a failure")
+	assert.Empty(t, s.logs.Find("password reset delivery failed"))
+	assert.Equal(t, 1, s.rows(t, "password_resets"), "only the owner's link is stored")
+	assert.Zero(t, s.rows(t, "password_resets WHERE member_id = '"+kim.Member.Id.String()+"'"))
+}
