@@ -58,9 +58,13 @@ func TestTheInviteEmail(t *testing.T) {
 	assert.Contains(t, free.Text, "7")
 	assert.True(t, strings.HasPrefix(free.Text, "Bonjour,\n"), "a greeting without a name, in the inviter's language: %q", free.Text)
 
+	assert.Equal(t, "Rejoins le foyer\u00a0: "+free.Link, free.LinkLine,
+		"French puts a no-break space before the colon")
+
 	used := s.message(job, true)
 	assert.Empty(t, used.Link, "an address with an account is never sent a link")
 	assert.Empty(t, used.LinkText)
+	assert.Empty(t, used.LinkLine)
 	assert.NotContains(t, used.Text, "tok")
 	assert.Contains(t, used.Text, "ada&co@example.com")
 	assert.True(t, strings.HasPrefix(used.Text, "Bonjour,\n"), used.Text)
