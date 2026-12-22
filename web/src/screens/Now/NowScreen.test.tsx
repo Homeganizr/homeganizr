@@ -210,6 +210,35 @@ describe("completing, discarding and undoing", () => {
     expect(count(`POST /api/v1/occurrences/${wiring.occurrence_id}/undo`)).toBe(0);
   });
 
+  describe.each([
+    ["the source form", "6000ms", "260ms"],
+    ["the minified form", "6s", ".26s"],
+    ["the minified form with a zero", "6s", "0.26s"],
+    ["padded with spaces", "  6s ", " .26s  "],
+  ])("with the time tokens in %s", (_name, undo, leave) => {
+    beforeEach(() => {
+      document.documentElement.style.setProperty("--motion-undo", undo);
+      document.documentElement.style.setProperty("--motion-leave", leave);
+    });
+    afterEach(() => {
+      document.documentElement.style.removeProperty("--motion-undo");
+      document.documentElement.style.removeProperty("--motion-leave");
+    });
+
+    test("the row waits 6 seconds for its Undo, then folds for 260 milliseconds", async () => {
+      await open(sample, (s) => ({ [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: handled(s, filter) }));
+      await screen.findByRole("link", { name: "Change the AC filter" });
+      act(() => discard("Change the AC filter").click());
+      await screen.findByRole("button", { name: "Undo discard: Change the AC filter" });
+      await advance(5900);
+      expect(screen.getByRole("button", { name: "Undo discard: Change the AC filter" })).toBeVisible();
+      await advance(200); // 6100: the window has ended and the row is folding
+      expect(screen.getByRole("link", { name: "Change the AC filter" })).toBeInTheDocument();
+      await advance(300); // 6400: the fold has ended
+      await waitFor(() => expect(screen.queryByRole("link", { name: "Change the AC filter" })).toBeNull());
+    });
+  });
+
   test("Discard works the same way, names what happened, and moves focus to Undo", async () => {
     await open(sample, (s) => ({ [`POST /api/v1/occurrences/${filter.occurrence_id}/discard`]: handled(s, filter) }));
     await screen.findByRole("link", { name: "Change the AC filter" });
