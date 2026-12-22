@@ -211,7 +211,7 @@ describe("completing, discarding and undoing", () => {
   });
 
   describe.each([
-    ["the source form", "6000ms", "260ms"],
+    ["the source form (a control: it passed before the fix, and keeps dev and production in step)", "6000ms", "260ms"],
     ["the minified form", "6s", ".26s"],
     ["the minified form with a zero", "6s", "0.26s"],
     ["padded with spaces", "  6s ", " .26s  "],

@@ -1,10 +1,14 @@
 import { join } from "node:path";
 import { build, type Rollup } from "vite";
+import viteConfig from "../../vite.config";
 import { cssTimeMs } from "../lib/cssTime";
 
 /**
  * The production build minifies the stylesheet (`6000ms` becomes `6s`), and JavaScript reads some tokens back from it:
  * the Undo window. This builds the token file the way `vite build` does and reads the times the way the app does.
+ *
+ * It builds with `configFile: false` and Vite's own defaults for the CSS, which are what `web/vite.config.ts` gives the
+ * real build while it has no `build` section. Keep the two in step: the test below fails if the config gets one.
  */
 async function builtTokens(): Promise<string> {
   const result = await build({
@@ -25,3 +29,8 @@ test("the times JavaScript reads from the built stylesheet are 6000 and 260 mill
   expect(cssTimeMs(tokenIn(css, "--motion-undo"))).toBe(6000);
   expect(cssTimeMs(tokenIn(css, "--motion-leave"))).toBe(260);
 }, 30_000);
+
+test("vite.config.ts has no build options, so the build above is the real build", () => {
+  const config = typeof viteConfig === "function" ? viteConfig({ command: "build", mode: "production" }) : viteConfig;
+  expect((config as { build?: unknown }).build).toBeUndefined();
+});
