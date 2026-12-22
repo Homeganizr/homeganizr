@@ -1,9 +1,23 @@
-# The only build context the Dockerfile uses is backend/. Send nothing else to
-# the daemon (or a remote BuildKit cache), and never any secret file.
+# The Dockerfile (backend/Dockerfile) builds from the repository root and reads
+# backend/ and web/ only. Send nothing else to the daemon (or a remote BuildKit
+# cache), and never any secret file or local build output.
 *
 !backend/
+!web/
+
+# Dependencies and build output are rebuilt in the image, never taken from here.
+**/node_modules
+web/dist
+web/coverage
+web/screenshots
+web/blob-report
+web/playwright-report
+web/test-results
+backend/bin
+backend/internal/webui/dist
+
+# Secrets and local settings.
 **/.env
 **/.env.*
 **/*.pem
 **/*.key
-backend/bin

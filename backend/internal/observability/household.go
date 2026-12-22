@@ -16,6 +16,19 @@ type (
 type requestFacts struct {
 	mu          sync.Mutex
 	householdID string
+	route       string
+}
+
+func (f *requestFacts) setRoute(route string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.route = route
+}
+
+func (f *requestFacts) routeLabel() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.route
 }
 
 func (f *requestFacts) setHouseholdID(id string) {
@@ -44,6 +57,19 @@ func WithHouseholdID(ctx context.Context, id string) context.Context {
 		f.setHouseholdID(id)
 	}
 	return context.WithValue(ctx, householdIDKey{}, id)
+}
+
+// RouteWeb is the route label of the requests the web app's handler serves:
+// its pages and files. They match no route pattern, and are not "unmatched".
+const RouteWeb = "web"
+
+// SetRoute gives the request ctx belongs to a fixed route label, for a handler
+// that serves many paths under no route pattern of its own. The label is
+// metric and log data: it must come from a fixed set, never from the request.
+func SetRoute(ctx context.Context, route string) {
+	if f, ok := ctx.Value(requestFactsKey{}).(*requestFacts); ok {
+		f.setRoute(route)
+	}
 }
 
 func householdIDFrom(ctx context.Context) string {

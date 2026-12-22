@@ -151,11 +151,19 @@ sh -c 'trap "kill 0" EXIT INT TERM; npm --prefix web run dev -- --strictPort & (
 """
 
 [tasks.build]
-description = "Build backend binary and web bundle"
+description = "Build the web bundle, then the backend binary with the web app embedded (bin/homeganizr)"
 run = [
+  { task = "build:web" },
   "cd backend && go build -ldflags \"-X main.version=$(git describe --tags --always --dirty 2>/dev/null || echo dev)\" -o ../bin/homeganizr ./cmd/homeganizr",
-  # No tsc here: mise run lint type-checks (npm run build still does, for anyone who calls it directly).
+]
+
+[tasks."build:web"]
+description = "Bundle the web app and copy it into backend/internal/webui/dist, where go:embed reads it (git-ignored)"
+# No tsc here: mise run lint type-checks (npm run build still does, for anyone who calls it directly).
+run = [
   "npm --prefix web run build:bundle",
+  "find backend/internal/webui/dist -mindepth 1 ! -name .gitkeep -delete",
+  "cp -R web/dist/. backend/internal/webui/dist/",
 ]
 
 [tasks.test]

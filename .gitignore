@@ -7,6 +7,9 @@ bin/
 /backend/homeganizr
 node_modules/
 web/dist/
+# The web app copied in for go:embed (mise run build:web); .gitkeep keeps the directory
+/backend/internal/webui/dist/*
+!/backend/internal/webui/dist/.gitkeep
 web/coverage/
 *.test
 *.out

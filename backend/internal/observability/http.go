@@ -72,10 +72,15 @@ func MethodLabel(method string) string {
 	return "OTHER"
 }
 
-// routePattern returns the matched chi route pattern, or "unmatched". A
-// request that reached a mounted router without matching a route there has
-// only the mount's catch-all pattern ("/*"), which is not a route either.
-func routePattern(r *http.Request) string {
+// routePattern returns the label a request is recorded under: the one its
+// handler set with SetRoute (the web app's), else the matched chi route
+// pattern, or "unmatched". A request that reached a mounted router without
+// matching a route there has only the mount's catch-all pattern ("/*"),
+// which is not a route either.
+func routePattern(r *http.Request, facts *requestFacts) string {
+	if label := facts.routeLabel(); label != "" {
+		return label
+	}
 	if rc := chi.RouteContext(r.Context()); rc != nil {
 		if p := rc.RoutePattern(); p != "" && p != "/*" {
 			return p
@@ -109,7 +114,7 @@ func (m *Metrics) Middleware(logger *slog.Logger, quietRoutes ...string) func(ht
 			if status == 0 {
 				status = http.StatusOK
 			}
-			route := routePattern(r)
+			route := routePattern(r, facts)
 			elapsed := time.Since(start)
 			method := MethodLabel(r.Method)
 			labels := []string{method, route, strconv.Itoa(status)}

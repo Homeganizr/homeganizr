@@ -356,6 +356,35 @@ func TestPanicAnswerFollowsTheLanguage(t *testing.T) {
 	}
 }
 
+// A handler that serves many paths under no route pattern sets a fixed label:
+// the metric and the request line use it, and a quiet route's success is Debug.
+func TestSetRouteGivesAFixedLabel(t *testing.T) {
+	var buf bytes.Buffer
+	m := observability.NewMetrics()
+	r := chi.NewRouter()
+	r.Use(m.Middleware(observability.NewLogger(&buf, slog.LevelDebug), observability.RouteWeb))
+	r.Mount("/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		observability.SetRoute(r.Context(), observability.RouteWeb)
+		if r.URL.Path == "/broken" {
+			w.WriteHeader(http.StatusInternalServerError)
+		}
+	}))
+
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/some/page/42", nil))
+	r.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/broken", nil))
+
+	out := scrape(t, m)
+	assert.Contains(t, out, `homeganizr_http_requests_total{method="GET",route="web",status="200"} 1`)
+	assert.Contains(t, out, `homeganizr_http_requests_total{method="GET",route="web",status="500"} 1`)
+	assert.NotContains(t, out, `route="unmatched"`)
+	assert.NotContains(t, out, "/some/page/42")
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	require.Len(t, lines, 2)
+	assert.Contains(t, lines[0], `"level":"DEBUG"`)
+	assert.Contains(t, lines[0], `"route":"web"`)
+	assert.Contains(t, lines[1], `"level":"INFO"`, "an error keeps its level")
+}
+
 // net/http's own report of a panic that nobody recovered keeps the stack and
 // drops the address and the value; every other line passes as it was.
 func TestServerErrorHandlerWithholdsThePanicValue(t *testing.T) {

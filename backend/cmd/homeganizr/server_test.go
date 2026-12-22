@@ -73,13 +73,19 @@ func newStack(t *testing.T, cfg config.HTTPConfig) stack {
 // not_signed_in. newAppStack is the whole app, over a database.
 func newStackWith(t *testing.T, cfg config.HTTPConfig, p *pinger) stack {
 	t.Helper()
+	return newStackWithWeb(t, cfg, p, nil)
+}
+
+// newStackWithWeb is newStackWith with web as the web app the server serves.
+func newStackWithWeb(t *testing.T, cfg config.HTTPConfig, p *pinger, web http.Handler) stack {
+	t.Helper()
 	logger, rec := logtest.New(t)
 	m := observability.NewMetrics()
 	repo := querylog.NewHealthRepository(p, querylog.NewQueryLog(time.Hour))
 	h := handler.New(service.NewHealthService(repo, "t"), nil, nil, nil)
 	apiHandler, srv, err := newAPI(h, m, cfg, logger, "t", apiAuth{})
 	require.NoError(t, err)
-	return stack{public: newPublicHandler(apiHandler, srv, m, cfg, logger, clientaddr.New(nil)), metrics: m, pinger: p, logs: rec}
+	return stack{public: newPublicHandler(apiHandler, srv, m, cfg, logger, clientaddr.New(nil), web), metrics: m, pinger: p, logs: rec}
 }
 
 func (s stack) do(t *testing.T, method, target, body string) *httptest.ResponseRecorder {
