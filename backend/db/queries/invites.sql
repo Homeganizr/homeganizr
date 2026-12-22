@@ -33,10 +33,10 @@ WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL;
 -- name: ProposeInvitePending :one
 -- Sending again: a new link beside the one in use, which keeps working until
 -- the mail server accepts the email that carries the new one. The answer is
--- the invite as it will be once the new link has taken its place.
+-- the invite as it stands now: the link in use, with its own end.
 UPDATE invites SET next_token_hash = @token_hash, next_sent_at = @at, next_expires_at = @expires_at
 WHERE household_id = @household_id AND id = @id AND deleted_at IS NULL
-RETURNING id, household_id, email, name, created_at, next_sent_at::timestamptz AS sent_at, next_expires_at::timestamptz AS expires_at;
+RETURNING id, household_id, email, name, created_at, sent_at, expires_at;
 
 -- name: PromoteInvitePending :one
 -- The mail server accepted the email of the pending link whose hash is given:

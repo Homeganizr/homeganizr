@@ -2712,7 +2712,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The invite, with its new end (its unchanged end when no message went out). */
+            /** @description The invite as it stands now: the earlier link and its own end. The new end shows once the mail server has accepted the email, in the list the owner's connections reload on invites.changed. */
             200: {
                 headers: {
                     [name: string]: unknown;

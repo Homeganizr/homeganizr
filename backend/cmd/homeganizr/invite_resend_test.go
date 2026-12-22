@@ -145,9 +145,10 @@ func TestAnAcceptedResendRetiresTheEarlierLinkOnlyOnceAccepted(t *testing.T) {
 
 	release := sender.holdMail()
 	s.clock.Advance(time.Minute)
+	newEnd := s.clock.Now().Add(7 * 24 * time.Hour)
 	again := ada.resend(t, inv.Id)
 	second := inviteToken(t, sender.heldMail(t))
-	assert.True(t, again.ExpiresAt.After(inv.ExpiresAt), "the answer is the invite with its new link")
+	assert.Equal(t, inv.ExpiresAt, again.ExpiresAt, "the answer is the invite as it stands: the earlier link, with its end")
 
 	// The mail server has not answered: the earlier link is still the
 	// invite's, with its end, in the owner's list.
@@ -156,7 +157,7 @@ func TestAnAcceptedResendRetiresTheEarlierLinkOnlyOnceAccepted(t *testing.T) {
 
 	release()
 	s.waitUntilRetired(t, first)
-	require.Eventually(t, func() bool { return ada.invites(t)[0].ExpiresAt.Equal(again.ExpiresAt) }, 5*time.Second, 5*time.Millisecond)
+	require.Eventually(t, func() bool { return ada.invites(t)[0].ExpiresAt.UTC().Equal(newEnd) }, 5*time.Second, 5*time.Millisecond)
 	joinRefused(t, s, first)
 	_, me := s.join(t, second, testPassword)
 	assert.Equal(t, "Kim", me.Member.Name)
@@ -231,10 +232,12 @@ func TestAResendKeepsTheEarlierLinkToItsOwnEnd(t *testing.T) {
 
 	sender.refuse.Store(false)
 	s.clock.Advance(time.Minute)
+	newEnd := s.clock.Now().Add(7 * 24 * time.Hour)
 	again := ada.resend(t, inv.Id)
+	assert.Equal(t, inv.ExpiresAt, again.ExpiresAt, "the answer shows the earlier end")
 	second := inviteToken(t, s.mailbox.receive(t))
-	assert.Equal(t, s.clock.Now().Add(7*24*time.Hour), again.ExpiresAt.UTC())
 	s.waitUntilRetired(t, first)
+	require.Eventually(t, func() bool { return ada.invites(t)[0].ExpiresAt.UTC().Equal(newEnd) }, 5*time.Second, 5*time.Millisecond, "the new end shows once the mail was accepted")
 	s.join(t, second, testPassword)
 }
 

@@ -268,8 +268,8 @@ func (h *heldCookies) WriteHeader(int)             {}
 
 // SendHeldCookies adds to w the cookies the authentication of an upgrade
 // kept back for the 101 answer: the session's, sent again with its life, and
-// the devices'. The handler calls it just before it takes the connection
-// over, so a handshake it refuses sends none.
+// the devices'. The live handler calls it as the answer becomes 101, so a
+// handshake refused for any reason sends none.
 func SendHeldCookies(ctx context.Context, w http.ResponseWriter) {
 	if held, ok := ctx.Value(heldCookiesKey{}).(*heldCookies); ok {
 		for _, v := range held.header.Values("Set-Cookie") {

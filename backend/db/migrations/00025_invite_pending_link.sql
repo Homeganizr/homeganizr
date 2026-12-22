@@ -31,6 +31,7 @@ ALTER TABLE public.invites
     ),
     ADD CONSTRAINT invites_next_expiry_after_send CHECK (next_expires_at > next_sent_at),
     ADD CONSTRAINT invites_next_sent_after_create CHECK (next_sent_at >= created_at),
+    ADD CONSTRAINT invites_next_differs CHECK (next_token_hash <> token_hash),
     ADD CONSTRAINT invites_next_token_hash_key UNIQUE (next_token_hash);
 
 DROP POLICY invites_presented_read ON public.invites;
@@ -149,6 +150,7 @@ $$;
 
 ALTER TABLE public.invites
     DROP CONSTRAINT invites_next_token_hash_key,
+    DROP CONSTRAINT invites_next_differs,
     DROP CONSTRAINT invites_next_sent_after_create,
     DROP CONSTRAINT invites_next_expiry_after_send,
     DROP CONSTRAINT invites_next_shape,

@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -82,12 +83,12 @@ func TestInviteRepository(t *testing.T) {
 		assert.Equal(t, []uuid.UUID{kim.ID, lee.ID}, []uuid.UUID{list[0].ID, list[1].ID}, "the oldest first")
 
 		// Sending again proposes a new token and end, and answers with the
-		// invite as it will be once they take effect.
+		// invite as it stands: the link in use, with its own end.
 		later := at.Add(time.Hour)
 		renewed, err := invites.Propose(ctx, kim.ID, inviteHash("kim2"), later, later.Add(time.Hour))
 		require.NoError(t, err)
-		assert.Equal(t, later, renewed.SentAt.UTC())
-		assert.Equal(t, later.Add(time.Hour), renewed.ExpiresAt.UTC())
+		assert.Equal(t, at, renewed.SentAt.UTC(), "the earlier link, as sent")
+		assert.Equal(t, at.Add(7*24*time.Hour), renewed.ExpiresAt.UTC(), "with its own end")
 		assert.Equal(t, at, renewed.CreatedAt.UTC())
 		promoted, err := invites.Promote(ctx, kim.ID, inviteHash("kim2"))
 		require.NoError(t, err)
@@ -674,15 +675,15 @@ func TestAnInviteHasAPendingLinkBesideTheOneInUse(t *testing.T) {
 	}
 
 	// Proposing changes nothing about the link in use, and answers with the
-	// invite as it will be.
+	// invite as it stands.
 	var proposed store.Invite
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
 		var err error
 		proposed, err = invites.Propose(ctx, inv.ID, inviteHash("new"), later, end)
 		return err
 	}))
-	assert.True(t, proposed.ExpiresAt.Equal(end))
-	assert.True(t, proposed.SentAt.Equal(later))
+	assert.True(t, proposed.ExpiresAt.Equal(inv.ExpiresAt), "the end of the link in use")
+	assert.True(t, proposed.SentAt.Equal(inv.SentAt))
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
 		got, err := invites.Get(ctx, inv.ID)
 		require.NoError(t, err)
@@ -809,7 +810,8 @@ func TestEitherLinkOfAnInviteIsClaimedOnce(t *testing.T) {
 }
 
 // The pending link follows the table's rules: all three columns or none, an
-// end after its send, a hash of the right length, unique.
+// end after its send, a hash of the right length, unique, and not the hash
+// of the link in use.
 func TestAPendingInviteLinkFollowsTheTableRules(t *testing.T) {
 	d := newTenancyDB(t)
 	ctx := t.Context()
@@ -824,6 +826,12 @@ func TestAPendingInviteLinkFollowsTheTableRules(t *testing.T) {
 		_, err := d.superuser.Exec(ctx, `UPDATE invites SET `+set+` WHERE id = $1`, inv.ID)
 		assert.Equal(t, "23514", pgCode(err), name)
 	}
+	_, err := d.superuser.Exec(ctx, `UPDATE invites SET next_token_hash = token_hash, next_sent_at = created_at,
+		next_expires_at = created_at + interval '1 day' WHERE id = $1`, inv.ID)
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, err, &pgErr, "the hash of the link in use")
+	assert.Equal(t, "23514", pgErr.Code)
+	assert.Equal(t, "invites_next_differs", pgErr.ConstraintName)
 	other := d.addInvite(t, hh, "lee@example.com", inviteHash("lee"))
 	for _, id := range []uuid.UUID{inv.ID, other.ID} {
 		_, err := d.superuser.Exec(ctx, `UPDATE invites SET next_token_hash = sha256('same'::bytea), next_sent_at = created_at,

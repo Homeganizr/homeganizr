@@ -304,7 +304,7 @@ func (q *Queries) PromoteInvitePending(ctx context.Context, arg PromoteInvitePen
 const proposeInvitePending = `-- name: ProposeInvitePending :one
 UPDATE invites SET next_token_hash = $1, next_sent_at = $2, next_expires_at = $3
 WHERE household_id = $4 AND id = $5 AND deleted_at IS NULL
-RETURNING id, household_id, email, name, created_at, next_sent_at::timestamptz AS sent_at, next_expires_at::timestamptz AS expires_at
+RETURNING id, household_id, email, name, created_at, sent_at, expires_at
 `
 
 type ProposeInvitePendingParams struct {
@@ -327,7 +327,7 @@ type ProposeInvitePendingRow struct {
 
 // Sending again: a new link beside the one in use, which keeps working until
 // the mail server accepts the email that carries the new one. The answer is
-// the invite as it will be once the new link has taken its place.
+// the invite as it stands now: the link in use, with its own end.
 func (q *Queries) ProposeInvitePending(ctx context.Context, arg ProposeInvitePendingParams) (ProposeInvitePendingRow, error) {
 	row := q.db.QueryRow(ctx, proposeInvitePending,
 		arg.TokenHash,

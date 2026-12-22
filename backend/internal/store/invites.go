@@ -65,7 +65,8 @@ type InviteRepository interface {
 	// Propose gives the invite a pending link beside the one in use, which
 	// keeps working: the new token and its end take the place of the old
 	// ones only when Promote says the mail server accepted the email. It
-	// returns the invite as it will be then. A pending link that was never
+	// returns the invite as it stands now, with the link in use and its own
+	// end; the new end shows once Promote has run. A pending link that was never
 	// promoted is replaced. ErrNotFound for an invite of another household.
 	Propose(ctx context.Context, id uuid.UUID, tokenHash []byte, at, expiresAt time.Time) (Invite, error)
 	// Promote makes the pending link with this hash the invite's link: the

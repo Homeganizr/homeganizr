@@ -304,7 +304,8 @@ func (s *MembershipService) room(ctx context.Context, email string) error {
 // accepts the email that carries the new one; the worker then makes the new
 // link the invite's only one (deliver), and when the mail is not accepted it
 // forgets the new link, leaving the old one and its end as they were. The
-// answer is the invite as it will be once the new link has taken its place.
+// answer is the invite as it stands now, with the link in use and its own
+// end: the new end shows in the list once the new link has taken its place.
 // A message the deployment-wide cooldown drops changes nothing: the link
 // already sent keeps working until its end, and the answer is the same.
 func (s *MembershipService) Resend(ctx context.Context, inviteID uuid.UUID) (store.Invite, error) {
@@ -631,7 +632,9 @@ func lifetimeDays(d time.Duration) int {
 // the new link replaces the old one; when it does not (the server refused
 // it, the send timed out, the worker is stopping, the address could not be
 // looked up), the new link is forgotten and the old one keeps working, with
-// its own end. A first invite has one link and nothing to decide.
+// its own end. An address with an account gets a note without a link, so
+// there is no new link to take its place either: the pending one is
+// forgotten too. A first invite has one link and nothing to decide.
 func (s *MembershipService) deliver(ctx context.Context, job inviteDelivery) {
 	ctx = observability.WithRequestID(ctx, job.requestID)
 	used, err := s.mail.hasAccount(ctx, job.email)
@@ -641,7 +644,7 @@ func (s *MembershipService) deliver(ctx context.Context, job inviteDelivery) {
 	}
 	log := observability.FromContext(ctx)
 	if job.pending != nil {
-		if err != nil {
+		if err != nil || used {
 			s.dropPending(ctx, job)
 		} else {
 			s.promotePending(ctx, job)
@@ -660,23 +663,54 @@ func (s *MembershipService) deliver(ctx context.Context, job inviteDelivery) {
 // has answered, which runs even when the worker is stopping.
 const inviteCleanupTimeout = 5 * time.Second
 
+// Retiring the earlier link is retried a few times, as the mail server has
+// already accepted the email: a short failure of the database must not
+// leave both links working. The whole effort has its own bound.
+const (
+	invitePromoteAttempts = 4
+	invitePromoteTimeout  = 15 * time.Second
+)
+
+// invitePromoteBackoff is the wait after the first failed attempt; each
+// further wait doubles. A variable so that a test does not wait for it.
+var invitePromoteBackoff = 100 * time.Millisecond
+
 // promotePending makes the pending link of job the invite's link, now that
 // the mail server has accepted its email, and tells the owner's windows. It
-// does nothing when that link is no longer the pending one. A failure is
-// logged at Warn: both links then keep working until the old one runs out
-// or a new send replaces the pending one, and the invite can still be sent
-// again.
+// does nothing when that link is no longer the pending one. It tries a few
+// times with a growing pause, on a context that a worker stopping does not
+// cancel, bounded by invitePromoteTimeout. When every attempt fails it logs
+// at Error, with no token or hash: both links then keep working until the
+// old one runs out or a new send replaces the pending one, and a claim by
+// either deletes the invite, so they are never both accepted.
 func (s *MembershipService) promotePending(ctx context.Context, job inviteDelivery) {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), inviteCleanupTimeout)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), invitePromoteTimeout)
 	defer cancel()
 	var promoted bool
-	err := s.accounts.HouseholdTx.Do(tenant.With(ctx, job.household), func(ctx context.Context) error {
-		var err error
-		promoted, err = s.invites.Promote(ctx, job.invite, job.pending)
-		return err
-	})
+	var err error
+	wait := invitePromoteBackoff
+	for attempt := 1; ; attempt++ {
+		err = s.accounts.HouseholdTx.Do(tenant.With(ctx, job.household), func(ctx context.Context) error {
+			var err error
+			promoted, err = s.invites.Promote(ctx, job.invite, job.pending)
+			return err
+		})
+		if err == nil || attempt == invitePromoteAttempts {
+			break
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			err = ctx.Err()
+		case <-timer.C:
+			wait *= 2
+			continue
+		}
+		break
+	}
 	if err != nil {
-		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "earlier invite link not retired",
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "earlier invite link not retired",
 			slog.String(observability.KeyInviteID, job.invite.String()), observability.Err(err))
 		return
 	}
