@@ -3,6 +3,9 @@ package observability_test
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -106,7 +109,7 @@ func TestPanicIsLoggedCountedAndAnswered(t *testing.T) {
 	assert.NotContains(t, rec.Body.String(), "secret")
 	assert.JSONEq(t, `{"code":"internal","message":"internal error"}`, rec.Body.String())
 	assert.Contains(t, buf.String(), `"msg":"panic in handler"`)
-	assert.Contains(t, buf.String(), `secret internal detail`)
+	assert.NotContains(t, buf.String(), `secret internal detail`, "the panic value stays out of the log")
 	assert.Contains(t, buf.String(), `"msg":"request"`, "the request line is still written")
 	assert.Contains(t, buf.String(), `"status":500`)
 	out := scrape(t, m)
@@ -261,9 +264,59 @@ func TestPanicLineCarriesTheStack(t *testing.T) {
 	errs := rec.AtLevel("ERROR")
 	require.Len(t, errs, 1)
 	assert.Equal(t, "panic in handler", errs[0].Message)
-	assert.Equal(t, "kaboom", errs[0].Str(observability.KeyPanic))
+	assert.Equal(t, "string", errs[0].Str(observability.KeyPanicType))
+	assert.NotContains(t, rec.Text(), "kaboom", "the value of a panic is never logged")
 	assert.Contains(t, errs[0].Str(observability.KeyStack), "http_test.go")
 	assert.Equal(t, res.Header().Get(observability.HeaderRequestID), errs[0].Str(observability.KeyRequestID))
+}
+
+// A panic value can carry household content, a title or a name inside an
+// error message. The log keeps the Go type of the value and the stack, and
+// nothing of the value itself.
+func TestPanicLineCarriesNoValue(t *testing.T) {
+	const marker = "SECRET-HOUSEHOLD-TITLE"
+	for name, tc := range map[string]struct {
+		value    any
+		wantType string
+	}{
+		"a string":        {marker, "string"},
+		"an error":        {errors.New("cannot save " + marker), "*errors.errorString"},
+		"a wrapped error": {fmt.Errorf("task %q: %w", marker, errors.New(marker)), "*fmt.wrapError"},
+		"a struct":        {struct{ Title string }{marker}, "struct { Title string }"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logger, rec := logtest.New(t)
+			m := observability.NewMetrics()
+			r := chi.NewRouter()
+			r.Use(observability.RequestID, m.Middleware(logger), m.Recoverer())
+			r.Get("/boom", func(http.ResponseWriter, *http.Request) { panic(tc.value) })
+			res := httptest.NewRecorder()
+			r.ServeHTTP(res, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/boom", nil))
+
+			assert.Equal(t, http.StatusInternalServerError, res.Code)
+			assert.NotContains(t, rec.Text(), marker, "nothing of the panic value reaches the log")
+			errs := rec.AtLevel("ERROR")
+			require.Len(t, errs, 1)
+			assert.Equal(t, tc.wantType, errs[0].Str(observability.KeyPanicType))
+			assert.Contains(t, errs[0].Str(observability.KeyStack), "http_test.go")
+		})
+	}
+}
+
+// LogPanic is the one place that logs a recovered value; it is also called
+// directly by code that recovers outside the HTTP middleware.
+func TestLogPanicKeepsTheTypeAndTheStackOnly(t *testing.T) {
+	const marker = "SECRET-ROOM-NAME"
+	ctx, rec := logtest.Context(t, t.Context())
+	func() {
+		defer func() { observability.LogPanic(ctx, recover()) }()
+		panic(fmt.Errorf("room %q: %w", marker, io.ErrUnexpectedEOF))
+	}()
+	assert.NotContains(t, rec.Text(), marker)
+	errs := rec.AtLevel("ERROR")
+	require.Len(t, errs, 1)
+	assert.Equal(t, "*fmt.wrapError", errs[0].Str(observability.KeyPanicType))
+	assert.Contains(t, errs[0].Str(observability.KeyStack), "TestLogPanicKeepsTheTypeAndTheStackOnly")
 }
 
 // The timeout answer is in the request's language.
