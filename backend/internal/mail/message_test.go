@@ -87,6 +87,17 @@ func TestRenderRejectsUnsafeHeadersAndLinks(t *testing.T) {
 			m.Link, m.LinkText = "https://example.test/confirm", "Open"
 			m.LinkLine = "Open: https://example.test/confirm\nBcc: other@example.test"
 		}, "invalid email link"},
+		{"line separator in line", linkLineWith("\u2028"), "invalid email link"},
+		{"paragraph separator in line", linkLineWith("\u2029"), "invalid email link"},
+		{"bidi mark in line", linkLineWith("\u200e"), "invalid email link"},
+		{"bidi override in line", linkLineWith("\u202e"), "invalid email link"},
+		{"zero-width space in line", linkLineWith("\u200b"), "invalid email link"},
+		{"zero-width space in label", func(m *Message) {
+			m.Link, m.LinkText = "https://example.test/confirm", "Op\u200ben"
+			m.LinkLine = "Open: https://example.test/confirm"
+		}, "invalid email link"},
+		{"line separator in subject", func(m *Message) { m.Subject += "\u2028Bcc" }, "invalid email subject"},
+		{"bidi override in subject", func(m *Message) { m.Subject += "\u202e" }, "invalid email subject"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			message := example
@@ -95,6 +106,22 @@ func TestRenderRejectsUnsafeHeadersAndLinks(t *testing.T) {
 			require.EqualError(t, err, tc.want)
 		})
 	}
+}
+
+// linkLineWith edits a message so its link line carries the given character.
+func linkLineWith(char string) func(*Message) {
+	return func(m *Message) {
+		m.Link, m.LinkText = "https://example.test/confirm", "Open"
+		m.LinkLine = "Open" + char + ": https://example.test/confirm"
+	}
+}
+
+func TestRenderAcceptsANoBreakSpaceBeforeTheColon(t *testing.T) {
+	message := example
+	message.Link, message.LinkText = "https://example.test/confirm", "Ouvrir"
+	message.LinkLine = "Ouvrir\u00a0: https://example.test/confirm"
+	_, err := render(from, message, time.Time{})
+	require.NoError(t, err)
 }
 
 func readPart(t *testing.T, parts *multipart.Reader, contentType string) string {

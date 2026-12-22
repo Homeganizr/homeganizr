@@ -233,7 +233,8 @@ export function NowScreen() {
   const openSection = section("still_open", openId, t("screens.now.openSection"), t("screens.now.openNote"), false);
   const anySection = section("any_time", anyId, t("screens.now.anySection"), t("screens.now.anyNote"), false);
 
-  const showError = useErrorView(now.isError, Boolean(now.data));
+  const errorView = useErrorView(now.isError, Boolean(now.data), readMessage);
+  const showError = errorView.show;
   const tryAgain = (
     <Button
       size="sm"
@@ -275,7 +276,7 @@ export function NowScreen() {
 
         {now.isPending && !showError ? <p className={styles.hint}>{t("screens.now.loading")}</p> : null}
         {showError && !now.data ? (
-          <EmptyState title={readMessage ?? t("screens.now.loadFailed")} action={tryAgain} />
+          <EmptyState title={errorView.message ?? t("screens.now.loadFailed")} action={tryAgain} />
         ) : null}
         {/* A refresh the server refused (while the list is being brought up to date): the list stays, and the reason is said. */}
         {now.isError && now.data ? (

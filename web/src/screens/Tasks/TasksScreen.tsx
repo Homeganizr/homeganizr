@@ -96,7 +96,8 @@ export function TasksScreen() {
   const data = list.data;
   // The error view stays while the retry's read is on its way (a first read that failed is "pending" again meanwhile), so
   // the focused key is not removed under the member; once the read lands and the view goes, focus is put somewhere that stays.
-  const showError = useErrorView(list.isError, Boolean(data));
+  const errorView = useErrorView(list.isError, Boolean(data), readMessage);
+  const showError = errorView.show;
   const hadError = useRef(false);
   useEffect(() => {
     if (showError) {
@@ -209,7 +210,7 @@ export function TasksScreen() {
       {filters.region}
       {list.isPending && !showError ? <p className={styles.hint}>{t("screens.tasks.loading")}</p> : null}
       {showError && !data ? (
-        <EmptyState title={readMessage ?? t("screens.tasks.loadFailed")} action={tryAgain} />
+        <EmptyState title={errorView.message ?? t("screens.tasks.loadFailed")} action={tryAgain} />
       ) : null}
       {/* A refresh the server refused (while the household is being brought up to date): the list stays, and the reason is said. */}
       {list.isError && data ? (

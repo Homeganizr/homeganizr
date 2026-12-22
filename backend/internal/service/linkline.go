@@ -5,9 +5,10 @@ import (
 	"golang.org/x/text/language"
 )
 
-// linkLine renders the plain-text line that carries a link in the member's
-// language, so each catalogue can place punctuation before the colon itself.
-func linkLine(lang language.Tag, linkText i18n.MessageID, link string) string {
-	label := i18n.Render(lang, linkText, nil)
-	return i18n.Render(lang, i18n.MailLinkLine, i18n.Data{"Text": label, "Link": link})
+// linkLine renders the link's label once and the plain-text line that carries
+// the link in the member's language, so each catalogue can place punctuation
+// before the colon itself.
+func linkLine(lang language.Tag, linkText i18n.MessageID, link string) (label, line string) {
+	label = i18n.Render(lang, linkText, nil)
+	return label, i18n.Render(lang, i18n.MailLinkLine, i18n.Data{"Text": label, "Link": link})
 }

@@ -410,6 +410,9 @@ describe("trying again", () => {
     expect(again).toHaveAttribute("aria-busy", "true");
     expect(again).toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByText("Loading the tasks...")).toBeNull();
+    // The title still says the server's words, not the generic line, while the retry is on its way.
+    expect(screen.getByText("Busy.")).toBeVisible();
+    expect(screen.queryByText("The tasks could not be loaded.")).toBeNull();
     release();
     expect(await screen.findByRole("link", { name: "Fix the squeaky door" })).toBeVisible();
     expect(screen.getByRole("searchbox", { name: "Find" })).toHaveFocus();
