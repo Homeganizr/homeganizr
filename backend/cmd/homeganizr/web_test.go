@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/webui"
 )
 
@@ -28,7 +29,7 @@ func newWebStack(t *testing.T) stack {
 
 func TestWebClientRoutesAnswerThePage(t *testing.T) {
 	s := newWebStack(t)
-	for _, target := range []string{"/", "/rooms/abc", "/rooms/abc/", "/house", "/api-assets/app.js", "/apix", "/mcpx", "/API/v1/health"} {
+	for _, target := range []string{"/", "/rooms/abc", "/rooms/abc/", "/house", "/assetsx", "/api-assets/app.js", "/apix", "/mcpx", "/API/v1/health"} {
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			rec := s.do(t, method, target, "")
 			assert.Equal(t, http.StatusOK, rec.Code, method+" "+target)
@@ -131,4 +132,54 @@ func TestWithoutAWebAppNonAPIPathsAreNotFound(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, rec.Code, target)
 		assert.JSONEq(t, `{"code":"not_found","message":"no such path"}`, rec.Body.String(), target)
 	}
+}
+
+// A missing file under assets/, and the directory itself, are the API's
+// not-found: never the page, never a listing, and not kept by a cache.
+func TestWebAssetsDirectoryAndMissingAssetsAreNotFound(t *testing.T) {
+	s := newWebStack(t)
+	for _, target := range []string{"/assets", "/assets/", "/assets/missing.js", "/assets/app-OLD.js"} {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			rec := s.do(t, method, target, "")
+			assert.Equal(t, http.StatusNotFound, rec.Code, method+" "+target)
+			assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"), method+" "+target)
+			assert.NotContains(t, rec.Body.String(), "the page", target)
+			assert.NotContains(t, rec.Body.String(), "app-1a2b.js", target)
+			if method == http.MethodGet {
+				assert.JSONEq(t, `{"code":"not_found","message":"no such path"}`, rec.Body.String(), target)
+			}
+		}
+	}
+}
+
+// Pages and files are recorded under their own route label, not "unmatched",
+// and a success is logged at Debug like the health check. A failure keeps
+// its level, and a path that matches nothing outside the web app keeps its
+// label.
+func TestWebRequestsHaveTheirOwnRouteAndLogLevel(t *testing.T) {
+	s := newWebStack(t)
+	s.do(t, http.MethodGet, "/rooms/abc", "")
+	s.do(t, http.MethodGet, "/assets/app-1a2b.js", "")
+	s.do(t, http.MethodHead, "/favicon.svg", "")
+	s.do(t, http.MethodGet, "/assets/missing.js", "")
+	s.do(t, http.MethodGet, "/api/v1/missing", "")
+
+	out := s.scrape(t)
+	assert.Contains(t, out, `homeganizr_http_requests_total{method="GET",route="web",status="200"} 2`)
+	assert.Contains(t, out, `homeganizr_http_requests_total{method="HEAD",route="web",status="200"} 1`)
+	assert.Contains(t, out, `homeganizr_http_requests_total{method="GET",route="web",status="404"} 1`)
+	assert.Contains(t, out, `homeganizr_http_requests_total{method="GET",route="unmatched",status="404"} 1`, "an unknown API path is still unmatched")
+	assert.NotContains(t, out, `route="unmatched",status="200"`)
+
+	lines := s.logs.Find("request")
+	require.Len(t, lines, 5)
+	for _, i := range []int{0, 1, 2} {
+		assert.Equal(t, "DEBUG", lines[i].Level, "a page or file served is logged at Debug")
+		assert.Equal(t, observability.RouteWeb, lines[i].Str(observability.KeyRoute))
+	}
+	assert.Equal(t, "INFO", lines[3].Level, "a failure keeps its level")
+	assert.Equal(t, observability.RouteWeb, lines[3].Str(observability.KeyRoute))
+	assert.Equal(t, "INFO", lines[4].Level)
+	assert.Equal(t, "unmatched", lines[4].Str(observability.KeyRoute))
+	assert.NotContains(t, s.logs.Text(), "/rooms/abc", "never the raw path")
 }

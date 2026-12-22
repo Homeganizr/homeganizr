@@ -23,11 +23,16 @@ COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
 COPY --from=web /src/web/dist ./internal/webui/dist
-# An image without the web app is a broken image: fail the build, do not ship it.
-RUN test -f internal/webui/dist/index.html
+# An image without the web app is a broken image. This one test, on the
+# builder's own platform, proves that the embed holds the real page and a real
+# script, and fails the build if the web files were not copied in.
+RUN CGO_ENABLED=0 HOMEGANIZR_REQUIRE_WEB=1 go test ./internal/webui -run '^TestEmbeddedFiles$'
 ARG VERSION=dev
 ARG TARGETOS
 ARG TARGETARCH
+# The version goes into -ldflags, which Go splits at spaces: refuse anything that
+# is not a plain version (a tag, or the output of git describe).
+RUN case "${VERSION}" in ''|*[!A-Za-z0-9._+-]*) echo "VERSION must use only letters, digits and . _ + -" >&2; exit 1;; esac
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/homeganizr ./cmd/homeganizr
 

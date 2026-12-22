@@ -61,7 +61,7 @@ func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *o
 		api.NoStore,
 		observability.RequestID,
 		i18n.Middleware,
-		metrics.Middleware(logger, healthRoute),
+		metrics.Middleware(logger, healthRoute, observability.RouteWeb),
 		metrics.Recoverer(),
 		observability.Timeout(cfg.RequestTimeout),
 		clients.Middleware,
@@ -83,6 +83,10 @@ func withWeb(apiHandler, web http.Handler) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if (r.Method == http.MethodGet || r.Method == http.MethodHead) && !isAPIPath(r.URL.Path) {
+			// Its own label in the metrics and the request line (logged at
+			// Debug below 400, like the health check): a page load is many
+			// requests, and none of them is an unmatched path.
+			observability.SetRoute(r.Context(), observability.RouteWeb)
 			web.ServeHTTP(w, r)
 			return
 		}

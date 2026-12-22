@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strings"
+	"regexp"
 	"testing"
 	"testing/fstest"
 
@@ -59,7 +59,7 @@ func do(t *testing.T, h http.Handler, method, target string) *httptest.ResponseR
 
 func TestAClientRouteAnswersTheIndexPage(t *testing.T) {
 	h := newHandler(t)
-	for _, target := range []string{"/", "/rooms/abc", "/rooms/abc/", "/assets", "/assets/", "/some/deep/route", "/index.html", "/api-assets/app.js", "/rooms/a.b"} {
+	for _, target := range []string{"/", "/rooms/abc", "/rooms/abc/", "/assetsx", "/some/deep/route", "/index.html", "/api-assets/app.js", "/rooms/a.b"} {
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			t.Run(method+" "+target, func(t *testing.T) {
 				rec := do(t, h, method, target)
@@ -104,6 +104,7 @@ func TestFilesAreServedWithTheirType(t *testing.T) {
 		"/assets/app-1a2b.css":  "text/css; charset=utf-8",
 		"/assets/font-9f.woff2": "font/woff2",
 		"/favicon.svg":          "image/svg+xml",
+		"/robots.txt":           "text/plain; charset=utf-8",
 	} {
 		rec := do(t, h, http.MethodGet, target)
 		assert.Equal(t, want, rec.Header().Get("Content-Type"), target)
@@ -132,10 +133,20 @@ func TestAssetsAreRevalidatedWithTheirTag(t *testing.T) {
 }
 
 func TestAMissingAssetIsNotTheIndexPage(t *testing.T) {
-	rec := do(t, newHandler(t), http.MethodGet, "/assets/app-OLD.js")
-	assert.Equal(t, http.StatusNotFound, rec.Code)
-	assert.Equal(t, "custom not found\n", rec.Body.String())
-	assert.NotContains(t, rec.Header().Get("Cache-Control"), "immutable")
+	h := newHandler(t)
+	// The directory itself is as missing as a file in it: no page, no listing.
+	for _, target := range []string{"/assets/app-OLD.js", "/assets", "/assets/", "/assets/sub/", "/assets/missing.js"} {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			rec := do(t, h, method, target)
+			assert.Equal(t, http.StatusNotFound, rec.Code, method+" "+target)
+			assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"), "a proxy must not keep the failure: "+target)
+			assert.NotContains(t, rec.Body.String(), "the page", target)
+			assert.NotContains(t, rec.Body.String(), "app-1a2b.js", target)
+			if method == http.MethodGet {
+				assert.Equal(t, "custom not found\n", rec.Body.String(), target)
+			}
+		}
+	}
 }
 
 func TestOnlyReadsAreServed(t *testing.T) {
@@ -250,14 +261,29 @@ func TestWithoutAnIndexThereIsNoWebApp(t *testing.T) {
 }
 
 // Whether the checkout has run the web build or not, the embedded files
-// either serve a page or say there is none: they never fail.
+// either serve a page or say there is none: they never fail. Where the build
+// runs (the image's Go stage) HOMEGANIZR_REQUIRE_WEB=1 turns "none" into a
+// failure, so that a wrong embed directive or a copy to the wrong folder
+// cannot pass: the real embed must serve the real page and a real asset.
 func TestEmbeddedFiles(t *testing.T) {
+	required := os.Getenv("HOMEGANIZR_REQUIRE_WEB") == "1"
 	h, err := webui.Embedded(nil)
 	if err != nil {
 		require.ErrorIs(t, err, webui.ErrNoIndex)
+		require.False(t, required, "HOMEGANIZR_REQUIRE_WEB=1 and no index.html is embedded: the web build was not copied into internal/webui/dist")
 		return
 	}
 	rec := do(t, h, http.MethodGet, "/rooms/abc")
 	assert.Equal(t, http.StatusOK, rec.Code)
-	assert.True(t, strings.Contains(rec.Body.String(), "<html"), "the embedded index is a page")
+	assert.Contains(t, rec.Body.String(), "<html", "the embedded index is a page")
+	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
+
+	// The page's own script is served, as an asset.
+	m := regexp.MustCompile(`/assets/[^"]+\.js`).FindString(rec.Body.String())
+	require.NotEmpty(t, m, "the page loads a script from /assets/")
+	asset := do(t, h, http.MethodGet, m)
+	assert.Equal(t, http.StatusOK, asset.Code)
+	assert.Equal(t, "public, max-age=31536000, immutable", asset.Header().Get("Cache-Control"))
+	assert.Equal(t, "text/javascript; charset=utf-8", asset.Header().Get("Content-Type"))
+	assert.Equal(t, http.StatusNotFound, do(t, h, http.MethodGet, "/assets/").Code)
 }

@@ -38,7 +38,8 @@ var ErrNoIndex = errors.New("webui: no index.html")
 const (
 	indexName = "index.html"
 	// Vite writes every file whose name carries a content hash under assets/.
-	assetsPrefix = "assets/"
+	assetsDir    = "assets"
+	assetsPrefix = assetsDir + "/"
 
 	cacheImmutable  = "public, max-age=31536000, immutable"
 	cacheNever      = "no-store"
@@ -137,6 +138,8 @@ func contentType(name string) string {
 		return "font/woff2"
 	case ".woff":
 		return "font/woff"
+	case ".txt":
+		return "text/plain; charset=utf-8"
 	case ".ico":
 		return "image/x-icon"
 	case ".webmanifest":
@@ -169,9 +172,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serve(w, r, f)
 		return
 	}
-	// A missing hashed asset is a missing file. Answering it with the page
-	// would hand HTML to a script tag, under a cache rule meant for scripts.
-	if strings.HasPrefix(name, assetsPrefix) {
+	// A missing hashed asset is a missing file, and so is the directory
+	// itself. Answering with the page would hand HTML to a script tag, under
+	// a cache rule meant for scripts. No cache keeps the failure: the name
+	// may exist in the next version.
+	if name == assetsDir || strings.HasPrefix(name, assetsPrefix) {
+		w.Header().Set("Cache-Control", cacheNever)
 		h.notFound.ServeHTTP(w, r)
 		return
 	}

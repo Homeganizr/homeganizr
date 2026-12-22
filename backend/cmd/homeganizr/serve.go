@@ -119,6 +119,8 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 		log.LogAttrs(ctx, slog.LevelInfo, "no web app is built in: serving the API only")
 	case err != nil:
 		return err
+	default:
+		log.LogAttrs(ctx, slog.LevelInfo, "serving the web app built into the binary")
 	}
 	public := newPublicHandler(apiHandler, mcpServer, metrics, cfg.HTTP, log, app.clients, web)
 
