@@ -30,6 +30,19 @@ check_password() {
 check_password POSTGRES_PASSWORD
 check_password POSTGRES_OWNER_PASSWORD
 check_password POSTGRES_APP_PASSWORD
+# The same value for two roles would let the application log in as the other
+# role (as the superuser, if it shares that one's), and undo the role split.
+# Only the names of the pair are printed, never a value.
+differ() {
+  a=$(printenv "$1" || true)
+  b=$(printenv "$2" || true)
+  if [ -n "$a" ] && [ "$a" = "$b" ]; then
+    problem "$1 and $2 are the same: every role needs a password of its own"
+  fi
+}
+differ POSTGRES_PASSWORD POSTGRES_OWNER_PASSWORD
+differ POSTGRES_PASSWORD POSTGRES_APP_PASSWORD
+differ POSTGRES_OWNER_PASSWORD POSTGRES_APP_PASSWORD
 
 # Trusted proxies: the app believes X-Forwarded-For from these addresses, so a
 # wide range lets anyone behind it choose the address the limits count.
@@ -40,13 +53,23 @@ trusted=${HOMEGANIZR_HTTP_TRUSTED_PROXIES:-}
 if [ -z "$trusted" ]; then
   problem "HOMEGANIZR_HTTP_TRUSTED_PROXIES is empty"
 else
+  # The shell drops an empty field at the end of a split, so a stray comma at either end or doubled is looked for here.
+  case "$(printf '%s' "$trusted" | tr -d ' ')" in
+    ,* | *, | *,,*) problem "HOMEGANIZR_HTTP_TRUSTED_PROXIES has an empty entry (a stray comma): list only addresses or subnets" ;;
+  esac
   old_ifs=$IFS
   IFS=,
   # shellcheck disable=SC2086 # splitting on commas is the point
   set -- $trusted
   IFS=$old_ifs
+  entries=0
   for item in "$@"; do
     item=$(printf '%s' "$item" | tr -d ' ')
+    [ -n "$item" ] || continue
+    entries=$((entries + 1))
+    case "$item" in
+      *[!0-9a-fA-F:./]*) problem "HOMEGANIZR_HTTP_TRUSTED_PROXIES: '$item' is not an address or a subnet"; continue ;;
+    esac
     case "$item" in
       */*)
         length=${item#*/}
@@ -63,6 +86,9 @@ else
         ;;
     esac
   done
+  if [ "$entries" -eq 0 ]; then
+    problem "HOMEGANIZR_HTTP_TRUSTED_PROXIES has no address in it"
+  fi
 fi
 
 # The backup folder is bind-mounted from the host, so it already exists when

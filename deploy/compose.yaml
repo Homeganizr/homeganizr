@@ -8,21 +8,32 @@
 # Set up:   cp .env.example .env       then fill in every empty value
 #           docker compose config      checks the file; a missing value stops it with a message
 # Start:    docker compose up -d
-# Upgrade:  set HOMEGANIZR_IMAGE_TAG in .env, then
+#           The database roles are made by an init script, once, on the first start of an empty
+#           volume. If that first start fails (the log of `postgres` says why, or the container
+#           stays "unhealthy"), the volume holds nothing yet: fix .env, then remove the stack with
+#           its volumes (docker compose down, with the option -v) and run `docker compose up -d`
+#           again. Do that on a first start only, never on a stack that holds data.
+# Upgrade:  set HOMEGANIZR_IMAGE_TAG in .env, then stop the old app first, so that it does not run
+#           while the migrations change the tables (a short outage):
+#           docker compose stop homeganizr
 #           docker compose pull && docker compose up -d
 #           (the migration run goes first; the app starts only when it ends well)
 # Back up now:   docker compose run --rm backup now
-#           (every night at HOMEGANIZR_BACKUP_TIME; the seven newest dumps stay)
+#           (every night at HOMEGANIZR_BACKUP_TIME; the seven newest dumps stay. A dump with no
+#           household row is refused: on a stack with no household yet the backup reports an
+#           error and turns unhealthy, until the first household exists.)
 # Restore a dump into a fresh stack (an empty volume, before the first `up -d`):
 #           docker compose up -d postgres
 #           docker compose --profile restore run --rm restore homeganizr-20261222T033000Z.dump
 #           docker compose up -d
 # Logs:     docker compose logs -f homeganizr
 #
-# Names that other containers on the proxy network can see: only the app, as
-# `homeganizr`, port 8080. PostgreSQL and Valkey are on a network with no way
-# out and no way in (`internal: true`), under names that cannot clash with a
-# neighbour's `postgres` on the proxy network.
+# Valkey runs here but the app does not use it yet (this file gives the app no setting for it).
+#
+# Names that other containers on the proxy network can see: the app, as `homeganizr`, port 8080.
+# PostgreSQL and Valkey are on a network with no way out and no way in (`internal: true`). The app
+# is on both networks and looks up `homeganizr-postgres` in both: keep any other container on the
+# proxy network from taking that name.
 
 name: homeganizr
 
@@ -74,6 +85,9 @@ services:
     restart: unless-stopped
     logging: *logging
     security_opt: ["no-new-privileges:true"]
+    # What the image's entrypoint needs to own the data folder and step down to the postgres user.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
     environment:
       # The bootstrap superuser (name: postgres). Only the backup and the
       # restore use it; the init script creates the two other roles.
@@ -85,9 +99,16 @@ services:
       # A directory, not a file: see the init script's header. Runs on an empty volume only.
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      # Over TCP on purpose: while the image runs the init scripts its temporary server listens on
-      # the socket only, so a check on the socket would pass too early.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d homeganizr"]
+      # Healthy only when the server answers over TCP (while the image runs the init scripts its
+      # temporary server listens on the socket only, so a socket check would pass too early) AND the
+      # init script's work is there: the database and both roles. A first start whose init script
+      # failed is not repaired by a restart (the image runs init scripts on an empty volume only),
+      # so it must show as unhealthy, and the stack stops here (see "Start" above).
+      test:
+        - CMD-SHELL
+        - >-
+          pg_isready -h 127.0.0.1 -U postgres -d homeganizr &&
+          [ "$$(psql -U postgres -d homeganizr -tAc "select count(*) from pg_roles where rolname in ('homeganizr_owner', 'homeganizr_app')")" = 2 ]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -155,7 +176,7 @@ services:
       HOMEGANIZR_SMTP_USERNAME: ${HOMEGANIZR_SMTP_USERNAME:-}
       HOMEGANIZR_SMTP_PASSWORD: ${HOMEGANIZR_SMTP_PASSWORD:-}
       HOMEGANIZR_SESSION_COOKIE_SECURE: ${HOMEGANIZR_SESSION_COOKIE_SECURE:-true}
-      HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN: ${HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN:-false}
+      HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN: ${HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN:-true}
       HOMEGANIZR_LOG_LEVEL: ${HOMEGANIZR_LOG_LEVEL:-info}
     depends_on:
       migrate:

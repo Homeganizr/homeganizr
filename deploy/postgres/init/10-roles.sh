@@ -37,13 +37,24 @@ for name in POSTGRES_PASSWORD POSTGRES_OWNER_PASSWORD POSTGRES_APP_PASSWORD; do
   fi
 done
 
+# One password for two roles would let the application log in as the other one
+# (the superuser, if it is that one): they must all differ.
+if [ "$POSTGRES_PASSWORD" = "$POSTGRES_OWNER_PASSWORD" ] || [ "$POSTGRES_PASSWORD" = "$POSTGRES_APP_PASSWORD" ] || [ "$POSTGRES_OWNER_PASSWORD" = "$POSTGRES_APP_PASSWORD" ]; then
+  echo "init: POSTGRES_PASSWORD, POSTGRES_OWNER_PASSWORD and POSTGRES_APP_PASSWORD must all be different" >&2
+  exit 1
+fi
+
 # The statements are built with format() and run with \gexec: psql does not
 # substitute variables inside a DO block or a quoted literal. Every name is
-# written with %I and every password with %L.
+# written with %I and every password with %L. The passwords are read from the
+# environment by psql itself (\getenv): they never appear in an argument, so
+# no process list shows them.
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \
-  -v owner_user="$owner_user" -v owner_password="$POSTGRES_OWNER_PASSWORD" \
-  -v app_user="$app_user" -v app_password="$POSTGRES_APP_PASSWORD" \
-  -v database="$database" <<'EOSQL'
+  -v owner_user="$owner_user" -v app_user="$app_user" -v database="$database" <<'EOSQL'
+\getenv owner_password POSTGRES_OWNER_PASSWORD
+\getenv app_password POSTGRES_APP_PASSWORD
+-- A failing CREATE ROLE would otherwise log its statement, password included.
+SET log_min_error_statement = panic;
 SET search_path = pg_catalog, pg_temp;
 
 SELECT format(
