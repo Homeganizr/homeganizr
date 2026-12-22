@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -96,6 +97,43 @@ func (h minLevel) WithAttrs(attrs []slog.Attr) slog.Handler {
 
 func (h minLevel) WithGroup(name string) slog.Handler {
 	return minLevel{Handler: h.Handler.WithGroup(name), level: h.level}
+}
+
+// NewServerErrorHandler wraps h for net/http's ErrorLog. net/http reports a
+// panic that no middleware recovered (one raised ahead of the recoverer, or
+// in the recoverer itself) as "http: panic serving <address>: <value>"
+// followed by the stack. The value can quote household content, so the line
+// keeps only a fixed message and the stack: the address and the value are
+// dropped. Any other line passes unchanged.
+func NewServerErrorHandler(h slog.Handler) slog.Handler { return serverErrorHandler{h} }
+
+type serverErrorHandler struct{ slog.Handler }
+
+// stackStart begins the stack runtime.Stack writes: one goroutine, so one
+// such header, after the value. Nothing in a stack starts a line with it.
+const stackStart = "\ngoroutine "
+
+func (h serverErrorHandler) Handle(ctx context.Context, r slog.Record) error {
+	for _, prefix := range []string{"http: panic serving ", "http2: panic serving "} {
+		if !strings.HasPrefix(r.Message, prefix) {
+			continue
+		}
+		msg := strings.TrimSpace(prefix) + " (value withheld)"
+		if i := strings.LastIndex(r.Message, stackStart); i >= 0 {
+			msg += r.Message[i:]
+		}
+		r.Message = msg
+		break
+	}
+	return h.Handler.Handle(ctx, r)
+}
+
+func (h serverErrorHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return serverErrorHandler{h.Handler.WithAttrs(attrs)}
+}
+
+func (h serverErrorHandler) WithGroup(name string) slog.Handler {
+	return serverErrorHandler{h.Handler.WithGroup(name)}
 }
 
 // NewContextHandler wraps h so that every record logged with a context gets

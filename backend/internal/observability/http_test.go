@@ -355,3 +355,27 @@ func TestPanicAnswerFollowsTheLanguage(t *testing.T) {
 		assert.Equal(t, i18n.Render(lang, i18n.ErrorInternalUnexpected, nil), e.Message, header)
 	}
 }
+
+// net/http's own report of a panic that nobody recovered keeps the stack and
+// drops the address and the value; every other line passes as it was.
+func TestServerErrorHandlerWithholdsThePanicValue(t *testing.T) {
+	const marker = "SECRET-ROOM-NAME"
+	stack := "goroutine 7 [running]:\nmain.handle(...)\n\tfile.go:1 +0x1"
+	for name, c := range map[string]struct{ in, want string }{
+		"http":            {"http: panic serving 10.0.0.1:55: " + marker + "\n" + stack, "http: panic serving (value withheld)\n" + stack},
+		"http2":           {"http2: panic serving 10.0.0.1:55: " + marker + "\n" + stack, "http2: panic serving (value withheld)\n" + stack},
+		"multiline value": {"http: panic serving 10.0.0.1:55: a\n" + marker + "\ngoroutine 1 [x]\n" + stack, "http: panic serving (value withheld)\n" + stack},
+		"no stack":        {"http: panic serving 10.0.0.1:55: " + marker, "http: panic serving (value withheld)"},
+		"other line":      {"http: TLS handshake error from 10.0.0.1:55: EOF", "http: TLS handshake error from 10.0.0.1:55: EOF"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var buf bytes.Buffer
+			h := observability.NewServerErrorHandler(slog.NewJSONHandler(&buf, nil)).WithAttrs([]slog.Attr{slog.String(observability.KeyTool, "v")}).WithGroup("g")
+			require.NoError(t, h.Handle(t.Context(), slog.NewRecord(time.Time{}, slog.LevelWarn, c.in, 0)))
+			var line struct{ Msg string }
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &line), buf.String())
+			assert.Equal(t, c.want, line.Msg)
+			assert.NotContains(t, buf.String(), marker)
+		})
+	}
+}
