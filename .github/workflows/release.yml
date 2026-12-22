@@ -1,0 +1,130 @@
+name: release
+# Builds the production image and pushes it to ghcr.io/homeganizr/homeganizr when a version tag is pushed.
+#
+#  * Trigger: a pushed tag `v*`, and nothing else. No pull request, no branch push, no manual run, never
+#    `pull_request_target`. Only someone who can push a tag to this repository starts it.
+#  * The tag `v1.2.3` gives the image tag `1.2.3` and the build argument VERSION=1.2.3. The tag text is read from the
+#    runner's own environment, checked against a strict version pattern, and never written into a `run:` line.
+#  * Two guards before anything is pushed. The tagged commit must be reachable from `origin/main`: a release is a
+#    commit of main. And the image tag must not exist in the registry yet: the image of a version is never replaced.
+#    A guard that cannot decide (the registry does not answer, or answers with something unexpected) stops the job.
+#  * No `latest` tag: a deployment names its version (deploy/.env.example). A moving tag would let a push change a
+#    running deployment at its next pull.
+#  * Permissions: none for the workflow, `contents: read` and `packages: write` for the one job that needs them.
+#    The only secret used is the built-in GITHUB_TOKEN, to log in to ghcr.io.
+#  * Provenance and an SBOM are attached to the image by BuildKit (--provenance, --sbom). They need no permission beyond
+#    the two above: they are attestations stored next to the image in the registry, not signed GitHub attestations.
+#  * The BuildKit image that runs the build, and holds the registry login while it pushes, is pinned by digest.
+#    Change it on purpose, with a look at what the new one is.
+#  * Two platforms, linux/amd64 and linux/arm64, with no emulation: the Dockerfile builds the web app and compiles the Go
+#    server on the build host's own platform (the Go cross-compiler does the rest) and its last stage runs nothing.
+#  * The image carries the `org.opencontainers.image.source` label, which links the package to this repository. The
+#    first push creates the package as private. A maintainer makes it public in the package's settings, once, so that
+#    anyone can pull it without logging in. Repository settings that go with this file (not in the file): a tag ruleset
+#    for `v*` that only maintainers may create, and that nobody may move or delete.
+on:
+  push:
+    tags: ["v*"]
+
+# Never two releases of the same tag at once, and never cancel a release that is half pushed.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  image:
+    name: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/homeganizr/homeganizr
+    steps:
+      - name: Read the version from the tag
+        id: version
+        env:
+          # The tag name, e.g. v1.2.3. It reaches the shell as a variable only.
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          # A version such as v1.2.3 or v1.2.3-rc.1. Anything else (a path, a space, a quote, a leading zero in
+          # a number) is refused before anything is built or pushed.
+          if ! printf '%s' "$TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$'; then
+            echo "The tag is not a version like v1.2.3 or v1.2.3-rc.1: nothing was built." >&2
+            exit 1
+          fi
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history of every branch: the next step asks whether main contains this commit.
+          fetch-depth: 0
+
+      - name: Check that the tagged commit is on main
+        run: |
+          set -eu
+          commit=$(git rev-parse HEAD)
+          if ! git rev-parse --verify --quiet refs/remotes/origin/main >/dev/null; then
+            echo "The branch main is not in the checkout: cannot tell whether the tagged commit is on it." >&2
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$commit" refs/remotes/origin/main; then
+            echo "The tagged commit is not reachable from main: only commits of main are released. Nothing was built." >&2
+            exit 1
+          fi
+          echo "The tagged commit is on main."
+
+      # A builder with its own BuildKit: the default builder cannot attach provenance and an SBOM.
+      # Its image is pinned by digest (moby/buildkit:buildx-stable-1 on 2026-12-22).
+      - name: Set up the builder
+        run: |
+          docker buildx create --name release --driver docker-container --use \
+            --driver-opt image=moby/buildkit:buildx-stable-1@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+
+      - name: Log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      - name: Check that this version has no image yet
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -u
+          # Exit 0 from the registry: the tag exists. Only a clear "no such manifest or repository" lets the job go on;
+          # any other failure (network, authorisation, an unexpected answer) stops it, since it cannot be told from "exists".
+          if answer=$(docker buildx imagetools inspect "${IMAGE}:${VERSION}" 2>&1); then
+            echo "The image ${IMAGE}:${VERSION} already exists: the image of a version is never replaced. Nothing was pushed." >&2
+            exit 1
+          fi
+          if printf '%s' "$answer" | grep -Eqi 'not found|manifest unknown|name unknown'; then
+            echo "No image ${IMAGE}:${VERSION} yet."
+            exit 0
+          fi
+          echo "Could not tell whether ${IMAGE}:${VERSION} exists. The registry answered:" >&2
+          printf '%s\n' "$answer" >&2
+          exit 1
+
+      - name: Build and push the image
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -eu
+          docker buildx build \
+            --file backend/Dockerfile \
+            --platform linux/amd64,linux/arm64 \
+            --build-arg "VERSION=${VERSION}" \
+            --label "org.opencontainers.image.source=https://github.com/${REPOSITORY}" \
+            --label "org.opencontainers.image.version=${VERSION}" \
+            --tag "${IMAGE}:${VERSION}" \
+            --provenance=mode=max \
+            --sbom=true \
+            --push \
+            .

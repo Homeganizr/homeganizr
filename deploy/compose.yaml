@@ -1,0 +1,272 @@
+# Homeganizr in production: one image, PostgreSQL, Valkey and a nightly backup.
+#
+# What this file does not hold: a proxy, TLS, a mail server, metrics or log
+# collection. Your own reverse proxy (for example Nginx Proxy Manager, Traefik or
+# Caddy, running in Docker) reaches the app through an existing Docker network
+# that you name in .env, and it is the only way in: nothing here publishes a port
+# on the host. The proxy must forward Host and Origin unchanged, the WebSocket
+# upgrade on /api/v1/live, and /mcp with its Authorization header.
+#
+# Set up:   cp .env.example .env       then fill in every empty value
+#           docker compose config      checks the file; a missing value stops it with a message
+# Start:    docker compose up -d
+#           The database roles are made by an init script, once, on the first start of an empty
+#           volume. If that first start fails (the log of `postgres` says why, or the container
+#           stays "unhealthy"), the volume holds nothing yet: fix .env, then remove the stack with
+#           its volumes (docker compose down, with the option -v) and run `docker compose up -d`
+#           again. Do that on a first start only, never on a stack that holds data.
+# Upgrade:  set HOMEGANIZR_IMAGE_TAG in .env, then stop the old app first, so that it does not run
+#           while the migrations change the tables (a short outage):
+#           docker compose stop homeganizr
+#           docker compose pull && docker compose up -d
+#           (the migration run goes first; the app starts only when it ends well)
+# Back up now:   docker compose run --rm backup now
+#           (every night at HOMEGANIZR_BACKUP_TIME; the seven newest dumps stay. A dump with no
+#           household row is refused: on a stack with no household yet the backup reports an
+#           error and turns unhealthy, until the first household exists.)
+# Restore a dump into a fresh stack (an empty volume, before the first `up -d`):
+#           docker compose up -d postgres
+#           docker compose --profile restore run --rm restore homeganizr-20261222T033000Z.dump
+#           docker compose up -d
+# Logs:     docker compose logs -f homeganizr
+#
+# Valkey runs here but the app does not use it yet (this file gives the app no setting for it).
+#
+# Names that other containers on the proxy network can see: the app, as `homeganizr`, port 8080.
+# PostgreSQL and Valkey are on a network with no way out and no way in (`internal: true`). The app
+# is on both networks and looks up `homeganizr-postgres` in both: keep any other container on the
+# proxy network from taking that name.
+
+name: homeganizr
+
+# One logging setup for every service: Docker's json-file driver, rotated, so
+# that the logs cannot fill the disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+# For the containers that can run with nothing but their own files and no
+# privilege at all (the app, the migration run, Valkey, the checks).
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-image: &image ghcr.io/homeganizr/homeganizr:${HOMEGANIZR_IMAGE_TAG:?set HOMEGANIZR_IMAGE_TAG in deploy/.env to a released version such as 1.2.3 (there is no latest)}
+
+x-postgres-image: &postgres-image postgres:18.7
+
+services:
+  # Checks what compose cannot: password strength and URL safety, the proxy
+  # range, the backup folder. Everything below waits for it.
+  preflight:
+    image: *postgres-image
+    <<: *hardened
+    network_mode: none
+    user: "999:999"
+    restart: "no"
+    logging: *logging
+    entrypoint: ["/bin/sh", "/deploy/preflight.sh"]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env (make one with the command openssl rand -hex 32)}
+      POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD in deploy/.env (make one with the command openssl rand -hex 32)}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in deploy/.env (make one with the command openssl rand -hex 32)}
+      HOMEGANIZR_HTTP_TRUSTED_PROXIES: ${HOMEGANIZR_HTTP_TRUSTED_PROXIES:?set HOMEGANIZR_HTTP_TRUSTED_PROXIES in deploy/.env to the subnet of the proxy network (see .env.example)}
+    volumes:
+      - ./scripts:/deploy:ro
+      - type: bind
+        source: ${HOMEGANIZR_BACKUP_DIR:?set HOMEGANIZR_BACKUP_DIR in deploy/.env to an existing folder on the host (see .env.example)}
+        target: /backups
+        bind:
+          create_host_path: false
+
+  postgres:
+    image: *postgres-image
+    restart: unless-stopped
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    # What the image's entrypoint needs to own the data folder and step down to the postgres user.
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    environment:
+      # The bootstrap superuser (name: postgres). Only the backup and the
+      # restore use it; the init script creates the two other roles.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env (make one with the command openssl rand -hex 32)}
+      POSTGRES_OWNER_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD in deploy/.env (make one with the command openssl rand -hex 32)}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in deploy/.env (make one with the command openssl rand -hex 32)}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      # A directory, not a file: see the init script's header. Runs on an empty volume only.
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Healthy only when the server answers over TCP (while the image runs the init scripts its
+      # temporary server listens on the socket only, so a socket check would pass too early) AND the
+      # init script's work is there: the database and both roles. A first start whose init script
+      # failed is not repaired by a restart (the image runs init scripts on an empty volume only),
+      # so it must show as unhealthy, and the stack stops here (see "Start" above).
+      test:
+        - CMD-SHELL
+        - >-
+          pg_isready -h 127.0.0.1 -U postgres -d homeganizr &&
+          [ "$$(psql -U postgres -d homeganizr -tAc "select count(*) from pg_roles where rolname in ('homeganizr_owner', 'homeganizr_app')")" = 2 ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    depends_on:
+      preflight:
+        condition: service_completed_successfully
+    networks:
+      internal:
+        aliases: [homeganizr-postgres]
+
+  valkey:
+    image: valkey/valkey:9.2.2-alpine3.25
+    <<: *hardened
+    # Not root: the image would otherwise change to its own user, which needs privileges dropped here.
+    user: "999:1000"
+    restart: unless-stopped
+    logging: *logging
+    command: ["valkey-server", "--appendonly", "yes"]
+    volumes:
+      - valkeydata:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    depends_on:
+      preflight:
+        condition: service_completed_successfully
+    networks:
+      internal:
+        aliases: [homeganizr-valkey]
+
+  # Runs `homeganizr migrate up` as the migration role, once per `up`, and ends.
+  migrate:
+    image: *image
+    <<: *hardened
+    restart: "no"
+    logging: *logging
+    command: ["migrate", "up"]
+    environment:
+      HOMEGANIZR_MIGRATE_DATABASE_URL: postgres://homeganizr_owner:${POSTGRES_OWNER_PASSWORD:?set POSTGRES_OWNER_PASSWORD in deploy/.env (make one with the command openssl rand -hex 32)}@homeganizr-postgres:5432/homeganizr?sslmode=disable
+      # The application role the migrations grant their rights to: the name the init script gave it.
+      HOMEGANIZR_MIGRATE_APP_ROLE: homeganizr_app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+
+  homeganizr:
+    image: *image
+    <<: *hardened
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging: *logging
+    command: ["serve"]
+    environment:
+      # The application role: not a superuser, not the owner of anything. `serve` checks this at start.
+      HOMEGANIZR_DATABASE_URL: postgres://homeganizr_app:${POSTGRES_APP_PASSWORD:?set POSTGRES_APP_PASSWORD in deploy/.env (make one with the command openssl rand -hex 32)}@homeganizr-postgres:5432/homeganizr?sslmode=disable
+      # Who counts as a proxy whose X-Forwarded-For is believed. No default: see .env.example.
+      HOMEGANIZR_HTTP_TRUSTED_PROXIES: ${HOMEGANIZR_HTTP_TRUSTED_PROXIES:?set HOMEGANIZR_HTTP_TRUSTED_PROXIES in deploy/.env to the subnet of the proxy network (see .env.example)}
+      HOMEGANIZR_PUBLIC_WEB_ORIGIN: ${HOMEGANIZR_PUBLIC_WEB_ORIGIN:?set HOMEGANIZR_PUBLIC_WEB_ORIGIN in deploy/.env to the public https address, such as https://household.example}
+      HOMEGANIZR_SMTP_ADDR: ${HOMEGANIZR_SMTP_ADDR:?set HOMEGANIZR_SMTP_ADDR in deploy/.env to your mail server as host:port}
+      HOMEGANIZR_SMTP_FROM: ${HOMEGANIZR_SMTP_FROM:?set HOMEGANIZR_SMTP_FROM in deploy/.env to the sender address}
+      HOMEGANIZR_SMTP_MODE: ${HOMEGANIZR_SMTP_MODE:?set HOMEGANIZR_SMTP_MODE in deploy/.env to starttls or tls}
+      HOMEGANIZR_SMTP_USERNAME: ${HOMEGANIZR_SMTP_USERNAME:-}
+      HOMEGANIZR_SMTP_PASSWORD: ${HOMEGANIZR_SMTP_PASSWORD:-}
+      HOMEGANIZR_SESSION_COOKIE_SECURE: ${HOMEGANIZR_SESSION_COOKIE_SECURE:-true}
+      HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN: ${HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN:-true}
+      HOMEGANIZR_LOG_LEVEL: ${HOMEGANIZR_LOG_LEVEL:-info}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    networks:
+      # Database access, no way out.
+      internal: {}
+      # The proxy's network: how the proxy reaches the app (homeganizr:8080), and the app's only way
+      # out to the mail server.
+      proxy: {}
+
+  # A nightly pg_dump into a folder on the host. See scripts/backup.sh.
+  backup:
+    image: *postgres-image
+    <<: *hardened
+    user: "999:999"
+    init: true
+    restart: unless-stopped
+    logging: *logging
+    entrypoint: ["/bin/bash", "/deploy/backup.sh"]
+    command: ["schedule"]
+    environment:
+      PGHOST: homeganizr-postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env (make one with the command openssl rand -hex 32)}
+      PGDATABASE: homeganizr
+      HOMEGANIZR_BACKUP_TIME: ${HOMEGANIZR_BACKUP_TIME:?set HOMEGANIZR_BACKUP_TIME in deploy/.env to a time of day in UTC, such as 03:30}
+    volumes:
+      - ./scripts:/deploy:ro
+      - type: bind
+        source: ${HOMEGANIZR_BACKUP_DIR:?set HOMEGANIZR_BACKUP_DIR in deploy/.env to an existing folder on the host (see .env.example)}
+        target: /backups
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp
+    healthcheck:
+      # Unhealthy after a failed backup, healthy again after the next good one.
+      test: ["CMD-SHELL", "[ \"$$(cat /tmp/backup-status)\" = ok ]"]
+      interval: 1m
+      timeout: 5s
+      retries: 1
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+
+  # Restores a dump into an empty database. Not part of `up`: started by name, with its profile.
+  restore:
+    profiles: ["restore"]
+    image: *postgres-image
+    <<: *hardened
+    user: "999:999"
+    restart: "no"
+    logging: *logging
+    entrypoint: ["/bin/bash", "/deploy/restore.sh"]
+    environment:
+      PGHOST: homeganizr-postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env (make one with the command openssl rand -hex 32)}
+      PGDATABASE: homeganizr
+    volumes:
+      - ./scripts:/deploy:ro
+      - type: bind
+        source: ${HOMEGANIZR_BACKUP_DIR:?set HOMEGANIZR_BACKUP_DIR in deploy/.env to an existing folder on the host (see .env.example)}
+        target: /backups
+        read_only: true
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [internal]
+
+networks:
+  # PostgreSQL and Valkey live here, and the containers that talk to them. No route in or out.
+  internal:
+    internal: true
+  # The network of your reverse proxy: it exists already (created outside this file), and its
+  # name is set in .env. Only the app joins it.
+  proxy:
+    external: true
+    name: ${HOMEGANIZR_PROXY_NETWORK:?set HOMEGANIZR_PROXY_NETWORK in deploy/.env to the name of the proxy's Docker network (see .env.example)}
+
+volumes:
+  pgdata:
+  valkeydata:
