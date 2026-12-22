@@ -1,0 +1,115 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
+)
+
+// edgeControls are control characters that normalisation used to trim away
+// (the line and paragraph breaks and the spaces that are controls) and ones
+// it never trimmed. At either edge of a room name or a task title each makes
+// the text refused: the text is judged as it was sent.
+var edgeControls = map[string]string{
+	"null":                "\u0000",
+	"bell":                "\u0007",
+	"tab":                 "\t",
+	"line feed":           "\n",
+	"vertical tab":        "\u000b",
+	"form feed":           "\u000c",
+	"carriage return":     "\r",
+	"escape":              "\u001b",
+	"next line":           "\u0085",
+	"line separator":      "\u2028",
+	"paragraph separator": "\u2029",
+}
+
+// A room name or a task title with a control character at its start or at
+// its end is refused over HTTP and over MCP, with the field note a name or a
+// title with a control character inside gets.
+func TestAControlCharacterAtAnEdgeIsRefusedOverHTTPAndMCP(t *testing.T) {
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	cookie := s.createHousehold(t, "ada@example.com", "en")
+	rooms := roomsAPI{s, cookie}
+	tasks := tasksAPI{s, cookie}
+	token := agentsAPI{s, cookie}.create(t, `{"name":"Helper","access":"read_write"}`).Secret
+	session := agent(t, s.served(t), token)
+
+	kitchen := rooms.create(t, "Kitchen")
+	task := tasks.create(t, taskBody(t, "Water the plants", "noDate", "", nil))
+	taskPath := "/api/v1/tasks/" + task.ID
+	roomPath := "/api/v1/rooms/" + kitchen.Id.String()
+
+	// The note is the one for a control character inside the text.
+	inner := requireRefusal(t, rooms.do(t, http.MethodPost, "/api/v1/rooms", `{"name":"Kit\tchen"}`), http.StatusUnprocessableEntity, "invalid_name")
+	assert.Equal(t, i18n.Render(i18n.English, i18n.ErrorInvalidRoomNameCharacters, nil), inner.Message)
+	innerTitle := requireRefusal(t, tasks.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "Wa\tter", "noDate", "", nil)), http.StatusUnprocessableEntity, "invalid_title")
+	assert.Equal(t, i18n.Render(i18n.English, i18n.ErrorInvalidTitleCharacters, nil), innerTitle.Message)
+
+	schedule := map[string]any{"kind": "oneOff", "when": map[string]any{"mode": "noDate"}}
+	for name, c := range edgeControls {
+		for where, wrap := range map[string]func(string) string{
+			"at the start": func(s string) string { return c + s },
+			"at the end":   func(s string) string { return s + c },
+		} {
+			t.Run(name+" "+where, func(t *testing.T) {
+				roomName, title := wrap("Garage"), wrap("Sweep the floor")
+				body := func(field, value string) string {
+					raw, err := json.Marshal(map[string]string{field: value})
+					require.NoError(t, err)
+					return string(raw)
+				}
+
+				// Over HTTP.
+				room := requireRefusal(t, rooms.do(t, http.MethodPost, "/api/v1/rooms", body("name", roomName)), http.StatusUnprocessableEntity, "invalid_name")
+				assert.Equal(t, inner.Message, room.Message)
+				room = requireRefusal(t, rooms.do(t, http.MethodPatch, roomPath, body("name", roomName)), http.StatusUnprocessableEntity, "invalid_name")
+				assert.Equal(t, inner.Message, room.Message)
+				created := requireRefusal(t, tasks.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, title, "noDate", "", nil)), http.StatusUnprocessableEntity, "invalid_title")
+				assert.Equal(t, innerTitle.Message, created.Message)
+				updated := requireRefusal(t, tasks.do(t, http.MethodPut, taskPath, taskBody(t, title, "noDate", "", nil)), http.StatusUnprocessableEntity, "invalid_title")
+				assert.Equal(t, innerTitle.Message, updated.Message)
+
+				// Over MCP, the same refusal with the same note.
+				for tool, args := range map[string]map[string]any{
+					"create_room": {"body": map[string]any{"name": roomName}},
+					"rename_room": {"roomId": kitchen.Id.String(), "body": map[string]any{"name": roomName}},
+				} {
+					assert.Equal(t, "invalid_name", toolCode(t, session, tool, args), tool)
+					_, text := useTool(t, session, tool, args)
+					var e gen.Error
+					require.NoError(t, json.Unmarshal([]byte(text), &e))
+					assert.Equal(t, inner.Message, e.Message, tool)
+				}
+				for tool, args := range map[string]map[string]any{
+					"create_task": {"body": map[string]any{"title": title, "schedule": schedule}},
+					"update_task": {"taskId": task.ID, "body": map[string]any{"title": title, "schedule": schedule}},
+				} {
+					assert.Equal(t, "invalid_title", toolCode(t, session, tool, args), tool)
+					_, text := useTool(t, session, tool, args)
+					var e gen.Error
+					require.NoError(t, json.Unmarshal([]byte(text), &e))
+					assert.Equal(t, innerTitle.Message, e.Message, tool)
+				}
+			})
+		}
+	}
+
+	// Nothing was stored, and what was there is unchanged.
+	assert.Len(t, rooms.list(t), 1)
+	assert.Equal(t, "Kitchen", rooms.list(t)[0].Name)
+	assert.Equal(t, []string{"Water the plants"}, titles(tasks.now(t).AnyTime))
+
+	// Names and titles that are fine stay fine: inner spaces, and spaces
+	// around the text, which are trimmed.
+	assert.Equal(t, "Guest room", rooms.create(t, "  Guest   room ").Name)
+	isError, text := useTool(t, session, "create_room", map[string]any{"body": map[string]any{"name": "\u00a0Hall\u3000"}})
+	require.False(t, isError, text)
+	assert.Equal(t, "Dishes after dinner", tasks.create(t, taskBody(t, " Dishes   after dinner ", "noDate", "", nil)).Title)
+}

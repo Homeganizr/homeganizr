@@ -29,12 +29,13 @@ const (
 
 // cleanLine returns a one-line text ready to store: normalised (Unicode
 // NFC), every space separator turned into one ordinary space (runs
-// collapse) and the ends trimmed. It must then be 1 to maxChars characters
-// with at least one visible one, and hold no control character, line or
-// paragraph separator, or invisible character (see unusableInText; only the
-// joiners emoji and some scripts need, between two visible characters, and a
-// variation selector right after a character, are allowed). Otherwise it
-// returns why, checked in that order.
+// collapse) and the space separators at the ends dropped. It must then be 1
+// to maxChars characters with at least one visible one, and hold no control
+// character, line or paragraph separator, or invisible character, at the
+// ends as anywhere (see unusableInText; only the joiners emoji and some
+// scripts need, between two visible characters, and a variation selector
+// right after a character, are allowed). Otherwise it returns why, checked
+// in that order.
 func cleanLine(s string, maxChars int) (string, lineProblem) {
 	s = unifySpaces(norm.NFC.String(s))
 	n := utf8.RuneCountInString(s)
@@ -93,9 +94,10 @@ func cleanLines(s string, maxChars int) (string, lineProblem) {
 
 // unifySpaces turns every Unicode space separator (category Zs: no-break,
 // thin, ideographic space and the like) into an ordinary space, collapses
-// each run of spaces into one, and trims the ends, so that texts that only
-// differ by how their spaces are written are the same text. Tabs and other
-// controls are left alone: they are refused later.
+// each run of spaces into one, and drops the spaces at both ends, so that
+// texts that only differ by how their spaces are written are the same text.
+// Tabs, line breaks and other controls are left alone, at the ends too: they
+// are refused later, and must not be trimmed away before that.
 func unifySpaces(s string) string {
 	var b strings.Builder
 	space := false
@@ -110,7 +112,7 @@ func unifySpaces(s string) string {
 		space = false
 		b.WriteRune(r)
 	}
-	return strings.TrimSpace(b.String())
+	return b.String()
 }
 
 // misplacedSelector reports whether name has a variation selector that is

@@ -1812,7 +1812,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Password reset emails cannot be accepted for delivery right now, or the request could not complete in time (code unavailable). The answer is the same whatever the email. Nothing was changed: try again shortly. */
+        /** @description Password reset cannot take the request right now (code unavailable). Asking for a link: the queue of emails waiting for delivery is full, the server is shutting down, or it has no password reset set up; the answer is the same whatever the email. Choosing a password: only when the server has no password reset set up. A request that runs out of time is answered 504 (code timeout) and any other server failure 500 (code internal), never 503. Nothing was changed: try again shortly. */
         PasswordResetUnavailable: {
             headers: {
                 [name: string]: unknown;

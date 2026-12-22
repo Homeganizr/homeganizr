@@ -148,11 +148,13 @@ func newMetricsServer(ctx context.Context, metrics *observability.Metrics, cfg c
 // newServer applies the connection limits shared by both listeners. What
 // net/http itself reports (a failed TLS handshake, a broken connection) is
 // logged at Warn through the context's logger instead of the standard log.
+// A panic that reaches net/http, because it was raised ahead of the recoverer,
+// is logged without its value (observability.NewServerErrorHandler).
 func newServer(ctx context.Context, h http.Handler, cfg config.HTTPConfig) *http.Server {
 	return &http.Server{
 		// The one bridge to the standard log package: net/http only takes a
 		// *log.Logger. It writes through the context logger's handler.
-		ErrorLog:          slog.NewLogLogger(observability.FromContext(ctx).Handler(), slog.LevelWarn), //nolint:forbidigo // net/http's ErrorLog bridge, the single exception
+		ErrorLog:          slog.NewLogLogger(observability.NewServerErrorHandler(observability.FromContext(ctx).Handler()), slog.LevelWarn), //nolint:forbidigo // net/http's ErrorLog bridge, the single exception
 		Handler:           h,
 		ReadHeaderTimeout: cfg.ReadHeaderTimeout,
 		ReadTimeout:       cfg.ReadTimeout,
