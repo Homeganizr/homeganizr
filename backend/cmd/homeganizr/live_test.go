@@ -394,44 +394,6 @@ func TestLiveNoticesASessionThatEndedElsewhere(t *testing.T) {
 	assert.Equal(t, 0, s.rows(t, "sessions"), "the expired session was deleted, as a request would")
 }
 
-// Staying connected is not a use of the session: the checks never push its
-// end back. Opening the connection, like any request, is.
-func TestLiveSessionChecksDoNotRenewTheSession(t *testing.T) {
-	s := newLiveStack(t, liveConfig())
-	ada := s.createHousehold(t, "ada@example.com", "en")
-	adaID := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(ada))).Member.Id.String()
-	start := s.lastUsed(t, adaID)
-	l := s.open(t, ada)
-	s.liveChecks.Wait(t, 1)
-
-	checks := func() int {
-		n := 0
-		for _, line := range s.logs.Find("repository call") {
-			if line.Str(observability.KeyRepository) == "session" && line.Str(observability.KeyOperation) == "Get" {
-				n++
-			}
-		}
-		return n
-	}
-	s.clock.Advance(2 * time.Hour)
-	before := checks()
-	for range 6 {
-		s.liveChecks.Tick(t) // returns once the previous check is done
-	}
-	require.Eventually(t, func() bool { return checks() >= before+5 }, 5*time.Second, time.Millisecond, "the connection checks its session")
-	assert.Equal(t, start, s.lastUsed(t, adaID), "checked five times, two hours on, and not renewed")
-
-	// A request is a use: it renews.
-	require.Equal(t, http.StatusOK, s.call(t, http.MethodPatch, "/api/v1/me", `{"language":"fr"}`, "Cookie", cookieHeader(ada)).Code)
-	assert.Equal(t, "me.updated", l.next(t).typ, "the connection stayed open")
-	assert.Equal(t, start.Add(2*time.Hour), s.lastUsed(t, adaID))
-
-	// So does opening a connection.
-	s.clock.Advance(2 * time.Hour)
-	s.open(t, ada)
-	assert.Equal(t, start.Add(4*time.Hour), s.lastUsed(t, adaID))
-}
-
 // The upgrade is refused with 403 unless the browser says the request comes
 // from the app's own origin, before the session is even looked at; a
 // request with neither Origin nor Sec-Fetch-Site does not come from a

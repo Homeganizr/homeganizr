@@ -42,7 +42,19 @@ const (
 	// reasonRemovalUnconfirmed cuts the socket so the browser reconnects
 	// and checks its session without being signed out locally.
 	reasonRemovalUnconfirmed closeReason = "removal_unconfirmed"
+	// reasonCookieRefresh closes a connection that has been open for
+	// cookieRefreshAfter, once its session is found valid, so the browser
+	// reconnects and the handshake sends the session cookie again: a window
+	// left open and untouched keeps the cookie, as the checks keep the
+	// session.
+	reasonCookieRefresh closeReason = "cookie_refresh"
 )
+
+// cookieRefreshAfter is how long a connection may stay open before its next
+// session check closes it for the browser to reconnect. The handshake sends
+// the session cookie, which the browser keeps for at most 30 days, so a
+// connection of any age holds a cookie sent within this time of the check.
+const cookieRefreshAfter = 24 * time.Hour
 
 // maxCheckFailures is how many session checks in a row may fail, for a
 // reason other than the session being gone, before the connection closes.
@@ -59,6 +71,8 @@ func closeCode(r closeReason) (websocket.StatusCode, bool) {
 		return websocket.StatusGoingAway, true
 	case reasonSessionCheckFailed:
 		return websocket.StatusInternalError, true
+	case reasonCookieRefresh:
+		return websocket.StatusServiceRestart, true
 	}
 	return 0, false
 }
@@ -72,6 +86,8 @@ func closeText(r closeReason) string {
 		return "server shutting down"
 	case reasonSessionCheckFailed:
 		return "session could not be checked"
+	case reasonCookieRefresh:
+		return "reconnect"
 	}
 	return ""
 }
@@ -93,6 +109,10 @@ type conn struct {
 	// abort cancels the connection's context: it cuts a write in progress
 	// and stops the reader and the keeper.
 	abort context.CancelFunc
+
+	// opened is when the handshake was answered, which is when the session
+	// cookie was last sent to this browser.
+	opened time.Time
 
 	send     chan outgoing
 	terminal chan outgoing
@@ -334,15 +354,23 @@ func (c *conn) checks(ctx context.Context) {
 		case <-c.quit:
 			return
 		case <-ticks:
+			// The age is read before the check: the session is looked at
+			// no earlier than this.
+			age := c.hub.now().Sub(c.opened)
 			cctx, cancel := context.WithTimeout(ctx, timeout)
 			err := c.hub.sessions(cctx)
 			cancel()
+
 			switch {
 			case errors.Is(err, auth.ErrNotSignedIn):
 				c.endSession(ctx)
 				return
 			case err == nil:
 				failures = 0
+				if age >= cookieRefreshAfter {
+					c.stop(reasonCookieRefresh)
+					return
+				}
 			case ctx.Err() == nil:
 				failures++
 				if failures == 1 {

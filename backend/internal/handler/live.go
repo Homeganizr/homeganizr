@@ -94,8 +94,12 @@ type liveUpgrade struct {
 
 func (u liveUpgrade) VisitOpenLiveResponse(w http.ResponseWriter) error {
 	ctx := u.r.Context()
+	// The handshake sends the session's cookie again, so that a window left
+	// open keeps it (docs/live-updates.md, "Session checks").
+	api.SendHeldCookies(ctx, w)
 	switch err := u.slot.Serve(w, u.r); {
 	case errors.Is(err, events.ErrStopped), errors.Is(err, events.ErrRecheck):
+		w.Header().Del("Set-Cookie") // refused: the cookies were for the upgrade
 		return gen.OpenLive503JSONResponse(refuse(ctx, refusal{
 			status: http.StatusServiceUnavailable, code: codeUnavailable, id: i18n.ErrorUnavailableDependency,
 		})).VisitOpenLiveResponse(w)

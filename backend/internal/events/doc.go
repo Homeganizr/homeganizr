@@ -15,7 +15,7 @@
 // The browser sends no application messages: any data frame from it closes
 // the connection. Each connection has a bounded send queue (a client too
 // slow to drain it is dropped), is pinged on a timer, and checks its session
-// again on a timer through the service (SessionChecker), without renewing
-// it. When the hub's Run context is cancelled, every connection is closed
+// again on a timer through the service (SessionChecker), which renews it as
+// a request does. When the hub's Run context is cancelled, every connection is closed
 // with the "going away" code.
 package events

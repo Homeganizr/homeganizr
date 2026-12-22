@@ -410,6 +410,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		SessionCheckInterval:    cfg.Live.SessionCheckInterval,
 		CheckTicker:             w.liveChecks,
 		PingTicker:              w.livePings,
+		Now:                     now,
 	}, handler.EncodeLive, func(ctx context.Context) error { return accounts.CheckSession(ctx) }, w.reg)
 	if err != nil {
 		return app{}, err
