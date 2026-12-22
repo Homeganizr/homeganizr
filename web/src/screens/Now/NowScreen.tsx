@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router";
 import { Button } from "../../components/Button/Button";
 import { Chip } from "../../components/Chip/Chip";
@@ -10,12 +11,13 @@ import { UndoRow } from "../../components/UndoRow/UndoRow";
 import { FilterPanel } from "../../filters/FilterPanel";
 import { useFilter } from "../../filters/useFilter";
 import { useFormat } from "../../i18n/format";
+import { useErrorView } from "../../lib/useErrorView";
+import { useSingleShot } from "../../lib/useSingleShot";
 import { PageHead } from "../../shell/PageHead";
 import { savedFor, useEditorLinkState } from "../../tasks/backTarget";
 import { useScheduleWords, type AfterCompletion, type Calendar } from "../../tasks/useScheduleWords";
-import { useSingleShot } from "../../lib/useSingleShot";
 import { useMe } from "../../session/queries";
-import { nowSections, useBusyOccurrences, useNow, type NowEntry, type NowSection } from "../../tasks/queries";
+import { nowSections, taskKeys, useBusyOccurrences, useNow, type NowEntry, type NowSection } from "../../tasks/queries";
 import { useFocusRescue } from "./useFocusRescue";
 import { useReadFailure, useRowFeedback } from "./useRowFeedback";
 import { useUndoWindow, type Item, type Note } from "./useUndoWindow";
@@ -55,6 +57,7 @@ export function NowScreen() {
   const busy = useBusyOccurrences();
   const area = useRef<HTMLDivElement>(null);
   useFocusRescue(area, focusOnNow);
+  const queryClient = useQueryClient();
   const retry = useSingleShot();
   const readMessage = useReadFailure(now);
 
@@ -230,8 +233,18 @@ export function NowScreen() {
   const openSection = section("still_open", openId, t("screens.now.openSection"), t("screens.now.openNote"), false);
   const anySection = section("any_time", anyId, t("screens.now.anySection"), t("screens.now.anyNote"), false);
 
+  const showError = useErrorView(now.isError, Boolean(now.data));
   const tryAgain = (
-    <Button size="sm" onClick={() => void retry(async () => void (await now.refetch()))}>
+    <Button
+      size="sm"
+      aria-disabled={now.isFetching || undefined}
+      aria-busy={now.isFetching || undefined}
+      onClick={() => {
+        // A read on its way, asked for by this key or by a live signal, is answered by itself: the key is announced as busy.
+        if (queryClient.isFetching({ queryKey: taskKeys.now, exact: true }) > 0) return;
+        void retry(async () => void (await now.refetch()));
+      }}
+    >
       {t("screens.now.retry")}
     </Button>
   );
@@ -260,8 +273,8 @@ export function NowScreen() {
           {noteText ? <p className={styles.note}>{noteText}</p> : null}
         </div>
 
-        {now.isPending ? <p className={styles.hint}>{t("screens.now.loading")}</p> : null}
-        {now.isError && !now.data ? (
+        {now.isPending && !showError ? <p className={styles.hint}>{t("screens.now.loading")}</p> : null}
+        {showError && !now.data ? (
           <EmptyState title={readMessage ?? t("screens.now.loadFailed")} action={tryAgain} />
         ) : null}
         {/* A refresh the server refused (while the list is being brought up to date): the list stays, and the reason is said. */}
