@@ -136,10 +136,30 @@ func (q *Queries) DeleteInvite(ctx context.Context, arg DeleteInviteParams) (boo
 	return removed, err
 }
 
+const dropInvitePending = `-- name: DropInvitePending :exec
+UPDATE invites
+SET next_token_hash = NULL, next_sent_at = NULL, next_expires_at = NULL
+WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL AND next_token_hash = $3
+`
+
+type DropInvitePendingParams struct {
+	HouseholdID uuid.UUID
+	ID          uuid.UUID
+	TokenHash   []byte
+}
+
+// The email of the pending link whose hash is given was not accepted: the
+// link is forgotten, and the one in use was never touched.
+func (q *Queries) DropInvitePending(ctx context.Context, arg DropInvitePendingParams) error {
+	_, err := q.db.Exec(ctx, dropInvitePending, arg.HouseholdID, arg.ID, arg.TokenHash)
+	return err
+}
+
 const findInviteByToken = `-- name: FindInviteByToken :one
-SELECT id, household_id, email, name, created_at, sent_at, expires_at
+SELECT id, household_id, email, name, created_at, sent_at,
+       (CASE WHEN token_hash = $1 THEN expires_at ELSE next_expires_at END)::timestamptz AS expires_at
 FROM invites
-WHERE token_hash = $1 AND deleted_at IS NULL
+WHERE (token_hash = $1 OR next_token_hash = $1) AND deleted_at IS NULL
 `
 
 type FindInviteByTokenRow struct {
@@ -154,6 +174,8 @@ type FindInviteByTokenRow struct {
 
 // The join screen's lookup, in an identity transaction presenting the hash
 // (app.invite_token_hash): the policy shows that one row and nothing else.
+// The link presented is the one in use or the pending one; the end is that of
+// the link presented.
 func (q *Queries) FindInviteByToken(ctx context.Context, tokenHash []byte) (FindInviteByTokenRow, error) {
 	row := q.db.QueryRow(ctx, findInviteByToken, tokenHash)
 	var i FindInviteByTokenRow
@@ -251,21 +273,49 @@ func (q *Queries) ListInvites(ctx context.Context, householdID uuid.UUID) ([]Lis
 	return items, nil
 }
 
-const renewInvite = `-- name: RenewInvite :one
-UPDATE invites SET token_hash = $1, sent_at = $2, expires_at = $3
-WHERE household_id = $4 AND id = $5 AND deleted_at IS NULL
-RETURNING id, household_id, email, name, created_at, sent_at, expires_at
+const promoteInvitePending = `-- name: PromoteInvitePending :one
+WITH promoted AS (
+    UPDATE invites
+    SET token_hash = next_token_hash, sent_at = next_sent_at, expires_at = next_expires_at,
+        next_token_hash = NULL, next_sent_at = NULL, next_expires_at = NULL
+    WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL AND next_token_hash = $3
+    RETURNING 1
+)
+SELECT EXISTS (SELECT 1 FROM promoted) AS promoted
 `
 
-type RenewInviteParams struct {
+type PromoteInvitePendingParams struct {
+	HouseholdID uuid.UUID
+	ID          uuid.UUID
 	TokenHash   []byte
-	At          time.Time
-	ExpiresAt   time.Time
+}
+
+// The mail server accepted the email of the pending link whose hash is given:
+// it takes the place of the link in use, which stops working. Nothing
+// changes when that link is no longer the pending one (a later send again
+// replaced it, or the invite was used up or withdrawn).
+func (q *Queries) PromoteInvitePending(ctx context.Context, arg PromoteInvitePendingParams) (bool, error) {
+	row := q.db.QueryRow(ctx, promoteInvitePending, arg.HouseholdID, arg.ID, arg.TokenHash)
+	var promoted bool
+	err := row.Scan(&promoted)
+	return promoted, err
+}
+
+const proposeInvitePending = `-- name: ProposeInvitePending :one
+UPDATE invites SET next_token_hash = $1, next_sent_at = $2, next_expires_at = $3
+WHERE household_id = $4 AND id = $5 AND deleted_at IS NULL
+RETURNING id, household_id, email, name, created_at, next_sent_at::timestamptz AS sent_at, next_expires_at::timestamptz AS expires_at
+`
+
+type ProposeInvitePendingParams struct {
+	TokenHash   []byte
+	At          *time.Time
+	ExpiresAt   *time.Time
 	HouseholdID uuid.UUID
 	ID          uuid.UUID
 }
 
-type RenewInviteRow struct {
+type ProposeInvitePendingRow struct {
 	ID          uuid.UUID
 	HouseholdID uuid.UUID
 	Email       string
@@ -275,16 +325,18 @@ type RenewInviteRow struct {
 	ExpiresAt   time.Time
 }
 
-// Sending again: a new token (the old one stops matching) and a new end.
-func (q *Queries) RenewInvite(ctx context.Context, arg RenewInviteParams) (RenewInviteRow, error) {
-	row := q.db.QueryRow(ctx, renewInvite,
+// Sending again: a new link beside the one in use, which keeps working until
+// the mail server accepts the email that carries the new one. The answer is
+// the invite as it will be once the new link has taken its place.
+func (q *Queries) ProposeInvitePending(ctx context.Context, arg ProposeInvitePendingParams) (ProposeInvitePendingRow, error) {
+	row := q.db.QueryRow(ctx, proposeInvitePending,
 		arg.TokenHash,
 		arg.At,
 		arg.ExpiresAt,
 		arg.HouseholdID,
 		arg.ID,
 	)
-	var i RenewInviteRow
+	var i ProposeInvitePendingRow
 	err := row.Scan(
 		&i.ID,
 		&i.HouseholdID,

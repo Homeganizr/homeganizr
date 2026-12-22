@@ -913,11 +913,14 @@ paths:
       summary: Send an invite again
       description: >-
         Sends a waiting invite again with a fresh link, which lasts the
-        invite lifetime the operator sets (7 days by default) from now; the
-        earlier link stops working. When the address was already sent an
+        invite lifetime the operator sets (7 days by default) from now. The
+        earlier link keeps working, with its own expiry, until the mail
+        server accepts the email with the new link; only then does the new
+        link replace it. A failed or suppressed send leaves the earlier link
+        and its expiry as they were. When the address was already sent an
         invite message in the last minute by another household, no message
-        goes out and nothing changes: the earlier link keeps working, with
-        its end, and the answer is the invite as it stands. The same rules as
+        goes out and nothing changes, and the answer is the invite as it
+        stands. The same rules as
         a new invite decide what the email says. Only the household's owner may do
         it. The limits on invite messages apply, the same as for a new invite
         (code too_many_requests, invite_daily_limit or invite_mail_paused); a

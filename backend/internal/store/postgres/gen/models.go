@@ -71,16 +71,19 @@ type Household struct {
 }
 
 type Invite struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	TokenHash   []byte
-	Email       string
-	Name        string
-	CreatedAt   time.Time
-	SentAt      time.Time
-	ExpiresAt   time.Time
-	DeletedAt   *time.Time
-	DeletedBy   *uuid.UUID
+	ID            uuid.UUID
+	HouseholdID   uuid.UUID
+	TokenHash     []byte
+	Email         string
+	Name          string
+	CreatedAt     time.Time
+	SentAt        time.Time
+	ExpiresAt     time.Time
+	DeletedAt     *time.Time
+	DeletedBy     *uuid.UUID
+	NextTokenHash []byte
+	NextSentAt    *time.Time
+	NextExpiresAt *time.Time
 }
 
 type Member struct {

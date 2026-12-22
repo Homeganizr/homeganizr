@@ -272,7 +272,7 @@ func (s *MembershipService) Invite(ctx context.Context, name, email, password st
 	stored = true
 	// A message the deployment-wide cooldown drops still leaves the invite
 	// stored; the owner can send it again later.
-	s.send(ctx, slot, count.deliver, invite, token, inviter, from)
+	s.send(ctx, slot, count.deliver, invite, token, nil, inviter, from)
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "member invited", slog.String(observability.KeyInviteID, invite.ID.String()))
 	s.accounts.publish(ctx, events.ToMember(id.HouseholdID, inviter.ID), events.Message{Type: events.TypeInvitesChanged})
 	return invite, nil
@@ -299,10 +299,14 @@ func (s *MembershipService) room(ctx context.Context, email string) error {
 }
 
 // Resend gives a waiting invite a fresh link, which lasts the invite
-// lifetime from now (the previous one stops working), and emails it again
-// by the same rule as a new invite. Owner only. A message the
-// deployment-wide cooldown drops changes nothing: the link already sent
-// keeps working until its end, and the answer is the same.
+// lifetime from now, and emails it again by the same rule as a new invite.
+// Owner only. The link already sent keeps working until the mail server
+// accepts the email that carries the new one; the worker then makes the new
+// link the invite's only one (deliver), and when the mail is not accepted it
+// forgets the new link, leaving the old one and its end as they were. The
+// answer is the invite as it will be once the new link has taken its place.
+// A message the deployment-wide cooldown drops changes nothing: the link
+// already sent keeps working until its end, and the answer is the same.
 func (s *MembershipService) Resend(ctx context.Context, inviteID uuid.UUID) (store.Invite, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
@@ -354,7 +358,9 @@ func (s *MembershipService) Resend(ctx context.Context, inviteID uuid.UUID) (sto
 	err = s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
 		var err error
 		if count.deliver {
-			invite, err = s.invites.Renew(ctx, inviteID, hash, now, now.Add(s.cfg.InviteLifetime))
+			// Beside the link in use, which keeps working: the new one
+			// takes its place once its email is accepted.
+			invite, err = s.invites.Propose(ctx, inviteID, hash, now, now.Add(s.cfg.InviteLifetime))
 		} else {
 			// Never a new link without the email that carries it.
 			invite, err = s.invites.Get(ctx, inviteID)
@@ -368,9 +374,14 @@ func (s *MembershipService) Resend(ctx context.Context, inviteID uuid.UUID) (sto
 		return store.Invite{}, err
 	}
 	renewed = true
-	s.send(ctx, slot, count.deliver, invite, token, inviter, from)
+	s.send(ctx, slot, count.deliver, invite, token, hash, inviter, from)
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "invite sent again", slog.String(observability.KeyInviteID, invite.ID.String()))
-	s.accounts.publish(ctx, events.ToMember(id.HouseholdID, inviter.ID), events.Message{Type: events.TypeInvitesChanged})
+	if !count.deliver {
+		// Nothing was sent, and nothing in the list changes: said as before.
+		s.accounts.publish(ctx, events.ToMember(id.HouseholdID, inviter.ID), events.Message{Type: events.TypeInvitesChanged})
+	}
+	// An email sent changes the list when the mail server accepts it: the
+	// worker says so then (promotePending).
 	return invite, nil
 }
 
@@ -577,18 +588,28 @@ func (s *MembershipService) giveBack(ctx context.Context, count mailCount) {
 type inviteDelivery struct {
 	email, token, inviter, language, requestID string
 	days                                       int
+	// pending is the hash of the link of an invite sent again, which is
+	// still only the invite's pending link: the worker makes it the invite's
+	// link once the email is accepted, or forgets it when it is not. Nil for
+	// a first invite, whose link is the invite's from the start.
+	pending []byte
+	// invite, household and owner say which invite that is, and whom to tell
+	// of the change.
+	invite, household, owner uuid.UUID
 }
 
 // send hands the invite's email to the worker, or gives the reserved place
 // back when the deployment-wide cooldown holds it. from is the owner's
-// sign-in address.
-func (s *MembershipService) send(ctx context.Context, slot *mailSlot, deliver bool, invite store.Invite, token string, inviter store.Member, from string) {
+// sign-in address; pending is the hash of the pending link when the invite
+// is sent again (nil for a first invite).
+func (s *MembershipService) send(ctx context.Context, slot *mailSlot, deliver bool, invite store.Invite, token string, pending []byte, inviter store.Member, from string) {
 	if !deliver {
 		return
 	}
 	job := inviteDelivery{
 		email: invite.Email, token: token, inviter: from, language: inviter.Language,
 		requestID: observability.RequestIDFrom(ctx), days: lifetimeDays(s.cfg.InviteLifetime),
+		pending: pending, invite: invite.ID, household: invite.HouseholdID, owner: inviter.ID,
 	}
 	slot.send(func(ctx context.Context) { s.deliver(ctx, job) })
 }
@@ -604,6 +625,13 @@ func lifetimeDays(d time.Duration) int {
 // has been answered, and sends the invite's link, or a short note without a
 // link when it has one: an account belongs to one household, so there is
 // nothing to do, and such an invite can never be used.
+//
+// For an invite sent again, the mail server accepting the email is what
+// decides which link the invite keeps: when Send returns without an error,
+// the new link replaces the old one; when it does not (the server refused
+// it, the send timed out, the worker is stopping, the address could not be
+// looked up), the new link is forgotten and the old one keeps working, with
+// its own end. A first invite has one link and nothing to decide.
 func (s *MembershipService) deliver(ctx context.Context, job inviteDelivery) {
 	ctx = observability.WithRequestID(ctx, job.requestID)
 	used, err := s.mail.hasAccount(ctx, job.email)
@@ -612,12 +640,63 @@ func (s *MembershipService) deliver(ctx context.Context, job inviteDelivery) {
 		err = s.mail.sender.Send(ctx, s.message(job, used))
 	}
 	log := observability.FromContext(ctx)
+	if job.pending != nil {
+		if err != nil {
+			s.dropPending(ctx, job)
+		} else {
+			s.promotePending(ctx, job)
+		}
+	}
 	switch {
 	case errors.Is(err, context.Canceled):
 	case err != nil:
 		log.LogAttrs(ctx, slog.LevelError, "invite delivery failed", observability.Err(err))
 	default:
 		log.LogAttrs(ctx, slog.LevelInfo, "invite email sent")
+	}
+}
+
+// inviteCleanupTimeout bounds the work the worker does once the mail server
+// has answered, which runs even when the worker is stopping.
+const inviteCleanupTimeout = 5 * time.Second
+
+// promotePending makes the pending link of job the invite's link, now that
+// the mail server has accepted its email, and tells the owner's windows. It
+// does nothing when that link is no longer the pending one. A failure is
+// logged at Warn: both links then keep working until the old one runs out
+// or a new send replaces the pending one, and the invite can still be sent
+// again.
+func (s *MembershipService) promotePending(ctx context.Context, job inviteDelivery) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), inviteCleanupTimeout)
+	defer cancel()
+	var promoted bool
+	err := s.accounts.HouseholdTx.Do(tenant.With(ctx, job.household), func(ctx context.Context) error {
+		var err error
+		promoted, err = s.invites.Promote(ctx, job.invite, job.pending)
+		return err
+	})
+	if err != nil {
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "earlier invite link not retired",
+			slog.String(observability.KeyInviteID, job.invite.String()), observability.Err(err))
+		return
+	}
+	if promoted {
+		s.accounts.publish(ctx, events.ToMember(job.household, job.owner), events.Message{Type: events.TypeInvitesChanged})
+	}
+}
+
+// dropPending forgets the pending link of job, whose email was not accepted:
+// the link already sent was never touched. A failure is logged at Warn (the
+// link then stays pending until the next send replaces it; nobody holds it).
+func (s *MembershipService) dropPending(ctx context.Context, job inviteDelivery) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), inviteCleanupTimeout)
+	defer cancel()
+	err := s.accounts.HouseholdTx.Do(tenant.With(ctx, job.household), func(ctx context.Context) error {
+		return s.invites.Drop(ctx, job.invite, job.pending)
+	})
+	if err != nil {
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "unsent invite link not forgotten",
+			slog.String(observability.KeyInviteID, job.invite.String()), observability.Err(err))
 	}
 }
 

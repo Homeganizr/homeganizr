@@ -47,6 +47,13 @@ func (r *InviteRepository) Delete(ctx context.Context, id uuid.UUID, actor uuid.
 	return err
 }
 
+func (r *InviteRepository) Drop(ctx context.Context, id uuid.UUID, tokenHash []byte) error {
+	start := time.Now()
+	err := r.next.Drop(ctx, id, tokenHash)
+	r.c.observe("invite", "Drop", start, err)
+	return err
+}
+
 func (r *InviteRepository) FindByToken(ctx context.Context, tokenHash []byte) (store.Invite, error) {
 	start := time.Now()
 	r0, err := r.next.FindByToken(ctx, tokenHash)
@@ -75,9 +82,16 @@ func (r *InviteRepository) List(ctx context.Context) ([]store.Invite, error) {
 	return r0, err
 }
 
-func (r *InviteRepository) Renew(ctx context.Context, id uuid.UUID, tokenHash []byte, at time.Time, expiresAt time.Time) (store.Invite, error) {
+func (r *InviteRepository) Promote(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error) {
 	start := time.Now()
-	r0, err := r.next.Renew(ctx, id, tokenHash, at, expiresAt)
-	r.c.observe("invite", "Renew", start, err)
+	r0, err := r.next.Promote(ctx, id, tokenHash)
+	r.c.observe("invite", "Promote", start, err)
+	return r0, err
+}
+
+func (r *InviteRepository) Propose(ctx context.Context, id uuid.UUID, tokenHash []byte, at time.Time, expiresAt time.Time) (store.Invite, error) {
+	start := time.Now()
+	r0, err := r.next.Propose(ctx, id, tokenHash, at, expiresAt)
+	r.c.observe("invite", "Propose", start, err)
 	return r0, err
 }

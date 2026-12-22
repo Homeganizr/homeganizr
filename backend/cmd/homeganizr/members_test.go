@@ -277,6 +277,8 @@ func TestUnusableInviteLinksGetOneAnswer(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &renewed))
 	assert.Equal(t, s.clock.Now().Add(7*24*time.Hour), renewed.ExpiresAt.UTC(), "seven more days")
 	newToken := inviteToken(t, s.mailbox.receive(t))
+	// The earlier link stops working once the mail server has accepted the email.
+	s.waitUntilRetired(t, oldToken)
 
 	var first gen.Error
 	for name, token := range map[string]string{

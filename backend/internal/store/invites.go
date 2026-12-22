@@ -62,9 +62,21 @@ type InviteRepository interface {
 	Headcount(ctx context.Context, email string) (Headcount, error)
 	// Get returns the invite, or ErrNotFound for one of another household.
 	Get(ctx context.Context, id uuid.UUID) (Invite, error)
-	// Renew gives the invite a new token and a new end: the previous link
-	// stops working. ErrNotFound for an invite of another household.
-	Renew(ctx context.Context, id uuid.UUID, tokenHash []byte, at, expiresAt time.Time) (Invite, error)
+	// Propose gives the invite a pending link beside the one in use, which
+	// keeps working: the new token and its end take the place of the old
+	// ones only when Promote says the mail server accepted the email. It
+	// returns the invite as it will be then. A pending link that was never
+	// promoted is replaced. ErrNotFound for an invite of another household.
+	Propose(ctx context.Context, id uuid.UUID, tokenHash []byte, at, expiresAt time.Time) (Invite, error)
+	// Promote makes the pending link with this hash the invite's link: the
+	// one in use stops working. It reports false, and changes nothing, when
+	// that link is no longer the pending one (another Propose replaced it,
+	// the invite was used up or withdrawn).
+	Promote(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error)
+	// Drop forgets the pending link with this hash, whose email was not
+	// accepted. The link in use is not touched. Nothing happens when that
+	// link is no longer the pending one.
+	Drop(ctx context.Context, id uuid.UUID, tokenHash []byte) error
 	// Delete removes the invite. ErrNotFound for an invite of another
 	// household.
 	Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error
@@ -73,6 +85,8 @@ type InviteRepository interface {
 	// lock. It returns ErrNotFound if the invite cannot be claimed.
 	Claim(ctx context.Context, id uuid.UUID, proof []byte) error
 	// FindByToken returns the invite whose token hash is presented
-	// (identity transaction), expired or not, or ErrNotFound.
+	// (identity transaction), expired or not, or ErrNotFound. The hash may
+	// be that of the link in use or of the pending one; ExpiresAt is the end
+	// of the link presented.
 	FindByToken(ctx context.Context, tokenHash []byte) (Invite, error)
 }

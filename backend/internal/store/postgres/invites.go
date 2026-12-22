@@ -80,16 +80,32 @@ func (r *InviteRepository) Get(ctx context.Context, id uuid.UUID) (store.Invite,
 	return inviteFromRow(gen.ListInvitesRow(row)), nil
 }
 
-func (r *InviteRepository) Renew(ctx context.Context, id uuid.UUID, tokenHash []byte, at, expiresAt time.Time) (store.Invite, error) {
+func (r *InviteRepository) Propose(ctx context.Context, id uuid.UUID, tokenHash []byte, at, expiresAt time.Time) (store.Invite, error) {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return store.Invite{}, err
 	}
-	row, err := q.RenewInvite(ctx, gen.RenewInviteParams{TokenHash: tokenHash, At: at, ExpiresAt: expiresAt, HouseholdID: household, ID: id})
+	row, err := q.ProposeInvitePending(ctx, gen.ProposeInvitePendingParams{TokenHash: tokenHash, At: &at, ExpiresAt: &expiresAt, HouseholdID: household, ID: id})
 	if err != nil {
 		return store.Invite{}, notFound(err)
 	}
 	return inviteFromRow(gen.ListInvitesRow(row)), nil
+}
+
+func (r *InviteRepository) Promote(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return false, err
+	}
+	return q.PromoteInvitePending(ctx, gen.PromoteInvitePendingParams{HouseholdID: household, ID: id, TokenHash: tokenHash})
+}
+
+func (r *InviteRepository) Drop(ctx context.Context, id uuid.UUID, tokenHash []byte) error {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return err
+	}
+	return q.DropInvitePending(ctx, gen.DropInvitePendingParams{HouseholdID: household, ID: id, TokenHash: tokenHash})
 }
 
 func (r *InviteRepository) Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error {
