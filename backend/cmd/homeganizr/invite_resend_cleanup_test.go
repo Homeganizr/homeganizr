@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/events"
+	"github.com/homeganizr/homeganizr/backend/internal/mail"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
@@ -178,23 +180,57 @@ func TestAShutdownDuringTheSendKeepsTheEarlierLink(t *testing.T) {
 	assert.Equal(t, "Kim", me.Member.Name)
 }
 
-// An address that has an account gets the note with no link: there is no new
-// link to take the earlier one's place, so the earlier link keeps working
-// and its end stays, and nothing is left pending.
-func TestAResendToAnAddressWithAnAccountLeavesTheEarlierLink(t *testing.T) {
-	s, _ := newResendStack(t)
-	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	inv := ada.invite(t, "Kim", "kim@example.com")
-	first := inviteToken(t, s.mailbox.receive(t))
-	s.createHousehold(t, "kim@example.com", "en")
+// The owner sees no difference between an address that has an account and
+// one that has none: after a resend, the list's end moves forward and
+// invites.changed is published in both cases, one email goes out in both,
+// and only its content differs (the note for an account has no link). Such
+// an invite cannot be joined with either of its links.
+func TestAResendLooksTheSameToTheOwnerWhetherOrNotTheAddressHasAnAccount(t *testing.T) {
+	sender := newResendSender()
+	cfg := liveConfig()
+	s := serveLive(t, newAppStackSending(t, cfg, cheapHashing, sender.mailbox, sender), cfg.HTTP)
+	s.alignInviteClock(t)
+	adaCookie := s.createHousehold(t, "ada@example.com", "en")
+	ada := membersAPI{s.appStack, adaCookie}
+	free := ada.invite(t, "Kim", "free@example.com")
+	freeFirst := inviteToken(t, s.mailbox.receive(t))
+	taken := ada.invite(t, "Lee", "taken@example.com")
+	takenFirst := inviteToken(t, s.mailbox.receive(t))
+	s.createHousehold(t, "taken@example.com", "en") // an account, after the invite
+	live := s.open(t, adaCookie)
 
-	s.clock.Advance(time.Minute)
-	ada.resend(t, inv.Id)
-	note := s.mailbox.receive(t)
-	assert.Empty(t, note.Link, "no link to an address that has an account")
-	require.Eventually(t, func() bool { return len(s.logs.Find("invite email sent")) == 2 }, 5*time.Second, 5*time.Millisecond)
-
+	endOf := func(id uuid.UUID) time.Time {
+		for _, inv := range ada.invites(t) {
+			if inv.Id == id {
+				return inv.ExpiresAt.UTC()
+			}
+		}
+		t.Fatal("the invite is not listed")
+		return time.Time{}
+	}
+	var results []string
+	var notes []mail.Message
+	for _, id := range []uuid.UUID{free.Id, taken.Id} {
+		s.clock.Advance(time.Minute)
+		newEnd := s.clock.Now().Add(7 * 24 * time.Hour)
+		ada.resend(t, id)
+		notes = append(notes, s.mailbox.receive(t))
+		msg := live.next(t)
+		assert.Equal(t, string(events.TypeInvitesChanged), msg.typ)
+		assert.Equal(t, newEnd, endOf(id), "the list's end moved forward")
+		results = append(results, msg.typ)
+		noMail(t, s.mailbox)
+	}
+	assert.Equal(t, results[0], results[1], "the same event for both")
+	assert.NotEmpty(t, notes[0].Link)
+	assert.Empty(t, notes[1].Link, "the note for an account has no link")
 	assert.Zero(t, s.pendingLinks(t))
-	assert.Equal(t, 1, s.linkRows(t, first), "the earlier link is still the invite's")
-	assert.Equal(t, inv.ExpiresAt, ada.invites(t)[0].ExpiresAt, "with its own end")
+
+	// The earlier link of each is retired alike. The address with an account
+	// cannot join anyway; the other joins with its new link.
+	for _, token := range []string{freeFirst, takenFirst} {
+		assert.Zero(t, s.linkRows(t, token))
+		joinRefused(t, s.appStack, token)
+	}
+	s.join(t, inviteToken(t, notes[0]), testPassword)
 }

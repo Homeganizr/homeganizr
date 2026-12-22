@@ -632,9 +632,12 @@ func lifetimeDays(d time.Duration) int {
 // the new link replaces the old one; when it does not (the server refused
 // it, the send timed out, the worker is stopping, the address could not be
 // looked up), the new link is forgotten and the old one keeps working, with
-// its own end. An address with an account gets a note without a link, so
-// there is no new link to take its place either: the pending one is
-// forgotten too. A first invite has one link and nothing to decide.
+// its own end. An address with an account is no different here: the note it
+// gets is accepted like any other mail, the pending link takes its place and
+// the owner sees the same end and the same event, so that nothing tells the
+// owner whether an address has an account. Such an invite can never be
+// joined whichever link it holds, because joining checks the address. A
+// first invite has one link and nothing to decide.
 func (s *MembershipService) deliver(ctx context.Context, job inviteDelivery) {
 	ctx = observability.WithRequestID(ctx, job.requestID)
 	used, err := s.mail.hasAccount(ctx, job.email)
@@ -644,7 +647,7 @@ func (s *MembershipService) deliver(ctx context.Context, job inviteDelivery) {
 	}
 	log := observability.FromContext(ctx)
 	if job.pending != nil {
-		if err != nil || used {
+		if err != nil {
 			s.dropPending(ctx, job)
 		} else {
 			s.promotePending(ctx, job)
@@ -668,12 +671,13 @@ const inviteCleanupTimeout = 5 * time.Second
 // leave both links working. The whole effort has its own bound.
 const (
 	invitePromoteAttempts = 4
-	invitePromoteTimeout  = 15 * time.Second
+	// invitePromoteTimeout fits inside the default time the server gives
+	// the worker to finish at shutdown (http.shutdown-timeout, 10 s).
+	invitePromoteTimeout = 5 * time.Second
+	// invitePromoteBackoff is the wait after the first failed attempt; each
+	// further wait doubles.
+	invitePromoteBackoff = 100 * time.Millisecond
 )
-
-// invitePromoteBackoff is the wait after the first failed attempt; each
-// further wait doubles. A variable so that a test does not wait for it.
-var invitePromoteBackoff = 100 * time.Millisecond
 
 // promotePending makes the pending link of job the invite's link, now that
 // the mail server has accepted its email, and tells the owner's windows. It
