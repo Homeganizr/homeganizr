@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { motionMs } from "../../lib/cssTime";
 import { ServerMessage } from "../../api/serverMessage";
 import { useSessionEpoch } from "../../session/queries";
 import { laidIn, refusalOf, useOccurrenceWrites, type OccurrenceAction, type Surface } from "../../tasks/queries";
@@ -30,14 +31,8 @@ export type Item<E extends WindowEntry = WindowEntry> = { entry: E; pending?: Pe
 export type Note = { kind: "message"; text: string } | { kind: "tooLate" } | { kind: "failed" };
 
 /** How long a done or discarded row waits for an Undo: the same 6 seconds the bar takes to run down. */
-function undoMs() {
-  const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--motion-undo"));
-  return value > 0 ? value : 6000;
-}
-function leaveMs() {
-  const value = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--motion-leave"));
-  return value > 0 ? value : 260;
-}
+const undoMs = () => motionMs("--motion-undo", 6000);
+const leaveMs = () => motionMs("--motion-leave", 260);
 const reducedMotion = () =>
   typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
