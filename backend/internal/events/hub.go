@@ -71,7 +71,8 @@ const (
 // SessionChecker tells whether the session a connection was opened with is
 // still on: nil if it is, auth.ErrNotSignedIn when it is gone or over, any
 // other error when that cannot be told. ctx carries the connection's
-// identity (auth.From). It must not count as a use of the session.
+// identity (auth.From). An open connection is a use of the session: the
+// checker renews it as a request does, so a window left open stays signed in.
 type SessionChecker func(ctx context.Context) error
 
 // Config is what the operator decides (live.* settings), and the version
@@ -100,6 +101,9 @@ type Config struct {
 	// ticker of PingInterval. A ping still waits PingInterval for its
 	// answer. Tests set it to ping when they choose.
 	PingTicker TickerFunc
+	// Now is the clock that tells how long a connection has been open; nil
+	// is time.Now. Tests and the app stack set the application's clock.
+	Now func() time.Time
 }
 
 // TickerFunc starts a ticker of period d and returns its channel and the
@@ -175,6 +179,9 @@ func NewHub(cfg Config, encode Encoder, sessions SessionChecker, reg prometheus.
 	if cfg.SendQueue <= 0 {
 		cfg.SendQueue = defaultSendQueue
 	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
 	if cfg.CheckTicker == nil {
 		cfg.CheckTicker = realTicker
 	}
@@ -201,7 +208,7 @@ func NewHub(cfg Config, encode Encoder, sessions SessionChecker, reg prometheus.
 	}
 	return &Hub{
 		cfg: cfg, encode: encode, sessions: sessions, metrics: m,
-		now: time.Now, grace: shutdownGrace, households: map[uuid.UUID]*householdConns{},
+		now: cfg.Now, grace: shutdownGrace, households: map[uuid.UUID]*householdConns{},
 		pauses: map[Audience]*deliveryPause{}, writes: map[*conn]chan struct{}{},
 	}, nil
 }
@@ -448,7 +455,7 @@ func (h *Hub) serve(ctx context.Context, res *Reservation, ws socket) {
 	c := &conn{
 		hub: h, ws: ws, id: res.id, res: res, abort: cancel,
 		send: make(chan outgoing, h.cfg.SendQueue), terminal: make(chan outgoing, 1),
-		revoking: make(chan struct{}), quit: make(chan struct{}),
+		revoking: make(chan struct{}), quit: make(chan struct{}), opened: h.now(),
 	}
 	c.send <- outgoing{typ: TypeHello, data: hello}
 	reason := h.activate(ctx, c, checkErr)

@@ -175,6 +175,11 @@ type authStep struct {
 	secured bool
 	// checkOnly: the session is checked, never renewed nor cleared.
 	checkOnly bool
+	// resend: the session's cookie is sent again with the answer, whether or
+	// not the session was due for renewal: the live handshake, whose
+	// connection the hub closes now and then so that the browser keeps the
+	// cookie of a window left open (docs/live-updates.md, "Session checks").
+	resend bool
 	// agents: the operation is offered to agents (it is not marked x-mcp:
 	// false). An identity that came from an access token is never used for
 	// any other: only the agent endpoint reads a token, and it serves only
@@ -225,11 +230,20 @@ func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *h
 			if tag, err := language.Parse(id.Language); err == nil {
 				ctx = i18n.WithLanguage(ctx, tag)
 			}
-			if renewed && !checkOnly {
-				carrier.Renewed(w, proof, id.SessionRemaining)
+			if (renewed || step.resend) && !checkOnly {
+				out := w
+				if step.resend {
+					// An upgrade sends its cookies with the 101 answer only
+					// (SendHeldCookies): a handshake the handler refuses
+					// sends none.
+					held := &heldCookies{header: http.Header{}}
+					ctx = context.WithValue(ctx, heldCookiesKey{}, held)
+					out = held
+				}
+				carrier.Renewed(out, proof, id.SessionRemaining)
 				// The device last used is kept 90 days from now by the server;
 				// the browser's copy of its marker must not run out before.
-				c.renewDevices(w, r)
+				c.renewDevices(out, r)
 			}
 			identified = true
 		}
@@ -240,6 +254,28 @@ func (c *contract) authenticate(ctx context.Context, w http.ResponseWriter, r *h
 		return ctx, false
 	}
 	return ctx, true
+}
+
+type heldCookiesKey struct{}
+
+// heldCookies collects the cookies an upgrade will send once it succeeds.
+// Only its header is used.
+type heldCookies struct{ header http.Header }
+
+func (h *heldCookies) Header() http.Header         { return h.header }
+func (h *heldCookies) Write(b []byte) (int, error) { return len(b), nil }
+func (h *heldCookies) WriteHeader(int)             {}
+
+// SendHeldCookies adds to w the cookies the authentication of an upgrade
+// kept back for the 101 answer: the session's, sent again with its life, and
+// the devices'. The live handler calls it as the answer becomes 101, so a
+// handshake refused for any reason sends none.
+func SendHeldCookies(ctx context.Context, w http.ResponseWriter) {
+	if held, ok := ctx.Value(heldCookiesKey{}).(*heldCookies); ok {
+		for _, v := range held.header.Values("Set-Cookie") {
+			w.Header().Add("Set-Cookie", v)
+		}
+	}
 }
 
 // renewDevices sends the devices cookie the request carried again, unchanged,

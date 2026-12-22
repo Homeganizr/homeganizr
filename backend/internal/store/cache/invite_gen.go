@@ -30,6 +30,12 @@ func (r *InviteRepository) Delete(ctx context.Context, id uuid.UUID, actor uuid.
 	return r.next.Delete(ctx, id, actor, at)
 }
 
+// Drop passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *InviteRepository) Drop(ctx context.Context, id uuid.UUID, tokenHash []byte) error {
+	return r.next.Drop(ctx, id, tokenHash)
+}
+
 // FindByToken passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *InviteRepository) FindByToken(ctx context.Context, tokenHash []byte) (store.Invite, error) {
@@ -54,8 +60,14 @@ func (r *InviteRepository) List(ctx context.Context) ([]store.Invite, error) {
 	return r.next.List(ctx)
 }
 
-// Renew passes the call to the next layer. Write it by hand in a sibling
+// Promote passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *InviteRepository) Renew(ctx context.Context, id uuid.UUID, tokenHash []byte, at time.Time, expiresAt time.Time) (store.Invite, error) {
-	return r.next.Renew(ctx, id, tokenHash, at, expiresAt)
+func (r *InviteRepository) Promote(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error) {
+	return r.next.Promote(ctx, id, tokenHash)
+}
+
+// Propose passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *InviteRepository) Propose(ctx context.Context, id uuid.UUID, tokenHash []byte, at time.Time, expiresAt time.Time) (store.Invite, error) {
+	return r.next.Propose(ctx, id, tokenHash, at, expiresAt)
 }

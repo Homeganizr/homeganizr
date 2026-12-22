@@ -945,7 +945,7 @@ export const zResendInvitePath = z.object({
 });
 
 /**
- * The invite, with its new end (its unchanged end when no message went out).
+ * The invite as it stands now: the earlier link and its own end. The new end shows once the mail server has accepted the email, in the list the owner's connections reload on invites.changed.
  */
 export const zResendInviteResponse = zInvite;
 

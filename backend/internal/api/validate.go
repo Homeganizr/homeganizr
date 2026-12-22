@@ -153,7 +153,7 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 		if c.secured[key] || route.Operation.Extensions["x-ignore-session"] != true {
 			var ok bool
 			checkOnly := route.Operation.Extensions["x-check-session-only"] == true
-			ctx, ok = c.authenticate(ctx, w, r, authStep{secured: c.secured[key], checkOnly: checkOnly, agents: c.agents[key]})
+			ctx, ok = c.authenticate(ctx, w, r, authStep{secured: c.secured[key], checkOnly: checkOnly, resend: c.upgrade[key], agents: c.agents[key]})
 			if !ok {
 				return
 			}

@@ -101,6 +101,8 @@ type appStack struct {
 	passwords *service.Passwords
 	// stopHub stops the live hub, as a shutdown does, and waits for it.
 	stopHub func()
+	// stopMail stops the mail worker, as a shutdown does, and waits for it.
+	stopMail func()
 	// publicWith builds the public handler of this same app with the HTTP
 	// settings given (the request timeout is part of it), so that a test
 	// can set up under normal settings and put the part it tests under
@@ -177,6 +179,7 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 		pool: pool, health: p, cfg: cfg, reg: m.Registerer(), version: "t", now: c.Now, hashing: hashing,
 		liveChecks: checks.Ticker, livePings: pings.Ticker,
 		confirmationSender: sender, publicOrigin: "https://web.example.test", wrapDevices: deviceFault,
+		wrapInvites: inviteFault, wrapLive: liveFault,
 	})
 	require.NoError(t, err)
 	mailCtx, stopMail := context.WithCancel(ctx)
@@ -185,10 +188,14 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 		defer close(mailDone)
 		a.confirmations.Run(mailCtx)
 	}()
-	t.Cleanup(func() {
-		stopMail()
-		<-mailDone
-	})
+	var stopMailOnce sync.Once
+	stopMailWorker := func() {
+		stopMailOnce.Do(func() {
+			stopMail()
+			<-mailDone
+		})
+	}
+	t.Cleanup(stopMailWorker)
 	apiHandler, srv, err := newAPI(a.handler, m, cfg.HTTP, logger, "t", a.auth)
 	require.NoError(t, err)
 	// The live hub runs as in serve; stopped before the pool closes.
@@ -219,6 +226,7 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 		cookieName:    cookieName,
 		passwords:     a.passwords,
 		stopHub:       stopHub,
+		stopMail:      stopMailWorker,
 		publicWith: func(h config.HTTPConfig) http.Handler {
 			return newPublicHandler(apiHandler, srv, m, h, logger, a.clients, nil)
 		},

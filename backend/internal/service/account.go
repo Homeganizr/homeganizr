@@ -874,14 +874,18 @@ func (s *AccountService) Authenticate(ctx context.Context, proof auth.Proof, ren
 // identified with is still on: nil if it is, auth.ErrNotSignedIn when it was
 // signed out, ran out (it is then deleted, as a request would) or no longer
 // names that member. It looks the session up exactly as a request does,
-// through the identity transactor, but never renews it: a live connection
-// that stays open is not a use of the session.
+// through the identity transactor, and renews it as a request does: an open
+// connection is a window that someone left on, and a window left on stays
+// signed in. The renewal is the request's own (identify), so it writes at
+// most once per SessionRenewEvery and never past SessionMaxLife after the
+// session started, and a session that is gone, over or no longer a current
+// member's is refused first, as for a request.
 func (s *AccountService) CheckSession(ctx context.Context) error {
 	id, ok := auth.From(ctx)
 	if !ok || id.SessionKey == nil {
 		return auth.ErrNotSignedIn
 	}
-	found, _, err := s.identify(ctx, id.SessionKey, false)
+	found, _, err := s.identify(ctx, id.SessionKey, true)
 	if err != nil {
 		return err
 	}
@@ -920,7 +924,12 @@ func (s *AccountService) identify(ctx context.Context, tokenHash []byte, renew b
 			ends = sessionEnd(session.CreatedAt, now)
 			return s.Sessions.Touch(ctx, tokenHash, now, ends, SessionMaxLife)
 		}
+		// What the cookie is kept for follows this: never past the
+		// absolute end, which a row an earlier version wrote may exceed.
 		ends = session.ExpiresAt
+		if last := session.CreatedAt.Add(SessionMaxLife); last.Before(ends) {
+			ends = last
+		}
 		return nil
 	})
 	if errors.Is(err, store.ErrNotFound) || expired {

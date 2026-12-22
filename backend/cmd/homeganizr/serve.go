@@ -241,6 +241,12 @@ type wiring struct {
 	// wrapDevices wraps the devices' storage: nil in serve; a test puts a
 	// fault or a pause between two of the service's statements.
 	wrapDevices func(store.DeviceRepository) store.DeviceRepository
+	// wrapInvites wraps the invites' storage: nil in serve; a test makes a
+	// statement fail.
+	wrapInvites func(store.InviteRepository) store.InviteRepository
+	// wrapLive wraps what the handler reserves live connections with: nil
+	// in serve; a test acts between the reservation and the upgrade.
+	wrapLive func(handler.Live) handler.Live
 }
 
 // wireApp builds the repositories, the services and the handler.
@@ -378,6 +384,9 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			return querymetrics.NewInviteRepository(r, g)
 		},
 		func(r store.InviteRepository) store.InviteRepository { return cache.NewInviteRepository(r) })
+	if w.wrapInvites != nil {
+		invites = w.wrapInvites(invites)
+	}
 	pending := wire(c, store.PendingConfirmationRepository(postgres.NewPendingConfirmationRepository()),
 		func(r store.PendingConfirmationRepository, l querylog.QueryLog) store.PendingConfirmationRepository {
 			return querylog.NewPendingConfirmationRepository(r, l)
@@ -422,6 +431,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		SessionCheckInterval:    cfg.Live.SessionCheckInterval,
 		CheckTicker:             w.liveChecks,
 		PingTicker:              w.livePings,
+		Now:                     now,
 	}, handler.EncodeLive, func(ctx context.Context) error { return accounts.CheckSession(ctx) }, w.reg)
 	if err != nil {
 		return app{}, err
@@ -476,9 +486,13 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			FailureLimit: cfg.AgentTokens.FailureLimit, FailureNetworkLimit: cfg.AgentTokens.FailureNetworkLimit,
 			CreationLimit: cfg.AgentTokens.CreationLimit,
 		})
+	var live handler.Live = hub
+	if w.wrapLive != nil {
+		live = w.wrapLive(live)
+	}
 	return app{
 		handler: handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).
-			WithLive(hub).WithRooms(roomService).WithTasks(taskService).WithMembers(memberService).
+			WithLive(live).WithRooms(roomService).WithTasks(taskService).WithMembers(memberService).
 			WithConfirmations(confirmations).WithMembership(membership).WithAgents(agents).WithHouseholds(householdService).
 			WithPasswordResets(resets).WithDevices(deviceService),
 		confirmations: confirmations,

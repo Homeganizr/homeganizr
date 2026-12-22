@@ -349,7 +349,7 @@ export interface paths {
         put?: never;
         /**
          * Send an invite again
-         * @description Sends a waiting invite again with a fresh link, which lasts the invite lifetime the operator sets (7 days by default) from now; the earlier link stops working. When the address was already sent an invite message in the last minute by another household, no message goes out and nothing changes: the earlier link keeps working, with its end, and the answer is the invite as it stands. The same rules as a new invite decide what the email says. Only the household's owner may do it. The limits on invite messages apply, the same as for a new invite (code too_many_requests, invite_daily_limit or invite_mail_paused); a refused request changes nothing. The owner's connections receive invites.changed.
+         * @description Sends a waiting invite again with a fresh link, which lasts the invite lifetime the operator sets (7 days by default) from now. The earlier link keeps working, with its own expiry, until the mail server accepts the email with the new link; only then does the new link replace it. A failed or suppressed send leaves the earlier link and its expiry as they were. When the address was already sent an invite message in the last minute by another household, no message goes out and nothing changes, and the answer is the invite as it stands. The same rules as a new invite decide what the email says. Only the household's owner may do it. The limits on invite messages apply, the same as for a new invite (code too_many_requests, invite_daily_limit or invite_mail_paused); a refused request changes nothing. The owner's connections receive invites.changed.
          */
         post: operations["resendInvite"];
         delete?: never;
@@ -2712,7 +2712,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The invite, with its new end (its unchanged end when no message went out). */
+            /** @description The invite as it stands now: the earlier link and its own end. The new end shows once the mail server has accepted the email, in the list the owner's connections reload on invites.changed. */
             200: {
                 headers: {
                     [name: string]: unknown;

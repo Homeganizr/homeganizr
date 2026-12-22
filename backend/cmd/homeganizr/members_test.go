@@ -275,8 +275,19 @@ func TestUnusableInviteLinksGetOneAnswer(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var renewed gen.Invite
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &renewed))
-	assert.Equal(t, s.clock.Now().Add(7*24*time.Hour), renewed.ExpiresAt.UTC(), "seven more days")
+	assert.Equal(t, resent.ExpiresAt, renewed.ExpiresAt, "the answer is the invite as it stands")
+	newEnd := s.clock.Now().Add(7 * 24 * time.Hour)
 	newToken := inviteToken(t, s.mailbox.receive(t))
+	// The earlier link stops working once the mail server has accepted the email.
+	s.waitUntilRetired(t, oldToken)
+	require.Eventually(t, func() bool {
+		for _, inv := range owner.invites(t) {
+			if inv.Id == resent.Id {
+				return inv.ExpiresAt.UTC().Equal(newEnd)
+			}
+		}
+		return false
+	}, 5*time.Second, 5*time.Millisecond, "seven more days, shown once the link took its place")
 
 	var first gen.Error
 	for name, token := range map[string]string{
@@ -687,9 +698,12 @@ func TestADroppedFirstInviteCanBeSentAgain(t *testing.T) {
 	assert.Equal(t, gen.Invites{inv}, ada.invites(t))
 
 	s.clock.Advance(time.Minute)
+	newEnd := s.clock.Now().Add(7 * 24 * time.Hour)
 	again := ada.resend(t, inv.Id)
-	assert.True(t, again.ExpiresAt.After(inv.ExpiresAt), "a new link, lasting from now")
-	_, me := s.join(t, inviteToken(t, s.mailbox.receive(t)), testPassword)
+	assert.Equal(t, inv.ExpiresAt, again.ExpiresAt, "the answer is the invite as it stands")
+	token := inviteToken(t, s.mailbox.receive(t))
+	require.Eventually(t, func() bool { return ada.invites(t)[0].ExpiresAt.UTC().Equal(newEnd) }, 5*time.Second, 5*time.Millisecond, "a new link, lasting from now")
+	_, me := s.join(t, token, testPassword)
 	assert.Equal(t, "Kim", me.Member.Name)
 }
 

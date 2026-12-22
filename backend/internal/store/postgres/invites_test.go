@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgproto3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -81,17 +82,24 @@ func TestInviteRepository(t *testing.T) {
 		require.Len(t, list, 2)
 		assert.Equal(t, []uuid.UUID{kim.ID, lee.ID}, []uuid.UUID{list[0].ID, list[1].ID}, "the oldest first")
 
-		// Sending again replaces the token and the end.
+		// Sending again proposes a new token and end, and answers with the
+		// invite as it stands: the link in use, with its own end.
 		later := at.Add(time.Hour)
-		renewed, err := invites.Renew(ctx, kim.ID, inviteHash("kim2"), later, later.Add(time.Hour))
+		renewed, err := invites.Propose(ctx, kim.ID, inviteHash("kim2"), later, later.Add(time.Hour))
 		require.NoError(t, err)
-		assert.Equal(t, later, renewed.SentAt.UTC())
-		assert.Equal(t, later.Add(time.Hour), renewed.ExpiresAt.UTC())
+		assert.Equal(t, at, renewed.SentAt.UTC(), "the earlier link, as sent")
+		assert.Equal(t, at.Add(7*24*time.Hour), renewed.ExpiresAt.UTC(), "with its own end")
 		assert.Equal(t, at, renewed.CreatedAt.UTC())
+		promoted, err := invites.Promote(ctx, kim.ID, inviteHash("kim2"))
+		require.NoError(t, err)
+		assert.True(t, promoted)
+		got, err := invites.Get(ctx, kim.ID)
+		require.NoError(t, err)
+		assert.Equal(t, later.Add(time.Hour), got.ExpiresAt.UTC())
 
 		_, err = invites.Get(ctx, newID())
 		assert.ErrorIs(t, err, store.ErrNotFound)
-		_, err = invites.Renew(ctx, newID(), inviteHash("x"), later, later.Add(time.Hour))
+		_, err = invites.Propose(ctx, newID(), inviteHash("x"), later, later.Add(time.Hour))
 		assert.ErrorIs(t, err, store.ErrNotFound)
 		assert.ErrorIs(t, invites.Delete(ctx, newID(), owner, at), store.ErrNotFound)
 		require.NoError(t, invites.Delete(ctx, lee.ID, owner, at))
@@ -196,7 +204,7 @@ func TestInvitesStayInTheirHousehold(t *testing.T) {
 		_, err = invites.Get(ctx, invA.ID)
 		assert.ErrorIs(t, err, store.ErrNotFound)
 		assert.ErrorIs(t, invites.Delete(ctx, invA.ID, ownerB, at), store.ErrNotFound)
-		_, err = invites.Renew(ctx, invA.ID, inviteHash("stolen"), at, at.Add(time.Hour))
+		_, err = invites.Propose(ctx, invA.ID, inviteHash("stolen"), at, at.Add(time.Hour))
 		assert.ErrorIs(t, err, store.ErrNotFound)
 		tx, err := householdTx(ctx)
 		require.NoError(t, err)
@@ -607,7 +615,7 @@ func TestWithdrawalWinsAgainstAWaitingClaim(t *testing.T) {
 		"the withdrawn invite was live throughout the race")
 
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
-		_, err := invites.Renew(ctx, invite.ID, inviteHash("renew"), now, now.Add(time.Hour))
+		_, err := invites.Propose(ctx, invite.ID, inviteHash("renew"), now, now.Add(time.Hour))
 		require.ErrorIs(t, err, store.ErrNotFound)
 		headcount, err := invites.Headcount(ctx, invite.Email)
 		require.NoError(t, err)
@@ -648,4 +656,190 @@ func TestInviteClaimBindsProofWithSimpleProtocolDefault(t *testing.T) {
 	}))
 	assert.True(t, bytes.Contains(trace.Bytes(), []byte("\tBind\t")), "claim uses a Bind message")
 	assert.False(t, bytes.Contains(trace.Bytes(), []byte("\tQuery\t")), "claim sends no simple Query message")
+}
+
+// A pending link sits beside the link in use: both are found by their hashes
+// (the pending one with its own end), both are claimed through the same
+// checked function, and whichever is used first uses the invite up.
+func TestAnInviteHasAPendingLinkBesideTheOneInUse(t *testing.T) {
+	d := newTenancyDB(t)
+	ctx := t.Context()
+	hh, _ := d.household(t, "owner@example.com")
+	other, _ := d.household(t, "other@example.com")
+	invites := NewInviteRepository()
+	inv := d.addInvite(t, hh, "kim@example.com", inviteHash("old"))
+	later := at.Add(time.Hour)
+	end := later.Add(7 * 24 * time.Hour)
+	inHousehold := func(household uuid.UUID, fn func(ctx context.Context) error) error {
+		return NewTransactor(d.app).Do(tenant.With(ctx, household), fn)
+	}
+
+	// Proposing changes nothing about the link in use, and answers with the
+	// invite as it stands.
+	var proposed store.Invite
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		var err error
+		proposed, err = invites.Propose(ctx, inv.ID, inviteHash("new"), later, end)
+		return err
+	}))
+	assert.True(t, proposed.ExpiresAt.Equal(inv.ExpiresAt), "the end of the link in use")
+	assert.True(t, proposed.SentAt.Equal(inv.SentAt))
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		got, err := invites.Get(ctx, inv.ID)
+		require.NoError(t, err)
+		assert.True(t, got.ExpiresAt.Equal(inv.ExpiresAt), "the end of the link in use")
+		assert.True(t, got.SentAt.Equal(inv.SentAt))
+		return nil
+	}))
+	byOld, err := d.findByToken(t, inviteHash("old"), inviteHash("old"))
+	require.NoError(t, err)
+	assert.True(t, byOld.ExpiresAt.Equal(inv.ExpiresAt))
+	byNew, err := d.findByToken(t, inviteHash("new"), inviteHash("new"))
+	require.NoError(t, err)
+	assert.Equal(t, inv.ID, byNew.ID)
+	assert.True(t, byNew.ExpiresAt.Equal(end), "the end of the link presented")
+
+	// Another household cannot propose, promote or drop it.
+	assert.ErrorIs(t, inHousehold(other, func(ctx context.Context) error {
+		_, err := invites.Propose(ctx, inv.ID, inviteHash("stolen"), later, end)
+		return err
+	}), store.ErrNotFound)
+	require.NoError(t, inHousehold(other, func(ctx context.Context) error {
+		ok, err := invites.Promote(ctx, inv.ID, inviteHash("new"))
+		assert.False(t, ok)
+		require.NoError(t, err)
+		return invites.Drop(ctx, inv.ID, inviteHash("new"))
+	}))
+	_, err = d.findByToken(t, inviteHash("new"), inviteHash("new"))
+	require.NoError(t, err, "still pending")
+
+	// Dropping a link that is not the pending one does nothing; dropping the
+	// pending one forgets it and leaves the link in use.
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		require.NoError(t, invites.Drop(ctx, inv.ID, inviteHash("not pending")))
+		return nil
+	}))
+	_, err = d.findByToken(t, inviteHash("new"), inviteHash("new"))
+	require.NoError(t, err)
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return invites.Drop(ctx, inv.ID, inviteHash("new")) }))
+	_, err = d.findByToken(t, inviteHash("new"), inviteHash("new"))
+	assert.ErrorIs(t, err, store.ErrNotFound)
+	_, err = d.findByToken(t, inviteHash("old"), inviteHash("old"))
+	require.NoError(t, err)
+
+	// A later proposal replaces an earlier one that was never promoted, and
+	// only the pending link is promoted.
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		_, err := invites.Propose(ctx, inv.ID, inviteHash("first"), later, end)
+		require.NoError(t, err)
+		_, err = invites.Propose(ctx, inv.ID, inviteHash("second"), later, end.Add(time.Hour))
+		return err
+	}))
+	_, err = d.findByToken(t, inviteHash("first"), inviteHash("first"))
+	assert.ErrorIs(t, err, store.ErrNotFound, "replaced")
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		ok, err := invites.Promote(ctx, inv.ID, inviteHash("first"))
+		require.NoError(t, err)
+		assert.False(t, ok, "not the pending link any more")
+		ok, err = invites.Promote(ctx, inv.ID, inviteHash("second"))
+		require.NoError(t, err)
+		assert.True(t, ok)
+		ok, err = invites.Promote(ctx, inv.ID, inviteHash("second"))
+		require.NoError(t, err)
+		assert.False(t, ok, "once")
+		got, err := invites.Get(ctx, inv.ID)
+		require.NoError(t, err)
+		assert.True(t, got.ExpiresAt.Equal(end.Add(time.Hour)))
+		assert.True(t, got.SentAt.Equal(later))
+		return nil
+	}))
+	_, err = d.findByToken(t, inviteHash("old"), inviteHash("old"))
+	assert.ErrorIs(t, err, store.ErrNotFound, "the earlier link stopped working when the new one was promoted")
+	_, err = d.findByToken(t, inviteHash("second"), inviteHash("second"))
+	require.NoError(t, err)
+}
+
+// Claiming works with either link, checks the end of the one used against
+// the database clock, and uses the invite up so the other link finds nothing.
+func TestEitherLinkOfAnInviteIsClaimedOnce(t *testing.T) {
+	d := newTenancyDB(t)
+	ctx := t.Context()
+	hh, _ := d.household(t, "owner@example.com")
+	invites := NewInviteRepository()
+	claim := func(inviteID uuid.UUID, proof []byte) error {
+		return NewTransactor(d.app).DoInviteRedemption(tenant.With(ctx, hh), func(ctx context.Context) error {
+			return invites.Claim(ctx, inviteID, proof)
+		})
+	}
+	propose := func(inv store.Invite, label string) {
+		t.Helper()
+		require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+			_, err := invites.Propose(ctx, inv.ID, inviteHash(label), at, at.Add(time.Hour))
+			return err
+		}))
+	}
+	setEnds := func(inv store.Invite, inUse, pending int) {
+		t.Helper()
+		_, err := d.superuser.Exec(ctx, `UPDATE invites SET created_at = clock_timestamp() - interval '1 day',
+			sent_at = clock_timestamp() - interval '1 day', next_sent_at = clock_timestamp() - interval '1 day',
+			expires_at = clock_timestamp() + make_interval(secs => $2),
+			next_expires_at = clock_timestamp() + make_interval(secs => $3) WHERE id = $1`, inv.ID, inUse, pending)
+		require.NoError(t, err)
+	}
+
+	// The link in use ran out, the pending one has not: only the pending one
+	// is claimed. The reverse, too.
+	inv := d.addInvite(t, hh, "kim@example.com", inviteHash("kim old"))
+	propose(inv, "kim new")
+	setEnds(inv, -1, 3600)
+	assert.ErrorIs(t, claim(inv.ID, inviteProof("kim old")), store.ErrNotFound, "ran out")
+	setEnds(inv, 3600, -1)
+	assert.ErrorIs(t, claim(inv.ID, inviteProof("kim new")), store.ErrNotFound, "the pending link's own end")
+	setEnds(inv, 3600, 3600)
+	assert.ErrorIs(t, claim(inv.ID, inviteProof("neither")), store.ErrNotFound)
+	require.NoError(t, claim(inv.ID, inviteProof("kim new")))
+	assert.ErrorIs(t, claim(inv.ID, inviteProof("kim old")), store.ErrNotFound, "the invite is used up")
+	assert.ErrorIs(t, claim(inv.ID, inviteProof("kim new")), store.ErrNotFound)
+
+	inv = d.addInvite(t, hh, "lee@example.com", inviteHash("lee old"))
+	propose(inv, "lee new")
+	setEnds(inv, 3600, 3600)
+	require.NoError(t, claim(inv.ID, inviteProof("lee old")))
+	assert.ErrorIs(t, claim(inv.ID, inviteProof("lee new")), store.ErrNotFound)
+	assert.Zero(t, count(t, ctx, d.superuser, `SELECT count(*) FROM invites`))
+}
+
+// The pending link follows the table's rules: all three columns or none, an
+// end after its send, a hash of the right length, unique, and not the hash
+// of the link in use.
+func TestAPendingInviteLinkFollowsTheTableRules(t *testing.T) {
+	d := newTenancyDB(t)
+	ctx := t.Context()
+	hh, _ := d.household(t, "owner@example.com")
+	inv := d.addInvite(t, hh, "kim@example.com", inviteHash("old"))
+	for name, set := range map[string]string{
+		"a hash alone":         `next_token_hash = sha256('a'::bytea)`,
+		"an end alone":         `next_expires_at = now() + interval '1 day'`,
+		"a short hash":         `next_token_hash = 'short'::bytea, next_sent_at = now(), next_expires_at = now() + interval '1 day'`,
+		"an end before a send": `next_token_hash = sha256('a'::bytea), next_sent_at = now(), next_expires_at = now() - interval '1 day'`,
+	} {
+		_, err := d.superuser.Exec(ctx, `UPDATE invites SET `+set+` WHERE id = $1`, inv.ID)
+		assert.Equal(t, "23514", pgCode(err), name)
+	}
+	_, err := d.superuser.Exec(ctx, `UPDATE invites SET next_token_hash = token_hash, next_sent_at = created_at,
+		next_expires_at = created_at + interval '1 day' WHERE id = $1`, inv.ID)
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, err, &pgErr, "the hash of the link in use")
+	assert.Equal(t, "23514", pgErr.Code)
+	assert.Equal(t, "invites_next_differs", pgErr.ConstraintName)
+	other := d.addInvite(t, hh, "lee@example.com", inviteHash("lee"))
+	for _, id := range []uuid.UUID{inv.ID, other.ID} {
+		_, err := d.superuser.Exec(ctx, `UPDATE invites SET next_token_hash = sha256('same'::bytea), next_sent_at = created_at,
+			next_expires_at = created_at + interval '1 day' WHERE id = $1`, id)
+		if id == inv.ID {
+			require.NoError(t, err)
+		} else {
+			assert.Equal(t, codeUniqueViolation, pgCode(err), "a pending hash is unique too")
+		}
+	}
 }

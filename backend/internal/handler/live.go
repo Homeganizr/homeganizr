@@ -94,7 +94,11 @@ type liveUpgrade struct {
 
 func (u liveUpgrade) VisitOpenLiveResponse(w http.ResponseWriter) error {
 	ctx := u.r.Context()
-	switch err := u.slot.Serve(w, u.r); {
+	// The handshake sends the session's cookie again, so that a window left
+	// open keeps it (docs/live-updates.md, "Session checks"), but only with
+	// the 101 answer: whatever refuses the handshake first (a revoked
+	// reservation, a library refusal) sends none.
+	switch err := u.slot.Serve(&cookiesOn101{ResponseWriter: w, send: func(w http.ResponseWriter) { api.SendHeldCookies(ctx, w) }}, u.r); {
 	case errors.Is(err, events.ErrStopped), errors.Is(err, events.ErrRecheck):
 		return gen.OpenLive503JSONResponse(refuse(ctx, refusal{
 			status: http.StatusServiceUnavailable, code: codeUnavailable, id: i18n.ErrorUnavailableDependency,
@@ -103,6 +107,25 @@ func (u liveUpgrade) VisitOpenLiveResponse(w http.ResponseWriter) error {
 		return err
 	}
 }
+
+// cookiesOn101 adds the cookies the authentication of an upgrade kept back
+// (api.SendHeldCookies) to the response at the moment it becomes the 101
+// answer, and at no other: any other status leaves the headers as they are.
+type cookiesOn101 struct {
+	http.ResponseWriter
+	send func(http.ResponseWriter)
+}
+
+func (c *cookiesOn101) WriteHeader(code int) {
+	if code == http.StatusSwitchingProtocols {
+		c.send(c.ResponseWriter)
+	}
+	c.ResponseWriter.WriteHeader(code)
+}
+
+// Unwrap lets http.NewResponseController reach the writer underneath, which
+// the WebSocket library hijacks.
+func (c *cookiesOn101) Unwrap() http.ResponseWriter { return c.ResponseWriter }
 
 // isWebSocketHandshake checks what the WebSocket library would refuse with a
 // plain-text answer quoting the request's headers: the request must ask, over

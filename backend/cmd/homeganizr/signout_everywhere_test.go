@@ -572,6 +572,11 @@ func TestAnOpenConnectionEndsWhenItsSessionPassesTheAbsoluteEnd(t *testing.T) {
 		s.clock.Advance(10 * 24 * time.Hour)
 		require.Equal(t, http.StatusOK, s.asBrowser(t, laptop, http.MethodGet, "/api/v1/me", "").Code)
 		s.liveChecks.Tick(t)
+		// A connection that old is closed for the browser to reconnect, which
+		// it does.
+		assert.Equal(t, websocket.StatusServiceRestart, live.closedWith(t))
+		live = s.open(t, laptop.session())
+		s.liveChecks.Wait(t, 1)
 	}
 	row, ok := s.sessionOfCookie(t, "ada@example.com", laptop.session())
 	require.True(t, ok)

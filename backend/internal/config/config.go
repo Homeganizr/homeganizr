@@ -66,7 +66,7 @@ type LiveConfig struct {
 	// does not answer within it is dropped.
 	PingInterval time.Duration `mapstructure:"ping-interval"`
 	// SessionCheckInterval is how often each connection checks that its
-	// session is still on, without renewing it.
+	// session is still on, and renews it as a request does.
 	SessionCheckInterval time.Duration `mapstructure:"session-check-interval"`
 	// MaxConnectionsPerMember is how many connections one member may hold
 	// at once; one more is refused with 429.
@@ -519,7 +519,7 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Int("counters.max-rows", 1000000, "most rows sign_in_throttles may hold as a whole and each flow of rate_limits may hold on its own (seven flows, so up to seven times this in rate_limits); at the ceiling, a request that needs a new row makes room by evicting old rows of that table or flow, never one that names a member, a household or a live link, which count against it but are not evicted; it is refused only when no room can be made")
 	fs.Duration("sweep.interval", time.Hour, "how often expired sessions and stale sign-in and creation counters are deleted (also once at start-up)")
 	fs.Duration("live.ping-interval", 30*time.Second, "how often the server pings each live connection; one that does not answer within it is dropped")
-	fs.Duration("live.session-check-interval", time.Minute, "how often each live connection checks that its session is still on (without renewing it)")
+	fs.Duration("live.session-check-interval", time.Minute, "how often each live connection checks that its session is still on, and renews it as a request does")
 	fs.Int("live.max-connections-per-member", 10, "live connections one member may hold at once; one more is refused with 429")
 	fs.Int("live.max-connections", 10000, "live connections this instance holds at once, all households together; one more is refused with 503")
 	fs.Bool("repository.cache.enabled", true, "wrap repositories with the cache layer")
