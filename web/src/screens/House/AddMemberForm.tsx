@@ -3,13 +3,14 @@ import { useTranslation } from "react-i18next";
 import { Button } from "../../components/Button/Button";
 import { TextInput } from "../../components/TextInput/TextInput";
 import { Label } from "../../components/Type/Type";
+import { trimSpaces } from "../../lib/trimSpaces";
 import { inviteRefusalOf, useAddInvite, type InviteRefusal } from "../../members/queries";
 import { PasswordAgain, tooLong, type PasswordProblem } from "./PasswordAgain";
 import { keyboardStillIn } from "./keyboardStillIn";
 import rooms from "./RoomsPanel.module.css";
 import styles from "./MembersPanel.module.css";
 
-/** What a note under a field says. "unavailable" carries the server's own words. */
+/** What a note under a field says. "unavailable" and "invalid_name" carry the server's own words. */
 type Problem = {
   reason: Exclude<InviteRefusal, "invite_not_found" | "wrong_password" | "too_many_attempts">;
   message: string;
@@ -22,7 +23,8 @@ function Note({ id, problem }: { id: string; problem: Problem }) {
     <div role="status" aria-live="polite">
       {problem ? (
         <p id={id} className={rooms.fieldNote}>
-          {problem.reason === "invalid_name" ? t("members.noteInvalidName") : null}
+          {/* The server says which rule a name broke; the form's own words are for the field left empty. */}
+          {problem.reason === "invalid_name" ? problem.message || t("members.noteInvalidName") : null}
           {problem.reason === "invalid_email" ? t("members.noteInvalidEmail") : null}
           {problem.reason === "already_invited" ? t("members.noteAlreadyInvited") : null}
           {problem.reason === "household_full" ? t("members.noteFull") : null}
@@ -73,7 +75,7 @@ export function AddMemberForm({
   function submit(event: FormEvent) {
     event.preventDefault();
     if (busy.current) return;
-    if (name.trim() === "") {
+    if (trimSpaces(name) === "") {
       setNameProblem({ reason: "invalid_name", message: "" });
       nameField.current?.focus();
       return;
@@ -93,7 +95,7 @@ export function AddMemberForm({
     setPasswordProblem(null);
     onAdd();
     const form = event.currentTarget;
-    const invited = name.trim();
+    const invited = trimSpaces(name);
     void (async () => {
       let focus = nameField;
       try {

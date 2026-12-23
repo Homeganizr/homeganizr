@@ -25,12 +25,14 @@ const kim: Invite = {
   name: "Kim",
   email: "kim@example.com",
   expires_at: "2099-01-10T12:00:00Z",
+  delivery_failed: false,
 };
 const robin: Invite = {
   id: "0198c000-0000-7000-8000-000000000022",
   name: "Robin",
   email: "robin@example.com",
   expires_at: "2020-01-01T00:00:00Z",
+  delivery_failed: false,
 };
 
 const refusal = (status: number, code: string, message = "Server words.") => json(status, { code, message });
@@ -183,7 +185,7 @@ test("adding a member sends the trimmed name and email, empties the form, puts f
 });
 
 test.each([
-  ["invalid_name", 422, "A name needs at least one visible character, up to 80.", "name"],
+  ["invalid_name", 422, "This name can't be longer than 80 characters.", "name"],
   ["invalid_email", 422, "That does not look like an email address.", "email"],
   ["already_invited", 409, "Already invited. Use Send again on their invite.", "email"],
   ["household_full", 409, "A household holds up to five people for now.", "email"],
@@ -196,7 +198,10 @@ test.each([
 ])("adding: %s shows its note at the field, keeps what was typed and the focus", async (code, status, note, field) => {
   const { user } = await open(
     {},
-    { "POST /api/v1/invites": () => refusal(status, code, "Mail cannot go out right now, said the server.") },
+    {
+      "POST /api/v1/invites": () =>
+        refusal(status, code, code === "invalid_name" ? note : "Mail cannot go out right now, said the server."),
+    },
   );
   await fill(user, "Kim", "kim@example.com");
   await user.click(addKey());
@@ -427,7 +432,7 @@ test("one press, one request: a double click on Add member, and Enter twice, sen
   expect(count("POST /api/v1/invites")).toBe(1);
 });
 
-test("Send again sends once however often it is pressed, keeps focus on the key, and says it was sent", async () => {
+test("Send again sends once however often it is pressed, keeps focus on the key, and says it is being sent", async () => {
   const wait = held(() => json(200, { ...kim, expires_at: "2099-02-01T12:00:00Z" }));
   const { user, state } = await open({ invites: [kim] }, { [`POST /api/v1/invites/${kim.id}/resend`]: wait.handler });
   const key = await within(panel()).findByRole("button", { name: "Send again to Kim" });
@@ -438,7 +443,7 @@ test("Send again sends once however often it is pressed, keeps focus on the key,
   await user.keyboard("{Enter}");
   state.invites = [{ ...kim, expires_at: "2099-02-01T12:00:00Z" }];
   wait.release();
-  expect(await within(panel()).findByText("Invite sent again to Kim.")).toBeInTheDocument();
+  expect(await within(panel()).findByText("Sending the invite to Kim again.")).toBeInTheDocument();
   await within(panel()).findByText(/1 February 2099/);
   expect(count(`POST /api/v1/invites/${kim.id}/resend`)).toBe(1);
   expect(key).toHaveFocus();
@@ -801,4 +806,60 @@ test("who is the owner follows the members' live message without a reload", asyn
   signal(socket, "members.changed");
   await waitFor(() => expect(within(rows()[1]!).getByText("Owner")).toBeVisible());
   expect(within(rows()[0]!).queryByText("Owner")).toBeNull();
+});
+
+const failedLine = "The email could not be sent. You can try again.";
+const announced = () =>
+  screen
+    .queryAllByRole("status")
+    .some((region) => region.classList.contains("sr-only") && region.textContent === failedLine);
+
+test("a failed email shows one line on its row alone, describes Send again, and is not announced on load", async () => {
+  await open({ invites: [{ ...kim, delivery_failed: true }, robin] });
+  const line = await within(panel()).findByText(failedLine);
+  expect(line.closest("li")).toHaveTextContent("Kim");
+  expect(within(panel()).getAllByText(failedLine)).toHaveLength(1);
+  const key = within(panel()).getByRole("button", { name: "Send again to Kim" });
+  expect(key).toHaveAccessibleDescription(failedLine);
+  expect(within(panel()).getByRole("button", { name: "Send again to Robin" })).not.toHaveAccessibleDescription();
+  await act(() => new Promise((done) => setTimeout(done, 60)));
+  expect(announced()).toBe(false);
+});
+
+test("the failed line arrives live and is announced, stays while sending again, and goes only when the server says so", async () => {
+  const wait = held(() => json(200, { ...kim, delivery_failed: true }));
+  const { user, state, socket } = await open(
+    { invites: [kim] },
+    { [`POST /api/v1/invites/${kim.id}/resend`]: wait.handler },
+  );
+  await within(panel()).findByText("kim@example.com");
+  expect(within(panel()).queryByText(failedLine)).toBeNull();
+
+  state.invites = [{ ...kim, delivery_failed: true }];
+  signal(socket, "invites.changed");
+  await waitFor(() => expect(announced()).toBe(true));
+  expect(within(panel()).getAllByRole("listitem")[2]).toHaveTextContent(failedLine);
+
+  await user.click(within(panel()).getByRole("button", { name: "Send again to Kim" }));
+  expect(within(panel()).getAllByRole("listitem")[2]).toHaveTextContent(failedLine);
+  act(() => wait.release());
+  expect(await within(panel()).findByText("Sending the invite to Kim again.")).toBeInTheDocument();
+  expect(within(panel()).getAllByRole("listitem")[2]).toHaveTextContent(failedLine);
+
+  state.invites = [kim];
+  signal(socket, "invites.changed");
+  await waitFor(() => expect(within(panel()).queryAllByText(failedLine)).toHaveLength(0));
+});
+
+test("a name with a tab at its edge is sent as typed, spaces aside, and the server's refusal shows at the name", async () => {
+  const words = "This name has invisible characters that can't be used. Type it again.";
+  const { user } = await open({}, { "POST /api/v1/invites": () => refusal(422, "invalid_name", words) });
+  await user.click(nameField());
+  await user.paste("  Kim\t ");
+  await user.type(emailField(), "kim@example.com");
+  await user.type(passwordField(), password);
+  await user.click(addKey());
+  expect(await within(panel()).findByText(words)).toBeInTheDocument();
+  expect(server.bodies["POST /api/v1/invites"]).toEqual([expect.objectContaining({ name: "Kim\t" })]);
+  expect(nameField()).toHaveAccessibleDescription(words);
 });
