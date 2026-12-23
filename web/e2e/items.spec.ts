@@ -1,5 +1,5 @@
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
-import { expect, newBrowserContext, open, type Member } from "./support";
+import { expect, newBrowserContext, open, type Member, POLL_REQUEST_TIMEOUT, unlessTimedOut } from "./support";
 import { createPath } from "./places";
 import { computer, createRoom, listPlaces, observeLive, phone, signedIn, signInAs } from "./tasks";
 
@@ -23,11 +23,14 @@ async function createItem(
   return (await response.json()) as { id: string };
 }
 
-async function readItem(request: APIRequestContext, id: string) {
-  const response = await request.get(`/api/v1/items/${id}`);
+async function readItem(request: APIRequestContext, id: string, options?: { timeout: number }) {
+  const response = await request.get(`/api/v1/items/${id}`, options);
   expect(response.status(), await response.text()).toBe(200);
   return (await response.json()) as { name: string; place_id: string; quantity?: number; minimum?: number };
 }
+
+const polledItem = (request: APIRequestContext, id: string) =>
+  unlessTimedOut(readItem(request, id, { timeout: POLL_REQUEST_TIMEOUT }));
 
 /** A second window of the same member: its own session and socket, already listening. */
 async function secondWindow(browser: Browser, baseURL: string | undefined, member: Member, viewport: typeof phone) {
@@ -94,13 +97,13 @@ for (const viewport of [phone, computer]) {
 
       for (let press = 0; press < 5; press++) await plus(page, "Batteries").click();
       await expect(count(page, "Batteries")).toContainText("6");
-      await expect.poll(async () => (await readItem(context.request, item.id)).quantity).toBe(6);
+      await expect.poll(async () => (await polledItem(context.request, item.id))?.quantity).toBe(6);
       expect(sent).toHaveLength(1);
 
       for (let press = 0; press < 6; press++) await minus(page, "Batteries").click();
       await expect(count(page, "Batteries")).toContainText("0");
       await expect(minus(page, "Batteries")).toHaveAttribute("aria-disabled", "true");
-      await expect.poll(async () => (await readItem(context.request, item.id)).quantity).toBe(0);
+      await expect.poll(async () => (await polledItem(context.request, item.id))?.quantity).toBe(0);
       await page.reload();
       await expect(count(page, "Batteries")).toContainText("0");
     });
@@ -119,7 +122,7 @@ for (const viewport of [phone, computer]) {
         await expect(plus(other.page, "Nails")).toBeVisible();
         await otherLive.connected();
         await Promise.all([plus(page, "Nails").click(), plus(other.page, "Nails").click()]);
-        await expect.poll(async () => (await readItem(context.request, item.id)).quantity).toBe(12);
+        await expect.poll(async () => (await polledItem(context.request, item.id))?.quantity).toBe(12);
         await expect(count(page, "Nails")).toContainText("12");
         await expect(count(other.page, "Nails")).toContainText("12");
       } finally {
@@ -140,7 +143,7 @@ for (const viewport of [phone, computer]) {
       await dialog.getByRole("button", { name: "Kitchen", exact: true }).click();
       await dialog.getByRole("button", { name: "Move here" }).click();
       await expect(dialog).toHaveCount(0);
-      await expect.poll(async () => (await readItem(context.request, item.id)).place_id).toBe(kitchen.id);
+      await expect.poll(async () => (await polledItem(context.request, item.id))?.place_id).toBe(kitchen.id);
 
       await page.goto(`/things/${kitchen.id}`);
       await expect(count(page, "Flour")).toContainText("3");

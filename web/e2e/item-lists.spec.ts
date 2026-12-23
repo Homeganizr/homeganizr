@@ -1,7 +1,18 @@
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
 import { callTool, makeToken } from "./agents";
 import { createPath } from "./places";
-import { createMember, expect, newBrowserContext, open, test, type Member, words, pressTab } from "./support";
+import {
+  createMember,
+  expect,
+  newBrowserContext,
+  open,
+  test,
+  type Member,
+  words,
+  pressTab,
+  POLL_REQUEST_TIMEOUT,
+  unlessTimedOut,
+} from "./support";
 import {
   addDays,
   calmTimeZone,
@@ -36,11 +47,14 @@ async function createItem(
   return (await response.json()) as { id: string };
 }
 
-async function quantityOf(request: APIRequestContext, id: string) {
-  const response = await request.get(`/api/v1/items/${id}`);
+async function quantityOf(request: APIRequestContext, id: string, options?: { timeout: number }) {
+  const response = await request.get(`/api/v1/items/${id}`, options);
   expect(response.status(), await response.text()).toBe(200);
   return ((await response.json()) as { quantity?: number }).quantity;
 }
+
+const polledQuantity = (request: APIRequestContext, id: string) =>
+  unlessTimedOut(quantityOf(request, id, { timeout: POLL_REQUEST_TIMEOUT }));
 
 async function secondWindow(browser: Browser, baseURL: string | undefined, member: Member, viewport: typeof phone) {
   const context = await newBrowserContext(browser, { viewport, baseURL });
@@ -140,7 +154,7 @@ for (const viewport of [phone, computer]) {
           { polling: "raf" },
         );
         await press();
-        await expect.poll(() => quantityOf(context.request, batteries.id)).toBe(2);
+        await expect.poll(() => polledQuantity(context.request, batteries.id)).toBe(2);
         await expect(names(page)).toHaveText(["Sponges"]);
         await expect(
           page.getByRole("status").filter({ hasText: "Batteries is no longer on the list." }),
@@ -151,7 +165,7 @@ for (const viewport of [phone, computer]) {
         expect(await quantityOf(context.request, sponges.id)).toBe(0);
 
         await press();
-        await expect.poll(() => quantityOf(context.request, sponges.id)).toBe(1);
+        await expect.poll(() => polledQuantity(context.request, sponges.id)).toBe(1);
         await expect(row(page, "Sponges")).toContainText("1 left, keep at least 5");
       },
     );
@@ -213,7 +227,7 @@ for (const viewport of [phone, computer]) {
         await expect(row(other.page, "Tape")).toContainText("2 left, keep at least 3");
         await plus(page, "Tape").click();
         await expect(other.page.getByText("Nothing running low")).toBeVisible();
-        await expect.poll(() => quantityOf(context.request, tape.id)).toBe(3);
+        await expect.poll(() => polledQuantity(context.request, tape.id)).toBe(3);
       } finally {
         await other.context.close();
       }

@@ -130,8 +130,8 @@ export function addMonths(day: string, months: number): string {
 }
 
 /** The places of the signed-in household, as GET /places lists them: Home first. */
-export async function listPlaces(request: APIRequestContext) {
-  const response = await request.get("/api/v1/places");
+export async function listPlaces(request: APIRequestContext, options?: { timeout: number }) {
+  const response = await request.get("/api/v1/places", options);
   expect(response.status(), await response.text()).toBe(200);
   return (await response.json()) as { id: string; name: string; parent_id?: string }[];
 }

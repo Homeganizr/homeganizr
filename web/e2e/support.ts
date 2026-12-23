@@ -221,3 +221,17 @@ export async function chooseLanguageOnCreate(page: Page, name: string) {
   await page.getByRole("button", { name: new RegExp(`^(${names.join("|")})$`) }).click();
   await pressLanguage(page, name);
 }
+
+/** How long one request made inside `expect.poll` may take before the poll gives up on it and asks again. */
+export const POLL_REQUEST_TIMEOUT = 1_000;
+
+/**
+ * For a read inside `expect.poll`, which fails at once when its callback throws: a request that ran out of time (now and
+ * then one stays stuck connecting to the dev server) gives `undefined`, which matches no expected value, so the poll
+ * asks again. Any other failure is still thrown.
+ */
+export const unlessTimedOut = <T>(read: Promise<T>): Promise<T | undefined> =>
+  read.catch((error: unknown) => {
+    if (!/Timeout \d+ms exceeded/.test(String(error))) throw error;
+    return undefined;
+  });
