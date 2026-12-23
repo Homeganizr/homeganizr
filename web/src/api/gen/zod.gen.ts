@@ -529,7 +529,8 @@ export const zSearchResult = z.object({
     kind: zSearchResultKind,
     id: z.uuid(),
     name: z.string(),
-    path: z.array(zPathPlace).check(z.minLength(1), z.maxLength(10))
+    path: z.array(zPathPlace).check(z.minLength(1), z.maxLength(10)),
+    picture: z.optional(zPicture)
 });
 
 export const zSearchResults = z.object({
@@ -547,7 +548,8 @@ export const zLocatedItem = z.object({
     quantity: z.optional(z.int().check(z.gte(0), z.lte(9999))),
     minimum: z.optional(z.int().check(z.gte(0), z.lte(9999))),
     expires_on: z.optional(z.iso.date()),
-    path: z.array(zPathPlace).check(z.minLength(1), z.maxLength(10))
+    path: z.array(zPathPlace).check(z.minLength(1), z.maxLength(10)),
+    picture: z.optional(zPicture)
 });
 
 export const zExpiringItems = z.object({

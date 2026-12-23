@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"image"
 	"image/color"
@@ -463,6 +464,62 @@ func TestAPictureWhoseFileIsMissingBreaksNothing(t *testing.T) {
 	assert.Equal(t, &pic, api.tree(t)[0].Picture)
 	next := api.setPlace(t, home, picturetest.JPEG(t, 16, 16))
 	assert.Equal(t, http.StatusOK, api.read(t, next.Id, "small").Code)
+}
+
+// Find and the two lists of the whole household show the picture of each row,
+// to a member and to an agent, and nothing for a row that has none.
+func TestFindAndTheListsShowPictures(t *testing.T) {
+	t.Parallel()
+	s := newAppStack(t, appConfig(testHTTPConfig()))
+	owner := agentsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	ada := placesAPI(owner)
+	garage := ada.create(t, "Milk garage")
+	ada.create(t, "Milk shed")
+	const listed = `,"quantity":0,"minimum":1,"expires_on":"2026-12-05"`
+	milk := ada.addItem(t, garage.Id, "Milk", listed)
+	ada.addItem(t, garage.Id, "Milk powder", listed)
+	pictures := map[string]*gen.Picture{"Milk garage": nil, "Milk shed": nil, "Milk": nil, "Milk powder": nil}
+
+	reader := agent(t, s.served(t), owner.create(t, `{"name":"reader","access":"read"}`).Secret)
+	both := func(path, tool string, args map[string]any) []string {
+		t.Helper()
+		rec := ada.do(t, http.MethodGet, path, "")
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		isError, text := useTool(t, reader, tool, args)
+		require.False(t, isError, text)
+		assert.JSONEq(t, rec.Body.String(), text, "an agent sees the same")
+		return []string{rec.Body.String(), text}
+	}
+	check := func() {
+		t.Helper()
+		for _, body := range both("/api/v1/search?q=milk", "search_things", map[string]any{"q": "milk"}) {
+			var found gen.SearchResults
+			require.NoError(t, json.Unmarshal([]byte(body), &found))
+			require.Len(t, found.Results, 4)
+			for _, r := range found.Results {
+				assert.Equal(t, pictures[r.Name], r.Picture, "found: %s", r.Name)
+			}
+		}
+		for path, tool := range map[string]string{expiringPath: "list_expiring_items", lowPath: "list_low_items"} {
+			for _, body := range both(path, tool, nil) {
+				var list gen.LowItems
+				require.NoError(t, json.Unmarshal([]byte(body), &list))
+				require.Len(t, list.Items, 2)
+				for _, item := range list.Items {
+					assert.Equal(t, pictures[item.Name], item.Picture, "%s: %s", tool, item.Name)
+				}
+			}
+		}
+	}
+	check()
+	place, item := ada.setPlace(t, garage.Id, picturetest.JPEG(t, 32, 16)), ada.setItem(t, milk.Id, picturetest.JPEG(t, 64, 16))
+	pictures["Milk garage"], pictures["Milk"] = &place, &item
+	check()
+	require.Equal(t, http.StatusNoContent, ada.do(t, http.MethodDelete, placePicture(garage.Id), "").Code)
+	require.Equal(t, http.StatusNoContent, ada.do(t, http.MethodDelete, itemPicture(milk.Id), "").Code)
+	pictures["Milk garage"], pictures["Milk"] = nil, nil
+	check()
+	assert.NotContains(t, ada.do(t, http.MethodGet, "/api/v1/search?q=milk", "").Body.String(), "picture", "absent, not null")
 }
 
 func TestAgentsAndPictures(t *testing.T) {

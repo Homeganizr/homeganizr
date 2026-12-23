@@ -1654,6 +1654,7 @@ export interface components {
             name: string;
             /** @description The places from Home down, Home first. For an item it ends with the place the item is in, for a place with the place itself: the last one is always the place to open. */
             path: components["schemas"]["PathPlace"][];
+            picture?: components["schemas"]["Picture"];
         };
         /** @enum {string} */
         SearchResultKind: "item" | "place";
@@ -1687,6 +1688,7 @@ export interface components {
             expires_on?: string;
             /** @description The places from Home down, Home first; the last one is the place the item is in. */
             path: components["schemas"]["PathPlace"][];
+            picture?: components["schemas"]["Picture"];
         };
         ExpiringItems: {
             /**

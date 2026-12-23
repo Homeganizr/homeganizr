@@ -4490,6 +4490,8 @@ components:
           maxItems: 10
           items:
             $ref: "#/components/schemas/PathPlace"
+        picture:
+          $ref: "#/components/schemas/Picture"
     SearchResultKind:
       type: string
       enum: [item, place]
@@ -4545,6 +4547,8 @@ components:
           maxItems: 10
           items:
             $ref: "#/components/schemas/PathPlace"
+        picture:
+          $ref: "#/components/schemas/Picture"
     ExpiringItems:
       type: object
       required: [today, items, more]
