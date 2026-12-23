@@ -736,22 +736,82 @@ func TestFindingARoomReadsOnlyThePath(t *testing.T) {
 	}
 }
 
+// analyze gives PostgreSQL statistics on the tables as they are now.
+func (d tenancyDB) analyze(t *testing.T) {
+	t.Helper()
+	_, err := d.superuser.Exec(t.Context(), `ANALYZE`)
+	require.NoError(t, err)
+}
+
 // Deleting a place that holds very many moves each of them up with a few
-// lookups, not a reading of the household's places for each, while others
-// wait for the lock: also when PostgreSQL has no statistics on them yet.
+// lookups by id, not a reading of the household's places for each, while
+// others wait for the lock. So it is whatever PostgreSQL knows of the table
+// (nothing yet, how it was when it was almost empty, how it is now), and with
+// the generic plan too: the one it may use once a connection has run the
+// statements a few times. Places inside one another are deleted in turn, so
+// that the same places move again and again.
 func TestDeletingAVeryLargePlaceReadsLittle(t *testing.T) {
+	const children = 1900
+	for _, statistics := range []string{"none", "old", "fresh"} {
+		for _, mode := range []string{"auto", "force_generic_plan"} {
+			t.Run(statistics+"/"+mode, func(t *testing.T) {
+				d := newTenancyDB(t)
+				hh, actor := d.household(t, "a@example.com")
+				if statistics == "old" {
+					d.analyze(t)
+				}
+				nested := []store.Place{d.addRoom(t, hh, "Level 2")}
+				for i := 3; i < store.MaxPlaceDepth; i++ {
+					nested = append(nested, d.addPlace(t, hh, nested[len(nested)-1].ID, fmt.Sprintf("Level %d", i)))
+				}
+				d.fillPlace(t, hh, nested[len(nested)-1].ID, children)
+				if statistics == "fresh" {
+					d.analyze(t)
+				}
+				require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+					tx, err := householdTx(ctx)
+					require.NoError(t, err)
+					_, err = tx.Exec(ctx, `SELECT set_config('plan_cache_mode', $1, true)`, mode)
+					require.NoError(t, err)
+					for i := len(nested) - 1; i >= 0; i-- {
+						start := time.Now()
+						blocks := blocksRead(ctx, t, tx, fmt.Sprintf(`SELECT public.remove_place('%s', '%s', '%s', now())`, hh, nested[i].ID, actor))
+						took := time.Since(start)
+						t.Logf("%s: %d blocks, %s", nested[i].Name, blocks, took)
+						assert.Less(t, blocks, children*80, nested[i].Name)
+						// Blocks do not show rows compared in memory, nor a
+						// plan compiled for each place; the time does. The
+						// limit is far above the usual tenth of a second.
+						assert.Less(t, took, 1500*time.Millisecond, nested[i].Name)
+					}
+					return nil
+				}))
+				assert.Len(t, d.roomNames(t, hh), children)
+			})
+		}
+	}
+}
+
+// The places inside a deleted one take its spot in their order, with nothing
+// in one position, also when places that left it made gaps between them.
+func TestDeletingAPlaceWithGapsKeepsTheOrder(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, actor := d.household(t, "a@example.com")
-	big := d.addRoom(t, hh, "Big")
-	d.fillPlace(t, hh, big.ID, 1900)
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
-		tx, err := householdTx(ctx)
-		require.NoError(t, err)
-		start := time.Now()
-		blocks := blocksRead(ctx, t, tx, fmt.Sprintf(`SELECT public.remove_place('%s', '%s', '%s', now())`, hh, big.ID, actor))
-		t.Logf("%d blocks, %s", blocks, time.Since(start))
-		assert.Less(t, blocks, 1900*80)
-		return nil
+	d.addRoom(t, hh, "Before")
+	box := d.addRoom(t, hh, "Box")
+	d.addRoom(t, hh, "After")
+	home := d.home(t, hh)
+	inside := map[string]store.Place{}
+	for _, name := range []string{"P0", "P1", "P2", "P3", "P4"} {
+		inside[name] = d.addPlace(t, hh, box.ID, name)
+	}
+	require.NoError(t, d.tryPlaces(t, hh, func(ctx context.Context, places *PlaceRepository) error {
+		for _, name := range []string{"P0", "P2"} {
+			if _, err := places.Move(ctx, inside[name].ID, home, at); err != nil {
+				return err
+			}
+		}
+		return places.Delete(ctx, box.ID, actor, at)
 	}))
-	assert.Len(t, d.roomNames(t, hh), 1900)
+	assert.Equal(t, []string{"Before", "P1", "P3", "P4", "After", "P0", "P2"}, d.roomNames(t, hh))
 }
