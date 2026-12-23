@@ -4,7 +4,12 @@
  */
 export function returnPath(from: unknown): string {
   if (typeof from !== "string" || !from.startsWith("/")) return "/now";
-  const url = new URL(from, window.location.origin);
+  let url: URL;
+  try {
+    url = new URL(from, window.location.origin);
+  } catch {
+    return "/now";
+  }
   // A path that itself starts with "//" would be read as another host by what follows it.
   if (url.origin !== window.location.origin || url.pathname.startsWith("//")) return "/now";
   return `${url.pathname}${url.search}${url.hash}`;

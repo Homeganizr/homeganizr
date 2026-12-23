@@ -266,14 +266,16 @@ function Found({ place, places, readAt, say, hold }: FoundProps) {
             <Button ref={renameKey} size="sm" onClick={() => setRenaming(true)}>
               {t("places.renameKey")}
             </Button>
+            {parent ? (
+              <Button size="sm" onClick={() => setMoving(true)}>
+                {t("places.moveKey")}
+              </Button>
+            ) : null}
             <ButtonLink to={`/things/${place.id}/label`} size="sm">
               {t("places.labelKey")}
             </ButtonLink>
             {parent ? (
               <>
-                <Button size="sm" onClick={() => setMoving(true)}>
-                  {t("places.moveKey")}
-                </Button>
                 <Button variant="discard" size="sm" onClick={askDelete}>
                   {t("places.deleteKey")}
                 </Button>

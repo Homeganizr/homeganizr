@@ -8,6 +8,11 @@ test.each([
 
 test.each([
   "//evil.example",
+  "//[",
+  "//",
+  "///",
+  "//a:99999",
+  "//a b",
   "/\\evil.example",
   "\\\\evil.example",
   "/\t/evil.example",
