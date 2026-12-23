@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Things — Homeganizr (arcade)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bungee&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="rail">
+    <a class="logo" href="index.html">HOME<b>GANIZR</b></a>
+
+    <nav class="nav nav--5" aria-label="Main">
+      <a class="nav__item" href="now.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM6 6h4v4H6z"/></svg>
+        Now
+      </a>
+      <a class="nav__item" href="upcoming.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z"/></svg>
+        Upcoming
+      </a>
+      <a class="nav__item" href="tasks.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>
+        All tasks
+      </a>
+      <a class="nav__item" href="things.html" aria-current="page">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v4h10V3zM3 9v4h10V9zM6 4h4v2H6zM6 10h4v2H6z"/></svg>
+        <span>Things</span>
+      </a>
+      <a class="nav__item nav__item--house" href="house.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>
+        House
+      </a>
+      <a class="nav__item nav__add" href="editor.html?new=1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z"/></svg>
+        Add<span class="sr-only"> task</span>
+      </a>
+    </nav>
+
+    <div class="rail__end">
+      <a class="btn btn--quiet btn--sm rail__house" href="house.html"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>House</a>
+    </div>
+    <div class="who">
+      <span class="avatar" aria-hidden="true">J</span>
+      <span class="rail__who-text"><b>Julien</b><a class="rail__signout" href="signin.html">Sign out</a></span>
+      <span class="sr-only">Signed in as Julien</span>
+    </div>
+    <div class="floor rail__floor" aria-hidden="true"></div>
+  </header>
+
+  <main class="main">
+    <div class="pagehead">
+      <div>
+        <p class="px pagehead__eyebrow">Where everything is</p>
+        <h1 class="mega">Things</h1>
+        <p class="pagehead__sub">Rooms, cupboards, shelves and boxes, and the things in them.</p>
+      </div>
+      <a class="btn btn--primary btn--lg addtask" href="item.html?new=1&amp;p=home"><span class="btn__plus" aria-hidden="true">+</span> Add item</a>
+    </div>
+
+    <form class="searchrow" role="search" id="find">
+      <label class="field"><span class="px">Find a thing or a place</span>
+        <span class="search"><svg class="search__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2h8v2H4v6H2zM4 10h6v2H4zM10 4h2v6h-2zM12 12h2v2h-2zM10 10h2v2h-2z"/></svg><input class="input" type="search" name="q" placeholder="Drill, flour, shelf…" autocomplete="off"></span></label>
+    </form>
+
+    <section id="results" aria-labelledby="h-results" hidden>
+      <div class="sect__head"><h2 class="h2" id="h-results">Found</h2></div>
+      <ul class="lrows" id="hits"></ul>
+      <div class="empty" id="nohits" hidden><svg class="empty__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v4h10V3zM3 9v4h10V9zM6 4h4v2H6zM6 10h4v2H6z"/></svg><span class="empty__title">Nothing by that name</span><p>Try a shorter word. Search looks at the names of things and places.</p><button class="btn btn--quiet btn--sm" type="button" id="clear">Clear the search</button></div>
+    </section>
+
+    <div id="browse">
+      <nav class="listkeys" aria-label="Lists">
+        <a class="btn btn--secondary" href="lists.html">Expiring soon</a>
+        <a class="btn btn--secondary" href="lists.html?tab=low">Running low</a>
+      </nav>
+      <div class="pboard">
+        <section class="sect" aria-labelledby="h-tree">
+          <div class="sect__head"><h2 class="h2" id="h-tree">The house</h2></div>
+          <ul class="tree" id="tree"></ul>
+          <form class="addrow" id="add-room">
+            <label class="px" for="new-room">Add a room</label>
+            <div class="addrow__line"><input class="input" id="new-room" maxlength="40" placeholder="Bathroom, Hallway…" autocomplete="off" required><button class="btn btn--secondary" type="submit">Add</button></div>
+            <p class="notice" id="add-note" role="status" hidden></p>
+          </form>
+        </section>
+        <div>
+          <section class="sect" aria-labelledby="h-homeitems">
+            <div class="sect__head"><h2 class="h2" id="h-homeitems">In Home</h2><span class="px">Not in a room</span></div>
+            <ul class="lrows" id="homeitems"></ul>
+            <div class="empty" id="noitems" hidden><svg class="empty__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v4h10V3zM3 9v4h10V9zM6 4h4v2H6zM6 10h4v2H6z"/></svg><span class="empty__title">No things yet</span><p>Add the first thing you would hate to go looking for.</p></div>
+            <div class="hkeys bodyadd" style="margin-top:14px"><a class="btn btn--primary" href="item.html?new=1&amp;p=home">Add item</a></div>
+          </section>
+          <section class="sect" aria-labelledby="h-pic" style="margin-top:32px">
+            <div class="sect__head"><h2 class="h2" id="h-pic">Picture of Home</h2></div>
+            <div id="picture"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  var P = HG.P, esc = HG.esc, open = { home: true, garage: true, cupboard: true };
+  var tree = document.getElementById('tree');
+  function row(id, level) {
+    var p = P[id], has = p.kids.length && id !== 'home', isHome = id === 'home';
+    var html = '<li style="--lvl:' + Math.min(level, 5) + '"' + (isHome ? ' class="tree__home"' : '') + '>' +
+      (isHome ? '' : '<button class="lrow__handle" data-sort type="button" aria-label="Move ' + esc(p.name) + '">' + HG.GRIP + '</button>') +
+      '<a class="task__title" href="place.html?p=' + id + '">' + esc(p.name) + '</a>' +
+      (has ? '<button type="button" class="btn btn--quiet btn--sm" data-fold="' + id + '" aria-expanded="' + !!open[id] + '" aria-label="' + (open[id] ? 'Close ' : 'Open ') + esc(p.name) + '">' + (open[id] ? '−' : '+') + '</button>' : '<span class="tree__gap"></span>') + '</li>';
+    if (isHome || open[id]) p.kids.forEach(function (k) { html += row(k, level + 1); });
+    return html;
+  }
+  function draw() { tree.innerHTML = row('home', 0); }
+  draw();
+  tree.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-fold]');
+    if (!b) return;
+    var id = b.getAttribute('data-fold'); open[id] = !open[id]; draw();
+    tree.querySelector('[data-fold="' + id + '"]').focus();
+  });
+  var mine = HG.itemsIn('home');
+  document.getElementById('homeitems').innerHTML = mine.map(function (i) { return HG.itemRow(i); }).join('');
+  document.getElementById('noitems').hidden = mine.length > 0;
+  HG.picture(document.getElementById('picture'), !HG.params.has('empty'), 'place', 'Home');
+
+  document.getElementById('add-room').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var input = document.getElementById('new-room'), name = input.value.trim(), note = document.getElementById('add-note');
+    if (!name) return;
+    var taken = P.home.kids.some(function (k) { return P[k].name.toLowerCase() === name.toLowerCase(); });
+    note.hidden = !taken;
+    note.textContent = taken ? 'Home already has a place with that name.' : '';
+    if (taken) return;
+    var id = 'new' + Object.keys(P).length;
+    P[id] = { id: id, name: name, parent: 'home', kids: [] }; P.home.kids.push(id);
+    input.value = ''; draw(); HG.say(name + ' added.');
+  });
+
+  var form = document.getElementById('find'), q = form.elements.q;
+  function find() {
+    var term = q.value.trim();
+    document.getElementById('results').hidden = !term;
+    document.getElementById('browse').hidden = !!term;
+    if (!term) return;
+    var html = '';
+    Object.keys(HG.I).forEach(function (k) {
+      var i = HG.I[k];
+      if (!HG.matches(i.name, term)) return;
+      html += '<li class="lrow lrow--link itemrow">' + HG.thumb(i) + '<span class="lrow__main"><a class="lrow__name task__title" href="place.html?p=' + i.at + '&amp;mark=' + i.id + '">' + esc(i.name) + '</a><span class="lrow__sub">' + HG.pathHtml(i.at) + '</span></span></li>';
+    });
+    Object.keys(P).forEach(function (id) {
+      if (!HG.matches(P[id].name, term)) return;
+      html += '<li class="lrow lrow--link itemrow"><span class="lrow__main"><span><a class="lrow__name task__title" href="place.html?p=' + id + '">' + esc(P[id].name) + '</a> <span class="tag tag--dim">Place</span></span><span class="lrow__sub">' + HG.pathHtml(id) + '</span></span></li>';
+    });
+    document.getElementById('hits').innerHTML = html;
+    document.getElementById('nohits').hidden = !!html;
+  }
+  form.addEventListener('submit', function (e) { e.preventDefault(); });
+  q.addEventListener('input', find);
+  document.getElementById('clear').addEventListener('click', function () { q.value = ''; find(); q.focus(); });
+  q.value = HG.params.get('q') || ''; find();
+})();
+</script>
+</body>
+</html>

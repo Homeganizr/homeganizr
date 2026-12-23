@@ -47,7 +47,7 @@
     <a href="#dayhead">Date header</a>
     <a href="#tdef">Task definition</a>
     <a href="#preview">Date preview</a>
-    <a href="#lrow">Rooms and members</a>
+    <a href="#lrow">Places and members</a>
     <a href="#tags">Tags and notice</a>
     <a href="#nav">Navigation</a>
     <a href="#dialog">Dialog</a>
@@ -567,16 +567,16 @@
       </div>
     </section>
 
-    <!-- Rooms and members -->
+    <!-- Places and members -->
     <section class="spec" id="lrow">
       <div class="spec__head">
-        <h2 class="h2">Room and member rows</h2>
-        <p class="spec__note">Flat rows with their keys on the right. Rename and edit happen in place; removing a room confirms with the dialog. Colour keys latch like any segmented key; a colour someone else uses is unavailable.</p>
+        <h2 class="h2">Place and member rows</h2>
+        <p class="spec__note">Flat rows with their keys on the right. A place row has a handle to reorder it. Rename and edit happen in place; removing a member confirms with the dialog. Colour keys latch like any segmented key; a colour someone else uses is unavailable.</p>
       </div>
       <div class="specimen">
         <ul class="lrows" style="max-width:560px">
-          <li class="lrow"><span class="lrow__mark" aria-hidden="true"></span><span class="lrow__main"><span class="lrow__name">Kitchen</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button">Rename</button><button class="btn btn--discard btn--sm" type="button">Remove</button></span></li>
-          <li class="lrow lrow--edit"><div class="lrow__form"><label class="field"><span class="field__label">Room name</span><input class="input" value="Garage"></label><span class="lrow__keys"><button class="btn btn--primary btn--sm" type="button">Save</button><button class="btn btn--quiet btn--sm" type="button">Cancel</button></span></div></li>
+          <li class="lrow"><button class="lrow__handle" type="button" aria-label="Move Kitchen"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1h3v3H3zM10 1h3v3h-3zM3 6h3v3H3zM10 6h3v3h-3zM3 11h3v3H3zM10 11h3v3h-3z"/></svg></button><span class="lrow__main"><span class="lrow__name">Kitchen</span></span></li>
+          <li class="lrow lrow--edit"><div class="lrow__form"><label class="field"><span class="field__label">Name</span><input class="input" value="Garage"></label><span class="lrow__keys"><button class="btn btn--primary btn--sm" type="button">Save</button><button class="btn btn--quiet btn--sm" type="button">Cancel</button></span></div></li>
           <li class="lrow"><span class="avatar avatar--sam" aria-hidden="true">S</span><span class="lrow__main"><span class="lrow__name">Sam</span><span class="lrow__sub">sam@example.com</span></span><span class="lrow__keys"><button class="btn btn--quiet btn--sm" type="button">Edit</button></span></li>
           <li class="lrow is-pending"><span class="avatar avatar--lime" aria-hidden="true">N</span><span class="lrow__main"><span class="lrow__name">Noor</span> <span class="tag">Invited</span><span class="lrow__sub">Has not signed in yet</span></span><span class="lrow__keys"><button class="btn btn--secondary btn--sm" type="button">Copy invite link</button></span></li>
         </ul>
@@ -610,17 +610,21 @@
     <section class="spec" id="nav">
       <div class="spec__head">
         <h2 class="h2">Navigation</h2>
-        <p class="spec__note">Four destinations. On the phone the bottom bar holds Now, Upcoming, All tasks and the magenta Add key at the thumb end; House, used rarely, is a key in the top bar. On desktop all four stack in the left rail and Add task sits in each page header. The current screen is the key that is held down.</p>
+        <p class="spec__note">Five destinations. On the phone the bottom bar holds Now, Upcoming, All tasks, Things and the magenta Add key at the thumb end; House, used rarely, is a key in the top bar. On desktop all five stack in the left rail and Add task sits in each page header. The current screen is the key that is held down.</p>
       </div>
       <div class="specimen specimen--page">
-        <nav class="nav nav--specimen" aria-label="Navigation example" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 76px;padding:10px 14px 14px 10px;background:var(--surface);gap:8px">
-          <a class="nav__item" href="#nav" aria-current="page" style="flex-direction:column;justify-content:center;gap:5px;min-height:50px;padding:4px;font-family:var(--font-pixel);font-size:.6875rem;letter-spacing:.02em">
+        <nav class="nav nav--specimen" aria-label="Navigation example" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 56px;padding:10px 12px 14px 8px;background:var(--surface);gap:6px">
+          <a class="nav__item" href="#nav" aria-current="page" style="flex-direction:column;justify-content:center;gap:5px;min-height:50px;padding:4px 1px;font-family:var(--font-pixel);font-size:.625rem;letter-spacing:0">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM6 6h4v4H6z"/></svg>Now</a>
-          <a class="nav__item" href="#nav" style="flex-direction:column;justify-content:center;gap:5px;min-height:50px;padding:4px;font-family:var(--font-pixel);font-size:.6875rem;letter-spacing:.02em">
+          <a class="nav__item" href="#nav" style="flex-direction:column;justify-content:center;gap:5px;min-height:50px;padding:4px 1px;font-family:var(--font-pixel);font-size:.625rem;letter-spacing:0">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z"/></svg>Upcoming</a>
-          <a class="nav__item" href="#nav" style="flex-direction:column;justify-content:center;gap:5px;min-height:50px;padding:4px;font-family:var(--font-pixel);font-size:.6875rem;letter-spacing:.02em">
+          <a class="nav__item" href="#nav" style="flex-direction:column;justify-content:center;gap:5px;min-height:50px;padding:4px 1px;font-family:var(--font-pixel);font-size:.625rem;letter-spacing:0">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>All tasks</a>
-          <a class="nav__item nav__add" href="#nav" style="display:flex;flex-direction:column;justify-content:center;gap:5px;min-height:50px;padding:4px;font-family:var(--font-pixel);font-size:.6875rem;letter-spacing:.02em">
+          <a class="nav__item" href="#nav" style="flex-direction:column;justify-content:center;gap:5px;min-height:50px;padding:4px 1px;font-family:var(--font-pixel);font-size:.625rem;letter-spacing:0">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v4h10V3zM3 9v4h10V9zM6 4h4v2H6zM6 10h4v2H6z"/></svg>
+            Things
+          </a>
+          <a class="nav__item nav__add" href="#nav" style="display:flex;flex-direction:column;justify-content:center;gap:5px;min-height:50px;padding:4px 1px;font-family:var(--font-pixel);font-size:.625rem;letter-spacing:0">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z"/></svg>Add</a>
         </nav>
         <div class="row" style="margin-top:18px"><span class="px">Phone top bar:</span><a class="btn btn--quiet btn--sm rail__house" href="#nav"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>House</a><a class="btn btn--quiet btn--sm rail__house" href="#nav" aria-current="page"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>House</a><span class="px">rest · current</span></div>
@@ -631,7 +635,7 @@
     <section class="spec" id="dialog">
       <div class="spec__head">
         <h2 class="h2">Dialog</h2>
-        <p class="spec__note">Floats on a magenta slab above a dimmed page. Kept for actions that cannot be undone: deleting a task in the editor, removing a room. Completing and discarding never use it. The safe choice is the plain key; the copy states what happens and nothing else.</p>
+        <p class="spec__note">Floats on a magenta slab above a dimmed page. Kept for actions that cannot be undone: deleting a task in the editor, deleting a place. Completing and discarding never use it. The safe choice is the plain key; the copy states what happens and nothing else.</p>
       </div>
       <div class="specimen specimen--page">
         <div class="dialog dialog--specimen" role="group" aria-label="Dialog example">

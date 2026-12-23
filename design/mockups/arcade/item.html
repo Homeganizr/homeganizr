@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Item — Homeganizr (arcade)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bungee&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="rail">
+    <a class="logo" href="index.html">HOME<b>GANIZR</b></a>
+
+    <nav class="nav nav--5" aria-label="Main">
+      <a class="nav__item" href="now.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM6 6h4v4H6z"/></svg>
+        Now
+      </a>
+      <a class="nav__item" href="upcoming.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z"/></svg>
+        Upcoming
+      </a>
+      <a class="nav__item" href="tasks.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>
+        All tasks
+      </a>
+      <a class="nav__item" href="things.html" aria-current="page">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v4h10V3zM3 9v4h10V9zM6 4h4v2H6zM6 10h4v2H6z"/></svg>
+        <span>Things</span>
+      </a>
+      <a class="nav__item nav__item--house" href="house.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>
+        House
+      </a>
+      <a class="nav__item nav__add" href="editor.html?new=1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z"/></svg>
+        Add<span class="sr-only"> task</span>
+      </a>
+    </nav>
+
+    <div class="rail__end">
+      <a class="btn btn--quiet btn--sm rail__house" href="house.html"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>House</a>
+    </div>
+    <div class="who">
+      <span class="avatar" aria-hidden="true">J</span>
+      <span class="rail__who-text"><b>Julien</b><a class="rail__signout" href="signin.html">Sign out</a></span>
+      <span class="sr-only">Signed in as Julien</span>
+    </div>
+    <div class="floor rail__floor" aria-hidden="true"></div>
+  </header>
+
+  <main class="main">
+    <a class="btn btn--quiet btn--sm backlink" id="back" href="things.html"><span aria-hidden="true">◄</span> Back</a>
+    <div class="pagehead"><div><p class="px pagehead__eyebrow" id="eyebrow">Item</p><h1 class="h1" id="title">Edit item</h1></div></div>
+    <form class="formpage" id="form">
+      <section class="panel" aria-labelledby="h-what">
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">01</span><h2 class="h3" id="h-what">What</h2></div>
+        <div class="panel__body">
+          <label class="field"><span class="field__label">Name</span><input class="input input--title" name="name" maxlength="120" required autocomplete="off"></label>
+          <div class="field"><span class="field__label" id="where-label">Where it is</span>
+            <div class="placefield"><span id="where"></span><button class="btn btn--secondary btn--sm" type="button" id="move">Move<span class="sr-only"> to another place</span></button></div></div>
+          <label class="field"><span class="field__label">Notes</span><textarea class="textarea" name="notes" placeholder="Optional"></textarea></label>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="h-count">
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">02</span><h2 class="h3" id="h-count">How many, and until when</h2></div>
+        <div class="panel__body">
+          <div class="numrow">
+            <label class="field"><span class="field__label">Quantity</span><input class="input input--num" type="number" name="qty" min="0" max="9999" inputmode="numeric"></label>
+            <label class="field"><span class="field__label">Keep at least</span><input class="input input--num" type="number" name="min" min="0" max="9999" inputmode="numeric"></label>
+          </div>
+          <p class="field__hint">All optional. With fewer than “keep at least”, the item shows under Running low.</p>
+          <label class="field"><span class="field__label">Expiry date</span><input class="input input--date" type="date" name="exp"></label>
+        </div>
+      </section>
+      <section class="panel" aria-labelledby="h-pic">
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">03</span><h2 class="h3" id="h-pic">Picture</h2></div>
+        <div id="picture"></div>
+      </section>
+      <div class="actions"><button class="btn btn--primary" type="submit">Save</button><a class="btn btn--quiet" id="cancel" href="things.html">Cancel</a></div>
+      <section class="panel" aria-labelledby="h-del" id="delpanel">
+        <div class="panel__head"><span class="panel__no" aria-hidden="true">04</span><h2 class="h3" id="h-del">Delete</h2></div>
+        <div class="lifecycle__row"><span class="field__hint">For a thing the house no longer has.</span><button class="btn btn--discard" type="button" id="delete">Delete item</button></div>
+      </section>
+    </form>
+  </main>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  var isNew = HG.params.has('new'), i = isNew ? { name: '', at: HG.P[HG.params.get('p')] ? HG.params.get('p') : 'home' } : (HG.I[HG.params.get('i')] || HG.I.drill);
+  var $ = function (x) { return document.getElementById(x); }, f = $('form'), at = i.at;
+  document.body.firstElementChild.classList.add('app--editor');
+  $('title').textContent = isNew ? 'New item' : 'Edit item';
+  f.elements.name.value = i.name;
+  ['notes', 'qty', 'min', 'exp'].forEach(function (k) { if (i[k] !== undefined) f.elements[k].value = i[k]; });
+  function where() { $('where').innerHTML = HG.pathHtml(at); $('back').href = $('cancel').href = 'place.html?p=' + at; }
+  where();
+  $('delpanel').hidden = isNew;
+  $('move').textContent = isNew ? 'Change place' : 'Move';
+  HG.picture($('picture'), !!i.pic, 'item', i.name || 'this item');
+  $('move').addEventListener('click', function () {
+    HG.pick({ title: 'Move ' + (f.elements.name.value || 'this item'), verb: isNew ? 'Choose' : 'Move here', start: at, done: function (to) { at = to; where(); HG.say('Place: ' + HG.pathText(to) + '.'); } });
+  });
+  $('delete').addEventListener('click', function () {
+    HG.confirm({ bar: 'Delete item', title: 'Delete ' + i.name + '?', text: 'It leaves the house’s list, with its picture. This cannot be undone.', keep: 'Keep it', go: 'Delete item' }, function () { location.href = 'place.html?p=' + at; });
+  });
+  f.addEventListener('submit', function (e) { e.preventDefault(); location.href = 'place.html?p=' + at; });
+})();
+</script>
+</body>
+</html>

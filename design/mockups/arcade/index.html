@@ -80,8 +80,44 @@
       </a>
       <a class="tile tile--cyan" href="house.html">
         <span class="px">Screen</span>
-        <span class="h2">Rooms and members</span>
-        <p>Add, rename and remove rooms. Members, their colour markers, and adding someone new.</p>
+        <span class="h2">House</span>
+        <p>Members and their colour markers, the household’s settings, agents and devices.</p>
+        <span class="px tile__go">Open ►</span>
+      </a>
+      <a class="tile tile--cyan" href="things.html">
+        <span class="px">Planned screen</span>
+        <span class="h2">Things</span>
+        <p>Planned. The home as a tree, with Find and the two lists. Home and its picture.</p>
+        <span class="px tile__go">Open ►</span>
+      </a>
+      <a class="tile tile--cyan" href="place.html">
+        <span class="px">Planned screen</span>
+        <span class="h2">A place</span>
+        <p>What is in it, the places inside, rename, move, delete, print a label.</p>
+        <span class="px tile__go">Open ►</span>
+      </a>
+      <a class="tile tile--cyan" href="item.html?i=drill">
+        <span class="px">Planned screen</span>
+        <span class="h2">An item</span>
+        <p>Edit, move and delete. <code>item.html?new=1</code> adds one.</p>
+        <span class="px tile__go">Open ►</span>
+      </a>
+      <a class="tile tile--cyan" href="choose.html">
+        <span class="px">Planned part</span>
+        <span class="h2">Choose a place</span>
+        <p>One level at a time, for moving a thing or a place.</p>
+        <span class="px tile__go">Open ►</span>
+      </a>
+      <a class="tile tile--cyan" href="lists.html">
+        <span class="px">Planned screen</span>
+        <span class="h2">Expiring soon</span>
+        <p>And, one key away, Running low.</p>
+        <span class="px tile__go">Open ►</span>
+      </a>
+      <a class="tile tile--cyan" href="label.html">
+        <span class="px">Planned screen</span>
+        <span class="h2">Print label</span>
+        <p>The label of a place, with a drawn code.</p>
         <span class="px tile__go">Open ►</span>
       </a>
       <a class="tile tile--yellow" href="components.html">
@@ -92,12 +128,43 @@
       </a>
     </nav>
 
+    <h2 class="h2 t-cyan" style="margin-top:48px">Things: states</h2>
+    <nav class="tiles" aria-label="Things states">
+      <a class="tile" href="things.html?q=shelf">
+        <span class="h2">Find: results</span>
+      </a>
+      <a class="tile" href="things.html?q=piano">
+        <span class="h2">Find: no result</span>
+      </a>
+      <a class="tile" href="things.html?empty=1">
+        <span class="h2">Only Home and rooms</span>
+      </a>
+      <a class="tile" href="place.html?p=attic&amp;empty=1">
+        <span class="h2">An empty place</span>
+      </a>
+      <a class="tile" href="place.html?p=tin">
+        <span class="h2">Depth 10</span>
+      </a>
+      <a class="tile" href="place.html?p=pantry&amp;show=delete">
+        <span class="h2">Delete refused</span>
+      </a>
+      <a class="tile" href="place.html?p=cupboard&amp;show=delete">
+        <span class="h2">Delete confirm</span>
+      </a>
+      <a class="tile" href="house.html?show=tools">
+        <span class="h2">Agent tools</span>
+      </a>
+      <a class="tile" href="house.html?show=token">
+        <span class="h2">New token tools</span>
+      </a>
+    </nav>
+
     <ul class="notes">
       <li><b>Raised means pressable.</b> Buttons, keys, the complete control, selects and navigation stand on a slab. Text inputs are sunk. Cards and chips lie flat.</li>
       <li><b>Three neons, three jobs.</b> Magenta is the main action. Cyan is state: selected, done, current. Yellow is focus and small labels. People wear their own marker colour.</li>
       <li><b>No alarm.</b> A task from an earlier day looks like any other task, with its date in plain words. There is no red in the palette.</li>
-      <li><b>Nothing asks twice.</b> Completing or discarding keeps the row in place for six seconds with an Undo key, then it leaves. Only things that cannot be undone (deleting a task, removing a room) use a dialog.</li>
-      <li><b>Try it at both sizes.</b> Phone: bottom key bar with the Add key at the thumb end, House in the top bar, sticky Save in the editor. Desktop: left rail, Add task in the page header, two-column board, schedule sentence and next dates pinned beside the form.</li>
+      <li><b>Nothing asks twice.</b> Completing or discarding keeps the row in place for six seconds with an Undo key, then it leaves. Only things that cannot be undone (deleting a task, deleting a place) use a dialog.</li>
+      <li><b>Try it at both sizes.</b> Phone: bottom key bar with Things and the Add key at the thumb end, House in the top bar, sticky Save in the editor. Desktop: left rail, Add task in the page header, two-column board, schedule sentence and next dates pinned beside the form.</li>
       <li><b>Today is Wednesday 2 December 2026</b> on every page of the mockup.</li>
     </ul>
   </main>

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Expiring soon — Homeganizr (arcade)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bungee&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="rail">
+    <a class="logo" href="index.html">HOME<b>GANIZR</b></a>
+
+    <nav class="nav nav--5" aria-label="Main">
+      <a class="nav__item" href="now.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM6 6h4v4H6z"/></svg>
+        Now
+      </a>
+      <a class="nav__item" href="upcoming.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z"/></svg>
+        Upcoming
+      </a>
+      <a class="nav__item" href="tasks.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>
+        All tasks
+      </a>
+      <a class="nav__item" href="things.html" aria-current="page">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v4h10V3zM3 9v4h10V9zM6 4h4v2H6zM6 10h4v2H6z"/></svg>
+        <span>Things</span>
+      </a>
+      <a class="nav__item nav__item--house" href="house.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>
+        House
+      </a>
+      <a class="nav__item nav__add" href="editor.html?new=1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z"/></svg>
+        Add<span class="sr-only"> task</span>
+      </a>
+    </nav>
+
+    <div class="rail__end">
+      <a class="btn btn--quiet btn--sm rail__house" href="house.html"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>House</a>
+    </div>
+    <div class="who">
+      <span class="avatar" aria-hidden="true">J</span>
+      <span class="rail__who-text"><b>Julien</b><a class="rail__signout" href="signin.html">Sign out</a></span>
+      <span class="sr-only">Signed in as Julien</span>
+    </div>
+    <div class="floor rail__floor" aria-hidden="true"></div>
+  </header>
+
+  <main class="main">
+    <a class="btn btn--quiet btn--sm backlink" href="things.html"><span aria-hidden="true">◄</span> <span>Things</span></a>
+    <div class="pagehead"><div><p class="px pagehead__eyebrow">Things to look at</p><h1 class="h1" id="title">Expiring soon</h1><p class="pagehead__sub" id="sub"></p></div></div>
+    <nav class="listkeys" aria-label="Lists">
+      <a class="btn btn--secondary" href="lists.html" data-tab="exp">Expiring soon</a>
+      <a class="btn btn--secondary" href="lists.html?tab=low" data-tab="low">Running low</a>
+    </nav>
+    <ul class="lrows" id="rows" style="max-width:640px"></ul>
+    <div class="empty" id="none" style="max-width:640px" hidden><svg class="empty__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v4h10V3zM3 9v4h10V9zM6 4h4v2H6zM6 10h4v2H6z"/></svg><span class="empty__title" id="none-title"></span><p id="none-text"></p></div>
+  </main>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  var low = HG.params.get('tab') === 'low', $ = function (x) { return document.getElementById(x); };
+  var title = low ? 'Running low' : 'Expiring soon';
+  document.title = title + ' — Homeganizr (arcade)';
+  $('title').textContent = title;
+  $('sub').textContent = low ? 'Things with fewer than you like to keep.' : 'Dates in the next 7 days, and dates already passed. Nearest first.';
+  var a = document.querySelector('[data-tab="' + (low ? 'low' : 'exp') + '"]');
+  a.setAttribute('aria-current', 'page');
+  if (HG.params.has('empty')) document.querySelectorAll('[data-tab]').forEach(function (x) { x.href += (x.href.indexOf('?') > -1 ? '&' : '?') + 'empty=1'; });
+  var all = Object.keys(HG.I).map(function (k) { return HG.I[k]; });
+  var limit = '2026-12-09';
+  var list = low ? all.filter(function (i) { return i.min !== undefined && i.qty < i.min; })
+    : all.filter(function (i) { return i.exp && i.exp <= limit; }).sort(function (x, y) { return x.exp < y.exp ? -1 : 1; });
+  $('rows').innerHTML = list.map(function (i) {
+    return '<li class="lrow lrow--link itemrow">' + HG.thumb(i) + '<span class="lrow__main"><a class="lrow__name task__title" href="place.html?p=' + i.at + '&amp;mark=' + i.id + '">' + HG.esc(i.name) + '</a>' +
+      '<b class="small">' + (low ? i.qty + ' left, keep at least ' + i.min : HG.expText(i)) + '</b><span class="lrow__sub">' + HG.pathHtml(i.at) + '</span></span></li>';
+  }).join('');
+  $('none').hidden = list.length > 0;
+  $('none-title').textContent = low ? 'Nothing running low' : 'No dates coming up';
+  $('none-text').textContent = low ? 'Give an item a “keep at least” number and it shows here when there are fewer.' : 'Things with an expiry date show here in the week before it.';
+})();
+</script>
+</body>
+</html>
