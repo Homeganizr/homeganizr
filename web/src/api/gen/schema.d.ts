@@ -303,7 +303,7 @@ export interface paths {
         put?: never;
         /**
          * Invite a member
-         * @description Invites a person to join the household: an email is sent to the address with a link that works once and lasts the invite lifetime the operator sets (7 days by default). The answer is the same whether or not the address already has an account; an address that has one is sent a short message without a link instead, and such an invite can never be used. Only the household's owner may do it. A household holds at most five people, members and waiting invites together. One address is sent at most one invite message a minute, and one household at most the hourly number of invite messages the operator sets (20 by default) and the daily number it sets (30 by default, in the 24 hours that start at its first message). All households together send at most the number of invite messages in an hour that the operator sets (100 by default). Spellings of one address that differ only by a tag after a plus sign count as one address for the minute limits. A refused request stores and sends nothing and counts nothing. The owner's connections receive invites.changed. Asks for the owner's own current password every time (see PasswordAgain): a person becomes a member for good, so a copy of the owner's sign-in alone must not be enough. A wrong password creates and sends nothing (422, code wrong_password), counted on the device like a wrong try at sign-in.
+         * @description Invites a person to join the household: an email is sent to the address with a link that works once and lasts the invite lifetime the operator sets (7 days by default). The answer is the same whether or not the address already has an account; an address that has one is sent a short message without a link instead, and such an invite can never be used. Only the household's owner may do it. A household holds at most five people, members and waiting invites together. One address is sent at most one invite message a minute, and one household at most the hourly number of invite messages the operator sets (20 by default) and the daily number it sets (30 by default, in the 24 hours that start at its first message). All households together send at most the number of invite messages in an hour that the operator sets (100 by default). Spellings of one address that differ only by a tag after a plus sign count as one address for the minute limits. A refused request stores and sends nothing and counts nothing. The owner's connections receive invites.changed. Asks for the owner's own current password every time (see PasswordAgain): a person becomes a member for good, so a copy of the owner's sign-in alone must not be enough. The email is sent after the answer: when the mail server does not accept it, the invite's delivery_failed becomes true and the owner's connections receive invites.changed. A wrong password creates and sends nothing (422, code wrong_password), counted on the device like a wrong try at sign-in.
          */
         post: operations["createInvite"];
         delete?: never;
@@ -349,7 +349,7 @@ export interface paths {
         put?: never;
         /**
          * Send an invite again
-         * @description Sends a waiting invite again with a fresh link, which lasts the invite lifetime the operator sets (7 days by default) from now. The earlier link keeps working, with its own expiry, until the mail server accepts the email with the new link; only then does the new link replace it. A failed or suppressed send leaves the earlier link and its expiry as they were. When the address was already sent an invite message in the last minute by another household, no message goes out and nothing changes, and the answer is the invite as it stands. The same rules as a new invite decide what the email says. Only the household's owner may do it. The limits on invite messages apply, the same as for a new invite (code too_many_requests, invite_daily_limit or invite_mail_paused); a refused request changes nothing. The owner's connections receive invites.changed.
+         * @description Sends a waiting invite again with a fresh link, which lasts the invite lifetime the operator sets (7 days by default) from now. The earlier link keeps working, with its own expiry, until the mail server accepts the email with the new link; only then does the new link replace it. A failed or suppressed send leaves the earlier link and its expiry as they were. When the mail server does not accept the email, the invite's delivery_failed becomes true; it becomes false again only when a later send is accepted, not when this operation is called. A suppressed send changes neither. When the address was already sent an invite message in the last minute by another household, no message goes out and nothing changes, and the answer is the invite as it stands. The same rules as a new invite decide what the email says. Only the household's owner may do it. The limits on invite messages apply, the same as for a new invite (code too_many_requests, invite_daily_limit or invite_mail_paused); a refused request changes nothing. The owner's connections receive invites.changed.
          */
         post: operations["resendInvite"];
         delete?: never;
@@ -1088,7 +1088,7 @@ export interface components {
         MemberColour: "magenta" | "yellow" | "lime" | "violet" | "sky";
         HouseholdSignup: {
             /**
-             * @description The person's name; surrounding spaces are removed. 1 to 80 characters, with at least one visible one, and no control character. Otherwise refused with 422 and code invalid_name. At most 200 characters as sent, so that spaces around a valid name never make a request invalid.
+             * @description The person's name; surrounding spaces are removed. 1 to 80 characters, with at least one visible one, and no control character, line separator or paragraph separator, at the ends as anywhere (a tab or a line break there is refused, not removed). Otherwise refused with 422 and code invalid_name. At most 200 characters as sent, so that spaces around a valid name never make a request invalid.
              * @example Sam
              */
             name: string;
@@ -1237,13 +1237,15 @@ export interface components {
              * @description When the link stops working. Once it has passed, the invite stays until it is sent again or withdrawn.
              */
             expires_at: string;
+            /** @description The mail server did not accept the last email of this invite. It stays so until a later send is accepted. It says nothing about whether the address has an account. */
+            delivery_failed: boolean;
         };
         /** @description The household's waiting invites, the oldest first. Members and waiting invites together are at most five, and a household always has its owner. */
         Invites: components["schemas"]["Invite"][];
         CreateInviteRequest: {
             password: components["schemas"]["PasswordAgain"];
             /**
-             * @description The person's name; surrounding spaces are removed. The same rule as a household's first member: 1 to 80 characters, with at least one visible one, and no control character. Otherwise refused with 422 and code invalid_name. At most 200 characters as sent, so that spaces around a valid name never make a request invalid.
+             * @description The person's name; surrounding spaces are removed. The same rule as a household's first member: 1 to 80 characters, with at least one visible one, and no control character, line separator or paragraph separator, at the ends as anywhere. Otherwise refused with 422 and code invalid_name. At most 200 characters as sent, so that spaces around a valid name never make a request invalid.
              * @example Kim
              */
             name: string;

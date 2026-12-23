@@ -211,5 +211,5 @@ func (h *Handler) RemoveMember(ctx context.Context, req gen.RemoveMemberRequestO
 // inviteToAPI is a waiting invite as its owner sees it: nothing about
 // whether the address has an account.
 func inviteToAPI(inv store.Invite) gen.Invite {
-	return gen.Invite{Id: inv.ID, Name: inv.Name, Email: inv.Email, ExpiresAt: inv.ExpiresAt}
+	return gen.Invite{Id: inv.ID, Name: inv.Name, Email: inv.Email, ExpiresAt: inv.ExpiresAt, DeliveryFailed: inv.DeliveryFailed}
 }

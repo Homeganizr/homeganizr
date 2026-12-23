@@ -299,7 +299,7 @@ test("characters are counted as people see them: nine emoji are short, ten are e
 
 test("a name over 80 characters is sent as typed, and the server's note lands at the name field", async () => {
   const user = userEvent.setup();
-  const message = "Your name can't be longer than 80 characters.";
+  const message = "This name can't be longer than 80 characters.";
   await open({
     [create]: () =>
       [...sent().name.trim()].length > 80 ? json(422, { code: "invalid_name", message }) : confirmationRequested(),
@@ -578,7 +578,7 @@ test("the server refuses a password the screen accepted: its note, and focus on 
 });
 
 test.each([
-  ["invalid_name", "Your name", "Your name needs at least one visible character."],
+  ["invalid_name", "Your name", "This name needs at least one visible character."],
   ["invalid_email", "Email", "That email doesn't look like an email address."],
 ])(
   "the server refuses what the screen accepted, %s: its note, and focus on the field",
@@ -666,4 +666,18 @@ test("a name with no visible character gets the screen's own note, without askin
     expect(await screen.findByText("What should we call you? Add your name to start.")).toBeInTheDocument();
   }
   expect(server.requests).not.toContain(create);
+});
+
+test("a name with a tab at its edge is sent as typed, spaces aside, and the server's refusal shows at the name", async () => {
+  const user = userEvent.setup();
+  const message = "This name has invisible characters that can't be used. Type it again.";
+  await open({ [create]: () => json(422, { code: "invalid_name", message }) });
+  await user.click(screen.getByLabelText("Your name"));
+  await user.paste("\u00a0Sam\t ");
+  await fill(user, { name: "" });
+  await submit(user);
+  expect(await screen.findByText(message)).toBeInTheDocument();
+  expect(sent().name).toBe("Sam\t");
+  expect(screen.getByLabelText("Your name")).toHaveFocus();
+  expect(screen.getByLabelText("Your name")).toHaveAccessibleDescription(expect.stringContaining(message));
 });

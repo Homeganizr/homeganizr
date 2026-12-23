@@ -6,11 +6,11 @@
 -- name: CreateInvite :one
 INSERT INTO invites (id, household_id, token_hash, email, name, created_at, sent_at, expires_at)
 VALUES (@id, @household_id, @token_hash, @email, @name, @at, @at, @expires_at)
-RETURNING id, household_id, email, name, created_at, sent_at, expires_at;
+RETURNING id, household_id, email, name, created_at, sent_at, expires_at, delivery_failed;
 
 -- name: ListInvites :many
 -- The oldest first.
-SELECT id, household_id, email, name, created_at, sent_at, expires_at
+SELECT id, household_id, email, name, created_at, sent_at, expires_at, delivery_failed
 FROM invites
 WHERE household_id = $1 AND deleted_at IS NULL
 ORDER BY created_at, id;
@@ -26,7 +26,7 @@ SELECT
     EXISTS (SELECT 1 FROM invites WHERE invites.household_id = @household_id AND invites.email = @email AND invites.deleted_at IS NULL) AS invited;
 
 -- name: GetInvite :one
-SELECT id, household_id, email, name, created_at, sent_at, expires_at
+SELECT id, household_id, email, name, created_at, sent_at, expires_at, delivery_failed
 FROM invites
 WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL;
 
@@ -36,7 +36,7 @@ WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL;
 -- the invite as it stands now: the link in use, with its own end.
 UPDATE invites SET next_token_hash = @token_hash, next_sent_at = @at, next_expires_at = @expires_at
 WHERE household_id = @household_id AND id = @id AND deleted_at IS NULL
-RETURNING id, household_id, email, name, created_at, sent_at, expires_at;
+RETURNING id, household_id, email, name, created_at, sent_at, expires_at, delivery_failed;
 
 -- name: PromoteInvitePending :one
 -- The mail server accepted the email of the pending link whose hash is given:
@@ -46,18 +46,34 @@ RETURNING id, household_id, email, name, created_at, sent_at, expires_at;
 WITH promoted AS (
     UPDATE invites
     SET token_hash = next_token_hash, sent_at = next_sent_at, expires_at = next_expires_at,
-        next_token_hash = NULL, next_sent_at = NULL, next_expires_at = NULL
+        next_token_hash = NULL, next_sent_at = NULL, next_expires_at = NULL, delivery_failed = false
     WHERE household_id = @household_id AND id = @id AND deleted_at IS NULL AND next_token_hash = @token_hash
     RETURNING 1
 )
 SELECT EXISTS (SELECT 1 FROM promoted) AS promoted;
 
--- name: DropInvitePending :exec
+-- name: FailInviteResend :one
 -- The email of the pending link whose hash is given was not accepted: the
--- link is forgotten, and the one in use was never touched.
-UPDATE invites
-SET next_token_hash = NULL, next_sent_at = NULL, next_expires_at = NULL
-WHERE household_id = @household_id AND id = @id AND deleted_at IS NULL AND next_token_hash = @token_hash;
+-- link is forgotten, the one in use was never touched, and the invite is
+-- marked. It answers whether the mark changed; no row when that link is no
+-- longer the pending one, and then nothing changes.
+UPDATE invites AS i
+SET next_token_hash = NULL, next_sent_at = NULL, next_expires_at = NULL, delivery_failed = true
+FROM (
+    SELECT v.id, v.delivery_failed FROM invites AS v
+    WHERE v.household_id = @household_id AND v.id = @id AND v.deleted_at IS NULL AND v.next_token_hash = @token_hash
+    FOR UPDATE
+) AS held
+WHERE i.id = held.id
+RETURNING (NOT held.delivery_failed)::boolean AS marked;
+
+-- name: FailInviteSend :execrows
+-- The email of a first invite, whose link hash is given, was not accepted.
+-- Marked only while that link is still the invite's and no later send is
+-- waiting for its answer; no row is written when nothing changes.
+UPDATE invites SET delivery_failed = true
+WHERE household_id = @household_id AND id = @id AND deleted_at IS NULL
+    AND token_hash = @token_hash AND next_token_hash IS NULL AND NOT delivery_failed;
 
 -- name: DeleteInvite :one
 SELECT public.withdraw_invite(@household_id::uuid, @id::uuid, @actor::uuid, @at::timestamptz)::boolean AS removed;
@@ -73,6 +89,7 @@ SELECT public.claim_invite(@household_id::uuid, @id::uuid, @proof::bytea)::boole
 -- The link presented is the one in use or the pending one; the end is that of
 -- the link presented.
 SELECT id, household_id, email, name, created_at, sent_at,
-       (CASE WHEN token_hash = $1 THEN expires_at ELSE next_expires_at END)::timestamptz AS expires_at
+       (CASE WHEN token_hash = $1 THEN expires_at ELSE next_expires_at END)::timestamptz AS expires_at,
+       delivery_failed
 FROM invites
 WHERE (token_hash = $1 OR next_token_hash = $1) AND deleted_at IS NULL;

@@ -99,7 +99,7 @@ export function MembersPanel() {
   const invites = useInvites(owner);
   const list = members.data;
   const waiting = owner ? (invites.data ?? []) : [];
-  const { say, region } = useAnnouncer();
+  const { say, add, region } = useAnnouncer();
   const headingId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
@@ -195,6 +195,21 @@ export function MembersPanel() {
     askFocus("add");
   }, [list, removing]);
 
+  // A send that fails after the screen was drawn changes a row the owner is not on, so it is said, politely, once.
+  // What had already failed when the invites were first read is only part of its row.
+  const failedBefore = useRef<ReadonlySet<string> | null>(null);
+  useEffect(() => {
+    if (!invites.data) return;
+    const failing = invites.data.filter((invite) => invite.delivery_failed);
+    const failed = new Set(failing.map((invite) => invite.id));
+    const before = failedBefore.current;
+    failedBefore.current = failed;
+    if (!before) return;
+    for (const invite of failing) {
+      if (!before.has(invite.id)) add(t("members.deliveryFailedName", { name: invite.name }));
+    }
+  }, [invites.data, add, t]);
+
   const others = (list ?? []).filter((member) => member.id !== me?.member.id);
 
   function noteFor(error: unknown): ListNote {
@@ -228,7 +243,7 @@ export function MembersPanel() {
       try {
         await resend(invite.id);
         publish(null);
-        say(t("members.sentAgain", { name: invite.name }));
+        say(t("members.sendingAgain", { name: invite.name }));
       } catch (error) {
         publish(noteFor(error));
       }
@@ -380,6 +395,11 @@ export function MembersPanel() {
                   <span className={styles.tag}>{t("members.invitedTag")}</span>
                   <span className={styles.sub}>{invite.email}</span>
                   <span className={styles.sub}>{expiry(invite)}</span>
+                  {invite.delivery_failed ? (
+                    <span className={styles.sub} id={`${headingId}-failed-${invite.id}`}>
+                      {t("members.deliveryFailed")}
+                    </span>
+                  ) : null}
                 </span>
                 <span className={rooms.keys}>
                   <Button
@@ -388,6 +408,7 @@ export function MembersPanel() {
                     data-key="resend"
                     aria-disabled={busy.has(`resend:${invite.id}`) || undefined}
                     aria-label={t("members.resendName", { name: invite.name })}
+                    aria-describedby={invite.delivery_failed ? `${headingId}-failed-${invite.id}` : undefined}
                     onClick={() => sendAgain(invite)}
                   >
                     {t("members.resendKey")}

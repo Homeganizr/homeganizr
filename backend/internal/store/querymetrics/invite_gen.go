@@ -47,11 +47,18 @@ func (r *InviteRepository) Delete(ctx context.Context, id uuid.UUID, actor uuid.
 	return err
 }
 
-func (r *InviteRepository) Drop(ctx context.Context, id uuid.UUID, tokenHash []byte) error {
+func (r *InviteRepository) FailResend(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error) {
 	start := time.Now()
-	err := r.next.Drop(ctx, id, tokenHash)
-	r.c.observe("invite", "Drop", start, err)
-	return err
+	r0, err := r.next.FailResend(ctx, id, tokenHash)
+	r.c.observe("invite", "FailResend", start, err)
+	return r0, err
+}
+
+func (r *InviteRepository) FailSend(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error) {
+	start := time.Now()
+	r0, err := r.next.FailSend(ctx, id, tokenHash)
+	r.c.observe("invite", "FailSend", start, err)
+	return r0, err
 }
 
 func (r *InviteRepository) FindByToken(ctx context.Context, tokenHash []byte) (store.Invite, error) {

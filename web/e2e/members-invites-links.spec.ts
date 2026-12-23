@@ -123,7 +123,7 @@ test.describe("invite links and what the owner may do with them", () => {
     await addName(page).fill("x".repeat(81));
     await panel(page).getByRole("button", { name: "Add member", exact: true }).click();
     // Over 80 characters: the name is refused with its own note and marked invalid, nothing is invited, and what was typed stays.
-    await expect(panelNote(page, words("en", "members.noteInvalidName"))).toBeVisible();
+    await expect(panelNote(page, "This name can't be longer than 80 characters.")).toBeVisible();
     await expect(addName(page)).toHaveAttribute("aria-invalid", "true");
     await expect(rows(page)).toHaveCount(2);
     await expect(addName(page)).toHaveValue("x".repeat(81));
@@ -336,7 +336,7 @@ test.describe("invite links and what the owner may do with them", () => {
     const baseline = await mailIds(email);
     const heard = peerLive.count("invites.changed");
     await resendKey(page, "Lou").click();
-    await expect(page.getByRole("status").filter({ hasText: "Invite sent again to Lou." })).toBeAttached();
+    await expect(page.getByRole("status").filter({ hasText: "Sending the invite to Lou again." })).toBeAttached();
     await expect(panelNote(page, words("en", "members.noteWait"))).toHaveCount(0);
     const second = await waitForInviteMail(email, baseline);
     expect(second.link!.href).not.toBe(first.link!.href);

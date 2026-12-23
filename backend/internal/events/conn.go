@@ -42,6 +42,9 @@ const (
 	// reasonRemovalUnconfirmed cuts the socket so the browser reconnects
 	// and checks its session without being signed out locally.
 	reasonRemovalUnconfirmed closeReason = "removal_unconfirmed"
+	// reasonPanic: a goroutine of the connection panicked. The connection is
+	// cut and the browser reconnects.
+	reasonPanic closeReason = "panic"
 	// reasonCookieRefresh closes a connection that has been open for
 	// cookieRefreshAfter, once its session is found valid, so the browser
 	// reconnects and the handshake sends the session cookie again: a window
@@ -147,9 +150,20 @@ func (c *conn) stop(r closeReason) {
 // if it has not closed within the hub's grace: neither the write in
 // progress nor the close handshake may hold the shutdown back longer. It
 // applies whatever reason stopped the connection first.
-func (c *conn) shutdown() {
+func (c *conn) shutdown(ctx context.Context) {
 	c.stop(reasonShutdown)
-	time.AfterFunc(c.hub.grace, c.cut)
+	time.AfterFunc(c.hub.grace, func() { observability.Guard(ctx, c.cut) })
+}
+
+// guard runs one of the connection's goroutines, or a part of one: a panic in
+// f ends this connection alone.
+func (c *conn) guard(ctx context.Context, f func()) {
+	if observability.Guard(ctx, f) {
+		observability.Guard(ctx, func() {
+			c.stop(reasonPanic)
+			c.cut()
+		})
+	}
 }
 
 // cut ends the connection at once, whatever it is waiting for: its context
@@ -163,24 +177,29 @@ func (c *conn) cut() {
 // enqueue queues ordinary work without waiting. The writer checks delivery
 // again because revocation can win after audience selection.
 func (c *conn) enqueue(out outgoing) {
+	if c.queue(out) {
+		c.stop(reasonSlowClient)
+	}
+}
+
+// queue is enqueue under the hub lock. It reports that the client is too
+// slow and is to be dropped.
+func (c *conn) queue(out outgoing) (tooSlow bool) {
 	c.hub.mu.Lock()
+	defer c.hub.mu.Unlock()
 	if c.res.revoked != "" || c.res.released {
-		c.hub.mu.Unlock()
-		return
+		return false
 	}
 	select {
 	case c.send <- out:
-		c.hub.mu.Unlock()
-		return
+		return false
 	default:
 	}
 	if c.hub.pauses[ToMember(c.id.HouseholdID, c.id.MemberID)] != nil {
 		c.overflowed = true
-		c.hub.mu.Unlock()
-		return
+		return false
 	}
-	c.hub.mu.Unlock()
-	c.stop(reasonSlowClient)
+	return true
 }
 
 // discardQueuedWrites runs after stop releases the reservation, so even a
@@ -197,9 +216,9 @@ func (c *conn) discardQueuedWrites() {
 
 // enqueueTerminal bypasses the ordinary backlog. The first revoker owns
 // the terminal frame and the connection ends even if the writer is busy.
-func (c *conn) enqueueTerminal(out outgoing) {
+func (c *conn) enqueueTerminal(ctx context.Context, out outgoing) {
 	c.terminal <- out
-	time.AfterFunc(c.hub.grace, func() { c.stop(reasonSessionEnded) })
+	time.AfterFunc(c.hub.grace, func() { c.guard(ctx, func() { c.stop(reasonSessionEnded) }) })
 }
 
 // run serves the connection until it ends: a reader, which ends it on any
@@ -226,18 +245,23 @@ func (c *conn) run(ctx context.Context) {
 	log.LogAttrs(ctx, slog.LevelInfo, "live connection opened", member)
 
 	var wg sync.WaitGroup
-	wg.Go(func() { c.read(ctx) })
-	wg.Go(func() { c.pings(ctx) })
-	wg.Go(func() { c.checks(ctx) })
-	reason := c.write(ctx)
+	wg.Go(func() { c.guard(ctx, func() { c.read(ctx) }) })
+	wg.Go(func() { c.guard(ctx, func() { c.pings(ctx) }) })
+	wg.Go(func() { c.guard(ctx, func() { c.checks(ctx) }) })
+	c.guard(ctx, func() { c.write(ctx) })
+	// The writer returns once the connection is stopped, and a panic stops it.
+	<-c.quit
+	reason := c.reason
 
 	// Stopped, so out of the registry and its places free: a shutdown no
 	// longer finds it, and the close bounds itself.
-	if code, handshake := closeCode(reason); handshake {
-		closeWithin(c.ws, c.hub.grace, code, closeText(reason))
-	} else {
-		_ = c.ws.CloseNow()
-	}
+	c.guard(ctx, func() {
+		if code, handshake := closeCode(reason); handshake {
+			closeWithin(ctx, c.ws, c.hub.grace, code, closeText(reason))
+		} else {
+			_ = c.ws.CloseNow()
+		}
+	})
 	c.abort()
 	wg.Wait()
 
@@ -251,9 +275,9 @@ func (c *conn) run(ctx context.Context) {
 // keyQueue is the log key of the send queue's size.
 const keyQueue = "queue"
 
-// write writes queued messages until the connection is stopped, and returns
-// why. Once stopped it starts no other write, whatever is still queued.
-func (c *conn) write(ctx context.Context) closeReason {
+// write writes queued messages until the connection is stopped. Once stopped
+// it starts no other write, whatever is still queued.
+func (c *conn) write(ctx context.Context) {
 	for {
 		var out outgoing
 		select {
@@ -261,10 +285,10 @@ func (c *conn) write(ctx context.Context) closeReason {
 		default:
 			select {
 			case <-c.quit:
-				return c.reason
+				return
 			case <-ctx.Done():
 				c.stop(reasonShutdown)
-				return c.reason
+				return
 			case out = <-c.terminal:
 			case out = <-c.send:
 			}
@@ -272,32 +296,36 @@ func (c *conn) write(ctx context.Context) closeReason {
 		// A stop and a queued message may both be ready: the stop wins.
 		select {
 		case <-c.quit:
-			return c.reason
+			return
 		default:
 		}
 		if !out.final && !c.beginWrite(ctx) {
 			continue
 		}
-		timeout := writeTimeout
-		if out.final {
-			timeout = c.hub.grace
-		}
-		wctx, cancel := context.WithTimeout(ctx, timeout)
-		err := c.ws.Write(wctx, websocket.MessageText, out.data)
-		cancel()
-		if !out.final {
-			c.finishWrite()
-		}
-		if err != nil {
+		if err := c.writeOne(ctx, out); err != nil {
 			c.stop(reasonWriteFailed)
-			return c.reason
+			return
 		}
 		c.hub.metrics.delivered.WithLabelValues(string(out.typ)).Inc()
 		if out.final {
 			c.stop(reasonSessionEnded)
-			return c.reason
+			return
 		}
 	}
+}
+
+// writeOne writes one message. An ordinary write that beginWrite registered
+// is taken off the register however it ends.
+func (c *conn) writeOne(ctx context.Context, out outgoing) error {
+	timeout := writeTimeout
+	if out.final {
+		timeout = c.hub.grace
+	} else {
+		defer c.finishWrite()
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	return c.ws.Write(ctx, websocket.MessageText, out.data)
 }
 
 // read waits for a frame from the browser. Control frames (pongs, the
@@ -387,13 +415,9 @@ func (c *conn) checks(ctx context.Context) {
 
 // endSession sends session.ended to this connection, which then closes.
 func (c *conn) endSession(ctx context.Context) {
-	c.hub.mu.Lock()
-	if c.res.revoked != "" || c.res.released {
-		c.hub.mu.Unlock()
+	if !c.revoke() {
 		return
 	}
-	c.markRevoked()
-	c.hub.mu.Unlock()
 
 	data, err := c.hub.encode(Message{Type: TypeSessionEnded})
 	if err != nil {
@@ -402,5 +426,17 @@ func (c *conn) endSession(ctx context.Context) {
 		c.stop(reasonSessionEnded)
 		return
 	}
-	c.enqueueTerminal(outgoing{typ: TypeSessionEnded, data: data, final: true})
+	c.enqueueTerminal(ctx, outgoing{typ: TypeSessionEnded, data: data, final: true})
+}
+
+// revoke marks the connection's session as ended, unless it already is or the
+// connection has ended.
+func (c *conn) revoke() bool {
+	c.hub.mu.Lock()
+	defer c.hub.mu.Unlock()
+	if c.res.revoked != "" || c.res.released {
+		return false
+	}
+	c.markRevoked()
+	return true
 }

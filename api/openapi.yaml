@@ -819,7 +819,10 @@ paths:
         nothing and counts nothing. The owner's connections
         receive invites.changed. Asks for the owner's own current password
         every time (see PasswordAgain): a person becomes a member for good, so
-        a copy of the owner's sign-in alone must not be enough. A wrong
+        a copy of the owner's sign-in alone must not be enough. The email is
+        sent after the answer: when the mail server does not accept it, the
+        invite's delivery_failed becomes true and the owner's connections
+        receive invites.changed. A wrong
         password creates and sends nothing (422, code wrong_password), counted
         on the device like a wrong try at sign-in.
       tags: [members]
@@ -917,7 +920,10 @@ paths:
         earlier link keeps working, with its own expiry, until the mail
         server accepts the email with the new link; only then does the new
         link replace it. A failed or suppressed send leaves the earlier link
-        and its expiry as they were. When the address was already sent an
+        and its expiry as they were. When the mail server does not accept the
+        email, the invite's delivery_failed becomes true; it becomes false
+        again only when a later send is accepted, not when this operation is
+        called. A suppressed send changes neither. When the address was already sent an
         invite message in the last minute by another household, no message
         goes out and nothing changes, and the answer is the invite as it
         stands. The same rules as
@@ -3051,9 +3057,11 @@ components:
           description: >-
             The person's name; surrounding spaces are removed. 1 to 80
             characters, with at least one visible one, and no control
-            character. Otherwise refused with 422 and code invalid_name. At
-            most 200 characters as sent, so that spaces around a valid name
-            never make a request invalid.
+            character, line separator or paragraph separator, at the ends as
+            anywhere (a tab or a line break there is refused, not removed).
+            Otherwise refused with 422 and code invalid_name. At most 200
+            characters as sent, so that spaces around a valid name never make
+            a request invalid.
           minLength: 1
           maxLength: 200
           example: Sam
@@ -3334,7 +3342,7 @@ components:
       description: >-
         A waiting invite, as its owner sees it. Nothing says whether the
         address has an account.
-      required: [id, name, email, expires_at]
+      required: [id, name, email, expires_at, delivery_failed]
       properties:
         id:
           type: string
@@ -3355,6 +3363,12 @@ components:
           description: >-
             When the link stops working. Once it has passed, the invite stays
             until it is sent again or withdrawn.
+        delivery_failed:
+          type: boolean
+          description: >-
+            The mail server did not accept the last email of this invite. It
+            stays so until a later send is accepted. It says nothing about
+            whether the address has an account.
     Invites:
       type: array
       description: >-
@@ -3376,7 +3390,8 @@ components:
           description: >-
             The person's name; surrounding spaces are removed. The same rule as
             a household's first member: 1 to 80 characters, with at least one
-            visible one, and no control character. Otherwise refused with 422
+            visible one, and no control character, line separator or paragraph
+            separator, at the ends as anywhere. Otherwise refused with 422
             and code invalid_name. At most 200 characters as sent, so that
             spaces around a valid name never make a request invalid.
           minLength: 1

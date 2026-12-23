@@ -125,6 +125,7 @@ test("invites.changed carries nothing: it marks the invites entry out of date an
       name: "Kim",
       email: "kim@example.com",
       expires_at: "2099-01-10T12:00:00Z",
+      delivery_failed: false,
     },
   ];
   client.setQueryData(memberKeys.list, []);

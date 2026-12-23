@@ -86,6 +86,9 @@ var errNoRollForward = errors.New("the task service cannot find the households t
 // date (each is logged); the others were.
 var errTasksNotRolled = errors.New("some tasks of the household could not be brought up to date")
 
+// errRollPanicked: bringing a household up to date panicked.
+var errRollPanicked = errors.New("bringing the household's tasks up to date panicked")
+
 // RollForwardDue brings up to date the tasks of every household whose day
 // has turned since it was last visited (store.RollForwardRepository), each
 // household on its own, then records when its next day starts.
@@ -125,7 +128,10 @@ func (s *TaskService) RollForwardDue(ctx context.Context) (RollForwardSummary, e
 				return sum, err
 			}
 			hctx := observability.WithHouseholdID(tenant.With(ctx, id), id.String())
-			n, err := s.rollHousehold(hctx)
+			// A panic fails this household alone, as an error does: it is put
+			// off, and the households behind it are still visited.
+			n, err := 0, errRollPanicked
+			observability.Guard(hctx, func() { n, err = s.rollHousehold(hctx) })
 			sum.Tasks += n
 			switch {
 			case err == nil:
@@ -521,7 +527,8 @@ func (w RollForwarder) Run(ctx context.Context) {
 	ticker := time.NewTicker(w.Interval)
 	defer ticker.Stop()
 	for {
-		w.RunOnce(ctx)
+		// A panic ends this run alone: the next tick runs again.
+		observability.Guard(ctx, func() { w.RunOnce(ctx) })
 		select {
 		case <-ctx.Done():
 			return

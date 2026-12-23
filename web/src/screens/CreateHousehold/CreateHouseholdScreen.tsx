@@ -8,6 +8,7 @@ import { TimeZonePicker, TimeZoneRow } from "../../components/TimeZone/TimeZone"
 import { TextInput } from "../../components/TextInput/TextInput";
 import { Label } from "../../components/Type/Type";
 import { languageNames, useLanguage } from "../../i18n";
+import { trimSpaces } from "../../lib/trimSpaces";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { LanguageControl } from "../../shell/LanguageControl";
 import { SessionStatus } from "../../session/RequireMember";
@@ -177,7 +178,7 @@ function CreateForm({ onAccepted }: { onAccepted: () => void }) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    const name = String(data.get("name") ?? "").trim();
+    const name = trimSpaces(String(data.get("name") ?? ""));
     const email = String(data.get("email") ?? "").trim();
     const password = String(data.get("password") ?? "");
     if (!hasVisibleCharacter(name)) return ask("nameMissing", "name");

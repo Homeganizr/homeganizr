@@ -304,18 +304,21 @@ func (s *AccountService) validateHousehold(in NewHousehold) (store.PendingConfir
 	}, nil
 }
 
-// cleanPersonName is a person's name as it is stored: trimmed, 1 to 80
-// characters with at least one visible base and no control character. The
-// same rule for a household's first member and an invited one.
+// cleanPersonName is a person's name as it is stored: the space separators
+// (Unicode Zs) at both ends dropped, then 1 to 80 characters with at least
+// one visible base, and no control character, line separator or paragraph
+// separator anywhere, the ends included: nothing else is trimmed away before
+// it is judged. The same rule for a household's first member and an invited
+// one.
 func cleanPersonName(raw string) (string, error) {
-	name := strings.TrimSpace(raw)
+	name := strings.TrimFunc(raw, func(r rune) bool { return unicode.Is(unicode.Zs, r) })
 	switch n := utf8.RuneCountInString(name); {
 	case n < 1:
 		return "", ErrInvalidName
 	case n > maxNameChars:
 		return "", ErrNameTooLong
 	}
-	if strings.ContainsFunc(name, unusableInName) {
+	if strings.ContainsFunc(name, func(r rune) bool { return unusableInName(r) || unicode.In(r, unicode.Zl, unicode.Zp) }) {
 		return "", ErrNameUnusable
 	}
 	if !strings.ContainsFunc(name, func(r rune) bool {
@@ -1262,7 +1265,8 @@ func (w Sweeper) Run(ctx context.Context) {
 	ticker := time.NewTicker(w.Interval)
 	defer ticker.Stop()
 	for {
-		w.sweepOnce(ctx)
+		// A panic ends this sweep alone: the next tick sweeps again.
+		observability.Guard(ctx, func() { w.sweepOnce(ctx) })
 		select {
 		case <-ctx.Done():
 			return
