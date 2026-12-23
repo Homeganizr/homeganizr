@@ -9,7 +9,7 @@
   display: grid;
   gap: 18px;
   max-width: 640px;
-  margin-top: var(--space-6);
+  margin-top: var(--space-5);
   counter-reset: panel;
 }
 .fields {
@@ -53,7 +53,13 @@
   background: var(--surface-card);
 }
 .actions > * {
-  flex: 1 1 140px;
+  flex: 1 1 120px;
+}
+/* A control the keyboard reaches is scrolled clear of the pinned keys, not left behind them. */
+@media (max-width: 999px) {
+  :global(html):has(.actions) {
+    scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
 }
 .hint {
   margin: -10px 0 0;
@@ -87,6 +93,9 @@
   color: var(--text-strong);
 }
 @media (min-width: 1000px) {
+  .form {
+    margin-top: var(--space-6);
+  }
   .actions {
     position: static;
     gap: var(--space-4);

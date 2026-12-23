@@ -18,9 +18,9 @@
   fill: var(--text-faint);
   pointer-events: none;
 }
-.results {
-  display: grid;
-  gap: 10px;
+/* No gap of its own: the list starts right under the heading, as in the mockup. */
+.results > button {
+  margin-top: 10px;
 }
 .browse {
   margin-top: var(--space-4);
