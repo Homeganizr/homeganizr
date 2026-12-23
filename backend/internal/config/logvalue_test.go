@@ -26,6 +26,11 @@ var plainStrings = map[string]bool{
 	"Migrate.AppRole": true,
 	// Proxy addresses, not secrets.
 	"HTTP.TrustedProxies": true,
+	// Where pictures are kept; the keys and the address mask themselves.
+	"Pictures.Storage":   true,
+	"Pictures.Dir":       true,
+	"Pictures.S3.Region": true,
+	"Pictures.S3.Bucket": true,
 }
 
 const (

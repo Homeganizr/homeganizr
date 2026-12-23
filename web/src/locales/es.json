@@ -877,7 +877,11 @@
       "undo_occurrence": "Deshacer una tarea completada o descartada",
       "update_item": "Modificar una cosa",
       "update_me": "Cambiar tu idioma y formato de hora",
-      "update_task": "Modificar una tarea"
+      "update_task": "Modificar una tarea",
+      "set_place_picture": "Añadir una foto a un lugar",
+      "remove_place_picture": "Quitar la foto de un lugar",
+      "set_item_picture": "Añadir una foto a una cosa",
+      "remove_item_picture": "Quitar la foto de una cosa"
     },
     "limits": {
       "title": "Lo que pueden hacer los agentes",
@@ -1133,5 +1137,37 @@
     "text": "Escanea el código con un teléfono para abrir este lugar aquí.",
     "code": "Código QR que abre este lugar",
     "print": "Imprimir"
+  },
+  "picture": {
+    "title": "Foto",
+    "of": "Foto: {{name}}",
+    "add": "Añadir una foto",
+    "takePhoto": "Hacer una foto",
+    "chooseFile": "Elegir un archivo",
+    "replace": "Cambiar",
+    "replaceName": "Cambiar la foto",
+    "remove": "Quitar",
+    "removeName": "Quitar la foto",
+    "hint": "Haz una foto o elige un archivo.",
+    "sending": "Enviando la foto…",
+    "saved": "Foto guardada.",
+    "removed": "Foto quitada.",
+    "removeBar": "Quitar foto",
+    "removeTitle": "¿Quitar esta foto?",
+    "keepKey": "Conservarla",
+    "removeText": "La foto de «{{name}}» se borra. Puedes añadir otra.",
+    "wrongType": "La foto debe ser un archivo JPEG, PNG o WebP.",
+    "tooLarge": "Esa foto pesa más de 10 MB. Elige una más ligera.",
+    "failed": "La foto no se ha guardado. Inténtalo de nuevo en un momento.",
+    "removeFailed": "No se ha podido quitar la foto. Inténtalo de nuevo en un momento.",
+    "thisItem": "esta cosa",
+    "chosen": "La foto se enviará al guardar.",
+    "takePhotoReplace": "Hacer una foto para cambiar la foto",
+    "chooseFileReplace": "Elegir un archivo para cambiar la foto",
+    "loadFailed": "La foto no se ha cargado.",
+    "unsent": "La foto de «{{name}}» no se ha guardado.",
+    "unremoved": "Puede que la foto de «{{name}}» no se haya quitado.",
+    "dismiss": "Cerrar",
+    "retry": "Inténtalo de nuevo en un momento."
   }
 }

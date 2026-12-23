@@ -52,7 +52,7 @@ func testHTTPConfig() config.HTTPConfig {
 	return config.HTTPConfig{
 		ReadHeaderTimeout: time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second,
 		IdleTimeout: time.Minute, RequestTimeout: 2 * time.Second, ShutdownTimeout: 5 * time.Second,
-		MaxHeaderBytes: 64 << 10, MaxBodyBytes: 1024,
+		MaxHeaderBytes: 64 << 10, MaxBodyBytes: 1024, UploadTimeout: 20 * time.Second,
 	}
 }
 

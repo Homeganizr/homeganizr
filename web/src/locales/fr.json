@@ -877,7 +877,11 @@
       "undo_occurrence": "Annuler une tâche terminée ou écartée",
       "update_item": "Modifier un objet",
       "update_me": "Changer ta langue et ton format de l'heure",
-      "update_task": "Modifier une tâche"
+      "update_task": "Modifier une tâche",
+      "set_place_picture": "Ajouter une photo à un lieu",
+      "remove_place_picture": "Retirer la photo d'un lieu",
+      "set_item_picture": "Ajouter une photo à un objet",
+      "remove_item_picture": "Retirer la photo d'un objet"
     },
     "limits": {
       "title": "Ce que les agents peuvent faire",
@@ -1133,5 +1137,37 @@
     "text": "Scanne le code avec un téléphone pour ouvrir cet endroit ici.",
     "code": "Code QR qui ouvre cet endroit",
     "print": "Imprimer"
+  },
+  "picture": {
+    "title": "Photo",
+    "of": "Photo : {{name}}",
+    "add": "Ajouter une photo",
+    "takePhoto": "Prendre une photo",
+    "chooseFile": "Choisir un fichier",
+    "replace": "Remplacer",
+    "replaceName": "Remplacer la photo",
+    "remove": "Retirer",
+    "removeName": "Retirer la photo",
+    "hint": "Prends une photo ou choisis un fichier.",
+    "sending": "Envoi de la photo…",
+    "saved": "Photo enregistrée.",
+    "removed": "Photo retirée.",
+    "removeBar": "Retirer la photo",
+    "removeTitle": "Retirer cette photo ?",
+    "keepKey": "La garder",
+    "removeText": "La photo de « {{name}} » est effacée. Tu pourras en ajouter une autre.",
+    "wrongType": "Une photo doit être un fichier JPEG, PNG ou WebP.",
+    "tooLarge": "Cette photo dépasse 10 Mo. Choisis-en une plus légère.",
+    "failed": "La photo n'a pas été enregistrée. Réessaie dans un instant.",
+    "removeFailed": "La photo n'a pas pu être retirée. Réessaie dans un instant.",
+    "thisItem": "cet objet",
+    "chosen": "La photo sera envoyée quand tu enregistreras.",
+    "takePhotoReplace": "Prendre une photo pour remplacer la photo",
+    "chooseFileReplace": "Choisir un fichier pour remplacer la photo",
+    "loadFailed": "La photo ne s'est pas chargée.",
+    "unsent": "La photo de « {{name}} » n'a pas été enregistrée.",
+    "unremoved": "La photo de « {{name}} » n'a peut-être pas été retirée.",
+    "dismiss": "Fermer",
+    "retry": "Réessaie dans un instant."
   }
 }

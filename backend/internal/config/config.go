@@ -46,6 +46,7 @@ type Config struct {
 	Households      HouseholdsConfig     `mapstructure:"households"`
 	Preview         PreviewConfig        `mapstructure:"preview"`
 	Places          PlacesConfig         `mapstructure:"places"`
+	Pictures        PicturesConfig       `mapstructure:"pictures"`
 	Tasks           TasksConfig          `mapstructure:"tasks"`
 	Invites         InvitesConfig        `mapstructure:"invites"`
 	PasswordResets  PasswordResetsConfig `mapstructure:"password-resets"`
@@ -266,7 +267,10 @@ type HTTPConfig struct {
 	IdleTimeout       time.Duration `mapstructure:"idle-timeout"`
 	// RequestTimeout is the deadline of the context every handler receives,
 	// the MCP endpoint included (its calls are plain request/response).
-	RequestTimeout  time.Duration `mapstructure:"request-timeout"`
+	RequestTimeout time.Duration `mapstructure:"request-timeout"`
+	// UploadTimeout replaces RequestTimeout, ReadTimeout and WriteTimeout for
+	// the operations that take a file.
+	UploadTimeout   time.Duration `mapstructure:"upload-timeout"`
 	ShutdownTimeout time.Duration `mapstructure:"shutdown-timeout"`
 	MaxHeaderBytes  int           `mapstructure:"max-header-bytes"`
 	MaxBodyBytes    int64         `mapstructure:"max-body-bytes"`
@@ -339,6 +343,7 @@ func (c Config) Validate() error {
 		"http.write-timeout":                   c.HTTP.WriteTimeout,
 		"http.idle-timeout":                    c.HTTP.IdleTimeout,
 		"http.request-timeout":                 c.HTTP.RequestTimeout,
+		"http.upload-timeout":                  c.HTTP.UploadTimeout,
 		"http.shutdown-timeout":                c.HTTP.ShutdownTimeout,
 		"database.max-conn-lifetime":           c.Database.MaxConnLifetime,
 		"database.statement-timeout":           c.Database.StatementTimeout,
@@ -391,6 +396,9 @@ func (c Config) Validate() error {
 		"preview.burst":                         c.Preview.Burst,
 		"places.write-rate-per-minute":          c.Places.WriteRatePerMinute,
 		"places.write-burst":                    c.Places.WriteBurst,
+		"pictures.max-per-household":            c.Pictures.MaxPerHousehold,
+		"pictures.upload-rate-per-minute":       c.Pictures.UploadRatePerMinute,
+		"pictures.upload-burst":                 c.Pictures.UploadBurst,
 		"tasks.write-rate-per-minute":           c.Tasks.WriteRatePerMinute,
 		"tasks.write-burst":                     c.Tasks.WriteBurst,
 		"invites.household-mail-limit":          c.Invites.HouseholdMailLimit,
@@ -438,7 +446,7 @@ func (c Config) ValidateServe() error {
 	}
 	_, originErr := c.ConfirmationOrigin()
 	_, smtpErr := c.SMTP.Sender()
-	return errors.Join(append(errs, originErr, smtpErr)...)
+	return errors.Join(append(errs, originErr, smtpErr, c.Pictures.validate())...)
 }
 
 // ValidateMigrate checks what `migrate` needs beyond Validate.
@@ -493,6 +501,7 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Int("preview.burst", 20, "schedule previews a member may ask for at once")
 	fs.Int("places.write-rate-per-minute", 60, "changes to places and items (add, rename, count, move, order, delete) a member may make per minute, after a burst")
 	fs.Int("places.write-burst", 20, "changes to places and items a member may make at once")
+	addPictureFlags(fs)
 	fs.Int("tasks.write-rate-per-minute", 60, "changes to tasks (create, edit, complete, discard, undo) a member may make per minute, after a burst")
 	fs.Int("tasks.write-burst", 20, "changes to tasks a member may make at once")
 	fs.Duration("tasks.undo-window", 10*time.Second, "how long after a task was marked done or discarded it can be brought back with Undo")

@@ -54,6 +54,24 @@ func NewItemRepository(next store.ItemRepository) *ItemRepository {
 	return &ItemRepository{next: next}
 }
 
+// PictureRepository wraps a store.PictureRepository.
+type PictureRepository struct {
+	next store.PictureRepository
+}
+
+func NewPictureRepository(next store.PictureRepository) *PictureRepository {
+	return &PictureRepository{next: next}
+}
+
+// PictureErasureRepository wraps a store.PictureErasureRepository.
+type PictureErasureRepository struct {
+	next store.PictureErasureRepository
+}
+
+func NewPictureErasureRepository(next store.PictureErasureRepository) *PictureErasureRepository {
+	return &PictureErasureRepository{next: next}
+}
+
 // TaskRepository wraps a store.TaskRepository.
 type TaskRepository struct {
 	next store.TaskRepository

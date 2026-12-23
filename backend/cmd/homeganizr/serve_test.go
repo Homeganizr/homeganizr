@@ -16,12 +16,14 @@ import (
 )
 
 // serveConfig is what serve needs to start on free ports over databaseURL.
-func serveConfig(databaseURL string) config.Config {
+func serveConfig(t *testing.T, databaseURL string) config.Config {
+	t.Helper()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Addr = "127.0.0.1:0"
 	cfg.Metrics.Addr = "127.0.0.1:0"
 	cfg.DatabaseURL = config.DSN(databaseURL)
 	cfg.PublicWebOrigin = "http://localhost"
+	cfg.Pictures.Storage, cfg.Pictures.Dir = config.PicturesOnDisk, t.TempDir()
 	cfg.SMTP = config.SMTPConfig{Addr: "localhost:1025", From: "sender@example.test", Mode: "mailpit", Timeout: time.Second}
 	cfg.Database = config.DatabaseConfig{
 		MaxConns: 4, MaxConnLifetime: time.Hour, StatementTimeout: 5 * time.Second,
@@ -38,7 +40,7 @@ func TestServeRefusesASuperuser(t *testing.T) {
 	logger, rec := logtest.New(t)
 	ctx := observability.WithLogger(t.Context(), logger)
 
-	err := serve(ctx, serveConfig(testdb.SuperuserURL(t, ownerURL)), "t")
+	err := serve(ctx, serveConfig(t, testdb.SuperuserURL(t, ownerURL)), "t")
 	require.ErrorIs(t, err, postgres.ErrRoleSuperuser)
 	assert.Empty(t, rec.Find("listener bound"), "nothing was served")
 }
@@ -52,7 +54,7 @@ func TestServeRefusesTheMigrationRole(t *testing.T) {
 	logger, rec := logtest.New(t)
 	ctx := observability.WithLogger(t.Context(), logger)
 
-	err := serve(ctx, serveConfig(ownerURL), "t")
+	err := serve(ctx, serveConfig(t, ownerURL), "t")
 	require.ErrorIs(t, err, postgres.ErrRoleOwnsRelation)
 	require.ErrorIs(t, err, postgres.ErrRoleOwnsDatabase)
 	assert.NotErrorIs(t, err, postgres.ErrRoleSuperuser, "the migration role is no superuser")
@@ -67,7 +69,7 @@ func TestServeSweepsOnATicker(t *testing.T) {
 	logger, rec := logtest.New(t)
 	ctx, cancel := context.WithCancel(observability.WithLogger(t.Context(), logger))
 	defer cancel()
-	cfg := serveConfig(appURL)
+	cfg := serveConfig(t, appURL)
 	cfg.Sweep.Interval = 50 * time.Millisecond
 
 	done := make(chan error, 1)

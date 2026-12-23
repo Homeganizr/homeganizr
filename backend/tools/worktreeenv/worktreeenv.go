@@ -52,7 +52,10 @@ const (
 )
 
 // portNames are the port variables of a block, in port order.
-var portNames = []string{"POSTGRES_PORT", "VALKEY_PORT", "BACKEND_PORT", "METRICS_PORT", "WEB_PORT", "E2E_PORT", "SCREENSHOT_PORT", "MAILPIT_SMTP_PORT", "MAILPIT_WEB_PORT"}
+var portNames = []string{"POSTGRES_PORT", "VALKEY_PORT", "BACKEND_PORT", "METRICS_PORT", "WEB_PORT", "E2E_PORT", "SCREENSHOT_PORT", "MAILPIT_SMTP_PORT", "MAILPIT_WEB_PORT", "S3_PORT"}
+
+// firstPorts is how many of them the oldest blocks have: the others were added since.
+const firstPorts = 7
 
 // derivedKeys follow the ports; an assignment outside the managed block can override them.
 var derivedKeys = []string{"HOMEGANIZR_ADDR", metricsAddrKey, "HOMEGANIZR_VALKEY_URL", "HOMEGANIZR_DATABASE_URL", "HOMEGANIZR_MIGRATE_DATABASE_URL", "HOMEGANIZR_TEST_SUPERUSER_URL", "HOMEGANIZR_BACKEND_URL"}
@@ -272,21 +275,21 @@ func ensure(top, text string, reserved map[int]bool, busy func(int) bool) (out s
 	return text, disabled, generated, nil
 }
 
-// extendPortBlock gives an older block its Mailpit ports without moving
-// its services if the two new ports are free.
+// extendPortBlock gives an older block the ports added since it was written, without moving
+// its services, if those ports are free.
 func extendPortBlock(vars map[string]string, reserved map[int]bool, busy func(int) bool) int {
 	first, err := strconv.Atoi(vars[portNames[0]])
 	if err != nil || first < baseBlock || first >= baseBlock+blockCount*blockSize || (first-baseBlock)%blockSize != 0 {
 		return 0
 	}
-	for i, key := range portNames[:len(portNames)-2] {
-		if vars[key] != strconv.Itoa(first+i) {
-			return 0
-		}
-	}
-	for i, key := range portNames[len(portNames)-2:] {
-		p := first + len(portNames) - 2 + i
-		if vars[key] != "" || reserved[p] || busy(p) {
+	missing := false
+	for i, key := range portNames {
+		port := first + i
+		switch {
+		case !missing && vars[key] == strconv.Itoa(port):
+		case i >= firstPorts && vars[key] == "" && !reserved[port] && !busy(port):
+			missing = true
+		default:
 			return 0
 		}
 	}

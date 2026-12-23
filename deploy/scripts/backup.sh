@@ -1,5 +1,5 @@
 #!/bin/bash
-# Backs up the Homeganizr database with pg_dump.
+# Backs up the Homeganizr database with pg_dump, and the pictures it names.
 #
 #   backup.sh schedule   (the service's command) wait for HOMEGANIZR_BACKUP_TIME
 #                        (HH:MM, UTC), back up, and do it again every day
@@ -17,10 +17,25 @@
 # the ones that exist. Every failure is one line
 # starting with ERROR on the container's log, and the container turns
 # unhealthy until the next good run.
+#
+# Pictures (kept on the volume, HOMEGANIZR_PICTURES_STORAGE=disk): the files the
+# new dump names are copied to pictures/ in the backup folder, after the dump.
+# A file that is there already is not copied again, and one that no dump in the
+# folder names any more is removed.
+#   - A picture added after the dump is in neither: the next run has it.
+#   - A picture removed or replaced between the dump and the copy is named by the
+#     dump, and its file may be gone. The run says how many. After a restore of
+#     that dump, its place or thing shows no picture.
+# Pictures in an object store are not copied: the run says so.
 set -uo pipefail
 umask 077
 
+# shellcheck source=deploy/scripts/pictures.sh
+. "$(dirname "$0")/pictures.sh"
+
 backup_dir=/backups
+pictures_dir=/pictures
+pictures_copy="$backup_dir/pictures"
 keep=7
 # The names this script writes, and the only ones it counts or removes: a file the operator put here stays.
 stamped='homeganizr-????????T??????Z.dump'
@@ -34,6 +49,64 @@ error() { printf '%s ERROR backup: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*" >
 rows_in_dump() {
   pg_restore --data-only --table="$2" --file=- "$1" |
     awk '/^COPY /{inside=1; next} /^\\\.$/{inside=0} inside{n++} END{print n+0}'
+}
+
+# Copy the pictures of a dump that are not in the backup folder yet.
+copy_pictures() {
+  local file copied=0 missing=0 total=0
+  if [ "${HOMEGANIZR_PICTURES_STORAGE:-disk}" != disk ]; then
+    log "the pictures are in an object store: they are NOT in this backup"
+    return 0
+  fi
+  if ! mkdir -p "$pictures_copy" || [ ! -r "$pictures_dir" ] || [ ! -x "$pictures_dir" ]; then
+    error "cannot read the pictures, or cannot write to $pictures_copy"
+    return 1
+  fi
+  # Leftovers of a run that was killed half way.
+  find "$pictures_copy" -maxdepth 1 -name '.*.partial' -delete 2>/dev/null
+  if ! picture_keys "$1" >/tmp/keys || ! picture_files </tmp/keys >/tmp/files; then
+    error "could not read the names of the pictures in the dump"
+    return 1
+  fi
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    total=$((total + 1))
+    [ -e "$pictures_copy/$file" ] && continue
+    if cp -- "$pictures_dir/$file" "$pictures_copy/.$file.partial" 2>/tmp/cp-error &&
+      sync -- "$pictures_copy/.$file.partial" && mv -f -- "$pictures_copy/.$file.partial" "$pictures_copy/$file"; then
+      copied=$((copied + 1))
+    elif [ ! -e "$pictures_dir/$file" ]; then
+      rm -f -- "$pictures_copy/.$file.partial"
+      missing=$((missing + 1))
+    else
+      rm -f -- "$pictures_copy/.$file.partial"
+      error "could not copy a picture: $(cat /tmp/cp-error)"
+      return 1
+    fi
+  done </tmp/files
+  log "pictures: $total files named by the dump, $copied copied now, $missing not found"
+  if [ "$missing" -gt 0 ]; then
+    log "WARNING pictures: $missing files were not on the volume. That is normal for a picture changed during the backup; if every run says it, files were lost"
+  fi
+}
+
+# Remove the copies that no dump in the folder names any more, whoever put the dump there.
+prune_pictures() {
+  local dump removed=0 file
+  [ -d "$pictures_copy" ] || return 0
+  : >/tmp/kept
+  for dump in "$backup_dir"/*.dump; do
+    if ! picture_keys "$dump" >>/tmp/kept; then
+      log "WARNING pictures: cannot read $(basename "$dump"), so no old picture was removed"
+      return 0
+    fi
+  done
+  picture_files </tmp/kept | sort -u >/tmp/kept-files
+  while IFS= read -r file; do
+    rm -f -- "$pictures_copy/$file" || return 1
+    removed=$((removed + 1))
+  done < <(find "$pictures_copy" -maxdepth 1 -type f -name '*-*.jpg' -printf '%f\n' | sort | comm -23 - /tmp/kept-files)
+  if [ "$removed" -gt 0 ]; then log "pictures: removed $removed files that no dump names any more"; fi
 }
 
 run_backup() {
@@ -85,6 +158,9 @@ run_backup() {
     return 1
   fi
 
+  # Without its pictures the new dump is worth less than the old ones: they all stay.
+  copy_pictures "$final" || return 1
+
   # Keep the newest ones. The names sort by time.
   local old=() name
   mapfile -t old < <(find "$backup_dir" -maxdepth 1 -name "$stamped" -printf '%f\n' | sort -r | tail -n +"$((keep + 1))")
@@ -96,6 +172,11 @@ run_backup() {
       return 1
     fi
   done
+
+  if ! prune_pictures; then
+    error "could not remove the old pictures"
+    return 1
+  fi
 
   log "backup done: $(basename "$final") ($in_dump households, $(stat -c %s "$final") bytes), $(find "$backup_dir" -maxdepth 1 -name "$stamped" | wc -l) kept"
 }

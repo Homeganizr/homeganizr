@@ -394,12 +394,22 @@ export const zTaskPlace = z.object({
 });
 
 /**
+ * The picture of a place or an item. Absent when it has none. Its two copies are at /api/v1/pictures/{id}?size=large and ?size=small. A replaced picture has a new id.
+ */
+export const zPicture = z.object({
+    id: z.uuid(),
+    width: z.int(),
+    height: z.int()
+});
+
+/**
  * A named spot in the home that can hold other places: a room, a cupboard, a shelf, a box. Home is the top of the tree.
  */
 export const zPlace = z.object({
     id: z.uuid(),
     parent_id: z.optional(z.uuid()),
-    name: z.string()
+    name: z.string(),
+    picture: z.optional(zPicture)
 });
 
 /**
@@ -439,7 +449,8 @@ export const zItem = z.object({
     notes: z.optional(z.string()),
     quantity: z.optional(z.int().check(z.gte(0), z.lte(9999))),
     minimum: z.optional(z.int().check(z.gte(0), z.lte(9999))),
-    expires_on: z.optional(z.iso.date())
+    expires_on: z.optional(z.iso.date()),
+    picture: z.optional(zPicture)
 });
 
 /**
@@ -451,7 +462,8 @@ export const zItemRow = z.object({
     name: z.string(),
     quantity: z.optional(z.int().check(z.gte(0), z.lte(9999))),
     minimum: z.optional(z.int().check(z.gte(0), z.lte(9999))),
-    expires_on: z.optional(z.iso.date())
+    expires_on: z.optional(z.iso.date()),
+    picture: z.optional(zPicture)
 });
 
 /**
@@ -517,7 +529,8 @@ export const zSearchResult = z.object({
     kind: zSearchResultKind,
     id: z.uuid(),
     name: z.string(),
-    path: z.array(zPathPlace).check(z.minLength(1), z.maxLength(10))
+    path: z.array(zPathPlace).check(z.minLength(1), z.maxLength(10)),
+    picture: z.optional(zPicture)
 });
 
 export const zSearchResults = z.object({
@@ -535,7 +548,8 @@ export const zLocatedItem = z.object({
     quantity: z.optional(z.int().check(z.gte(0), z.lte(9999))),
     minimum: z.optional(z.int().check(z.gte(0), z.lte(9999))),
     expires_on: z.optional(z.iso.date()),
-    path: z.array(zPathPlace).check(z.minLength(1), z.maxLength(10))
+    path: z.array(zPathPlace).check(z.minLength(1), z.maxLength(10)),
+    picture: z.optional(zPicture)
 });
 
 export const zExpiringItems = z.object({
@@ -1082,6 +1096,29 @@ export const zReorderPlacesPath = z.object({
  */
 export const zReorderPlacesResponse = zPlaces;
 
+export const zRemovePlacePicturePath = z.object({
+    placeId: z.uuid()
+});
+
+/**
+ * The place has no picture.
+ */
+export const zRemovePlacePictureResponse = z.void();
+
+/**
+ * The bytes of the picture file, at most 10000000.
+ */
+export const zSetPlacePictureBody = z.string();
+
+export const zSetPlacePicturePath = z.object({
+    placeId: z.uuid()
+});
+
+/**
+ * The place, with its new picture.
+ */
+export const zSetPlacePictureResponse = zPlace;
+
 export const zListItemsPath = z.object({
     placeId: z.uuid()
 });
@@ -1153,6 +1190,46 @@ export const zChangeItemQuantityPath = z.object({
  * The item, with its new quantity.
  */
 export const zChangeItemQuantityResponse = zItem;
+
+export const zRemoveItemPicturePath = z.object({
+    itemId: z.uuid()
+});
+
+/**
+ * The item has no picture.
+ */
+export const zRemoveItemPictureResponse = z.void();
+
+/**
+ * The bytes of the picture file, at most 10000000.
+ */
+export const zSetItemPictureBody = z.string();
+
+export const zSetItemPicturePath = z.object({
+    itemId: z.uuid()
+});
+
+/**
+ * The item, with its new picture.
+ */
+export const zSetItemPictureResponse = zItem;
+
+export const zGetPictureHeaders = z.object({
+    'If-None-Match': z.optional(z.string())
+});
+
+export const zGetPicturePath = z.object({
+    pictureId: z.uuid()
+});
+
+export const zGetPictureQuery = z.object({
+    size: z._default(z.optional(z.enum(['large', 'small'])), 'large')
+});
+
+/**
+ * The picture.
+ */
+export const zGetPictureResponse = z.string();
 
 export const zSearchThingsQuery = z.object({
     q: z.string().check(z.minLength(1), z.maxLength(120))

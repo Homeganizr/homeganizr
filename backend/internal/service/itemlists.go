@@ -69,6 +69,9 @@ func (s *ItemService) located(ctx context.Context, list func(ctx context.Context
 		if items, err = list(ctx); err != nil {
 			return err
 		}
+		if err = s.addPictures(ctx, items); err != nil {
+			return err
+		}
 		places, err = s.Places.List(ctx)
 		return err
 	})

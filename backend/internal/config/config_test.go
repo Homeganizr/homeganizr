@@ -72,6 +72,11 @@ func TestDefaultsAreSane(t *testing.T) {
 	assert.Equal(t, 15*time.Second, cfg.HTTP.RequestTimeout)
 	assert.Equal(t, 64<<10, cfg.HTTP.MaxHeaderBytes)
 	assert.EqualValues(t, 1<<20, cfg.HTTP.MaxBodyBytes)
+	assert.Equal(t, 3*time.Minute, cfg.HTTP.UploadTimeout)
+	assert.Equal(t, config.PicturesConfig{
+		Storage: "disk", Dir: "data/pictures", MaxPerHousehold: 5000, UploadRatePerMinute: 10, UploadBurst: 10,
+		S3: config.PicturesS3Config{Region: "us-east-1", PathStyle: true},
+	}, cfg.Pictures)
 	assert.Equal(t, 10*time.Second, cfg.Database.StatementTimeout)
 	assert.Equal(t, 30*time.Second, cfg.Database.IdleInTransactionTimeout)
 	assert.Equal(t, 200*time.Millisecond, cfg.Database.SlowQueryThreshold)
@@ -166,6 +171,10 @@ func TestOutOfBoundsLimitsAreRejected(t *testing.T) {
 		"no failed token uses":      {[]string{"--agent-tokens.failure-limit", "0"}, "agent-tokens.failure-limit must be positive"},
 		"no failed network uses":    {[]string{"--agent-tokens.failure-network-limit", "0"}, "agent-tokens.failure-network-limit must be positive"},
 		"no agent access writes":    {[]string{"--agent-tokens.write-rate-per-minute", "0"}, "agent-tokens.write-rate-per-minute must be positive"},
+		"no pictures":               {[]string{"--pictures.max-per-household", "0"}, "pictures.max-per-household must be positive"},
+		"no uploads":                {[]string{"--pictures.upload-rate-per-minute", "0"}, "pictures.upload-rate-per-minute must be positive"},
+		"no upload burst":           {[]string{"--pictures.upload-burst", "0"}, "pictures.upload-burst must be positive"},
+		"no time to upload":         {[]string{"--http.upload-timeout", "0s"}, "http.upload-timeout must be positive"},
 		"no agent access burst":     {[]string{"--agent-tokens.write-burst", "0"}, "agent-tokens.write-burst must be positive"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -236,6 +245,7 @@ func TestServeRestrictsDevelopmentSettingsToLoopbackHTTP(t *testing.T) {
 					Addr: config.MaskedString(tc.addr), Mode: config.MaskedString(tc.mode),
 					From: "sender@example.test", Timeout: time.Second,
 				},
+				Pictures: config.PicturesConfig{Storage: config.PicturesOnDisk, Dir: "pictures"},
 			}
 			err := cfg.ValidateServe()
 			if tc.want == "" {
@@ -295,4 +305,40 @@ func TestPasswordResetSettings(t *testing.T) {
 			assert.Contains(t, err.Error(), c.want)
 		})
 	}
+}
+
+func TestPictureStorageSettings(t *testing.T) {
+	s3 := config.PicturesConfig{Storage: config.PicturesInS3, S3: config.PicturesS3Config{
+		Endpoint: "https://objects.example.test", Region: "us-east-1", Bucket: "home", AccessKeyID: "id-hidden", SecretAccessKey: "key-hidden",
+	}}
+	with := func(change func(c *config.PicturesConfig)) config.PicturesConfig {
+		c := s3
+		change(&c)
+		return c
+	}
+	for name, tc := range map[string]struct {
+		cfg  config.PicturesConfig
+		want string
+	}{
+		"disk":             {config.PicturesConfig{Storage: config.PicturesOnDisk, Dir: t.TempDir()}, ""},
+		"s3":               {s3, ""},
+		"nowhere":          {config.PicturesConfig{Dir: "x"}, "HOMEGANIZR_PICTURES_STORAGE"},
+		"no folder":        {config.PicturesConfig{Storage: config.PicturesOnDisk}, "HOMEGANIZR_PICTURES_DIR"},
+		"no address":       {with(func(c *config.PicturesConfig) { c.S3.Endpoint = "" }), "HOMEGANIZR_PICTURES_S3_ENDPOINT"},
+		"no scheme":        {with(func(c *config.PicturesConfig) { c.S3.Endpoint = "objects.example.test" }), "HOMEGANIZR_PICTURES_S3_ENDPOINT"},
+		"a password in it": {with(func(c *config.PicturesConfig) { c.S3.Endpoint = "https://u:hidden@objects.example.test" }), "HOMEGANIZR_PICTURES_S3_ENDPOINT"},
+		"no bucket":        {with(func(c *config.PicturesConfig) { c.S3.Bucket = "" }), "HOMEGANIZR_PICTURES_S3_BUCKET"},
+		"no key":           {with(func(c *config.PicturesConfig) { c.S3.SecretAccessKey = "" }), "HOMEGANIZR_PICTURES_S3_SECRET_ACCESS_KEY"},
+	} {
+		store, err := tc.cfg.Store()
+		if tc.want == "" {
+			require.NoError(t, err, name)
+			assert.NotNil(t, store, name)
+			continue
+		}
+		require.ErrorContains(t, err, tc.want, name)
+		assert.NotContains(t, err.Error(), "hidden", name)
+	}
+	assert.False(t, s3.PlainEndpoint())
+	assert.True(t, with(func(c *config.PicturesConfig) { c.S3.Endpoint = "http://objects.example.test" }).PlainEndpoint())
 }

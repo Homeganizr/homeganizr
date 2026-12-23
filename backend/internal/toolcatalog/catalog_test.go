@@ -39,6 +39,7 @@ func TestTheContractsClassification(t *testing.T) {
 		"list_places": true, "create_place": false, "rename_place": false, "move_place": false, "reorder_places": false, "delete_place": false,
 		"list_items": true, "get_item": true, "search_things": true, "list_expiring_items": true, "list_low_items": true,
 		"create_item": false, "update_item": false, "change_item_quantity": false, "move_item": false, "delete_item": false,
+		"set_place_picture": false, "remove_place_picture": false, "set_item_picture": false, "remove_item_picture": false,
 	}, things)
 	preview, ok := toolcatalog.Lookup("preview_schedule")
 	require.True(t, ok)

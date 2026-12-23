@@ -408,7 +408,7 @@ func TestServeWarnsWhenTheCookieIsNotSecure(t *testing.T) {
 	for _, secure := range []bool{false, true} {
 		logger, rec := logtest.New(t)
 		ctx, cancel := context.WithCancel(observability.WithLogger(t.Context(), logger))
-		cfg := serveConfig(appURL)
+		cfg := serveConfig(t, appURL)
 		cfg.Session.CookieSecure = secure
 		done := make(chan error, 1)
 		go func() { done <- serve(ctx, cfg, "t") }()
@@ -435,15 +435,15 @@ func TestServeWarnsWhenAHouseholdMailLimitIsNotBelowTheDeploymentsLimit(t *testi
 		hour, day, deployment int
 		warn                  bool
 	}{
-		"defaults":           {20, 30, 100, false},
-		"hour equal":         {100, 30, 100, false},
-		"hour above":         {200, 30, 100, false},
-		"day above":          {20, 150, 100, false},
+		"defaults":             {20, 30, 100, false},
+		"hour equal":           {100, 30, 100, false},
+		"hour above":           {200, 30, 100, false},
+		"day above":            {20, 150, 100, false},
 		"hour equal day above": {100, 150, 100, true},
-		"both equal":         {100, 100, 100, true},
+		"both equal":           {100, 100, 100, true},
 		"day equal hour above": {150, 100, 100, true},
-		"both just below":    {99, 99, 100, false},
-		"deployment too low": {20, 30, 20, true},
+		"both just below":      {99, 99, 100, false},
+		"deployment too low":   {20, 30, 20, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			logger, rec := logtest.New(t)

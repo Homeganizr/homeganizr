@@ -21,6 +21,7 @@ import { QuantityKeys } from "./QuantityKeys";
 import { useKeptFocus } from "./useKeptFocus";
 import items from "./Items.module.css";
 import styles from "./Lists.module.css";
+import { Thumb } from "./Thumb";
 
 type LocatedItem = components["schemas"]["LocatedItem"];
 
@@ -189,6 +190,7 @@ function List({ query, empty, fallback, say, onLeave, line, keys }: ListProps) {
         <ul className={items.rows}>
           {list?.items.map((item) => (
             <li key={item.id} className={items.row} data-place-id={item.id}>
+              <Thumb picture={item.picture} />
               <span className={items.main}>
                 <Link to={`/things/${item.place_id}?mark=${item.id}`} className={items.name} data-place-key="name">
                   {item.name}

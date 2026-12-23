@@ -239,9 +239,12 @@ export function mockServer(handlers: Record<string, Handler>) {
     requests.push(key);
     if (request.method !== "GET") {
       const text = await request.clone().text();
-      const body: unknown = text ? JSON.parse(text) : undefined;
+      // A picture travels as its bytes; everything else as JSON.
+      const binary = request.headers.get("Content-Type") === "application/octet-stream";
+      const body: unknown = binary || !text ? text || undefined : JSON.parse(text);
       (bodies[key] ??= []).push(body);
-      const problem = bodyProblem(key, body);
+      const picture = /^PUT \/api\/v1\/(places|items)\/[^/]+\/picture$/.test(key);
+      const problem = picture === binary ? (binary ? null : bodyProblem(key, body)) : `${key}: wrong kind of body`;
       if (problem) {
         violations.push(problem);
         return json(400, { code: "invalid_request", message: problem } satisfies Schemas["Error"]);
@@ -323,9 +326,11 @@ export function renderApp(entry: string | { pathname: string; state: unknown }) 
     return null;
   }
   let where = "";
+  let carried: unknown;
   function LocationProbe() {
-    const { pathname, search } = useLocation();
+    const { pathname, search, state } = useLocation();
     where = pathname + search;
+    carried = state;
     return null;
   }
   const view = render(
@@ -337,5 +342,12 @@ export function renderApp(entry: string | { pathname: string; state: unknown }) 
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return { client, navigate: (to: string) => navigate(to), back: () => navigate(-1), location: () => where, ...view };
+  return {
+    client,
+    navigate: (to: string) => navigate(to),
+    back: () => navigate(-1),
+    location: () => where,
+    historyState: () => carried,
+    ...view,
+  };
 }

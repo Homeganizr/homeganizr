@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
+	"github.com/homeganizr/homeganizr/backend/internal/blob"
 	"github.com/homeganizr/homeganizr/backend/internal/clientaddr"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/events"
@@ -95,12 +96,17 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 
 	warnInviteMailLimits(ctx, cfg.Invites)
 
+	pictures, err := openPictures(ctx, cfg.Pictures)
+	if err != nil {
+		return err
+	}
+
 	metrics := observability.NewMetrics()
 	observability.RegisterDBPoolMetrics(metrics.Registerer(), pool)
 	mailCtx, stopMail := context.WithCancel(ctx)
 	defer stopMail()
 	app, err := wireApp(mailCtx, wiring{
-		pool: pool, health: postgres.NewHealthRepository(pool), cfg: cfg,
+		pool: pool, health: postgres.NewHealthRepository(pool), pictures: pictures, cfg: cfg,
 		reg: metrics.Registerer(), version: version, now: time.Now,
 		hashing: service.DefaultPasswordConfig, confirmationSender: sender, publicOrigin: origin,
 	})
@@ -156,6 +162,13 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 		defer close(rolled)
 		observability.Guard(rollCtx, func() { app.rollForwarder.Run(rollCtx) })
 	}()
+	// And the one that erases the files of the pictures that are gone.
+	eraseCtx, stopErase := context.WithCancel(ctx)
+	erased := make(chan struct{})
+	go func() {
+		defer close(erased)
+		observability.Guard(eraseCtx, func() { app.pictureEraser.Run(eraseCtx) })
+	}()
 	// The live hub too. A signal cancels ctx, so its connections are closed
 	// ("going away") while the servers drain: a hijacked connection is not
 	// in-flight work net/http waits for.
@@ -180,6 +193,8 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	// it cannot hang the process.
 	stopRoll()
 	waitForRollForward(ctx, log, rolled, cfg.HTTP.ShutdownTimeout)
+	stopErase()
+	<-erased
 	// Connections still check their sessions in the database: closed before
 	// the pool.
 	stopMail()
@@ -196,6 +211,34 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	log.LogAttrs(ctx, slog.LevelInfo, "shutdown complete")
 	return nil
 }
+
+// openPictures opens the picture storage and checks it. A folder that cannot be
+// written, a refused key or a bucket anyone can read stops the start: the
+// operator has to act. An object store that does not answer does not: the app
+// is worth having without its pictures. Nothing is written to it before the
+// check has passed (blob.Checked).
+func openPictures(ctx context.Context, cfg config.PicturesConfig) (blob.Store, error) {
+	log := observability.FromContext(ctx)
+	store, err := cfg.Store()
+	if err != nil {
+		return nil, err
+	}
+	pictures := blob.NewChecked(store)
+	if cfg.PlainEndpoint() {
+		log.LogAttrs(ctx, slog.LevelWarn, "pictures travel to the object store without encryption: use an https address outside a private network")
+	}
+	switch err := pictures.Check(ctx); {
+	case errors.Is(err, blob.ErrPublic), errors.Is(err, blob.ErrUnusable):
+		return nil, err
+	case err != nil:
+		log.LogAttrs(ctx, slog.LevelError, "the picture storage does not answer: pictures cannot be shown or added until it does", observability.Err(err))
+	}
+	log.LogAttrs(ctx, slog.LevelInfo, "picture storage opened", slog.String(keyStorage, cfg.Storage))
+	return pictures, nil
+}
+
+// keyStorage is where pictures are kept: disk or s3.
+const keyStorage = "storage"
 
 // Layer names, as the "repository chain wired" line lists them.
 const (
@@ -215,6 +258,11 @@ type app struct {
 	// rollForwarder brings tasks up to date as days turn; its Run must run
 	// beside the servers.
 	rollForwarder service.RollForwarder
+	// pictureEraser erases the files of the pictures that are gone; its Run
+	// must run beside the servers.
+	pictureEraser service.PictureEraser
+	// uploads bounds the pictures received at once.
+	uploads       *service.UploadGate
 	confirmations *service.Confirmations
 	// passwords is the hasher and its queue.
 	passwords *service.Passwords
@@ -224,12 +272,14 @@ type app struct {
 
 // wiring is what wireApp builds from.
 type wiring struct {
-	pool    *pgxpool.Pool
-	health  store.HealthRepository // the health check's storage
-	cfg     config.Config
-	reg     prometheus.Registerer
-	version string
-	now     func() time.Time
+	pool   *pgxpool.Pool
+	health store.HealthRepository // the health check's storage
+	// pictures holds the picture files.
+	pictures blob.Store
+	cfg      config.Config
+	reg      prometheus.Registerer
+	version  string
+	now      func() time.Time
 	// hashing is how passwords are hashed, given the queue's bounds:
 	// service.DefaultPasswordConfig in serve, a cheaper one in most tests.
 	hashing func(maxConcurrent, maxWaiting, maxPerClient int) service.PasswordConfig
@@ -306,6 +356,24 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			return querymetrics.NewItemRepository(r, g)
 		},
 		func(r store.ItemRepository) store.ItemRepository { return cache.NewItemRepository(r) })
+	pictures := wire(c, store.PictureRepository(postgres.NewPictureRepository()),
+		func(r store.PictureRepository, l querylog.QueryLog) store.PictureRepository {
+			return querylog.NewPictureRepository(r, l)
+		},
+		func(r store.PictureRepository, g prometheus.Registerer) store.PictureRepository {
+			return querymetrics.NewPictureRepository(r, g)
+		},
+		func(r store.PictureRepository) store.PictureRepository { return cache.NewPictureRepository(r) })
+	pictureErasures := wire(c, store.PictureErasureRepository(postgres.NewPictureErasureRepository()),
+		func(r store.PictureErasureRepository, l querylog.QueryLog) store.PictureErasureRepository {
+			return querylog.NewPictureErasureRepository(r, l)
+		},
+		func(r store.PictureErasureRepository, g prometheus.Registerer) store.PictureErasureRepository {
+			return querymetrics.NewPictureErasureRepository(r, g)
+		},
+		func(r store.PictureErasureRepository) store.PictureErasureRepository {
+			return cache.NewPictureErasureRepository(r)
+		})
 	tasks := wire(c, store.TaskRepository(postgres.NewTaskRepository()),
 		func(r store.TaskRepository, l querylog.QueryLog) store.TaskRepository {
 			return querylog.NewTaskRepository(r, l)
@@ -468,14 +536,23 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	schedules := service.NewScheduleService(now, households, householdTx,
 		service.NewMemberLimiter(cfg.Preview.RatePerMinute, cfg.Preview.Burst, now)).WithTasks(tasks, occurrences)
 	placeService := &service.PlaceService{
-		Places: places, Tasks: tasks, Members: members, Tx: householdTx, Now: now, Events: hub,
+		Places: places, Pictures: pictures, Tasks: tasks, Members: members, Tx: householdTx, Now: now, Events: hub,
 		Limiter: service.NewMemberLimiter(cfg.Places.WriteRatePerMinute, cfg.Places.WriteBurst, now),
 	}
 	itemService := &service.ItemService{
-		Items: items, Places: places, Members: members, Households: households, Tx: householdTx, Now: now, Events: hub,
+		Items: items, Places: places, Pictures: pictures, Members: members, Households: households, Tx: householdTx, Now: now, Events: hub,
 		Limiter:       placeService.Limiter,
 		SearchLimiter: service.NewMemberLimiter(service.SearchRatePerMinute, service.SearchBurst, now),
 		SearchGate:    service.NewSearchGate(),
+	}
+	identityTx := postgres.NewIdentityTransactor(pool)
+	pictureService := &service.PictureService{
+		Pictures: pictures, Erasures: pictureErasures, Places: places, Items: items, Members: members, Files: w.pictures,
+		Tx: householdTx, IdentityTx: identityTx, Now: now, Events: hub,
+		Limiter:       placeService.Limiter,
+		UploadLimiter: service.NewMemberLimiter(cfg.Pictures.UploadRatePerMinute, cfg.Pictures.UploadBurst, now),
+		Gate:          service.NewUploadGate(),
+		Max:           cfg.Pictures.MaxPerHousehold,
 	}
 	taskService := &service.TaskService{
 		Tasks: tasks, Occurrences: occurrences, Households: households, Members: members, Places: places, Tx: householdTx, Now: now, Events: hub,
@@ -509,7 +586,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	}
 	return app{
 		handler: handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).
-			WithLive(live).WithPlaces(placeService).WithItems(itemService).WithTasks(taskService).WithMembers(memberService).
+			WithLive(live).WithPlaces(placeService).WithItems(itemService).WithPictures(pictureService).WithTasks(taskService).WithMembers(memberService).
 			WithConfirmations(confirmations).WithMembership(membership).WithAgents(agents).WithHouseholds(householdService).
 			WithPasswordResets(resets).WithDevices(deviceService),
 		confirmations: confirmations,
@@ -527,6 +604,11 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		rollForwarder: service.RollForwarder{
 			Tasks: taskService, Interval: cfg.Tasks.RollForwardInterval, Metrics: observability.NewRollForwardMetrics(w.reg),
 		},
+		pictureEraser: service.PictureEraser{
+			Erasures: pictureErasures, Tx: identityTx, Files: w.pictures, Now: now,
+			Interval: service.PictureErasureInterval, Metrics: observability.NewPictureErasureMetrics(w.reg),
+		},
+		uploads:   pictureService.Gate,
 		passwords: passwords,
 		hub:       hub,
 	}, nil

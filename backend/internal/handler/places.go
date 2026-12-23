@@ -216,7 +216,7 @@ func tooManyPlaces(ctx context.Context, e *service.TooManyError) gen.TooManyRequ
 }
 
 func placeToAPI(p store.Place) gen.Place {
-	return gen.Place{Id: p.ID, ParentId: p.ParentID, Name: p.Name}
+	return gen.Place{Id: p.ID, ParentId: p.ParentID, Name: p.Name, Picture: pictureToAPI(p.Picture)}
 }
 
 // placesToAPI is the list in its order; never nil, so that no places is []

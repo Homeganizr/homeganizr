@@ -39,6 +39,9 @@ type Item struct {
 	Minimum *int
 	// ExpiresOn is the zero Date when there is none.
 	ExpiresOn schedule.Date
+	// Picture is nil when it has none, and always as ItemRepository returns
+	// it: the service adds it.
+	Picture *Picture
 }
 
 // ItemName is what the search reads of an item.

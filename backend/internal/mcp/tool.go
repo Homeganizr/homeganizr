@@ -3,6 +3,7 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,6 +49,10 @@ type Tool struct {
 	PathParams  []string
 	QueryParams []string
 	Body        bool
+	// FileBytes is set for an operation that takes a file: the "body" argument
+	// is then the file in base64, of at most this many bytes, and the request
+	// carries the bytes themselves.
+	FileBytes int
 }
 
 // argumentError means the arguments cannot be turned into a request at all
@@ -144,6 +149,14 @@ func (t Tool) request(ctx context.Context, raw json.RawMessage) (*http.Request, 
 	var body io.Reader = http.NoBody
 	b, hasBody := args["body"]
 	hasBody = hasBody && !bytes.Equal(bytes.TrimSpace(b), []byte("null"))
+	contentType := "application/json"
+	if t.FileBytes > 0 {
+		file, err := fileFrom(b, hasBody, t.FileBytes)
+		if err != nil {
+			return nil, err
+		}
+		b, hasBody, contentType = file, true, "application/octet-stream"
+	}
 	if hasBody {
 		// Sent as given, byte for byte, so the pipeline sees what an HTTP
 		// client would have sent.
@@ -159,9 +172,35 @@ func (t Tool) request(ctx context.Context, raw json.RawMessage) (*http.Request, 
 		return nil, fmt.Errorf("tool %s: build request: %w", t.Name, err)
 	}
 	if hasBody {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	return req, nil
+}
+
+// fileFrom reads the file of a tool that takes one: base64, standard and
+// padded, as the tool's schema says.
+func fileFrom(argument json.RawMessage, given bool, limit int) ([]byte, error) {
+	if !given {
+		return nil, argError(i18n.ErrorInvalidArgumentsRequired, i18n.Data{"Name": "body"})
+	}
+	var text string
+	if err := json.Unmarshal(argument, &text); err != nil {
+		return nil, argError(i18n.ErrorInvalidArgumentsNotBase64, i18n.Data{"Name": "body"})
+	}
+	if text == "" {
+		return nil, argError(i18n.ErrorInvalidArgumentsEmpty, i18n.Data{"Name": "body"})
+	}
+	if base64.StdEncoding.DecodedLen(len(text)) > limit+2 {
+		return nil, argError(i18n.ErrorInvalidArgumentsFileTooLarge, i18n.Data{"Name": "body", "Bytes": limit})
+	}
+	file, err := base64.StdEncoding.DecodeString(text)
+	if err != nil {
+		return nil, argError(i18n.ErrorInvalidArgumentsNotBase64, i18n.Data{"Name": "body"})
+	}
+	if len(file) > limit {
+		return nil, argError(i18n.ErrorInvalidArgumentsFileTooLarge, i18n.Data{"Name": "body", "Bytes": limit})
+	}
+	return file, nil
 }
 
 // scalar turns a JSON string, number or boolean into its query or path form.

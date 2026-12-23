@@ -20,7 +20,8 @@ type (
 
 // PipelineConfig is what the pipeline needs besides the contract.
 type PipelineConfig struct {
-	// MaxBodyBytes limits request bodies (http.max-body-bytes).
+	// MaxBodyBytes limits request bodies (http.max-body-bytes), but for the
+	// operations that take a file, whose limit is the contract's (upload.go).
 	MaxBodyBytes int64
 	// Strict runs around every operation, after decoding and before the
 	// handler, with the operation name. It is the place for per-operation
@@ -79,7 +80,7 @@ func NewPipeline(spec *openapi3.T, cfg PipelineConfig, mount func(Mount)) (http.
 	r.MethodNotAllowed(MethodNotAllowed)
 	mount(Mount{
 		Router:           r,
-		RouteMiddlewares: []func(http.Handler) http.Handler{MaxBody(cfg.MaxBodyBytes), c.middleware},
+		RouteMiddlewares: []func(http.Handler) http.Handler{c.maxBody(cfg.MaxBodyBytes), c.middleware},
 		BindError:        BindError,
 		Strict:           cfg.Strict,
 		RequestError:     RequestError,

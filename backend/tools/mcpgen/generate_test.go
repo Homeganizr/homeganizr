@@ -446,3 +446,35 @@ func TestCatalog(t *testing.T) {
 	assert.Contains(t, src, `return []string{"get_health"}`)
 	assert.NotContains(t, src, "sign_in", "an operation kept off MCP is not in the catalogue")
 }
+
+// An operation takes a file only when it says how large, and an agent's limit
+// is one a tool call can carry.
+func TestFileOperations(t *testing.T) {
+	const file = "        required: true\n        content: {application/octet-stream: {schema: {type: string, format: binary}}}\n"
+	for name, tc := range map[string]struct{ extensions, body, message string }{
+		"a file":                          {"x-max-body-bytes: 9000000\n      x-mcp-max-bytes: 750000", file, ""},
+		"a file not for agents":           {"x-max-body-bytes: 9000000\n      x-mcp: false", file, ""},
+		"no limit":                        {"x-mcp-max-bytes: 10", file, "is not JSON"},
+		"no limit for agents":             {"x-max-body-bytes: 10", file, "x-mcp-max-bytes"},
+		"more for agents":                 {"x-max-body-bytes: 10\n      x-mcp-max-bytes: 11", file, "is more than x-max-body-bytes (10)"},
+		"more than a call carries":        {"x-max-body-bytes: 9000000\n      x-mcp-max-bytes: 750001", file, "than a call can carry (750000)"},
+		"a limit that is no number":       {"x-max-body-bytes: many\n      x-mcp-max-bytes: 1", file, "x-max-body-bytes must be a whole number of bytes"},
+		"a limit of nothing":              {"x-max-body-bytes: 0\n      x-mcp-max-bytes: 1", file, "x-max-body-bytes must be a whole number of bytes"},
+		"an agent's limit that is broken": {"x-max-body-bytes: 9\n      x-mcp-max-bytes: 1.5", file, "x-mcp-max-bytes must be a whole number of bytes"},
+		"JSON with a limit":               {"x-max-body-bytes: 9\n      x-mcp-max-bytes: 9", "        required: true\n        content: {application/json: {schema: {type: string}}}\n", "application/octet-stream only"},
+		"a file that may be left out":     {"x-max-body-bytes: 9\n      x-mcp-max-bytes: 9", strings.Replace(file, "true", "false", 1), "must be required"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			spec := header + "  /a:\n    put:\n      operationId: setA\n      summary: A\n      " + tc.extensions + "\n      requestBody:\n" + tc.body +
+				"      responses: {\"204\": {description: ok}}\n"
+			path := filepath.Join(t.TempDir(), "spec.yaml")
+			require.NoError(t, os.WriteFile(path, []byte(spec), 0o600))
+			_, err := Generate(path, testOptions)
+			if tc.message == "" {
+				require.NoError(t, err)
+				return
+			}
+			assert.ErrorContains(t, err, tc.message)
+		})
+	}
+}

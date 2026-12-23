@@ -67,7 +67,7 @@ Creates a task: a title, optional notes, when it happens and, optionally, the me
 			OperationID: "deleteItem",
 			Description: `Delete an item
 
-Deletes an item. It leaves its place and the search at once, cannot be undone and is not found by any operation from then on. Ask the person before deleting. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).`,
+Deletes an item, with its picture. It leaves its place and the search at once, cannot be undone and is not found by any operation from then on. Ask the person before deleting. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).`,
 			InputSchema: `{"additionalProperties":false,"properties":{"itemId":{"description":"The id of an item of the household.","format":"uuid","type":"string"}},"required":["itemId"],"type":"object"}`,
 			Destructive: true,
 			Method:      "DELETE",
@@ -79,7 +79,7 @@ Deletes an item. It leaves its place and the search at once, cannot be undone an
 			OperationID: "deletePlace",
 			Description: `Delete a place
 
-Deletes a place. The places directly inside it move up one level, to the place that held it: they take its spot there, in their order, each with everything inside it. The items kept in it move up too, to the place that held it. Its own tasks move up as well; when the place is a room (directly under Home), they are left without a room. It cannot be undone. Home cannot be deleted. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).`,
+Deletes a place, with its picture. The places directly inside it move up one level, to the place that held it: they take its spot there, in their order, each with everything inside it. The items kept in it move up too, to the place that held it. Its own tasks move up as well; when the place is a room (directly under Home), they are left without a room. It cannot be undone. Home cannot be deleted. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).`,
 			InputSchema: `{"additionalProperties":false,"properties":{"placeId":{"description":"The id of a place of the household.","format":"uuid","type":"string"}},"required":["placeId"],"type":"object"}`,
 			Destructive: true,
 			Method:      "DELETE",
@@ -294,6 +294,30 @@ Restates a schedule as a plain sentence, with a secondary note, in the request's
 			Body:        true,
 		},
 		{
+			Name:        "remove_item_picture",
+			OperationID: "removeItemPicture",
+			Description: `Remove the picture of an item
+
+Removes the picture of an item and erases it: it cannot be undone. Without a picture nothing changes, and that is not an error. Ask the person before removing. Any signed-in member may do it. Every connection of the household receives an items.changed message when something changed. Limited per member (changes to places and items count together).`,
+			InputSchema: `{"additionalProperties":false,"properties":{"itemId":{"description":"The id of an item of the household.","format":"uuid","type":"string"}},"required":["itemId"],"type":"object"}`,
+			Destructive: true,
+			Method:      "DELETE",
+			Path:        "/api/v1/items/{itemId}/picture",
+			PathParams:  []string{"itemId"},
+		},
+		{
+			Name:        "remove_place_picture",
+			OperationID: "removePlacePicture",
+			Description: `Remove the picture of a place
+
+Removes the picture of a place and erases it: it cannot be undone. Without a picture nothing changes, and that is not an error. Ask the person before removing. Any signed-in member may do it. Every connection of the household receives a places.changed message when something changed. Limited per member (changes to places and items count together).`,
+			InputSchema: `{"additionalProperties":false,"properties":{"placeId":{"description":"The id of a place of the household.","format":"uuid","type":"string"}},"required":["placeId"],"type":"object"}`,
+			Destructive: true,
+			Method:      "DELETE",
+			Path:        "/api/v1/places/{placeId}/picture",
+			PathParams:  []string{"placeId"},
+		},
+		{
 			Name:        "rename_place",
 			OperationID: "renamePlace",
 			Description: `Rename a place
@@ -339,6 +363,36 @@ Finds the household's items and places by name, the closest first, each with its
 			Method:      "GET",
 			Path:        "/api/v1/search",
 			QueryParams: []string{"q"},
+		},
+		{
+			Name:        "set_item_picture",
+			OperationID: "setItemPicture",
+			Description: `Give an item a picture
+
+Sets the picture of an item, from the bytes of a JPEG, PNG or still WebP file, and replaces the one it had, which is erased. The format is decided from the content, whatever the file is called. The server keeps two JPEG copies of its own, without the camera's notes (the place where it was taken included), and never the file as sent. A household has at most the number of pictures its server is set to. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member.
+
+An agent can send a file of at most 750000 bytes.`,
+			InputSchema: `{"additionalProperties":false,"properties":{"body":{"contentEncoding":"base64","description":"The bytes of the file, in base64 (the standard alphabet, padded). The file has at most 750000 bytes: make a larger one smaller first.","maxLength":1000000,"minLength":1,"type":"string"},"itemId":{"description":"The id of an item of the household.","format":"uuid","type":"string"}},"required":["body","itemId"],"type":"object"}`,
+			Method:      "PUT",
+			Path:        "/api/v1/items/{itemId}/picture",
+			PathParams:  []string{"itemId"},
+			Body:        true,
+			FileBytes:   750000,
+		},
+		{
+			Name:        "set_place_picture",
+			OperationID: "setPlacePicture",
+			Description: `Give a place a picture
+
+Sets the picture of a place, Home included, from the bytes of a JPEG, PNG or still WebP file, and replaces the one it had, which is erased. The format is decided from the content, whatever the file is called. The server keeps two JPEG copies of its own, without the camera's notes (the place where it was taken included), and never the file as sent. A household has at most the number of pictures its server is set to. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member.
+
+An agent can send a file of at most 750000 bytes.`,
+			InputSchema: `{"additionalProperties":false,"properties":{"body":{"contentEncoding":"base64","description":"The bytes of the file, in base64 (the standard alphabet, padded). The file has at most 750000 bytes: make a larger one smaller first.","maxLength":1000000,"minLength":1,"type":"string"},"placeId":{"description":"The id of a place of the household.","format":"uuid","type":"string"}},"required":["body","placeId"],"type":"object"}`,
+			Method:      "PUT",
+			Path:        "/api/v1/places/{placeId}/picture",
+			PathParams:  []string{"placeId"},
+			Body:        true,
+			FileBytes:   750000,
 		},
 		{
 			Name:        "undo_occurrence",

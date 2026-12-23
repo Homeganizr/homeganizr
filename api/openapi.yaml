@@ -8,6 +8,10 @@ servers:
 # Every operation offered to agents names one with x-mcp-group; mcpgen refuses
 # an operation without one, or with one not listed here.
 x-mcp-groups: [reading, tasks, things, you]
+# An operation that takes a file instead of JSON (application/octet-stream)
+# says with x-max-body-bytes how large it may be: the other operations keep the
+# server's own limit. With x-mcp-max-bytes it says how much of that an agent
+# may send, in base64, so that the call fits in one MCP request.
 paths:
   /api/v1/health:
     get:
@@ -649,7 +653,7 @@ paths:
       operationId: deletePlace
       summary: Delete a place
       description: >-
-        Deletes a place. The places directly inside it move up one level, to
+        Deletes a place, with its picture. The places directly inside it move up one level, to
         the place that held it: they take its spot there, in their order, each
         with everything inside it. The items kept in it move up too, to the
         place that held it. Its own tasks move up as well; when the place
@@ -800,6 +804,91 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/PlacesBusy"
+  /api/v1/places/{placeId}/picture:
+    parameters:
+      - $ref: "#/components/parameters/PlaceId"
+    put:
+      operationId: setPlacePicture
+      summary: Give a place a picture
+      description: >-
+        Sets the picture of a place, Home included, from the bytes of a JPEG, PNG or still
+        WebP file, and replaces the one it had, which is erased. The format is
+        decided from the content, whatever the file is called. The server
+        keeps two JPEG copies of its own, without the camera's notes (the
+        place where it was taken included), and never the file as sent. A
+        household has at most the number of pictures its server is set to.
+        Any signed-in member may do it. Every connection of the household
+        receives a places.changed message. Limited per member.
+      tags: [places]
+      x-mcp-group: things
+      x-max-body-bytes: 10000000
+      x-mcp-max-bytes: 750000
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: The bytes of the picture file, at most 10000000.
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The place, with its new picture.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Place"
+        "400":
+          $ref: "#/components/responses/UploadUnreadable"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/PlaceNotFound"
+        "409":
+          $ref: "#/components/responses/TooManyPictures"
+        "413":
+          $ref: "#/components/responses/PictureTooLarge"
+        "415":
+          $ref: "#/components/responses/NotAFile"
+        "422":
+          $ref: "#/components/responses/PictureRefused"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/PicturesBusy"
+    delete:
+      operationId: removePlacePicture
+      summary: Remove the picture of a place
+      description: >-
+        Removes the picture of a place and erases it: it cannot be undone. Without
+        a picture nothing changes, and that is not an error. Ask the person
+        before removing. Any signed-in member may do it. Every connection of
+        the household receives a places.changed message when something
+        changed. Limited per member (changes to places and items count
+        together).
+      tags: [places]
+      x-mcp-group: things
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: The place has no picture.
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/PlaceNotFound"
         "429":
           $ref: "#/components/responses/TooManyRequests"
         "503":
@@ -989,7 +1078,7 @@ paths:
       operationId: deleteItem
       summary: Delete an item
       description: >-
-        Deletes an item. It leaves its place and the search at once, cannot be
+        Deletes an item, with its picture. It leaves its place and the search at once, cannot be
         undone and is not found by any operation from then on. Ask the person
         before deleting. Any signed-in member may do it. Every connection of
         the household receives an items.changed message. Limited per member
@@ -1129,6 +1218,189 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/PlacesBusy"
+  /api/v1/items/{itemId}/picture:
+    parameters:
+      - $ref: "#/components/parameters/ItemId"
+    put:
+      operationId: setItemPicture
+      summary: Give an item a picture
+      description: >-
+        Sets the picture of an item, from the bytes of a JPEG, PNG or still
+        WebP file, and replaces the one it had, which is erased. The format is
+        decided from the content, whatever the file is called. The server
+        keeps two JPEG copies of its own, without the camera's notes (the
+        place where it was taken included), and never the file as sent. A
+        household has at most the number of pictures its server is set to.
+        Any signed-in member may do it. Every connection of the household
+        receives an items.changed message. Limited per member.
+      tags: [items]
+      x-mcp-group: things
+      x-max-body-bytes: 10000000
+      x-mcp-max-bytes: 750000
+      security:
+        - sessionCookie: []
+      requestBody:
+        required: true
+        description: The bytes of the picture file, at most 10000000.
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: The item, with its new picture.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Item"
+        "400":
+          $ref: "#/components/responses/UploadUnreadable"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/ItemNotFound"
+        "409":
+          $ref: "#/components/responses/TooManyPictures"
+        "413":
+          $ref: "#/components/responses/PictureTooLarge"
+        "415":
+          $ref: "#/components/responses/NotAFile"
+        "422":
+          $ref: "#/components/responses/PictureRefused"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/PicturesBusy"
+    delete:
+      operationId: removeItemPicture
+      summary: Remove the picture of an item
+      description: >-
+        Removes the picture of an item and erases it: it cannot be undone. Without
+        a picture nothing changes, and that is not an error. Ask the person
+        before removing. Any signed-in member may do it. Every connection of
+        the household receives an items.changed message when something
+        changed. Limited per member (changes to places and items count
+        together).
+      tags: [items]
+      x-mcp-group: things
+      security:
+        - sessionCookie: []
+      responses:
+        "204":
+          description: The item has no picture.
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          $ref: "#/components/responses/ItemNotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/PlacesBusy"
+  /api/v1/pictures/{pictureId}:
+    get:
+      operationId: getPicture
+      summary: Read a picture
+      description: >-
+        Returns one of the two copies of a picture of the household, as a JPEG
+        file. A replaced picture has another id, and the old id is not found
+        from then on. The browser may keep the file, but asks again each time
+        it shows it (Cache-Control private, no-cache), so that somebody who
+        left the household or signed out no longer sees it. Needs a signed-in
+        member; any member may use it.
+      tags: [pictures]
+      x-mcp: false
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: pictureId
+          in: path
+          required: true
+          description: The id of a picture, from a place or an item.
+          schema:
+            type: string
+            format: uuid
+        - name: size
+          in: query
+          required: false
+          description: >-
+            large is at most 1600 pixels on its longest side, small, for lists,
+            at most 320.
+          schema:
+            type: string
+            enum: [large, small]
+            default: large
+        - name: If-None-Match
+          in: header
+          required: false
+          description: The ETag of the copy the browser has.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The picture.
+          headers:
+            Cache-Control:
+              required: true
+              schema: { type: string }
+            Content-Disposition:
+              required: true
+              schema: { type: string }
+            Content-Security-Policy:
+              required: true
+              schema: { type: string }
+            Cross-Origin-Resource-Policy:
+              required: true
+              schema: { type: string }
+            ETag:
+              required: true
+              schema: { type: string }
+            X-Content-Type-Options:
+              required: true
+              schema: { type: string }
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        "304":
+          description: The browser has this copy already.
+          headers:
+            Cache-Control:
+              required: true
+              schema: { type: string }
+            ETag:
+              required: true
+              schema: { type: string }
+        "400":
+          description: The request does not match the contract.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+        "404":
+          description: >-
+            The household has no such picture, or its file is missing (code
+            picture_not_found). A picture of another household gets the same
+            answer. The message is translated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: The pictures cannot be read right now (code unavailable).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/search:
     get:
       operationId: searchThings
@@ -2906,6 +3178,63 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    PicturesBusy:
+      description: >-
+        Nothing was changed: too many pictures are being sent at once, the
+        household's places or items are being changed by other requests, or the
+        picture could not be stored (code unavailable). Try again.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    UploadUnreadable:
+      description: >-
+        The request does not match the contract (code invalid_request), or the
+        file did not arrive whole, or came too slowly (code
+        upload_interrupted). Nothing was changed.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    TooManyPictures:
+      description: >-
+        The household already has as many pictures as its server allows (code
+        too_many_pictures). Replacing a picture is still possible. Nothing was
+        changed. The message is translated and says how many.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PictureTooLarge:
+      description: >-
+        The file is larger than 10000000 bytes (code payload_too_large).
+        Nothing was changed. The message is translated. The connection may be
+        closed before the whole file is sent: check the size first.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotAFile:
+      description: >-
+        The body is not sent as application/octet-stream (code
+        unsupported_media_type).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    PictureRefused:
+      description: >-
+        The file cannot be used. The code says why: unsupported_picture (its
+        content is not a JPEG, a PNG or a still WebP; a HEIC photo, a GIF, an
+        SVG and a WebP that moves get this one), unreadable_picture (it is
+        damaged or not whole) or picture_too_many_pixels (more than 51 million
+        pixels, a side of more than 65,535, or fewer in a form that takes too
+        much memory to read).
+        Nothing was changed. The message is translated.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     TasksBusy:
       description: >-
         Other requests of the household are changing its tasks, and this one
@@ -3844,6 +4173,25 @@ components:
         name:
           type: string
           example: Left cupboard
+        picture:
+          $ref: "#/components/schemas/Picture"
+    Picture:
+      type: object
+      description: >-
+        The picture of a place or an item. Absent when it has none. Its two
+        copies are at /api/v1/pictures/{id}?size=large and ?size=small. A
+        replaced picture has a new id.
+      required: [id, width, height]
+      properties:
+        id:
+          type: string
+          format: uuid
+        width:
+          type: integer
+          description: The width of the large copy, in pixels.
+        height:
+          type: integer
+          description: The height of the large copy, in pixels.
     Places:
       type: array
       description: Places of the household.
@@ -3949,6 +4297,8 @@ components:
             Its expiry date, a day in the household's time zone. It may have
             passed. Absent when there is none.
           example: "2027-03-02"
+        picture:
+          $ref: "#/components/schemas/Picture"
     ItemRow:
       type: object
       description: An item as a list shows it, without its notes.
@@ -3981,6 +4331,8 @@ components:
             Its expiry date, a day in the household's time zone. It may have
             passed. Absent when there is none.
           example: "2027-03-02"
+        picture:
+          $ref: "#/components/schemas/Picture"
     Items:
       type: object
       description: One page of the items of a place, by name.
@@ -4139,6 +4491,8 @@ components:
           maxItems: 10
           items:
             $ref: "#/components/schemas/PathPlace"
+        picture:
+          $ref: "#/components/schemas/Picture"
     SearchResultKind:
       type: string
       enum: [item, place]
@@ -4194,6 +4548,8 @@ components:
           maxItems: 10
           items:
             $ref: "#/components/schemas/PathPlace"
+        picture:
+          $ref: "#/components/schemas/Picture"
     ExpiringItems:
       type: object
       required: [today, items, more]

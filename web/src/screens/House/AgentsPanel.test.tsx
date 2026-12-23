@@ -354,7 +354,7 @@ describe("the member's tokens", () => {
       ],
     });
     const row = rowOf("Kitchen assistant");
-    expect(within(row).getByText(/^Read and write · 32 tools$/)).toBeVisible();
+    expect(within(row).getByText(/^Read and write · 36 tools$/)).toBeVisible();
     expect(within(row).getByText(/^Good until .*1 Mar/)).toBeVisible();
     expect(within(row).getByText("Not used yet")).toBeVisible();
     expect(within(row).getByRole("button", { name: "Revoke Kitchen assistant" })).toHaveTextContent("Revoke");
@@ -474,7 +474,7 @@ describe("a new token", () => {
     await user.click(accessKey("Read and write"));
     expect(formSwitch("Complete a task")).toBeChecked();
     expect(formSwitch("Complete a task")).toBeEnabled();
-    expect(within(panel()).getByText("32 tools chosen")).toBeVisible();
+    expect(within(panel()).getByText("36 tools chosen")).toBeVisible();
     await user.click(accessKey("Read-only"));
     expect(formSwitch("Complete a task")).toBeDisabled();
   });
@@ -487,7 +487,7 @@ describe("a new token", () => {
     expect(locked).toBeDisabled();
     expect(locked).not.toBeChecked();
     expect(locked).toHaveAccessibleDescription("Switched off by the owner");
-    expect(within(panel()).getByText("31 tools chosen")).toBeVisible();
+    expect(within(panel()).getByText("35 tools chosen")).toBeVisible();
   });
 
   test("create sends the chosen tools, lifetime and access, then shows the secret once and the address, and moves focus to it", async () => {

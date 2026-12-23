@@ -178,6 +178,7 @@ const (
 	ErrorNotFoundPath               MessageID = "error.not_found.path"
 	ErrorMethodNotAllowedPath       MessageID = "error.method_not_allowed.path"
 	ErrorUnsupportedMediaTypeNoJSON MessageID = "error.unsupported_media_type.not_json"
+	ErrorUnsupportedMediaTypeNoFile MessageID = "error.unsupported_media_type.not_a_file"
 	ErrorNotSignedIn                MessageID = "error.not_signed_in.required"
 	ErrorPayloadTooLargeBody        MessageID = "error.payload_too_large.body"
 	ErrorUnavailableDependency      MessageID = "error.unavailable.dependency"
@@ -227,6 +228,15 @@ const (
 	ErrorQuantityOutOfRange        MessageID = "error.quantity_out_of_range.limit"
 	ErrorItemsBusy                 MessageID = "error.unavailable.items_busy"
 	ErrorSearchBusy                MessageID = "error.unavailable.search_busy"
+	ErrorPayloadTooLargePicture    MessageID = "error.payload_too_large.picture"
+	ErrorUnsupportedPicture        MessageID = "error.unsupported_picture.format"
+	ErrorUnreadablePicture         MessageID = "error.unreadable_picture.damaged"
+	ErrorPictureTooManyPixels      MessageID = "error.picture_too_many_pixels.limit"
+	ErrorTooManyPictures           MessageID = "error.too_many_pictures.limit"
+	ErrorUploadInterrupted         MessageID = "error.upload_interrupted.incomplete"
+	ErrorPicturesBusy              MessageID = "error.unavailable.pictures_busy"
+	ErrorPicturesUnread            MessageID = "error.unavailable.pictures_unread"
+	ErrorPictureNotFound           MessageID = "error.picture_not_found.missing"
 
 	ErrorCrossOrigin MessageID = "error.cross_origin.refused"
 
@@ -326,6 +336,8 @@ const (
 	ErrorInvalidArgumentsEmpty           MessageID = "error.invalid_arguments.empty"
 	ErrorInvalidArgumentsListItems       MessageID = "error.invalid_arguments.list_items"
 	ErrorInvalidArgumentsNotScalarOrList MessageID = "error.invalid_arguments.not_scalar_or_list"
+	ErrorInvalidArgumentsNotBase64       MessageID = "error.invalid_arguments.not_base64"
+	ErrorInvalidArgumentsFileTooLarge    MessageID = "error.invalid_arguments.file_too_large"
 
 	MCPResultNoContent MessageID = "mcp.result.no_content"
 	MCPResultFailed    MessageID = "mcp.result.failed"

@@ -61,6 +61,8 @@ type Found struct {
 	// Path is the places from Home down to the place the item is in, or to
 	// the found place itself.
 	Path []store.Place
+	// Picture is nil when it has none.
+	Picture *store.Picture
 }
 
 // SearchGate bounds the searches made at once: one for each household, so
@@ -196,7 +198,44 @@ func (s *ItemService) Search(ctx context.Context, text string) (found []Found, m
 			return nil, false, errListedPathIsNotATree
 		}
 	}
+	if err := s.addFoundPictures(ctx, found); err != nil {
+		return nil, false, err
+	}
 	return found, closest.more, nil
+}
+
+// addFoundPictures gives the results the picture each has. Only what was found
+// is asked for, after the names were compared: a picture is as it is then.
+func (s *ItemService) addFoundPictures(ctx context.Context, found []Found) error {
+	var items []uuid.UUID
+	for _, f := range found {
+		if f.Kind == FoundItem {
+			items = append(items, f.ID)
+		}
+	}
+	if s.Pictures == nil || len(found) == 0 {
+		return nil
+	}
+	return s.Tx.Do(ctx, func(ctx context.Context) error {
+		of := map[FoundKind]map[uuid.UUID]store.Picture{}
+		var err error
+		if len(items) > 0 {
+			if of[FoundItem], err = s.Pictures.OfItems(ctx, items); err != nil {
+				return err
+			}
+		}
+		if len(items) < len(found) {
+			if of[FoundPlace], err = s.Pictures.OfPlaces(ctx); err != nil {
+				return err
+			}
+		}
+		for i, f := range found {
+			if picture, ok := of[f.Kind][f.ID]; ok {
+				found[i].Picture = &picture
+			}
+		}
+		return nil
+	})
 }
 
 // path is the places from Home down to the place; nil when it is not in the

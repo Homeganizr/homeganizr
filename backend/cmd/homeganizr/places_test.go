@@ -1030,7 +1030,7 @@ func TestThePlaceToolsForAgents(t *testing.T) {
 		}
 		return out
 	}
-	assert.ElementsMatch(t, []string{"list_places", "create_place", "rename_place", "move_place", "reorder_places", "delete_place"}, placeTools(listTools(t, writer)))
+	assert.ElementsMatch(t, []string{"list_places", "create_place", "rename_place", "move_place", "reorder_places", "delete_place", "set_place_picture", "remove_place_picture"}, placeTools(listTools(t, writer)))
 	assert.Equal(t, []string{"list_places"}, placeTools(listTools(t, reader)))
 
 	use := func(tool string, args map[string]any) gen.Place {
@@ -1060,7 +1060,7 @@ func TestThePlaceToolsForAgents(t *testing.T) {
 	assert.Equal(t, []string{"Top shelf"}, placeNames(api.rooms(t)))
 
 	require.Equal(t, http.StatusOK, agents.do(t, http.MethodPatch, agentSettingsPath, `{"switch_off":["move_place","list_places"]}`).Code)
-	assert.ElementsMatch(t, []string{"create_place", "rename_place", "reorder_places", "delete_place"}, placeTools(listTools(t, agent(t, served, agents.create(t, `{"name":"Later","access":"read_write"}`).Secret))))
-	assert.ElementsMatch(t, []string{"create_place", "rename_place", "reorder_places", "delete_place"}, placeTools(listTools(t, writer)), "for a token given before too")
+	assert.ElementsMatch(t, []string{"create_place", "rename_place", "reorder_places", "delete_place", "set_place_picture", "remove_place_picture"}, placeTools(listTools(t, agent(t, served, agents.create(t, `{"name":"Later","access":"read_write"}`).Secret))))
+	assert.ElementsMatch(t, []string{"create_place", "rename_place", "reorder_places", "delete_place", "set_place_picture", "remove_place_picture"}, placeTools(listTools(t, writer)), "for a token given before too")
 	assert.Empty(t, placeTools(listTools(t, reader)))
 }
