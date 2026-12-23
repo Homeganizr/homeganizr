@@ -12,6 +12,7 @@ import { useDebounced } from "../../lib/useDebounced";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { pathText } from "../../places/tree";
 import { iconPaths } from "../../shell/icons";
+import { Thumb } from "./Thumb";
 import items from "./Items.module.css";
 import styles from "./Find.module.css";
 
@@ -148,6 +149,7 @@ function Results({ found }: { found: SearchResults }) {
         const place = result.path.at(-1)!;
         return (
           <li key={`${result.kind}-${result.id}`} className={items.row}>
+            {result.kind === "item" ? <Thumb picture={result.picture} /> : null}
             <span className={items.main}>
               <span>
                 <Link

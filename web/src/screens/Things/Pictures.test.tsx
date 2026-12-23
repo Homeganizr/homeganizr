@@ -283,3 +283,60 @@ describe("the item form", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
+
+describe("small pictures away from the place", () => {
+  const path = [
+    { id: testHome.id, name: "Home" },
+    { id: garage.id, name: "Garage" },
+  ];
+  const row = (name: string) => screen.getByRole("link", { name }).closest("li")!;
+  const source = (name: string) => row(name).querySelector("img")?.getAttribute("src") ?? null;
+  const small = (n: number) => `/api/v1/pictures/${picture(n).id}?size=small`;
+  const changed = () => {
+    const socket = FakeWebSocket.all[0]!;
+    act(() => socket.open());
+    act(() => socket.receive({ type: "items.changed" }));
+  };
+
+  test.each([
+    ["Running low", "/things/lists?tab=low", "low-items"],
+    ["Expiring soon", "/things/lists", "expiring-items"],
+  ])("%s shows them and follows a change", async (_, at, list) => {
+    let held = picture(5);
+    server = mockSession(sam, {
+      "GET /api/v1/places": () => json(200, [testHome, garage]),
+      [`GET /api/v1/${list}`]: () =>
+        json(200, { today: "2027-03-01", more: false, items: [{ ...drill, path, picture: held }] }),
+    });
+    renderApp(at);
+    await screen.findByRole("link", { name: "Drill" });
+    expect(source("Drill")).toBe(small(5));
+    expect(row("Drill").querySelector("img")).toHaveAttribute("alt", "");
+    held = picture(6);
+    changed();
+    await waitFor(() => expect(source("Drill")).toBe(small(6)));
+  });
+
+  test("Find shows them on items, not on places, and follows a change", async () => {
+    let held = picture(5);
+    server = mockSession(sam, {
+      "GET /api/v1/places": () => json(200, [testHome, garage]),
+      [`GET /api/v1/places/${testHome.id}/items`]: () => json(200, { items: [] }),
+      "GET /api/v1/search": () =>
+        json(200, {
+          more: false,
+          results: [
+            { kind: "item", id: drill.id, name: "Drill", path, picture: held },
+            { kind: "place", id: garage.id, name: "Garage shelf", path, picture: picture(7) },
+          ],
+        }),
+    });
+    renderApp("/things?q=r");
+    await screen.findByRole("link", { name: "Drill" });
+    expect(source("Drill")).toBe(small(5));
+    expect(row("Garage shelf").querySelector("img")).toBeNull();
+    held = picture(6);
+    changed();
+    await waitFor(() => expect(source("Drill")).toBe(small(6)));
+  });
+});
