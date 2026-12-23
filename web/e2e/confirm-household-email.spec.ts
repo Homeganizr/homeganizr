@@ -43,8 +43,7 @@ async function requestSignup(page: Page, email: string) {
   const response = await pending;
   expect(response.status()).toBe(202);
   expect(await response.headerValues("set-cookie")).toEqual([]);
-  // The header, not the body: WebKit gives no body to read for an empty response.
-  expect(await response.headerValue("content-length")).toBe("0");
+  expect((await response.body()).length).toBe(0);
   await expect(inboxHeading(page)).toBeVisible();
   await expect(page.getByText(words("en", "screens.confirmation.inboxIntro"))).toBeVisible();
 }
@@ -120,9 +119,7 @@ test("a signup stays signed out until the email and password are confirmed, and 
   expect(confirmationPosts).toBe(2);
 
   await open(page, "/house", "House");
-  // By keyboard here and below: the key is at the foot of the screen, what loads above it moves it, and a pointer press
-  // aimed before that misses.
-  await page.getByRole("main").getByRole("button", { name: "Sign out", exact: true }).press("Enter");
+  await page.getByRole("main").getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page.getByRole("heading", { name: signInTitle })).toBeVisible();
   await openConfirmation(page, link);
   const replay = await submitPassword(page);
@@ -181,7 +178,7 @@ signedIn(
     await page
       .getByRole("main")
       .getByRole("button", { name: words("en", "shell.signOut"), exact: true })
-      .press("Enter");
+      .click();
     await expect(page.getByRole("heading", { name: signInTitle })).toBeVisible();
     await openConfirmation(page, link);
     expect((await submitPassword(page)).status()).toBe(201);
@@ -311,7 +308,8 @@ test("an existing address gets the same inbox response and an email that opens s
   await openConfirmation(page, first.link);
   expect((await submitPassword(page)).status()).toBe(201);
   await expect(page).toHaveURL(/\/now$/);
-  // Signed out on the server: WebKit can keep a cookie that Playwright was told to clear while the app was loading.
+  // Signed out on the server, not by clearing cookies: the live connection's handshake sends the session cookie again,
+  // and one still in flight would put a cleared cookie back.
   const signedOut = await page.request.delete("/api/v1/session", { headers: { "Sec-Fetch-Site": "same-origin" } });
   expect(signedOut.status()).toBe(204);
   await open(page, "/create", createTitle);

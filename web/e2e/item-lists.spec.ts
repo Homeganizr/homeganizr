@@ -9,7 +9,6 @@ import {
   test,
   type Member,
   words,
-  pressTab,
   POLL_REQUEST_TIMEOUT,
   unlessTimedOut,
 } from "./support";
@@ -181,7 +180,7 @@ for (const viewport of [phone, computer]) {
       await expect(heading(page, "Running low")).toBeFocused();
       await expect(plus(page, "Batteries")).toBeVisible();
       for (let step = 0; step < 6 && !(await plus(page, "Batteries").evaluate((e) => e === document.activeElement));) {
-        await pressTab(page);
+        await page.keyboard.press("Tab");
         step++;
       }
       await expect(plus(page, "Batteries")).toBeFocused();

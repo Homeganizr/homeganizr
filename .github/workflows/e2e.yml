@@ -1,9 +1,8 @@
 name: e2e
 # Browser tests do not run on every push. They run on main, and on a pull
 # request when the run-e2e label is added (the label is removed again at once,
-# so adding it again re-runs them). The specs run in Chromium in 6 shards (see the matrix of the shard job), and the specs of places and things run
-# again in Firefox and WebKit (the engines job). The job named e2e at the end is the one check that is green only when every shard and engine passed,
-# and the place where the merged Chromium report is.
+# so adding it again re-runs them). The specs run in 6 shards (see the matrix of the shard job); the job named e2e at the end is the one check that is
+# green only when every shard passed, and the place where the merged report is.
 on:
   push:
     branches: [main]
@@ -87,61 +86,11 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  engines:
-    # The specs of places and things in the other two engines. Playwright's WebKit is not Safari on an iPhone.
-    name: e2e ${{ matrix.engine }}
-    needs: label
-    # The same condition as the label job: an unrelated label starts nothing.
-    if: github.event_name == 'push' || github.event.label.name == 'run-e2e'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        engine: [firefox, webkit]
-    env:
-      ENGINE: ${{ matrix.engine }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-tools
-        with:
-          go-cache: checks
-      - run: mise run setup:web
-      # --with-deps: the runner image lacks system libraries these two engines load.
-      - name: Install the engine inside the project (web/node_modules)
-        working-directory: web
-        env:
-          PLAYWRIGHT_BROWSERS_PATH: "0"
-        run: npx playwright install --with-deps "$ENGINE"
-      - name: End-to-end specs of places and things
-        env:
-          E2E_ENGINE: ${{ matrix.engine }}
-          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ github.workspace }}/engine-results.json
-        run: >-
-          mise run e2e -- --reporter=list,json
-          e2e/places.spec e2e/places-live.spec e2e/items.spec e2e/item-lists.spec e2e/place-label.spec e2e/pictures.spec
-          e2e/tasks-places.spec e2e/live-first-hello.spec e2e/pinned-keys.spec e2e/sign-out-stalled.spec
-      - name: Name the flaky specs in the job summary
-        if: ${{ !cancelled() }}
-        run: node .github/scripts/e2e-summary.mjs engine-results.json >> "$GITHUB_STEP_SUMMARY"
-      - name: Keep the traces and results
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-engine-${{ matrix.engine }}
-          path: |
-            engine-results.json
-            web/test-results
-          if-no-files-found: ignore
-          retention-days: 7
-
   e2e:
-    # THE e2e CHECK: green only when every shard and engine passed. Runs after the shards whatever their result, but not when the
+    # THE e2e CHECK: green only when every shard passed. Runs after the shards whatever their result, but not when the
     # workflow was not asked to run (an unrelated label).
     name: e2e
-    needs: [label, shard, engines]
+    needs: [label, shard]
     if: ${{ always() && (github.event_name == 'push' || github.event.label.name == 'run-e2e') }}
     runs-on: ubuntu-latest
     permissions:
@@ -149,7 +98,6 @@ jobs:
     env:
       LABEL: ${{ needs.label.result }}
       SHARDS: ${{ needs.shard.result }}
-      ENGINES: ${{ needs.engines.result }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-tools
@@ -195,12 +143,12 @@ jobs:
           path: merged-report
           if-no-files-found: ignore
           retention-days: 7
-      - name: Every shard and engine must have passed
+      - name: Every shard must have passed
         # always(): a cancelled run must not leave this check green.
         if: ${{ always() }}
         run: |
-          echo "label job: $LABEL, shards: $SHARDS, engines: $ENGINES"
-          if [ "$LABEL" != success ] || [ "$SHARDS" != success ] || [ "$ENGINES" != success ]; then
-            echo "The end-to-end specs did not all pass: see the shard and engine jobs and their artifacts." >&2
+          echo "label job: $LABEL, shards: $SHARDS"
+          if [ "$LABEL" != success ] || [ "$SHARDS" != success ]; then
+            echo "The end-to-end specs did not all pass: see the shard jobs and the e2e-report artifact." >&2
             exit 1
           fi

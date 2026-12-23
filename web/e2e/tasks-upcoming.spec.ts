@@ -1,6 +1,6 @@
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { invite, join, waitForInviteMail } from "./invites";
-import { chooseLanguageAndSave, expect, newBrowserContext, uniqueEmail, words, pressTab } from "./support";
+import { chooseLanguageAndSave, expect, newBrowserContext, uniqueEmail, words } from "./support";
 import {
   addDays,
   answerOf,
@@ -585,7 +585,7 @@ signedIn.describe("Upcoming on a computer", () => {
           .filter({ has: up.rowsOf(page, day(11)) })
           .getByRole("heading", { level: 2 }),
       ).toBeFocused();
-      await pressTab(page);
+      await page.keyboard.press("Tab");
       await expect(up.row(page, day(11), "Change the filter").locator(":focus")).toHaveCount(1);
 
       // completed early: the following date stays on its calendar and becomes the one to act on

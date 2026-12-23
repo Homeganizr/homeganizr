@@ -3,7 +3,7 @@
  * Whatever takes focus must be wholly in view above them, by keyboard and by touch.
  */
 import type { APIRequestContext, Page } from "@playwright/test";
-import { expect, pressTab } from "./support";
+import { expect } from "./support";
 import { createPath } from "./places";
 import { plainPicture, red } from "./pictures";
 import { createRepeating, createRoom, signedIn } from "./tasks";
@@ -44,10 +44,10 @@ const hidden = (page: Page) =>
   });
 
 /** Every control the keyboard reaches, forwards then backwards. */
-async function tabThrough(page: Page, back: boolean, faults: string[]) {
+async function tabThrough(page: Page, key: "Tab" | "Shift+Tab", faults: string[]) {
   const seen = new Set<string>();
   for (let step = 0; step < 120; step += 1) {
-    await pressTab(page, { back });
+    await page.keyboard.press(key);
     const id = await page.evaluate(() => {
       const element = document.activeElement as (HTMLElement & { walked?: number }) | null;
       if (!element || element === document.body) return "body";
@@ -151,8 +151,8 @@ for (const viewport of sizes) {
           await expect(page.locator("main form")).toBeVisible();
           await page.waitForLoadState("networkidle").catch(() => undefined);
           const here: string[] = [];
-          await tabThrough(page, false, here);
-          await tabThrough(page, true, here);
+          await tabThrough(page, "Tab", here);
+          await tabThrough(page, "Shift+Tab", here);
           await tapThrough(page, here);
           faults.push(...here.map((fault) => `${path.replace(/[0-9a-f-]{36}/, "…")}: ${fault}`));
         }
@@ -162,7 +162,7 @@ for (const viewport of sizes) {
         await page.locator("main [aria-haspopup=dialog]").click();
         await expect(page.getByRole("dialog")).toBeVisible();
         const inPicker: string[] = [];
-        await tabThrough(page, false, inPicker);
+        await tabThrough(page, "Tab", inPicker);
         faults.push(...inPicker.map((fault) => `picker: ${fault}`));
 
         expect(faults).toEqual([]);

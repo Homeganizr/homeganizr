@@ -91,30 +91,25 @@ for (const viewport of [phone, computer]) {
       expect(await scan(page, code)).toBe(new URL(`/things/${shelf}`, page.url()).href);
     });
 
-    signedIn(
-      "wraps a path of ten levels of long names, on screen and on one sheet",
-      async ({ page, context, browserName }) => {
-        // nine places under Home is the deepest a path goes; 40 characters without a space is the longest, hardest name
-        const names = Array.from({ length: 9 }, (_, level) => `${level + 1}${"W".repeat(39)}`);
-        const ids = await createPath(context.request, names);
-        await page.goto(`/things/${ids.at(-1)}/label`);
-        await expect(label(page).locator("p span")).toHaveCount(10);
-        for (const media of ["screen", "print"] as const) {
-          await page.emulateMedia({ media });
-          expect(await overflow(label(page)), media).toBeLessThanOrEqual(0);
-          expect(await overflow(label(page).locator("p")), media).toBeLessThanOrEqual(0);
-          expect(await overflow(label(page).locator("h2")), media).toBeLessThanOrEqual(0);
-          expect(
-            await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
-            media,
-          ).toBeLessThanOrEqual(0);
-        }
-        // Playwright makes a PDF only with Chromium: elsewhere the print layout above is what is checked.
-        if (browserName !== "chromium") return;
-        const pdf = (await page.pdf({ preferCSSPageSize: true })).toString("latin1");
-        expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
-      },
-    );
+    signedIn("wraps a path of ten levels of long names, on screen and on one sheet", async ({ page, context }) => {
+      // nine places under Home is the deepest a path goes; 40 characters without a space is the longest, hardest name
+      const names = Array.from({ length: 9 }, (_, level) => `${level + 1}${"W".repeat(39)}`);
+      const ids = await createPath(context.request, names);
+      await page.goto(`/things/${ids.at(-1)}/label`);
+      await expect(label(page).locator("p span")).toHaveCount(10);
+      for (const media of ["screen", "print"] as const) {
+        await page.emulateMedia({ media });
+        expect(await overflow(label(page)), media).toBeLessThanOrEqual(0);
+        expect(await overflow(label(page).locator("p")), media).toBeLessThanOrEqual(0);
+        expect(await overflow(label(page).locator("h2")), media).toBeLessThanOrEqual(0);
+        expect(
+          await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+          media,
+        ).toBeLessThanOrEqual(0);
+      }
+      const pdf = (await page.pdf({ preferCSSPageSize: true })).toString("latin1");
+      expect(pdf.match(/\/Type\s*\/Page\b/g)).toHaveLength(1);
+    });
 
     signedIn(
       "a deleted place and another household's place show only that it is gone",
