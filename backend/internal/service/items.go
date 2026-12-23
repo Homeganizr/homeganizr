@@ -56,12 +56,15 @@ const (
 )
 
 // ItemService lists, reads, adds, edits, counts, moves and deletes the items
-// of the signed-in member's household, and searches its items and places. Any
+// of the signed-in member's household, lists those that expire soon or run
+// low, and searches its items and places. Any
 // member may do any of it.
 type ItemService struct {
 	Items   store.ItemRepository
 	Places  store.PlaceRepository
 	Members MemberHold
+	// Households says the household's time zone, which decides "today".
+	Households store.HouseholdRepository
 	// Tx scopes the work to the context's tenant (the household transactor).
 	Tx  SnapshotTransactor
 	Now func() time.Time

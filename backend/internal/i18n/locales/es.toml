@@ -752,6 +752,9 @@ other = "Has llegado al límite de 2000 lugares. Elimina uno para añadir otro."
 [error.places_changed.stale]
 other = "Los lugares acaban de cambiar, así que tu orden no se guardó. Revisa la lista e inténtalo de nuevo."
 
+[place.home_name]
+other = "Casa"
+
 [error.place_not_found.missing]
 other = "Ese lugar ya no existe."
 

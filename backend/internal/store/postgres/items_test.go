@@ -373,3 +373,45 @@ func TestQuantityChangesAtOnceBothCount(t *testing.T) {
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return add(ctx, -9999) }))
 	assert.Zero(t, stored())
 }
+
+// The lists of the whole household's items hold nothing of another
+// household's and nothing deleted.
+func TestTheItemListsHoldOnlyTheHouseholdsItems(t *testing.T) {
+	d := newTenancyDB(t)
+	a, actorA := d.household(t, "a@example.com")
+	b, _ := d.household(t, "b@example.com")
+	items := NewItemRepository()
+	day := schedule.Date{Year: 2026, Month: 12, Day: 5}
+	for _, hh := range []uuid.UUID{a, b} {
+		home := d.home(t, hh)
+		require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+			for _, name := range []string{"kept", "gone"} {
+				item, err := items.Create(ctx, store.Item{ID: newID(), PlaceID: home, Name: name, NameKey: name, Quantity: number(0), Minimum: number(1), ExpiresOn: day}, at)
+				require.NoError(t, err)
+				if name == "gone" && hh == a {
+					require.NoError(t, items.Delete(ctx, item.ID, actorA, at))
+				}
+			}
+			return nil
+		}))
+	}
+	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
+		expiring, err := items.ListExpiring(ctx, day, 10)
+		require.NoError(t, err)
+		low, err := items.ListLow(ctx, 10)
+		require.NoError(t, err)
+		for _, listed := range [][]store.Item{expiring, low} {
+			require.Len(t, listed, 1)
+			assert.Equal(t, "kept", listed[0].Name)
+		}
+		before, err := items.ListExpiring(ctx, day.AddDays(-1), 10)
+		require.NoError(t, err)
+		assert.Empty(t, before)
+		return nil
+	}))
+	// Without the household in the statements, the policies alone.
+	d.asHousehold(t, a, func(ctx context.Context, tx pgx.Tx) {
+		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM items WHERE expires_on <= '2026-12-12'`))
+		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM items WHERE quantity < minimum`))
+	})
+}

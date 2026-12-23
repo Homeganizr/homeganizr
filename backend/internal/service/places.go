@@ -8,11 +8,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/text/language"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/homeganizr/homeganizr/backend/internal/auth"
 	"github.com/homeganizr/homeganizr/backend/internal/events"
+	"github.com/homeganizr/homeganizr/backend/internal/i18n"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
@@ -40,10 +42,6 @@ const (
 	MaxPlaces = 2000
 	// maxPlaceNameChars is the longest place name, in characters.
 	maxPlaceNameChars = 40
-	// homeName is Home's first name, and homeNameKey its key (what
-	// cleanPlaceName computes for it).
-	homeName    = "Home"
-	homeNameKey = "home"
 )
 
 // PlaceService lists, adds, renames, moves, orders and deletes the places of
@@ -65,6 +63,12 @@ type PlaceService struct {
 	// changes to items take from the same one.
 	// Nil limits nothing.
 	Limiter *MemberLimiter
+}
+
+// newHomeName is the name Home starts with for a household created in the
+// language, and its key.
+func newHomeName(lang string) (name, key string, err error) {
+	return cleanPlaceName(i18n.Render(language.Make(lang), i18n.PlaceHomeName, nil))
 }
 
 // TasksLock is the household's lock on its tasks (store.TaskRepository's
