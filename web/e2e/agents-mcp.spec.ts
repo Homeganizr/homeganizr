@@ -29,6 +29,8 @@ const reading = [
   "list_places",
   "list_items",
   "get_item",
+  "list_expiring_items",
+  "list_low_items",
   "search_things",
   "list_members",
   "get_me",
@@ -264,7 +266,7 @@ test.describe("the owner's limits reach every token at once", () => {
     const off = (await first.json()) as { version: number; enabled: boolean; tools: { name: string }[] };
     expect(off.enabled).toBe(false);
     expect(off.tools.map((tool) => tool.name)).not.toContain("get_health");
-    expect(off.tools).toHaveLength(30);
+    expect(off.tools).toHaveLength(32);
     expect((await callTool(request, null, "get_health")).isError).toBe(false);
     expect((await callTool(request, made.secret, "get_health")).isError).toBe(false);
     expect(await toolNames(request, made.secret)).toEqual(["get_health"]);
