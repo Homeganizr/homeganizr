@@ -1,10 +1,14 @@
 /**
- * The line between the tabs of one browser, for one thing only: "sign out everywhere else" is on its way from one of them.
- * The server replaces the browser's session in its answer and tells every window of the old one that it ended; another
+ * The line between the tabs of one browser, for two things only: "Sign out" or "sign out everywhere else" is on its way
+ * from one of them. A sign-out has the other tabs abort their counts, so that its request finds a connection. For the
+ * other: the server replaces the browser's session in its answer and tells every window of the old one that it ended; another
  * tab can hear that before the browser has stored the new cookie, and must not ask the server who the browser is until
- * then. A message here only delays that question. It is never taken for who is signed in, and never skips the question.
+ * then. A message here only delays that question. No message is ever taken for who is signed in, or skips the question.
  */
-export type SiblingMessage = { kind: "started" | "settled"; id: string };
+const signOutSteps = ["sign-out-pressed", "sign-out-sent", "sign-out-settled"] as const;
+export type SignOutStep = (typeof signOutSteps)[number];
+const kinds = ["started", "settled", ...signOutSteps] as const;
+export type SiblingMessage = { kind: (typeof kinds)[number]; id: string };
 
 export type Siblings = { post: (message: SiblingMessage) => void; close: () => void };
 
@@ -15,9 +19,9 @@ const storageKey = "homeganizr.session-others";
 function parse(data: unknown): SiblingMessage | null {
   if (typeof data !== "object" || data === null) return null;
   const { kind, id } = data as Record<string, unknown>;
-  if (kind !== "started" && kind !== "settled") return null;
+  if (!kinds.includes(kind as SiblingMessage["kind"])) return null;
   if (typeof id !== "string" || id.length === 0 || id.length > 64) return null;
-  return { kind, id };
+  return { kind: kind as SiblingMessage["kind"], id };
 }
 
 /**

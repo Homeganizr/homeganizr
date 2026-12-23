@@ -3,8 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { onlineManager } from "@tanstack/react-query";
 import type { components } from "../../api/gen/schema";
 import { countQuietMs, countTimeoutMs } from "../../items/counting";
-import { countsOnWire } from "../../items/countWire";
-import { sessionKeys, signOutWaitMs } from "../../session/queries";
+import { sessionKeys, signOutWaitMs, watchSiblingTabs } from "../../session/queries";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { json, mockSession, notSignedIn, renderApp, sam, testHome } from "../../test/server";
 
@@ -437,23 +436,55 @@ test("a sign-in seen in another tab's answer drops the line about a count", asyn
   expect(client.getQueryData(sessionKeys.countNotSaved)).toBeUndefined();
 });
 
-test("counts wait for a place on the wire, and all of them go when the page does", async () => {
-  const items = Array.from({ length: countsOnWire + 2 }, (_, n) => ({ ...bulbs, id: id(n + 3), name: `Item ${n}` }));
-  const stalled = () => new Promise<Response>(() => undefined);
-  const extra = Object.fromEntries(
-    items.map((item) => [`POST /api/v1/items/${item.id}/quantity-changes`, stalled] as const),
-  );
-  const sentCounts = () => server.requests.filter((key) => key.endsWith("/quantity-changes")).length;
-  server = mockSession(sam, {
-    "GET /api/v1/places": () => json(200, [testHome, garage]),
-    [list]: () => json(200, { items }),
-    ...extra,
-  });
-  renderApp(`/things/${garage.id}`);
-  await screen.findByRole("group", { name: "Quantity of Item 0" });
-  items.forEach((item) => press(item.name));
-  await pause(countQuietMs + 200);
-  expect(sentCounts()).toBe(countsOnWire);
+const stalled = () => new Promise<Response>(() => undefined);
+/** The requests of the counts, with whether each is kept alive and was aborted. */
+function watched(seen: Request[]) {
+  return (request: Request) => (seen.push(request), stalled());
+}
+
+test("counts are ordinary requests, and only what a closing page still holds is kept alive", async () => {
+  const seen: Request[] = [];
+  await open({ [counts]: watched(seen), [fuseCounts]: watched(seen) });
+  press("Bulbs");
+  await sent(counts, [{ delta: 1 }]);
+  press("Fuses");
   act(() => void window.dispatchEvent(new Event("pagehide")));
-  await waitFor(() => expect(sentCounts()).toBe(items.length));
+  await waitFor(() => expect(seen.map((request) => request.keepalive)).toEqual([false, true]), { timeout: 300 });
+});
+
+test("the sign-out aborts the counts on their way before it is sent", async () => {
+  const seen: Request[] = [];
+  let abortedFirst: boolean | undefined;
+  await open({
+    [counts]: watched(seen),
+    [signedOut]: () => ((abortedFirst = seen.every((request) => request.signal.aborted)), gone()),
+  });
+  press("Bulbs");
+  await sent(counts, [{ delta: 1 }]);
+  act(() => signOut().click());
+  await pause(50);
+  act(() => void window.dispatchEvent(new Event("pagehide")));
+  await signInScreen();
+  expect(abortedFirst).toBe(true);
+  expect(await screen.findByText(notSaved)).toBeVisible();
+});
+
+test("another tab signing out aborts this tab's counts and has it send none", async () => {
+  const seen: Request[] = [];
+  const { client } = await open({ [counts]: watched(seen), [fuseCounts]: watched(seen) });
+  const stop = watchSiblingTabs(client);
+  const other = new BroadcastChannel("homeganizr-session-others");
+  try {
+    press("Bulbs");
+    await sent(counts, [{ delta: 1 }]);
+    press("Fuses");
+    act(() => other.postMessage({ kind: "sign-out-sent", id: "other" }));
+    await waitFor(() => expect(seen[0]!.signal.aborted).toBe(true));
+    await pause(countQuietMs + 200);
+    expect(count(fuseCounts)).toBe(0);
+    expect(client.getQueryData(sessionKeys.countNotSaved)).toBe(true);
+  } finally {
+    other.close();
+    stop();
+  }
 });
