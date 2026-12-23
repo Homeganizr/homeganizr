@@ -21,15 +21,9 @@ import (
 // link; a shutdown during the send forgets it; an address with an account
 // never gets a link in place of the earlier one.
 
-// inviteFault, when set, wraps the invites' storage of the app stacks built
-// after it.
-var inviteFault func(store.InviteRepository) store.InviteRepository
-
-// withInviteFault sets inviteFault for the rest of the test.
-func withInviteFault(t *testing.T, wrap func(store.InviteRepository) store.InviteRepository) {
-	t.Helper()
-	inviteFault = wrap
-	t.Cleanup(func() { inviteFault = nil })
+// withInviteFault wraps the invites' storage of the app stack it is given to.
+func withInviteFault(wrap func(store.InviteRepository) store.InviteRepository) stackOption {
+	return func(w *wiring) { w.wrapInvites = wrap }
 }
 
 // failingPromote makes Promote fail its first failures calls (all of them
@@ -60,12 +54,12 @@ func (s appStack) pendingLinks(t *testing.T) int {
 // again: the mail server accepted the email, so the new link must take its
 // place.
 func TestRetiringTheEarlierLinkIsRetried(t *testing.T) {
+	t.Parallel()
 	flaky := &failingPromote{failures: 1}
-	withInviteFault(t, func(r store.InviteRepository) store.InviteRepository {
+	s, _ := newResendStack(t, withInviteFault(func(r store.InviteRepository) store.InviteRepository {
 		flaky.InviteRepository = r
 		return flaky
-	})
-	s, _ := newResendStack(t)
+	}))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kim", "kim@example.com")
 	first := inviteToken(t, s.mailbox.receive(t))
@@ -87,12 +81,12 @@ func TestRetiringTheEarlierLinkIsRetried(t *testing.T) {
 // were: either one joins, and joining uses the invite up, so the other
 // never works.
 func TestAnEarlierLinkThatCannotBeRetiredIsLoggedAndTheTwoLinksAreNeverBothAccepted(t *testing.T) {
+	t.Parallel()
 	flaky := &failingPromote{failures: -1}
-	withInviteFault(t, func(r store.InviteRepository) store.InviteRepository {
+	s, _ := newResendStack(t, withInviteFault(func(r store.InviteRepository) store.InviteRepository {
 		flaky.InviteRepository = r
 		return flaky
-	})
-	s, _ := newResendStack(t)
+	}))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kim := ada.invite(t, "Kim", "kim@example.com")
 	kimFirst := inviteToken(t, s.mailbox.receive(t))
@@ -129,6 +123,7 @@ func TestAnEarlierLinkThatCannotBeRetiredIsLoggedAndTheTwoLinksAreNeverBothAccep
 // later, does not work, and the earlier link keeps working until the second
 // email is accepted.
 func TestASecondResendWhileTheFirstEmailIsUnansweredReplacesItsLink(t *testing.T) {
+	t.Parallel()
 	s, sender := newResendStack(t)
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kim", "kim@example.com")
@@ -159,6 +154,7 @@ func TestASecondResendWhileTheFirstEmailIsUnansweredReplacesItsLink(t *testing.T
 // an answer: the pending link is forgotten, and the earlier link keeps
 // working with its own end.
 func TestAShutdownDuringTheSendKeepsTheEarlierLink(t *testing.T) {
+	t.Parallel()
 	s, sender := newResendStack(t)
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kim", "kim@example.com")
@@ -186,6 +182,7 @@ func TestAShutdownDuringTheSendKeepsTheEarlierLink(t *testing.T) {
 // and only its content differs (the note for an account has no link). Such
 // an invite cannot be joined with either of its links.
 func TestAResendLooksTheSameToTheOwnerWhetherOrNotTheAddressHasAnAccount(t *testing.T) {
+	t.Parallel()
 	sender := newResendSender()
 	cfg := liveConfig()
 	s := serveLive(t, newAppStackSending(t, cfg, cheapHashing, sender.mailbox, sender), cfg.HTTP)
@@ -219,7 +216,7 @@ func TestAResendLooksTheSameToTheOwnerWhetherOrNotTheAddressHasAnAccount(t *test
 		assert.Equal(t, string(events.TypeInvitesChanged), msg.typ)
 		assert.Equal(t, newEnd, endOf(id), "the list's end moved forward")
 		results = append(results, msg.typ)
-		noMail(t, s.mailbox)
+		s.noMail(t)
 	}
 	assert.Equal(t, results[0], results[1], "the same event for both")
 	assert.NotEmpty(t, notes[0].Link)

@@ -7,9 +7,12 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
@@ -104,12 +107,22 @@ func (w *browserWindow) check(t *testing.T) {
 		w.connect(t)
 		return
 	}
-	w.l.stillOpen(t)
+	w.s.stillOpen(t, w.l)
 }
 
-// stillOpen fails when the connection ends or says anything in the next moment.
-func (l *liveClient) stillOpen(t *testing.T) {
+// stillOpen fails when the connection has ended, or ends or says anything in
+// the next moment. It publishes to every household first: only a connection the
+// server still serves is sent the message, so a late close cannot pass unseen.
+func (s liveStack) stillOpen(t *testing.T, l *liveClient) {
 	t.Helper()
+	rows, err := s.superuser.Query(t.Context(), "SELECT id FROM households")
+	require.NoError(t, err)
+	households, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	require.NoError(t, err)
+	for _, id := range households {
+		s.hub.Publish(t.Context(), events.ToHousehold(id), events.Message{Type: events.TypeRoomsChanged})
+	}
+	require.Equal(t, "rooms.changed", l.next(t).typ, "the connection was not expected to end or speak")
 	select {
 	case e := <-l.events:
 		t.Fatalf("the connection was not expected to end or speak: %v %s", e.err, e.msg.raw)
@@ -122,6 +135,7 @@ func (l *liveClient) stillOpen(t *testing.T) {
 // and the connection is closed now and then so that the browser reconnects
 // and is sent the session cookie again, which it keeps for 30 days at most.
 func TestLiveCheckKeepsAnIdleConnectedSessionSignedIn(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaID := memberID(t, s, ada)
@@ -151,6 +165,7 @@ func TestLiveCheckKeepsAnIdleConnectedSessionSignedIn(t *testing.T) {
 // A connection younger than 24 hours is not closed by its checks; the first
 // check from 24 hours on closes it, asking the browser to reconnect.
 func TestLiveCheckClosesAConnectionOnlyAfter24Hours(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	w := s.openWindow(t, ada)
@@ -158,7 +173,7 @@ func TestLiveCheckClosesAConnectionOnlyAfter24Hours(t *testing.T) {
 
 	s.clock.Advance(24*time.Hour - time.Second)
 	s.checked(t)
-	w.l.stillOpen(t)
+	s.stillOpen(t, w.l)
 	s.clock.Advance(time.Second)
 	s.checked(t)
 	assert.Equal(t, websocket.StatusServiceRestart, w.l.closedWith(t))
@@ -170,13 +185,14 @@ func TestLiveCheckClosesAConnectionOnlyAfter24Hours(t *testing.T) {
 	s.liveChecks.Wait(t, 1)
 	s.clock.Advance(time.Hour)
 	s.checked(t)
-	w.l.stillOpen(t)
+	s.stillOpen(t, w.l)
 }
 
 // The handshake sends the session cookie again, with the life a renewal gives
 // it (30 days, or what is left of the 90), though no renewal was due: it was
 // renewed a moment ago. A refused handshake sends no cookie.
 func TestTheLiveHandshakeSendsTheSessionCookie(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaID := memberID(t, s, ada)
@@ -247,6 +263,7 @@ func TestTheLiveHandshakeSendsTheSessionCookie(t *testing.T) {
 // Renewing from the check never pushes a session past 90 days after it
 // started, and the check ends a session at that day however it was kept.
 func TestLiveCheckHoldsTheAbsoluteEnd(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaID := memberID(t, s, ada)
@@ -275,6 +292,7 @@ func TestLiveCheckHoldsTheAbsoluteEnd(t *testing.T) {
 
 // The check writes as seldom as a request: once an hour at most.
 func TestLiveCheckRenewsAtMostOnceAnHour(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaID := memberID(t, s, ada)
@@ -311,6 +329,7 @@ func TestLiveCheckRenewsAtMostOnceAnHour(t *testing.T) {
 // What ends a session elsewhere still ends the connection at the next check,
 // whether or not the session was due for renewal.
 func TestLiveCheckStillEndsASessionThatEndedElsewhere(t *testing.T) {
+	t.Parallel()
 	endings := map[string]func(t *testing.T, s liveStack, household, owner, member string){
 		// Sign-out, a new password and a device's removal all end by deleting
 		// the session's row, which another instance may do.
@@ -340,6 +359,7 @@ func TestLiveCheckStillEndsASessionThatEndedElsewhere(t *testing.T) {
 				label = name + ", renewal due"
 			}
 			t.Run(label, func(t *testing.T) {
+				t.Parallel()
 				s := newInviteAppStack(t, liveConfig())
 				ls := serveLive(t, s, liveConfig().HTTP)
 				ada := ls.createHousehold(t, "ada@example.com", "en")
@@ -363,6 +383,7 @@ func TestLiveCheckStillEndsASessionThatEndedElsewhere(t *testing.T) {
 
 // A request, and opening a connection, are uses of the session as before.
 func TestLiveRequestsAndHandshakesRenewTheSession(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaID := memberID(t, s, ada)

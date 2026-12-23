@@ -112,6 +112,10 @@ func (s *Confirmations) reserveMail() (*mailSlot, error) {
 	}
 }
 
+// Pending is how many deliveries hold a place in the queue: reserved by a
+// request, waiting, or being sent.
+func (s *Confirmations) Pending() int { return len(s.slots) }
+
 // send hands a committed job to the worker. The reservation guarantees it
 // fits, so it never blocks; it is handed off even if the request has since
 // been cancelled.

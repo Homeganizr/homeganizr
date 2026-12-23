@@ -32,6 +32,7 @@ func (s appStack) openOccurrence(t *testing.T, task string) string {
 }
 
 func TestRepeatingTasksFromCreationToUndo(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 
@@ -145,6 +146,7 @@ func TestRepeatingTasksFromCreationToUndo(t *testing.T) {
 // The preview of an edit counts what saving would give: a task whose date
 // has passed is not refused for it when its schedule is left unchanged.
 func TestPreviewingTheEditOfATaskEndToEnd(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	other := tasksAPI{s, s.createHousehold(t, "bob@example.com", "en")}
@@ -170,6 +172,7 @@ func TestPreviewingTheEditOfATaskEndToEnd(t *testing.T) {
 // Over MCP, the preview of another household's task is refused as over
 // HTTP: task_not_found, and no dates.
 func TestPreviewingAnotherHouseholdsTaskOverMCP(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	bob := s.createHousehold(t, "bob@example.com", "en")
@@ -202,6 +205,7 @@ func TestPreviewingAnotherHouseholdsTaskOverMCP(t *testing.T) {
 // they ran one after the other: never two open occurrences, never a next
 // occurrence left behind by an undo.
 func TestRacingUndoOfARepeatingTask(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	post := func(occ, action string) func() int {

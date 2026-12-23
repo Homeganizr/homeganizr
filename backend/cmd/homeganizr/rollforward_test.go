@@ -293,6 +293,7 @@ func (h dailyHousehold) check(t *testing.T, s appStack, msg string) {
 // it yesterday's occurrence has expired and today's is open. The job visits
 // a household only when its day has turned.
 func TestTheDayTurnsAtEachHouseholdsMidnight(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	// The clock: 09:00 UTC on the first day it is still ahead of the
 	// database's clock, so that only the households whose day has turned by
@@ -356,6 +357,7 @@ func TestTheDayTurnsAtEachHouseholdsMidnight(t *testing.T) {
 // jump at midnight (so that one midnight never happens, or happens twice),
 // each day turns exactly once, at its first moment.
 func TestTheDayTurnsOnceAcrossDaylightSavingChanges(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	windows := []struct {
 		start string // the day before the change, at noon in the zone
@@ -420,6 +422,7 @@ func TestTheDayTurnsOnceAcrossDaylightSavingChanges(t *testing.T) {
 // following its policy; missed occurrences are recorded for the last 366
 // days only, and an occurrence that stays until handled never expires.
 func TestALongAbsenceIsCaughtUpInOneStep(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")} // Europe/Paris, today 2026-12-05
 	cal := api.create(t, calendarBody(t, "Calendar, auto", "2026-12-01", nil, "", ""))
@@ -487,6 +490,7 @@ func TestALongAbsenceIsCaughtUpInOneStep(t *testing.T) {
 // A calendar task that stays until handled is replaced, silently, when its
 // next date arrives; past its end date the last one stays.
 func TestACalendarTaskThatStaysIsReplacedByItsNextDate(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")} // Saturday 2026-12-05 in Paris
 	task := api.create(t, calendarBody(t, "Bins", "2026-12-01",
@@ -519,6 +523,7 @@ func TestACalendarTaskThatStaysIsReplacedByItsNextDate(t *testing.T) {
 // A task that repeats after completion and auto-discards counts each next
 // date from the missed one, again and again.
 func TestAfterCompletionWithAutoDiscardCountsFromTheMissedDate(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	task := api.create(t, withPolicy(t, repeatingBody(t, "Water the plants", 3, "days", "2026-12-05", ""), "autoDiscard"))
@@ -548,6 +553,7 @@ func TestAfterCompletionWithAutoDiscardCountsFromTheMissedDate(t *testing.T) {
 // does. Nothing stale is shown even before the job runs: Now brings the
 // household up to date itself, and acting on what expired is too late.
 func TestAOneOffTaskThatAutoDiscardsExpiresAtTheEndOfItsDay(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	on := api.create(t, taskBody(t, "On the 6th", "scheduledDay", "2026-12-06", map[string]any{"miss_policy": "autoDiscard"}))
@@ -580,6 +586,9 @@ func TestAOneOffTaskThatAutoDiscardsExpiresAtTheEndOfItsDay(t *testing.T) {
 // completion, an undo and an edit, each held up on the same task's row
 // until all of them wait for it: each change happens once, and the task
 // ends with one open occurrence.
+//
+// Not parallel: both sides of each race must be waiting for a lock within
+// 1.5 s (waitForLockWaiters), which a machine busy with other tests misses.
 func TestTheJobRacingItselfAndMembers(t *testing.T) {
 	httpCfg := testHTTPConfig()
 	httpCfg.RequestTimeout = 10 * time.Second // as in production, longer than the two seconds Now waits
@@ -693,6 +702,7 @@ func TestTheJobRacingItselfAndMembers(t *testing.T) {
 // changes tasks: a replaced occurrence still counts, an expired one-off
 // frees its place.
 func TestTheCeilingStaysRightThroughTheJob(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	_, err := s.superuser.Exec(t.Context(), `WITH t AS (
@@ -718,6 +728,7 @@ func TestTheCeilingStaysRightThroughTheJob(t *testing.T) {
 // on its calendar, and an undo takes it back; switching to auto-discard
 // expires at once an occurrence whose day has passed.
 func TestCalendarTasksFromCreationToUndo(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")} // Saturday 2026-12-05
 	weekly := map[string]any{"pattern": "weekdays", "every": 1, "weekdays": []string{"monday", "thursday"}}
@@ -764,6 +775,9 @@ func TestCalendarTasksFromCreationToUndo(t *testing.T) {
 // holds one connection at a time, so walks of different households never
 // wait on each other for a second one. Members of many households open Now
 // together just after their day turned, while the job runs.
+//
+// Not parallel: requests queue on one or two database connections under the
+// 2 s request timeout, which a machine busy with other tests can exceed.
 func TestManyHouseholdsWalkAtOnceWhateverThePoolSize(t *testing.T) {
 	for _, conns := range []int{1, 2} {
 		t.Run(fmt.Sprintf("%d connections", conns), func(t *testing.T) {
@@ -807,6 +821,7 @@ func TestManyHouseholdsWalkAtOnceWhateverThePoolSize(t *testing.T) {
 // Shutdown waits for the roll-forward job at most its bound: a job that does
 // not stop is left behind, logged at Error, and the process can end.
 func TestShutdownDoesNotWaitForAStuckJobForever(t *testing.T) {
+	t.Parallel()
 	logger, logs := logtest.New(t)
 	stuck := make(chan struct{})
 	defer close(stuck)
@@ -826,6 +841,7 @@ func TestShutdownDoesNotWaitForAStuckJobForever(t *testing.T) {
 // today, and Now indeed shows it from then; on Now today, or once nothing is
 // left to do, nothing is said. Reading the task says nothing of it.
 func TestASavedTaskSaysFromWhichDayItShowsOnNow(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")} // Saturday 2026-12-05 in Paris
 	weekly := map[string]any{"pattern": "weekdays", "every": 1, "weekdays": []string{"thursday"}}

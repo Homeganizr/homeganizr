@@ -24,6 +24,7 @@ const (
 // counts on the one sign-in counter: wrong tries with two spellings pause
 // both.
 func TestSignInWithAnotherSpellingOfTheEmail(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, zoeDecomposed, "en")
 	var stored string
@@ -62,6 +63,7 @@ func TestSignInWithAnotherSpellingOfTheEmail(t *testing.T) {
 // A remembered device is the member's whatever spelling of the email the
 // sign-in sends: it signs in while the email is paused.
 func TestARememberedDeviceMatchesAnotherSpellingOfTheEmail(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.SignIn.EmailLimit = 8
 	s := newAppStack(t, cfg)
@@ -83,6 +85,7 @@ func TestARememberedDeviceMatchesAnotherSpellingOfTheEmail(t *testing.T) {
 // An invite to another spelling of a waiting invite's address is "Already
 // invited", and spellings of one mailbox share the mail limits.
 func TestAnInviteToAnotherSpellingIsAlreadyInvited(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	bea := membersAPI{s, s.createHousehold(t, "bea@example.com", "en")}
@@ -93,14 +96,14 @@ func TestAnInviteToAnotherSpellingIsAlreadyInvited(t *testing.T) {
 	for _, spelling := range []string{zoeStored, zoeWide, zoePunycode} {
 		requireRefusal(t, ada.tryInvite(t, spelling), http.StatusConflict, "already_invited")
 	}
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Len(t, ada.invites(t), 1)
 
 	// Another household's invite to another spelling: the deployment's
 	// minute for the mailbox is the same one, so no message goes out.
 	other := bea.invite(t, "Zoé", zoePunycode)
 	assert.Equal(t, zoeStored, other.Email)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, 2, s.counterHits(t, "invite_recipient", zoeStored), "one counter for the mailbox, counted twice")
 
 	// A plus tag and a full-width letter: the household's minute for the
@@ -115,6 +118,7 @@ func TestAnInviteToAnotherSpellingIsAlreadyInvited(t *testing.T) {
 // A reset link asked for with another spelling goes to the stored address,
 // and the spellings share the recipient's counters.
 func TestAResetForAnotherSpellingGoesToTheStoredAddress(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, zoeStored, "en")
 
@@ -122,7 +126,7 @@ func TestAResetForAnotherSpellingGoesToTheStoredAddress(t *testing.T) {
 	m := s.mailbox.receive(t)
 	assert.Equal(t, zoeStored, m.To)
 	s.askedReset(t, zoeWide, "X-Forwarded-For", "198.51.100.2")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	for _, limit := range []string{"password_reset_recipient_minute", "password_reset_recipient"} {
 		assert.Positive(t, s.counterHits(t, limit, zoeStored), limit)
 		for _, spelling := range []string{zoeWide, zoePunycode} {
@@ -139,6 +143,7 @@ func TestAResetForAnotherSpellingGoesToTheStoredAddress(t *testing.T) {
 // gets what the exact email gets: the same answer, a sign-in link, no
 // pending confirmation, and the same recipient counter.
 func TestCreatingAHouseholdWithAnotherSpellingOfAMembersEmail(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.createHousehold(t, zoeStored, "en")
 	ask := func(email string) *httptest.ResponseRecorder {
@@ -171,7 +176,7 @@ func TestCreatingAHouseholdWithAnotherSpellingOfAMembersEmail(t *testing.T) {
 	// Within the minute, another spelling is the same recipient: nothing is
 	// sent, with the same answer.
 	acceptedSignup(t, ask(zoeDecomposed))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 }
 
 // Two texts that only a compatibility mapping makes alike are two mailboxes:
@@ -186,6 +191,7 @@ const (
 // A reset asked for with the other spelling finds no member and sends
 // nothing: the holder of that mailbox cannot take the member's account.
 func TestAResetForACompatibilitySpellingFindsNoMember(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, thaiComposed, "en")
 	var stored string
@@ -193,7 +199,7 @@ func TestAResetForACompatibilitySpellingFindsNoMember(t *testing.T) {
 	assert.Equal(t, thaiComposed, stored, "kept as typed")
 
 	s.askedReset(t, thaiDecomposed, "X-Forwarded-For", "198.51.100.9")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, http.StatusUnauthorized, s.signInFrom(t, "198.51.100.9", thaiDecomposed, testPassword), "no account for that spelling")
 	assert.Equal(t, http.StatusOK, s.signInFrom(t, home, thaiComposed, testPassword), "the member's password still works")
 
@@ -204,6 +210,7 @@ func TestAResetForACompatibilitySpellingFindsNoMember(t *testing.T) {
 // An invite goes to the spelling the owner typed, and the other spelling is
 // another address, not "Already invited".
 func TestAnInviteToACompatibilitySpellingIsAnotherAddress(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kham", thaiComposed)

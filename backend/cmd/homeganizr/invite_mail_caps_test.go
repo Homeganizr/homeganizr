@@ -84,6 +84,7 @@ func capsConfig(daily, deployment int) config.Config {
 // and for sending again alike; the count survives a sweep after two hours and
 // the counter is deleted once its window is over.
 func TestAHouseholdsInviteMailIsLimitedToADay(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, capsConfig(3, 1000))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	first := ada.invite(t, "Kim", "kim@example.com")
@@ -103,7 +104,7 @@ func TestAHouseholdsInviteMailIsLimitedToADay(t *testing.T) {
 	assert.Equal(t, "No more invites can be sent from this household today. Try again tomorrow.", e.Message)
 	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
 	requireRefusal(t, ada.tryResend(t, first.Id), http.StatusTooManyRequests, "invite_daily_limit")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Len(t, ada.invites(t), 3, "nothing was stored")
 	assert.Equal(t, before, ada.caps(t, "nan@example.com"), "nothing stays counted")
 	assert.Equal(t, 3, ada.caps(t, "kim@example.com").day)
@@ -133,6 +134,7 @@ func TestAHouseholdsInviteMailIsLimitedToADay(t *testing.T) {
 // answer is the same for every household, mail goes out again after the hour,
 // and the operator is told once.
 func TestTheWholeDeploymentsInviteMailIsLimitedToAnHour(t *testing.T) {
+	t.Parallel()
 	cfg := capsConfig(100, 3)
 	cfg.Sweep.Interval = 10 * time.Minute
 	s := newInviteAppStack(t, cfg)
@@ -156,7 +158,7 @@ func TestTheWholeDeploymentsInviteMailIsLimitedToAnHour(t *testing.T) {
 	requireRefusal(t, recAda, http.StatusTooManyRequests, "invite_mail_paused")
 	requireRefusal(t, ada.tryResend(t, inv.Id), http.StatusTooManyRequests, "invite_mail_paused")
 	requireSameAnswer(t, recCara, recAda)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Empty(t, cara.invites(t), "nothing was stored")
 	assert.Len(t, ada.invites(t), 2)
 	assert.Equal(t, beforeCara, cara.caps(t, "nan@example.com"), "nothing stays counted")
@@ -194,6 +196,7 @@ func TestTheWholeDeploymentsInviteMailIsLimitedToAnHour(t *testing.T) {
 // A request that a later refusal ends gives every count back, the day's and
 // the deployment's included.
 func TestARefusedInviteGivesTheDayAndDeploymentCountsBack(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, capsConfig(10, 10))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	ada.invite(t, "Kim", "kim@example.com")
@@ -208,12 +211,13 @@ func TestARefusedInviteGivesTheDayAndDeploymentCountsBack(t *testing.T) {
 	assert.Equal(t, before.day, after.day)
 	assert.Equal(t, before.deployment, after.deployment)
 	assert.Equal(t, before.hour, after.hour)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 }
 
 // More requests than the deployment's limit, from several households at
 // once, never send more than the limit.
 func TestConcurrentHouseholdsNeverSendMoreThanTheDeploymentLimit(t *testing.T) {
+	t.Parallel()
 	const households, limit = 8, 5
 	s := newInviteAppStack(t, capsConfig(100, limit))
 	owners := make([]membersAPI, households)
@@ -252,7 +256,7 @@ func TestConcurrentHouseholdsNeverSendMoreThanTheDeploymentLimit(t *testing.T) {
 	for range limit {
 		s.mailbox.receive(t)
 	}
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, limit, s.counterHits(t, "invite_deployment", ""))
 }
 
@@ -260,6 +264,7 @@ func TestConcurrentHouseholdsNeverSendMoreThanTheDeploymentLimit(t *testing.T) {
 // household and the minute of the deployment; the invite keeps the address
 // in its stored form, plus tag included.
 func TestPlusTaggedSpellingsShareTheMailboxMinute(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	bea := membersAPI{s, s.createHousehold(t, "bea@example.com", "en")}
@@ -275,7 +280,7 @@ func TestPlusTaggedSpellingsShareTheMailboxMinute(t *testing.T) {
 	// address in its stored form, and no message goes out.
 	other := bea.invite(t, "Kim", "kim+2@example.com")
 	assert.Equal(t, "kim+2@example.com", other.Email)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Len(t, bea.invites(t), 1)
 	// The message that was not sent is counted all the same: the household's
 	// hour and day and the deployment's hour, for it is the bound on what
@@ -293,6 +298,7 @@ func TestPlusTaggedSpellingsShareTheMailboxMinute(t *testing.T) {
 // The household's day and the deployment's hour are not evicted at the
 // ceiling while their window runs, though everything that is over is.
 func TestTheDayAndDeploymentCountersAreNotEvictedWhileTheirWindowRuns(t *testing.T) {
+	t.Parallel()
 	cfg := capsConfig(10, 10)
 	cfg.Counters.MaxRows = 12
 	s := newInviteAppStack(t, cfg)
@@ -331,6 +337,7 @@ func TestTheDayAndDeploymentCountersAreNotEvictedWhileTheirWindowRuns(t *testing
 // new row, not as a pause that would tell the household something about the
 // deployment; nothing stays counted.
 func TestAMissingDeploymentCounterAtTheCeilingRefusesAsAnyFullFlow(t *testing.T) {
+	t.Parallel()
 	cfg := capsConfig(100, 100)
 	cfg.Counters.MaxRows = 8
 	s := newInviteAppStack(t, cfg)
@@ -350,7 +357,7 @@ func TestAMissingDeploymentCounterAtTheCeilingRefusesAsAnyFullFlow(t *testing.T)
 	rec := ada.tryResend(t, inv.Id)
 	requireRefusal(t, rec, http.StatusTooManyRequests, "too_many_requests")
 	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, before, ada.caps(t, "kim@example.com"), "nothing stays counted")
 	assert.Equal(t, -1, s.counterHits(t, "invite_deployment", ""), "no row was made")
 }
@@ -363,11 +370,13 @@ func deploymentKey() []byte {
 // The answer to a refusal is the same whether or not the address has an
 // account.
 func TestInviteMailRefusalsAreTheSameWithOrWithoutAnAccount(t *testing.T) {
+	t.Parallel()
 	for name, cfg := range map[string]config.Config{
 		"day":        capsConfig(2, 1000),
 		"deployment": capsConfig(1000, 2),
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			s := newInviteAppStack(t, cfg)
 			ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 			s.createHousehold(t, "member@example.com", "en") // addresses with an account
@@ -387,7 +396,7 @@ func TestInviteMailRefusalsAreTheSameWithOrWithoutAnAccount(t *testing.T) {
 			requireRefusal(t, a, http.StatusTooManyRequests, code)
 			requireSameAnswer(t, a, b)
 			requireSameAnswer(t, ada.tryResend(t, withAccount.Id), ada.tryResend(t, without.Id))
-			noMail(t, s.mailbox)
+			s.noMail(t)
 		})
 	}
 }

@@ -18,6 +18,7 @@ import (
 // Through the whole public router, an error keeps its status and code and
 // carries its message in the language of the Accept-Language header.
 func TestErrorsAnswerInTheRequestLanguage(t *testing.T) {
+	t.Parallel()
 	s := newStack(t, testHTTPConfig())
 	tests := []struct {
 		name         string

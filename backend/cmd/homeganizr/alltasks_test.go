@@ -32,6 +32,7 @@ func (a tasksAPI) taskList(t *testing.T) (running, paused []string) {
 // Pausing, resuming and deleting through the API, on the database: a
 // finished task is not paused, so it never comes back under Paused.
 func TestPausingResumingAndDeletingTasks(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	create := func(body string) string {

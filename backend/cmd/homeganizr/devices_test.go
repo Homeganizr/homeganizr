@@ -146,6 +146,7 @@ func (s appStack) exhaustEmail(t *testing.T, email string, limit int) {
 // right password while the email is paused for everyone else; one without it
 // is told to wait. Each use renews the marker.
 func TestARememberedDeviceSignsInWhileTheEmailIsPaused(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.SignIn.EmailLimit = 8
 	s := newAppStack(t, cfg)
@@ -187,6 +188,7 @@ func TestARememberedDeviceSignsInWhileTheEmailIsPaused(t *testing.T) {
 // The address's own pauses do not stop a remembered device either: the pair,
 // the address and the network of the address the member signs in from.
 func TestARememberedDeviceSignsInWhileItsAddressIsPaused(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	// Five wrong tries from home without the marker pause the pair, the address
@@ -201,7 +203,9 @@ func TestARememberedDeviceSignsInWhileItsAddressIsPaused(t *testing.T) {
 // The password hashing admission caps of an address and of the queue do not
 // refuse a remembered device; it still waits for a hashing slot.
 func TestARememberedDeviceIsNotRefusedByTheHashingCaps(t *testing.T) {
+	t.Parallel()
 	t.Run("the per address cap", func(t *testing.T) {
+		t.Parallel()
 		cfg := proxiedConfig()
 		cfg.Passwords.MaxPerAddress = 1
 		s := newAppStack(t, cfg)
@@ -213,6 +217,7 @@ func TestARememberedDeviceIsNotRefusedByTheHashingCaps(t *testing.T) {
 		assert.Equal(t, http.StatusOK, s.signInAs(t, ada, home, "ada@example.com", testPassword).Code)
 	})
 	t.Run("the waiting cap, and the wait for a slot", func(t *testing.T) {
+		t.Parallel()
 		cfg := proxiedConfig()
 		cfg.Passwords.MaxConcurrent, cfg.Passwords.MaxWaiting = 1, 1
 		cfg.HTTP.RequestTimeout = 10 * time.Second
@@ -237,6 +242,7 @@ func TestARememberedDeviceIsNotRefusedByTheHashingCaps(t *testing.T) {
 // A marker alone signs nobody in; a wrong password is an ordinary wrong
 // answer without a device cookie.
 func TestAMarkerNeverSignsInWithoutThePassword(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	rec := s.signInAs(t, ada, home, "ada@example.com", "guess")
@@ -254,6 +260,7 @@ func TestAMarkerNeverSignsInWithoutThePassword(t *testing.T) {
 // then a minute, two, four, eight, fifteen; the right password does not
 // get past a pause; the pause is the ordinary answer.
 func TestADevicePausesAfterFiveWrongTriesAndGrows(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	wrong := func() *httptest.ResponseRecorder {
@@ -288,6 +295,7 @@ func TestADevicePausesAfterFiveWrongTriesAndGrows(t *testing.T) {
 // Many wrong tries at once with one marker are counted exactly: five of
 // them are checked, the rest wait.
 func TestTheDeviceCountIsExactUnderConcurrency(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	var (
@@ -346,6 +354,7 @@ func (c tally) minus(o tally) tally {
 // as if it were not there: the answer, and what is written, are those of a
 // request without it, for an email with an account and for one without.
 func TestAMarkerThatDoesNotMatchTheEmailChangesNothing(t *testing.T) {
+	t.Parallel()
 	type scenario struct {
 		name string
 		// prepare returns the browser whose cookies the request carries.
@@ -400,6 +409,7 @@ func TestAMarkerThatDoesNotMatchTheEmailChangesNothing(t *testing.T) {
 	for _, sc := range scenarios {
 		for _, kind := range []string{"a member", "no account"} {
 			t.Run(sc.name+" for "+kind, func(t *testing.T) {
+				t.Parallel()
 				s := newAppStack(t, proxiedConfig())
 				ada := s.newMember(t, "ada@example.com")
 				bea := s.newMember(t, "bea@example.com")
@@ -433,6 +443,7 @@ func TestAMarkerThatDoesNotMatchTheEmailChangesNothing(t *testing.T) {
 // With the marker of a device that stopped being the member's, an email that
 // is paused stays paused: the same wait as without it.
 func TestAMarkerOfAGoneDeviceDoesNotGetPastAPause(t *testing.T) {
+	t.Parallel()
 	cases := map[string]func(t *testing.T, s appStack, ada, sam *browser, samID uuid.UUID, owner *browser) *browser{
 		"a member who was removed": func(t *testing.T, s appStack, ada, sam *browser, samID uuid.UUID, owner *browser) *browser {
 			require.Equal(t, http.StatusNoContent, s.asBrowser(t, owner, http.MethodDelete, "/api/v1/members/"+samID.String(), "").Code)
@@ -448,6 +459,7 @@ func TestAMarkerOfAGoneDeviceDoesNotGetPastAPause(t *testing.T) {
 	}
 	for name, act := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			cfg := proxiedConfig()
 			cfg.SignIn.EmailLimit = 8
 			s := newInviteAppStack(t, cfg)
@@ -474,6 +486,7 @@ func TestAMarkerOfAGoneDeviceDoesNotGetPastAPause(t *testing.T) {
 // Every way of getting a session makes or renews a device and sets the
 // cookie next to the session's; a signed-out device stays listed.
 func TestEverySessionBelongsToOneDeviceThatSignOutKeeps(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	first := ada.session()
@@ -513,6 +526,7 @@ func TestEverySessionBelongsToOneDeviceThatSignOutKeeps(t *testing.T) {
 
 // A browser holds at most five markers, the most recent last; the oldest go.
 func TestACookieHoldsAtMostFiveMarkers(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	b := newBrowser()
 	for i := range 7 {
@@ -528,6 +542,7 @@ func TestACookieHoldsAtMostFiveMarkers(t *testing.T) {
 // The eleventh device of a member replaces the one used longest ago, with its
 // session.
 func TestAMemberHasAtMostTenDevices(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	first := ada.session()
@@ -549,6 +564,7 @@ func TestAMemberHasAtMostTenDevices(t *testing.T) {
 // another household's and an unknown id are all not found. The device in use
 // is refused; a removed device's session ends at once and its marker is gone.
 func TestRemovingDevices(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	s := newInviteAppStack(t, cfg)
 	ada := s.newMember(t, "ada@example.com")
@@ -599,6 +615,7 @@ func TestRemovingDevices(t *testing.T) {
 // The sweep takes the devices unused for ninety days, with their sessions,
 // and only those; a device that was removed is kept.
 func TestTheSweepDeletesDevicesUnusedForNinetyDays(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.newMember(t, "ada@example.com")
 	phone := newBrowser()
@@ -639,6 +656,7 @@ func TestTheSweepDeletesDevicesUnusedForNinetyDays(t *testing.T) {
 // A password reset sets the device cookie next to the session's and
 // forgets the member's earlier devices.
 func TestAResetRemembersTheBrowserThatUsedTheLink(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	s.askedReset(t, "ada@example.com", "X-Forwarded-For", home)

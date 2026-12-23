@@ -35,6 +35,7 @@ var edgeControls = map[string]string{
 // its end is refused over HTTP and over MCP, with the field note a name or a
 // title with a control character inside gets.
 func TestAControlCharacterAtAnEdgeIsRefusedOverHTTPAndMCP(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	cookie := s.createHousehold(t, "ada@example.com", "en")
 	rooms := roomsAPI{s, cookie}
@@ -132,6 +133,7 @@ func TestAControlCharacterAtAnEdgeIsRefusedOverHTTPAndMCP(t *testing.T) {
 // at either edge is refused, not trimmed, at household signup and on an
 // invite; spaces of any width at the ends are still dropped.
 func TestAPersonsNameWithAControlCharacterAtAnEdgeIsRefused(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 
@@ -149,7 +151,7 @@ func TestAPersonsNameWithAControlCharacterAtAnEdgeIsRefused(t *testing.T) {
 		}
 	}
 	assert.Empty(t, ada.invites(t), "no invite was stored")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 
 	assert.Equal(t, "Kim Lee", ada.invite(t, "\u00a0 Kim Lee\u3000", "kim@example.com").Name)
 }

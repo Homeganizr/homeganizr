@@ -33,6 +33,7 @@ func serveConfig(databaseURL string) config.Config {
 // serve refuses to start as the bootstrap superuser, before it listens: the
 // role check is part of start-up, not only a function.
 func TestServeRefusesASuperuser(t *testing.T) {
+	t.Parallel()
 	ownerURL, _ := testdb.Migrated(t)
 	logger, rec := logtest.New(t)
 	ctx := observability.WithLogger(t.Context(), logger)
@@ -46,6 +47,7 @@ func TestServeRefusesASuperuser(t *testing.T) {
 // and the database though it is no superuser and cannot bypass row-level
 // security.
 func TestServeRefusesTheMigrationRole(t *testing.T) {
+	t.Parallel()
 	ownerURL, _ := testdb.Migrated(t)
 	logger, rec := logtest.New(t)
 	ctx := observability.WithLogger(t.Context(), logger)
@@ -60,6 +62,7 @@ func TestServeRefusesTheMigrationRole(t *testing.T) {
 // serve sweeps expired sessions and stale counters at start-up and then on
 // its ticker, with the server's context, and stops the sweeper on shutdown.
 func TestServeSweepsOnATicker(t *testing.T) {
+	t.Parallel()
 	_, appURL := testdb.Migrated(t)
 	logger, rec := logtest.New(t)
 	ctx, cancel := context.WithCancel(observability.WithLogger(t.Context(), logger))

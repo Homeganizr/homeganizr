@@ -103,6 +103,9 @@ type appStack struct {
 	stopHub func()
 	// stopMail stops the mail worker, as a shutdown does, and waits for it.
 	stopMail func()
+	// mailIdle reports that the mail worker has no delivery left to make:
+	// none holds a place in its queue, or it has stopped.
+	mailIdle func() bool
 	// publicWith builds the public handler of this same app with the HTTP
 	// settings given (the request timeout is part of it), so that a test
 	// can set up under normal settings and put the part it tests under
@@ -129,26 +132,31 @@ func cheapHashing(maxConcurrent, maxWaiting, maxPerClient int) service.PasswordC
 	return cfg
 }
 
+// stackOption changes how one app stack is wired, for a test that puts a
+// pause or a fault between the app and its storage. It is per stack, never
+// shared state: the tests run in parallel.
+type stackOption func(*wiring)
+
 // newAppStack is the app stack with cheap password hashing.
-func newAppStack(t *testing.T, cfg config.Config) appStack {
+func newAppStack(t *testing.T, cfg config.Config, opts ...stackOption) appStack {
 	t.Helper()
-	return newAppStackHashing(t, cfg, cheapHashing)
+	return newAppStackHashing(t, cfg, cheapHashing, opts...)
 }
 
 // newAppStackHashing is the app stack, hashing passwords with hashing.
-func newAppStackHashing(t *testing.T, cfg config.Config, hashing func(int, int, int) service.PasswordConfig) appStack {
+func newAppStackHashing(t *testing.T, cfg config.Config, hashing func(int, int, int) service.PasswordConfig, opts ...stackOption) appStack {
 	t.Helper()
-	return newAppStackWithSender(t, cfg, hashing, make(capturedMail, 16))
+	return newAppStackWithSender(t, cfg, hashing, make(capturedMail, 16), opts...)
 }
 
-func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, int, int) service.PasswordConfig, mailbox capturedMail) appStack {
+func newAppStackWithSender(t *testing.T, cfg config.Config, hashing func(int, int, int) service.PasswordConfig, mailbox capturedMail, opts ...stackOption) appStack {
 	t.Helper()
-	return newAppStackSending(t, cfg, hashing, mailbox, mailbox)
+	return newAppStackSending(t, cfg, hashing, mailbox, mailbox, opts...)
 }
 
 // newAppStackSending is the app stack whose delivery worker sends through
 // sender; mailbox is what the stack's tests read (sender may deliver to it).
-func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, int) service.PasswordConfig, mailbox capturedMail, sender service.ConfirmationSender) appStack {
+func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, int) service.PasswordConfig, mailbox capturedMail, sender service.ConfirmationSender, opts ...stackOption) appStack {
 	t.Helper()
 	ownerURL, appURL := testdb.Migrated(t)
 	logger, rec := logtest.New(t)
@@ -175,12 +183,15 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 	m := observability.NewMetrics()
 	p := &pinger{}
 	checks, pings := eventstest.NewTicks(), eventstest.NewTicks()
-	a, err := wireApp(ctx, wiring{
+	wired := wiring{
 		pool: pool, health: p, cfg: cfg, reg: m.Registerer(), version: "t", now: c.Now, hashing: hashing,
 		liveChecks: checks.Ticker, livePings: pings.Ticker,
-		confirmationSender: sender, publicOrigin: "https://web.example.test", wrapDevices: deviceFault,
-		wrapInvites: inviteFault, wrapLive: liveFault,
-	})
+		confirmationSender: sender, publicOrigin: "https://web.example.test",
+	}
+	for _, opt := range opts {
+		opt(&wired)
+	}
+	a, err := wireApp(ctx, wired)
 	require.NoError(t, err)
 	mailCtx, stopMail := context.WithCancel(ctx)
 	mailDone := make(chan struct{})
@@ -227,6 +238,14 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 		passwords:     a.passwords,
 		stopHub:       stopHub,
 		stopMail:      stopMailWorker,
+		mailIdle: func() bool {
+			select {
+			case <-mailDone:
+				return true
+			default:
+				return a.confirmations.Pending() == 0
+			}
+		},
 		publicWith: func(h config.HTTPConfig) http.Handler {
 			return newPublicHandler(apiHandler, srv, m, h, logger, a.clients, nil)
 		},

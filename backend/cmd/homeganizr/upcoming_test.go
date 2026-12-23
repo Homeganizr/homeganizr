@@ -78,6 +78,7 @@ func thursdayBody(t *testing.T, title string, extra map[string]any) string {
 // 2026-12-05 09:00 UTC, so today is Saturday 5 December and the window is 6
 // December to 9 January), against a real database.
 func TestUpcomingFromCreationToActingEarly(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 
@@ -162,6 +163,7 @@ func TestUpcomingFromCreationToActingEarly(t *testing.T) {
 
 // A calendar task whose open occurrence is on Now has projections only.
 func TestUpcomingOfACalendarTaskOnNow(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	sat, err := json.Marshal(map[string]any{"title": "Water", "schedule": map[string]any{
@@ -180,6 +182,7 @@ func TestUpcomingOfACalendarTaskOnNow(t *testing.T) {
 }
 
 func TestUpcomingStaysInTheHousehold(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	bea := tasksAPI{s, s.createHousehold(t, "bea@example.com", "en")}

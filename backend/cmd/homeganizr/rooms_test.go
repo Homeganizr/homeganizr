@@ -96,6 +96,7 @@ func requireRefusal(t *testing.T, rec *httptest.ResponseRecorder, status int, co
 }
 
 func TestRoomsFromAddingToRemoving(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := roomsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 
@@ -150,6 +151,7 @@ func TestRoomsFromAddingToRemoving(t *testing.T) {
 }
 
 func TestRoomRefusals(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := roomsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kitchen := api.create(t, "Kitchen")
@@ -229,6 +231,7 @@ func TestRoomRefusals(t *testing.T) {
 }
 
 func TestRoomsNeedASignedInMember(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	id := uuid.New().String()
 	for _, tc := range []struct{ method, target, body string }{
@@ -248,6 +251,7 @@ func TestRoomsNeedASignedInMember(t *testing.T) {
 // A refusal is in the member's language (their saved language, set from the
 // request's when the household was created).
 func TestRoomMessagesAreTranslated(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	for lang, api := range map[string]roomsAPI{
 		"fr": {s, s.createHousehold(t, "ada@example.com", "fr")},
@@ -289,6 +293,7 @@ func TestRoomMessagesAreTranslated(t *testing.T) {
 
 // The limit and the order hold when members act at the same moment.
 func TestRoomLimitHoldsUnderConcurrentAdds(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := roomsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	me := decodeMe(t, api.do(t, http.MethodGet, "/api/v1/me", ""))
@@ -333,6 +338,7 @@ func TestRoomLimitHoldsUnderConcurrentAdds(t *testing.T) {
 // Adds, removals, reorders and renames at once: no lost room, no two rooms
 // in one place, and each reorder either takes effect whole or is refused.
 func TestRoomOrderHoldsUnderConcurrentChanges(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := roomsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	me := decodeMe(t, api.do(t, http.MethodGet, "/api/v1/me", ""))
@@ -447,6 +453,7 @@ func requireDistinctPlaces(t *testing.T, s appStack, household uuid.UUID) {
 }
 
 func TestOneHouseholdCannotChangeAnothersRooms(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := roomsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	bea := roomsAPI{s, s.createHousehold(t, "bea@example.com", "en")}
@@ -476,6 +483,7 @@ func TestOneHouseholdCannotChangeAnothersRooms(t *testing.T) {
 // it included, as a bare signal; the list a browser then reads is the
 // current one; another household hears nothing.
 func TestLiveRoomsChangedReachesTheHousehold(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := roomsAPI{s.appStack, adaCookie}
@@ -537,6 +545,7 @@ func TestLiveRoomsChangedReachesTheHousehold(t *testing.T) {
 // Names with accents, in any form, and names with invisible characters, as a
 // member would type or paste them, against the real database.
 func TestRoomNamesWithAccentsAndInvisibleCharacters(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := roomsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	post := func(name string) *httptest.ResponseRecorder {
@@ -589,6 +598,7 @@ func TestRoomNamesWithAccentsAndInvisibleCharacters(t *testing.T) {
 
 // A member who changes rooms too fast is told to wait; reading is free.
 func TestRoomWritesAreLimitedPerMember(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Rooms = config.RoomsConfig{WriteRatePerMinute: 60, WriteBurst: 2}
 	s := newAppStack(t, cfg)
@@ -620,6 +630,7 @@ func TestRoomWritesAreLimitedPerMember(t *testing.T) {
 // The session cookie is not read on a cross-site request that changes
 // something, so it is answered as not signed in, and nothing changes.
 func TestRoomChangesIgnoreTheCookieOnCrossSiteRequests(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := roomsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kitchen := api.create(t, "Kitchen")

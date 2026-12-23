@@ -75,7 +75,7 @@ func (s appStack) hold(t *testing.T, sql string, args ...any) (release func()) {
 
 // guardSetup is a member on a laptop and a phone, each its own device and
 // session, and the phone's device.
-func guardSetup(t *testing.T, build func() appStack) (s appStack, hooks *hookedDevices, laptop, phone *browser, phoneDevice uuid.UUID) {
+func guardSetup(t *testing.T, build func(...stackOption) appStack) (s appStack, hooks *hookedDevices, laptop, phone *browser, phoneDevice uuid.UUID) {
 	t.Helper()
 	s, hooks = hooked(t, build)
 	laptop = s.newMember(t, "ada@example.com")
@@ -142,6 +142,7 @@ func guardEnders(phoneDevice uuid.UUID) map[string]func(t *testing.T, s appStack
 // the creation of a credential; sent after the session ended it is refused
 // the same way; and the one that commits first stays.
 func TestARequestHeldWhileItsSessionEndsChangesNothing(t *testing.T) {
+	t.Parallel()
 	for _, req := range guardedRequests() {
 		for endName := range guardEnders(uuid.Nil) {
 			if req.name == "creating an agent token" && endName == "the device is removed" {
@@ -154,7 +155,8 @@ func TestARequestHeldWhileItsSessionEndsChangesNothing(t *testing.T) {
 				continue
 			}
 			t.Run(req.name+" while "+endName, func(t *testing.T) {
-				s, _, laptop, phone, phoneDevice := guardSetup(t, func() appStack { return newAppStack(t, proxiedConfig()) })
+				t.Parallel()
+				s, _, laptop, phone, phoneDevice := guardSetup(t, func(o ...stackOption) appStack { return newAppStack(t, proxiedConfig(), o...) })
 				end := guardEnders(phoneDevice)[endName]
 
 				release := req.hold(t, s)
@@ -181,7 +183,8 @@ func TestARequestHeldWhileItsSessionEndsChangesNothing(t *testing.T) {
 // ends the session. Were the creation not to hold the row, the removal would
 // end the session in the middle of it.
 func TestARemovalAskedDuringATokenCreationWaitsForIt(t *testing.T) {
-	s, _, laptop, phone, phoneDevice := guardSetup(t, func() appStack { return newAppStack(t, proxiedConfig()) })
+	t.Parallel()
+	s, _, laptop, phone, phoneDevice := guardSetup(t, func(o ...stackOption) appStack { return newAppStack(t, proxiedConfig(), o...) })
 	// The creation's transaction reads the tokens after it took the member's row.
 	release := s.hold(t, `LOCK TABLE agent_tokens IN ACCESS EXCLUSIVE MODE`)
 	var (
@@ -211,6 +214,7 @@ func TestARemovalAskedDuringATokenCreationWaitsForIt(t *testing.T) {
 // operation itself, which holds the member's row and devices until it
 // commits.
 func TestARequestHeldWhileTheMemberSignsOutEverywhereElseChangesNothing(t *testing.T) {
+	t.Parallel()
 	for _, req := range guardedRequests() {
 		if req.name == "reading the rooms" {
 			// A read runs on one snapshot taken when its work begins, which here
@@ -219,7 +223,8 @@ func TestARequestHeldWhileTheMemberSignsOutEverywhereElseChangesNothing(t *testi
 			continue
 		}
 		t.Run(req.name, func(t *testing.T) {
-			s, hooks, laptop, phone, _ := guardSetup(t, func() appStack { return newAppStack(t, proxiedConfig()) })
+			t.Parallel()
+			s, hooks, laptop, phone, _ := guardSetup(t, func(o ...stackOption) appStack { return newAppStack(t, proxiedConfig(), o...) })
 			// The request is made with a copy of the phone's cookies: the phone
 			// is one of the sessions the operation ends.
 			stolen := phone.copyOf()
@@ -260,7 +265,8 @@ func TestARequestHeldWhileTheMemberSignsOutEverywhereElseChangesNothing(t *testi
 // The reverse order: the request that commits first succeeds, and what it did
 // stays when the session ends right after.
 func TestARequestThatCommitsBeforeTheSessionEndsSucceeds(t *testing.T) {
-	s, _, laptop, phone, _ := guardSetup(t, func() appStack { return newAppStack(t, proxiedConfig()) })
+	t.Parallel()
+	s, _, laptop, phone, _ := guardSetup(t, func(o ...stackOption) appStack { return newAppStack(t, proxiedConfig(), o...) })
 	release := s.holdTasksLock(t, "ada@example.com")
 	var (
 		wg   sync.WaitGroup
@@ -284,7 +290,8 @@ func TestARequestThatCommitsBeforeTheSessionEndsSucceeds(t *testing.T) {
 // transactions passes the check: a request held there while the owner's
 // session ends sends nothing.
 func TestAnInviteHeldWhileTheOwnersSessionEndsStoresAndSendsNothing(t *testing.T) {
-	s, _, laptop, phone, phoneDevice := guardSetup(t, func() appStack { return newInviteAppStack(t, proxiedConfig()) })
+	t.Parallel()
+	s, _, laptop, phone, phoneDevice := guardSetup(t, func(o ...stackOption) appStack { return newInviteAppStack(t, proxiedConfig(), o...) })
 	release := s.holdMembersLock(t, "ada@example.com")
 	var (
 		wg   sync.WaitGroup
@@ -299,7 +306,7 @@ func TestAnInviteHeldWhileTheOwnersSessionEndsStoresAndSendsNothing(t *testing.T
 	wg.Wait()
 	requireRefusal(t, sent, http.StatusUnauthorized, "not_signed_in")
 	assert.Zero(t, s.rows(t, "invites"))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 }
 
 // The password check holds the asking device's row while it counts a try, and
@@ -309,9 +316,11 @@ func TestAnInviteHeldWhileTheOwnersSessionEndsStoresAndSendsNothing(t *testing.T
 // other. The token is created before the sign-out or refused with 401, never
 // a server error and never a wait for the database to break a deadlock.
 func TestCreatingATokenNeverDeadlocksWithSigningOutEverywhereElse(t *testing.T) {
+	t.Parallel()
 	for _, from := range []string{"the same session", "another session of the member"} {
 		t.Run(from, func(t *testing.T) {
-			s, hooks, laptop, phone, _ := guardSetup(t, func() appStack { return newAppStack(t, proxiedConfig()) })
+			t.Parallel()
+			s, hooks, laptop, phone, _ := guardSetup(t, func(o ...stackOption) appStack { return newAppStack(t, proxiedConfig(), o...) })
 			// The token is asked by the laptop's session, which holds the laptop's device
 			// in the middle of its password check; the sign-out comes from the same
 			// session, or from the phone, which makes the laptop's session end.
@@ -351,6 +360,7 @@ func TestCreatingATokenNeverDeadlocksWithSigningOutEverywhereElse(t *testing.T) 
 // signing out everywhere else, signing in, removing a member and a new
 // password, again and again.
 func TestTheSessionCheckNeverDeadlocksWithTheFlowsThatEndSessions(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	owner := membersAPI{s, ada.session()}

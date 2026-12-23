@@ -30,6 +30,7 @@ func saveMe(t *testing.T, s appStack, c *http.Cookie, body string) gen.Me {
 }
 
 func TestEveryChangeThatMeShowsRaisesItsVersion(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := tasksAPI{s, adaCookie}
@@ -67,6 +68,7 @@ func TestEveryChangeThatMeShowsRaisesItsVersion(t *testing.T) {
 }
 
 func TestTheSaveAnswerAndTheLiveMessageCarryTheSameVersion(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	conn := s.open(t, ada)
@@ -84,6 +86,7 @@ func TestTheSaveAnswerAndTheLiveMessageCarryTheSameVersion(t *testing.T) {
 // they commit, and a read afterwards returns the higher. A client that keeps
 // the higher version ends on the later save, whichever message came first.
 func TestSavesAtTheSameMomentAreCountedInOrder(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	phone := s.signIn(t, "ada@example.com")
@@ -151,6 +154,7 @@ func TestSavesAtTheSameMomentAreCountedInOrder(t *testing.T) {
 // member too: the join's answer and the read after are two versions, never
 // one version with two zones.
 func TestAJoinDuringAZoneChangeNeverSharesOneVersionBetweenTwoZones(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := tasksAPI{s, adaCookie}
@@ -195,7 +199,8 @@ func TestAJoinDuringAZoneChangeNeverSharesOneVersionBetweenTwoZones(t *testing.T
 	}()
 	require.Eventually(t, func() bool {
 		var n int
-		err := s.superuser.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`).Scan(&n)
+		err := s.superuser.QueryRow(ctx, `SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+			AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&n)
 		return err == nil && n == 1
 	}, 5*time.Second, 10*time.Millisecond, "the join is held at its commit")
 
@@ -246,6 +251,7 @@ func TestAJoinDuringAZoneChangeNeverSharesOneVersionBetweenTwoZones(t *testing.T
 // Two different states of Me never share a version, and a read afterwards
 // returns the highest version seen with the state of the last commit.
 func TestSavesAndZoneChangesAtTheSameMomentKeepOneStatePerVersion(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := tasksAPI{s, adaCookie}
@@ -329,6 +335,7 @@ func TestSavesAndZoneChangesAtTheSameMomentKeepOneStatePerVersion(t *testing.T) 
 // The owner-run trigger that adds one to the versions of a household's members
 // when its time zone changes reaches that household only.
 func TestAZoneChangeLeavesTheVersionsOfAnotherHouseholdAsTheyWere(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := tasksAPI{s, adaCookie}
