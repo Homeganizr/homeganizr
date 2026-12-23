@@ -56,6 +56,12 @@ type Room struct {
 	Name        string
 }
 
+// TaskPlace is the place a task is at, as a list shows it.
+type TaskPlace struct {
+	ID   uuid.UUID
+	Name string
+}
+
 // NewPlace is a place to add to the transaction's household, after the
 // others of its parent.
 type NewPlace struct {

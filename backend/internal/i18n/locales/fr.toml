@@ -774,7 +774,7 @@ other = "Les notes contiennent des caractères invisibles qui ne peuvent pas êt
 [error.member_not_found.task_assignee]
 other = "Cette personne n'est plus dans ton foyer. Choisis quelqu'un d'autre, ou personne."
 
-[error.room_not_found.task_room]
+[error.place_not_found.task_place]
 other = "Cette pièce n'existe plus. Choisis-en une autre, ou aucune pièce."
 
 [error.too_many_tasks.limit]

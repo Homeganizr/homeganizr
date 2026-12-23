@@ -100,16 +100,16 @@ func apiDate(d int) gen.OneOffOnDay {
 
 func TestTaskAnswers(t *testing.T) {
 	ctx, logs := logtest.Context(t, t.Context())
-	member, room := uuid.New(), uuid.New()
+	member, room, shelf := uuid.New(), uuid.New(), uuid.New()
 	task := store.Task{
 		ID: uuid.New(), Title: "Bins", Notes: "Blue",
 		Schedule:   schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.Deadline, Date: schedule.Date{Year: 2026, Month: 12, Day: 9}}},
-		AssigneeID: &member, RoomID: &room,
+		AssigneeID: &member, PlaceID: &shelf, RoomID: &room,
 	}
 	wantTask := `{"id":"` + task.ID.String() + `","title":"Bins","notes":"Blue",
 		"schedule":{"kind":"oneOff","when":{"mode":"deadline","date":"2026-12-09"}},
 		"miss_policy":"staysUntilHandled","paused":false,
-		"assignee_id":"` + member.String() + `","room_id":"` + room.String() + `"}`
+		"assignee_id":"` + member.String() + `","place_id":"` + shelf.String() + `","room_id":"` + room.String() + `"}`
 
 	t.Run("get", func(t *testing.T) {
 		resp, err := tasksHandler(stubTasks{task: task}).GetTask(ctx, gen.GetTaskRequestObject{TaskId: task.ID})
@@ -129,23 +129,23 @@ func TestTaskAnswers(t *testing.T) {
 	t.Run("create maps the body", func(t *testing.T) {
 		var got service.TaskInput
 		notes := "n"
-		body := &gen.TaskInput{Title: "Bins", Notes: &notes, Schedule: when(t, apiDate(7)), AssigneeId: &member, RoomId: &room}
+		body := &gen.TaskInput{Title: "Bins", Notes: &notes, Schedule: when(t, apiDate(7)), AssigneeId: &member, PlaceId: &shelf}
 		resp, err := tasksHandler(stubTasks{task: task, got: &got}).CreateTask(ctx, gen.CreateTaskRequestObject{Body: body})
 		require.NoError(t, err)
 		assert.IsType(t, gen.CreateTask201JSONResponse{}, resp)
 		assert.Equal(t, service.TaskInput{
-			Title: "Bins", Notes: "n", AssigneeID: &member, RoomID: &room,
+			Title: "Bins", Notes: "n", AssigneeID: &member, PlaceID: &shelf,
 			Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.ScheduledDay, Date: schedule.Date{Year: 2026, Month: 12, Day: 7}}},
 		}, got)
 	})
 	t.Run("update maps the body", func(t *testing.T) {
 		var got service.TaskInput
-		noRoom := true
-		body := &gen.TaskInput{Title: "Bins", NoRoom: &noRoom, Schedule: when(t, gen.OneOffNoDate{Mode: gen.NoDate})}
+		noPlace := true
+		body := &gen.TaskInput{Title: "Bins", NoPlace: &noPlace, Schedule: when(t, gen.OneOffNoDate{Mode: gen.NoDate})}
 		resp, err := tasksHandler(stubTasks{task: task, got: &got}).UpdateTask(ctx, gen.UpdateTaskRequestObject{TaskId: task.ID, Body: body})
 		require.NoError(t, err)
 		assert.IsType(t, gen.UpdateTask200JSONResponse{}, resp)
-		assert.Equal(t, service.TaskInput{Title: "Bins", NoRoom: true, Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}, got)
+		assert.Equal(t, service.TaskInput{Title: "Bins", NoPlace: true, Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}, got)
 	})
 	t.Run("a saved task says from which day it shows on Now", func(t *testing.T) {
 		later := schedule.Date{Year: 2026, Month: 12, Day: 14}
@@ -362,7 +362,7 @@ func TestTaskAnswers(t *testing.T) {
 		"notes too long":   {service.ErrNotesTooLong, "invalid_notes", i18n.ErrorInvalidNotesTooLong, "/notes"},
 		"notes characters": {service.ErrNotesUnusable, "invalid_notes", i18n.ErrorInvalidNotesCharacters, "/notes"},
 		"member not found": {service.ErrAssigneeNotFound, "member_not_found", i18n.ErrorTaskMemberNotFound, "/assignee_id"},
-		"room not found":   {service.ErrTaskRoomNotFound, "room_not_found", i18n.ErrorTaskRoomNotFound, "/room_id"},
+		"place not found":  {service.ErrTaskPlaceNotFound, "place_not_found", i18n.ErrorTaskPlaceNotFound, "/place_id"},
 	} {
 		cases["create "+name] = refusalCase{c.err, create, gen.CreateTask422JSONResponse{}, c.code, c.msg, c.field}
 		cases["update "+name] = refusalCase{c.err, update, gen.UpdateTask422JSONResponse{}, c.code, c.msg, c.field}

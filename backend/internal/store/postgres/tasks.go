@@ -227,12 +227,12 @@ func (r *TaskRepository) ListPaused(ctx context.Context) ([]store.ListedTask, er
 	if !slices.ContainsFunc(out, func(l store.ListedTask) bool { return l.Task.PlaceID != nil }) {
 		return out, nil
 	}
-	rooms, err := roomsOf(ctx, q, household)
+	places, err := placesOf(ctx, q, household)
 	if err != nil {
 		return nil, err
 	}
 	for i := range out {
-		out[i].Task, out[i].Room = inRoom(out[i].Task, rooms)
+		out[i].Task, out[i].Place, out[i].Room = placed(out[i].Task, places)
 	}
 	return out, nil
 }
@@ -256,46 +256,54 @@ func withRoom(ctx context.Context, q *gen.Queries, household uuid.UUID, row gen.
 	return t, nil
 }
 
-// roomsOf gives each current place, Home excepted, the room it is in.
-func roomsOf(ctx context.Context, q *gen.Queries, household uuid.UUID) (map[uuid.UUID]*store.Room, error) {
-	places, err := q.PlaceTree(ctx, household)
+// listedPlace is a current place and the room it is in.
+type listedPlace struct {
+	place store.TaskPlace
+	room  *store.Room
+}
+
+// placesOf gives each current place, Home excepted, with the room it is in.
+func placesOf(ctx context.Context, q *gen.Queries, household uuid.UUID) (map[uuid.UUID]listedPlace, error) {
+	rows, err := q.PlaceTree(ctx, household)
 	if err != nil {
 		return nil, fmt.Errorf("the places of the listed tasks: %w", err)
 	}
-	inside := make(map[uuid.UUID][]gen.PlaceTreeRow, len(places))
+	inside := make(map[uuid.UUID][]gen.PlaceTreeRow, len(rows))
 	var home uuid.UUID
-	for _, p := range places {
+	for _, p := range rows {
 		if p.ParentID == nil {
 			home = p.ID
 			continue
 		}
 		inside[*p.ParentID] = append(inside[*p.ParentID], p)
 	}
-	rooms := make(map[uuid.UUID]*store.Room, len(places))
-	var fill func(places []gen.PlaceTreeRow, room *store.Room)
-	fill = func(places []gen.PlaceTreeRow, room *store.Room) {
-		for _, p := range places {
-			rooms[p.ID] = room
+	places := make(map[uuid.UUID]listedPlace, len(rows))
+	var fill func(rows []gen.PlaceTreeRow, room *store.Room)
+	fill = func(rows []gen.PlaceTreeRow, room *store.Room) {
+		for _, p := range rows {
+			places[p.ID] = listedPlace{place: store.TaskPlace{ID: p.ID, Name: p.Name}, room: room}
 			fill(inside[p.ID], room)
 		}
 	}
 	for _, p := range inside[home] {
 		fill([]gen.PlaceTreeRow{p}, &store.Room{ID: p.ID, HouseholdID: household, Name: p.Name})
 	}
-	return rooms, nil
+	return places, nil
 }
 
-// inRoom is the task with the room its place is in. A place that is not
-// there was deleted after the task was read, as in withRoom.
-func inRoom(t store.Task, rooms map[uuid.UUID]*store.Room) (store.Task, *store.Room) {
+// placed is the task with the place it is at and the room of that place. A
+// place that is not there was deleted after the task was read, as in
+// withRoom.
+func placed(t store.Task, places map[uuid.UUID]listedPlace) (store.Task, *store.TaskPlace, *store.Room) {
 	if t.PlaceID == nil {
-		return t, nil
+		return t, nil, nil
 	}
-	room := rooms[*t.PlaceID]
-	if room != nil {
-		t.RoomID = &room.ID
+	p, ok := places[*t.PlaceID]
+	if !ok {
+		return t, nil, nil
 	}
-	return t, room
+	t.RoomID = &p.room.ID
+	return t, &p.place, p.room
 }
 
 // taskReference maps a task's reference to a member or place the household
@@ -525,18 +533,18 @@ func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurre
 	if !slices.ContainsFunc(out, func(o store.NowOccurrence) bool { return o.Task.PlaceID != nil }) {
 		return out, nil
 	}
-	rooms, err := roomsOf(ctx, q, household)
+	places, err := placesOf(ctx, q, household)
 	if err != nil {
 		return nil, err
 	}
 	for i := range out {
-		out[i].Task, out[i].Room = inRoom(out[i].Task, rooms)
+		out[i].Task, out[i].Place, out[i].Room = placed(out[i].Task, places)
 	}
 	return out, nil
 }
 
 // listedTask is the task of a row that carries a task's columns (without its
-// notes), with its member's name and colour. inRoom adds its room.
+// notes), with its member's name and colour. placed adds its place and room.
 func listedTask(household uuid.UUID, row gen.ListOpenOccurrencesRow) (store.ListedTask, error) {
 	task, err := taskFromRow(gen.Task{
 		ID: row.TaskID, HouseholdID: household, Title: row.Title,

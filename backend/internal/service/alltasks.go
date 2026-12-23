@@ -102,7 +102,7 @@ func (s *TaskService) ListTasks(ctx context.Context) (TaskList, error) {
 	}
 	running := make([]ranked, 0, len(open))
 	for _, o := range open {
-		r := RunningTask{ListedTask: store.ListedTask{Task: o.Task, Assignee: o.Assignee, Room: o.Room}}
+		r := RunningTask{ListedTask: store.ListedTask{Task: o.Task, Assignee: o.Assignee, Room: o.Room, Place: o.Place}}
 		switch schedule.NowSection(engineTask(o.Task), &schedule.Occurrence{Due: o.Due}, today) {
 		case schedule.Today:
 			r.Next = NextToday

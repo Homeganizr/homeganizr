@@ -26,6 +26,7 @@ func TestTaskListAnswer(t *testing.T) {
 	require.NoError(t, err)
 	member := store.Member{ID: uuid.New(), Name: "Kim", Colour: "lime"}
 	room := store.Room{ID: uuid.New(), Name: "Kitchen"}
+	shelf := store.TaskPlace{ID: uuid.New(), Name: "Top shelf"}
 	ids := make([]uuid.UUID, 6)
 	for i := range ids {
 		ids[i] = uuid.New()
@@ -38,7 +39,7 @@ func TestTaskListAnswer(t *testing.T) {
 	}
 	first := running(0, service.NextToday)
 	first.Task.TimeOfDay = at
-	first.Assignee, first.Room = &member, &room
+	first.Assignee, first.Room, first.Place = &member, &room, &shelf
 	list := service.TaskList{
 		Today: schedule.Date{Year: 2026, Month: 12, Day: 6},
 		Running: []service.RunningTask{
@@ -47,7 +48,7 @@ func TestTaskListAnswer(t *testing.T) {
 		},
 		Paused: []store.ListedTask{{
 			Task:     store.Task{ID: ids[5], Title: "p", Schedule: noDate, TimeOfDay: at, Paused: true},
-			Assignee: &member, Room: &room,
+			Assignee: &member, Room: &room, Place: &shelf,
 		}},
 	}
 
@@ -57,7 +58,7 @@ func TestTaskListAnswer(t *testing.T) {
 	raw, err := json.Marshal(resp)
 	require.NoError(t, err)
 	sch := `{"kind":"oneOff","when":{"mode":"noDate"}}`
-	who := `"assignee":{"id":"` + member.ID.String() + `","name":"Kim","colour":"lime"},"room":{"id":"` + room.ID.String() + `","name":"Kitchen"}`
+	who := `"assignee":{"id":"` + member.ID.String() + `","name":"Kim","colour":"lime"},"room":{"id":"` + room.ID.String() + `","name":"Kitchen"},"place":{"id":"` + shelf.ID.String() + `","name":"Top shelf"}`
 	row := func(i int, rest string) string {
 		return `{"id":"` + ids[i].String() + `","title":"t","schedule":` + sch + `,` + rest + `}`
 	}

@@ -617,6 +617,7 @@ func TestATaskShowsTheRoomItsPlaceIsIn(t *testing.T) {
 		assert.Equal(t, occ.ID, list[0].ID)
 		require.NotNil(t, list[0].Room)
 		assert.Equal(t, want, *list[0].Room)
+		assert.Equal(t, &store.TaskPlace{ID: box.ID, Name: "Box"}, list[0].Place)
 		got, err := NewTaskRepository().Get(ctx, task.ID)
 		require.NoError(t, err)
 		assert.Equal(t, &box.ID, got.PlaceID)
