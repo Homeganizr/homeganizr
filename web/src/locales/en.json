@@ -294,6 +294,7 @@
       "welcome": "Welcome home",
       "intro": "Sign in with the email your household added you with.",
       "countNotSaved": "A count may not have been saved.",
+      "pictureNotSaved": "A picture may not have been saved.",
       "email": "Email",
       "emailPlaceholder": "you@example.com",
       "password": "Password",

@@ -316,6 +316,7 @@
       "welcome": "Te damos la bienvenida",
       "intro": "Inicia sesión con el correo con el que tu hogar te añadió.",
       "countNotSaved": "Puede que un recuento no se haya guardado.",
+      "pictureNotSaved": "Puede que una foto no se haya guardado.",
       "email": "Correo electrónico",
       "emailPlaceholder": "tu@ejemplo.com",
       "password": "Contraseña",
@@ -1036,7 +1037,7 @@
   },
   "items": {
     "hereTitle": "Cosas aquí",
-    "homeTitle": "En {{name}}",
+    "homeTitle": "Cosas: {{name}}",
     "homeNote": "En ninguna zona",
     "loading": "Cargando las cosas…",
     "loadFailed": "No se pudieron cargar las cosas.",
