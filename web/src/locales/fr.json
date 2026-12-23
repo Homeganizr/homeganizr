@@ -1113,19 +1113,19 @@
   },
   "lists": {
     "label": "Listes",
-    "eyebrow": "Choses à regarder",
+    "eyebrow": "Objets à surveiller",
     "expiring": "Bientôt périmés",
     "low": "Bientôt épuisés",
     "expiringSub": "Les dates des 7 prochains jours et les dates déjà passées. Les plus proches d’abord.",
-    "lowSub": "Les objets dont il reste moins que ce que vous voulez garder.",
+    "lowSub": "Les objets dont il reste moins que ce que tu veux garder.",
     "expiringEmptyTitle": "Aucune date à venir",
     "expiringEmptyText": "Les objets avec une date de péremption apparaissent ici la semaine qui la précède.",
     "lowEmptyTitle": "Rien ne manque",
-    "lowEmptyText": "Donnez à un objet un nombre « à garder au minimum » et il apparaît ici quand il y en a moins.",
+    "lowEmptyText": "Remplis « Garder au moins » pour un objet : il apparaîtra ici quand il y en aura moins.",
     "quantity": "Quantité : {{quantity}}",
-    "lowLine": "Quantité : {{quantity}}, en garder au moins {{minimum}}",
+    "lowLine": "Reste : {{quantity}}, garder au moins {{minimum}}",
     "more": "Seuls les 200 premiers sont affichés.",
-    "left": "{{name}} n’est plus sur la liste."
+    "left": "{{name}} n’est plus dans la liste."
   },
   "label": {
     "eyebrow": "À coller sur l'endroit",
