@@ -212,6 +212,20 @@ describe("moving", () => {
     expect(within(dialog()).getByRole("button", { name: /Home › Kitchen/ })).toBeVisible();
   });
 
+  test("a level deleted elsewhere falls back to the nearest place still there, not to Home", async () => {
+    const put = `PUT /api/v1/places/${kitchen.id}/parent`;
+    const { user, state, signal } = await open(kitchen, () => ({ [put]: () => json(200, kitchen) }));
+    await user.click(moveKey());
+    await user.click(within(dialog()).getByRole("button", { name: /Garage/ }));
+    await user.click(within(dialog()).getByRole("button", { name: /Cupboard/ }));
+    state.places = [testHome, kitchen, garage, { ...shelf, parent_id: garage.id }];
+    signal();
+    await waitFor(() => expect(within(dialog()).queryByRole("button", { name: "Cupboard" })).toBeNull());
+    expect(within(dialog()).getByText("Home › Garage")).toBeVisible();
+    await user.click(confirm());
+    await waitFor(() => expect(server.bodies[put]).toEqual([{ parent_id: garage.id }]));
+  });
+
   test("a refusal from the server stays in the dialog as a plain note", async () => {
     const { user } = await open(cupboard, () => ({ [put]: () => error(409, "place_too_deep") }));
     await user.click(moveKey());

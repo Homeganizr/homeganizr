@@ -28,12 +28,14 @@ const searchPath = "M2 2h8v2H4v6H2zM4 10h6v2H4zM10 4h2v6h-2zM12 12h2v2h-2zM10 10
 export function PlacePicker({ places, moving, busy, problem, onChoose, onCancel, onConfirm }: Props) {
   const { t } = useTranslation();
   const home = homeOf(places)!;
-  const [asked, setAsked] = useState(moving.parent_id ?? home.id);
+  // The level browsed, as the path down to it: if it is removed elsewhere, the nearest place above it takes over.
+  const [trail, setTrail] = useState(() => chainOf(places, moving.parent_id ?? home.id).map((place) => place.id));
   const [query, setQuery] = useState("");
   const { say, region } = useAnnouncer();
-  // A level removed elsewhere falls back to Home.
-  const here = places.find((place) => place.id === asked) ?? home;
+  const here = trail.reduce((found, id) => places.find((place) => place.id === id) ?? found, home);
   const chain = chainOf(places, here.id);
+  if (chain.length !== trail.length || chain.some((place, at) => place.id !== trail[at]))
+    setTrail(chain.map((place) => place.id));
   const inside = (id: string) => chainOf(places, id).some((place) => place.id === moving.id);
 
   function refusal(): string | null {
@@ -54,7 +56,7 @@ export function PlacePicker({ places, moving, busy, problem, onChoose, onCancel,
   }, [level]);
 
   function go(id: string) {
-    setAsked(id);
+    setTrail(chainOf(places, id).map((place) => place.id));
     setQuery("");
     setLevel((n) => n + 1);
     onChoose();
