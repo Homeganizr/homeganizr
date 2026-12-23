@@ -49,3 +49,21 @@ RETURNING *;
 
 -- name: DeleteItem :one
 SELECT public.remove_item(@household_id::uuid, @id::uuid, @actor::uuid, @at::timestamptz)::boolean AS removed;
+
+-- name: ListExpiringItems :many
+-- The household's items that expire on a day or before it, the nearest first
+-- (items_expiring_idx, 00029).
+SELECT id, place_id, name, quantity, minimum, expires_on
+FROM items
+WHERE household_id = @household_id AND deleted_at IS NULL AND expires_on <= @until::date
+ORDER BY expires_on, name_key, id
+LIMIT @page::integer;
+
+-- name: ListLowItems :many
+-- The household's items with less than their minimum, by name
+-- (items_low_idx, 00029: its predicate is this comparison).
+SELECT id, place_id, name, quantity, minimum, expires_on
+FROM items
+WHERE household_id = $1 AND deleted_at IS NULL AND quantity < minimum
+ORDER BY name_key, id
+LIMIT @page::integer;
