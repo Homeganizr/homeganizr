@@ -486,9 +486,10 @@ func mailboxKey(email string) string {
 //
 // What a held message tells the owner: for an invite sent again they can
 // notice it (the new end never shows, a delivery mark stays), and that is
-// accepted. A first invite shows nothing, and must stay that way: held,
-// refused or accepted, it looks the same, so it is never marked as not
-// delivered (deliver).
+// accepted. A first invite shows nothing in the invite list, the answer or
+// the events, and must stay that way: there, held, refused or accepted, it
+// looks the same, so it is never marked as not delivered (deliver). This
+// does not cover timing on the shared mail worker.
 func (s *MembershipService) mailLimits(ctx context.Context, household uuid.UUID, email string) (mailCount, error) {
 	a := s.accounts
 	now := a.now()
