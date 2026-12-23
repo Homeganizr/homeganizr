@@ -31,7 +31,7 @@ async function remove(page: Page, name: string) {
   await removeKey(page).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(`The picture of ${name} is erased`);
-  await expect(dialog.getByRole("button", { name: words("en", "places.keepKey") })).toBeFocused();
+  await expect(dialog.getByRole("button", { name: words("en", "picture.keepKey") })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(image(page, name)).toBeVisible();
