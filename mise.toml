@@ -40,6 +40,7 @@ E2E_PORT = "{{ env.E2E_PORT | default(value='5199') }}"
 SCREENSHOT_PORT = "{{ env.SCREENSHOT_PORT | default(value='5198') }}"
 MAILPIT_SMTP_PORT = "{{ env.MAILPIT_SMTP_PORT | default(value='1025') }}"
 MAILPIT_WEB_PORT = "{{ env.MAILPIT_WEB_PORT | default(value='8025') }}"
+S3_PORT = "{{ env.S3_PORT | default(value='7070') }}"
 HOMEGANIZR_ADDR = "{{ env.HOMEGANIZR_ADDR | default(value=':' ~ env.BACKEND_PORT) }}"
 HOMEGANIZR_METRICS_ADDR = "{{ env.HOMEGANIZR_METRICS_ADDR | default(value='127.0.0.1:' ~ env.METRICS_PORT) }}"
 HOMEGANIZR_VALKEY_URL = "{{ env.HOMEGANIZR_VALKEY_URL | default(value='redis://localhost:' ~ env.VALKEY_PORT ~ '/0') }}"
@@ -53,6 +54,12 @@ HOMEGANIZR_MIGRATE_DATABASE_URL = "{{ env.HOMEGANIZR_MIGRATE_DATABASE_URL | defa
 # seeds rows on purpose past row-level security. The owner role is HOMEGANIZR_MIGRATE_DATABASE_URL's; only the user and
 # password of both are used, on each test's own database.
 HOMEGANIZR_TEST_SUPERUSER_URL = "{{ env.HOMEGANIZR_TEST_SUPERUSER_URL | default(value='postgres://' ~ env.POSTGRES_USER ~ ':' ~ env.POSTGRES_PASSWORD ~ '@localhost:' ~ env.POSTGRES_PORT ~ '/' ~ env.POSTGRES_DB ~ '?sslmode=disable') }}"
+# The object store the Go tests keep pictures in: compose.yaml's s3 service, which holds nothing else.
+HOMEGANIZR_TEST_S3_ENDPOINT = "{{ env.HOMEGANIZR_TEST_S3_ENDPOINT | default(value='http://localhost:' ~ env.S3_PORT) }}"
+HOMEGANIZR_TEST_S3_ACCESS_KEY = "{{ env.HOMEGANIZR_TEST_S3_ACCESS_KEY | default(value='homeganizr') }}"
+HOMEGANIZR_TEST_S3_SECRET_KEY = "{{ env.HOMEGANIZR_TEST_S3_SECRET_KEY | default(value='homeganizr-dev-only') }}"
+# Pictures of a local run, in a folder git ignores.
+HOMEGANIZR_PICTURES_DIR = "{{ env.HOMEGANIZR_PICTURES_DIR | default(value=config_root ~ '/.data/pictures') }}"
 # The role migrations grant their rights to.
 HOMEGANIZR_MIGRATE_APP_ROLE = "{{ env.HOMEGANIZR_MIGRATE_APP_ROLE | default(value=env.POSTGRES_APP_USER) }}"
 
@@ -99,10 +106,10 @@ run = [
 ]
 
 [tasks."db:up"]
-description = "Start PostgreSQL, Valkey and Mailpit, wait until ready, make sure the application and owner roles exist and the development database belongs to the owner"
+description = "Start PostgreSQL, Valkey, Mailpit and the tests' object store, wait until ready, make sure the application and owner roles exist and the development database belongs to the owner"
 depends = ["worktree:guard"]
 run = [
-  "docker compose up -d --wait postgres valkey mailpit",
+  "docker compose up -d --wait postgres valkey mailpit s3",
   "mise run db:role",
   "mise run db:handover",
 ]

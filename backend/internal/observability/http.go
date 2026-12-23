@@ -234,8 +234,14 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 // Recoverer, which sees the answer already sent). The failure itself, if any,
 // is logged at Error where it was handled, by whoever saw the expired context.
 func Timeout(d time.Duration) func(http.Handler) http.Handler {
+	return TimeoutBy(func(*http.Request) time.Duration { return d })
+}
+
+// TimeoutBy is Timeout with a deadline that depends on the request.
+func TimeoutBy(of func(*http.Request) time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			d := of(r)
 			ctx, cancel := context.WithTimeout(r.Context(), d)
 			sw := statusWriter(w, r)
 			defer func() {

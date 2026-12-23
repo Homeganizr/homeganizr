@@ -609,6 +609,10 @@ other = "this method is not allowed on this path"
 description = "A request whose body is not JSON. \"Content-Type: application/json\" is a technical header and stays as it is."
 other = "the request body must be JSON (Content-Type: application/json)"
 
+[error.unsupported_media_type.not_a_file]
+description = "A request that should carry a file and does not say so. \"Content-Type: application/octet-stream\" is a technical header and stays as it is."
+other = "the request body must be the file itself (Content-Type: application/octet-stream)"
+
 [error.not_signed_in.required]
 description = "A request that needs a signed-in member, sent without a valid session: the person never signed in, signed out, or their session ended after 30 days without use. The app usually shows the sign-in screen instead."
 other = "You're not signed in. Sign in and try again."
@@ -752,6 +756,42 @@ other = "Other changes are being saved right now. Nothing changed. Try again in 
 [error.unavailable.search_busy]
 description = "Things screen: the search for an item or a place could not be made because too many searches were being made at once."
 other = "The search is busy right now. Try again in a moment."
+
+[error.payload_too_large.picture]
+description = "Place and item screens: the picture file chosen is larger than 10 MB."
+other = "That picture is larger than 10 MB. Choose a smaller one."
+
+[error.unsupported_picture.format]
+description = "Place and item screens: the file chosen as a picture is not one the app accepts: a HEIC photo, a GIF, an SVG, a WebP that moves, or something that is no picture. JPEG, PNG and WebP are names and stay as they are."
+other = "That file can't be used. Choose a JPEG, PNG or WebP picture that doesn't move."
+
+[error.unreadable_picture.damaged]
+description = "Place and item screens: the file chosen as a picture is damaged or not whole, so it could not be read."
+other = "That picture can't be read. The file may be damaged. Try another one."
+
+[error.picture_too_many_pixels.limit]
+description = "Place and item screens: the picture chosen is so large in width and height that the server does not open it. The file itself may be small."
+other = "That picture is too large to open. Make it smaller, or choose another one."
+
+[error.too_many_pictures.limit]
+description = "Place and item screens: the household already has the most pictures its server allows. {{.Max}} is that number, such as 5000."
+other = "Your household already has {{.Max}} pictures, the most it can have. Remove one to add another."
+
+[error.upload_interrupted.incomplete]
+description = "Place and item screens: the picture did not reach the server whole, because the connection was cut or too slow."
+other = "The picture didn't arrive whole. Nothing changed. Try again."
+
+[error.unavailable.pictures_busy]
+description = "Place and item screens: a picture could not be saved because too many were being sent at once, or because the place where pictures are kept did not answer. Nothing changed; trying again works."
+other = "The picture couldn't be saved right now. Nothing changed. Try again in a moment."
+
+[error.unavailable.pictures_unread]
+description = "A picture could not be shown because the place where pictures are kept did not answer."
+other = "The picture can't be shown right now. Try again in a moment."
+
+[error.picture_not_found.missing]
+description = "A picture that no longer exists, for example because another member replaced or removed it a moment ago."
+other = "That picture doesn't exist anymore."
 
 [error.invalid_title.blank]
 description = "Task editor: the task's title is empty or only spaces."
@@ -1133,6 +1173,14 @@ other = 'argument "{{.Name}}" must hold strings, numbers or booleans'
 [error.invalid_arguments.not_scalar_or_list]
 description = "An AI agent's tool call with an argument of the wrong kind, where a list is also accepted. {{.Name}} is the argument."
 other = 'argument "{{.Name}}" must be a string, a number, a boolean or a list of them'
+
+[error.invalid_arguments.not_base64]
+description = "An AI agent's tool call whose file is not written in base64. {{.Name}} is the argument."
+other = "argument \"{{.Name}}\" must be the file's bytes in base64"
+
+[error.invalid_arguments.file_too_large]
+description = "An AI agent's tool call with a file larger than an agent may send. {{.Name}} is the argument, {{.Bytes}} the most bytes."
+other = 'the file in argument "{{.Name}}" must have at most {{.Bytes}} bytes: make it smaller'
 
 # Text of an MCP tool result that has no JSON body.
 

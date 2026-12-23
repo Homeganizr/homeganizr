@@ -2,6 +2,7 @@ package main
 
 import (
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -309,23 +310,27 @@ func TestCleanArgs(t *testing.T) {
 	})
 }
 
-func TestAddingMailpitPortsKeepsAnExistingBlock(t *testing.T) {
+// A block written before some of the ports existed keeps its place and its
+// services, and gets the ones it lacks.
+func TestAddingPortsKeepsAnExistingBlock(t *testing.T) {
 	const top = "/x/a"
 	const first = baseBlock
-	block := renderBlock(top, first)
-	lines := strings.Split(block, "\n")
-	var old []string
-	for _, line := range lines {
-		if !strings.HasPrefix(line, "MAILPIT_") {
-			old = append(old, line)
+	lines := strings.Split(renderBlock(top, first), "\n")
+	for had := firstPorts; had < len(portNames); had++ {
+		var old []string
+		for _, line := range lines {
+			name, _, _ := strings.Cut(line, "=")
+			if !slices.Contains(portNames[had:], name) {
+				old = append(old, line)
+			}
+		}
+		busy := func(port int) bool { return port < first+had }
+		updated, _, generated, err := ensure(top, strings.Join(old, "\n"), nil, busy)
+		require.NoError(t, err)
+		require.True(t, generated)
+		_, vars, _ := parseBlock(updated)
+		for i, name := range portNames {
+			assert.Equal(t, first+i, mustAtoi(t, vars[name]), "a block of %d ports: %s", had, name)
 		}
 	}
-	busy := func(port int) bool { return port < first+7 }
-	updated, _, generated, err := ensure(top, strings.Join(old, "\n"), nil, busy)
-	require.NoError(t, err)
-	require.True(t, generated)
-	_, vars, _ := parseBlock(updated)
-	assert.Equal(t, first, mustAtoi(t, vars["POSTGRES_PORT"]))
-	assert.Equal(t, first+7, mustAtoi(t, vars["MAILPIT_SMTP_PORT"]))
-	assert.Equal(t, first+8, mustAtoi(t, vars["MAILPIT_WEB_PORT"]))
 }

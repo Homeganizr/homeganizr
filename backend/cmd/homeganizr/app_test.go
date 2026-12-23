@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api"
+	"github.com/homeganizr/homeganizr/backend/internal/blob/blobtest"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
 	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/events/eventstest"
@@ -52,6 +53,7 @@ func appConfig(httpCfg config.HTTPConfig) config.Config {
 		Households: config.HouseholdsConfig{CreationOpen: true, CreationLimit: 50, CreationNetworkLimit: 500, CreationWindow: time.Hour},
 		Preview:    config.PreviewConfig{RatePerMinute: 600, Burst: 100},
 		Places:     config.PlacesConfig{WriteRatePerMinute: 6000, WriteBurst: 1000},
+		Pictures:   config.PicturesConfig{MaxPerHousehold: 5000, UploadRatePerMinute: 6000, UploadBurst: 1000},
 		Tasks:      config.TasksConfig{WriteRatePerMinute: 6000, WriteBurst: 1000, UndoWindow: service.DefaultUndoWindow, RollForwardInterval: time.Minute},
 		Invites: config.InvitesConfig{
 			Lifetime: 7 * 24 * time.Hour, HouseholdMailLimit: 20,
@@ -93,6 +95,10 @@ type appStack struct {
 	// rollForwarder is the roll-forward job serve runs on a ticker; tests
 	// call it directly (rollForward).
 	rollForwarder service.RollForwarder
+	// pictureEraser is the job that erases the files of the pictures that are
+	// gone, which serve runs on a ticker; tests call it directly.
+	pictureEraser service.PictureEraser
+	uploads       *service.UploadGate
 	// logger is the stack's logger, whose lines logs records.
 	logger *slog.Logger
 	// cookieName is the session cookie's name for the configuration.
@@ -187,6 +193,7 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 		pool: pool, health: p, cfg: cfg, reg: m.Registerer(), version: "t", now: c.Now, hashing: hashing,
 		liveChecks: checks.Ticker, livePings: pings.Ticker,
 		confirmationSender: sender, publicOrigin: "https://web.example.test",
+		pictures: blobtest.Disk(t),
 	}
 	for _, opt := range opts {
 		opt(&wired)
@@ -233,6 +240,8 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 		hub:           a.hub,
 		sweeper:       a.sweeper,
 		rollForwarder: a.rollForwarder,
+		pictureEraser: a.pictureEraser,
+		uploads:       a.uploads,
 		logger:        logger,
 		cookieName:    cookieName,
 		passwords:     a.passwords,

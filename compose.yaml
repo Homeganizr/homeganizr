@@ -123,6 +123,21 @@ services:
       - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
       - "127.0.0.1:${MAILPIT_WEB_PORT:-8025}:8025"
 
+  # An object store that speaks the S3 protocol, for the tests of the pictures
+  # kept in one (and to try that setting by hand). It has no volume: what it
+  # holds goes with the container. CI runs the same version.
+  s3:
+    image: versity/versitygw:v1.12.0
+    restart: unless-stopped
+    environment:
+      ROOT_ACCESS_KEY: homeganizr
+      ROOT_SECRET_KEY: homeganizr-dev-only
+      VGW_BACKEND: posix
+      VGW_BACKEND_ARG: /srv
+      VGW_VERSIONING_DIR: /mnt
+    ports:
+      - "127.0.0.1:${S3_PORT:-7070}:7070"
+
   # Backend in a container so that Alloy can collect its logs. Port 8080 is
   # published to localhost; the metrics port 9090 is not, Prometheus reaches it
   # as backend:9090 on the compose network.
@@ -153,6 +168,8 @@ services:
       # This stack serves plain HTTP on localhost: the session cookie cannot be
       # Secure-only here. Behind HTTPS, leave it on (the default).
       HOMEGANIZR_SESSION_COOKIE_SECURE: ${HOMEGANIZR_SESSION_COOKIE_SECURE:-false}
+    volumes:
+      - pictures:/data/pictures
     depends_on:
       postgres:
         condition: service_healthy
@@ -163,6 +180,7 @@ services:
 
 volumes:
   pgdata:
+  pictures:
   valkeydata:
   prometheusdata:
   lokidata:

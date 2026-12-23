@@ -37,9 +37,13 @@ func generatedTools() []Tool {
 		{Name: "list_places", Group: "things", ReadOnly: true},
 		{Name: "move_item", Group: "things", ReadOnly: false},
 		{Name: "move_place", Group: "things", ReadOnly: false},
+		{Name: "remove_item_picture", Group: "things", ReadOnly: false},
+		{Name: "remove_place_picture", Group: "things", ReadOnly: false},
 		{Name: "rename_place", Group: "things", ReadOnly: false},
 		{Name: "reorder_places", Group: "things", ReadOnly: false},
 		{Name: "search_things", Group: "things", ReadOnly: true},
+		{Name: "set_item_picture", Group: "things", ReadOnly: false},
+		{Name: "set_place_picture", Group: "things", ReadOnly: false},
 		{Name: "update_item", Group: "things", ReadOnly: false},
 		{Name: "update_me", Group: "you", ReadOnly: false},
 	}

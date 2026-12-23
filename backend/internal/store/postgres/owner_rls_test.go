@@ -297,6 +297,14 @@ var definerCoverage = map[string]string{
 	"remove_item":               "tenant policies only: TestOneHouseholdCannotReachAnothersItems",
 	"withdraw_invite":           "tenant policies only",
 	"claim_invite":              "tenant policies only",
+	// TestPictureFunctionsNeedTheirOwnerPolicies.
+	"picture_goes_with_its_thing": "owner policies: pictures_owner_read, pictures_owner_delete",
+	"picture_leaves_its_files":    "owner policies: picture_erasures_owner",
+	"picture_takes_its_files":     "owner policies: picture_erasures_owner",
+	"plan_picture":                "owner policies: picture_erasures_owner, pictures_owner_read",
+	"abandon_picture":             "owner policies: picture_erasures_owner",
+	"take_picture_erasures":       "owner policies: picture_erasures_owner",
+	"picture_erased":              "owner policies: picture_erasures_owner",
 	// A change of the time zone adds one to its members' versions
 	// (tenant policy members_tenant): TestEveryChangeThatMeShowsRaisesItsVersion.
 	"household_zone_moves_members": "tenant policies only (members_tenant): TestAZoneChangeLeavesTheVersionsOfAnotherHouseholdAsTheyWere",

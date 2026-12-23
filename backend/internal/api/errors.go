@@ -180,14 +180,20 @@ func MethodNotAllowed(w http.ResponseWriter, r *http.Request) {
 func MaxBody(n int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.ContentLength > n {
-				ctx := r.Context()
-				observability.Refused(ctx, http.StatusRequestEntityTooLarge, observability.RuleBodyTooLarge, "", i18n.Render(i18n.English, i18n.ErrorPayloadTooLargeBody, nil))
-				writeJSONError(w, http.StatusRequestEntityTooLarge, "payload_too_large", i18n.RenderContext(ctx, i18n.ErrorPayloadTooLargeBody, nil))
-				return
-			}
-			r.Body = http.MaxBytesReader(w, r.Body, n)
-			next.ServeHTTP(w, r)
+			limitBody(w, r, next, n, i18n.ErrorPayloadTooLargeBody)
 		})
 	}
+}
+
+// limitBody serves r with a body of at most n bytes, or refuses it with 413
+// and the message id.
+func limitBody(w http.ResponseWriter, r *http.Request, next http.Handler, n int64, id i18n.MessageID) {
+	if r.ContentLength > n {
+		ctx := r.Context()
+		observability.Refused(ctx, http.StatusRequestEntityTooLarge, observability.RuleBodyTooLarge, "", i18n.Render(i18n.English, id, nil))
+		writeJSONError(w, http.StatusRequestEntityTooLarge, "payload_too_large", i18n.RenderContext(ctx, id, nil))
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, n)
+	next.ServeHTTP(w, r)
 }

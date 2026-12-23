@@ -154,6 +154,17 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 10
+      # The object store of the picture tests, discarded with the job.
+      s3:
+        image: versity/versitygw:v1.12.0 # same version as compose.yaml
+        env:
+          ROOT_ACCESS_KEY: homeganizr
+          ROOT_SECRET_KEY: homeganizr-dev-only
+          VGW_BACKEND: posix
+          VGW_BACKEND_ARG: /srv
+          VGW_VERSIONING_DIR: /mnt
+        ports:
+          - 7070:7070
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-tools

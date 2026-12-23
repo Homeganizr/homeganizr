@@ -34,8 +34,17 @@ const (
 	groupExtension    = "x-mcp-group"
 	groupsExtension   = "x-mcp-groups"
 	readOnlyExtension = "x-mcp-read-only"
-	jsonType          = "application/json"
-	maxName           = 64 // MCP tool names are limited to 64 characters
+	// maxBodyExtension marks an operation that takes a file, and says how many
+	// bytes it may have; toolBytesExtension says how many an agent may send.
+	maxBodyExtension   = "x-max-body-bytes"
+	toolBytesExtension = "x-mcp-max-bytes"
+	jsonType           = "application/json"
+	fileType           = "application/octet-stream"
+	maxName            = 64 // MCP tool names are limited to 64 characters
+	// maxToolBytes is the most an agent may send as a file: in base64 it takes
+	// 1,000,000 characters, which leaves room for the rest of the call in the
+	// 1 MiB a request to /mcp has by default (http.max-body-bytes).
+	maxToolBytes = 750_000
 )
 
 var operationIDPattern = regexp.MustCompile(`^[a-z][a-zA-Z0-9]*$`)
@@ -56,6 +65,9 @@ type tool struct {
 	pathParams  []string
 	queryParams []string
 	body        bool
+	// fileBytes is how large the file an agent sends may be; 0 for a tool that
+	// takes none. The body argument then holds the file in base64.
+	fileBytes int64
 }
 
 // Generate reads the OpenAPI document at specPath and returns the source of
@@ -218,14 +230,30 @@ func classify(t *tool, doc *openapi3.T, op *openapi3.Operation, groups []string)
 }
 
 // checkBodyTypes refuses a request body that is not JSON, for every
-// operation, opted out of MCP or not. The pipeline reads a JSON body once,
+// operation, opted out of MCP or not, with one exception: an operation marked
+// with x-max-body-bytes takes a file (application/octet-stream) and nothing
+// else, which the handler reads itself. The pipeline reads a JSON body once,
 // strictly, and the handler receives that validated value; a form or
 // multipart body would be read a second time by the generated handler, which
 // merges in the query string and so skips the contract's rules. The pipeline
 // refuses such bodies with 415, so a contract that declares one could never
 // be served.
 func checkBodyTypes(op *openapi3.Operation) error {
+	limit, isFile, err := byteLimit(op, maxBodyExtension)
+	if err != nil {
+		return err
+	}
 	if op.RequestBody == nil || op.RequestBody.Value == nil {
+		if isFile {
+			return fmt.Errorf("%s: %d on an operation without a request body", maxBodyExtension, limit)
+		}
+		return nil
+	}
+	if isFile {
+		content := op.RequestBody.Value.Content
+		if len(content) != 1 || content[fileType] == nil || !op.RequestBody.Value.Required {
+			return fmt.Errorf("%s is for an operation that takes a file: its request body must be required and have the content type %s only", maxBodyExtension, fileType)
+		}
 		return nil
 	}
 	for _, ct := range sortedKeys(op.RequestBody.Value.Content) {
@@ -235,6 +263,45 @@ func checkBodyTypes(op *openapi3.Operation) error {
 		}
 	}
 	return nil
+}
+
+// byteLimit reads an extension that holds a number of bytes, and says whether
+// the operation has it.
+func byteLimit(op *openapi3.Operation, name string) (int64, bool, error) {
+	v, ok := op.Extensions[name]
+	if !ok {
+		return 0, false, nil
+	}
+	n, ok := v.(float64)
+	if !ok || n < 1 || n != float64(int64(n)) {
+		return 0, false, fmt.Errorf("%s must be a whole number of bytes, got %v", name, v)
+	}
+	return int64(n), true, nil
+}
+
+// fileArgument is the schema of the body argument of a tool that takes a file.
+func fileArgument(op *openapi3.Operation) (map[string]any, int64, error) {
+	most, _, err := byteLimit(op, maxBodyExtension)
+	if err != nil {
+		return nil, 0, err
+	}
+	limit, ok, err := byteLimit(op, toolBytesExtension)
+	switch {
+	case err != nil:
+		return nil, 0, err
+	case !ok:
+		return nil, 0, fmt.Errorf("an operation that takes a file says with %s how large the one an agent sends may be, or is marked \"%s: false\"", toolBytesExtension, extension)
+	case limit > most || limit > maxToolBytes:
+		return nil, 0, fmt.Errorf("%s: %d is more than %s (%d) or than a call can carry (%d)", toolBytesExtension, limit, maxBodyExtension, most, int64(maxToolBytes))
+	}
+	return map[string]any{
+		"type":            "string",
+		"contentEncoding": "base64",
+		"minLength":       1,
+		"maxLength":       (limit + 2) / 3 * 4,
+		"description": fmt.Sprintf("The bytes of the file, in base64 (the standard alphabet, padded). "+
+			"The file has at most %d bytes: make a larger one smaller first.", limit),
+	}, limit, nil
 }
 
 // shadowedBy returns another path of the contract with an operation for
@@ -377,7 +444,16 @@ func buildTool(method, path string, op *openapi3.Operation, pathParams openapi3.
 		}
 	}
 
-	if rb := op.RequestBody; rb != nil && rb.Value != nil {
+	if _, isFile := op.Extensions[maxBodyExtension]; isFile {
+		argument, limit, err := fileArgument(op)
+		if err != nil {
+			return tool{}, err
+		}
+		props["body"] = argument
+		required = append(required, "body")
+		t.body, t.fileBytes = true, limit
+		t.description += fmt.Sprintf("\n\nAn agent can send a file of at most %d bytes.", limit)
+	} else if rb := op.RequestBody; rb != nil && rb.Value != nil {
 		for ct := range rb.Value.Content {
 			if ct != jsonType {
 				return tool{}, fmt.Errorf("request body content type %q is not supported: only %s", ct, jsonType)
@@ -545,6 +621,9 @@ func render(opts Options, tools []tool) ([]byte, error) {
 		}
 		if t.body {
 			w("\t\t\tBody:        true,\n")
+		}
+		if t.fileBytes > 0 {
+			w("\t\t\tFileBytes:   %d,\n", t.fileBytes)
 		}
 		w("\t\t},\n")
 	}

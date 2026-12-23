@@ -7,6 +7,11 @@
 # on the host. The proxy must forward Host and Origin unchanged, the WebSocket
 # upgrade on /api/v1/live, and /mcp with its Authorization header.
 #
+# The proxy must also let pictures through. People send photos of up to 10 MB, and a proxy often
+# refuses a body above 1 MB or gives up after 60 seconds: allow 11 MB (for example, in Nginx,
+# client_max_body_size 11m) and 3 minutes for a request. If your proxy keeps copies of answers
+# (a cache), leave /api out of it.
+#
 # Set up:   cp .env.example .env       then fill in every empty value
 #           docker compose config      checks the file; a missing value stops it with a message
 # Start:    docker compose up -d
@@ -24,6 +29,9 @@
 #           (every night at HOMEGANIZR_BACKUP_TIME; the seven newest dumps stay. A dump with no
 #           household row is refused: on a stack with no household yet the backup reports an
 #           error and turns unhealthy, until the first household exists.)
+#           The backup folder holds the dumps and, in pictures/, the pictures they name. Keep and
+#           copy both: a dump without pictures/ restores everything but the pictures.
+#           Pictures kept in an object store (see .env.example) are NOT in the backup.
 # Restore a dump into a fresh stack (an empty volume, before the first `up -d`):
 #           docker compose up -d postgres
 #           docker compose --profile restore run --rm restore homeganizr-20261222T033000Z.dump
@@ -57,6 +65,9 @@ x-hardened: &hardened
 x-image: &image ghcr.io/homeganizr/homeganizr:${HOMEGANIZR_IMAGE_TAG:?set HOMEGANIZR_IMAGE_TAG in deploy/.env to a released version such as 1.2.3 (there is no latest)}
 
 x-postgres-image: &postgres-image postgres:18.7
+
+# Where the pictures are kept, disk or s3: the app, the backup and the restore must agree.
+x-pictures-storage: &pictures-storage ${HOMEGANIZR_PICTURES_STORAGE:-disk}
 
 services:
   # Checks what compose cannot: password strength and URL safety, the proxy
@@ -159,6 +170,22 @@ services:
         condition: service_healthy
     networks: [internal]
 
+  # Makes the volume of the pictures writable, then ends. An empty volume takes the owner and mode
+  # of the folder it is mounted on, and only the app's image has that folder: a restore uses the
+  # volume before the app does.
+  pictures-volume:
+    image: *image
+    <<: *hardened
+    network_mode: none
+    restart: "no"
+    logging: *logging
+    command: ["version"]
+    volumes:
+      - pictures:/data/pictures
+    depends_on:
+      preflight:
+        condition: service_completed_successfully
+
   homeganizr:
     image: *image
     <<: *hardened
@@ -180,7 +207,20 @@ services:
       HOMEGANIZR_SESSION_COOKIE_SECURE: ${HOMEGANIZR_SESSION_COOKIE_SECURE:-true}
       HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN: ${HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN:-true}
       HOMEGANIZR_LOG_LEVEL: ${HOMEGANIZR_LOG_LEVEL:-info}
+      # disk is the volume below. s3 is an object store, which the S3 values describe.
+      HOMEGANIZR_PICTURES_STORAGE: *pictures-storage
+      HOMEGANIZR_PICTURES_MAX_PER_HOUSEHOLD: ${HOMEGANIZR_PICTURES_MAX_PER_HOUSEHOLD:-5000}
+      HOMEGANIZR_PICTURES_S3_ENDPOINT: ${HOMEGANIZR_PICTURES_S3_ENDPOINT:-}
+      HOMEGANIZR_PICTURES_S3_REGION: ${HOMEGANIZR_PICTURES_S3_REGION:-us-east-1}
+      HOMEGANIZR_PICTURES_S3_BUCKET: ${HOMEGANIZR_PICTURES_S3_BUCKET:-}
+      HOMEGANIZR_PICTURES_S3_ACCESS_KEY_ID: ${HOMEGANIZR_PICTURES_S3_ACCESS_KEY_ID:-}
+      HOMEGANIZR_PICTURES_S3_SECRET_ACCESS_KEY: ${HOMEGANIZR_PICTURES_S3_SECRET_ACCESS_KEY:-}
+      HOMEGANIZR_PICTURES_S3_PATH_STYLE: ${HOMEGANIZR_PICTURES_S3_PATH_STYLE:-true}
+    volumes:
+      - pictures:/data/pictures
     depends_on:
+      pictures-volume:
+        condition: service_completed_successfully
       migrate:
         condition: service_completed_successfully
       postgres:
@@ -192,11 +232,12 @@ services:
       # out to the mail server.
       proxy: {}
 
-  # A nightly pg_dump into a folder on the host. See scripts/backup.sh.
+  # A nightly pg_dump and a copy of the pictures, into a folder on the host. See scripts/backup.sh.
   backup:
     image: *postgres-image
     <<: *hardened
     user: "999:999"
+    group_add: ["65532"] # the app's group, which may read the pictures
     init: true
     restart: unless-stopped
     logging: *logging
@@ -208,8 +249,10 @@ services:
       PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env (make one with the command openssl rand -hex 32)}
       PGDATABASE: homeganizr
       HOMEGANIZR_BACKUP_TIME: ${HOMEGANIZR_BACKUP_TIME:?set HOMEGANIZR_BACKUP_TIME in deploy/.env to a time of day in UTC, such as 03:30}
+      HOMEGANIZR_PICTURES_STORAGE: *pictures-storage
     volumes:
       - ./scripts:/deploy:ro
+      - pictures:/pictures:ro
       - type: bind
         source: ${HOMEGANIZR_BACKUP_DIR:?set HOMEGANIZR_BACKUP_DIR in deploy/.env to an existing folder on the host (see .env.example)}
         target: /backups
@@ -224,16 +267,20 @@ services:
       timeout: 5s
       retries: 1
     depends_on:
+      pictures-volume:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     networks: [internal]
 
-  # Restores a dump into an empty database. Not part of `up`: started by name, with its profile.
+  # Restores a dump into an empty database, with its pictures. Not part of `up`: started by name,
+  # with its profile.
   restore:
     profiles: ["restore"]
     image: *postgres-image
     <<: *hardened
     user: "999:999"
+    group_add: ["65532"] # the app's group, which may write the pictures
     restart: "no"
     logging: *logging
     entrypoint: ["/bin/bash", "/deploy/restore.sh"]
@@ -242,8 +289,10 @@ services:
       PGUSER: postgres
       PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/.env (make one with the command openssl rand -hex 32)}
       PGDATABASE: homeganizr
+      HOMEGANIZR_PICTURES_STORAGE: *pictures-storage
     volumes:
       - ./scripts:/deploy:ro
+      - pictures:/pictures
       - type: bind
         source: ${HOMEGANIZR_BACKUP_DIR:?set HOMEGANIZR_BACKUP_DIR in deploy/.env to an existing folder on the host (see .env.example)}
         target: /backups
@@ -253,6 +302,8 @@ services:
     tmpfs:
       - /tmp
     depends_on:
+      pictures-volume:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     networks: [internal]
@@ -269,4 +320,5 @@ networks:
 
 volumes:
   pgdata:
+  pictures:
   valkeydata:

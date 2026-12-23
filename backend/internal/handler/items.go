@@ -105,6 +105,7 @@ func (h *Handler) ListItems(ctx context.Context, req gen.ListItemsRequestObject)
 		out.Items[i] = gen.ItemRow{
 			Id: item.ID, PlaceId: item.PlaceID, Name: item.Name,
 			Quantity: item.Quantity, Minimum: item.Minimum, ExpiresOn: optionalDateToAPI(item.ExpiresOn),
+			Picture: pictureToAPI(item.Picture),
 		}
 	}
 	return out, nil
@@ -266,7 +267,7 @@ func (h *Handler) SearchThings(ctx context.Context, req gen.SearchThingsRequestO
 		if f.Kind == service.FoundPlace {
 			kind = gen.SearchResultKindPlace
 		}
-		out.Results[i] = gen.SearchResult{Kind: kind, Id: f.ID, Name: f.Name, Path: pathToAPI(f.Path)}
+		out.Results[i] = gen.SearchResult{Kind: kind, Id: f.ID, Name: f.Name, Path: pathToAPI(f.Path), Picture: pictureToAPI(f.Picture)}
 	}
 	return out, nil
 }
@@ -294,6 +295,7 @@ func locatedItemsToAPI(items []service.LocatedItem) []gen.LocatedItem {
 		out[i] = gen.LocatedItem{
 			Id: item.ID, PlaceId: item.PlaceID, Name: item.Name, Path: pathToAPI(item.Path),
 			Quantity: item.Quantity, Minimum: item.Minimum, ExpiresOn: optionalDateToAPI(item.ExpiresOn),
+			Picture: pictureToAPI(item.Picture),
 		}
 	}
 	return out
@@ -311,6 +313,7 @@ func itemToAPI(item store.Item) gen.Item {
 	out := gen.Item{
 		Id: item.ID, PlaceId: item.PlaceID, Name: item.Name,
 		Quantity: item.Quantity, Minimum: item.Minimum, ExpiresOn: optionalDateToAPI(item.ExpiresOn),
+		Picture: pictureToAPI(item.Picture),
 	}
 	if item.Notes != "" {
 		out.Notes = &item.Notes

@@ -48,12 +48,15 @@ type contract struct {
 	secured map[string]bool           // by "METHOD /path/{template}": needs a signed-in member
 	issues  map[string]bool           // by "METHOD /path/{template}": an answer sets a cookie
 	origin  *http.CrossOriginProtection
-	upgrade map[string]bool // by "METHOD /path/{template}": switches protocols (a 101 answer)
-	agents  map[string]bool // by "METHOD /path/{template}": offered to agents (not x-mcp: false)
+	upgrade map[string]bool  // by "METHOD /path/{template}": switches protocols (a 101 answer)
+	agents  map[string]bool  // by "METHOD /path/{template}": offered to agents (not x-mcp: false)
+	files   map[string]int64 // by "METHOD /path/{template}": takes a file of at most this many bytes (see upload.go)
 	options *openapi3filter.Options
-	auth    Authenticator
-	readers []Carrier
-	devices *DeviceCookie
+	// fileOptions leave the body alone: the handler reads it.
+	fileOptions *openapi3filter.Options
+	auth        Authenticator
+	readers     []Carrier
+	devices     *DeviceCookie
 }
 
 func newContract(spec *openapi3.T, cfg PipelineConfig) *contract {
@@ -65,6 +68,7 @@ func newContract(spec *openapi3.T, cfg PipelineConfig) *contract {
 		origin:  http.NewCrossOriginProtection(),
 		upgrade: map[string]bool{},
 		agents:  map[string]bool{},
+		files:   map[string]int64{},
 		auth:    cfg.Authenticator,
 		readers: cfg.Carriers,
 		devices: cfg.Devices,
@@ -77,6 +81,10 @@ func newContract(spec *openapi3.T, cfg PipelineConfig) *contract {
 			KeepValidatedValue: true,
 			AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
 		},
+		fileOptions: &openapi3filter.Options{
+			ExcludeRequestBody: true,
+			AuthenticationFunc: openapi3filter.NoopAuthenticationFunc,
+		},
 	}
 	for path, item := range spec.Paths.Map() {
 		for method, op := range item.Operations() {
@@ -84,6 +92,7 @@ func newContract(spec *openapi3.T, cfg PipelineConfig) *contract {
 			c.secured[method+" "+path] = secured(spec, op)
 			c.issues[method+" "+path] = setsProof(op)
 			c.upgrade[method+" "+path] = upgrades(op)
+			c.files[method+" "+path] = fileLimit(op)
 			c.agents[method+" "+path] = op.Extensions["x-mcp"] != false
 		}
 	}
@@ -97,17 +106,13 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		rctx := chi.RouteContext(ctx)
-		var pattern string
-		if rctx != nil && len(rctx.RoutePatterns) > 0 {
-			pattern = rctx.RoutePatterns[len(rctx.RoutePatterns)-1]
-		}
-		key := r.Method + " " + pattern
+		key := routeKey(r)
 		route := c.routes[key]
 		if route == nil {
 			// A route the router has and the contract does not: never let it
 			// through unchecked.
 			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "route not in the contract",
-				slog.String(observability.KeyMethod, observability.MethodLabel(r.Method)), slog.String(observability.KeyRoute, pattern))
+				slog.String(observability.KeyMethod, observability.MethodLabel(r.Method)), slog.String(observability.KeyRoute, strings.TrimPrefix(key, r.Method+" ")))
 			writeJSONError(w, http.StatusInternalServerError, "internal", i18n.RenderContext(ctx, i18n.ErrorInternalUnexpected, nil))
 			return
 		}
@@ -116,9 +121,17 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 			writeJSONError(w, http.StatusBadRequest, "invalid_request", i18n.RenderContext(ctx, i18n.ErrorInvalidRequestWrongOperation, nil))
 			return
 		}
-		// The API takes JSON bodies only (see strictjson.go). A body without
-		// a Content-Type is left to the validator, which refuses it too.
-		if ct := r.Header.Get("Content-Type"); ct != "" && hasBody(r) && !isJSONContentType(ct) {
+		takesFile, options := c.files[key] > 0, c.options
+		if takesFile {
+			options = c.fileOptions
+			if !isFile(r.Header.Get("Content-Type")) {
+				refuseNotAFile(w, r)
+				return
+			}
+		}
+		// Every other operation takes JSON only (see strictjson.go). A body
+		// without a Content-Type is left to the validator, which refuses it too.
+		if ct := r.Header.Get("Content-Type"); ct != "" && !takesFile && hasBody(r) && !isJSONContentType(ct) {
 			observability.Refused(ctx, http.StatusUnsupportedMediaType, observability.RuleContentType, "", i18n.Render(i18n.English, i18n.ErrorUnsupportedMediaTypeNoJSON, nil))
 			writeJSONError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", i18n.RenderContext(ctx, i18n.ErrorUnsupportedMediaTypeNoJSON, nil))
 			return
@@ -182,12 +195,19 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 				params[name] = v
 			}
 		}
+		checked := r
+		if takesFile {
+			// The validator buffers a body for its security step whatever its
+			// options say: it gets a request without the file.
+			checked = r.WithContext(ctx)
+			checked.Body = http.NoBody
+		}
 		err := openapi3filter.ValidateRequest(ctx, &openapi3filter.RequestValidationInput{
-			Request:     r,
+			Request:     checked,
 			PathParams:  params,
 			QueryParams: r.URL.Query(),
 			Route:       route,
-			Options:     c.options,
+			Options:     options,
 		})
 		if err != nil {
 			status := http.StatusInternalServerError
@@ -197,6 +217,9 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 			}
 			writeError(ctx, err, w, status)
 			return
+		}
+		if takesFile {
+			r.Body = newUpload(w, r)
 		}
 		if afterWrite == nil {
 			next.ServeHTTP(w, r)

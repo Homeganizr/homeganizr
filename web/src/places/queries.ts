@@ -113,6 +113,9 @@ function invalidatePlaces(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: placeKeys.list, exact: true });
 }
 
+/** Reads the places again, after a write that the list shows. */
+export const refreshPlaces = invalidatePlaces;
+
 /** The live message `places.changed` carries no list: it only says that the entry is out of date. */
 export function applyPlacesChanged(queryClient: QueryClient) {
   void invalidatePlaces(queryClient);

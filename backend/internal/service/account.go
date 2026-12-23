@@ -55,6 +55,7 @@ const (
 	LimitPreview     = "preview"      // too many schedule previews from one member
 	LimitPlaceWrites = "place_writes" // too many changes to places and items from one member
 	LimitSearch      = "search"       // too many searches from one member
+	LimitPictures    = "pictures"     // too many pictures sent by one member
 	LimitTaskWrites  = "task_writes"  // too many changes to tasks from one member
 )
 
