@@ -97,14 +97,14 @@ ALTER TABLE public.places
     ADD CONSTRAINT places_home_stays CHECK (parent_id IS NOT NULL OR deleted_at IS NULL),
     -- Deferred, so that an order is written row by row. A deleted place has
     -- no live_position (00013). Also the index that finds a place's children.
-    ADD CONSTRAINT places_parent_position_key UNIQUE (household_id, parent_id, live_position)
+    -- This key and places_parent_name_key are by the parent alone: an id is
+    -- unique in the whole table, and places_parent_fkey keeps a parent in the
+    -- household. With the household in front, missing or old statistics would
+    -- make them look as good for finding a place by its id as the key on ids,
+    -- and each such lookup would read all the household's places.
+    ADD CONSTRAINT places_parent_position_key UNIQUE (parent_id, live_position)
         DEFERRABLE INITIALLY DEFERRED;
 CREATE UNIQUE INDEX places_one_home_key ON public.places (household_id) WHERE parent_id IS NULL;
--- By the parent alone: an id is unique in the whole table, and
--- places_parent_fkey keeps a parent in the household. With the household in
--- front, a table without statistics yet would make this index look as good
--- for finding a place by its id as the one on ids, and each such lookup would
--- read all the household's places.
 CREATE UNIQUE INDEX places_parent_name_key ON public.places (parent_id, name_key) WHERE deleted_at IS NULL;
 
 ALTER TABLE public.agent_tokens FORCE ROW LEVEL SECURITY;
@@ -122,7 +122,7 @@ DECLARE
     above uuid := NEW.parent_id;
     next_above uuid;
     depth integer := 1; -- the places from Home down to NEW, NEW included
-    height integer := 0; -- the levels below NEW
+    level uuid[]; -- the places of one level below NEW
 BEGIN
     IF TG_OP = 'UPDATE' THEN
         IF NEW.parent_id IS NOT DISTINCT FROM OLD.parent_id THEN
@@ -159,27 +159,33 @@ BEGIN
         above := next_above;
     END LOOP;
 
-    IF TG_OP = 'UPDATE' THEN
-        -- Each level is a lookup of its own (OFFSET 0 keeps it one): joined,
-        -- PostgreSQL may read all the household's places for it, and
-        -- remove_place runs this for each place that moves up.
-        WITH RECURSIVE inside AS (
-            SELECT p.id, 1 AS level FROM public.places p
-            WHERE p.household_id = NEW.household_id AND p.parent_id = NEW.id AND p.deleted_at IS NULL
-            UNION ALL
-            SELECT p.id, i.level + 1 FROM inside i CROSS JOIN LATERAL (
-                SELECT q.id FROM public.places q
-                WHERE q.household_id = NEW.household_id AND q.parent_id = i.id AND q.deleted_at IS NULL
-                OFFSET 0
-            ) p
-            WHERE i.level < 10
-        )
-        SELECT coalesce(max(level), 0) INTO height FROM inside;
-        IF depth + height > 10 THEN
+    IF TG_OP = 'INSERT' THEN
+        RETURN NEW;
+    END IF;
+
+    -- A move to the place that holds the old parent shortens every path, so
+    -- what is below NEW needs no reading. remove_place makes this move for
+    -- each place it moves up, so it is found by an id: a search by parent
+    -- could read, each time, all the places already moved.
+    SELECT p.parent_id INTO next_above FROM public.places p
+    WHERE p.household_id = NEW.household_id AND p.id = OLD.parent_id;
+    IF next_above = NEW.parent_id THEN
+        RETURN NEW;
+    END IF;
+
+    -- One level at a time: PostgreSQL cannot estimate a recursion, and may
+    -- spend longer on preparing one than on running it.
+    level := ARRAY[NEW.id];
+    LOOP
+        SELECT array_agg(p.id) INTO level FROM public.places p
+        WHERE p.household_id = NEW.household_id AND p.parent_id = ANY (level) AND p.deleted_at IS NULL;
+        EXIT WHEN level IS NULL;
+        depth := depth + 1;
+        IF depth > 10 THEN
             RAISE EXCEPTION 'a path has at most 10 places'
                 USING ERRCODE = 'check_violation', TABLE = 'places', CONSTRAINT = 'places_max_depth';
         END IF;
-    END IF;
+    END LOOP;
     RETURN NEW;
 END
 $$;
@@ -245,7 +251,8 @@ DECLARE
     up uuid;
     up_is_home boolean;
     spot integer;
-    children integer;
+    first_inside integer;
+    last_inside integer;
 BEGIN
     IF p_household IS DISTINCT FROM NULLIF(current_setting('app.household_id', true), '')::uuid THEN
         RETURN false;
@@ -272,16 +279,17 @@ BEGIN
     UPDATE public.places SET deleted_at = p_at, deleted_by = p_actor
     WHERE household_id = p_household AND id = p_id;
 
-    SELECT count(*) INTO children FROM public.places
+    -- The places inside keep their distances, so none needs a rank: ranked in
+    -- a join with the table itself, old statistics make PostgreSQL compare
+    -- each of them with each place of the household.
+    SELECT min(position), max(position) INTO first_inside, last_inside FROM public.places
     WHERE household_id = p_household AND parent_id = p_id AND deleted_at IS NULL;
-    IF children > 1 THEN
-        UPDATE public.places SET position = position + children - 1, updated_at = p_at
+    IF last_inside > first_inside THEN
+        UPDATE public.places SET position = position + last_inside - first_inside, updated_at = p_at
         WHERE household_id = p_household AND parent_id = up AND deleted_at IS NULL AND position > spot;
     END IF;
-    UPDATE public.places c SET parent_id = up, position = spot + o.rank, updated_at = p_at
-    FROM (SELECT id, (row_number() OVER (ORDER BY position, id) - 1)::integer AS rank FROM public.places
-        WHERE household_id = p_household AND parent_id = p_id AND deleted_at IS NULL) AS o
-    WHERE c.household_id = p_household AND c.id = o.id;
+    UPDATE public.places SET parent_id = up, position = spot + position - first_inside, updated_at = p_at
+    WHERE household_id = p_household AND parent_id = p_id AND deleted_at IS NULL;
     RETURN true;
 END
 $$;
