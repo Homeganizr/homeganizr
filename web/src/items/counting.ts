@@ -17,8 +17,8 @@ import { invalidateItems, readNumberOf, readsSoFar } from "./queries";
  *
  * The queue belongs to the session, not to a screen: a run is sent when the member leaves, and its answer is still
  * heard. When the window is hidden or closed, what is pending is sent at once, beside a request on its way. A refused
- * or failed change drops what was pending, never sends it again, and says so. Signing out waits for every count to be
- * answered, and does not happen if one was not saved (see `beforeSignOut`).
+ * or failed change drops what was pending, never sends it again, and says so. Signing out waits a little for the
+ * answers, and says on the sign-in screen when one did not confirm (see `beforeSignOut`).
  */
 export const countQuietMs = 700;
 export const quantityLimit = 9999;
@@ -238,19 +238,19 @@ function settle(queryClient: QueryClient, itemId: string): Promise<boolean> | nu
   });
 }
 
-// Signing out ends the session the pending presses belong to: they are sent, and answered, first. A change that was not
-// saved, now or earlier with its note never on screen, stops the sign-out once, so that it is not lost unsaid.
-beforeSignOut.add((queryClient) => {
-  const store = storeOf(queryClient);
-  const waits = [...store.items.keys()].flatMap((itemId) => settle(queryClient, itemId) ?? []);
-  if (store.unseen && store.snapshot.problem) waits.push(Promise.resolve(false));
-  if (waits.length === 0) return null;
-  return Promise.all(waits).then((saved) => {
-    const all = saved.every(Boolean);
-    // The sign-out note says it.
-    if (!all) store.unseen = false;
-    return all;
-  });
+// Signing out ends the session the pending presses belong to: all of them are sent at once, beside a request on its way,
+// and their answers awaited for as long as sign-out waits. A change that failed earlier, with its note never on screen,
+// counts as not saved too.
+beforeSignOut.add({
+  send(queryClient) {
+    flushForGood(queryClient);
+    const waits = [...storeOf(queryClient).items.keys()].flatMap((itemId) => settle(queryClient, itemId) ?? []);
+    return waits.length > 0 ? Promise.all(waits).then((saved) => saved.every(Boolean)) : null;
+  },
+  lost(queryClient) {
+    const store = storeOf(queryClient);
+    return store.unseen && store.snapshot.problem !== null;
+  },
 });
 
 /** For a screen that shows quantities and keys to change them. Leaving it sends what is pending. */

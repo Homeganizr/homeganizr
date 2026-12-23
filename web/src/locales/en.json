@@ -23,8 +23,7 @@
     },
     "signOut": "Sign out",
     "signedInAs": "Signed in as {{name}}",
-    "signOutFailed": "We couldn't sign you out, so you're still signed in. Try again in a moment.",
-    "signOutCountNotSaved": "A count may not have been saved, so you're still signed in. Press Sign out again to sign out anyway."
+    "signOutFailed": "We couldn't sign you out, so you're still signed in. Try again in a moment."
   },
   "filters": {
     "who": "Who",
@@ -294,6 +293,7 @@
       "player": "Player sign-in",
       "welcome": "Welcome home",
       "intro": "Sign in with the email your household added you with.",
+      "countNotSaved": "A count may not have been saved.",
       "email": "Email",
       "emailPlaceholder": "you@example.com",
       "password": "Password",

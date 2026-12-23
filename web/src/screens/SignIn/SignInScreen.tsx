@@ -5,7 +5,7 @@ import { ServerMessage } from "../../api/serverMessage";
 import { Button } from "../../components/Button/Button";
 import { TextInput } from "../../components/TextInput/TextInput";
 import { Heading, Label } from "../../components/Type/Type";
-import { useCookieRequest, useHouseholdCreation, useSignIn } from "../../session/queries";
+import { useCookieRequest, useCountNotSaved, useHouseholdCreation, useSignIn } from "../../session/queries";
 import { AuthLayout, authStyles as styles } from "../Auth/AuthLayout";
 import { NoteRegion, useNote } from "../Auth/Note";
 
@@ -45,6 +45,7 @@ export function SignInScreen() {
   const signIn = useSignIn();
   const once = useCookieRequest(); // one press, one request; confirmation also uses this slot
   const creationOpen = useHouseholdCreation().data?.open === true;
+  const countNotSaved = useCountNotSaved();
 
   // What each field carries when a note is about it (its reason is read with it). Made here: attributes are text to the linter.
   const marks = { email: about("email"), password: about("password") };
@@ -110,6 +111,12 @@ export function SignInScreen() {
         {t("screens.signIn.welcome")}
       </Heading>
       <p className={styles.intro}>{t("screens.signIn.intro")}</p>
+
+      {countNotSaved ? (
+        <p role="status" className={styles.notice}>
+          {t("screens.signIn.countNotSaved")}
+        </p>
+      ) : null}
 
       <form ref={form} className={styles.form} onSubmit={submit} noValidate>
         <NoteRegion noteKey={noteKey} noteId={noteId}>

@@ -17,8 +17,11 @@ export function CountNote({ counting }: { counting: ReturnType<typeof useCountin
   useEffect(() => {
     saw.current = counting.sawProblem;
   });
+  const note = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     if (!counting.problem) return;
+    // Below a long list it would be off screen, and it counts as seen.
+    note.current?.scrollIntoView?.({ block: "nearest" });
     seen.current = true;
     saw.current();
   }, [counting.problem]);
@@ -42,7 +45,11 @@ export function CountNote({ counting }: { counting: ReturnType<typeof useCountin
 
   return (
     <div role="status" aria-live="polite">
-      {counting.problem ? <p className={styles.note}>{sentence(counting.problem)}</p> : null}
+      {counting.problem ? (
+        <p ref={note} className={styles.note}>
+          {sentence(counting.problem)}
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { useSignOutFailure } from "../session/queries";
+import { useSignOutFailed } from "../session/queries";
 import styles from "./AppShell.module.css";
 
 /**
@@ -10,16 +10,16 @@ import styles from "./AppShell.module.css";
  */
 export function SignOutNote() {
   const { t } = useTranslation();
-  const failure = useSignOutFailure();
+  const failed = useSignOutFailed();
   const note = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
     note.current?.scrollIntoView?.({ block: "nearest" });
-  }, [failure]);
+  }, [failed]);
   return (
     <div role="status">
-      {failure ? (
+      {failed ? (
         <p ref={note} className={styles.note}>
-          {failure === "not_saved" ? t("shell.signOutCountNotSaved") : t("shell.signOutFailed")}
+          {t("shell.signOutFailed")}
         </p>
       ) : null}
     </div>
