@@ -93,6 +93,8 @@ for (const viewport of [phone, computer]) {
         roomId: shelf,
         when: { mode: "scheduledDay", date: day },
       });
+      // on the same day with no place, so that a room's filter has something to take away
+      await createTask(context.request, { title: "Water the lawn", when: { mode: "scheduledDay", date: day } });
       for (const [path, heading] of [
         ["/upcoming", "Upcoming"],
         ["/tasks", "All tasks"],
@@ -102,7 +104,11 @@ for (const viewport of [phone, computer]) {
         const row = page.getByRole("main").getByRole("listitem").filter({ hasText: "Oil the hinges" });
         await expect(row.getByText("Top shelf", { exact: true })).toBeVisible();
         await expect(row).not.toContainText("Cupboard");
+        const other = page.getByRole("main").getByRole("listitem").filter({ hasText: "Water the lawn" });
+        await expect(other).toBeVisible();
         await editor.choose(page, "Kitchen");
+        // the other task leaving shows that the filtered list is the one drawn
+        await expect(other).toHaveCount(0);
         await expect(row).toBeVisible();
         await editor.choose(page, "Garage");
         await expect(row).toHaveCount(0);
@@ -142,9 +148,13 @@ for (const viewport of [phone, computer]) {
       });
       expect(made.isError).toBe(false);
       expect(made.data).toMatchObject({ place_id: shelf, room_id: kitchen });
+      await createTask(context.request, { title: "Sweep outside" });
       await openNow(page);
       await expect(chip(page, "Agent wipes", "Top shelf")).toBeVisible();
+      await expect(now.row(page, "Sweep outside")).toBeVisible();
       await editor.choose(page, "Kitchen");
+      // the task with no place leaving shows that the filtered list is the one drawn
+      await expect(now.row(page, "Sweep outside")).toHaveCount(0);
       await expect(now.row(page, "Agent wipes")).toBeVisible();
     });
   });

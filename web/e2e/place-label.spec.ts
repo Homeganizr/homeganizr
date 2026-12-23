@@ -35,6 +35,26 @@ const beside = (page: Page) =>
       .map((element) => `${element.tagName} ${element.textContent?.slice(0, 40)}`),
   );
 
+/**
+ * Signs a member in from a sign-in page whose history entry holds `from` as the way back, and says where that led
+ * and which requests left for another host.
+ */
+async function signInWithReturnAddress(page: Page, member: { email: string; password: string }, from: string) {
+  const away: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).hostname.endsWith("elsewhere.example")) away.push(request.url());
+  });
+  await open(page, "/signin", "Welcome home");
+  // the history entry's state is where the app keeps the way back; a crafted one is planted and reloaded
+  await page.evaluate((target) => history.replaceState({ usr: { from: target }, key: "crafted", idx: 0 }, ""), from);
+  await page.reload();
+  expect(await page.evaluate(() => (history.state as { usr: { from: string } }).usr.from)).toBe(from);
+  await fillSignIn(page, member.email, member.password);
+  await submitSignIn(page).click();
+  await expect(page).not.toHaveURL(/\/signin$/);
+  return away;
+}
+
 const overflow = (element: Locator) => element.evaluate((e) => e.scrollWidth - e.clientWidth);
 
 for (const viewport of [phone, computer]) {
@@ -138,6 +158,21 @@ for (const viewport of [phone, computer]) {
       }
     });
 
+    // the control for the cases below: an address planted the same way is followed when it stays in the app
+    test("follows a return address of the app's own", async ({ context, browser, baseURL }) => {
+      const member = await createMember(context.request);
+      const visitor = await newBrowserContext(browser, { viewport, baseURL });
+      try {
+        const page = await visitor.newPage();
+        const away = await signInWithReturnAddress(page, member, "/things");
+        await expect(page.getByRole("heading", { level: 1, name: "Things", exact: true })).toBeVisible();
+        expect(new URL(page.url()).pathname).toBe("/things");
+        expect(away).toEqual([]);
+      } finally {
+        await visitor.close();
+      }
+    });
+
     for (const from of [
       "https://elsewhere.example/things",
       "//elsewhere.example/things",
@@ -150,20 +185,7 @@ for (const viewport of [phone, computer]) {
         const visitor = await newBrowserContext(browser, { viewport, baseURL });
         try {
           const page = await visitor.newPage();
-          const away: string[] = [];
-          page.on("request", (request) => {
-            if (new URL(request.url()).hostname.endsWith("elsewhere.example")) away.push(request.url());
-          });
-          await open(page, "/signin", "Welcome home");
-          // the history entry's state is where the app keeps the way back; a crafted one is planted and reloaded
-          await page.evaluate(
-            (target) => history.replaceState({ usr: { from: target }, key: "crafted", idx: 0 }, ""),
-            from,
-          );
-          await page.reload();
-          expect(await page.evaluate(() => (history.state as { usr: { from: string } }).usr.from)).toBe(from);
-          await fillSignIn(page, member.email, member.password);
-          await submitSignIn(page).click();
+          const away = await signInWithReturnAddress(page, member, from);
           await expect(page.getByRole("heading", { level: 1, name: "Now", exact: true })).toBeVisible();
           expect(new URL(page.url()).pathname).toBe("/now");
           expect(away).toEqual([]);
