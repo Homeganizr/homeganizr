@@ -67,14 +67,6 @@ FROM (
 WHERE i.id = held.id
 RETURNING (NOT held.delivery_failed)::boolean AS marked;
 
--- name: FailInviteSend :execrows
--- The email of a first invite, whose link hash is given, was not accepted.
--- Marked only while that link is still the invite's and no later send is
--- waiting for its answer; no row is written when nothing changes.
-UPDATE invites SET delivery_failed = true
-WHERE household_id = @household_id AND id = @id AND deleted_at IS NULL
-    AND token_hash = @token_hash AND next_token_hash IS NULL AND NOT delivery_failed;
-
 -- name: DeleteInvite :one
 SELECT public.withdraw_invite(@household_id::uuid, @id::uuid, @actor::uuid, @at::timestamptz)::boolean AS removed;
 

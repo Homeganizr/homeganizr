@@ -167,29 +167,6 @@ func (q *Queries) FailInviteResend(ctx context.Context, arg FailInviteResendPara
 	return marked, err
 }
 
-const failInviteSend = `-- name: FailInviteSend :execrows
-UPDATE invites SET delivery_failed = true
-WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL
-    AND token_hash = $3 AND next_token_hash IS NULL AND NOT delivery_failed
-`
-
-type FailInviteSendParams struct {
-	HouseholdID uuid.UUID
-	ID          uuid.UUID
-	TokenHash   []byte
-}
-
-// The email of a first invite, whose link hash is given, was not accepted.
-// Marked only while that link is still the invite's and no later send is
-// waiting for its answer; no row is written when nothing changes.
-func (q *Queries) FailInviteSend(ctx context.Context, arg FailInviteSendParams) (int64, error) {
-	result, err := q.db.Exec(ctx, failInviteSend, arg.HouseholdID, arg.ID, arg.TokenHash)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const findInviteByToken = `-- name: FindInviteByToken :one
 SELECT id, household_id, email, name, created_at, sent_at,
        (CASE WHEN token_hash = $1 THEN expires_at ELSE next_expires_at END)::timestamptz AS expires_at,

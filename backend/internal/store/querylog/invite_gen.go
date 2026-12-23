@@ -53,13 +53,6 @@ func (r *InviteRepository) FailResend(ctx context.Context, id uuid.UUID, tokenHa
 	return r0, err
 }
 
-func (r *InviteRepository) FailSend(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error) {
-	start := time.Now()
-	r0, err := r.next.FailSend(ctx, id, tokenHash)
-	r.log.Observe(ctx, "invite", "FailSend", start, err)
-	return r0, err
-}
-
 func (r *InviteRepository) FindByToken(ctx context.Context, tokenHash []byte) (store.Invite, error) {
 	start := time.Now()
 	r0, err := r.next.FindByToken(ctx, tokenHash)

@@ -646,7 +646,7 @@ description = "Signup and invitations: the person's name has no visible characte
 other = "This name needs at least one visible character."
 
 [error.invalid_name.characters]
-description = "Create-household screen: the name holds invisible control characters (such as a line break, or a character that reverses the direction of the text), usually pasted by accident."
+description = "Create-household screen and the add-member form: the name holds invisible control characters (such as a line break, or a character that reverses the direction of the text), usually pasted by accident."
 other = "This name has invisible characters that can't be used. Type it again."
 
 [error.invalid_name.too_long]
