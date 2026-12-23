@@ -447,9 +447,12 @@ export const zItemRow = z.object({
 });
 
 /**
- * The items of a place.
+ * One page of the items of a place, by name.
  */
-export const zItems = z.array(zItemRow).check(z.maxLength(20000));
+export const zItems = z.object({
+    items: z.array(zItemRow).check(z.maxLength(200)),
+    next_cursor: z.optional(z.string().check(z.maxLength(700)))
+});
 
 export const zMoveItemRequest = z.object({
     place_id: z.uuid()
@@ -1046,8 +1049,13 @@ export const zListItemsPath = z.object({
     placeId: z.uuid()
 });
 
+export const zListItemsQuery = z.object({
+    cursor: z.optional(z.string().check(z.minLength(1), z.maxLength(700), z.regex(/^[A-Za-z0-9_-]+$/))),
+    limit: z._default(z.optional(z.int().check(z.gte(1), z.lte(200))), 200)
+});
+
 /**
- * The items of the place. Empty when it holds none.
+ * A page of the items of the place. Empty when it holds none.
  */
 export const zListItemsResponse = zItems;
 

@@ -182,12 +182,13 @@ Returns what is planned for the 35 days that start tomorrow, in the household's 
 			OperationID: "listItems",
 			Description: `List the items of a place
 
-Returns the items kept directly in a place (placeId; Home for what is somewhere in the house), by name, ignoring case and accents. What is in the places inside it is not included: ask for each of them. An item's notes are left out: read the item with getItem. Needs a signed-in member; any member may use it.`,
-			InputSchema: `{"additionalProperties":false,"properties":{"placeId":{"description":"The id of a place of the household.","format":"uuid","type":"string"}},"required":["placeId"],"type":"object"}`,
+Returns the items kept directly in a place (placeId; Home for what is somewhere in the house), by name, ignoring case and accents, one page at a time: when the answer has a next_cursor there are more, and the same request with it as cursor returns the next page. What is in the places inside the place is not included: ask for each of them. An item's notes are left out: read the item with getItem. Needs a signed-in member; any member may use it.`,
+			InputSchema: `{"additionalProperties":false,"properties":{"cursor":{"description":"The next_cursor of the page before, as it was given. Leave it out for the first page.","maxLength":700,"minLength":1,"pattern":"^[A-Za-z0-9_-]+$","type":"string"},"limit":{"default":200,"description":"How many items to return at most.","maximum":200,"minimum":1,"type":"integer"},"placeId":{"description":"The id of a place of the household.","format":"uuid","type":"string"}},"required":["placeId"],"type":"object"}`,
 			ReadOnly:    true,
 			Method:      "GET",
 			Path:        "/api/v1/places/{placeId}/items",
 			PathParams:  []string{"placeId"},
+			QueryParams: []string{"cursor", "limit"},
 		},
 		{
 			Name:        "list_members",
@@ -310,7 +311,7 @@ Resumes a paused task. A task that repeats on the calendar continues on its cale
 			OperationID: "searchThings",
 			Description: `Find an item or a place
 
-Finds the household's items and places by name, the closest first, each with its path from Home. It ignores case and accents, finds a part of a name, and accepts one mistake in a word (a wrong, missing or extra letter, or two swapped) when the word has 4 letters or more. With several words, a name must match each of them, in any order. At most 50 results. Notes are not searched. Needs a signed-in member; any member may use it. Limited per member.`,
+Finds the household's items and places by name, the closest first, each with its path from Home. It ignores case and accents, finds a part of a name, and accepts one mistake in a word (a wrong, missing or extra letter, two swapped, or a space left out) when the word has 4 letters or more. With several words, a name must match each of them, in any order. At most 50 results. Notes are not searched. Needs a signed-in member; any member may use it. Limited per member.`,
 			InputSchema: `{"additionalProperties":false,"properties":{"q":{"description":"What to look for, 1 to 120 characters. One with no letter and no digit finds nothing.","maxLength":120,"minLength":1,"type":"string"}},"required":["q"],"type":"object"}`,
 			ReadOnly:    true,
 			Method:      "GET",

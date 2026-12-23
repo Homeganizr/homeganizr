@@ -283,7 +283,7 @@ export interface paths {
         };
         /**
          * List the items of a place
-         * @description Returns the items kept directly in a place (placeId; Home for what is somewhere in the house), by name, ignoring case and accents. What is in the places inside it is not included: ask for each of them. An item's notes are left out: read the item with getItem. Needs a signed-in member; any member may use it.
+         * @description Returns the items kept directly in a place (placeId; Home for what is somewhere in the house), by name, ignoring case and accents, one page at a time: when the answer has a next_cursor there are more, and the same request with it as cursor returns the next page. What is in the places inside the place is not included: ask for each of them. An item's notes are left out: read the item with getItem. Needs a signed-in member; any member may use it.
          */
         get: operations["listItems"];
         put?: never;
@@ -400,7 +400,7 @@ export interface paths {
         };
         /**
          * Find an item or a place
-         * @description Finds the household's items and places by name, the closest first, each with its path from Home. It ignores case and accents, finds a part of a name, and accepts one mistake in a word (a wrong, missing or extra letter, or two swapped) when the word has 4 letters or more. With several words, a name must match each of them, in any order. At most 50 results. Notes are not searched. Needs a signed-in member; any member may use it. Limited per member.
+         * @description Finds the household's items and places by name, the closest first, each with its path from Home. It ignores case and accents, finds a part of a name, and accepts one mistake in a word (a wrong, missing or extra letter, two swapped, or a space left out) when the word has 4 letters or more. With several words, a name must match each of them, in any order. At most 50 results. Notes are not searched. Needs a signed-in member; any member may use it. Limited per member.
          */
         get: operations["searchThings"];
         put?: never;
@@ -1434,8 +1434,12 @@ export interface components {
              */
             expires_on?: string;
         };
-        /** @description The items of a place. */
-        Items: components["schemas"]["ItemRow"][];
+        /** @description One page of the items of a place, by name. */
+        Items: {
+            items: components["schemas"]["ItemRow"][];
+            /** @description Where the next page starts: send it as cursor. Its content means nothing outside the server. Absent on the last page. */
+            next_cursor?: string;
+        };
         CreateItemRequest: {
             /**
              * Format: uuid
@@ -2970,7 +2974,12 @@ export interface operations {
     };
     listItems: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The next_cursor of the page before, as it was given. Leave it out for the first page. */
+                cursor?: string;
+                /** @description How many items to return at most. */
+                limit?: number;
+            };
             header?: never;
             path: {
                 /** @description The id of a place of the household. */
@@ -2980,7 +2989,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The items of the place. Empty when it holds none. */
+            /** @description A page of the items of the place. Empty when it holds none. */
             200: {
                 headers: {
                     [name: string]: unknown;
