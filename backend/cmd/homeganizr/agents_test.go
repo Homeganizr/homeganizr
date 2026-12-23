@@ -186,6 +186,7 @@ func (s appStack) rawMCP(t *testing.T, headers ...string) *httptest.ResponseReco
 
 // From creating a token to an agent using it, to revoking it.
 func TestAnAgentActsAsTheMemberWithAToken(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := agentsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	before := s.clock.Now()
@@ -290,6 +291,7 @@ func TestAnAgentActsAsTheMemberWithAToken(t *testing.T) {
 // The HTTP API never honours a token; the agent endpoint never honours the
 // session cookie.
 func TestEachCarrierBelongsToItsEndpoint(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := agentsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	secret := ada.create(t, `{"name":"bot","access":"read_write"}`).Secret
@@ -324,6 +326,7 @@ func (c cookieTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 // Whatever is wrong with a token, the answer is the same 401.
 func TestEveryBadTokenGetsOneAnswer(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	ada := agentsAPI{s, owner.cookie}
@@ -377,6 +380,7 @@ func TestEveryBadTokenGetsOneAnswer(t *testing.T) {
 // 401, until the hour is over. A valid token is always accepted, from there
 // too; other addresses are not held back.
 func TestFailedTokenUsesAreLimitedPerAddress(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.AgentTokens.FailureLimit = 3
 	s := newAppStack(t, cfg)
@@ -417,6 +421,7 @@ func TestFailedTokenUsesAreLimitedPerAddress(t *testing.T) {
 // network limit a failure from any /64 of it waits; another /48 does not,
 // and a valid token works from anywhere.
 func TestFailedTokenUsesAreLimitedPerIPv6Network(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.AgentTokens.FailureLimit = 3
 	cfg.AgentTokens.FailureNetworkLimit = 4
@@ -441,6 +446,7 @@ func TestFailedTokenUsesAreLimitedPerIPv6Network(t *testing.T) {
 // are refused without a counter row of their own: a paused network cannot
 // fill the counter table one /64 at a time.
 func TestAPausedIPv6NetworkAddsNoCounterRows(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.AgentTokens.FailureLimit = 3
 	cfg.AgentTokens.FailureNetworkLimit = 4
@@ -466,6 +472,7 @@ func TestAPausedIPv6NetworkAddsNoCounterRows(t *testing.T) {
 // has, from its next call: tools/list shows those, and the others are refused
 // each with its own code.
 func TestLimitsAndScopeDecideTheTools(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := agentsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	base := s.served(t)
@@ -508,6 +515,7 @@ func TestLimitsAndScopeDecideTheTools(t *testing.T) {
 
 // Creating a token: what is refused, the cap, and the lifetimes.
 func TestCreatingATokenIsChecked(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := agentsAPI{s, s.createHousehold(t, "ada@example.com", "fr")}
 	owner.changeSettings(t, `{"switch_off":["delete_task"]}`)
@@ -560,6 +568,7 @@ func TestCreatingATokenIsChecked(t *testing.T) {
 // days, revoked ones included, so their history stays bounded; the oldest
 // leaving the 30 days makes room again.
 func TestTokenCreationsAreLimitedPer30Days(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.AgentTokens.CreationLimit = 3
 	s := newAppStack(t, cfg)
@@ -584,6 +593,7 @@ func TestTokenCreationsAreLimitedPer30Days(t *testing.T) {
 // Changes to agent access count against the member's own limit (tokens and
 // the household's limits together), answered with the wait.
 func TestChangesToAgentAccessAreLimitedPerMember(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.AgentTokens.WriteRatePerMinute, cfg.AgentTokens.WriteBurst = 1, 1
 	s := newAppStack(t, cfg)
@@ -611,6 +621,7 @@ func TestChangesToAgentAccessAreLimitedPerMember(t *testing.T) {
 // member, so it waits for the removal and then answers that the member is
 // gone.
 func TestRevokingRacesTheRemovalOfItsMember(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, kimMe := s.inviteMember(t, owner, "Kim", "kim@example.com")
@@ -667,6 +678,7 @@ func (s appStack) moreDevices(t *testing.T, email string, n int) []*http.Cookie 
 
 // Many creations at once never pass the cap.
 func TestTheTokenCapHoldsUnderConcurrentCreations(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	first := s.createHousehold(t, "ada@example.com", "en")
 	owner := agentsAPI{s, first}
@@ -699,6 +711,7 @@ func TestTheTokenCapHoldsUnderConcurrentCreations(t *testing.T) {
 
 // Ended tokens stay in the list for 30 days, then leave it (the rows stay).
 func TestEndedTokensAreListedFor30Days(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	owner := agentsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	short := owner.create(t, `{"name":"short","access":"read","lifetime_days":30}`)
@@ -724,6 +737,7 @@ func TestEndedTokensAreListedFor30Days(t *testing.T) {
 
 // The limits: any member reads them, only the owner changes them.
 func TestOnlyTheOwnerChangesTheLimits(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, _ := s.inviteMember(t, owner, "Kim", "kim@example.com")
@@ -781,6 +795,7 @@ func TestOnlyTheOwnerChangesTheLimits(t *testing.T) {
 
 // Tokens and their tools stay in their household and with their member.
 func TestTokensStayWithTheirMember(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, _ := s.inviteMember(t, owner, "Kim", "kim@example.com")
@@ -815,6 +830,7 @@ func TestTokensStayWithTheirMember(t *testing.T) {
 // Changes to the limits reach every screen of the household; changes to a
 // member's tokens reach that member's screens only.
 func TestAgentAccessChangesAreLive(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	s.alignInviteClock(t)
 	owner := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
@@ -846,6 +862,7 @@ func TestAgentAccessChangesAreLive(t *testing.T) {
 }
 
 func TestSurvivingAgentListsReplacementRoomsAndMembers(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	ada := decodeMe(t, owner.do(t, http.MethodGet, "/api/v1/me", ""))

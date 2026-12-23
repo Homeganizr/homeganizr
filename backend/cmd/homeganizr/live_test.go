@@ -34,9 +34,9 @@ type liveStack struct {
 	host string
 }
 
-func newLiveStack(t *testing.T, cfg config.Config) liveStack {
+func newLiveStack(t *testing.T, cfg config.Config, opts ...stackOption) liveStack {
 	t.Helper()
-	return serveLive(t, newAppStack(t, cfg), cfg.HTTP)
+	return serveLive(t, newAppStack(t, cfg, opts...), cfg.HTTP)
 }
 
 // serveLive serves the app stack s over a real HTTP server with the HTTP
@@ -251,6 +251,7 @@ func (s liveStack) lastUsed(t *testing.T, member string) time.Time {
 // the one on another session included, carrying the Me resource as the API
 // returns it; another household receives nothing of it.
 func TestLiveMeUpdatedCarriesChosenTimeFormat(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	conn := s.open(t, ada)
@@ -267,6 +268,7 @@ func TestLiveMeUpdatedCarriesChosenTimeFormat(t *testing.T) {
 }
 
 func TestLiveMeUpdatedReachesTheMemberOnly(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaPhone := s.signIn(t, "ada@example.com")
@@ -340,6 +342,7 @@ func TestLiveMeUpdatedReachesTheMemberOnly(t *testing.T) {
 
 // Signing out ends that session's connections, and no other.
 func TestLiveSignOutEndsOnlyThatSession(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaPhone := s.signIn(t, "ada@example.com")
@@ -371,6 +374,7 @@ func TestLiveSignOutEndsOnlyThatSession(t *testing.T) {
 // A session that runs out, or is deleted, while its connection is open ends
 // the connection at the next check.
 func TestLiveNoticesASessionThatEndedElsewhere(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	bea := s.createHousehold(t, "bea@example.com", "en")
@@ -399,6 +403,7 @@ func TestLiveNoticesASessionThatEndedElsewhere(t *testing.T) {
 // request with neither Origin nor Sec-Fetch-Site does not come from a
 // browser and is let through, as for any other request.
 func TestLiveRefusesOtherOrigins(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaID := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(ada))).Member.Id.String()
@@ -440,6 +445,7 @@ func TestLiveRefusesOtherOrigins(t *testing.T) {
 // Without a session the answer is 401, before any upgrade; a request that
 // is not a WebSocket handshake is refused with 400.
 func TestLiveNeedsASignedInMember(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	status, e := s.refused(t, nil)
 	assert.Equal(t, http.StatusUnauthorized, status)
@@ -462,6 +468,7 @@ func TestLiveNeedsASignedInMember(t *testing.T) {
 // library's plain text quoting the key; it is a refusal (Warn), not an
 // Error, and the key is not logged.
 func TestLiveRefusesAMalformedKey(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	for name, key := range map[string]string{
@@ -496,6 +503,7 @@ func TestLiveRefusesAMalformedKey(t *testing.T) {
 // accept key RFC 6455 derives from the request's, and the connection then
 // speaks WebSocket.
 func TestLiveUpgradesForReal(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	key := base64.StdEncoding.EncodeToString([]byte("sixteen byte key"))
@@ -510,6 +518,7 @@ func TestLiveUpgradesForReal(t *testing.T) {
 // A member holds at most live.max-connections-per-member connections; one
 // more is refused with 429 until one closes.
 func TestLiveLimitsConnectionsPerMember(t *testing.T) {
+	t.Parallel()
 	cfg := liveConfig()
 	cfg.Live.MaxConnectionsPerMember = 2
 	s := newLiveStack(t, cfg)
@@ -536,6 +545,7 @@ func TestLiveLimitsConnectionsPerMember(t *testing.T) {
 // The browser sends no messages: a data frame cuts the connection, without
 // a close frame.
 func TestLiveCutsOnAMessageFromTheBrowser(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	l := s.open(t, ada)
@@ -548,6 +558,7 @@ func TestLiveCutsOnAMessageFromTheBrowser(t *testing.T) {
 // A frame larger than the read limit is cut the same way: the server reads
 // its header and never its payload.
 func TestLiveLimitsWhatTheBrowserSends(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	l := s.open(t, ada)
@@ -561,6 +572,7 @@ func TestLiveLimitsWhatTheBrowserSends(t *testing.T) {
 
 // On shutdown every connection is closed with "going away".
 func TestLiveShutdownClosesConnections(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	bea := s.createHousehold(t, "bea@example.com", "en")
@@ -581,6 +593,7 @@ func TestLiveShutdownClosesConnections(t *testing.T) {
 // households together; one more is refused with 503 until one closes. The
 // refusals are logged at most once a minute, not one line each.
 func TestLiveLimitsConnectionsPerInstance(t *testing.T) {
+	t.Parallel()
 	cfg := liveConfig()
 	cfg.Live.MaxConnections = 2
 	s := newLiveStack(t, cfg)
@@ -698,6 +711,7 @@ func (s liveStack) stopHubWithin(t *testing.T, d time.Duration) {
 // and stopping the hub does not wait on that client, whose end of the TCP
 // connection is still open.
 func TestLiveCutsAClientThatAnnouncesAFrame(t *testing.T) {
+	t.Parallel()
 	cfg := liveConfig()
 	cfg.Live.MaxConnectionsPerMember = 1
 	cfg.Live.MaxConnections = 1
@@ -711,14 +725,21 @@ func TestLiveCutsAClientThatAnnouncesAFrame(t *testing.T) {
 	require.Eventually(t, func() bool { return s.canOpen(t, ada) }, liveGrace, 10*time.Millisecond,
 		"the member's place and the instance's are free again")
 	assert.True(t, raw.closedByServer(t, liveGrace), "the server cut the connection")
-	require.Eventually(t, func() bool { return len(s.logs.Find("live connection closed")) >= 1 }, 5*time.Second, time.Millisecond)
-	assert.Equal(t, "client_message", s.logs.Find("live connection closed")[0].Str("close_reason"))
+	// Two connections close, this one and the one canOpen made, and their
+	// lines come in either order.
+	require.Eventually(t, func() bool { return len(s.logs.Find("live connection closed")) == 2 }, 5*time.Second, time.Millisecond)
+	var reasons []string
+	for _, l := range s.logs.Find("live connection closed") {
+		reasons = append(reasons, l.Str("close_reason"))
+	}
+	assert.ElementsMatch(t, []string{"client_message", "client_closed"}, reasons)
 	s.stopHubWithin(t, liveGrace+time.Second)
 }
 
 // A client that never answers the close after session.ended gives its place
 // back at once, and is cut within the grace.
 func TestLiveDoesNotWaitForAnAnswerToItsClose(t *testing.T) {
+	t.Parallel()
 	cfg := liveConfig()
 	cfg.Live.MaxConnectionsPerMember = 1
 	s := newLiveStack(t, cfg)
@@ -743,6 +764,7 @@ func TestLiveDoesNotWaitForAnAnswerToItsClose(t *testing.T) {
 // On shutdown, a client that never answers the close does not hold the
 // hub back beyond the grace.
 func TestLiveShutdownDoesNotWaitForAnAnswerToItsClose(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	raw := s.openRaw(t, ada)
@@ -763,6 +785,9 @@ func TestLiveShutdownDoesNotWaitForAnAnswerToItsClose(t *testing.T) {
 // created, and the change that the connection must announce is made, on the
 // stack's normal settings: a signup hashes a password and writes to the
 // database, and is not what the short deadlines are about.
+//
+// Not parallel: the live connection runs under a 100 ms request timeout on
+// real time, which a machine busy with other tests can miss.
 func TestLiveOutlivesTheRequestTimeouts(t *testing.T) {
 	cfg := liveConfig()
 	normal := newAppStack(t, cfg)

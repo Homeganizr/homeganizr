@@ -28,6 +28,7 @@ func newWebStack(t *testing.T) stack {
 }
 
 func TestWebClientRoutesAnswerThePage(t *testing.T) {
+	t.Parallel()
 	s := newWebStack(t)
 	for _, target := range []string{"/", "/rooms/abc", "/rooms/abc/", "/house", "/assetsx", "/api-assets/app.js", "/apix", "/mcpx", "/API/v1/health"} {
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
@@ -44,6 +45,7 @@ func TestWebClientRoutesAnswerThePage(t *testing.T) {
 }
 
 func TestWebNeverAnswersInsideTheAPIOrMCPNamespaces(t *testing.T) {
+	t.Parallel()
 	s := newWebStack(t)
 	for _, target := range []string{
 		"/api", "/api/", "/api/v1/missing", "/api/v1/rooms/abc/nowhere", "/api/index.html", "/api/%2e%2e/rooms", "/api/../rooms",
@@ -64,6 +66,7 @@ func TestWebNeverAnswersInsideTheAPIOrMCPNamespaces(t *testing.T) {
 }
 
 func TestWebLeavesRealAPIRoutesToTheAPI(t *testing.T) {
+	t.Parallel()
 	s := newWebStack(t)
 	rec := s.do(t, http.MethodGet, healthRoute, "")
 	assert.Equal(t, http.StatusOK, rec.Code)
@@ -81,6 +84,7 @@ func TestWebLeavesRealAPIRoutesToTheAPI(t *testing.T) {
 }
 
 func TestWebCacheHeaders(t *testing.T) {
+	t.Parallel()
 	s := newWebStack(t)
 	for target, cache := range map[string]string{
 		"/assets/app-1a2b.js": "public, max-age=31536000, immutable",
@@ -93,6 +97,7 @@ func TestWebCacheHeaders(t *testing.T) {
 }
 
 func TestWebAnswersOnlyReads(t *testing.T) {
+	t.Parallel()
 	s := newWebStack(t)
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete, http.MethodOptions, "BREW"} {
 		for _, target := range []string{"/", "/rooms/abc", "/assets/app-1a2b.js", "/favicon.svg"} {
@@ -104,6 +109,7 @@ func TestWebAnswersOnlyReads(t *testing.T) {
 }
 
 func TestWebNeverReadsOutsideItsFiles(t *testing.T) {
+	t.Parallel()
 	s := newWebStack(t)
 	for _, target := range []string{"/../", "/%2e%2e/", "/assets/../index.html", "//", `/assets\app-1a2b.js`, "/.env", "/assets%2f..%2findex.html"} {
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
@@ -125,6 +131,7 @@ func rawPath(t *testing.T, target string) (string, string) {
 // A binary built without the web app serves the API alone: every path
 // outside it is the API's not-found, as before.
 func TestWithoutAWebAppNonAPIPathsAreNotFound(t *testing.T) {
+	t.Parallel()
 	s := newStack(t, testHTTPConfig())
 	assert.Equal(t, http.StatusOK, s.do(t, http.MethodGet, healthRoute, "").Code)
 	for _, target := range []string{"/", "/rooms/abc", "/assets/app.js", "/index.html"} {
@@ -137,6 +144,7 @@ func TestWithoutAWebAppNonAPIPathsAreNotFound(t *testing.T) {
 // A missing file under assets/, and the directory itself, are the API's
 // not-found: never the page, never a listing, and not kept by a cache.
 func TestWebAssetsDirectoryAndMissingAssetsAreNotFound(t *testing.T) {
+	t.Parallel()
 	s := newWebStack(t)
 	for _, target := range []string{"/assets", "/assets/", "/assets/missing.js", "/assets/app-OLD.js"} {
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
@@ -157,6 +165,7 @@ func TestWebAssetsDirectoryAndMissingAssetsAreNotFound(t *testing.T) {
 // its level, and a path that matches nothing outside the web app keeps its
 // label.
 func TestWebRequestsHaveTheirOwnRouteAndLogLevel(t *testing.T) {
+	t.Parallel()
 	s := newWebStack(t)
 	s.do(t, http.MethodGet, "/rooms/abc", "")
 	s.do(t, http.MethodGet, "/assets/app-1a2b.js", "")

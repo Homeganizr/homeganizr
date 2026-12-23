@@ -106,6 +106,7 @@ func (s stack) scrape(t *testing.T) string {
 }
 
 func TestPublicAPICacheControl(t *testing.T) {
+	t.Parallel()
 	s := newStack(t, testHTTPConfig())
 	for _, tt := range []struct {
 		name, method, path, body string
@@ -131,6 +132,7 @@ func TestPublicAPICacheControl(t *testing.T) {
 }
 
 func TestMetricsAreNotOnThePublicRouter(t *testing.T) {
+	t.Parallel()
 	s := newStack(t, testHTTPConfig())
 	assert.Equal(t, http.StatusNotFound, s.do(t, http.MethodGet, "/metrics", "").Code)
 	assert.Contains(t, s.scrape(t), "homeganizr_http_requests_total")
@@ -145,6 +147,7 @@ func TestMetricsAreNotOnThePublicRouter(t *testing.T) {
 }
 
 func TestInventedMethodsShareOneLabel(t *testing.T) {
+	t.Parallel()
 	s := newStack(t, testHTTPConfig())
 	for _, m := range []string{"BREW", "FOO1", "FOO2", strings.Repeat("A", 4000)} {
 		s.do(t, m, "/api/v1/health", "")
@@ -156,6 +159,7 @@ func TestInventedMethodsShareOneLabel(t *testing.T) {
 }
 
 func TestRequestsGetADeadlineAndAGeneratedID(t *testing.T) {
+	t.Parallel()
 	s := newStack(t, testHTTPConfig())
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/health", nil)
 	req.Header.Set("X-Request-Id", "chosen-by-the-caller")
@@ -172,6 +176,7 @@ func TestRequestsGetADeadlineAndAGeneratedID(t *testing.T) {
 }
 
 func TestBodyLimitOnThePublicRouter(t *testing.T) {
+	t.Parallel()
 	s := newStack(t, testHTTPConfig())
 	rec := s.do(t, http.MethodPost, "/mcp", strings.Repeat("x", 2048))
 	assert.Equal(t, http.StatusRequestEntityTooLarge, rec.Code)
@@ -190,6 +195,7 @@ func TestBodyLimitOnThePublicRouter(t *testing.T) {
 }
 
 func TestMCPOrdinaryBodyLimitOnThePublicRouter(t *testing.T) {
+	t.Parallel()
 	const (
 		limit        = sdk.DefaultMaxRequestBodyBytes
 		parseError   = `{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"parse error"}}`
@@ -246,6 +252,7 @@ func TestMCPOrdinaryBodyLimitOnThePublicRouter(t *testing.T) {
 // Requests refused after routing (body limit, validation) are recorded under
 // their route; only paths that match nothing are "unmatched".
 func TestRefusedRequestsKeepTheirRouteLabel(t *testing.T) {
+	t.Parallel()
 	s := newStack(t, testHTTPConfig())
 	assert.Equal(t, http.StatusRequestEntityTooLarge, s.do(t, http.MethodPost, "/mcp", strings.Repeat("x", 2048)).Code)
 	assert.Equal(t, http.StatusMethodNotAllowed, s.do(t, http.MethodPost, "/api/v1/health", "").Code)
@@ -263,6 +270,7 @@ func TestRefusedRequestsKeepTheirRouteLabel(t *testing.T) {
 // An MCP tool call goes through the API pipeline inside the /mcp request: it
 // must not add a request of its own to the HTTP metrics nor change the route.
 func TestMCPCallsAreRecordedOnceUnderMCP(t *testing.T) {
+	t.Parallel()
 	cfg := testHTTPConfig()
 	cfg.MaxBodyBytes = 64 << 10
 	s := newStack(t, cfg)
@@ -285,6 +293,7 @@ func TestMCPCallsAreRecordedOnceUnderMCP(t *testing.T) {
 // deadline, request id. A panic inside a tool is recovered by the tool call
 // itself (see mcp.Server.handler), since the SDK runs it on its own goroutine.
 func TestMCPWorksThroughTheFullStack(t *testing.T) {
+	t.Parallel()
 	cfg := testHTTPConfig()
 	cfg.MaxBodyBytes = 64 << 10
 	s := newStack(t, cfg)
@@ -305,6 +314,7 @@ func TestMCPWorksThroughTheFullStack(t *testing.T) {
 // One /mcp request carries one call: a JSON-RPC batch is refused through the
 // whole stack, in the standard Error shape, and recorded as a 400.
 func TestMCPBatchesAreRefused(t *testing.T) {
+	t.Parallel()
 	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_health"}}`
 	for _, tc := range []struct{ name, header, value string }{
 		{name: "valid headers"},
@@ -334,6 +344,7 @@ func TestMCPBatchesAreRefused(t *testing.T) {
 }
 
 func TestMCPUnknownMethodsLogOneRefusal(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		version string
 		status  int
@@ -370,6 +381,7 @@ func TestMCPUnknownMethodsLogOneRefusal(t *testing.T) {
 // A request that is in flight when shutdown starts must complete, not be
 // cancelled with the root context.
 func TestShutdownDrainsInFlightRequests(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	lctx, rec := logtest.Context(t, ctx)
@@ -440,6 +452,7 @@ func TestShutdownDrainsInFlightRequests(t *testing.T) {
 // A drain that runs out of time closes what is left, with a Warn: the
 // shutdown is complete, not failed.
 func TestShutdownForceClosesAfterTheTimeout(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	lctx, rec := logtest.Context(t, ctx)
@@ -479,6 +492,7 @@ func TestShutdownForceClosesAfterTheTimeout(t *testing.T) {
 // One Info line per request, with the fields that identify it; the health
 // check's at Debug, so that probes do not flood the log.
 func TestEachRequestIsLoggedOnce(t *testing.T) {
+	t.Parallel()
 	s := newStack(t, testHTTPConfig())
 	rec := s.do(t, http.MethodGet, "/api/v1/health", "")
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -508,6 +522,7 @@ func TestEachRequestIsLoggedOnce(t *testing.T) {
 // A refused request is one Warn where it is refused, naming the rule, never
 // the rejected value or the body.
 func TestARefusedRequestIsOneWarnWithoutTheValue(t *testing.T) {
+	t.Parallel()
 	s := newStack(t, testHTTPConfig())
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/health", strings.NewReader("password=hunter2"))
 	req.Header.Set("Content-Type", "text/plain")
@@ -529,6 +544,7 @@ func TestARefusedRequestIsOneWarnWithoutTheValue(t *testing.T) {
 // chain. The layers below return it without logging (the query log records
 // it as an outcome at Debug).
 func TestAFailingRequestIsLoggedAtErrorExactlyOnce(t *testing.T) {
+	t.Parallel()
 	s := newStackWith(t, testHTTPConfig(), &pinger{err: errors.New("connection refused")})
 	rec := s.do(t, http.MethodGet, "/api/v1/health", "")
 	require.Equal(t, http.StatusServiceUnavailable, rec.Code)
@@ -545,6 +561,7 @@ func TestAFailingRequestIsLoggedAtErrorExactlyOnce(t *testing.T) {
 // An MCP tool call has a request id of its own, a Debug line at dispatch and
 // an Info line when it completes; its arguments are never logged.
 func TestMCPToolCallsAreLogged(t *testing.T) {
+	t.Parallel()
 	cfg := testHTTPConfig()
 	cfg.MaxBodyBytes = 64 << 10
 	s := newStack(t, cfg)
@@ -587,6 +604,7 @@ func TestMCPToolCallsAreLogged(t *testing.T) {
 // recoverer, is reported by net/http through the server's ErrorLog. That
 // line keeps the stack and never the panic value or the client's address.
 func TestAPanicNobodyRecoveredLeavesNoValueInTheLog(t *testing.T) {
+	t.Parallel()
 	const marker = "SECRET-HOUSEHOLD-TITLE"
 	for name, value := range map[string]any{
 		"a string":                        marker,

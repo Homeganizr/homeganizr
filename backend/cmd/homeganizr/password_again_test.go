@@ -36,6 +36,7 @@ func (s appStack) createToken(t *testing.T, b *browser, password string) *httpte
 }
 
 func TestTheRightPasswordCreatesATokenAndAnInvite(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	rec := s.createToken(t, ada, testPassword)
@@ -47,6 +48,7 @@ func TestTheRightPasswordCreatesATokenAndAnInvite(t *testing.T) {
 }
 
 func TestAWrongPasswordCreatesNothingAndKeepsTheMemberSignedIn(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	rec := s.createToken(t, ada, "not the password")
@@ -64,6 +66,7 @@ func TestAWrongPasswordCreatesNothingAndKeepsTheMemberSignedIn(t *testing.T) {
 }
 
 func TestAnotherMembersPasswordIsWrong(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	owner := membersAPI{s, ada.session()}
@@ -75,6 +78,7 @@ func TestAnotherMembersPasswordIsWrong(t *testing.T) {
 }
 
 func TestAMissingEmptyOrTooLongPasswordIsAContractError(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	for name, body := range map[string]string{
@@ -101,6 +105,7 @@ func TestAMissingEmptyOrTooLongPasswordIsAContractError(t *testing.T) {
 }
 
 func TestResendingAnInviteNeedsNoPassword(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	owner := membersAPI{s, ada.session()}
@@ -114,7 +119,9 @@ func TestResendingAnInviteNeedsNoPassword(t *testing.T) {
 // Four wrong tries here and one wrong sign-in from the same device are five in
 // a row on that device, and the sign-in and the form wait together.
 func TestTheLadderIsSharedWithTheDevicesSignIn(t *testing.T) {
+	t.Parallel()
 	t.Run("wrong tries here, then one at sign-in", func(t *testing.T) {
+		t.Parallel()
 		s := newInviteAppStack(t, proxiedConfig())
 		ada := s.newMember(t, "ada@example.com")
 		for range 4 {
@@ -134,6 +141,7 @@ func TestTheLadderIsSharedWithTheDevicesSignIn(t *testing.T) {
 		assert.Equal(t, http.StatusCreated, s.createToken(t, ada, testPassword).Code, "the wait is over")
 	})
 	t.Run("wrong sign-ins, then one here", func(t *testing.T) {
+		t.Parallel()
 		s := newInviteAppStack(t, proxiedConfig())
 		ada := s.newMember(t, "ada@example.com")
 		for range 4 {
@@ -145,6 +153,7 @@ func TestTheLadderIsSharedWithTheDevicesSignIn(t *testing.T) {
 		assert.NotEmpty(t, rec.Header().Get("Retry-After"))
 	})
 	t.Run("a right sign-in clears the tries counted here", func(t *testing.T) {
+		t.Parallel()
 		s := newInviteAppStack(t, proxiedConfig())
 		ada := s.newMember(t, "ada@example.com")
 		for range 4 {
@@ -160,6 +169,7 @@ func TestTheLadderIsSharedWithTheDevicesSignIn(t *testing.T) {
 // A session that has no device (one an older instance made) is given one, and
 // its wrong tries are counted on it.
 func TestASessionWithoutADeviceIsGivenOne(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, proxiedConfig())
 	s.newMember(t, "ada@example.com")
 	now := s.clock.Now()
@@ -175,6 +185,7 @@ func TestASessionWithoutADeviceIsGivenOne(t *testing.T) {
 // The MCP catalogue has no tool that creates a token or an invite: they stay
 // out of it, so no agent can mint a credential without the password.
 func TestNoMCPToolCreatesATokenOrAnInvite(t *testing.T) {
+	t.Parallel()
 	for _, tool := range toolcatalog.All() {
 		assert.NotContains(t, tool.Name, "agent_token", tool.Name)
 		assert.NotContains(t, tool.Name, "invite", tool.Name)
@@ -203,6 +214,7 @@ func onlyTheSessionCookie(b *browser) *browser {
 // ladder again: only a right password does. A copied session cannot guess the
 // password without limit by replacing itself between guesses.
 func TestReplacingTheSessionKeepsTheDevicesCountOfWrongTries(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	thief := onlyTheSessionCookie(ada)
@@ -264,6 +276,7 @@ func deviceWait(level int) time.Duration {
 // session that same device, count and all: it does not start over with a new
 // row, and the member never has a second device without a password.
 func TestASessionWithoutADeviceKeepsOneCountThroughReplacement(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, proxiedConfig())
 	s.newMember(t, "ada@example.com")
 	now := s.clock.Now()
@@ -289,6 +302,7 @@ func TestASessionWithoutADeviceKeepsOneCountThroughReplacement(t *testing.T) {
 // Tries sent together cannot exceed the ladder: each is counted before its
 // password is checked, one at a time under the device's row.
 func TestWrongTriesSentTogetherCannotExceedTheLadder(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	const sent = 16
@@ -321,6 +335,7 @@ func TestWrongTriesSentTogetherCannotExceedTheLadder(t *testing.T) {
 // While one try of a device is being checked on this instance, another try of
 // the same device is turned away at once and given back.
 func TestATryWhileAnotherIsBeingCheckedIsTurnedAwayAndGivenBack(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	release, err := s.passwords.AdmitRemembered(s.deviceIDOf(t, ada).String())
@@ -339,6 +354,7 @@ func TestATryWhileAnotherIsBeingCheckedIsTurnedAwayAndGivenBack(t *testing.T) {
 // A session that ends while the request waits for the device's row counts
 // nothing and creates nothing, even with the right password.
 func TestASessionEndedMeanwhileCreatesNothingWithTheRightPassword(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	id := s.deviceIDOf(t, ada)

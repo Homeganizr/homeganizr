@@ -42,6 +42,7 @@ func (a tasksAPI) timedNow(t *testing.T) timedNow {
 // A task's time of day, from creation to Now and back out, through the app
 // as serve wires it (Europe/Paris; the clock is 2026-12-05 09:00 UTC).
 func TestTimesOfDayFromCreationToNow(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 
@@ -104,6 +105,7 @@ func TestTimesOfDayFromCreationToNow(t *testing.T) {
 // The time format: the member's choice, else their language's; the preview
 // writes the time in it.
 func TestTimeFormatPreference(t *testing.T) {
+	t.Parallel()
 	s := newPreviewStack(t, testHTTPConfig())
 	me := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(s.cookie)))
 	assert.Equal(t, gen.TimeFormat("h12"), me.Member.TimeFormat, "English: 12-hour")

@@ -122,6 +122,7 @@ func (l *liveClient) stillOpen(t *testing.T) {
 // and the connection is closed now and then so that the browser reconnects
 // and is sent the session cookie again, which it keeps for 30 days at most.
 func TestLiveCheckKeepsAnIdleConnectedSessionSignedIn(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaID := memberID(t, s, ada)
@@ -151,6 +152,7 @@ func TestLiveCheckKeepsAnIdleConnectedSessionSignedIn(t *testing.T) {
 // A connection younger than 24 hours is not closed by its checks; the first
 // check from 24 hours on closes it, asking the browser to reconnect.
 func TestLiveCheckClosesAConnectionOnlyAfter24Hours(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	w := s.openWindow(t, ada)
@@ -177,6 +179,7 @@ func TestLiveCheckClosesAConnectionOnlyAfter24Hours(t *testing.T) {
 // it (30 days, or what is left of the 90), though no renewal was due: it was
 // renewed a moment ago. A refused handshake sends no cookie.
 func TestTheLiveHandshakeSendsTheSessionCookie(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaID := memberID(t, s, ada)
@@ -247,6 +250,7 @@ func TestTheLiveHandshakeSendsTheSessionCookie(t *testing.T) {
 // Renewing from the check never pushes a session past 90 days after it
 // started, and the check ends a session at that day however it was kept.
 func TestLiveCheckHoldsTheAbsoluteEnd(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaID := memberID(t, s, ada)
@@ -275,6 +279,7 @@ func TestLiveCheckHoldsTheAbsoluteEnd(t *testing.T) {
 
 // The check writes as seldom as a request: once an hour at most.
 func TestLiveCheckRenewsAtMostOnceAnHour(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaID := memberID(t, s, ada)
@@ -311,6 +316,7 @@ func TestLiveCheckRenewsAtMostOnceAnHour(t *testing.T) {
 // What ends a session elsewhere still ends the connection at the next check,
 // whether or not the session was due for renewal.
 func TestLiveCheckStillEndsASessionThatEndedElsewhere(t *testing.T) {
+	t.Parallel()
 	endings := map[string]func(t *testing.T, s liveStack, household, owner, member string){
 		// Sign-out, a new password and a device's removal all end by deleting
 		// the session's row, which another instance may do.
@@ -340,6 +346,7 @@ func TestLiveCheckStillEndsASessionThatEndedElsewhere(t *testing.T) {
 				label = name + ", renewal due"
 			}
 			t.Run(label, func(t *testing.T) {
+				t.Parallel()
 				s := newInviteAppStack(t, liveConfig())
 				ls := serveLive(t, s, liveConfig().HTTP)
 				ada := ls.createHousehold(t, "ada@example.com", "en")
@@ -363,6 +370,7 @@ func TestLiveCheckStillEndsASessionThatEndedElsewhere(t *testing.T) {
 
 // A request, and opening a connection, are uses of the session as before.
 func TestLiveRequestsAndHandshakesRenewTheSession(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaID := memberID(t, s, ada)

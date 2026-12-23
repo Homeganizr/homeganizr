@@ -15,6 +15,7 @@ import (
 // Ctrl-C while the startup check waits for the database is a clean stop:
 // one Info line saying start-up was interrupted, no Error, exit code 0.
 func TestInterruptedStartupIsNotAFailure(t *testing.T) {
+	t.Parallel()
 	logger, rec := logtest.New(t)
 	err := fmt.Errorf("open database: ping database: %w after 3 attempts: %w", postgres.ErrInterrupted, context.Canceled)
 
@@ -27,6 +28,7 @@ func TestInterruptedStartupIsNotAFailure(t *testing.T) {
 }
 
 func TestFailedCommandIsLoggedOnceAtError(t *testing.T) {
+	t.Parallel()
 	logger, rec := logtest.New(t)
 
 	code := exitCode(t.Context(), logger, errors.New("boom"))
@@ -37,6 +39,7 @@ func TestFailedCommandIsLoggedOnceAtError(t *testing.T) {
 }
 
 func TestSuccessLogsNothing(t *testing.T) {
+	t.Parallel()
 	logger, rec := logtest.New(t)
 	assert.Equal(t, 0, exitCode(t.Context(), logger, nil))
 	assert.Empty(t, rec.Lines())

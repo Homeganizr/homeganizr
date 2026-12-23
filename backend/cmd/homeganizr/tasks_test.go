@@ -115,6 +115,7 @@ func occurrencePath(id, action string) string {
 // The whole life of one-off tasks, through the app as serve wires it, on
 // the household's day (Europe/Paris; the clock is 2026-12-05 09:00 UTC).
 func TestTasksFromCreationToUndo(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	me := decodeMe(t, api.do(t, http.MethodGet, "/api/v1/me", ""))
@@ -224,6 +225,7 @@ func TestTasksFromCreationToUndo(t *testing.T) {
 // Another household's ids are answered exactly like unknown ones, and its
 // members and rooms cannot be used.
 func TestTasksStayInTheirHousehold(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	bea := tasksAPI{s, s.createHousehold(t, "bea@example.com", "en")}
@@ -266,6 +268,7 @@ func TestTasksStayInTheirHousehold(t *testing.T) {
 // Removing a room or a member keeps their tasks, without the room or the
 // member.
 func TestRemovingARoomKeepsItsTasks(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	room := roomsAPI{s, api.cookie}.create(t, "Kitchen")
@@ -280,6 +283,7 @@ func TestRemovingARoomKeepsItsTasks(t *testing.T) {
 // Two members completing the same task at the same moment: one wins, the
 // other is told it is no longer open.
 func TestRacingCompletes(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	api.create(t, taskBody(t, "Once", "noDate", "", nil))
@@ -314,6 +318,7 @@ func TestRacingCompletes(t *testing.T) {
 
 // The ceiling on open tasks holds when members add at the same moment.
 func TestTaskCeilingHoldsUnderConcurrentAdds(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	me := decodeMe(t, api.do(t, http.MethodGet, "/api/v1/me", ""))
@@ -352,6 +357,7 @@ func TestTaskCeilingHoldsUnderConcurrentAdds(t *testing.T) {
 
 // Too many changes in a row are slowed down, with a time to wait.
 func TestTaskWritesAreRateLimited(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst = 1, 2
 	s := newAppStack(t, cfg)
@@ -365,6 +371,7 @@ func TestTaskWritesAreRateLimited(t *testing.T) {
 }
 
 func TestLiveTasksChangedReachesTheHousehold(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := tasksAPI{s.appStack, adaCookie}
@@ -443,6 +450,7 @@ func (s appStack) occurrenceStates(t *testing.T, task string) []string {
 // each pair of requests ends as if one had run after the other, never with
 // a failure, two open occurrences or a replaced occurrence later done.
 func TestRacingChangesToOneTask(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	const trials = 25
@@ -527,6 +535,7 @@ func TestRacingChangesToOneTask(t *testing.T) {
 // takes the household past 1000 tasks with something to do: the contract's
 // bound on Now holds.
 func TestUndoKeepsTheCeilingOnNow(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	me := decodeMe(t, api.do(t, http.MethodGet, "/api/v1/me", ""))

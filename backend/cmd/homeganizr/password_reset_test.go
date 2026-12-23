@@ -76,6 +76,7 @@ func (s appStack) resetPassword(t *testing.T, token, password string, headers ..
 // every other session ends and its windows go to sign-in, the old password
 // stops working, and the member's access tokens keep working.
 func TestForgottenPasswordFromTheEmailToSigningIn(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	adaCookie := s.createHousehold(t, "ada@example.com", "fr")
 	phone := s.signIn(t, "ada@example.com")
@@ -140,6 +141,7 @@ func TestForgottenPasswordFromTheEmailToSigningIn(t *testing.T) {
 // invite; only the member is sent anything, and only the member's link is
 // stored.
 func TestAskingForAResetLooksTheSameWhateverTheEmail(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	_, kim := s.inviteMember(t, owner, "Kim", "kim@example.com")
@@ -191,6 +193,7 @@ func TestAskingForAResetLooksTheSameWhateverTheEmail(t *testing.T) {
 // An address with no shape of an email is refused before anything is
 // counted.
 func TestAskingForAResetChecksTheEmailsShape(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	for _, email := range []string{"not an email", "@example.com", "ada@", "ada\u200b@example.com"} {
 		requireRefusal(t, s.askReset(t, email), http.StatusUnprocessableEntity, "invalid_email")
@@ -202,6 +205,7 @@ func TestAskingForAResetChecksTheEmailsShape(t *testing.T) {
 // One address is sent at most one email a minute and RecipientLimit an
 // hour; past either nothing is sent and the answer is the same.
 func TestResetMailIsLimitedPerRecipient(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, "ada@example.com", "en")
 	from := func(i int) string { return fmt.Sprintf("198.51.100.%d", i) }
@@ -227,6 +231,7 @@ func TestResetMailIsLimitedPerRecipient(t *testing.T) {
 // configured number of times; past that the answer is 429, whatever the
 // email.
 func TestResetRequestsAreLimitedPerNetwork(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.PasswordResets.RequestNetworkLimit = 3
 	s := newAppStack(t, cfg)
@@ -272,6 +277,7 @@ func (f flakySender) Send(ctx context.Context, m mail.Message) error {
 // accepted it: a failed send keeps the earlier link working, and its own
 // link is not kept.
 func TestANewerLinkReplacesTheEarlierOnlyOnceSent(t *testing.T) {
+	t.Parallel()
 	mailbox := make(capturedMail, 16)
 	failing := &atomic.Bool{}
 	s := newAppStackSending(t, appConfig(testHTTPConfig()), cheapHashing, mailbox, flakySender{mailbox, failing})
@@ -317,6 +323,7 @@ func (s appStack) resetLinks(t *testing.T) [][]byte {
 // Several links sent for one member each work once; using one uses up the
 // others.
 func TestUsingOneLinkUsesUpTheOthers(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.createHousehold(t, "ada@example.com", "en")
 	s.askedReset(t, "ada@example.com")
@@ -334,6 +341,7 @@ func TestUsingOneLinkUsesUpTheOthers(t *testing.T) {
 
 // A link runs out by the database's clock, and the sweep removes it.
 func TestAResetLinkRunsOut(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.createHousehold(t, "ada@example.com", "en")
 	s.askedReset(t, "ada@example.com")
@@ -350,6 +358,7 @@ func TestAResetLinkRunsOut(t *testing.T) {
 
 // Every unusable link gets one answer, a malformed one included.
 func TestUnusableResetLinksGetOneAnswer(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	unknown := base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 	var messages []string
@@ -366,6 +375,7 @@ func TestUnusableResetLinksGetOneAnswer(t *testing.T) {
 // A browser already signed in is refused, and the session and the link stay
 // as they were.
 func TestResettingWhileSignedInChangesNothing(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	cookie := s.createHousehold(t, "ada@example.com", "en")
 	s.askedReset(t, "ada@example.com")
@@ -384,6 +394,7 @@ func TestResettingWhileSignedInChangesNothing(t *testing.T) {
 // A removed member's link is refused: the removal deletes it, and a link
 // that outlived it would still be refused.
 func TestARemovedMembersLinkIsRefused(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	_, kim := s.inviteMember(t, owner, "Kim", "kim@example.com")
@@ -404,6 +415,7 @@ func TestARemovedMembersLinkIsRefused(t *testing.T) {
 // A reset racing the removal of its member waits for the removal, then is
 // refused like any unusable link: never a server failure.
 func TestAResetRacingTheRemovalOfItsMember(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	_, kim := s.inviteMember(t, owner, "Kim", "kim@example.com")
@@ -421,6 +433,7 @@ func TestAResetRacingTheRemovalOfItsMember(t *testing.T) {
 // Tries at using links are limited per address and per link; a refused try
 // changes nothing.
 func TestResetTriesAreLimited(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, "ada@example.com", "en")
 	s.askedReset(t, "ada@example.com")
@@ -445,6 +458,7 @@ func TestResetTriesAreLimited(t *testing.T) {
 // Asking for a link and using one neither count as sign-in tries nor clear
 // any count: a pause on the email stays, while the link signs the member in.
 func TestAResetLeavesTheSignInPauseAlone(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, "ada@example.com", "en")
 	for range 5 {
@@ -471,6 +485,7 @@ func TestAResetLeavesTheSignInPauseAlone(t *testing.T) {
 // reset: the link asks for no sign-in, and choosing the password signs the
 // member in while a plain sign-in for that email stays paused.
 func TestAResetSignsTheMemberInWhileTheEmailIsPaused(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.SignIn.EmailLimit = 8
 	s := newAppStack(t, cfg)
@@ -500,6 +515,7 @@ func TestAResetSignsTheMemberInWhileTheEmailIsPaused(t *testing.T) {
 // A full delivery queue gets the same 503 whatever the email, and the
 // refused request is not counted against its recipient.
 func TestAFullDeliveryQueueRefusesEveryResetRequest(t *testing.T) {
+	t.Parallel()
 	blocked := make(capturedMail)
 	s := newAppStackWithSender(t, proxiedConfig(), cheapHashing, blocked)
 	s.createHousehold(t, "ada@example.com", "en")
@@ -540,6 +556,7 @@ func TestAFullDeliveryQueueRefusesEveryResetRequest(t *testing.T) {
 // Neither asking for a link nor using one is something an agent can do: no
 // tool, whatever the access, does either.
 func TestNoAgentToolResetsAPassword(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := agentsAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	tok := ada.create(t, `{"name":"Agent","access":"read_write"}`)
@@ -554,6 +571,7 @@ func TestNoAgentToolResetsAPassword(t *testing.T) {
 // Asking for a link is refused from another site, and changes nothing; from
 // the app it neither reads nor renews a session the browser presents.
 func TestAskingForAResetIsSameOriginAndIgnoresTheSession(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	cookie := s.createHousehold(t, "ada@example.com", "en")
 	counters := s.rows(t, "rate_limits")

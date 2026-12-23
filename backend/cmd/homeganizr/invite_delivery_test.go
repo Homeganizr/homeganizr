@@ -89,6 +89,7 @@ func (s liveStack) failures(t *testing.T, n int) {
 }
 
 func TestARefusedResendMarksTheInviteUntilALaterSendIsAccepted(t *testing.T) {
+	t.Parallel()
 	s, sender, ada := newDeliveryStack(t)
 	inv := ada.invite(t, "Kim", "kim@example.com")
 	assert.False(t, inv.DeliveryFailed)
@@ -120,6 +121,7 @@ func TestARefusedResendMarksTheInviteUntilALaterSendIsAccepted(t *testing.T) {
 // one the mailbox's cooldown held, so neither tells the owner that another
 // household has just mailed the address.
 func TestARefusedFirstInviteLooksLikeAHeldOne(t *testing.T) {
+	t.Parallel()
 	s, sender, ada := newDeliveryStack(t)
 	bea := membersAPI{s.appStack, s.createHousehold(t, "bea@example.com", "en")}
 	bea.invite(t, "Max", "held@example.com")
@@ -156,6 +158,7 @@ func TestARefusedFirstInviteLooksLikeAHeldOne(t *testing.T) {
 // The failure of a send that a newer one has taken the place of marks
 // nothing: the newer one decides.
 func TestAStaleFailureDoesNotMark(t *testing.T) {
+	t.Parallel()
 	s, sender, ada := newDeliveryStack(t)
 	inv := ada.invite(t, "Kim", "kim@example.com").Id
 	s.mailbox.receive(t)
@@ -180,6 +183,7 @@ func TestAStaleFailureDoesNotMark(t *testing.T) {
 // marked, with the same event, and both cleared, and a send the mailbox's
 // cooldown holds back changes neither.
 func TestTheDeliveryMarkIsTheSameWhetherOrNotTheAddressHasAnAccount(t *testing.T) {
+	t.Parallel()
 	s, sender, ada := newDeliveryStack(t)
 	free := ada.invite(t, "Kim", "free@example.com")
 	s.mailbox.receive(t)
@@ -225,6 +229,7 @@ func TestTheDeliveryMarkIsTheSameWhetherOrNotTheAddressHasAnAccount(t *testing.T
 // be looked up, leave an invite sent again marked like a refusal; a first
 // invite stays unmarked.
 func TestAResendNotHandedOverMarksTheInvite(t *testing.T) {
+	t.Parallel()
 	// sent is an invite whose first email is delivered, a minute ago, so that
 	// it can be sent again.
 	sent := func(t *testing.T, s liveStack, ada membersAPI, name, email string) uuid.UUID {
@@ -234,6 +239,7 @@ func TestAResendNotHandedOverMarksTheInvite(t *testing.T) {
 		return inv.Id
 	}
 	t.Run("the worker is stopping", func(t *testing.T) {
+		t.Parallel()
 		s, sender, ada := newDeliveryStack(t)
 		kim := sent(t, s, ada, "Kim", "kim@example.com")
 		sender.manual.Store(true)
@@ -245,6 +251,7 @@ func TestAResendNotHandedOverMarksTheInvite(t *testing.T) {
 		assert.Zero(t, s.pendingLinks(t))
 	})
 	t.Run("the worker stops with emails waiting", func(t *testing.T) {
+		t.Parallel()
 		s, sender, ada := newDeliveryStack(t)
 		kim := sent(t, s, ada, "Kim", "kim@example.com")
 		sender.manual.Store(true)
@@ -264,6 +271,7 @@ func TestAResendNotHandedOverMarksTheInvite(t *testing.T) {
 		noMail(t, s.mailbox)
 	})
 	t.Run("the account lookup fails", func(t *testing.T) {
+		t.Parallel()
 		s, sender, ada := newDeliveryStack(t)
 		kim := sent(t, s, ada, "Kim", "kim@example.com")
 		sender.manual.Store(true)
@@ -289,6 +297,7 @@ func TestAResendNotHandedOverMarksTheInvite(t *testing.T) {
 // marked, a first invite is not, the value is in no line, and the worker
 // carries on.
 func TestAPanicInADeliveryMarksAResendAndKeepsTheWorker(t *testing.T) {
+	t.Parallel()
 	s, sender, ada := newDeliveryStack(t)
 	kim := ada.invite(t, "Kim", "kim@example.com")
 	s.mailbox.receive(t)

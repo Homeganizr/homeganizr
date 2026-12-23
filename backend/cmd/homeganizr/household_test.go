@@ -50,6 +50,7 @@ func staysUntilHandled() map[string]any { return map[string]any{"miss_policy": "
 // refused as at creation; the zone the household has changes nothing; another
 // household is out of reach.
 func TestOnlyTheOwnerChangesTheTimeZone(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := tasksAPI{s, adaCookie}
@@ -91,6 +92,7 @@ func TestOnlyTheOwnerChangesTheTimeZone(t *testing.T) {
 // A zone already on a later day: the household is brought up to date at
 // once, as at a day's end.
 func TestChangingToALaterDayEndsTheDaysInBetween(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	// 15:00 UTC on the 5th: the 5th in Paris, the 6th in Auckland (UTC+13).
 	s.clock.set(time.Date(2026, 12, 5, 15, 0, 0, 0, time.UTC))
@@ -136,6 +138,7 @@ func mustZone(t *testing.T, name string) *time.Location {
 // A zone still on the previous day: nothing returns, nothing done changes,
 // and the day that begins again ends once.
 func TestChangingToAnEarlierDayBringsNothingBack(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	// 09:00 UTC on the 5th: the 5th in Paris, 22:00 on the 4th in Pago Pago.
 	s.clock.set(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC))
@@ -193,6 +196,7 @@ func TestChangingToAnEarlierDayBringsNothingBack(t *testing.T) {
 // Moving to a zone that is ahead but on the same day brings the next day
 // start nearer than the one stored: it must be recorded, not kept.
 func TestTheNextVisitMovesToTheNewZonesDayStart(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.clock.set(time.Date(2026, 12, 5, 9, 0, 0, 0, time.UTC))
 	ada := tasksAPI{s, s.householdIn(t, "ada@example.com", "Europe/Paris").cookie}
@@ -217,6 +221,7 @@ func TestTheNextVisitMovesToTheNewZonesDayStart(t *testing.T) {
 // The members list says who the owner is; the agent's member list carries it;
 // the time zone has no tool.
 func TestTheMemberListMarksTheOwnerAndAgentsCannotChangeTheZone(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := membersAPI{s, adaCookie}
@@ -259,6 +264,7 @@ func TestTheMemberListMarksTheOwnerAndAgentsCannotChangeTheZone(t *testing.T) {
 // Every open screen of the household learns of it; a change that changes
 // nothing sends nothing.
 func TestTheTimeZoneChangeIsLive(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	s.alignInviteClock(t)
 	owner := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
@@ -313,6 +319,7 @@ func finish(t *testing.T, s appStack, ada tasksAPI, household string) {
 // household): the zone is still changed, the answer says so, the household
 // stays due, a warning is logged, and Now and the job finish the work.
 func TestTheTimeZoneChangeStandsWhenTheWalkIsBusy(t *testing.T) {
+	t.Parallel()
 	s, ada, household := walkCannotRun(t)
 
 	// Another instance's walk: the session-level lock the walk asks for.
@@ -347,6 +354,7 @@ func TestTheTimeZoneChangeStandsWhenTheWalkIsBusy(t *testing.T) {
 // marked as up to date: the zone is changed, the household stays due, and the
 // next visit retries.
 func TestTheTimeZoneChangeStandsWhenATaskFails(t *testing.T) {
+	t.Parallel()
 	s, ada, household := walkCannotRun(t)
 	for _, sql := range []string{
 		`CREATE FUNCTION fail_expiry() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'cannot expire'; END $$`,

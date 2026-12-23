@@ -66,6 +66,7 @@ type previewAnswer struct {
 // the household was created, then the one they choose, whatever the
 // Accept-Language header of the request.
 func TestPreviewFollowsTheMembersLanguage(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	sentences := map[string]string{}
 	for _, tt := range []struct {
@@ -106,6 +107,7 @@ func TestPreviewFollowsTheMembersLanguage(t *testing.T) {
 }
 
 func TestPreviewPatterns(t *testing.T) {
+	t.Parallel()
 	s := newPreviewStack(t, testHTTPConfig())
 	tests := []struct {
 		body, sentence, note string
@@ -146,6 +148,7 @@ func TestPreviewPatterns(t *testing.T) {
 // A well-formed schedule the engine refuses answers 422 with a stable code
 // and the reason in the request's language.
 func TestPreviewInvalidSchedule(t *testing.T) {
+	t.Parallel()
 	s := newPreviewStack(t, testHTTPConfig())
 	past, err := schedule.ParseDate("2026-12-04")
 	require.NoError(t, err)
@@ -187,6 +190,7 @@ func TestPreviewInvalidSchedule(t *testing.T) {
 
 // The contract refuses what does not fit its shape, before the engine.
 func TestPreviewContractRefusals(t *testing.T) {
+	t.Parallel()
 	s := newPreviewStack(t, testHTTPConfig())
 	for name, body := range map[string]string{
 		"unknown kind":        `{"kind":"sometimes"}`,
@@ -214,6 +218,7 @@ func TestPreviewContractRefusals(t *testing.T) {
 // An integer written with a zero fraction fits the contract, so it is
 // answered like the plain integer, not refused as a schedule of unknown kind.
 func TestPreviewAcceptsWholeNumbersWithAFraction(t *testing.T) {
+	t.Parallel()
 	s := newPreviewStack(t, testHTTPConfig())
 	for _, tt := range []struct{ plain, fractional string }{
 		{`{"kind":"afterCompletion","every":1,"unit":"days","firstDue":"2026-12-05"}`, `{"kind":"afterCompletion","every":1.0,"unit":"days","firstDue":"2026-12-05"}`},
@@ -240,6 +245,7 @@ func (l languageTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 // not_signed_in, in the language of the /mcp request's Accept-Language
 // header, and the preview is not made.
 func TestPreviewOverMCPNeedsSignIn(t *testing.T) {
+	t.Parallel()
 	cfg := testHTTPConfig()
 	cfg.MaxBodyBytes = 64 << 10
 	s := newAppStack(t, appConfig(cfg))
@@ -278,6 +284,7 @@ func TestPreviewOverMCPNeedsSignIn(t *testing.T) {
 
 // The tool is published with the contract's schedule as its input.
 func TestPreviewToolIsListed(t *testing.T) {
+	t.Parallel()
 	cfg := testHTTPConfig()
 	cfg.MaxBodyBytes = 64 << 10
 	s := newStack(t, cfg)
@@ -305,6 +312,7 @@ func TestPreviewToolIsListed(t *testing.T) {
 
 // A member who previews too fast is told to wait.
 func TestPreviewIsLimitedPerMember(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Preview = config.PreviewConfig{RatePerMinute: 60, Burst: 2}
 	s := newAppStack(t, cfg)

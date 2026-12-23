@@ -24,6 +24,7 @@ const (
 // counts on the one sign-in counter: wrong tries with two spellings pause
 // both.
 func TestSignInWithAnotherSpellingOfTheEmail(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, zoeDecomposed, "en")
 	var stored string
@@ -62,6 +63,7 @@ func TestSignInWithAnotherSpellingOfTheEmail(t *testing.T) {
 // A remembered device is the member's whatever spelling of the email the
 // sign-in sends: it signs in while the email is paused.
 func TestARememberedDeviceMatchesAnotherSpellingOfTheEmail(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.SignIn.EmailLimit = 8
 	s := newAppStack(t, cfg)
@@ -83,6 +85,7 @@ func TestARememberedDeviceMatchesAnotherSpellingOfTheEmail(t *testing.T) {
 // An invite to another spelling of a waiting invite's address is "Already
 // invited", and spellings of one mailbox share the mail limits.
 func TestAnInviteToAnotherSpellingIsAlreadyInvited(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	bea := membersAPI{s, s.createHousehold(t, "bea@example.com", "en")}
@@ -115,6 +118,7 @@ func TestAnInviteToAnotherSpellingIsAlreadyInvited(t *testing.T) {
 // A reset link asked for with another spelling goes to the stored address,
 // and the spellings share the recipient's counters.
 func TestAResetForAnotherSpellingGoesToTheStoredAddress(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, zoeStored, "en")
 
@@ -139,6 +143,7 @@ func TestAResetForAnotherSpellingGoesToTheStoredAddress(t *testing.T) {
 // gets what the exact email gets: the same answer, a sign-in link, no
 // pending confirmation, and the same recipient counter.
 func TestCreatingAHouseholdWithAnotherSpellingOfAMembersEmail(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.createHousehold(t, zoeStored, "en")
 	ask := func(email string) *httptest.ResponseRecorder {
@@ -186,6 +191,7 @@ const (
 // A reset asked for with the other spelling finds no member and sends
 // nothing: the holder of that mailbox cannot take the member's account.
 func TestAResetForACompatibilitySpellingFindsNoMember(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, thaiComposed, "en")
 	var stored string
@@ -204,6 +210,7 @@ func TestAResetForACompatibilitySpellingFindsNoMember(t *testing.T) {
 // An invite goes to the spelling the owner typed, and the other spelling is
 // another address, not "Already invited".
 func TestAnInviteToACompatibilitySpellingIsAnotherAddress(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kham", thaiComposed)

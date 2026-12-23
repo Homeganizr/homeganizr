@@ -26,15 +26,9 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
-// deviceFault, when set, wraps the devices' storage of the app stacks built
-// after it: a pause or a fault between two statements of the service.
-var deviceFault func(store.DeviceRepository) store.DeviceRepository
-
-// withDeviceFault sets deviceFault for the rest of the test.
-func withDeviceFault(t *testing.T, wrap func(store.DeviceRepository) store.DeviceRepository) {
-	t.Helper()
-	deviceFault = wrap
-	t.Cleanup(func() { deviceFault = nil })
+// withDeviceFault wraps the devices' storage of the app stack it is given to.
+func withDeviceFault(wrap func(store.DeviceRepository) store.DeviceRepository) stackOption {
+	return func(w *wiring) { w.wrapDevices = wrap }
 }
 
 // hookedDevices is the devices' storage with hooks that tests set once the
@@ -110,14 +104,13 @@ func (h *hookedDevices) Rotate(ctx context.Context, id uuid.UUID, markerHash []b
 }
 
 // hooked builds an app stack whose devices' storage the returned hooks control.
-func hooked(t *testing.T, build func() appStack) (appStack, *hookedDevices) {
+func hooked(t *testing.T, build func(...stackOption) appStack) (appStack, *hookedDevices) {
 	t.Helper()
 	h := &hookedDevices{}
-	withDeviceFault(t, func(r store.DeviceRepository) store.DeviceRepository {
+	return build(withDeviceFault(func(r store.DeviceRepository) store.DeviceRepository {
 		h.DeviceRepository = r
 		return h
-	})
-	return build(), h
+	})), h
 }
 
 // deviceIDOf is the id of the device the browser's session belongs to.
@@ -146,6 +139,7 @@ func (s appStack) failuresOfTheMarkedDevice(t *testing.T) int {
 // last use, so the browser's copy must run out no sooner. The cookie is sent
 // again, unchanged, each time the session is renewed.
 func TestAMemberWhoStaysSignedInNeverLosesTheirDevicesMarker(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.SignIn.EmailLimit = 8
 	s := newAppStack(t, cfg)
@@ -209,6 +203,7 @@ func TestAMemberWhoStaysSignedInNeverLosesTheirDevicesMarker(t *testing.T) {
 // A request that does not renew the session does not send the cookie again,
 // and neither does one that carries none.
 func TestTheDevicesCookieIsSentAgainOnlyWithARenewedSession(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	rec := s.asBrowser(t, ada, http.MethodGet, "/api/v1/me", "")
@@ -232,7 +227,8 @@ func TestTheDevicesCookieIsSentAgainOnlyWithARenewedSession(t *testing.T) {
 // They take the member's devices before their sessions both, so that they
 // wait for each other instead of deadlocking (one request would answer 500).
 func TestEvictingADeviceAndRemovingItAtTheSameTimeNeverFail(t *testing.T) {
-	s, hooks := hooked(t, func() appStack { return newAppStack(t, proxiedConfig()) })
+	t.Parallel()
+	s, hooks := hooked(t, func(o ...stackOption) appStack { return newAppStack(t, proxiedConfig(), o...) })
 	ada := s.newMember(t, "ada@example.com")
 	browsers := []*browser{ada}
 	for i := range 9 {
@@ -272,7 +268,8 @@ func TestEvictingADeviceAndRemovingItAtTheSameTimeNeverFail(t *testing.T) {
 // device: the sign-in displaced the oldest device as the limit asks, and no
 // other device is signed out for it.
 func TestARemovalDuringTheEleventhSignInWaitsAndDisplacesNoOtherDevice(t *testing.T) {
-	s, hooks := hooked(t, func() appStack { return newAppStack(t, proxiedConfig()) })
+	t.Parallel()
+	s, hooks := hooked(t, func(o ...stackOption) appStack { return newAppStack(t, proxiedConfig(), o...) })
 	ada := s.newMember(t, "ada@example.com")
 	browsers := []*browser{ada}
 	for i := range 9 {
@@ -315,6 +312,7 @@ func TestARemovalDuringTheEleventhSignInWaitsAndDisplacesNoOtherDevice(t *testin
 // time it is renewed it is given one, so that it is listed, removable and
 // counted.
 func TestASessionWithoutADeviceIsGivenOneWhenItIsRenewed(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 
@@ -364,6 +362,7 @@ const service30Days = 30 * 24 * time.Hour
 // A device taken in by a session an older version made counts toward the
 // limit: the eleventh evicts the least recently used.
 func TestAnAdoptedDeviceCountsTowardTheLimit(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	for i := range 8 {
@@ -406,7 +405,9 @@ func (s appStack) currentDevices(t *testing.T) int {
 // session one) sees every one of them, and the next sign-in ends the surplus,
 // the least recently used first, never the device signing in.
 func TestAMemberOverTheLimitSeesEveryDeviceAndEndsAtTenAtTheNextSignIn(t *testing.T) {
+	t.Parallel()
 	t.Run("a new device", func(t *testing.T) {
+		t.Parallel()
 		s := newAppStack(t, proxiedConfig())
 		ada := s.newMember(t, "ada@example.com")
 		s.clock.Advance(time.Hour)
@@ -427,6 +428,7 @@ func TestAMemberOverTheLimitSeesEveryDeviceAndEndsAtTenAtTheNextSignIn(t *testin
 		assert.Equal(t, s.clock.Now().Add(-10*time.Minute+5*time.Minute).Unix(), oldestLeft.Unix(), "the fifth seeded is the oldest left")
 	})
 	t.Run("a device that is itself the least recently used", func(t *testing.T) {
+		t.Parallel()
 		s := newAppStack(t, proxiedConfig())
 		ada := s.newMember(t, "ada@example.com")
 		mine := s.deviceIDOf(t, ada)
@@ -446,6 +448,7 @@ func TestAMemberOverTheLimitSeesEveryDeviceAndEndsAtTenAtTheNextSignIn(t *testin
 // the cookie full, the sign-in drops a marker that matches no device of the
 // household before the oldest.
 func TestADeadMarkerDoesNotPushOutALiveOne(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	owner := membersAPI{s, ada.session()}
@@ -484,6 +487,7 @@ func TestADeadMarkerDoesNotPushOutALiveOne(t *testing.T) {
 // The limit of that rule: a live marker of another household is not seen from
 // here, and counts as belonging to nothing.
 func TestAMarkerOfAnotherHouseholdCountsAsDeadWhenTheCookieIsFull(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.newMember(t, "ada@example.com")
 	bea := s.newMember(t, "bea@example.com")
@@ -503,6 +507,7 @@ func TestAMarkerOfAnotherHouseholdCountsAsDeadWhenTheCookieIsFull(t *testing.T) 
 // A try at a device's password is turned away, and given back, while another
 // try of the same device is being checked on this instance.
 func TestATryTurnedAwayWhileAnotherIsBeingCheckedIsGivenBack(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	id := s.deviceIDOf(t, ada)
@@ -531,7 +536,8 @@ func TestATryTurnedAwayWhileAnotherIsBeingCheckedIsGivenBack(t *testing.T) {
 // A try turned away by the device's guard is given back even when the client
 // goes away while it is: the request's own context does not decide it.
 func TestAGivenBackTryIsGivenBackWhenTheClientGoesAway(t *testing.T) {
-	s, hooks := hooked(t, func() appStack { return newAppStack(t, proxiedConfig()) })
+	t.Parallel()
+	s, hooks := hooked(t, func(o ...stackOption) appStack { return newAppStack(t, proxiedConfig(), o...) })
 	ada := s.newMember(t, "ada@example.com")
 	release, err := s.passwords.AdmitRemembered(s.deviceIDOf(t, ada).String())
 	require.NoError(t, err)
@@ -549,8 +555,10 @@ func TestAGivenBackTryIsGivenBackWhenTheClientGoesAway(t *testing.T) {
 // changed, between the check and the session: it is refused as a wrong
 // password and the try stays counted.
 func TestARightPasswordThatDoesNotSignInIsSettled(t *testing.T) {
+	t.Parallel()
 	t.Run("another failure starts the count again", func(t *testing.T) {
-		s, hooks := hooked(t, func() appStack { return newAppStack(t, proxiedConfig()) })
+		t.Parallel()
+		s, hooks := hooked(t, func(o ...stackOption) appStack { return newAppStack(t, proxiedConfig(), o...) })
 		ada := s.newMember(t, "ada@example.com")
 		for range 3 {
 			require.Equal(t, http.StatusUnauthorized, s.signInAs(t, ada.copyOf(), home, "ada@example.com", "guess").Code)
@@ -564,7 +572,8 @@ func TestARightPasswordThatDoesNotSignInIsSettled(t *testing.T) {
 		assert.Equal(t, http.StatusOK, s.signInAs(t, ada, home, "ada@example.com", testPassword).Code)
 	})
 	t.Run("a password changed since it was checked", func(t *testing.T) {
-		s, hooks := hooked(t, func() appStack { return newAppStack(t, proxiedConfig()) })
+		t.Parallel()
+		s, hooks := hooked(t, func(o ...stackOption) appStack { return newAppStack(t, proxiedConfig(), o...) })
 		ada := s.newMember(t, "ada@example.com")
 		hooks.afterSaveTries = func() {
 			_, err := s.superuser.Exec(context.WithoutCancel(t.Context()), `UPDATE credentials SET password_hash = password_hash || 'x' WHERE email = 'ada@example.com'`)
@@ -577,7 +586,8 @@ func TestARightPasswordThatDoesNotSignInIsSettled(t *testing.T) {
 		assert.Equal(t, 1, s.failuresOfTheMarkedDevice(t), "refused as for a wrong password: the try stays counted")
 	})
 	t.Run("a member removed since it was checked", func(t *testing.T) {
-		s, hooks := hooked(t, func() appStack { return newInviteAppStack(t, proxiedConfig()) })
+		t.Parallel()
+		s, hooks := hooked(t, func(o ...stackOption) appStack { return newInviteAppStack(t, proxiedConfig(), o...) })
 		ada := s.newMember(t, "ada@example.com")
 		membersAPI{s, ada.session()}.invite(t, "Sam", "sam@example.com")
 		sam := newBrowser()
@@ -600,6 +610,7 @@ func TestARightPasswordThatDoesNotSignInIsSettled(t *testing.T) {
 
 // A right password starts the device's count again at once, not after an hour.
 func TestARightPasswordClearsTheDevicesCountAtOnce(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	for range 4 {
@@ -614,6 +625,7 @@ func TestARightPasswordClearsTheDevicesCountAtOnce(t *testing.T) {
 
 // A cookie of six markers is ignored whole: the request is an ordinary one.
 func TestACookieOfSixMarkersIsIgnored(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.SignIn.EmailLimit = 8
 	s := newAppStack(t, cfg)
@@ -638,6 +650,7 @@ func TestACookieOfSixMarkersIsIgnored(t *testing.T) {
 // Without the Secure attribute (plain-HTTP development) the cookies have the
 // other names, and only the name that matches is read.
 func TestTheDevicesCookieFollowsTheSecureSetting(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.Session.CookieSecure = false
 	cfg.SignIn.EmailLimit = 8
@@ -667,6 +680,7 @@ func TestTheDevicesCookieFollowsTheSecureSetting(t *testing.T) {
 
 // The list is the others most recently used first, after this device.
 func TestTheListPutsThisDeviceFirstThenTheOthersMostRecentlyUsedFirst(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	a := s.newMember(t, "ada@example.com")
 	s.clock.Advance(time.Minute)
@@ -695,7 +709,9 @@ func TestTheListPutsThisDeviceFirstThenTheOthersMostRecentlyUsedFirst(t *testing
 // windows to read their devices again; the eleventh device does the same to
 // the one it displaces.
 func TestRemovingAndDisplacingDevicesReachTheirWindows(t *testing.T) {
+	t.Parallel()
 	t.Run("removing", func(t *testing.T) {
+		t.Parallel()
 		s := newLiveStack(t, liveConfig())
 		ada := s.createHousehold(t, "ada@example.com", "en")
 		phone := s.signIn(t, "ada@example.com")
@@ -719,6 +735,7 @@ func TestRemovingAndDisplacingDevicesReachTheirWindows(t *testing.T) {
 		assert.Equal(t, "devices.changed", onTablet.next(t).typ, "the member's other windows read their devices again")
 	})
 	t.Run("displacing", func(t *testing.T) {
+		t.Parallel()
 		s := newLiveStack(t, liveConfig())
 		oldest := s.createHousehold(t, "ada@example.com", "en")
 		for range 9 {
@@ -736,6 +753,7 @@ func TestRemovingAndDisplacingDevicesReachTheirWindows(t *testing.T) {
 // What is logged about devices is ids: never a marker, its hash, or what the
 // browser said about itself.
 func TestTheLogsCarryDeviceIdsOnly(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	marker := ada.markers(t)[0]

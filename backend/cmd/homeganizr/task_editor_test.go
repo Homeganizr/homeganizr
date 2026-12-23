@@ -18,6 +18,7 @@ import (
 const schedulePreviewPath = "/api/v1/schedule/preview"
 
 func TestTaskEditorLastDoneStartsTheSameScheduleItPreviews(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	// 28 February in Paris while UTC is still on the 27th.
 	s.clock.Advance(time.Date(2027, 2, 27, 23, 30, 0, 0, time.UTC).Sub(s.clock.Now()))
@@ -110,6 +111,7 @@ func TestTaskEditorLastDoneStartsTheSameScheduleItPreviews(t *testing.T) {
 }
 
 func TestTaskEditorLastDoneRefusals(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	for _, tc := range []struct {
@@ -166,6 +168,7 @@ func TestTaskEditorLastDoneRefusals(t *testing.T) {
 }
 
 func TestTaskEditorCompletionHistory(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	adaMe := decodeMe(t, ada.do(t, http.MethodGet, "/api/v1/me", ""))

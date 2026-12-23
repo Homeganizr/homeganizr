@@ -60,6 +60,7 @@ func assertCookieCleared(t *testing.T, rec *httptest.ResponseRecorder) {
 // signs in with them, under a deadline loose enough for a slow machine. The
 // other app-stack tests hash cheaply (cheapHashing).
 func TestTheProductionHashingParameters(t *testing.T) {
+	t.Parallel()
 	httpCfg := testHTTPConfig()
 	httpCfg.RequestTimeout = time.Minute
 	s := newAppStackHashing(t, appConfig(httpCfg), service.DefaultPasswordConfig)
@@ -76,6 +77,7 @@ func TestTheProductionHashingParameters(t *testing.T) {
 // application role: create a household, see who you are, sign out, sign
 // back in, and get a wrong password refused.
 func TestCreateAHouseholdThenSignOutAndBackIn(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 
 	assert.JSONEq(t, `{"open":true}`, s.call(t, http.MethodGet, "/api/v1/household-creation", "").Body.String())
@@ -172,6 +174,7 @@ func TestCreateAHouseholdThenSignOutAndBackIn(t *testing.T) {
 // After five wrong tries in a row for one email, tries are refused for a
 // minute, even with the right password; then the right password works.
 func TestSignInSlowsDownAfterWrongTries(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.createHousehold(t, "ada@example.com", "en")
 
@@ -210,6 +213,7 @@ func TestSignInSlowsDownAfterWrongTries(t *testing.T) {
 // Twenty wrong tries from one address, whatever the emails, pause that
 // address.
 func TestSignInSlowsDownPerAddress(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.createHousehold(t, "ada@example.com", "en")
 	for i := range 20 {
@@ -222,6 +226,7 @@ func TestSignInSlowsDownPerAddress(t *testing.T) {
 }
 
 func TestHouseholdSignupValidation(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 
 	tests := []struct {
@@ -272,6 +277,7 @@ func TestHouseholdSignupValidation(t *testing.T) {
 // never count against it (up to 200 characters as sent), and what is stored is
 // the trimmed value.
 func TestHouseholdSignupAcceptsTheLimitsAndStoresTheTrimmedValues(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	name80 := strings.Repeat("n", 80)
 	email254 := strings.Repeat("a", 242) + "@example.com"
@@ -305,6 +311,7 @@ func TestHouseholdSignupAcceptsTheLimitsAndStoresTheTrimmedValues(t *testing.T) 
 // A person's name is refused for the reason that is true, on both paths that
 // take one: create household and invite.
 func TestPersonNameRefusalsTellTheReason(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	created := s.completeSignup(t, "Ada", "owner@example.com", testPassword, "Europe/Paris", "en")
 	owner := membersAPI{s, sessionCookie(created)}
@@ -337,6 +344,7 @@ func TestPersonNameRefusalsTellTheReason(t *testing.T) {
 }
 
 func TestSignupAndInvitesRequireAVisibleNameBase(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	const ownerName = "Jose\u0301"
 	created := s.completeSignup(t, ownerName, "owner@example.com", testPassword, "Europe/Paris", "es")
@@ -370,6 +378,7 @@ func TestSignupAndInvitesRequireAVisibleNameBase(t *testing.T) {
 }
 
 func TestHouseholdCreationCanBeClosed(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Households.CreationOpen = false
 	s := newAppStack(t, cfg)
@@ -382,6 +391,7 @@ func TestHouseholdCreationCanBeClosed(t *testing.T) {
 // Signup requests from one address are limited per window, including for an
 // email with an existing account.
 func TestHouseholdCreationIsLimitedPerAddress(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Households.CreationLimit = 2
 	s := newAppStack(t, cfg)
@@ -403,6 +413,7 @@ func TestHouseholdCreationIsLimitedPerAddress(t *testing.T) {
 
 // A member sees their own household only.
 func TestHouseholdsAreApart(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	a := s.createHousehold(t, "ada@example.com", "en")
 	b := s.createHousehold(t, "bea@example.com", "es")
@@ -425,6 +436,7 @@ func TestHouseholdsAreApart(t *testing.T) {
 // A session lasts 30 days after its last use. Its end is pushed back at
 // most once an hour, and the cookie with it.
 func TestSessionsAreRenewedThenExpire(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	c := s.createHousehold(t, "ada@example.com", "en")
 
@@ -458,6 +470,7 @@ func TestSessionsAreRenewedThenExpire(t *testing.T) {
 // A request that changes something and comes from another origin is not
 // signed in, even with the cookie: the cookie is ignored.
 func TestCrossOriginWritesAreNotSignedIn(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	c := s.createHousehold(t, "ada@example.com", "en")
 
@@ -487,6 +500,7 @@ func TestCrossOriginWritesAreNotSignedIn(t *testing.T) {
 
 // The member's saved language wins over the request's.
 func TestTheMembersLanguageWinsOverAcceptLanguage(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	c := s.createHousehold(t, "ada@example.com", "en")
 	require.Equal(t, http.StatusOK, s.call(t, http.MethodPatch, "/api/v1/me", `{"language":"es"}`, "Cookie", cookieHeader(c)).Code)

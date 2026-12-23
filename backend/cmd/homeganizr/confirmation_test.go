@@ -70,6 +70,7 @@ func confirmationToken(t *testing.T, message mail.Message) string {
 }
 
 func TestHouseholdConfirmationJourney(t *testing.T) {
+	t.Parallel()
 	messages := make(capturedMail, 4)
 	s := newAppStackWithSender(t, appConfig(testHTTPConfig()), cheapHashing, messages)
 	const email = "new-member@example.test"
@@ -154,6 +155,7 @@ func TestHouseholdConfirmationJourney(t *testing.T) {
 }
 
 func TestHouseholdConfirmationAttemptsAreIndependent(t *testing.T) {
+	t.Parallel()
 	messages := make(capturedMail, 4)
 	s := newAppStackWithSender(t, appConfig(testHTTPConfig()), cheapHashing, messages)
 	const email = "same-mailbox@example.test"
@@ -185,6 +187,7 @@ func TestHouseholdConfirmationAttemptsAreIndependent(t *testing.T) {
 }
 
 func TestHouseholdConfirmationPreservesAnExistingSession(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	acceptedSignup(t, s.call(t, http.MethodPost, requestConfirmationPath,
 		householdBody(t, "New household", "new@example.test", testPassword, "UTC")))
@@ -236,6 +239,7 @@ func TestHouseholdConfirmationPreservesAnExistingSession(t *testing.T) {
 }
 
 func TestHouseholdConfirmationQueueSaturationAllowsRetry(t *testing.T) {
+	t.Parallel()
 	messages := make(capturedMail)
 	s := newAppStackWithSender(t, appConfig(testHTTPConfig()), cheapHashing, messages)
 	signup := func(email string) *httptest.ResponseRecorder {
@@ -272,6 +276,7 @@ func TestHouseholdConfirmationQueueSaturationAllowsRetry(t *testing.T) {
 }
 
 func TestCancelledHouseholdSignupReleasesDeliveryCapacity(t *testing.T) {
+	t.Parallel()
 	messages := make(capturedMail)
 	s := newAppStackWithSender(t, appConfig(testHTTPConfig()), cheapHashing, messages)
 	// Block the insert after the request holds its slot and has hit the
@@ -310,6 +315,7 @@ func TestCancelledHouseholdSignupReleasesDeliveryCapacity(t *testing.T) {
 }
 
 func TestHouseholdConfirmationLimitsAttemptsForOneToken(t *testing.T) {
+	t.Parallel()
 	messages := make(capturedMail, 1)
 	s := newAppStackWithSender(t, appConfig(testHTTPConfig()), cheapHashing, messages)
 	acceptedSignup(t, s.call(t, http.MethodPost, requestConfirmationPath,
