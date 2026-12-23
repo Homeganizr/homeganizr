@@ -175,9 +175,9 @@ test("Upcoming's entries are joined to their tasks in the browser, in the server
   const wire = upcoming([
     {
       date: "2026-12-03",
-      entries: [upcomingEntry(1, "One", { time_of_day: "08:00", room: kitchen }), projection(2, "Two")],
+      entries: [upcomingEntry(1, "One", { time_of_day: "08:00", room: kitchen, place: kitchen }), projection(2, "Two")],
     },
-    { date: "2026-12-10", entries: [projection(1, "One", { time_of_day: "08:00", room: kitchen })] },
+    { date: "2026-12-10", entries: [projection(1, "One", { time_of_day: "08:00", room: kitchen, place: kitchen })] },
   ]);
   expect(wire.tasks).toHaveLength(2); // each task once
   const view = joinUpcoming(wire);

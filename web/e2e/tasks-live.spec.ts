@@ -44,7 +44,7 @@ for (const viewport of [phone, computer]) {
           await clock.install(page);
           await page.goto("/tasks/new");
           await editor.title(page).fill("Polish the taps");
-          await editor.room(page).selectOption({ label: "Kitchen" });
+          await editor.choosePlace(page, "Kitchen");
           await editor.add(page).click();
           await expect(page).toHaveURL(/\/now$/);
           await expect(now.row(page, "Polish the taps")).toBeVisible();
@@ -85,7 +85,7 @@ for (const viewport of [phone, computer]) {
             data: {
               title: "Polish the taps and sink",
               schedule: { kind: "oneOff", when: { mode: "noDate" } },
-              room_id: kitchen.id,
+              place_id: kitchen.id,
             },
           });
           expect(edit.status()).toBe(200);
@@ -252,7 +252,7 @@ test("a second household sees nothing of the first: not its tasks, not its chang
     }
     // and another household's room or member cannot be attached to a task
     const stolen = await otherContext.request.post("/api/v1/tasks", {
-      data: { title: "Cross", schedule: { kind: "oneOff", when: { mode: "noDate" } }, room_id: room.id },
+      data: { title: "Cross", schedule: { kind: "oneOff", when: { mode: "noDate" } }, place_id: room.id },
     });
     expect(stolen.status()).toBe(422);
     const assigned = await otherContext.request.post("/api/v1/tasks", {

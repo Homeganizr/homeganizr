@@ -195,12 +195,12 @@
       "scheduledDay": "Jour prévu",
       "deadline": "Date limite",
       "person": "Personne",
-      "room": "Pièce",
+      "place": "Endroit",
       "addKey": "Ajouter",
       "saveKey": "Enregistrer",
       "cancelKey": "Annuler",
       "factPerson": "Personne",
-      "factRoom": "Pièce",
+      "factPlace": "Endroit",
       "pickDay": "Choisis un jour pour le voir en clair.",
       "loading": "Chargement de la tâche…",
       "loadFailed": "Impossible de charger la tâche.",
@@ -434,7 +434,7 @@
   },
   "chip": {
     "nobody": "Personne",
-    "noRoom": "Aucune pièce"
+    "noPlace": "Aucun endroit"
   },
   "dialog": {
     "specimenLabel": "{{name}} (exemple)"
@@ -774,7 +774,8 @@
     "moved": "{{name}} déplacé vers {{parent}}.",
     "ordered": "{{name}}, position {{position}} sur {{total}}",
     "gone": "Cet endroit n'est plus là.",
-    "goneAction": "Retour à Objets"
+    "goneAction": "Retour à Objets",
+    "labelKey": "Imprimer l'étiquette"
   },
   "picker": {
     "moveTitle": "Déplacer {{name}}",
@@ -787,7 +788,9 @@
     "nameTaken": "{{parent}} contient déjà un endroit appelé {{name}}. Renomme d'abord l'un des deux.",
     "parentGone": "Cet endroit n'est plus là. Choisis-en un autre.",
     "noMatch": "Aucun endroit de ce nom.",
-    "noneInside": "Aucun endroit dans {{name}}."
+    "noneInside": "Aucun endroit dans {{name}}.",
+    "chooseTitle": "Choisir un endroit",
+    "chooseHere": "Choisir cet endroit"
   },
   "members": {
     "title": "Membres",
@@ -1015,5 +1018,12 @@
     "line": "Demandé de nouveau, car cela ouvre un nouvel accès à ton foyer.",
     "wrong": "Ce mot de passe n'est pas le bon. Vérifie-le et réessaie.",
     "needed": "Saisis ton mot de passe pour continuer."
+  },
+  "label": {
+    "eyebrow": "À coller sur l'endroit",
+    "title": "Imprimer l'étiquette",
+    "text": "Scanne le code avec un téléphone pour ouvrir cet endroit ici.",
+    "code": "Code QR qui ouvre cet endroit",
+    "print": "Imprimer"
   }
 }

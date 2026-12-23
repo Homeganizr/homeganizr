@@ -180,12 +180,12 @@
       "scheduledDay": "Scheduled day",
       "deadline": "Deadline",
       "person": "Person",
-      "room": "Room",
+      "place": "Place",
       "addKey": "Add task",
       "saveKey": "Save task",
       "cancelKey": "Cancel",
       "factPerson": "Person",
-      "factRoom": "Room",
+      "factPlace": "Place",
       "pickDay": "Pick a day to see it in plain words.",
       "loading": "Loading the task…",
       "loadFailed": "The task could not be loaded.",
@@ -412,7 +412,7 @@
   },
   "chip": {
     "nobody": "Nobody",
-    "noRoom": "No room"
+    "noPlace": "No place"
   },
   "dialog": {
     "specimenLabel": "{{name}} example"
@@ -751,7 +751,8 @@
     "moved": "{{name}} moved to {{parent}}.",
     "ordered": "{{name}}, position {{position}} of {{total}}",
     "gone": "This place isn't here any more.",
-    "goneAction": "Back to Things"
+    "goneAction": "Back to Things",
+    "labelKey": "Print label"
   },
   "picker": {
     "moveTitle": "Move {{name}}",
@@ -764,7 +765,9 @@
     "nameTaken": "{{parent}} already has a place called {{name}}. Rename one first.",
     "parentGone": "That place isn't there any more. Choose another.",
     "noMatch": "No place is called that.",
-    "noneInside": "No places inside {{name}}."
+    "noneInside": "No places inside {{name}}.",
+    "chooseTitle": "Choose a place",
+    "chooseHere": "Choose this place"
   },
   "members": {
     "title": "Members",
@@ -990,5 +993,12 @@
     "line": "Asked again because this opens a new way into your household.",
     "wrong": "That password isn't right. Check it and try again.",
     "needed": "Type your password to go on."
+  },
+  "label": {
+    "eyebrow": "Stick it on the place",
+    "title": "Print label",
+    "text": "Scan the code with a phone to open this place here.",
+    "code": "QR code that opens this place",
+    "print": "Print"
   }
 }

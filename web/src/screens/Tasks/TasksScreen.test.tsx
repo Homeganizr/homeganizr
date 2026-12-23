@@ -38,6 +38,7 @@ const sample: TaskList = taskList(
     running(2, "Change AC filter", {
       next: "on_list_now",
       room: garage,
+      place: garage,
       schedule: {
         kind: "afterCompletion",
         every: 1,
@@ -60,6 +61,7 @@ const sample: TaskList = taskList(
       next_date: "2026-12-08",
       assignee: alex,
       room: kitchen,
+      place: kitchen,
       schedule: {
         kind: "calendar",
         from: "2026-12-01",
@@ -85,8 +87,8 @@ const sample: TaskList = taskList(
     running(7, "Fix the squeaky door", { next: "any_time" }),
   ],
   [
-    paused(8, "Water the garden beds", { assignee: samMember, room: kitchen }),
-    paused(9, "Mow the lawn", { room: garage }),
+    paused(8, "Water the garden beds", { assignee: samMember, room: kitchen, place: kitchen }),
+    paused(9, "Mow the lawn", { room: garage, place: garage }),
   ],
 );
 
@@ -561,7 +563,9 @@ describe("live", () => {
 
     state.list = taskList(
       sample.running.map((task) =>
-        task.title === "Put the bins out" ? { ...task, room: { ...kitchen, name: "Galley" } } : task,
+        task.title === "Put the bins out"
+          ? { ...task, room: { ...kitchen, name: "Galley" }, place: { ...kitchen, name: "Galley" } }
+          : task,
       ),
       [],
     );
@@ -596,4 +600,13 @@ describe("live", () => {
 test("it shows no missed, discarded or counted wording", async () => {
   await open();
   expect(document.body.textContent).not.toMatch(/missed|discarded|expired|overdue|late|since|streak/i);
+});
+
+test("a row shows the place's own name, and the Room filter still matches the room around it", async () => {
+  const place = { id: "0198d000-0000-7000-8000-0000000000b9", name: "Top shelf" };
+  const deep = taskList([running(1, "Dust", { room: garage, place })], []);
+  await open(deep, {}, sam, `/tasks?room=${garage.id}`);
+  const shown = within(row("Dust"));
+  expect(shown.getByText("Top shelf")).toBeVisible();
+  expect(shown.queryByText("Garage")).toBeNull();
 });

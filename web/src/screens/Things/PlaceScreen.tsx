@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams } from "react-router";
 import { Button, ButtonLink } from "../../components/Button/Button";
@@ -8,7 +8,7 @@ import { Heading, Label } from "../../components/Type/Type";
 import { SectionHeader } from "../../components/SectionHeader/SectionHeader";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { refusalOf, useDeletePlace, useMovePlace, usePlaces, type Place } from "../../places/queries";
-import { chainOf, childrenOf, clashOnDelete, pathLimit } from "../../places/tree";
+import { chainOf, childrenOf, clashOnDelete, heightOf, pathLimit, sameName } from "../../places/tree";
 import { useAnnouncer } from "../House/useAnnouncer";
 import { AddPlaceForm } from "./AddPlaceForm";
 import { PlacePicker } from "./PlacePicker";
@@ -32,12 +32,28 @@ export function PlaceScreen() {
 }
 
 function PlacePage({ placeId, say }: { placeId: string; say: (text: string) => void }) {
-  const { t } = useTranslation();
-  const places = usePlaces();
-  const once = useSingleShot();
   // This member's own delete, on its way: the live signal may take the place away before the answer, and the page
   // keeps showing what it asked about until the answer moves the member up.
   const [held, setHeld] = useState<Place[] | null>(null);
+  return (
+    <PlaceLoader placeId={placeId} held={held}>
+      {(place, places, readAt) => <Found place={place} places={places} readAt={readAt} say={say} hold={setHeld} />}
+    </PlaceLoader>
+  );
+}
+
+type LoaderProps = {
+  placeId: string;
+  /** A list to show in place of the last read one. */
+  held?: Place[] | null;
+  children: (place: Place, places: Place[], readAt: number) => ReactNode;
+};
+
+/** A place of the household's list, once it is read; loading, failed or gone otherwise. */
+export function PlaceLoader({ placeId, held, children }: LoaderProps) {
+  const { t } = useTranslation();
+  const places = usePlaces();
+  const once = useSingleShot();
   const list = held ?? places.data;
   const place = list?.find((other) => other.id === placeId);
 
@@ -56,7 +72,7 @@ function PlacePage({ placeId, say }: { placeId: string; say: (text: string) => v
       );
     return <Gone />;
   }
-  return <Found place={place} places={list!} readAt={places.dataUpdatedAt} say={say} hold={setHeld} />;
+  return children(place, list!, places.dataUpdatedAt);
 }
 
 function Gone() {
@@ -163,6 +179,16 @@ function Found({ place, places, readAt, say, hold }: FoundProps) {
     })();
   }
 
+  /** The place being moved, and what is inside it, cannot be chosen. */
+  const insideMoved = (id: string) => chainOf(places, id).some((step) => step.id === place.id);
+  function moveRefusal(here: Place, path: Place[]): string | null {
+    if (insideMoved(here.id)) return t("picker.insideItself");
+    if (path.length + heightOf(places, place.id) > pathLimit) return t("places.noteTooDeep");
+    if (childrenOf(places, here.id).some((other) => other.id !== place.id && sameName(other.name, place.name)))
+      return t("picker.nameTaken", { parent: here.name, name: place.name });
+    return null;
+  }
+
   function closeMove() {
     if (busy.current) return;
     setMoving(false);
@@ -241,10 +267,15 @@ function Found({ place, places, readAt, say, hold }: FoundProps) {
               {t("places.renameKey")}
             </Button>
             {parent ? (
+              <Button size="sm" onClick={() => setMoving(true)}>
+                {t("places.moveKey")}
+              </Button>
+            ) : null}
+            <ButtonLink to={`/things/${place.id}/label`} size="sm">
+              {t("places.labelKey")}
+            </ButtonLink>
+            {parent ? (
               <>
-                <Button size="sm" onClick={() => setMoving(true)}>
-                  {t("places.moveKey")}
-                </Button>
                 <Button variant="discard" size="sm" onClick={askDelete}>
                   {t("places.deleteKey")}
                 </Button>
@@ -312,10 +343,13 @@ function Found({ place, places, readAt, say, hold }: FoundProps) {
       >
         <PlacePicker
           places={places}
-          moving={place}
+          start={place.parent_id}
+          confirmLabel={() => t("picker.moveHere")}
+          refusal={moveRefusal}
+          keyNote={(other) => (insideMoved(other.id) ? t("picker.cannotMoveHere") : null)}
           busy={pending}
           problem={moveProblem}
-          onChoose={() => setMoveProblem(null)}
+          onBrowse={() => setMoveProblem(null)}
           onCancel={closeMove}
           onConfirm={confirmMove}
         />

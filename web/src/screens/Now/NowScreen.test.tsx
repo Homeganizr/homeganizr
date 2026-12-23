@@ -41,9 +41,9 @@ const withoutEntry = (now: Now, id: string): Now => ({
   any_time: now.any_time.filter((e) => e.occurrence_id !== id),
 });
 
-const wiring = entry(1, "Take the recycling out", { assignee: samMember, room: kitchen });
+const wiring = entry(1, "Take the recycling out", { assignee: samMember, room: kitchen, place: kitchen });
 const filter = entry(2, "Change the AC filter", { date: "2026-11-28" });
-const gutters = entry(3, "Clean the gutters", { date: "2026-11-29", room: garage });
+const gutters = entry(3, "Clean the gutters", { date: "2026-11-29", room: garage, place: garage });
 const boiler = entry(4, "Book the boiler service", { date: "2026-12-11", assignee: alex });
 const plants = entry(5, "Water the plants");
 
@@ -1127,7 +1127,10 @@ test("a live signal reads Now again, and a room signal does too", async () => {
   state.now = { ...state.now, due_today: [wiring, entry(6, "Sweep the porch")] };
   act(() => socket.receive({ type: "tasks.changed" }));
   expect(await screen.findByRole("link", { name: "Sweep the porch" })).toBeVisible();
-  state.now = { ...state.now, due_today: [{ ...wiring, room: { ...kitchen, name: "Galley" } }] };
+  state.now = {
+    ...state.now,
+    due_today: [{ ...wiring, room: { ...kitchen, name: "Galley" }, place: { ...kitchen, name: "Galley" } }],
+  };
   act(() => socket.receive({ type: "places.changed" }));
   expect(await screen.findByText("Galley")).toBeVisible();
 });
@@ -1608,4 +1611,12 @@ test.each(["complete", "discard"] as const)("the plate stays the same while %s c
   expect(await screen.findByRole("button", { name: /^Undo/ })).toBeVisible();
   expect(plate).toBeVisible();
   expect(plate.outerHTML).toBe(before);
+});
+
+test("a row shows the place's own name, and the Room filter still matches the room around it", async () => {
+  const deep = { ...wiring, room: garage, place: { id: "0198d000-0000-7000-8000-0000000000b9", name: "Top shelf" } };
+  await open({ ...sample, due_today: [deep] }, {}, `/now?room=${garage.id}`);
+  const shown = within(row("Take the recycling out"));
+  expect(shown.getByText("Top shelf")).toBeVisible();
+  expect(shown.queryByText("Garage")).toBeNull();
 });

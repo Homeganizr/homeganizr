@@ -18,7 +18,7 @@ import {
 
 const today = "2026-12-02";
 
-test("a new task: nothing typed, on a day, today, nobody, no room", () => {
+test("a new task: nothing typed, on a day, today, nobody, no place", () => {
   expect(newDraft(today)).toMatchObject({
     title: "",
     notes: "",
@@ -26,7 +26,7 @@ test("a new task: nothing typed, on a day, today, nobody, no room", () => {
     mode: "scheduledDay",
     date: today,
     assigneeId: "",
-    roomId: "",
+    placeId: "",
   });
 });
 
@@ -39,7 +39,7 @@ test("a task becomes a draft and back, whatever its date", () => {
     notes: "n",
     schedule: { kind: "oneOff", when: { mode: "deadline", date: "2026-12-20" } },
     assignee_id: id("a", 1),
-    room_id: id("b", 1),
+    place_id: id("b", 1),
   });
   expect(draftOf(dated, today)).toMatchObject({
     title: "A",
@@ -48,7 +48,7 @@ test("a task becomes a draft and back, whatever its date", () => {
     mode: "deadline",
     date: "2026-12-20",
     assigneeId: id("a", 1),
-    roomId: id("b", 1),
+    placeId: id("b", 1),
   });
   expect(inputOf(draftOf(dated, today))).toEqual({
     title: "A",
@@ -56,14 +56,14 @@ test("a task becomes a draft and back, whatever its date", () => {
     schedule: { kind: "oneOff", when: { mode: "deadline", date: "2026-12-20" } },
     miss_policy: "staysUntilHandled",
     assignee_id: id("a", 1),
-    room_id: id("b", 1),
+    place_id: id("b", 1),
   });
   expect(draftOf(task(2, "B"), today)).toMatchObject({
     mode: "noDate",
     date: today,
     notes: "",
     assigneeId: "",
-    roomId: "",
+    placeId: "",
   });
 });
 
@@ -337,13 +337,13 @@ describe("what happens if the day passes", () => {
   });
 });
 
-test("a new task sends a room only when it has one; an edit sends the room only when it was chosen", () => {
+test("a new task sends a place only when it has one; an edit sends the place only when it was chosen", () => {
   const draft = { ...newDraft("2026-07-06"), title: "Bins" };
-  const room = "0198d000-0000-7000-8000-0000000000b1";
-  expect(inputOf(draft, "2026-07-06")).not.toHaveProperty("no_room");
-  expect(inputOf({ ...draft, roomId: room }, "2026-07-06")).toHaveProperty("room_id", room);
-  expect(inputOf({ ...draft, roomId: room }, "2026-07-06", { chosen: false })).not.toHaveProperty("room_id");
-  expect(inputOf(draft, "2026-07-06", { chosen: false })).not.toHaveProperty("no_room");
-  expect(inputOf({ ...draft, roomId: room }, "2026-07-06", { chosen: true })).toHaveProperty("room_id", room);
-  expect(inputOf(draft, "2026-07-06", { chosen: true })).toHaveProperty("no_room", true);
+  const place = "0198d000-0000-7000-8000-0000000000b1";
+  expect(inputOf(draft, "2026-07-06")).not.toHaveProperty("no_place");
+  expect(inputOf({ ...draft, placeId: place }, "2026-07-06")).toHaveProperty("place_id", place);
+  expect(inputOf({ ...draft, placeId: place }, "2026-07-06", { chosen: false })).not.toHaveProperty("place_id");
+  expect(inputOf(draft, "2026-07-06", { chosen: false })).not.toHaveProperty("no_place");
+  expect(inputOf({ ...draft, placeId: place }, "2026-07-06", { chosen: true })).toHaveProperty("place_id", place);
+  expect(inputOf(draft, "2026-07-06", { chosen: true })).toHaveProperty("no_place", true);
 });

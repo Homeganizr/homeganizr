@@ -50,6 +50,7 @@ export function joinUpcoming(upcoming: Upcoming): UpcomingView {
           if (task.time_of_day !== undefined) row.time_of_day = task.time_of_day;
           if (task.assignee !== undefined) row.assignee = task.assignee;
           if (task.room !== undefined) row.room = task.room;
+          if (task.place !== undefined) row.place = task.place;
           return [row];
         }),
       }))
@@ -782,7 +783,7 @@ export type TaskRefusal =
   | "invalid_schedule"
   | "invalid_time_of_day"
   | "member_not_found"
-  | "room_not_found"
+  | "place_not_found"
   | "too_many_tasks"
   | "too_many_paused_tasks"
   | "task_not_repeating"
@@ -801,7 +802,7 @@ const refusals: readonly string[] = [
   "invalid_schedule",
   "invalid_time_of_day",
   "member_not_found",
-  "room_not_found",
+  "place_not_found",
   "too_many_tasks",
   "too_many_paused_tasks",
   "task_not_repeating",

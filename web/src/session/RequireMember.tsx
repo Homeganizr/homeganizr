@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Navigate, Outlet, useLocation } from "react-router";
 import { Button } from "../components/Button/Button";
 import { useMe, useSignedOutOnPurpose } from "./queries";
+import { returnPath } from "./returnPath";
 import styles from "./Session.module.css";
 
 /** Shown while the app asks who is signed in, and when it could not find out. */
@@ -52,12 +53,7 @@ export function RedirectIfMember({ children }: { children: ReactNode }) {
   if (me.data === undefined) return <SessionStatus />;
   if (me.data) {
     const from: unknown = (location.state as { from?: unknown } | null)?.from;
-    return (
-      <Navigate
-        to={typeof from === "string" && from.startsWith("/") && !from.startsWith("//") ? from : "/now"}
-        replace
-      />
-    );
+    return <Navigate to={returnPath(from)} replace />;
   }
   return children;
 }

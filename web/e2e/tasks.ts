@@ -88,7 +88,7 @@ export async function createTask(request: APIRequestContext, task: NewTask): Pro
       ...(task.notes ? { notes: task.notes } : {}),
       schedule: { kind: "oneOff", when: task.when ?? { mode: "scheduledDay", date: today } },
       ...(task.assigneeId ? { assignee_id: task.assigneeId } : {}),
-      ...(task.roomId ? { room_id: task.roomId } : {}),
+      ...(task.roomId ? { place_id: task.roomId } : {}),
     },
   });
   expect(response.status(), await response.text()).toBe(201);
@@ -349,7 +349,17 @@ export const editor = {
   title: (page: Page) => page.getByLabel("Title"),
   notes: (page: Page) => page.getByLabel("Notes (optional)"),
   date: (page: Page) => page.locator("input[type=date]"),
-  room: (page: Page) => page.getByLabel("Room"),
+  /** The Place field's key: it shows the chosen place's path, or "No place". */
+  place: (page: Page) => page.getByRole("button", { name: /^Place / }),
+  /** Opens the place picker, goes from Home into each of `path` and confirms; with no path, that is no place. */
+  choosePlace: async (page: Page, ...path: string[]) => {
+    await page.getByRole("button", { name: /^Place / }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("navigation", { name: "Path" }).getByRole("button", { name: "Home", exact: true }).click();
+    for (const name of path) await dialog.getByRole("button", { name, exact: true }).click();
+    await dialog.getByRole("button", { name: path.length ? "Choose this place" : "No place" }).click();
+    await expect(dialog).toHaveCount(0);
+  },
   add: (page: Page) => page.getByRole("button", { name: "Add task", exact: true }),
   save: (page: Page) => page.getByRole("button", { name: "Save task", exact: true }),
   every: (page: Page) => page.getByLabel("Interval"),

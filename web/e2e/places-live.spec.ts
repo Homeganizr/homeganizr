@@ -61,10 +61,7 @@ async function secondWindow(browser: Browser, baseURL: string | undefined, membe
   return { context, page };
 }
 
-/**
- * The place a task is stored at. The API only says which room it is in, so the deeper place is read from this run's own
- * scratch database.
- */
+/** The place a task is stored at, as this run's own scratch database has it. */
 const placeOf = (taskId: string) =>
   inScratchDatabase(
     () => `\\pset tuples_only on\n\\pset format unaligned\nSELECT place_id FROM tasks WHERE id = '${taskId}';\n`,
@@ -179,8 +176,7 @@ for (const viewport of [phone, computer]) {
 
         await page.goto(`/tasks/${task.id}`);
         await expect(editor.title(page)).toHaveValue("Dust the desk");
-        await expect(editor.room(page).locator("option:checked")).toHaveText("Garage");
-        await expect(editor.room(page).locator("option")).toHaveText(["No room", "Garage"]);
+        await expect(editor.place(page)).toHaveText("Home › Garage › Study");
         await editor.title(page).fill("Dust the whole desk");
         await editor.save(page).click();
         await expect(page).not.toHaveURL(new RegExp(task.id));
@@ -189,7 +185,7 @@ for (const viewport of [phone, computer]) {
         // Touching Room is still obeyed.
         await page.goto(`/tasks/${task.id}`);
         await expect(editor.title(page)).toHaveValue("Dust the whole desk");
-        await editor.room(page).selectOption({ label: "No room" });
+        await editor.choosePlace(page);
         await editor.save(page).click();
         await expect(page).not.toHaveURL(new RegExp(task.id));
         expect(placeOf(task.id)).toBe("");
@@ -213,12 +209,12 @@ for (const viewport of [phone, computer]) {
           data: { parent_id: garage.id },
         });
         expect(moved.status(), await moved.text()).toBe(200);
-        await expect(editor.room(page).locator("option")).toHaveText(["No room", "Garage"]);
+        await expect(editor.place(page)).toHaveText("Home › Garage › Study");
         await expect(editor.title(page)).toHaveValue("Typed before the move");
         await editor.save(page).click();
         await expect(page).not.toHaveURL(new RegExp(task.id));
         const saved = await (await context.request.get(`/api/v1/tasks/${task.id}`)).json();
-        expect(saved).toMatchObject({ title: "Typed before the move", room_id: garage.id });
+        expect(saved).toMatchObject({ title: "Typed before the move", room_id: garage.id, place_id: study.id });
         expect(placeOf(task.id)).toBe(study.id);
       },
     );

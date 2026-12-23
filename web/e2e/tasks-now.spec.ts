@@ -52,7 +52,7 @@ for (const viewport of [phone, computer]) {
         await editor.title(page).fill("Sweep the porch");
         await editor.notes(page).fill("Front steps too");
         await editor.choose(page, member.name);
-        await editor.room(page).selectOption({ label: "Kitchen" });
+        await editor.choosePlace(page, "Kitchen");
         await editor.add(page).click();
         await expect(page).toHaveURL(/\/now$/);
         await expect(now.row(page, "Sweep the porch")).toHaveCount(1);
@@ -73,7 +73,7 @@ for (const viewport of [phone, computer]) {
         await editor.title(page).fill("Sort the toolbox");
         await editor.choose(page, "No date");
         await expect(editor.date(page)).toHaveCount(0);
-        await editor.room(page).selectOption({ label: "Kitchen" });
+        await editor.choosePlace(page, "Kitchen");
         await editor.add(page).click();
         await expect(page).toHaveURL(/\/now$/);
         await expect(now.row(page, "Sort the toolbox")).toHaveCount(1);

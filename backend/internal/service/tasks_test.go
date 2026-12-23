@@ -520,7 +520,7 @@ func TestCreatingATask(t *testing.T) {
 	f.repo.rooms[room] = true
 	task, err := f.svc.Create(ctx, service.TaskInput{
 		Title: "  Take the   recycling out ", Notes: "\r\n  Blue bin\r\nnot the green one  \n\n",
-		Schedule: byDeadline(9), AssigneeID: &f.member, RoomID: &room,
+		Schedule: byDeadline(9), AssigneeID: &f.member, PlaceID: &room,
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "Take the recycling out", task.Title, "spaces unified and trimmed, as in a room's name")
@@ -645,14 +645,14 @@ func TestTheMemberAndRoomMustBeTheHouseholds(t *testing.T) {
 	stranger := uuid.New()
 	_, err := f.svc.Create(ctx, service.TaskInput{Title: "t", Schedule: noDate(), AssigneeID: &stranger})
 	assert.ErrorIs(t, err, service.ErrAssigneeNotFound)
-	_, err = f.svc.Create(ctx, service.TaskInput{Title: "t", Schedule: noDate(), RoomID: &stranger})
-	assert.ErrorIs(t, err, service.ErrTaskRoomNotFound)
+	_, err = f.svc.Create(ctx, service.TaskInput{Title: "t", Schedule: noDate(), PlaceID: &stranger})
+	assert.ErrorIs(t, err, service.ErrTaskPlaceNotFound)
 
 	task := f.create(t, ctx, "t", noDate())
 	_, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: noDate(), AssigneeID: &stranger})
 	assert.ErrorIs(t, err, service.ErrAssigneeNotFound)
-	_, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: noDate(), RoomID: &stranger})
-	assert.ErrorIs(t, err, service.ErrTaskRoomNotFound)
+	_, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "t", Schedule: noDate(), PlaceID: &stranger})
+	assert.ErrorIs(t, err, service.ErrTaskPlaceNotFound)
 }
 
 func TestEditingWithTheSameScheduleLeavesTheOccurrenceAlone(t *testing.T) {
@@ -665,7 +665,7 @@ func TestEditingWithTheSameScheduleLeavesTheOccurrenceAlone(t *testing.T) {
 	f.clock.Advance(3 * 24 * time.Hour)
 	room := uuid.New()
 	f.repo.rooms[room] = true
-	updated, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "New title", Notes: "n", Schedule: onDay(6), RoomID: &room})
+	updated, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "New title", Notes: "n", Schedule: onDay(6), PlaceID: &room})
 	require.NoError(t, err)
 	assert.Equal(t, "New title", updated.Title)
 	assert.Equal(t, "n", updated.Notes)
@@ -1115,40 +1115,30 @@ func (p placesOf) RoomOf(_ context.Context, id uuid.UUID) (uuid.UUID, error) {
 	return room, nil
 }
 
-// The editor offers rooms only. Saving a task that is on a shelf, with the
-// room the shelf is in, leaves it on the shelf; another room moves it there.
-func TestAnEditKeepsATasksDeeperPlaceWhenTheRoomIsTheSame(t *testing.T) {
+// A task can be at any place except Home; the place named is exact.
+func TestATaskIsAtTheExactPlaceNamed(t *testing.T) {
 	f, ctx := newTasksFixture(t)
-	garage, shelf, kitchen := uuid.New(), uuid.New(), uuid.New()
-	f.repo.rooms = map[uuid.UUID]bool{garage: true, shelf: true, kitchen: true}
-	f.svc.Places = placesOf{garage: garage, shelf: garage, kitchen: kitchen}
+	garage, shelf, box, home := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	f.repo.rooms = map[uuid.UUID]bool{garage: true, shelf: true, box: true}
+	f.svc.Places = placesOf{garage: garage, shelf: garage, box: garage} // no room for Home
 
-	_, err := f.svc.Create(ctx, service.TaskInput{Title: "Oil the drill", Schedule: noDate(), RoomID: &shelf})
-	assert.ErrorIs(t, err, service.ErrTaskRoomNotFound, "a deeper place is not a room")
-	task, err := f.svc.Create(ctx, service.TaskInput{Title: "Oil the drill", Schedule: noDate(), RoomID: &garage})
+	_, err := f.svc.Create(ctx, service.TaskInput{Title: "Oil the drill", Schedule: noDate(), PlaceID: &home})
+	assert.ErrorIs(t, err, service.ErrTaskPlaceNotFound)
+	task, err := f.svc.Create(ctx, service.TaskInput{Title: "Oil the drill", Schedule: noDate(), PlaceID: &box})
 	require.NoError(t, err)
+	assert.Equal(t, &box, task.PlaceID)
 
-	stored := f.repo.tasks[task.ID]
-	stored.PlaceID, stored.RoomID = &shelf, &garage // it moved with its place
-	f.repo.tasks[task.ID] = stored
-	saved, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Oil it", Schedule: noDate(), RoomID: &garage})
-	require.NoError(t, err)
-	assert.Equal(t, &shelf, saved.PlaceID)
-	f.repo.tasks[task.ID] = stored
-	saved, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Oil it", Schedule: noDate(), RoomID: &kitchen})
-	require.NoError(t, err)
-	assert.Equal(t, &kitchen, saved.PlaceID)
-
-	// The shelf moves to the kitchen while an editor is open: a save that
-	// names no room leaves the task on it. Only no_room takes it off.
-	f.repo.tasks[task.ID] = stored
-	f.svc.Places = placesOf{garage: garage, shelf: kitchen, kitchen: kitchen}
-	saved, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Oil the saw", Schedule: noDate()})
-	require.NoError(t, err)
-	assert.Equal(t, &shelf, saved.PlaceID)
-	saved, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Oil the saw", Schedule: noDate(), RoomID: &garage, NoRoom: true})
-	require.NoError(t, err)
-	assert.Nil(t, saved.PlaceID)
+	save := func(in service.TaskInput) *uuid.UUID {
+		t.Helper()
+		in.Title, in.Schedule = "Oil it", noDate()
+		saved, err := f.svc.Update(ctx, task.ID, in)
+		require.NoError(t, err)
+		return saved.PlaceID
+	}
+	assert.Equal(t, &box, save(service.TaskInput{}), "left out, it stays")
+	assert.Equal(t, &garage, save(service.TaskInput{PlaceID: &garage}), "the room itself, not the box inside it")
+	assert.Equal(t, &shelf, save(service.TaskInput{PlaceID: &shelf}))
+	assert.Nil(t, save(service.TaskInput{PlaceID: &box, NoPlace: true}))
 }
 
 // Pausing a paused task and resuming a running one change nothing, and still
@@ -1158,7 +1148,7 @@ func TestAPauseOrResumeThatChangesNothingShowsTheRoom(t *testing.T) {
 	room := uuid.New()
 	f.repo.rooms = map[uuid.UUID]bool{room: true}
 	weekly := every(1, schedule.Weeks, 6)
-	task, err := f.svc.Create(ctx, service.TaskInput{Title: "Water the plants", Schedule: weekly, RoomID: &room})
+	task, err := f.svc.Create(ctx, service.TaskInput{Title: "Water the plants", Schedule: weekly, PlaceID: &room})
 	require.NoError(t, err)
 	for name, call := range map[string]func(context.Context, uuid.UUID) (service.SavedTask, error){"resume": f.svc.Resume, "pause": f.svc.Pause} {
 		for range 2 {

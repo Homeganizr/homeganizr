@@ -737,9 +737,9 @@ other = "That isn't a time. Write it as HH:MM, from 00:00 to 23:59."
 description = "Task editor: a time of day was given to a task done once with no date. Such a task has no day to put the time in; choose a day or a deadline, or remove the time."
 other = "A task with no date can't have a time. Choose a day or a deadline, or remove the time."
 
-[error.room_not_found.task_room]
-description = "Task editor: the room chosen for the task no longer exists, for example another member removed it a moment ago."
-other = "That room doesn't exist anymore. Choose another one, or no room."
+[error.place_not_found.task_place]
+description = "Task editor: the place chosen for the task no longer exists, for example another member removed it a moment ago."
+other = "That place doesn't exist anymore. Choose another one, or no place."
 
 [error.too_many_tasks.limit]
 description = "Task editor: the household already has 1000 tasks with something still to do, the most it can have, so the task was not saved."
