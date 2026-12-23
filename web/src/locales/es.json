@@ -315,6 +315,7 @@
       "player": "Acceso de jugador",
       "welcome": "Te damos la bienvenida",
       "intro": "Inicia sesión con el correo con el que tu hogar te añadió.",
+      "countNotSaved": "Puede que un recuento no se haya guardado.",
       "email": "Correo electrónico",
       "emailPlaceholder": "tu@ejemplo.com",
       "password": "Contraseña",
