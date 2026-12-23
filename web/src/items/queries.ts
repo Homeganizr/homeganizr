@@ -35,13 +35,65 @@ async function numbered<T extends object>(read: () => Promise<T>): Promise<T> {
   return data;
 }
 
+/** The items of a place as far as they were read: the server gives them a page at a time, in name order. */
+export type PlaceItems = {
+  items: ItemRow[];
+  pages: number;
+  more: boolean;
+  /** The marked item this read went looking for. */
+  mark: string | null;
+};
+
+/** How far a place's list is to be read: not in the key, so that reading further keeps what is on screen. */
+type Wanted = { pages: number; mark: string | null };
+const wanted = new WeakMap<QueryClient, Map<string, Wanted>>();
+
+export function wantedOf(queryClient: QueryClient, placeId: string): Wanted {
+  const places = wanted.get(queryClient) ?? new Map<string, Wanted>();
+  wanted.set(queryClient, places);
+  const found = places.get(placeId) ?? { pages: 1, mark: null };
+  places.set(placeId, found);
+  return found;
+}
+
+/** Whether the marked item is in this place, further down than what was read. */
+async function isIn(placeId: string, itemId: string, signal: AbortSignal) {
+  const res = await api.GET("/api/v1/items/{itemId}", { params: { path: { itemId } }, signal });
+  return res.data?.place_id === placeId;
+}
+
+/**
+ * Every read starts from the first page and follows the cursors, so that a change anywhere in the list is taken in. It
+ * reads the pages asked for, and on to the marked item when there is one.
+ */
 export const itemsQuery = (placeId: string) =>
   queryOptions({
     queryKey: itemKeys.inPlace(placeId),
-    queryFn: ({ signal }) =>
-      numbered(async () =>
-        ensureOk(await api.GET("/api/v1/places/{placeId}/items", { params: { path: { placeId } }, signal })),
-      ),
+    queryFn: ({ client, signal }) =>
+      numbered(async (): Promise<PlaceItems> => {
+        const { pages, mark } = wantedOf(client, placeId);
+        const found = new Map<string, ItemRow>();
+        let cursor: string | undefined;
+        let read = 0;
+        let chasing: boolean | undefined;
+        for (;;) {
+          const page = ensureOk(
+            await api.GET("/api/v1/places/{placeId}/items", {
+              params: { path: { placeId }, query: cursor ? { cursor } : {} },
+              signal,
+            }),
+          );
+          for (const item of page.items) found.set(item.id, item);
+          cursor = page.next_cursor;
+          read += 1;
+          if (!cursor) break;
+          if (read < pages) continue;
+          if (!mark || found.has(mark)) break;
+          chasing ??= await isIn(placeId, mark, signal);
+          if (!chasing) break;
+        }
+        return { items: [...found.values()], pages: read, more: !!cursor, mark };
+      }),
     structuralSharing: false,
     // The live connection keeps it current, and a reconnect refetches it.
     staleTime: 60_000,

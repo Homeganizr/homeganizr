@@ -1,6 +1,6 @@
-import { useId, useRef, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigationType, useSearchParams } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ServerMessage } from "../../api/serverMessage";
 import { Button } from "../../components/Button/Button";
@@ -10,6 +10,7 @@ import { TextInput } from "../../components/TextInput/TextInput";
 import { searchLimit, searchQuery, type SearchResults } from "../../items/queries";
 import { useDebounced } from "../../lib/useDebounced";
 import { useSingleShot } from "../../lib/useSingleShot";
+import { iconPaths } from "../../shell/icons";
 import items from "./Items.module.css";
 import styles from "./Find.module.css";
 
@@ -22,7 +23,17 @@ const searchPath = "M2 2h8v2H4v6H2zM4 10h6v2H4zM10 4h2v6h-2zM12 12h2v2h-2zM10 10
 export function Find({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
-  const typed = params.get("q") ?? "";
+  // The field keeps its own text: the address is written in a transition, and a field that waited for it would move the
+  // caret to the end. The text follows the address only when it changes from elsewhere (Back, a link).
+  const address = params.get("q") ?? "";
+  const { key } = useLocation();
+  const arrival = useNavigationType();
+  const [typed, setTyped] = useState(address);
+  const [seen, setSeen] = useState(key);
+  if (key !== seen) {
+    setSeen(key);
+    if (arrival !== "REPLACE") setTyped(address);
+  }
   const term = typed.trim().slice(0, searchLimit);
   const settled = useDebounced(term, searchQuietMs);
   const search = useQuery(searchQuery(term === "" ? "" : settled));
@@ -31,6 +42,7 @@ export function Find({ children }: { children: ReactNode }) {
   const form = useRef<HTMLFormElement>(null);
 
   function set(value: string) {
+    setTyped(value);
     setParams(
       (before) => {
         const next = new URLSearchParams(before);
@@ -79,7 +91,12 @@ export function Find({ children }: { children: ReactNode }) {
       {term ? (
         <section className={styles.results} aria-labelledby={headingId}>
           <SectionHeader id={headingId} title={t("find.heading")} />
-          <div role="status" aria-live="polite">
+          {/* Out of the layout while it only speaks: it would take a gap of its own. */}
+          <div
+            className={search.isError || !current || !found ? undefined : "sr-only"}
+            role="status"
+            aria-live="polite"
+          >
             {search.isError ? (
               <p className={items.note}>{limited ? t("find.limited") : t("find.failed")}</p>
             ) : !current || !found ? (
@@ -96,6 +113,8 @@ export function Find({ children }: { children: ReactNode }) {
           {found && !search.isError ? <Results found={found} /> : null}
           {current && found?.results.length === 0 ? (
             <EmptyState
+              iconPath={iconPaths.things.d}
+              iconEvenOdd
               title={t("find.emptyTitle")}
               action={
                 <Button
@@ -114,7 +133,9 @@ export function Find({ children }: { children: ReactNode }) {
           {current && found?.more ? <p className={items.note}>{t("find.more")}</p> : null}
         </section>
       ) : null}
-      <div hidden={!!term}>{children}</div>
+      <div className={styles.browse} hidden={!!term}>
+        {children}
+      </div>
     </>
   );
 }

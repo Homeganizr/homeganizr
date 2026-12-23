@@ -27,7 +27,6 @@ import { useAnnouncer } from "../House/useAnnouncer";
 import { PlacePicker } from "./PlacePicker";
 import styles from "./Item.module.css";
 
-const separator = " › ";
 const nameLimit = 120;
 const numbers = "numeric" as const;
 const isGone = (error: unknown) => error instanceof ServerMessage && error.status === 404;
@@ -80,7 +79,7 @@ function Gone() {
   return (
     <div ref={root}>
       <Heading look="h1">{t("item.gone")}</Heading>
-      <div className={styles.actions}>
+      <div className={styles.goneKeys}>
         <ButtonLink to="/things" variant="primary" size="sm">
           {t("item.goneAction")}
         </ButtonLink>
@@ -123,6 +122,15 @@ function Form({ stored, places, setDeleting }: FormProps) {
   const back = `/things/${chain.length ? placeId : home.id}`;
 
   const busy = useRef(false);
+  const counting = useCounting();
+  // A save or delete answered after the member left does not pull them back.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [picking, setPicking] = useState(false);
@@ -221,6 +229,9 @@ function Form({ stored, places, setDeleting }: FormProps) {
     setProblem(null);
     void (async () => {
       try {
+        // Presses still on their way go first: a typed quantity is not to be counted on top of.
+        const counted = stored && counting.settle(stored.id);
+        if (counted) await counted;
         const saved = stored
           ? await update({ itemId: stored.id, body: body! })
           : await add({
@@ -231,7 +242,7 @@ function Form({ stored, places, setDeleting }: FormProps) {
               ...(value("minimum").trim() ? { minimum: Number(value("minimum")) } : {}),
               ...(value("expires_on") ? { expires_on: value("expires_on") } : {}),
             });
-        void navigate(`/things/${saved.place_id}?mark=${saved.id}`, { replace: true });
+        if (here.current) void navigate(`/things/${saved.place_id}?mark=${saved.id}`, { replace: true });
       } catch (error) {
         stop();
         // Deleted elsewhere: the read that follows says so.
@@ -294,7 +305,7 @@ function Form({ stored, places, setDeleting }: FormProps) {
           return setDeleteProblem(true);
         }
       }
-      void navigate(back, { replace: true });
+      if (here.current) void navigate(back, { replace: true });
     })();
   }
 
@@ -325,7 +336,9 @@ function Form({ stored, places, setDeleting }: FormProps) {
             <div>
               <p className={styles.fieldLabel}>{t("item.where")}</p>
               <div className={styles.where}>
-                <span>{chain.map((place) => place.name).join(separator) || t("item.noPlace")}</span>
+                <span className={styles.path}>
+                  {chain.length ? chain.map((place) => <span key={place.id}>{place.name}</span>) : t("item.noPlace")}
+                </span>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -338,7 +351,13 @@ function Form({ stored, places, setDeleting }: FormProps) {
                 </Button>
               </div>
             </div>
-            <TextInput multiline label={t("item.notes")} maxLength={4000} {...fields.notes} />
+            <TextInput
+              multiline
+              label={t("item.notes")}
+              placeholder={t("item.notesPlaceholder")}
+              maxLength={4000}
+              {...fields.notes}
+            />
           </div>
         </Panel>
         <Panel id="item-count" title={t("item.countPanel")}>
@@ -347,10 +366,11 @@ function Form({ stored, places, setDeleting }: FormProps) {
               <TextInput label={t("item.quantity")} look="num" inputMode={numbers} maxLength={4} {...fields.quantity} />
               <TextInput label={t("item.minimum")} look="num" inputMode={numbers} maxLength={4} {...fields.minimum} />
             </div>
-            <TextInput type="date" look="date" label={t("item.expiry")} hint={t("item.optional")} {...fields.expiry} />
+            <p className={styles.hint}>{t("item.optional")}</p>
+            <TextInput type="date" look="date" label={t("item.expiry")} {...fields.expiry} />
           </div>
         </Panel>
-        <div role="status" aria-live="polite">
+        <div className={problem ? undefined : "sr-only"} role="status" aria-live="polite">
           {problem ? (
             <p id="item-problem" className={styles.note}>
               {problem.text}

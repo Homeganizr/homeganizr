@@ -3,7 +3,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { ensureOk } from "../api/request";
 import { ServerMessage } from "../api/serverMessage";
-import { sessionEpoch, useSessionEpoch } from "../session/queries";
+import { beforeSignOut, sessionEpoch, useSessionEpoch } from "../session/queries";
 import { invalidateItems, readNumberOf, readsSoFar } from "./queries";
 
 /**
@@ -20,6 +20,8 @@ import { invalidateItems, readNumberOf, readsSoFar } from "./queries";
  */
 export const countQuietMs = 700;
 export const quantityLimit = 9999;
+/** A change not answered by then is given up: the presses that wait behind it must not wait for ever. */
+export const countTimeoutMs = 15_000;
 
 export type CountProblem = { itemId: string; name: string; reason: "range" | "none" | "gone" | "failed" };
 
@@ -85,15 +87,23 @@ function arm(queryClient: QueryClient, store: Counting, itemId: string, entry: E
       }, countQuietMs);
 }
 
-const post = async (itemId: string, delta: number) =>
-  ensureOk(
-    await api.POST("/api/v1/items/{itemId}/quantity-changes", {
-      params: { path: { itemId } },
-      body: { delta },
-      // Sent so that leaving the page does not cancel it.
-      keepalive: true,
-    }),
-  );
+async function post(itemId: string, delta: number) {
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), countTimeoutMs);
+  try {
+    return ensureOk(
+      await api.POST("/api/v1/items/{itemId}/quantity-changes", {
+        params: { path: { itemId } },
+        body: { delta },
+        // Sent so that leaving the page does not cancel it.
+        keepalive: true,
+        signal: limit.signal,
+      }),
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function reasonOf(error: unknown): CountProblem["reason"] {
   const code = error instanceof ServerMessage ? error.code : undefined;
@@ -112,7 +122,8 @@ function send(queryClient: QueryClient, store: Counting, itemId: string) {
   entry.inflight = delta;
   entry.pending = 0;
   void (async () => {
-    let problem = store.snapshot.problem;
+    // Only a failure of this request says something: a note raised meanwhile by another item stays.
+    let problem: CountProblem | undefined;
     try {
       const item = await post(itemId, delta);
       if (!alive(queryClient, store)) return;
@@ -157,9 +168,45 @@ function flushForGood(queryClient: QueryClient) {
     else {
       const delta = entry.pending;
       entry.pending = 0;
-      void post(itemId, delta).catch(() => undefined);
+      changed(queryClient, store);
+      // The page may come back (from the back-forward cache): the answer is heard as any other.
+      void post(itemId, delta)
+        .catch((error: unknown) => {
+          if (alive(queryClient, store))
+            changed(queryClient, store, { itemId, name: entry.name, reason: reasonOf(error) });
+        })
+        .finally(() => {
+          if (alive(queryClient, store)) void invalidateItems(queryClient);
+        });
     }
   }
+}
+
+// Signing out ends the session the pending presses belong to: they are sent first.
+beforeSignOut.add(flushForGood);
+
+/**
+ * Sends what is pending for an item and resolves once nothing of it is on its way, so that a quantity typed afterwards
+ * is not counted on top of. Null when there is nothing to wait for.
+ */
+function settle(queryClient: QueryClient, itemId: string): Promise<void> | null {
+  const store = storeOf(queryClient);
+  const entry = store.items.get(itemId);
+  const idle = () => !entry || (entry.pending === 0 && entry.inflight === 0);
+  if (!entry || idle()) return null;
+  return new Promise((resolve) => {
+    const set = listeners.get(queryClient) ?? new Set<() => void>();
+    listeners.set(queryClient, set);
+    const check = () => {
+      if (alive(queryClient, store) && !idle()) return;
+      set.delete(check);
+      resolve();
+    };
+    set.add(check);
+    entry.held = false;
+    entry.urgent = true;
+    send(queryClient, store, itemId);
+  });
 }
 
 /** For a screen that shows quantities and keys to change them. Leaving it sends what is pending. */
@@ -223,6 +270,7 @@ export function useCounting() {
       entry.held = held;
       arm(queryClient, store, itemId, entry);
     },
+    settle: (itemId: string) => settle(queryClient, itemId),
     dismissProblem() {
       const store = storeOf(queryClient);
       if (store.snapshot.problem) changed(queryClient, store, null);

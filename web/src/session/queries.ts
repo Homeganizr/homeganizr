@@ -772,6 +772,9 @@ export function useRequestPasswordReset() {
   });
 }
 
+/** What has to be sent while the session is still there, when the person asks to sign out (pending counts). */
+export const beforeSignOut = new Set<(queryClient: QueryClient) => void>();
+
 /**
  * Chooses a new password with a reset link (resetPassword) and starts the member's session through the same barriers
  * as sign-in. A link the server cannot use answers 410: that is `null` (the screen says so), not an error. A browser
@@ -840,7 +843,14 @@ export function useSignOut() {
   const once = useSingleShot();
   const mutation = useMutation(signOutMutation(queryClient));
   // One press, one request. A failure is shown by useSignOutFailed.
-  const mutate = () => void once(() => mutation.mutateAsync().catch(() => undefined));
+  const mutate = () =>
+    void once(() => {
+      beforeSignOut.forEach((send) => send(queryClient));
+      return mutation.mutateAsync().then(
+        () => undefined,
+        () => undefined,
+      );
+    });
   return { ...mutation, mutate };
 }
 

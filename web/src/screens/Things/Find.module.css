@@ -21,7 +21,9 @@
 .results {
   display: grid;
   gap: 10px;
-  max-width: 720px;
+}
+.browse {
+  margin-top: var(--space-4);
 }
 .tag {
   display: inline-block;

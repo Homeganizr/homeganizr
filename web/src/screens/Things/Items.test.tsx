@@ -40,7 +40,7 @@ async function open(path: string, extra: (state: State) => Handlers = () => ({})
   const state: State = { items: [bulbs, drill] };
   server = mockSession(sam, {
     "GET /api/v1/places": () => json(200, house),
-    [list]: () => json(200, state.items),
+    [list]: () => json(200, { items: state.items }),
     [`GET /api/v1/items/${drill.id}`]: () =>
       json(
         200,
@@ -221,7 +221,7 @@ describe("an item", () => {
     const { user } = await open(`/things/items/${drill.id}`, () => ({
       [patch]: () => json(200, drill),
     }));
-    await user.clear(await screen.findByLabelText("Notes (optional)"));
+    await user.clear(await screen.findByLabelText("Notes"));
     fireEvent.change(screen.getByLabelText("Expiry date"), { target: { value: "" } });
     pressTwice(button("Save"));
     await waitFor(() => expect(server.bodies[patch]).toEqual([{ notes: "", no_expiry: true }]));
@@ -235,7 +235,7 @@ describe("an item", () => {
     await user.type(await screen.findByLabelText("Name"), " 2");
     state.items = [{ ...drill, notes: "Changed." }];
     signal("items.changed");
-    await waitFor(() => expect(screen.getByLabelText("Notes (optional)")).toHaveValue("Changed."));
+    await waitFor(() => expect(screen.getByLabelText("Notes")).toHaveValue("Changed."));
     expect(screen.getByLabelText("Name")).toHaveValue("Drill 2");
     await user.click(button("Save"));
     await waitFor(() => expect(server.bodies[patch]).toEqual([{ name: "Drill 2" }]));
@@ -257,7 +257,7 @@ describe("an item", () => {
     pressTwice(within(dialog).getByRole("button", { name: "Move here" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(server.bodies[put]).toEqual([{ place_id: kitchen.id }]);
-    expect(screen.getByText("Home › Kitchen")).toBeVisible();
+    expect(screen.getByText("Kitchen").parentElement).toHaveTextContent("HomeKitchen");
   });
 
   test("is deleted after confirmation, once, and the member goes back to its place", async () => {
@@ -301,7 +301,7 @@ describe("finding", () => {
         terms.push(new URL(request.url).searchParams.get("q")!);
         return json(200, found);
       },
-      [`GET /api/v1/places/${testHome.id}/items`]: () => json(200, []),
+      [`GET /api/v1/places/${testHome.id}/items`]: () => json(200, { items: [] }),
     }));
     await user.type(await screen.findByRole("searchbox", { name: "Find a thing or a place" }), "drill");
     expect(await screen.findByText("Home › Garage")).toBeVisible();
@@ -331,4 +331,17 @@ describe("finding", () => {
     expect(await screen.findByText(/Too many searches/)).toBeVisible();
     expect(count(search)).toBe(1);
   });
+});
+
+test("typing in the middle of Find keeps the caret where it is", async () => {
+  server = mockSession(sam, {
+    "GET /api/v1/search": () => json(200, { results: [], more: false }),
+  });
+  const user = userEvent.setup();
+  renderApp("/things");
+  const field = await screen.findByRole<HTMLInputElement>("searchbox");
+  await user.type(field, "dill");
+  await user.type(field, "r", { initialSelectionStart: 1, initialSelectionEnd: 1 });
+  expect(field).toHaveValue("drill");
+  expect(field.selectionStart).toBe(2);
 });

@@ -280,7 +280,7 @@ export function mockSession(me: Me | null, extra: Record<string, Handler> = {}, 
     // Every House screen asks for the members (and the owner for the waiting invites); a test about them
     // says what they are.
     "GET /api/v1/places": () => json(200, [testHome]),
-    "GET /api/v1/places/*/items": () => json(200, []),
+    "GET /api/v1/places/*/items": () => json(200, { items: [] }),
     "GET /api/v1/members": () =>
       json(
         200,

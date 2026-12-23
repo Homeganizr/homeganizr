@@ -1,16 +1,17 @@
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
-import { useQuery } from "@tanstack/react-query";
-import { Button, ButtonLink, ButtonPlus } from "../../components/Button/Button";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Button, ButtonLink } from "../../components/Button/Button";
 import { EmptyState } from "../../components/EmptyState/EmptyState";
 import { SectionHeader } from "../../components/SectionHeader/SectionHeader";
 import { useFormat } from "../../i18n/format";
 import { useCounting, type CountProblem } from "../../items/counting";
 import { householdToday } from "../../items/expiry";
-import { itemsQuery, type ItemRow } from "../../items/queries";
+import { itemsQuery, wantedOf, type ItemRow } from "../../items/queries";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { useMe } from "../../session/queries";
+import { iconPaths } from "../../shell/icons";
 import { useKeptFocus } from "./useKeptFocus";
 import styles from "./Items.module.css";
 
@@ -34,18 +35,49 @@ export function ItemsSection({ placeId, title, note, empty, mark, say, addOnPhon
   const { t } = useTranslation();
   const format = useFormat();
   const timeZone = useMe().data?.household.time_zone ?? "UTC";
+  const queryClient = useQueryClient();
+  // Read before the query runs: the read goes on to the marked item.
+  wantedOf(queryClient, placeId).mark = mark;
   const items = useQuery(itemsQuery(placeId));
   const counting = useCounting();
   const once = useSingleShot();
   const headingId = useId();
   const addKey = useRef<HTMLAnchorElement>(null);
   const list = items.data;
-  const focus = useKeptFocus(list?.map((item) => item.id) ?? [], () => addKey.current?.focus());
+  const rows = list?.items;
+  const focus = useKeptFocus(rows?.map((item) => item.id) ?? [], () => addKey.current?.focus());
+
+  // A list already read when the mark arrives may stop short of it: it is read again, further.
+  const short = !!mark && !!list?.more && list.mark !== mark && !list.items.some((item) => item.id === mark);
+  const { refetch, isFetching } = items;
+  useEffect(() => {
+    if (short) void refetch();
+  }, [short, mark, refetch]);
+
+  // "Show more". When it was the last page, its key goes: the keyboard moves to the first of what came.
+  const shownBefore = useRef<number | null>(null);
+  const loadingMore = isFetching && !!list && wantedOf(queryClient, placeId).pages > list.pages;
+  function showMore() {
+    void once(async () => {
+      if (!list) return;
+      shownBefore.current = list.items.length;
+      wantedOf(queryClient, placeId).pages = list.pages + 1;
+      await refetch();
+    });
+  }
+  useEffect(() => {
+    const before = shownBefore.current;
+    if (before === null || !list || list.items.length <= before) return;
+    shownBefore.current = null;
+    if (list.more) return;
+    const id = list.items[before]!.id;
+    focus.ref.current?.querySelector<HTMLElement>(`[data-place-id="${id}"] a`)?.focus();
+  }, [list, focus.ref]);
 
   // The marked item is brought into view and takes the keyboard, once.
   const marked = useRef<HTMLAnchorElement>(null);
   const shownMark = useRef<string | null>(null);
-  const hasMarked = !!mark && !!list?.some((item) => item.id === mark);
+  const hasMarked = !!mark && !!rows?.some((item) => item.id === mark);
   useEffect(() => {
     if (!hasMarked || shownMark.current === mark) return;
     shownMark.current = mark;
@@ -136,6 +168,8 @@ export function ItemsSection({ placeId, title, note, empty, mark, say, addOnPhon
       {items.isPending ? <p className={styles.dim}>{t("items.loading")}</p> : null}
       {items.isError && !list ? (
         <EmptyState
+          iconPath={iconPaths.things.d}
+          iconEvenOdd
           title={t("items.loadFailed")}
           action={
             <Button size="sm" onClick={() => void once(async () => void (await items.refetch()))}>
@@ -146,7 +180,7 @@ export function ItemsSection({ placeId, title, note, empty, mark, say, addOnPhon
       ) : null}
       <div {...focus}>
         <ul className={styles.rows}>
-          {list?.map((item) => {
+          {rows?.map((item) => {
             const sub = details(item);
             return (
               <li
@@ -172,14 +206,28 @@ export function ItemsSection({ placeId, title, note, empty, mark, say, addOnPhon
           })}
         </ul>
       </div>
-      {list?.length === 0 ? <EmptyState title={empty.title}>{empty.text}</EmptyState> : null}
+      {rows?.length === 0 ? (
+        <EmptyState title={empty.title} iconPath={iconPaths.things.d} iconEvenOdd>
+          {empty.text}
+        </EmptyState>
+      ) : null}
+      {list?.more ? (
+        <div className={styles.more}>
+          <Button size="sm" onClick={showMore} aria-disabled={loadingMore || undefined}>
+            {t("items.showMore")}
+          </Button>
+        </div>
+      ) : null}
+      <div role="status" aria-live="polite">
+        {items.isError && list ? <p className={styles.note}>{t("items.moreFailed")}</p> : null}
+      </div>
       <div role="status" aria-live="polite">
         {counting.problem ? <p className={styles.note}>{sentence(counting.problem)}</p> : null}
       </div>
       {list ? (
         <div className={addOnPhoneOnly ? `${styles.add} ${styles.phoneOnly}` : styles.add}>
           <ButtonLink ref={addKey} to={`/things/items/new?place=${placeId}`} variant="primary">
-            <ButtonPlus /> {t("items.addKey")}
+            {t("items.addKey")}
           </ButtonLink>
         </div>
       ) : null}

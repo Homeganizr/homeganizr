@@ -62,6 +62,10 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+.more {
+  margin-top: 14px;
+  padding: 0 var(--depth-sm) var(--depth-sm) 0;
+}
 .add {
   margin-top: 14px;
   padding: 0 var(--depth) var(--depth) 0;

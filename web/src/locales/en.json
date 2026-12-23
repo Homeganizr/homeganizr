@@ -1023,7 +1023,9 @@
     "countRange": "{{name}} was not counted: the quantity stays between 0 and 9999. It is shown as it is now.",
     "countNone": "{{name}} has no quantity any more, so it was not counted.",
     "countGone": "{{name}} isn't there any more, so it was not counted.",
-    "countFailed": "The count of {{name}} may not have been saved. Check the number and try again."
+    "countFailed": "The count of {{name}} may not have been saved. Check the number and try again.",
+    "showMore": "Show more",
+    "moreFailed": "The list could not be read further. Try again in a moment."
   },
   "item": {
     "newTitle": "New item",
@@ -1041,7 +1043,7 @@
     "changePlace": "Change place",
     "chooseTitle": "Choose a place",
     "chooseKey": "Choose",
-    "notes": "Notes (optional)",
+    "notes": "Notes",
     "quantity": "Quantity",
     "minimum": "Keep at least",
     "expiry": "Expiry date",
@@ -1059,7 +1061,8 @@
     "deleteHint": "For a thing the house no longer has.",
     "deleteKey": "Delete item",
     "deleteTitle": "Delete {{name}}?",
-    "deleteText": "It is taken out of {{place}} and of the search. This cannot be undone."
+    "deleteText": "It is taken out of {{place}} and of the search. This cannot be undone.",
+    "notesPlaceholder": "Optional"
   },
   "find": {
     "label": "Find a thing or a place",

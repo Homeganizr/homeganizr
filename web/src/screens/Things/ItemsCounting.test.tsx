@@ -1,0 +1,217 @@
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { components } from "../../api/gen/schema";
+import { countQuietMs, countTimeoutMs } from "../../items/counting";
+import { FakeWebSocket } from "../../test/fakeWebSocket";
+import { json, mockSession, notSignedIn, renderApp, sam, testHome } from "../../test/server";
+
+type Item = components["schemas"]["Item"];
+
+const id = (n: number) => `0198b000-0000-7000-8000-00000000000${n}`;
+const garage = { id: id(2), name: "Garage", parent_id: testHome.id };
+const bulbs: Item = { id: id(5), place_id: garage.id, name: "Bulbs", quantity: 2 };
+const fuses: Item = { id: id(6), place_id: garage.id, name: "Fuses", quantity: 7 };
+
+const list = `GET /api/v1/places/${garage.id}/items`;
+const counts = `POST /api/v1/items/${bulbs.id}/quantity-changes`;
+const fuseCounts = `POST /api/v1/items/${fuses.id}/quantity-changes`;
+const error = (status: number, code: string) => json(status, { code, message: "Server words." });
+
+let server: ReturnType<typeof mockSession>;
+beforeEach(() => FakeWebSocket.all.splice(0));
+afterEach(() => {
+  vi.useRealTimers();
+  Reflect.deleteProperty(document, "visibilityState");
+  server.restore();
+});
+
+const count = (key: string) => server.requests.filter((request) => request === key).length;
+const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+const sent = (key: string, bodies: unknown[]) =>
+  waitFor(() => expect(server.bodies[key]).toEqual(bodies), { timeout: 2000 });
+function held(answer: () => Response) {
+  let release: () => void = () => undefined;
+  const wait = new Promise<void>((resolve) => (release = resolve));
+  return { release, handler: async () => (await wait, answer()) };
+}
+
+type Handlers = NonNullable<Parameters<typeof mockSession>[1]>;
+async function open(extra: Handlers, path = `/things/${garage.id}`) {
+  const state = { items: [bulbs, fuses] };
+  server = mockSession(sam, {
+    "GET /api/v1/places": () => json(200, [testHome, garage]),
+    [list]: () => json(200, { items: state.items }),
+    ...extra,
+  });
+  const user = userEvent.setup();
+  const view = renderApp(path);
+  await screen.findByRole("group", { name: "Quantity of Bulbs" });
+  return { user, state, ...view };
+}
+const press = (name: string, times = 1) =>
+  act(() => {
+    for (let n = 0; n < times; n += 1) screen.getByRole("button", { name: `One more ${name}` }).click();
+  });
+const quantity = (name: string) =>
+  within(screen.getByRole("group", { name: `Quantity of ${name}` })).getByText(/^\d+$/);
+const socket = () => {
+  const open = FakeWebSocket.all[0]!;
+  act(() => open.open());
+  return open;
+};
+
+test("two items are counted each with its own request, and one failure's note stays after the other succeeds", async () => {
+  const slow = held(() => json(200, { ...fuses, quantity: 8 }));
+  const refused = held(() => error(409, "quantity_out_of_range"));
+  await open({ [counts]: refused.handler, [fuseCounts]: slow.handler });
+  press("Bulbs");
+  press("Fuses");
+  await sent(counts, [{ delta: 1 }]);
+  await sent(fuseCounts, [{ delta: 1 }]);
+  act(() => refused.release());
+  expect(await screen.findByText(/Bulbs was not counted/, undefined, { timeout: 2000 })).toBeVisible();
+  act(() => slow.release());
+  await waitFor(() => expect(count(list)).toBeGreaterThanOrEqual(3));
+  expect(screen.getByText(/Bulbs was not counted/)).toBeVisible();
+  expect(server.bodies[counts]).toEqual([{ delta: 1 }]);
+  expect(server.bodies[fuseCounts]).toEqual([{ delta: 1 }]);
+});
+
+test("a network failure is said, the count is read again and nothing is resent", async () => {
+  await open({ [counts]: () => Promise.reject(new TypeError("offline")) });
+  press("Bulbs", 2);
+  expect(await screen.findByText(/may not have been saved/, undefined, { timeout: 2000 })).toBeVisible();
+  await waitFor(() => expect(quantity("Bulbs")).toHaveTextContent("2"));
+  await pause(countQuietMs + 200);
+  expect(server.bodies[counts]).toEqual([{ delta: 2 }]);
+});
+
+test("a failure drops the presses queued behind it", async () => {
+  const slow = held(() => error(429, "too_many_requests"));
+  await open({ [counts]: slow.handler });
+  press("Bulbs");
+  await sent(counts, [{ delta: 1 }]);
+  press("Bulbs", 3);
+  expect(quantity("Bulbs")).toHaveTextContent("6");
+  act(() => slow.release());
+  expect(await screen.findByText(/may not have been saved/)).toBeVisible();
+  await waitFor(() => expect(quantity("Bulbs")).toHaveTextContent("2"));
+  await pause(countQuietMs + 200);
+  expect(server.bodies[counts]).toEqual([{ delta: 1 }]);
+});
+
+test("a request with no answer is given up, so later presses are not stuck behind it", async () => {
+  await open({ [counts]: () => new Promise<Response>(() => undefined) });
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  press("Bulbs");
+  await act(() => vi.advanceTimersByTimeAsync(countQuietMs));
+  expect(count(counts)).toBe(1);
+  press("Bulbs");
+  await act(() => vi.advanceTimersByTimeAsync(countTimeoutMs));
+  expect(await screen.findByText(/may not have been saved/)).toBeVisible();
+  expect(quantity("Bulbs")).toHaveTextContent("2");
+});
+
+test("a hidden tab sends what is pending at once", async () => {
+  await open({ [counts]: () => json(200, { ...bulbs, quantity: 3 }) });
+  press("Bulbs");
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(server.bodies[counts]).toEqual([{ delta: 1 }]), { timeout: countQuietMs / 2 });
+  await pause(countQuietMs + 200);
+  expect(count(counts)).toBe(1);
+});
+
+test("a page going away sends the pending count at once", async () => {
+  await open({ [counts]: () => json(200, { ...bulbs, quantity: 4 }) });
+  press("Bulbs", 2);
+  act(() => void window.dispatchEvent(new Event("pagehide")));
+  await waitFor(() => expect(server.bodies[counts]).toEqual([{ delta: 2 }]), { timeout: countQuietMs / 2 });
+});
+
+test("a page going away sends the rest beside the request on its way, and says if it fails", async () => {
+  const slow = held(() => json(200, { ...bulbs, quantity: 3 }));
+  let requests = 0;
+  await open({ [counts]: () => ((requests += 1) === 1 ? slow.handler() : error(429, "too_many_requests")) });
+  press("Bulbs");
+  await sent(counts, [{ delta: 1 }]);
+  press("Bulbs", 2);
+  act(() => void window.dispatchEvent(new Event("pagehide")));
+  await waitFor(() => expect(server.bodies[counts]).toEqual([{ delta: 1 }, { delta: 2 }]), { timeout: 300 });
+  expect(await screen.findByText(/may not have been saved/)).toBeVisible();
+  act(() => slow.release());
+  await pause(countQuietMs + 200);
+  expect(count(counts)).toBe(2);
+});
+
+test("signing out inside the wait sends the count before the session ends", async () => {
+  const { user } = await open({
+    [counts]: () => json(200, { ...bulbs, quantity: 3 }),
+    "DELETE /api/v1/session": () => new Response(null, { status: 204 }),
+  });
+  press("Bulbs");
+  await user.click(screen.getByRole("button", { name: "Sign out" }));
+  await waitFor(() => expect(count("DELETE /api/v1/session")).toBe(1));
+  expect(server.bodies[counts]).toEqual([{ delta: 1 }]);
+  expect(server.requests.indexOf(counts)).toBeLessThan(server.requests.indexOf("DELETE /api/v1/session"));
+});
+
+test("a session that ended within the wait sends nothing", async () => {
+  let ended = false;
+  await open({ "GET /api/v1/me": () => (ended ? notSignedIn() : json(200, sam)) });
+  const live = socket();
+  press("Bulbs");
+  ended = true;
+  act(() => live.receive({ type: "session.ended" }));
+  await waitFor(() => expect(screen.queryByRole("group", { name: "Quantity of Bulbs" })).toBeNull());
+  await pause(countQuietMs + 200);
+  expect(count(counts)).toBe(0);
+});
+
+test("a live change after the answer shows what the server holds then", async () => {
+  const { state } = await open({ [counts]: () => json(200, { ...bulbs, quantity: 3 }) });
+  const live = socket();
+  state.items = [{ ...bulbs, quantity: 3 }, fuses];
+  press("Bulbs");
+  await waitFor(() => expect(count(list)).toBeGreaterThanOrEqual(2), { timeout: 2000 });
+  state.items = [{ ...bulbs, quantity: 9 }, fuses];
+  act(() => live.receive({ type: "items.changed" }));
+  await waitFor(() => expect(quantity("Bulbs")).toHaveTextContent("9"));
+});
+
+test("a queued count goes before a typed quantity is saved", async () => {
+  const patch = `PATCH /api/v1/items/${bulbs.id}`;
+  const slow = held(() => json(200, { ...bulbs, quantity: 3 }));
+  let requests = 0;
+  const { user, navigate } = await open({
+    [counts]: () => ((requests += 1) === 1 ? slow.handler() : json(200, { ...bulbs, quantity: 4 })),
+    [`GET /api/v1/items/${bulbs.id}`]: () => json(200, bulbs),
+    [patch]: () => json(200, { ...bulbs, quantity: 10 }),
+  });
+  press("Bulbs");
+  await sent(counts, [{ delta: 1 }]);
+  press("Bulbs");
+  act(() => navigate(`/things/items/${bulbs.id}`));
+  const field = await screen.findByLabelText("Quantity");
+  await user.clear(field);
+  await user.type(field, "10{Enter}");
+  expect(count(patch)).toBe(0);
+  act(() => slow.release());
+  await sent(patch, [{ quantity: 10 }]);
+  expect(server.requests.filter((request) => request === counts || request === patch)).toEqual([counts, counts, patch]);
+});
+
+test("an answer to Save after the member left does not pull them back", async () => {
+  const patch = `PATCH /api/v1/items/${bulbs.id}`;
+  const slow = held(() => json(200, { ...bulbs, name: "Lamps" }));
+  const { user, navigate, location } = await open({
+    [`GET /api/v1/items/${bulbs.id}`]: () => json(200, bulbs),
+    [patch]: slow.handler,
+  });
+  act(() => navigate(`/things/items/${bulbs.id}`));
+  await user.type(await screen.findByLabelText("Name"), "!{Enter}");
+  act(() => navigate("/now"));
+  act(() => slow.release());
+  await pause(100);
+  expect(location()).toBe("/now");
+});
