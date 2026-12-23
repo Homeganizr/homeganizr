@@ -8,6 +8,9 @@
 html {
   color-scheme: dark;
   -webkit-text-size-adjust: 100%;
+  --pinned-keys-height: 0px;
+  /* Keys pinned to the foot of a phone's screen (lib/pinnedKeys.ts): what is scrolled to stops above them. */
+  scroll-padding-bottom: var(--pinned-keys-height);
 }
 
 body {

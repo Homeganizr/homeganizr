@@ -55,12 +55,6 @@
 .actions > * {
   flex: 1 1 120px;
 }
-/* A control the keyboard reaches is scrolled clear of the pinned keys, not left behind them. */
-@media (max-width: 999px) {
-  :global(html):has(.actions) {
-    scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
-  }
-}
 .hint {
   margin: -10px 0 0;
   font-size: var(--fs-small);
