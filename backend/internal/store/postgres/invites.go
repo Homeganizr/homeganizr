@@ -113,15 +113,6 @@ func (r *InviteRepository) FailResend(ctx context.Context, id uuid.UUID, tokenHa
 	return marked, err
 }
 
-func (r *InviteRepository) FailSend(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error) {
-	q, household, err := householdQueries(ctx)
-	if err != nil {
-		return false, err
-	}
-	rows, err := q.FailInviteSend(ctx, gen.FailInviteSendParams{HouseholdID: household, ID: id, TokenHash: tokenHash})
-	return rows > 0, err
-}
-
 func (r *InviteRepository) Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error {
 	q, household, err := householdQueries(ctx)
 	if err != nil {

@@ -711,8 +711,6 @@ func TestAnInviteHasAPendingLinkBesideTheOneInUse(t *testing.T) {
 		marked, err := invites.FailResend(ctx, inv.ID, inviteHash("new"))
 		assert.False(t, marked)
 		require.NoError(t, err)
-		marked, err = invites.FailSend(ctx, inv.ID, inviteHash("old"))
-		assert.False(t, marked)
 		return err
 	}))
 	_, err = d.findByToken(t, inviteHash("new"), inviteHash("new"))
@@ -724,9 +722,6 @@ func TestAnInviteHasAPendingLinkBesideTheOneInUse(t *testing.T) {
 		marked, err := invites.FailResend(ctx, inv.ID, inviteHash("not pending"))
 		require.NoError(t, err)
 		assert.False(t, marked)
-		marked, err = invites.FailSend(ctx, inv.ID, inviteHash("old"))
-		require.NoError(t, err)
-		assert.False(t, marked, "a later send is waiting")
 		return nil
 	}))
 	_, err = d.findByToken(t, inviteHash("new"), inviteHash("new"))
@@ -769,9 +764,6 @@ func TestAnInviteHasAPendingLinkBesideTheOneInUse(t *testing.T) {
 		assert.True(t, got.ExpiresAt.Equal(end.Add(time.Hour)))
 		assert.True(t, got.SentAt.Equal(later))
 		assert.False(t, got.DeliveryFailed, "an accepted send clears the mark")
-		marked, err := invites.FailSend(ctx, inv.ID, inviteHash("old"))
-		require.NoError(t, err)
-		assert.False(t, marked, "a newer send was accepted")
 		return nil
 	}))
 	_, err = d.findByToken(t, inviteHash("old"), inviteHash("old"))

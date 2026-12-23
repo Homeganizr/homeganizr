@@ -25,8 +25,8 @@ type Invite struct {
 	// its link stops working.
 	SentAt    time.Time
 	ExpiresAt time.Time
-	// DeliveryFailed: the mail server did not accept the last email of the
-	// invite.
+	// DeliveryFailed: the mail server did not accept the last email that sent
+	// the invite again. A first invite's email never sets it.
 	DeliveryFailed bool
 }
 
@@ -83,10 +83,6 @@ type InviteRepository interface {
 	// link in use is not touched. It reports whether the mark changed.
 	// Nothing happens when that link is no longer the pending one.
 	FailResend(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error)
-	// FailSend marks a first invite whose email was not accepted, and reports
-	// whether the mark changed. Nothing happens unless the invite's link
-	// still has this hash and no pending link is waiting.
-	FailSend(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error)
 	// Delete removes the invite. ErrNotFound for an invite of another
 	// household.
 	Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error
