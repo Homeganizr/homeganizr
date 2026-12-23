@@ -6,9 +6,9 @@
 -- name: LockTasks :exec
 -- Serialises, until the transaction ends, the changes that can add an open
 -- task to the household (creating, editing and bringing back a task) and the
--- removal of a room, so that the ceiling on open tasks is counted and written
+-- removal of a place, so that the ceiling on open tasks is counted and written
 -- without another such change in between, and so that every lock is taken in
--- one order. Same pattern as LockRooms, under another key.
+-- one order. Same pattern as LockPlaces, under another key.
 SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.tasks:' || $1::text, 0));
 
 -- name: CountOpenOccurrences :one
@@ -28,12 +28,12 @@ INSERT INTO tasks (id, household_id, title, notes, schedule_kind, one_off_mode, 
     after_completion_every, after_completion_unit, after_completion_first_due, schedule_end,
     calendar_pattern, calendar_every, calendar_unit, calendar_weekdays, calendar_day_of_month,
     calendar_ordinal, calendar_weekday, calendar_from, miss_policy, time_of_day,
-    assignee_id, room_id, created_at, updated_at)
+    assignee_id, place_id, created_at, updated_at)
 VALUES (@id, @household_id, @title, @notes, @schedule_kind, @one_off_mode, @one_off_date,
     @after_completion_every, @after_completion_unit, @after_completion_first_due, @schedule_end,
     @calendar_pattern, @calendar_every, @calendar_unit, @calendar_weekdays, @calendar_day_of_month,
     @calendar_ordinal, @calendar_weekday, @calendar_from, @miss_policy, @time_of_day,
-    @assignee_id, @room_id, @at, @at)
+    @assignee_id, @place_id, @at, @at)
 RETURNING *;
 
 -- name: GetTask :one
@@ -57,7 +57,7 @@ UPDATE tasks SET title = @title, notes = @notes, schedule_kind = @schedule_kind,
     calendar_unit = @calendar_unit, calendar_weekdays = @calendar_weekdays,
     calendar_day_of_month = @calendar_day_of_month, calendar_ordinal = @calendar_ordinal,
     calendar_weekday = @calendar_weekday, calendar_from = @calendar_from, miss_policy = @miss_policy,
-    time_of_day = @time_of_day, assignee_id = @assignee_id, room_id = @room_id, updated_at = @at
+    time_of_day = @time_of_day, assignee_id = @assignee_id, place_id = @place_id, updated_at = @at
 WHERE household_id = @household_id AND id = @id AND deleted_at IS NULL
 RETURNING *;
 
@@ -184,7 +184,7 @@ AND EXISTS (SELECT 1 FROM tasks t
 
 -- name: ListOpenOccurrences :many
 -- What Now shows: every open occurrence of the household, with its task, its
--- task's member and room when it has them. Not the notes: Now does not show
+-- task's member when it has one, and its place. Not the notes: Now does not show
 -- them, and they are the largest column. A paused or deleted task has no
 -- open occurrence (00011); the condition says so a second time, so neither
 -- can reach Now, Upcoming, the list of tasks or the roll-forward walk.
@@ -193,28 +193,24 @@ SELECT o.id AS occurrence_id, o.due,
     t.after_completion_every, t.after_completion_unit, t.after_completion_first_due, t.schedule_end,
     t.calendar_pattern, t.calendar_every, t.calendar_unit, t.calendar_weekdays, t.calendar_day_of_month,
     t.calendar_ordinal, t.calendar_weekday, t.calendar_from, t.miss_policy, t.time_of_day,
-    t.assignee_id, t.room_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
-    m.name AS assignee_name, m.colour AS assignee_colour,
-    r.name AS room_name
+    t.assignee_id, t.place_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
+    m.name AS assignee_name, m.colour AS assignee_colour
 FROM occurrences o
 JOIN tasks t ON t.household_id = o.household_id AND t.id = o.task_id
 LEFT JOIN members m ON m.household_id = t.household_id AND m.id = t.assignee_id AND m.deleted_at IS NULL
-LEFT JOIN rooms r ON r.household_id = t.household_id AND r.id = t.room_id AND r.deleted_at IS NULL
 WHERE o.household_id = $1 AND o.state = 'open' AND t.paused_at IS NULL AND t.deleted_at IS NULL;
 
 -- name: ListPausedTasks :many
 -- The household's paused tasks that are not deleted, with what a row of the
--- list of tasks shows: the task, its member and room when it has them. Not
+-- list of tasks shows: the task, its member when it has one, and its place. Not
 -- the notes, as for Now. In no particular order: the service sorts them by
 -- title in the member's language.
 SELECT t.id AS task_id, t.title, t.schedule_kind, t.one_off_mode, t.one_off_date,
     t.after_completion_every, t.after_completion_unit, t.after_completion_first_due, t.schedule_end,
     t.calendar_pattern, t.calendar_every, t.calendar_unit, t.calendar_weekdays, t.calendar_day_of_month,
     t.calendar_ordinal, t.calendar_weekday, t.calendar_from, t.miss_policy, t.time_of_day,
-    t.assignee_id, t.room_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
-    m.name AS assignee_name, m.colour AS assignee_colour,
-    r.name AS room_name
+    t.assignee_id, t.place_id, t.created_at AS task_created_at, t.updated_at AS task_updated_at,
+    m.name AS assignee_name, m.colour AS assignee_colour
 FROM tasks t
 LEFT JOIN members m ON m.household_id = t.household_id AND m.id = t.assignee_id AND m.deleted_at IS NULL
-LEFT JOIN rooms r ON r.household_id = t.household_id AND r.id = t.room_id AND r.deleted_at IS NULL
 WHERE t.household_id = $1 AND t.paused_at IS NOT NULL AND t.deleted_at IS NULL;
