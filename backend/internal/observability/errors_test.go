@@ -149,7 +149,7 @@ func TestErrNeverHintsAtTheConnectionPassword(t *testing.T) {
 // A foreign error whose text merely has the shape of one of our formats is
 // not logged as written: what a verb other than %w matched is hidden.
 func TestErrHidesWhatAFreeVerbMatched(t *testing.T) {
-	assert.Equal(t, "[value hidden] must be positive", errText(errors.New("password="+contentMarker+" must be positive")))
+	assert.Equal(t, "path not found: [value hidden]", errText(errors.New("path not found: password="+contentMarker)))
 
 	// A schedule-style error: our own format quoting the rejected input.
 	err := fmt.Errorf("%w: %q is not YYYY-MM-DD", schedule.ErrInvalidDate, contentMarker)

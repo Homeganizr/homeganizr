@@ -8,8 +8,6 @@ var ownFormats = []string{
 	"%d pixels, %d bytes to decode: %w",
 	"%dx%d pixels: %w",
 	"%s is refused: it has %s; if that character belongs to the user or password, percent-encode it there (/ %%2F, ? %%3F, # %%23, @ %%40)",
-	"%s must be at least one second",
-	"%s must be positive",
 	"%s server close: %w",
 	"%s server shutdown: %w",
 	"%s server: %w",

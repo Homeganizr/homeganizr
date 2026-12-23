@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -328,6 +329,40 @@ const (
 	MaxPasswordResetLifetime = 24 * time.Hour
 )
 
+// settingError says which setting cannot be used and what it must be. It is
+// logged as it is, so it holds a setting's name and a fixed text, never a value.
+type settingError struct{ setting, rule string }
+
+func (e settingError) Error() string { return e.setting + " " + e.rule }
+
+// unreadable refuses every setting given as a text that is not of its kind.
+func unreadable(v *viper.Viper, fs *pflag.FlagSet) error {
+	var errs []error
+	fs.VisitAll(func(f *pflag.Flag) {
+		text, ok := v.Get(f.Name).(string)
+		if !ok {
+			return
+		}
+		var err error
+		var rule string
+		switch f.Value.Type() {
+		case "int", "int64":
+			_, err = strconv.ParseInt(text, 0, 64)
+			rule = "must be a whole number"
+		case "bool":
+			_, err = strconv.ParseBool(text)
+			rule = "must be true or false"
+		case "duration":
+			_, err = time.ParseDuration(text)
+			rule = "must be a duration such as 90s or 3m"
+		}
+		if err != nil {
+			errs = append(errs, settingError{f.Name, rule})
+		}
+	})
+	return errors.Join(errs...)
+}
+
 // Validate checks the configuration at startup.
 func (c Config) Validate() error {
 	var errs []error
@@ -360,7 +395,7 @@ func (c Config) Validate() error {
 		"password-resets.lifetime":             c.PasswordResets.Lifetime,
 	} {
 		if d <= 0 {
-			errs = append(errs, fmt.Errorf("%s must be positive", name))
+			errs = append(errs, settingError{name, "must be positive"})
 		}
 	}
 	if c.Sweep.Interval > 0 && c.Sweep.Interval < MinSweepInterval {
@@ -371,7 +406,7 @@ func (c Config) Validate() error {
 		"live.session-check-interval": c.Live.SessionCheckInterval,
 	} {
 		if d > 0 && d < MinLiveInterval {
-			errs = append(errs, fmt.Errorf("%s must be at least one second", name))
+			errs = append(errs, settingError{name, "must be at least one second"})
 		}
 	}
 	if d := c.PasswordResets.Lifetime; d > 0 && (d < MinPasswordResetLifetime || d > MaxPasswordResetLifetime || d%time.Minute != 0) {
@@ -422,7 +457,7 @@ func (c Config) Validate() error {
 		"live.max-connections":                  c.Live.MaxConnections,
 	} {
 		if n <= 0 {
-			errs = append(errs, fmt.Errorf("%s must be positive", name))
+			errs = append(errs, settingError{name, "must be positive"})
 		}
 	}
 	if _, err := clientaddr.ParseTrusted(c.HTTP.TrustedProxies); err != nil {
@@ -554,6 +589,12 @@ func Load(fs *pflag.FlagSet) (Config, error) {
 		if err := v.ReadInConfig(); err != nil {
 			return Config{}, fmt.Errorf("read config file: %w", err)
 		}
+	}
+
+	// Read by hand first: the decoder's own error is not logged, since it
+	// quotes the value, so it would not say which setting is wrong.
+	if err := unreadable(v, fs); err != nil {
+		return Config{}, fmt.Errorf("invalid configuration: %w", err)
 	}
 
 	var c Config

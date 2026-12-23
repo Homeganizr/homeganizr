@@ -12,6 +12,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/picture/picturetest"
 )
 
 // A request that was identified before its session ended cannot finish after
@@ -59,6 +61,13 @@ func (s appStack) holdMembersLock(t *testing.T, email string) (release func()) {
 func (s appStack) holdPlaces(t *testing.T) (release func()) {
 	t.Helper()
 	return s.hold(t, `LOCK TABLE places IN ACCESS EXCLUSIVE MODE`)
+}
+
+// holdPlacesLock holds the household's places lock, which every change to its
+// places, items and pictures waits for, for a few seconds at most.
+func (s appStack) holdPlacesLock(t *testing.T, email string) (release func()) {
+	t.Helper()
+	return s.hold(t, `SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.places:' || household_id::text, 0)) FROM credentials WHERE email = $1`, email)
 }
 
 func (s appStack) hold(t *testing.T, sql string, args ...any) (release func()) {
@@ -112,6 +121,24 @@ func guardedRequests() []guardedRequest {
 				return s.asBrowser(t, b, http.MethodGet, "/api/v1/places", "")
 			},
 			untouched: func(t *testing.T, s appStack) {},
+		},
+		{
+			// Held in the upload's last transaction, the one that writes the
+			// picture: its files are stored by then.
+			name: "adding a picture",
+			hold: func(t *testing.T, s appStack) func() { return s.holdPlacesLock(t, "ada@example.com") },
+			send: func(t *testing.T, s appStack, b *browser) *httptest.ResponseRecorder {
+				var home uuid.UUID
+				require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT id FROM places WHERE parent_id IS NULL`).Scan(&home))
+				return placesAPI{s: s}.send(t, placePicture(home), picturetest.JPEG(t, 16, 16), "Cookie", b.header())
+			},
+			untouched: func(t *testing.T, s appStack) {
+				assert.Zero(t, s.rows(t, "pictures"), "no picture was added")
+				assert.Equal(t, 1, s.rows(t, "picture_erasures"), "its files are queued for erasure")
+				s.clock.Advance(10 * time.Minute)
+				s.erase(t)
+				assert.Zero(t, s.rows(t, "picture_erasures"), "and are erased once due")
+			},
 		},
 		{
 			name: "creating an agent token",
