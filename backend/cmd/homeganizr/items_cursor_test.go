@@ -131,15 +131,15 @@ func TestAForgedOrForeignItemCursorStartsAgain(t *testing.T) {
 	for _, name := range []string{"Apple", "Zest"} {
 		bea.addItem(t, home, name, "")
 	}
-	max := uuid.UUID{}
-	for i := range max {
-		max[i] = 0xff
+	highest := uuid.UUID{}
+	for i := range highest {
+		highest[i] = 0xff
 	}
 	for name, cursor := range map[string]string{
 		"another household's": *theirs.NextCursor,
 		"made up":             rawCursor(uuid.New(), uuid.New()),
 		"all zeros":           rawCursor(uuid.Nil, uuid.Nil),
-		"all ones":            rawCursor(max, max),
+		"all ones":            rawCursor(highest, highest),
 	} {
 		assert.Equal(t, []string{"Apple", "Zest"}, itemNames(bea.itemPage(t, home, "?cursor="+cursor)), name)
 	}

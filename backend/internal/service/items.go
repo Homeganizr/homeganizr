@@ -160,9 +160,11 @@ func readItemCursor(cursor string) (itemCursor, error) {
 
 // resume is the position the cursor's page starts after, from where its two
 // items are in the order now: after the last one and before the following
-// one, whichever comes first. So a rename or a deletion of either between two
-// pages leaves none out: some may come again. An item moved elsewhere keeps
-// its position. An id that is not a current item of the household (deleted,
+// one, whichever comes first. So a rename or a deletion of one of them between
+// two pages leaves none out: some may come again. If both are renamed, or one
+// renamed and the other deleted, unchanged items can be left out: only reading
+// again from the first page is sure to give them all. An item moved elsewhere
+// keeps its position. An id that is not a current item of the household (deleted,
 // another household's, made up) is passed over; with neither, the list starts
 // again from the first page.
 func (s *ItemService) resume(ctx context.Context, c itemCursor) (store.ItemPosition, error) {

@@ -3073,7 +3073,7 @@ export interface operations {
     listItems: {
         parameters: {
             query?: {
-                /** @description The next_cursor of the page before, as it was given. Leave it out for the first page. If the items it was made from have been renamed or deleted since, some items may come again, and if both of them have been deleted the answer is the first page: match items by id. */
+                /** @description The next_cursor of the page before, as it was given. Leave it out for the first page. It is made from two items, the last of that page and the one after it. If one of them has been renamed or deleted since, some items may come again (match items by id), and if both have been deleted the answer is the first page. If both have been renamed, or one renamed and the other deleted, items that did not change can also be left out: to be sure of the whole list, read it again from the first page. */
                 cursor?: string;
                 /** @description How many items to return at most. */
                 limit?: number;
