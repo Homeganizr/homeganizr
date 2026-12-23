@@ -405,8 +405,7 @@
     },
     "things": {
       "title": "Cosas",
-      "eyebrow": "Dónde está todo",
-      "sub": "Zonas, armarios, estantes y cajas."
+      "eyebrow": "Dónde está todo"
     }
   },
   "time": {
@@ -762,10 +761,6 @@
     "deleteBar": "Eliminar lugar",
     "deleteTitle": "¿Eliminar {{name}}?",
     "keepKey": "Conservarlo",
-    "deleteRoom": "Sus tareas siguen, solo que sin zona. No se puede deshacer.",
-    "deleteRoomFull": "Los lugares que hay dentro suben a {{parent}}. Sus tareas siguen, solo que sin zona. No se puede deshacer.",
-    "deletePlace": "Sus tareas suben a {{parent}}. No se puede deshacer.",
-    "deletePlaceFull": "Los lugares que hay dentro y sus tareas suben a {{parent}}. No se puede deshacer.",
     "deleteBlocked": "Todavía no se puede eliminar {{name}}. {{parent}} ya tiene un lugar llamado {{child}}, y el que está dentro de {{name}} subiría a su lado. Cambia primero el nombre de uno de los dos.",
     "deleteBlockedUnknown": "Todavía no se puede eliminar {{name}}. Un lugar de su interior se llama igual que un lugar de {{parent}}. Cambia primero el nombre de uno de los dos.",
     "added": "{{name}} añadido.",

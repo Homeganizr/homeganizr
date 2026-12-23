@@ -5,7 +5,14 @@ import { MemoryRouter, useLocation, useNavigate, type NavigateFunction } from "r
 import { vi } from "vitest";
 import { App } from "../App";
 import type { components } from "../api/gen/schema";
-import { zSchedule, zTaskInput } from "../api/gen/zod.gen";
+import {
+  zChangeItemQuantityRequest,
+  zCreateItemRequest,
+  zMoveItemRequest,
+  zSchedule,
+  zTaskInput,
+  zUpdateItemRequest,
+} from "../api/gen/zod.gen";
 import { createQueryClient } from "../lib/query-client";
 import { openSettings } from "./agents";
 
@@ -129,6 +136,14 @@ const taskInputProperties = [
   "time_of_day",
 ];
 
+/** The item bodies, held to the contract's generated schemas, and to its property names. */
+const itemSchemas = [
+  [/^POST \/api\/v1\/items$/, zCreateItemRequest],
+  [/^PATCH \/api\/v1\/items\/[^/]+$/, zUpdateItemRequest],
+  [/^PUT \/api\/v1\/items\/[^/]+\/place$/, zMoveItemRequest],
+  [/^POST \/api\/v1\/items\/[^/]+\/quantity-changes$/, zChangeItemQuantityRequest],
+] as const;
+
 /** What is wrong with a request body against the contract, or null. */
 function bodyProblem(key: string, body: unknown): string | null {
   if (key === "POST /api/v1/schedule/preview") {
@@ -143,6 +158,14 @@ function bodyProblem(key: string, body: unknown): string | null {
     if (!parsed.success)
       return `${key}: ${parsed.error.issues.map((issue) => `${issue.path.join(".")} ${issue.message}`).join("; ")}`;
     const extra = Object.keys(body as object).filter((name) => !taskInputProperties.includes(name));
+    return extra.length ? `${key}: the contract has no property ${extra.map((name) => `"${name}"`).join(", ")}` : null;
+  }
+  const itemSchema = itemSchemas.find(([path]) => path.test(key))?.[1];
+  if (itemSchema) {
+    const parsed = itemSchema.safeParse(body);
+    if (!parsed.success)
+      return `${key}: ${parsed.error.issues.map((issue) => `${issue.path.join(".")} ${issue.message}`).join("; ")}`;
+    const extra = Object.keys(body as object).filter((name) => !(name in itemSchema.shape));
     return extra.length ? `${key}: the contract has no property ${extra.map((name) => `"${name}"`).join(", ")}` : null;
   }
   // A path with an id in it is looked up by its template: "PATCH /api/v1/places/<id>" is "PATCH /api/v1/places/{placeId}".
@@ -224,7 +247,8 @@ export function mockServer(handlers: Record<string, Handler>) {
         return json(400, { code: "invalid_request", message: problem } satisfies Schemas["Error"]);
       }
     }
-    const handler = handlers[key];
+    // "GET /api/v1/places/*/items" answers for every place a test does not name.
+    const handler = handlers[key] ?? handlers[key.replace(/\/places\/[^/]+\/items$/, "/places/*/items")];
     if (!handler) {
       violations.push(`${key} was not expected`);
       return json(404, { code: "not_found", message: "Not found." } satisfies Schemas["Error"]);
@@ -256,6 +280,7 @@ export function mockSession(me: Me | null, extra: Record<string, Handler> = {}, 
     // Every House screen asks for the members (and the owner for the waiting invites); a test about them
     // says what they are.
     "GET /api/v1/places": () => json(200, [testHome]),
+    "GET /api/v1/places/*/items": () => json(200, []),
     "GET /api/v1/members": () =>
       json(
         200,

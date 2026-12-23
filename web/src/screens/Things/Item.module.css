@@ -1,0 +1,73 @@
+.back {
+  margin-bottom: 18px;
+}
+.eyebrow {
+  display: block;
+  margin-bottom: 10px;
+}
+.form {
+  display: grid;
+  gap: 18px;
+  max-width: 640px;
+  margin-top: var(--space-5);
+  counter-reset: panel;
+}
+.fields {
+  display: grid;
+  gap: 18px;
+}
+.fieldLabel {
+  margin: 0 0 6px;
+  font-weight: 700;
+  font-size: 0.9375rem;
+}
+.where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px var(--space-3);
+  border: 2px solid var(--border-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-page);
+  overflow-wrap: anywhere;
+}
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding: 0 var(--depth) var(--depth) 0;
+}
+.actions > * {
+  flex: 1 1 140px;
+}
+.lifecycle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+.dim {
+  color: var(--text-dim);
+}
+.note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--border-key);
+  border-left: 6px solid var(--state-lit);
+  border-radius: var(--radius-sm);
+  background: var(--surface-well);
+  color: var(--text-strong);
+}
+@media (min-width: 1000px) {
+  .actions > * {
+    flex: none;
+  }
+}

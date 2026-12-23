@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button, ButtonLink } from "../../components/Button/Button";
 import { Dialog } from "../../components/Dialog/Dialog";
 import { EmptyState } from "../../components/EmptyState/EmptyState";
@@ -11,6 +11,7 @@ import { refusalOf, useDeletePlace, useMovePlace, usePlaces, type Place } from "
 import { chainOf, childrenOf, clashOnDelete, pathLimit } from "../../places/tree";
 import { useAnnouncer } from "../House/useAnnouncer";
 import { AddPlaceForm } from "./AddPlaceForm";
+import { ItemsSection } from "./ItemsSection";
 import { PlacePicker } from "./PlacePicker";
 import { RenameForm } from "./RenameForm";
 import { SortableList } from "./SortableList";
@@ -89,6 +90,8 @@ type FoundProps = {
 function Found({ place, places, readAt, say, hold }: FoundProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const mark = params.get("mark");
   const chain = chainOf(places, place.id);
   const parent = chain.at(-2);
   const isRoom = chain.length === 2;
@@ -203,7 +206,7 @@ function Found({ place, places, readAt, say, hold }: FoundProps) {
   const deleteText = isRoom
     ? children.length > 0
       ? t("places.deleteRoomFull", where)
-      : t("places.deleteRoom")
+      : t("places.deleteRoom", where)
     : children.length > 0
       ? t("places.deletePlaceFull", where)
       : t("places.deletePlace", where);
@@ -263,45 +266,54 @@ function Found({ place, places, readAt, say, hold }: FoundProps) {
         </div>
       </div>
 
-      <section className={styles.board} aria-labelledby={headingId}>
-        <SectionHeader id={headingId} title={t("places.insideTitle")} />
-        <p id={helpId} className="sr-only">
-          {t("places.handleHelp")}
-        </p>
-        <div {...focus}>
-          <SortableList
-            parent={place.id}
-            places={children}
-            order={order}
-            helpId={helpId}
-            row={(child) => (
-              <Link to={`/things/${child.id}`} className={styles.name} data-place-key="name">
-                {child.name}
-              </Link>
-            )}
-          />
-        </div>
-        {children.length === 0 ? <p className={styles.dim}>{t("places.noneInside")}</p> : null}
-        <div role="status" aria-live="polite">
-          {order.note ? (
-            <p className={`${styles.note} ${styles.listNote}`}>
-              {order.note === "places_changed" ? t("places.reorderChanged") : t("places.reorderFailed")}
-            </p>
-          ) : null}
-        </div>
-        {chain.length >= pathLimit ? (
-          <p className={`${styles.note} ${styles.listNote}`}>{t("places.full")}</p>
-        ) : (
-          <AddPlaceForm
-            formRef={addForm}
-            parent={place}
-            label={parent ? t("places.addInsideLabel") : t("places.addRoomLabel")}
-            placeholder={parent ? t("places.addInsidePlaceholder") : t("places.addRoomPlaceholder")}
-            say={say}
-            onAdded={order.clearNote}
-          />
-        )}
-      </section>
+      <div className={styles.columns}>
+        <ItemsSection
+          placeId={place.id}
+          title={t("items.hereTitle")}
+          empty={{ title: t("items.emptyTitle"), text: t("items.emptyText") }}
+          mark={mark}
+          say={say}
+        />
+        <section className={styles.board} aria-labelledby={headingId}>
+          <SectionHeader id={headingId} title={t("places.insideTitle")} />
+          <p id={helpId} className="sr-only">
+            {t("places.handleHelp")}
+          </p>
+          <div {...focus}>
+            <SortableList
+              parent={place.id}
+              places={children}
+              order={order}
+              helpId={helpId}
+              row={(child) => (
+                <Link to={`/things/${child.id}`} className={styles.name} data-place-key="name">
+                  {child.name}
+                </Link>
+              )}
+            />
+          </div>
+          {children.length === 0 ? <p className={styles.dim}>{t("places.noneInside")}</p> : null}
+          <div role="status" aria-live="polite">
+            {order.note ? (
+              <p className={`${styles.note} ${styles.listNote}`}>
+                {order.note === "places_changed" ? t("places.reorderChanged") : t("places.reorderFailed")}
+              </p>
+            ) : null}
+          </div>
+          {chain.length >= pathLimit ? (
+            <p className={`${styles.note} ${styles.listNote}`}>{t("places.full")}</p>
+          ) : (
+            <AddPlaceForm
+              formRef={addForm}
+              parent={place}
+              label={parent ? t("places.addInsideLabel") : t("places.addRoomLabel")}
+              placeholder={parent ? t("places.addInsidePlaceholder") : t("places.addRoomPlaceholder")}
+              say={say}
+              onAdded={order.clearNote}
+            />
+          )}
+        </section>
+      </div>
 
       <Dialog
         sheet

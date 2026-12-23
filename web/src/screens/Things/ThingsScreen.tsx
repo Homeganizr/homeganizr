@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button/Button";
 import { EmptyState } from "../../components/EmptyState/EmptyState";
@@ -12,10 +12,14 @@ import { sessionEpoch } from "../../session/queries";
 import { PageHead } from "../../shell/PageHead";
 import { useAnnouncer } from "../House/useAnnouncer";
 import { AddPlaceForm } from "./AddPlaceForm";
+import { Find } from "./Find";
+import { ItemsSection } from "./ItemsSection";
 import { SortableList } from "./SortableList";
 import { useKeptFocus } from "./useKeptFocus";
 import { useSiblingOrder } from "./useSiblingOrder";
 import styles from "./Things.module.css";
+
+const newItemPath = (placeId: string) => `/things/items/new?place=${placeId}`;
 
 /** Past this level the tree stops indenting. */
 const indented = 5;
@@ -44,6 +48,8 @@ function useClosedBranches() {
 export function ThingsScreen() {
   const { t } = useTranslation();
   const places = usePlaces();
+  const [params] = useSearchParams();
+  const mark = params.get("mark");
   const list = places.data;
   const home = list && homeOf(list);
   const rooms = home ? childrenOf(list, home.id) : [];
@@ -107,59 +113,79 @@ export function ThingsScreen() {
 
   return (
     <>
-      <PageHead eyebrow={t("screens.things.eyebrow")} title={t("screens.things.title")} sub={t("screens.things.sub")} />
-      <section className={styles.board} aria-labelledby={headingId}>
-        <SectionHeader id={headingId} title={t("places.treeTitle")} />
-        <p id={helpId} className="sr-only">
-          {t("places.handleHelp")}
-        </p>
-        {places.isPending ? <p className={styles.dim}>{t("places.loading")}</p> : null}
-        {places.isError && !list ? (
-          <EmptyState
-            title={t("places.loadFailed")}
-            action={
-              <Button size="sm" onClick={() => void once(async () => void (await places.refetch()))}>
-                {t("places.retry")}
-              </Button>
-            }
-          />
-        ) : null}
-        {home ? (
-          <>
-            <div {...focus}>
-              <ul className={styles.tree}>
-                <li>
-                  <div className={`${styles.row} ${styles.homeRow}`} data-place-id={home.id}>
-                    {name(home)}
-                    <span className={styles.gap} />
-                  </div>
-                  {branch(home, 1)}
-                </li>
-              </ul>
-            </div>
-            {rooms.length === 0 ? (
-              <div className={styles.below}>
-                <EmptyState title={t("places.emptyTitle")}>{t("places.emptyText")}</EmptyState>
-              </div>
+      <PageHead
+        eyebrow={t("screens.things.eyebrow")}
+        title={t("screens.things.title")}
+        sub={t("screens.things.sub")}
+        action={home ? { to: newItemPath(home.id), label: t("items.addKey") } : undefined}
+      />
+      <Find>
+        <div className={styles.columns}>
+          <section className={styles.board} aria-labelledby={headingId}>
+            <SectionHeader id={headingId} title={t("places.treeTitle")} />
+            <p id={helpId} className="sr-only">
+              {t("places.handleHelp")}
+            </p>
+            {places.isPending ? <p className={styles.dim}>{t("places.loading")}</p> : null}
+            {places.isError && !list ? (
+              <EmptyState
+                title={t("places.loadFailed")}
+                action={
+                  <Button size="sm" onClick={() => void once(async () => void (await places.refetch()))}>
+                    {t("places.retry")}
+                  </Button>
+                }
+              />
             ) : null}
-            <div role="status" aria-live="polite">
-              {order.note ? (
-                <p className={`${styles.note} ${styles.listNote}`}>
-                  {order.note === "places_changed" ? t("places.reorderChanged") : t("places.reorderFailed")}
-                </p>
-              ) : null}
-            </div>
-            <AddPlaceForm
-              formRef={addForm}
-              parent={home}
-              label={t("places.addRoomLabel")}
-              placeholder={t("places.addRoomPlaceholder")}
+            {home ? (
+              <>
+                <div {...focus}>
+                  <ul className={styles.tree}>
+                    <li>
+                      <div className={`${styles.row} ${styles.homeRow}`} data-place-id={home.id}>
+                        {name(home)}
+                        <span className={styles.gap} />
+                      </div>
+                      {branch(home, 1)}
+                    </li>
+                  </ul>
+                </div>
+                {rooms.length === 0 ? (
+                  <div className={styles.below}>
+                    <EmptyState title={t("places.emptyTitle")}>{t("places.emptyText")}</EmptyState>
+                  </div>
+                ) : null}
+                <div role="status" aria-live="polite">
+                  {order.note ? (
+                    <p className={`${styles.note} ${styles.listNote}`}>
+                      {order.note === "places_changed" ? t("places.reorderChanged") : t("places.reorderFailed")}
+                    </p>
+                  ) : null}
+                </div>
+                <AddPlaceForm
+                  formRef={addForm}
+                  parent={home}
+                  label={t("places.addRoomLabel")}
+                  placeholder={t("places.addRoomPlaceholder")}
+                  say={say}
+                  onAdded={order.clearNote}
+                />
+              </>
+            ) : null}
+          </section>
+          {home ? (
+            <ItemsSection
+              placeId={home.id}
+              title={t("items.homeTitle", { name: home.name })}
+              note={t("items.homeNote")}
+              empty={{ title: t("items.homeEmptyTitle"), text: t("items.homeEmptyText") }}
+              mark={mark}
               say={say}
-              onAdded={order.clearNote}
+              addOnPhoneOnly
             />
-          </>
-        ) : null}
-      </section>
+          ) : null}
+        </div>
+      </Find>
       {region}
     </>
   );

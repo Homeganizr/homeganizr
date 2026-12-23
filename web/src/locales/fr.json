@@ -405,8 +405,7 @@
     },
     "things": {
       "title": "Objets",
-      "eyebrow": "Où tout se trouve",
-      "sub": "Pièces, placards, étagères et boîtes."
+      "eyebrow": "Où tout se trouve"
     }
   },
   "time": {
@@ -762,10 +761,6 @@
     "deleteBar": "Supprimer l'endroit",
     "deleteTitle": "Supprimer {{name}} ?",
     "keepKey": "Le garder",
-    "deleteRoom": "Ses tâches continuent, simplement sans pièce. C'est définitif.",
-    "deleteRoomFull": "Les endroits à l'intérieur remontent dans {{parent}}. Ses tâches continuent, simplement sans pièce. C'est définitif.",
-    "deletePlace": "Ses tâches remontent dans {{parent}}. C'est définitif.",
-    "deletePlaceFull": "Les endroits à l'intérieur et ses tâches remontent dans {{parent}}. C'est définitif.",
     "deleteBlocked": "Impossible de supprimer {{name}} pour l'instant. {{parent}} contient déjà un endroit appelé {{child}}, et celui qui est dans {{name}} remonterait à côté. Renomme d'abord l'un des deux.",
     "deleteBlockedUnknown": "Impossible de supprimer {{name}} pour l'instant. Un endroit à l'intérieur porte le même nom qu'un endroit dans {{parent}}. Renomme d'abord l'un des deux.",
     "added": "{{name}} ajouté.",

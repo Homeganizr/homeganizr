@@ -24,7 +24,8 @@ export function AppShell() {
   const onHouse = useMatch("/house") !== null;
   const onNewTask = useMatch("/tasks/new") !== null;
   const onTask = useMatch("/tasks/:taskId") !== null;
-  const inEditor = onNewTask || onTask;
+  const onItem = useMatch("/things/items/:itemId") !== null;
+  const inEditor = onNewTask || onTask || onItem;
   // Who and Room follow the member between Now, Upcoming and All tasks (and nowhere else: not All tasks' Find and Sort).
   const [params] = useSearchParams();
   const onNow = useMatch({ path: "/now", caseSensitive: false, end: true }) !== null;

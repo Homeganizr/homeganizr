@@ -10,8 +10,12 @@ import styles from "./PlacePicker.module.css";
 
 type Props = {
   places: Place[];
-  /** The place being moved: it, and what is inside it, cannot be chosen. */
-  moving: Place;
+  /** The place being moved: it, and what is inside it, cannot be chosen. None when an item is being placed. */
+  moving?: Place;
+  /** The place browsed first: where what is moved is now. */
+  start?: string;
+  /** The words of the key that takes the place; "Move here" when left out. */
+  confirmLabel?: string;
   /** A request is on its way: the keys show it. */
   busy: boolean;
   /** Why the server refused the last choice. */
@@ -25,20 +29,24 @@ const separator = " › ";
 const searchPath = "M2 2h8v2H4v6H2zM4 10h6v2H4zM10 4h2v6h-2zM12 12h2v2h-2zM10 10h2v2h-2z";
 
 /** Choosing a place, one level at a time: the path on top, the places of that level, a search to jump. */
-export function PlacePicker({ places, moving, busy, problem, onChoose, onCancel, onConfirm }: Props) {
+export function PlacePicker(props: Props) {
+  const { places, moving, start, confirmLabel, busy, problem, onChoose, onCancel, onConfirm } = props;
   const { t } = useTranslation();
   const home = homeOf(places)!;
   // The level browsed, as the path down to it: if it is removed elsewhere, the nearest place above it takes over.
-  const [trail, setTrail] = useState(() => chainOf(places, moving.parent_id ?? home.id).map((place) => place.id));
+  const [trail, setTrail] = useState(() =>
+    chainOf(places, start ?? moving?.parent_id ?? home.id).map((place) => place.id),
+  );
   const [query, setQuery] = useState("");
   const { say, region } = useAnnouncer();
   const here = trail.reduce((found, id) => places.find((place) => place.id === id) ?? found, home);
   const chain = chainOf(places, here.id);
   if (chain.length !== trail.length || chain.some((place, at) => place.id !== trail[at]))
     setTrail(chain.map((place) => place.id));
-  const inside = (id: string) => chainOf(places, id).some((place) => place.id === moving.id);
+  const inside = (id: string) => !!moving && chainOf(places, id).some((place) => place.id === moving.id);
 
   function refusal(): string | null {
+    if (!moving) return null;
     if (inside(here.id)) return t("picker.insideItself");
     if (chain.length + heightOf(places, moving.id) > pathLimit) return t("places.noteTooDeep");
     if (childrenOf(places, here.id).some((place) => place.id !== moving.id && sameName(place.name, moving.name)))
@@ -156,7 +164,7 @@ export function PlacePicker({ places, moving, busy, problem, onChoose, onCancel,
               if (refused === null) onConfirm(here);
             }}
           >
-            {t("picker.moveHere")}
+            {confirmLabel ?? t("picker.moveHere")}
           </Button>
         </div>
       </div>
