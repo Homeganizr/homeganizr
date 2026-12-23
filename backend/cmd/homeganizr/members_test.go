@@ -39,9 +39,9 @@ func (s appStack) alignInviteClock(t *testing.T) {
 	s.clock.set(now.UTC().Truncate(time.Second))
 }
 
-func newInviteAppStack(t *testing.T, cfg config.Config) appStack {
+func newInviteAppStack(t *testing.T, cfg config.Config, opts ...stackOption) appStack {
 	t.Helper()
-	s := newAppStack(t, cfg)
+	s := newAppStack(t, cfg, opts...)
 	s.alignInviteClock(t)
 	return s
 }
@@ -123,11 +123,24 @@ func (s appStack) inviteMember(t *testing.T, owner membersAPI, name, email strin
 	return s.join(t, inviteToken(t, s.mailbox.receive(t)), testPassword)
 }
 
-func noMail(t *testing.T, m capturedMail) {
+// noMail fails on any email. It first waits until the delivery worker has
+// finished every delivery handed to it, so that a slow worker cannot hide one.
+func (s appStack) noMail(t *testing.T) {
 	t.Helper()
+	unexpected := func(got mail.Message) { t.Fatalf("unexpected email with subject %q", got.Subject) }
+	deadline := time.After(5 * time.Second)
+	for !s.mailIdle() {
+		select {
+		case got := <-s.mailbox:
+			unexpected(got)
+		case <-deadline:
+			t.Fatal("the delivery worker did not finish")
+		case <-time.After(time.Millisecond):
+		}
+	}
 	select {
-	case got := <-m:
-		t.Fatalf("unexpected email with subject %q", got.Subject)
+	case got := <-s.mailbox:
+		unexpected(got)
 	case <-time.After(200 * time.Millisecond):
 	}
 }
@@ -135,6 +148,7 @@ func noMail(t *testing.T, m capturedMail) {
 // From the invite to the first sign-in of the new member, through the app as
 // serve wires it.
 func TestInviteFromSendingToJoining(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "fr")}
 
@@ -205,6 +219,7 @@ func TestInviteFromSendingToJoining(t *testing.T) {
 // Inviting an address that already has an account answers exactly as for a
 // free one; the email it gets has no link, and nothing can be joined with it.
 func TestInvitingAnAddressWithAnAccountLooksTheSame(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	s.createHousehold(t, "taken@example.com", "en")
@@ -244,6 +259,7 @@ func TestInvitingAnAddressWithAnAccountLooksTheSame(t *testing.T) {
 
 // An address that got an account after it was invited can no longer join.
 func TestAnInviteWhoseAddressGotAnAccountIsRefused(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	owner.invite(t, "Kim", "kim@example.com")
@@ -257,6 +273,7 @@ func TestAnInviteWhoseAddressGotAnAccountIsRefused(t *testing.T) {
 
 // Every unusable link gets one answer.
 func TestUnusableInviteLinksGetOneAnswer(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 
@@ -317,6 +334,7 @@ func TestUnusableInviteLinksGetOneAnswer(t *testing.T) {
 // A browser that is signed in cannot join: its session and the link stay
 // as they were.
 func TestJoiningWhileSignedInIsRefused(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	owner.invite(t, "Kim", "kim@example.com")
@@ -337,6 +355,7 @@ func TestJoiningWhileSignedInIsRefused(t *testing.T) {
 // Only the owner manages members and invites; another household's ids are
 // unknown ones.
 func TestMembersAndInvitesBelongToTheOwner(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	adaMe := decodeMe(t, ada.do(t, http.MethodGet, "/api/v1/me", ""))
@@ -394,6 +413,7 @@ func TestMembersAndInvitesBelongToTheOwner(t *testing.T) {
 
 // The ceiling and the duplicate address.
 func TestInviteRefusals(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	ada.invite(t, "Kim", "kim@example.com")
@@ -419,12 +439,13 @@ func TestInviteRefusals(t *testing.T) {
 		s.mailbox.receive(t)
 	}
 	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Six", "six@example.com")), http.StatusConflict, "household_full")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Len(t, ada.invites(t), 4)
 }
 
 // Concurrent invites never take the household past five people.
 func TestTheCeilingHoldsUnderConcurrentInvites(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	first := s.createHousehold(t, "ada@example.com", "en")
 	ada := membersAPI{s, first}
@@ -460,12 +481,13 @@ func TestTheCeilingHoldsUnderConcurrentInvites(t *testing.T) {
 	for range created {
 		s.mailbox.receive(t)
 	}
-	noMail(t, s.mailbox)
+	s.noMail(t)
 }
 
 // Concurrent joins and invites never pass the ceiling either: a join takes
 // the place of its own invite.
 func TestJoiningKeepsTheCeiling(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	tokens := make([]string, 4)
@@ -506,6 +528,7 @@ func TestJoiningKeepsTheCeiling(t *testing.T) {
 	assert.Len(t, colours, 5, "five distinct colours")
 }
 
+// Not parallel: the acceptance has one second to reach the members lock.
 func TestInviteExpiresWhileAcceptanceWaitsForMembersLock(t *testing.T) {
 	httpCfg := testHTTPConfig()
 	httpCfg.RequestTimeout = 5 * time.Second
@@ -557,6 +580,7 @@ func TestInviteExpiresWhileAcceptanceWaitsForMembersLock(t *testing.T) {
 // another request holds the members lock: an invite that wrongly passed the
 // first count would spend the household's mail and wait for that lock.
 func TestAJoinDuringTheCountLeavesTheHouseholdFull(t *testing.T) {
+	t.Parallel()
 	httpCfg := testHTTPConfig()
 	httpCfg.RequestTimeout = 5 * time.Second // longer than the members lock's wait
 	s := newInviteAppStack(t, appConfig(httpCfg))
@@ -590,7 +614,8 @@ func TestAJoinDuringTheCountLeavesTheHouseholdFull(t *testing.T) {
 		// From the join's own transaction: the stack's superuser pool has no
 		// third connection, and pg_locks shows the live locks anyway.
 		require.NoError(t, join.QueryRow(ctx, `SELECT count(*) FROM pg_locks
-			WHERE NOT granted AND relation = 'invites'::regclass`).Scan(&waiting))
+			WHERE NOT granted AND relation = 'invites'::regclass
+			AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`).Scan(&waiting))
 		return waiting > 0
 	}, 5*time.Second, 5*time.Millisecond, "the count waits for the invites table")
 
@@ -604,13 +629,14 @@ func TestAJoinDuringTheCountLeavesTheHouseholdFull(t *testing.T) {
 
 	requireRefusal(t, <-answer, http.StatusConflict, "household_full")
 	rollback(busy)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, 2, s.rows(t, "members"))
 	assert.Equal(t, 3, s.rows(t, "invites"))
 }
 
 // The mail limits: one per recipient a minute and twenty a household an hour.
 func TestInviteMailIsLimited(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Invites.HouseholdMailLimit = 3
 	s := newInviteAppStack(t, cfg)
@@ -622,7 +648,7 @@ func TestInviteMailIsLimited(t *testing.T) {
 	rec := ada.do(t, http.MethodPost, "/api/v1/invites/"+inv.Id.String()+"/resend", "")
 	require.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
 	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 
 	s.clock.Advance(time.Minute)
 	require.Equal(t, http.StatusOK, ada.do(t, http.MethodPost, "/api/v1/invites/"+inv.Id.String()+"/resend", "").Code)
@@ -644,7 +670,7 @@ func TestInviteMailIsLimited(t *testing.T) {
 	s.mailbox.receive(t)
 	cara := membersAPI{s, s.createHousehold(t, "cara@example.com", "en")}
 	cara.invite(t, "Lou", "lou2@example.com")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Len(t, cara.invites(t), 1)
 }
 
@@ -662,6 +688,7 @@ func (a membersAPI) resend(t *testing.T, id uuid.UUID) gen.Invite {
 // link already in the person's inbox: another household mailing the same
 // address cannot cut an invite off.
 func TestADroppedResendKeepsTheLinkSent(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	bea := membersAPI{s, s.createHousehold(t, "bea@example.com", "en")}
@@ -675,7 +702,7 @@ func TestADroppedResendKeepsTheLinkSent(t *testing.T) {
 	s.mailbox.receive(t)
 	s.clock.Advance(5 * time.Second)
 	again := ada.resend(t, inv.Id)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, inv.ExpiresAt, again.ExpiresAt, "nothing was renewed")
 	assert.Equal(t, gen.Invites{inv}, ada.invites(t))
 
@@ -688,13 +715,14 @@ func TestADroppedResendKeepsTheLinkSent(t *testing.T) {
 // A first invite whose message the deployment-wide cooldown drops is kept,
 // and sending it again later mails a working link.
 func TestADroppedFirstInviteCanBeSentAgain(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	bea := membersAPI{s, s.createHousehold(t, "bea@example.com", "en")}
 	bea.invite(t, "Kim", "kim@example.com")
 	s.mailbox.receive(t)
 	inv := ada.invite(t, "Kim", "kim@example.com")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, gen.Invites{inv}, ada.invites(t))
 
 	s.clock.Advance(time.Minute)
@@ -713,6 +741,7 @@ func TestADroppedFirstInviteCanBeSentAgain(t *testing.T) {
 // the household's hour is spent only on invites that pass every refusal,
 // even when the deployment-wide cooldown then drops the message.
 func TestARefusedInviteCostsNoMail(t *testing.T) {
+	t.Parallel()
 	httpCfg := testHTTPConfig()
 	httpCfg.RequestTimeout = 5 * time.Second // longer than the members lock's wait
 	cfg := appConfig(httpCfg)
@@ -729,14 +758,14 @@ func TestARefusedInviteCostsNoMail(t *testing.T) {
 	require.NoError(t, err)
 	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Kim", "kim@example.com")), http.StatusServiceUnavailable, "unavailable")
 	require.NoError(t, tx.Rollback(t.Context()))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 
 	ada.invite(t, "Kim", "kim@example.com")
 	s.mailbox.receive(t)
 	ada.invite(t, "Lou", "lou@example.com")
 	s.mailbox.receive(t)
 	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Max", "max@example.com")), http.StatusTooManyRequests, "too_many_requests")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Len(t, ada.invites(t), 2)
 }
 
@@ -748,6 +777,7 @@ func TestARefusedInviteCostsNoMail(t *testing.T) {
 // can be made (the flow holds rows that count nothing any more), the message
 // is sent.
 func TestInviteMailAtTheCounterCeiling(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Counters.MaxRows = 50
 	s := newInviteAppStack(t, cfg)
@@ -770,7 +800,7 @@ func TestInviteMailAtTheCounterCeiling(t *testing.T) {
 
 	s.clock.Advance(time.Minute)
 	again := ada.resend(t, inv.Id)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, inv.ExpiresAt, again.ExpiresAt)
 
 	// Once the table has room again (joining needs counters of its own),
@@ -786,6 +816,7 @@ func TestInviteMailAtTheCounterCeiling(t *testing.T) {
 // flow's rows, an invite's deployment-wide counter is made room for by
 // evicting them, and the message is sent.
 func TestInviteMailMakesRoomAtTheCounterCeiling(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Counters.MaxRows = 50
 	s := newInviteAppStack(t, cfg)
@@ -808,6 +839,7 @@ func TestInviteMailMakesRoomAtTheCounterCeiling(t *testing.T) {
 // Removing a member ends their sessions and live connections, unassigns
 // their tasks and keeps the history.
 func TestRemovingAMember(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	s.alignInviteClock(t)
 	ada := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
@@ -921,6 +953,7 @@ type removalTx struct {
 func (f removalTx) Commit(ctx context.Context) error { return f.commit(ctx, f.Tx) }
 
 func TestMemberRemovalCommitOutcomes(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name             string
 		commits          bool
@@ -933,6 +966,7 @@ func TestMemberRemovalCommitOutcomes(t *testing.T) {
 		{name: "confirmation unavailable", checkFails: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			s := newLiveStack(t, liveConfig())
 			s.alignInviteClock(t)
 			ada := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}
@@ -1011,6 +1045,7 @@ func TestMemberRemovalCommitOutcomes(t *testing.T) {
 
 // invites.changed reaches the owner only; members.changed the household.
 func TestLiveInviteAndMemberChanges(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	s.alignInviteClock(t)
 	ada := membersAPI{s.appStack, s.createHousehold(t, "ada@example.com", "en")}

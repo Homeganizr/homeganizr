@@ -38,6 +38,7 @@ const (
 // Five wrong tries pause an email from the address they came from, not from
 // the member's own connection.
 func TestAStrangersWrongTriesDoNotPauseTheMemberAtHome(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, "ada@example.com", "en")
 
@@ -60,6 +61,7 @@ func TestAStrangersWrongTriesDoNotPauseTheMemberAtHome(t *testing.T) {
 // Fifty wrong tries in an hour for one email, from any addresses, pause
 // that email everywhere: guessing cannot be spread over many addresses.
 func TestTheCeilingPerEmailHoldsAcrossAddresses(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.SignIn.EmailLimit = 8
 	s := newAppStack(t, cfg)
@@ -89,6 +91,7 @@ func TestTheCeilingPerEmailHoldsAcrossAddresses(t *testing.T) {
 // starts the next pause, twice as long, up to fifteen minutes. An hour
 // without a wrong try starts the count again.
 func TestPausesGrowWithEachWrongTryAfterAPause(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.createHousehold(t, "ada@example.com", "en")
 	wrong := func() *http.Response {
@@ -124,6 +127,7 @@ func TestPausesGrowWithEachWrongTryAfterAPause(t *testing.T) {
 // tries with new emails adds no row. Counted tries write the same rows
 // whether the email has an account or not.
 func TestRefusedSignInsWriteNothing(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.createHousehold(t, "ada@example.com", "en")
 
@@ -148,6 +152,7 @@ func TestRefusedSignInsWriteNothing(t *testing.T) {
 // Tries sent at the same moment cannot slip past the limit: each is counted
 // before its password is checked, one after the other.
 func TestConcurrentWrongTriesHoldTheLimit(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	// Every try reaches the counting; the hashing queue's bound per address
 	// is tested on its own.
@@ -192,6 +197,7 @@ func TestConcurrentWrongTriesHoldTheLimit(t *testing.T) {
 // An email holding a control character, NUL included, is refused cleanly,
 // counted against the address, and never a server failure.
 func TestControlCharactersInASignInAreRefused(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	for i := range 20 {
 		rec := s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, fmt.Sprintf("a%d\x00@example.com", i), "x"), "X-Forwarded-For", stranger)
@@ -207,6 +213,9 @@ func TestControlCharactersInASignInAreRefused(t *testing.T) {
 // A sign-in that waits for a hashing slot past the request's deadline gets
 // the standard timeout answer, with the deadline's Warn, never a 500 or an
 // Error.
+//
+// Not parallel: a 150 ms request timeout and the production hashing
+// parameters are timed against the real clock.
 func TestASignInThatTimesOutWaitingToHashIsATimeout(t *testing.T) {
 	cfg := appConfig(testHTTPConfig())
 	cfg.Passwords.MaxConcurrent = 1
@@ -249,6 +258,7 @@ func TestASignInThatTimesOutWaitingToHashIsATimeout(t *testing.T) {
 // no Domain), and only that name is read. Plain-HTTP development uses
 // homeganizr_session, and reads only that.
 func TestTheSessionCookieNameFollowsTheSecureSetting(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	c := s.createHousehold(t, "ada@example.com", "en")
 	assert.Equal(t, "__Host-homeganizr_session", c.Name)
@@ -272,6 +282,7 @@ func TestTheSessionCookieNameFollowsTheSecureSetting(t *testing.T) {
 // Signing in, requesting a confirmation email and completing signup must
 // all refuse requests from another origin.
 func TestCrossSiteSignInAndCreationAreRefused(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.createHousehold(t, "ada@example.com", "en")
 
@@ -304,6 +315,7 @@ func TestCrossSiteSignInAndCreationAreRefused(t *testing.T) {
 // The sweep deletes expired sessions and the counters that count nothing
 // any more, and keeps the rest.
 func TestTheSweepDeletesWhatHasExpired(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	// Sessions end by the database's clock: the story is set in the real
 	// past, ending two days before now.

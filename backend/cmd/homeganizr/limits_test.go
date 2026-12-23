@@ -26,6 +26,7 @@ import (
 // email: past the network limit the whole /48 is paused, and other networks
 // are not.
 func TestAnIPv6NetworkIsPausedAsAWhole(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.SignIn.NetworkLimit = 6
 	s := newAppStack(t, cfg)
@@ -73,6 +74,7 @@ func (s appStack) holdAllRows(t *testing.T, table string) (release func()) {
 // checked, the same for an email with an account and one without; the Warn
 // is written once, and the refusals stop once the rows are free again.
 func TestTheCounterCeilingFailsClosedWhenNoRoomCanBeMade(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.Counters.MaxRows = 6
 	s := newAppStack(t, cfg)
@@ -111,6 +113,7 @@ func TestTheCounterCeilingFailsClosedWhenNoRoomCanBeMade(t *testing.T) {
 // previous version know no end of their window) refuses a request that needs
 // a new row, for household creation, and the sweep makes room again.
 func TestTheCounterCeilingFailsClosedForHouseholdCreation(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.Counters.MaxRows = 4
 	s := newAppStack(t, cfg)
@@ -141,6 +144,7 @@ func TestTheCounterCeilingFailsClosedForHouseholdCreation(t *testing.T) {
 // at the first sweep of the process, is deleted by the sweep that follows its
 // first hour, not a day later.
 func TestCountersWithoutAnEndLeaveWithinTwoSweepIntervalsOfAnUpgrade(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	_, err := s.superuser.Exec(t.Context(), `INSERT INTO rate_limits (key, namespace, window_start, hits)
 		VALUES (sha256(convert_to('previous version', 'UTF8')), 'request_household_confirmation', $1, 1)`, s.clock.Now().Add(-10*time.Minute))
@@ -158,6 +162,7 @@ func TestCountersWithoutAnEndLeaveWithinTwoSweepIntervalsOfAnUpgrade(t *testing.
 // refused: room is made by evicting the flow's oldest counters. A recipient
 // whose counter went with them gets a message again.
 func TestTheCounterCeilingHoldsForHouseholdCreation(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.Counters.MaxRows = 2
 	s := newAppStack(t, cfg)
@@ -183,6 +188,7 @@ func TestTheCounterCeilingHoldsForHouseholdCreation(t *testing.T) {
 }
 
 func TestTheSignupAddressCanTakeTheLastCounter(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.Counters.MaxRows = 1
 	s := newAppStack(t, cfg)
@@ -201,6 +207,7 @@ func TestTheSignupAddressCanTakeTheLastCounter(t *testing.T) {
 // The test fills the queue itself, so the refusals do not depend on how fast
 // passwords are hashed.
 func TestAFullHashingQueueAnswersAtOnce(t *testing.T) {
+	t.Parallel()
 	flood := func(t *testing.T, s appStack, n int, addr func(i int) string) map[int]int {
 		t.Helper()
 		var (
@@ -234,6 +241,7 @@ func TestAFullHashingQueueAnswersAtOnce(t *testing.T) {
 	}
 
 	t.Run("from many addresses", func(t *testing.T) {
+		t.Parallel()
 		cfg := proxiedConfig()
 		cfg.Passwords.MaxConcurrent, cfg.Passwords.MaxWaiting = 1, 1
 		s := newAppStack(t, cfg)
@@ -260,6 +268,7 @@ func TestAFullHashingQueueAnswersAtOnce(t *testing.T) {
 		assert.Equal(t, http.StatusOK, s.signInFrom(t, home, "ada@example.com", testPassword), "once the flood is over")
 	})
 	t.Run("from one address", func(t *testing.T) {
+		t.Parallel()
 		cfg := proxiedConfig()
 		cfg.Passwords.MaxPerAddress = 1
 		s := newAppStack(t, cfg)
@@ -282,6 +291,7 @@ func TestAFullHashingQueueAnswersAtOnce(t *testing.T) {
 // by it; it stays counted on the address and on the IPv6 /48, so a flood
 // pauses its own networks.
 func TestAQueueRefusalCountsOnTheNetworkOnly(t *testing.T) {
+	t.Parallel()
 	hold := func(t *testing.T, s appStack, addr string) func() {
 		t.Helper()
 		release, err := s.passwords.Admit(clientaddr.Key(netip.MustParseAddr(addr)))
@@ -296,6 +306,7 @@ func TestAQueueRefusalCountsOnTheNetworkOnly(t *testing.T) {
 	}
 
 	t.Run("given back to the member", func(t *testing.T) {
+		t.Parallel()
 		cfg := proxiedConfig()
 		cfg.Passwords.MaxPerAddress = 1
 		cfg.SignIn.EmailLimit = 3
@@ -311,6 +322,7 @@ func TestAQueueRefusalCountsOnTheNetworkOnly(t *testing.T) {
 		assert.Equal(t, http.StatusOK, s.signInFrom(t, stranger, "ada@example.com", testPassword), "nor the email from that address")
 	})
 	t.Run("kept on the address and the network", func(t *testing.T) {
+		t.Parallel()
 		cfg := proxiedConfig()
 		cfg.Passwords.MaxPerAddress = 1
 		cfg.SignIn.NetworkLimit = service.AddressThreshold
@@ -329,12 +341,14 @@ func TestAQueueRefusalCountsOnTheNetworkOnly(t *testing.T) {
 // sign-in.email-window is bounded by how long a counter lives without a
 // wrong try: the configuration's bound is the service's ForgetAfter.
 func TestTheEmailWindowBoundIsHowLongACounterLives(t *testing.T) {
+	t.Parallel()
 	assert.Equal(t, service.ForgetAfter, config.MaxEmailWindow)
 }
 
 // Signup requests from one IPv6 /48 count together, whatever the /64,
 // past households.creation-network-limit; an address is its /64.
 func TestHouseholdCreationIsLimitedPerIPv6Network(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.Households.CreationLimit, cfg.Households.CreationNetworkLimit = 2, 3
 	s := newAppStack(t, cfg)
@@ -362,6 +376,7 @@ func TestHouseholdCreationIsLimitedPerIPv6Network(t *testing.T) {
 // A request the client gave up on is not a server failure: no Error, the
 // request line records 499, and the failure is detail at Debug.
 func TestACancelledRequestIsNotAnError(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	cookie := s.createHousehold(t, "ada@example.com", "en")
 	ctx, cancel := context.WithCancel(t.Context())
@@ -388,6 +403,7 @@ func TestACancelledRequestIsNotAnError(t *testing.T) {
 
 // serve warns at start-up when the session cookie is not secure.
 func TestServeWarnsWhenTheCookieIsNotSecure(t *testing.T) {
+	t.Parallel()
 	_, appURL := testdb.Migrated(t)
 	for _, secure := range []bool{false, true} {
 		logger, rec := logtest.New(t)
@@ -413,6 +429,7 @@ func TestServeWarnsWhenTheCookieIsNotSecure(t *testing.T) {
 // below the deployment's, and says nothing otherwise; it never refuses to
 // start for it.
 func TestServeWarnsWhenAHouseholdMailLimitIsNotBelowTheDeploymentsLimit(t *testing.T) {
+	t.Parallel()
 	const message = "invite mail limits: a household's limit is not below the deployment's, so one household can pause invite mail for all"
 	for name, tc := range map[string]struct {
 		hour, day, deployment int

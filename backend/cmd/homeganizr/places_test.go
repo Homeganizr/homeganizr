@@ -152,6 +152,7 @@ func requireRefusal(t *testing.T, rec *httptest.ResponseRecorder, status int, co
 }
 
 func TestPlacesFromAddingToRemoving(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
@@ -206,6 +207,7 @@ func TestPlacesFromAddingToRemoving(t *testing.T) {
 }
 
 func TestPlaceRefusals(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
@@ -288,6 +290,7 @@ func TestPlaceRefusals(t *testing.T) {
 }
 
 func TestPlacesNeedASignedInMember(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	home := uuid.New()
 	id := home.String()
@@ -309,6 +312,7 @@ func TestPlacesNeedASignedInMember(t *testing.T) {
 // A refusal is in the member's language (their saved language, set from the
 // request's when the household was created).
 func TestPlaceMessagesAreTranslated(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	for lang, api := range map[string]placesAPI{
 		"fr": {s, s.createHousehold(t, "ada@example.com", "fr")},
@@ -351,6 +355,7 @@ func TestPlaceMessagesAreTranslated(t *testing.T) {
 
 // The limit and the order hold when members act at the same moment.
 func TestThePlaceLimitHoldsUnderConcurrentAdds(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
@@ -396,6 +401,7 @@ func TestThePlaceLimitHoldsUnderConcurrentAdds(t *testing.T) {
 // Adds, removals, reorders and renames at once: no lost room, no two rooms
 // in one place, and each reorder either takes effect whole or is refused.
 func TestPlaceOrderHoldsUnderConcurrentChanges(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
@@ -511,6 +517,7 @@ func requireDistinctPlaces(t *testing.T, s appStack, household uuid.UUID) {
 }
 
 func TestOneHouseholdCannotChangeAnothersPlaces(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	bea := placesAPI{s, s.createHousehold(t, "bea@example.com", "en")}
@@ -547,6 +554,7 @@ func TestOneHouseholdCannotChangeAnothersPlaces(t *testing.T) {
 // it included, as a bare signal; the list a browser then reads is the
 // current one; another household hears nothing.
 func TestLivePlacesChangedReachesTheHousehold(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := placesAPI{s.appStack, adaCookie}
@@ -616,6 +624,7 @@ func TestLivePlacesChangedReachesTheHousehold(t *testing.T) {
 // Names with accents, in any form, and names with invisible characters, as a
 // member would type or paste them, against the real database.
 func TestPlaceNamesWithAccentsAndInvisibleCharacters(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
@@ -669,6 +678,7 @@ func TestPlaceNamesWithAccentsAndInvisibleCharacters(t *testing.T) {
 
 // A member who changes rooms too fast is told to wait; reading is free.
 func TestPlaceWritesAreLimitedPerMember(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Places = config.PlacesConfig{WriteRatePerMinute: 60, WriteBurst: 2}
 	s := newAppStack(t, cfg)
@@ -702,6 +712,7 @@ func TestPlaceWritesAreLimitedPerMember(t *testing.T) {
 // The session cookie is not read on a cross-site request that changes
 // something, so it is answered as not signed in, and nothing changes.
 func TestPlaceChangesIgnoreTheCookieOnCrossSiteRequests(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
@@ -722,6 +733,7 @@ func TestPlaceChangesIgnoreTheCookieOnCrossSiteRequests(t *testing.T) {
 // The whole life of a tree, with a task on a shelf: adding inside places,
 // moving with what is inside, ordering one level, deleting a middle place.
 func TestATreeOfPlacesAndItsTasks(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
@@ -829,6 +841,7 @@ func TestATreeOfPlacesAndItsTasks(t *testing.T) {
 // A path has at most 10 places, Home included, when adding and when moving
 // a place that holds others.
 func TestAPathHasAtMostTenPlaces(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	path := []uuid.UUID{api.home(t)}
@@ -845,6 +858,7 @@ func TestAPathHasAtMostTenPlaces(t *testing.T) {
 // Two members at once: of two moves that together make a loop, and of two
 // adds of one name in one place, exactly one goes through.
 func TestPlaceChangesAtOnceKeepTheTree(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
@@ -886,6 +900,7 @@ func TestPlaceChangesAtOnceKeepTheTree(t *testing.T) {
 // is not even told of the ones that change something; a tool the household
 // switches off is gone; and no room tool is left.
 func TestThePlaceToolsForAgents(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	cookie := s.createHousehold(t, "ada@example.com", "en")
 	api, agents := placesAPI{s, cookie}, agentsAPI{s, cookie}

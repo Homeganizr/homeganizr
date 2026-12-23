@@ -53,6 +53,7 @@ func (s appStack) removeDuring(t *testing.T, household, member string, write fun
 // then gets a truthful refusal: never a server failure, and never a row that
 // names a member who no longer exists.
 func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
+	t.Parallel()
 	type race struct {
 		s         appStack
 		ada, kim  tasksAPI
@@ -90,6 +91,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 
 	for _, action := range []string{"complete", "discard"} {
 		t.Run("the removed member's "+action+" of a task the removal did not lock", func(t *testing.T) {
+			t.Parallel()
 			r := setUp(t)
 			rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
 				return r.kim.do(t, http.MethodPost, occurrencePath(r.open, action), "")
@@ -102,6 +104,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	}
 
 	t.Run("the removed member's undo", func(t *testing.T) {
+		t.Parallel()
 		r := setUp(t)
 		require.Equal(t, http.StatusOK, r.kim.do(t, http.MethodPost, occurrencePath(r.open, "complete"), "").Code)
 		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
@@ -113,6 +116,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	})
 
 	t.Run("the removed member's edit giving the task to themselves", func(t *testing.T) {
+		t.Parallel()
 		r := setUp(t)
 		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
 			return r.kim.do(t, http.MethodPut, "/api/v1/tasks/"+r.task.ID, taskBody(t, "Bins", "scheduledDay", r.s.clock.Now().AddDate(0, 0, 4).Format(time.DateOnly), map[string]any{"assignee_id": r.kimID}))
@@ -122,6 +126,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	})
 
 	t.Run("another member giving a task to the member being removed", func(t *testing.T) {
+		t.Parallel()
 		r := setUp(t)
 		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
 			return r.ada.do(t, http.MethodPut, "/api/v1/tasks/"+r.task.ID, taskBody(t, "Bins", "noDate", "", map[string]any{"assignee_id": r.kimID}))
@@ -131,6 +136,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	})
 
 	t.Run("another member creating a task for the member being removed", func(t *testing.T) {
+		t.Parallel()
 		r := setUp(t)
 		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
 			return r.ada.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "Kim's", "noDate", "", map[string]any{"assignee_id": r.kimID}))
@@ -140,6 +146,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	})
 
 	t.Run("the removed member creating a place", func(t *testing.T) {
+		t.Parallel()
 		r := setUp(t)
 		home := placesAPI{r.s, r.ada.cookie}.home(t)
 		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
@@ -150,6 +157,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	})
 
 	t.Run("the removed member changing their language", func(t *testing.T) {
+		t.Parallel()
 		r := setUp(t)
 		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
 			return r.kim.do(t, http.MethodPatch, "/api/v1/me", `{"language":"fr"}`)
@@ -158,6 +166,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 	})
 
 	t.Run("the removed member signing in", func(t *testing.T) {
+		t.Parallel()
 		r := setUp(t)
 		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
 			return r.s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "kim@example.com", testPassword))
@@ -175,11 +184,13 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 // member's row, as every task write naming the member does last, is waited
 // for by the removal and never deadlocks with it.
 func TestTheRemovalWaitsForATaskWriteInProgress(t *testing.T) {
+	t.Parallel()
 	for name, hold := range map[string]string{
 		"the tasks lock": `SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.tasks:' || $1::text, 0))`,
 		"a task's row":   `SELECT id FROM tasks WHERE household_id = $1 AND assignee_id = $2 FOR UPDATE`,
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 			adaCookie := s.createHousehold(t, "ada@example.com", "en")
 			ada := tasksAPI{s, adaCookie}
@@ -227,6 +238,7 @@ func TestTheRemovalWaitsForATaskWriteInProgress(t *testing.T) {
 // they merely completed is not waited for, so a long write to it does not
 // hold the removal up.
 func TestTheRemovalLeavesTheTasksTheMemberOnlyActedOn(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	adaCookie := s.createHousehold(t, "ada@example.com", "en")
 	ada := tasksAPI{s, adaCookie}
@@ -263,6 +275,7 @@ func TestTheRemovalLeavesTheTasksTheMemberOnlyActedOn(t *testing.T) {
 // behind; another member's write waits for the removal, then succeeds, and
 // nothing names the removed member.
 func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
+	t.Parallel()
 	type race struct {
 		s         appStack
 		ada, kim  tasksAPI
@@ -306,6 +319,7 @@ func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
 
 	for _, action := range []string{"complete", "discard"} {
 		t.Run("the removed member's "+action+", which would open the next occurrence", func(t *testing.T) {
+			t.Parallel()
 			r := setUp(t, nobody)
 			rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
 				return r.kim.do(t, http.MethodPost, occurrencePath(r.open, action), "")
@@ -319,6 +333,7 @@ func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
 	}
 
 	t.Run("the removed member's undo, which would take the next occurrence back", func(t *testing.T) {
+		t.Parallel()
 		r := setUp(t, nobody)
 		require.Equal(t, http.StatusOK, r.kim.do(t, http.MethodPost, occurrencePath(r.open, "complete"), "").Code)
 		next := r.s.openOccurrence(t, r.task)
@@ -337,6 +352,7 @@ func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
 	// Ada's completion waits for the task's row, then opens the next
 	// occurrence after the one that followed Kim's.
 	t.Run("another member completing the task given to the member being removed, after their completion", func(t *testing.T) {
+		t.Parallel()
 		r := setUp(t, func(kimID string) any { return kimID })
 		require.Equal(t, http.StatusOK, r.kim.do(t, http.MethodPost, occurrencePath(r.open, "complete"), "").Code)
 		second := r.s.openOccurrence(t, r.task)
@@ -352,6 +368,7 @@ func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
 
 	// Undo takes the household's tasks lock, which the removal holds first.
 	t.Run("another member's undo taking the next occurrence back", func(t *testing.T) {
+		t.Parallel()
 		r := setUp(t, func(kimID string) any { return kimID })
 		require.Equal(t, http.StatusOK, r.ada.do(t, http.MethodPost, occurrencePath(r.open, "complete"), "").Code)
 		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {

@@ -54,6 +54,7 @@ func (s appStack) protectedThrottles(t *testing.T) int {
 // gets the ordinary wrong-credentials answer: neither is refused for want of
 // room.
 func TestASignInAtTheCeilingIsAnsweredNormally(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.Counters.MaxRows = throttleCeiling
 	s := newAppStack(t, cfg)
@@ -75,6 +76,7 @@ func TestASignInAtTheCeilingIsAnsweredNormally(t *testing.T) {
 // new-address traffic to turn the table over many times, and so does a
 // paused member's email.
 func TestPausesSurviveATurnoverOfTheTable(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.Counters.MaxRows = 9
 	cfg.SignIn.EmailLimit = 6
@@ -116,6 +118,7 @@ func TestPausesSurviveATurnoverOfTheTable(t *testing.T) {
 // cannot erase its count. Against an email with no account, the same traffic
 // gets the same answers for as long as nothing paused it.
 func TestManyAddressesCannotGuessPastTheEmailLimit(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.Counters.MaxRows = throttleCeiling
 	cfg.SignIn.EmailLimit = 8
@@ -161,6 +164,7 @@ func TestManyAddressesCannotGuessPastTheEmailLimit(t *testing.T) {
 // real one does: evictions that run at once take different rows, each
 // passing over those another holds.
 func TestSignInsAtTheCeilingAtOnce(t *testing.T) {
+	t.Parallel()
 	const ceiling, workers = 60, 12
 	cfg := proxiedConfig()
 	cfg.Counters.MaxRows = ceiling
@@ -199,6 +203,7 @@ func TestSignInsAtTheCeilingAtOnce(t *testing.T) {
 // A household's invite-mail limit holds through a turnover of the flow's
 // rows driven by other households' invitations.
 func TestAHouseholdsInviteMailLimitSurvivesATurnover(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Counters.MaxRows = 12 // the households' own protected rows count too: each has its minute, hour and day, and the deployment has one
 	cfg.Invites.HouseholdMailLimit = 2
@@ -217,7 +222,7 @@ func TestAHouseholdsInviteMailLimitSurvivesATurnover(t *testing.T) {
 	assert.Less(t, s.namespaceUnprotectedRows(t, "invites"), 5, "the flow turned over: five addresses were counted")
 	assert.LessOrEqual(t, s.namespaceRows(t, "invites"), s.protectedNamespaceRows(t, "invites")+1, "the protected counters and the newest address")
 	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Max", "max@example.com")), http.StatusTooManyRequests, "too_many_requests")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 }
 
 // protectedNamespaceRows counts the protected rows of one flow.
@@ -231,6 +236,7 @@ func (s appStack) protectedNamespaceRows(t *testing.T, namespace string) int {
 // Which counters name something that exists: a live link, a household, a
 // member's email, and nothing a requester can type freely.
 func TestWhichCountersAreProtected(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	s := newAppStack(t, cfg)
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
@@ -268,6 +274,7 @@ func (s appStack) liveFillers(t *testing.T, namespace string, n int) {
 // minute still sends no second message, though the cooldown ends before any
 // of the hour-long counts around it.
 func TestACooldownSurvivesNewAddressTrafficAtTheCeiling(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.Counters.MaxRows = 8
 	s := newAppStack(t, cfg)
@@ -285,13 +292,14 @@ func TestACooldownSurvivesNewAddressTrafficAtTheCeiling(t *testing.T) {
 	require.LessOrEqual(t, s.namespaceUnprotectedRows(t, "request_household_confirmation"), 8+2, "the flow is at its ceiling and turning over")
 
 	acceptedSignup(t, signup("10.20.1.1", "victim@example.com"))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 }
 
 // The same for the deployment-wide minute of an invited address: other
 // households' invitations at the ceiling do not erase it, so a third
 // household inviting the same address inside the minute sends nothing.
 func TestAnInviteCooldownSurvivesOtherInvitationsAtTheCeiling(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Counters.MaxRows = 14 // the households' own rows count against it too
 	s := newInviteAppStack(t, cfg)
@@ -309,7 +317,7 @@ func TestAnInviteCooldownSurvivesOtherInvitationsAtTheCeiling(t *testing.T) {
 		s.mailbox.receive(t)
 	}
 	owners[3].invite(t, "Kim", "kim@example.com")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 }
 
 // At a flow's ceiling, a password reset request for a member and one for an
@@ -318,6 +326,7 @@ func TestAnInviteCooldownSurvivesOtherInvitationsAtTheCeiling(t *testing.T) {
 // from another address, and on a second request for the same email a minute
 // later. Nothing a requester can time tells the two apart.
 func TestResetRequestsLeaveTheSameTraceForAMemberAndAnUnknownEmail(t *testing.T) {
+	t.Parallel()
 	type trace struct{ fillers, total int }
 	run := func(email string) []trace {
 		cfg := proxiedConfig()
@@ -355,6 +364,7 @@ func TestResetRequestsLeaveTheSameTraceForAMemberAndAnUnknownEmail(t *testing.T)
 // another address evicts the same number of rows, because the first left the
 // ceiling's count where the other did.
 func TestASignInTryLeavesTheSameCountForAMemberAndAnUnknownEmail(t *testing.T) {
+	t.Parallel()
 	run := func(email string) (fillers, total int) {
 		cfg := proxiedConfig()
 		cfg.Counters.MaxRows = 18
@@ -382,6 +392,7 @@ func TestASignInTryLeavesTheSameCountForAMemberAndAnUnknownEmail(t *testing.T) {
 // behind are protected, but once their minute is over they count nothing and
 // are evicted like any other, so another household's invite still goes out.
 func TestProtectedInviteCountersWhoseWindowIsOverDoNotFillTheFlow(t *testing.T) {
+	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Counters.MaxRows = 20
 	s := newInviteAppStack(t, cfg)

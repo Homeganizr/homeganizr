@@ -19,15 +19,10 @@ import (
 // and only with the 101 answer: a handshake refused for any reason, after
 // the member was identified or not, sends neither.
 
-// liveFault, when set, wraps what the handler reserves live connections
-// with, in the app stacks built after it.
-var liveFault func(handler.Live) handler.Live
-
-// withLiveFault sets liveFault for the rest of the test.
-func withLiveFault(t *testing.T, wrap func(handler.Live) handler.Live) {
-	t.Helper()
-	liveFault = wrap
-	t.Cleanup(func() { liveFault = nil })
+// withLiveFault wraps, for the app stack it is given to, what the handler
+// reserves live connections with.
+func withLiveFault(wrap func(handler.Live) handler.Live) stackOption {
+	return func(w *wiring) { w.wrapLive = wrap }
 }
 
 // revokingLive ends every reservation it makes before the handler upgrades
@@ -76,8 +71,8 @@ func (s liveStack) signedUpWithDevice(t *testing.T, email string) (session *http
 }
 
 func TestARevokedReservationSendsNoCookie(t *testing.T) {
-	withLiveFault(t, func(l handler.Live) handler.Live { return revokingLive{l} })
-	s := newLiveStack(t, liveConfig())
+	t.Parallel()
+	s := newLiveStack(t, liveConfig(), withLiveFault(func(l handler.Live) handler.Live { return revokingLive{l} }))
 	session, header := s.signedUpWithDevice(t, "ada@example.com")
 
 	ws, resp, err := s.dial(t, session, "Cookie", header)
@@ -89,6 +84,7 @@ func TestARevokedReservationSendsNoCookie(t *testing.T) {
 }
 
 func TestTheConnectionLimitSendsNoCookie(t *testing.T) {
+	t.Parallel()
 	cfg := liveConfig()
 	cfg.Live = config.LiveConfig{PingInterval: cfg.Live.PingInterval, SessionCheckInterval: cfg.Live.SessionCheckInterval, MaxConnectionsPerMember: 1, MaxConnections: 10000}
 	s := newLiveStack(t, cfg)
@@ -104,6 +100,7 @@ func TestTheConnectionLimitSendsNoCookie(t *testing.T) {
 }
 
 func TestAnAcceptedHandshakeSendsTheSessionAndDevicesCookies(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	session, header := s.signedUpWithDevice(t, "ada@example.com")
 

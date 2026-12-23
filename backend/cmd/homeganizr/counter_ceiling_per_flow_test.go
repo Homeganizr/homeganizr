@@ -99,6 +99,7 @@ func requireOtherFlowsWork(t *testing.T, s appStack, skip string) {
 // asking for a reset go on, counted, with their rows untouched and the reset
 // mail still sent.
 func TestFailedAgentTokensCannotHoldUpOtherEndpoints(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.Counters.MaxRows = flowCeiling
 	cfg.AgentTokens.FailureLimit = 2
@@ -132,6 +133,7 @@ func TestFailedAgentTokensCannotHoldUpOtherEndpoints(t *testing.T) {
 // the failed agent tokens and household creation go on, as does the reset
 // request of a new address.
 func TestResetRequestsCannotHoldUpOtherEndpoints(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.Counters.MaxRows = flowCeiling
 	s := newAppStack(t, cfg)

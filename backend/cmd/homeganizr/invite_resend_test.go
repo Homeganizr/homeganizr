@@ -74,10 +74,10 @@ func (r *resendSender) heldMail(t *testing.T) mail.Message {
 	}
 }
 
-func newResendStack(t *testing.T) (appStack, *resendSender) {
+func newResendStack(t *testing.T, opts ...stackOption) (appStack, *resendSender) {
 	t.Helper()
 	sender := newResendSender()
-	s := newAppStackSending(t, appConfig(testHTTPConfig()), cheapHashing, sender.mailbox, sender)
+	s := newAppStackSending(t, appConfig(testHTTPConfig()), cheapHashing, sender.mailbox, sender, opts...)
 	s.alignInviteClock(t)
 	return s, sender
 }
@@ -110,6 +110,7 @@ func joinRefused(t *testing.T, s appStack, token string) {
 // A mail server that does not accept the new email leaves the earlier link
 // working, with its own end: the owner's list shows nothing changed.
 func TestAFailedResendLeavesTheEarlierLinkWorking(t *testing.T) {
+	t.Parallel()
 	s, sender := newResendStack(t)
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kim", "kim@example.com")
@@ -119,7 +120,7 @@ func TestAFailedResendLeavesTheEarlierLinkWorking(t *testing.T) {
 	s.clock.Advance(time.Minute)
 	ada.resend(t, inv.Id)
 	require.Eventually(t, func() bool { return len(s.logs.Find("invite delivery failed")) == 1 }, 5*time.Second, 5*time.Millisecond)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 
 	assert.Equal(t, 1, s.linkRows(t, first), "the link already sent is still the invite's")
 	listed := ada.invites(t)
@@ -138,6 +139,7 @@ func TestAFailedResendLeavesTheEarlierLinkWorking(t *testing.T) {
 // Until the mail server answers, the earlier link is the invite's link. Once
 // it accepts the email, the new link is, and the earlier one is not.
 func TestAnAcceptedResendRetiresTheEarlierLinkOnlyOnceAccepted(t *testing.T) {
+	t.Parallel()
 	s, sender := newResendStack(t)
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kim", "kim@example.com")
@@ -166,7 +168,9 @@ func TestAnAcceptedResendRetiresTheEarlierLinkOnlyOnceAccepted(t *testing.T) {
 // Whichever link is used first uses the invite up: the other never works
 // after it, before the mail server answers or after.
 func TestTwoLinksOfOneInviteAreNeverBothAccepted(t *testing.T) {
+	t.Parallel()
 	t.Run("the earlier link first, while the email is held", func(t *testing.T) {
+		t.Parallel()
 		s, sender := newResendStack(t)
 		ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 		inv := ada.invite(t, "Kim", "kim@example.com")
@@ -183,6 +187,7 @@ func TestTwoLinksOfOneInviteAreNeverBothAccepted(t *testing.T) {
 		assert.Len(t, ada.members(t), 2)
 	})
 	t.Run("the new link first, before the mail server answers", func(t *testing.T) {
+		t.Parallel()
 		s, sender := newResendStack(t)
 		ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 		inv := ada.invite(t, "Kim", "kim@example.com")
@@ -199,6 +204,7 @@ func TestTwoLinksOfOneInviteAreNeverBothAccepted(t *testing.T) {
 		assert.Len(t, ada.members(t), 2)
 	})
 	t.Run("the earlier link after the mail server accepted", func(t *testing.T) {
+		t.Parallel()
 		s, _ := newResendStack(t)
 		ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 		inv := ada.invite(t, "Kim", "kim@example.com")
@@ -216,6 +222,7 @@ func TestTwoLinksOfOneInviteAreNeverBothAccepted(t *testing.T) {
 // A new link lasts the invite lifetime from the send; the earlier link keeps
 // its own end until the new one replaces it, and does not outlive it.
 func TestAResendKeepsTheEarlierLinkToItsOwnEnd(t *testing.T) {
+	t.Parallel()
 	s, sender := newResendStack(t)
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kim", "kim@example.com")
@@ -243,6 +250,7 @@ func TestAResendKeepsTheEarlierLinkToItsOwnEnd(t *testing.T) {
 
 // The mail limits count a send whether or not the mail server accepts it.
 func TestAFailedResendIsStillCounted(t *testing.T) {
+	t.Parallel()
 	s, sender := newResendStack(t)
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	inv := ada.invite(t, "Kim", "kim@example.com")

@@ -61,6 +61,7 @@ func (s appStack) resetDuring(t *testing.T, household, member, verifier string, 
 // way makes no session: it waits for the reset, then is refused as a wrong
 // password, and counted as one. The new password then signs in.
 func TestASignInWithTheOldPasswordRacingAReset(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	cookie := s.createHousehold(t, "ada@example.com", "en")
 	me := decodeMe(t, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(cookie)))
@@ -87,6 +88,7 @@ func TestASignInWithTheOldPasswordRacingAReset(t *testing.T) {
 // jobs one at a time, so once the next address's email is sent, the removed
 // member's job is over.
 func TestARemovalRacingTheResetEmailDeliveryIsSilent(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	_, kim := s.inviteMember(t, owner, "Kim", "kim@example.com")
@@ -102,7 +104,7 @@ func TestARemovalRacingTheResetEmailDeliveryIsSilent(t *testing.T) {
 	m := s.mailbox.receive(t)
 	assert.Equal(t, "ada@example.com", m.To)
 	s.waitForLog(t, "password reset email sent", 1)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 
 	assert.Empty(t, s.logs.AtLevel("ERROR"), "a member removed under the worker is not a failure")
 	assert.Empty(t, s.logs.Find("password reset delivery failed"))

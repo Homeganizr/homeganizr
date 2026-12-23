@@ -122,6 +122,7 @@ func (s appStack) requireSessionsBounded(t *testing.T, context string) {
 // invite, a new password from an emailed link, and signing out everywhere
 // else. Agent tokens start none.
 func TestEveryWayASessionStartsAttachesADeviceAndStaysWithinTen(t *testing.T) {
+	t.Parallel()
 	s := newInviteAppStack(t, proxiedConfig())
 
 	// Confirming a household.
@@ -175,6 +176,7 @@ func TestEveryWayASessionStartsAttachesADeviceAndStaysWithinTen(t *testing.T) {
 // Many sign-ins of one member at once, from different browsers, never leave
 // more than ten live sessions, nor two on one device.
 func TestManySignInsAtOnceLeaveAtMostTenSessions(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.newMember(t, "ada@example.com")
 	const n = 16
@@ -202,6 +204,7 @@ func TestManySignInsAtOnceLeaveAtMostTenSessions(t *testing.T) {
 
 // An agent token is not a session: using one creates no session row.
 func TestAgentTokensStartNoSession(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	ada := s.newMember(t, "ada@example.com")
 	secret := agentsAPI{s, ada.session()}.create(t, `{"name":"Bot","access":"read"}`).Secret
@@ -215,6 +218,7 @@ func TestAgentTokensStartNoSession(t *testing.T) {
 // Signing out everywhere else, as the member's other devices, the other
 // members of the household and the other households see it.
 func TestSigningOutEverywhereElseEndsEveryOtherDeviceAndNothingElse(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	s.alignInviteClock(t)
 	laptop := s.newMember(t, "ada@example.com")
@@ -323,6 +327,7 @@ func (b *browser) devicesOnlyWith(session *http.Cookie) *browser {
 // for being remembered; what the other devices held no longer remembers them;
 // a session that has no device ends too.
 func TestSigningOutEverywhereElseReplacesWhatTheBrowserHolds(t *testing.T) {
+	t.Parallel()
 	cfg := proxiedConfig()
 	cfg.SignIn.EmailLimit = 8
 	s := newAppStack(t, cfg)
@@ -354,6 +359,7 @@ func TestSigningOutEverywhereElseReplacesWhatTheBrowserHolds(t *testing.T) {
 // A session without a device that asks is given one, as a session start does,
 // and still carries its own start.
 func TestSigningOutEverywhereElseFromASessionWithoutADevice(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	s.newMember(t, "ada@example.com")
 	s.clock.Advance(20 * 24 * time.Hour)
@@ -377,6 +383,7 @@ func TestSigningOutEverywhereElseFromASessionWithoutADevice(t *testing.T) {
 // Asking does not buy time: the new session starts when the old one did, and
 // ends no later than 90 days after.
 func TestSigningOutEverywhereElseDoesNotMoveTheAbsoluteEnd(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	laptop := s.newMember(t, "ada@example.com")
 	start := s.clock.Now()
@@ -416,6 +423,7 @@ func TestSigningOutEverywhereElseDoesNotMoveTheAbsoluteEnd(t *testing.T) {
 
 // Refused, it changes nothing.
 func TestSigningOutEverywhereElseRefusals(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	laptop := s.newMember(t, "ada@example.com")
 	phone := newBrowser()
@@ -461,6 +469,9 @@ func TestSigningOutEverywhereElseRefusals(t *testing.T) {
 
 // A session used every hour still ends 90 days after it started, and nothing
 // pushes its end, or its cookie's, past it; the device stays remembered.
+//
+// Not parallel: thousands of requests in a row, each under the 2 s request
+// timeout, which one stall of a machine busy with other tests exceeds.
 func TestASessionUsedEveryHourEndsAtNinetyDays(t *testing.T) {
 	cfg := proxiedConfig()
 	cfg.SignIn.EmailLimit = 8
@@ -505,6 +516,7 @@ func TestASessionUsedEveryHourEndsAtNinetyDays(t *testing.T) {
 // days, is refused and deleted at its next use; until then the device list does
 // not call it signed in, and the sweep takes it.
 func TestASessionOlderThanItsAbsoluteEndIsRefusedWhateverItsEndSays(t *testing.T) {
+	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
 	laptop := s.newMember(t, "ada@example.com")
 	phone := newBrowser()
@@ -561,6 +573,7 @@ func TestASessionOlderThanItsAbsoluteEndIsRefusedWhateverItsEndSays(t *testing.T
 // An open connection learns that its session passed the absolute end at its
 // next timed check, with session.ended, though nothing renewed or refused it.
 func TestAnOpenConnectionEndsWhenItsSessionPassesTheAbsoluteEnd(t *testing.T) {
+	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	laptop := s.newMember(t, "ada@example.com")
 	start := s.clock.Now()
@@ -602,9 +615,12 @@ func TestAnOpenConnectionEndsWhenItsSessionPassesTheAbsoluteEnd(t *testing.T) {
 // A sign-in of the same member on another browser, and the removal of one of
 // the member's devices, during the sign out: no deadlock, no failure, and
 // never a session that predates the commit surviving it.
+//
+// Not parallel: its requests sent together each have the 2 s request timeout,
+// which a machine busy with other tests can exceed.
 func TestSigningOutEverywhereElseWhileAnotherSignInOrRemovalIsUnderWay(t *testing.T) {
 	setup := func(t *testing.T) (appStack, *hookedDevices, *browser, *browser) {
-		s, hooks := hooked(t, func() appStack { return newAppStack(t, proxiedConfig()) })
+		s, hooks := hooked(t, func(o ...stackOption) appStack { return newAppStack(t, proxiedConfig(), o...) })
 		laptop := s.newMember(t, "ada@example.com")
 		phone := newBrowser()
 		require.Equal(t, http.StatusOK, s.signInAs(t, phone, "198.51.100.20", "ada@example.com", testPassword).Code)
