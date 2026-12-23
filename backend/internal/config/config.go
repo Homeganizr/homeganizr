@@ -137,8 +137,8 @@ type PreviewConfig struct {
 	Burst         int `mapstructure:"burst"`
 }
 
-// PlacesConfig limits the changes to places (add, rename, move, remove), per
-// member.
+// PlacesConfig limits the changes to places and to the items in them, counted
+// together, per member.
 type PlacesConfig struct {
 	// WriteRatePerMinute changes a minute, after a WriteBurst at once.
 	WriteRatePerMinute int `mapstructure:"write-rate-per-minute"`
@@ -491,8 +491,8 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Duration("households.creation-window", time.Hour, "the window of households.creation-limit")
 	fs.Int("preview.rate-per-minute", 120, "schedule previews a member may ask for per minute, after a burst")
 	fs.Int("preview.burst", 20, "schedule previews a member may ask for at once")
-	fs.Int("places.write-rate-per-minute", 60, "changes to places (add, rename, move, order, delete) a member may make per minute, after a burst")
-	fs.Int("places.write-burst", 20, "changes to places a member may make at once")
+	fs.Int("places.write-rate-per-minute", 60, "changes to places and items (add, rename, count, move, order, delete) a member may make per minute, after a burst")
+	fs.Int("places.write-burst", 20, "changes to places and items a member may make at once")
 	fs.Int("tasks.write-rate-per-minute", 60, "changes to tasks (create, edit, complete, discard, undo) a member may make per minute, after a burst")
 	fs.Int("tasks.write-burst", 20, "changes to tasks a member may make at once")
 	fs.Duration("tasks.undo-window", 10*time.Second, "how long after a task was marked done or discarded it can be brought back with Undo")

@@ -148,7 +148,7 @@ for (const viewport of [phone, computer]) {
 
           await page.getByRole("button", { name: "Delete place" }).click();
           const dialog = page.getByRole("dialog");
-          await expect(dialog).toContainText("The places inside it and its tasks move up to Cellar.");
+          await expect(dialog).toContainText("The places inside it, its things and its tasks move up to Cellar.");
           await dialog.getByRole("button", { name: "Delete place" }).click();
           await expect(heading(page, "Cellar")).toBeVisible();
           const left = ["Home", "Home/Garage", "Home/Cellar", "Home/Cellar/Box", "Home/Cellar/Shelf"];

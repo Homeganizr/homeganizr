@@ -11,12 +11,14 @@ export type PageHeadProps = {
   sub?: ReactNode;
   /** Show the "Add task" key (computer only; the phone has it in the bottom bar). */
   showAdd?: boolean;
+  /** A key of the screen's own, in the place of "Add task" (computer only). */
+  action?: { to: string; label: string };
   /** "mega" for the four main screens; "h1" (plain page title) for the editor and other inner screens. */
   look?: "mega" | "h1";
 };
 
 /** The mega page title with its small label, line of explanation and, on the computer, Add task. */
-export function PageHead({ eyebrow, title, sub, showAdd = true, look = "mega" }: PageHeadProps) {
+export function PageHead({ eyebrow, title, sub, showAdd = true, look = "mega", action }: PageHeadProps) {
   const { t } = useTranslation();
   const editorLink = useEditorLinkState();
   return (
@@ -30,7 +32,11 @@ export function PageHead({ eyebrow, title, sub, showAdd = true, look = "mega" }:
         <Heading look={look}>{title}</Heading>
         {sub ? <p className={styles.sub}>{sub}</p> : null}
       </div>
-      {showAdd ? (
+      {action ? (
+        <ButtonLink to={action.to} variant="primary" size="lg" className={styles.add}>
+          <ButtonPlus /> {action.label}
+        </ButtonLink>
+      ) : showAdd ? (
         <ButtonLink to="/tasks/new" state={editorLink} variant="primary" size="lg" className={styles.add}>
           <ButtonPlus /> {t("shell.addTask")}
         </ButtonLink>

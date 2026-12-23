@@ -7,6 +7,18 @@ package mcp
 func generatedTools() []Tool {
 	return []Tool{
 		{
+			Name:        "change_item_quantity",
+			OperationID: "changeItemQuantity",
+			Description: `Count an item up or down
+
+Adds delta to an item's quantity: 1 for one more, -3 for three fewer. The sum is made on the quantity stored at that moment, so changes made at once by several members all count. Several presses may be sent as one change. The item must have a quantity; set a first one with updateItem. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).`,
+			InputSchema: `{"$defs":{"ChangeItemQuantityRequest":{"additionalProperties":false,"properties":{"delta":{"description":"What to add to the quantity; negative to take away. Not 0.","maximum":9999,"minimum":-9999,"type":"integer"}},"required":["delta"],"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/ChangeItemQuantityRequest"},"itemId":{"description":"The id of an item of the household.","format":"uuid","type":"string"}},"required":["body","itemId"],"type":"object"}`,
+			Method:      "POST",
+			Path:        "/api/v1/items/{itemId}/quantity-changes",
+			PathParams:  []string{"itemId"},
+			Body:        true,
+		},
+		{
 			Name:        "complete_occurrence",
 			OperationID: "completeOccurrence",
 			Description: `Mark an occurrence done
@@ -18,11 +30,22 @@ Marks an open occurrence (an entry of Now) as done, today. It leaves Now at once
 			PathParams:  []string{"occurrenceId"},
 		},
 		{
+			Name:        "create_item",
+			OperationID: "createItem",
+			Description: `Add an item
+
+Adds an item, a thing the household owns, to a place (place_id, from the list of places; Home when it is only somewhere in the house). It can have notes, a quantity, a minimum quantity to keep and an expiry date. Two items may have the same name, even in the same place. A household has at most 20000 items. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).`,
+			InputSchema: `{"$defs":{"CreateItemRequest":{"additionalProperties":false,"properties":{"expires_on":{"description":"The expiry date, a day in the household's time zone, past days included; not before the year 1900. Leave it out for none.","format":"date","type":"string"},"minimum":{"description":"The quantity to keep at least. Leave it out for none.","maximum":9999,"minimum":0,"type":"integer"},"name":{"$ref":"#/$defs/ItemName"},"notes":{"$ref":"#/$defs/ItemNotes"},"place_id":{"description":"The place it is kept in, from the list of places; Home is one.","format":"uuid","type":"string"},"quantity":{"description":"How many there are. Leave it out for none.","maximum":9999,"minimum":0,"type":"integer"}},"required":["place_id","name"],"type":"object"},"ItemName":{"description":"The item's name, cleaned and checked like a task's title (see TaskTitle): 1 to 120 characters once spaces are unified and trimmed, with at least one visible one and no control or invisible character. Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 600 characters as sent. Two items may have the same name.","maxLength":600,"minLength":1,"type":"string"},"ItemNotes":{"description":"Plain text, cleaned and checked like a task's notes (see TaskNotes): up to 2000 characters, line breaks allowed. Otherwise it is refused with 422 and code invalid_notes. Empty, or only spaces and line breaks, means no notes. At most 4000 characters as sent.","maxLength":4000,"type":"string"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/CreateItemRequest"}},"required":["body"],"type":"object"}`,
+			Method:      "POST",
+			Path:        "/api/v1/items",
+			Body:        true,
+		},
+		{
 			Name:        "create_place",
 			OperationID: "createPlace",
 			Description: `Add a place
 
-Adds a place inside another one (parent_id), last among the places there. To add a room, send the id of Home. A path holds at most 10 places, Home included, and a household at most 2000 places, Home included. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).`,
+Adds a place inside another one (parent_id), last among the places there. To add a room, send the id of Home. A path holds at most 10 places, Home included, and a household at most 2000 places, Home included. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).`,
 			InputSchema: `{"$defs":{"CreatePlaceRequest":{"additionalProperties":false,"properties":{"name":{"$ref":"#/$defs/PlaceName"},"parent_id":{"description":"The place to add it to, from the list of places; Home to add a room.","format":"uuid","type":"string"}},"required":["parent_id","name"],"type":"object"},"PlaceName":{"description":"The place's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the zero-width joiner and non-joiner emoji and some scripts need are allowed between two visible characters, never two in a row, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique among the places inside the same place, ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken there is refused with 409 and code place_name_taken. Places in different parts of the tree may share a name.","maxLength":200,"minLength":1,"type":"string"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/CreatePlaceRequest"}},"required":["body"],"type":"object"}`,
 			Method:      "POST",
 			Path:        "/api/v1/places",
@@ -40,11 +63,23 @@ Creates a task: a title, optional notes, when it happens and, optionally, the me
 			Body:        true,
 		},
 		{
+			Name:        "delete_item",
+			OperationID: "deleteItem",
+			Description: `Delete an item
+
+Deletes an item. It leaves its place and the search at once, cannot be undone and is not found by any operation from then on. Ask the person before deleting. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).`,
+			InputSchema: `{"additionalProperties":false,"properties":{"itemId":{"description":"The id of an item of the household.","format":"uuid","type":"string"}},"required":["itemId"],"type":"object"}`,
+			Destructive: true,
+			Method:      "DELETE",
+			Path:        "/api/v1/items/{itemId}",
+			PathParams:  []string{"itemId"},
+		},
+		{
 			Name:        "delete_place",
 			OperationID: "deletePlace",
 			Description: `Delete a place
 
-Deletes a place. The places directly inside it move up one level, to the place that held it: they take its spot there, in their order, each with everything inside it. Its own tasks move up too; when the place is a room (directly under Home), they are left without a room. It cannot be undone. Home cannot be deleted. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).`,
+Deletes a place. The places directly inside it move up one level, to the place that held it: they take its spot there, in their order, each with everything inside it. The items kept in it move up too, to the place that held it. Its own tasks move up as well; when the place is a room (directly under Home), they are left without a room. It cannot be undone. Home cannot be deleted. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).`,
 			InputSchema: `{"additionalProperties":false,"properties":{"placeId":{"description":"The id of a place of the household.","format":"uuid","type":"string"}},"required":["placeId"],"type":"object"}`,
 			Destructive: true,
 			Method:      "DELETE",
@@ -84,6 +119,18 @@ Reports the service status and version, and pings the database.`,
 			ReadOnly:    true,
 			Method:      "GET",
 			Path:        "/api/v1/health",
+		},
+		{
+			Name:        "get_item",
+			OperationID: "getItem",
+			Description: `Read an item
+
+Returns an item with everything it has, its notes included. A deleted item is not found. Needs a signed-in member; any member may use it.`,
+			InputSchema: `{"additionalProperties":false,"properties":{"itemId":{"description":"The id of an item of the household.","format":"uuid","type":"string"}},"required":["itemId"],"type":"object"}`,
+			ReadOnly:    true,
+			Method:      "GET",
+			Path:        "/api/v1/items/{itemId}",
+			PathParams:  []string{"itemId"},
 		},
 		{
 			Name:        "get_me",
@@ -131,6 +178,19 @@ Returns what is planned for the 35 days that start tomorrow, in the household's 
 			Path:        "/api/v1/upcoming",
 		},
 		{
+			Name:        "list_items",
+			OperationID: "listItems",
+			Description: `List the items of a place
+
+Returns the items kept directly in a place (placeId; Home for what is somewhere in the house), by name, ignoring case and accents, one page at a time: when the answer has a next_cursor there are more, and the same request with it as cursor returns the next page. What is in the places inside the place is not included: ask for each of them. An item's notes are left out: read the item with getItem. Needs a signed-in member; any member may use it.`,
+			InputSchema: `{"additionalProperties":false,"properties":{"cursor":{"description":"The next_cursor of the page before, as it was given. Leave it out for the first page.","maxLength":700,"minLength":1,"pattern":"^[A-Za-z0-9_-]+$","type":"string"},"limit":{"default":200,"description":"How many items to return at most.","maximum":200,"minimum":1,"type":"integer"},"placeId":{"description":"The id of a place of the household.","format":"uuid","type":"string"}},"required":["placeId"],"type":"object"}`,
+			ReadOnly:    true,
+			Method:      "GET",
+			Path:        "/api/v1/places/{placeId}/items",
+			PathParams:  []string{"placeId"},
+			QueryParams: []string{"cursor", "limit"},
+		},
+		{
 			Name:        "list_members",
 			OperationID: "listMembers",
 			Description: `List the members
@@ -164,11 +224,23 @@ Returns the household's tasks themselves, not their dates, for the All tasks scr
 			Path:        "/api/v1/tasks",
 		},
 		{
+			Name:        "move_item",
+			OperationID: "moveItem",
+			Description: `Move an item to another place
+
+Puts an item in another place (place_id, from the list of places; Home is one). Nothing else about it changes. Sending the place it already is in changes nothing and is not an error. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).`,
+			InputSchema: `{"$defs":{"MoveItemRequest":{"additionalProperties":false,"properties":{"place_id":{"description":"The place to put it in, from the list of places; Home is one.","format":"uuid","type":"string"}},"required":["place_id"],"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/MoveItemRequest"},"itemId":{"description":"The id of an item of the household.","format":"uuid","type":"string"}},"required":["body","itemId"],"type":"object"}`,
+			Method:      "PUT",
+			Path:        "/api/v1/items/{itemId}/place",
+			PathParams:  []string{"itemId"},
+			Body:        true,
+		},
+		{
 			Name:        "move_place",
 			OperationID: "movePlace",
 			Description: `Move a place into another place
 
-Moves a place, with everything inside it, into another place (parent_id), last among the places there. To make it a room, send the id of Home. Its tasks stay with it. Sending the parent it already has changes nothing, its spot included, and is not an error. Home cannot be moved. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).`,
+Moves a place, with everything inside it, into another place (parent_id), last among the places there. To make it a room, send the id of Home. Its items and tasks stay with it. Sending the parent it already has changes nothing, its spot included, and is not an error. Home cannot be moved. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).`,
 			InputSchema: `{"$defs":{"MovePlaceRequest":{"additionalProperties":false,"properties":{"parent_id":{"description":"The place to move it into, from the list of places; Home to make it a room.","format":"uuid","type":"string"}},"required":["parent_id"],"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/MovePlaceRequest"},"placeId":{"description":"The id of a place of the household.","format":"uuid","type":"string"}},"required":["body","placeId"],"type":"object"}`,
 			Method:      "PUT",
 			Path:        "/api/v1/places/{placeId}/parent",
@@ -204,7 +276,7 @@ Restates a schedule as a plain sentence, with a secondary note, in the request's
 			OperationID: "renamePlace",
 			Description: `Rename a place
 
-Changes the name of a place, Home included. The same rules as for a new place apply; giving a place its own name in another case ("kitchen" to "Kitchen") is allowed. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).`,
+Changes the name of a place, Home included. The same rules as for a new place apply; giving a place its own name in another case ("kitchen" to "Kitchen") is allowed. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).`,
 			InputSchema: `{"$defs":{"PlaceName":{"description":"The place's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the zero-width joiner and non-joiner emoji and some scripts need are allowed between two visible characters, never two in a row, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique among the places inside the same place, ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken there is refused with 409 and code place_name_taken. Places in different parts of the tree may share a name.","maxLength":200,"minLength":1,"type":"string"},"RenamePlaceRequest":{"additionalProperties":false,"properties":{"name":{"$ref":"#/$defs/PlaceName"}},"required":["name"],"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/RenamePlaceRequest"},"placeId":{"description":"The id of a place of the household.","format":"uuid","type":"string"}},"required":["body","placeId"],"type":"object"}`,
 			Method:      "PATCH",
 			Path:        "/api/v1/places/{placeId}",
@@ -216,7 +288,7 @@ Changes the name of a place, Home included. The same rules as for a new place ap
 			OperationID: "reorderPlaces",
 			Description: `Put the places inside a place in a new order
 
-Sets the order of the places directly inside a place (placeId; Home to order the rooms). The body holds the id of every place directly inside it, once each, in the wanted order. If the list is not exactly what the place holds now (a place was added, moved or deleted since the client read the list) nothing changes and the answer is 409 with code places_changed: read the list again. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).`,
+Sets the order of the places directly inside a place (placeId; Home to order the rooms). The body holds the id of every place directly inside it, once each, in the wanted order. If the list is not exactly what the place holds now (a place was added, moved or deleted since the client read the list) nothing changes and the answer is 409 with code places_changed: read the list again. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).`,
 			InputSchema: `{"$defs":{"ReorderPlacesRequest":{"additionalProperties":false,"properties":{"place_ids":{"description":"The id of every place directly inside the place, once each, in the wanted order.","items":{"format":"uuid","type":"string"},"maxItems":2000,"type":"array","uniqueItems":true}},"required":["place_ids"],"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/ReorderPlacesRequest"},"placeId":{"description":"The id of a place of the household.","format":"uuid","type":"string"}},"required":["body","placeId"],"type":"object"}`,
 			Method:      "PUT",
 			Path:        "/api/v1/places/{placeId}/order",
@@ -235,6 +307,18 @@ Resumes a paused task. A task that repeats on the calendar continues on its cale
 			PathParams:  []string{"taskId"},
 		},
 		{
+			Name:        "search_things",
+			OperationID: "searchThings",
+			Description: `Find an item or a place
+
+Finds the household's items and places by name, the closest first, each with its path from Home. It ignores case and accents, finds a part of a name, and accepts one mistake in a word (a wrong, missing or extra letter, two swapped, or a space left out) when the word has 4 letters or more. With several words, a name must match each of them, in any order. At most 50 results. Notes are not searched. Needs a signed-in member; any member may use it. Limited per member.`,
+			InputSchema: `{"additionalProperties":false,"properties":{"q":{"description":"What to look for, 1 to 120 characters. One with no letter and no digit finds nothing.","maxLength":120,"minLength":1,"type":"string"}},"required":["q"],"type":"object"}`,
+			ReadOnly:    true,
+			Method:      "GET",
+			Path:        "/api/v1/search",
+			QueryParams: []string{"q"},
+		},
+		{
 			Name:        "undo_occurrence",
 			OperationID: "undoOccurrence",
 			Description: `Undo marking an occurrence done or discarding it
@@ -244,6 +328,18 @@ Brings an occurrence that was just marked done or discarded back to Now, as it w
 			Method:      "POST",
 			Path:        "/api/v1/occurrences/{occurrenceId}/undo",
 			PathParams:  []string{"occurrenceId"},
+		},
+		{
+			Name:        "update_item",
+			OperationID: "updateItem",
+			Description: `Edit an item
+
+Changes only the fields sent; a field left out keeps its stored value. Empty notes remove the notes; no_quantity, no_minimum and no_expiry remove those values. To count up or down from what is stored, use changeItemQuantity instead of sending a quantity. To put the item in another place, use moveItem. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).`,
+			InputSchema: `{"$defs":{"ItemName":{"description":"The item's name, cleaned and checked like a task's title (see TaskTitle): 1 to 120 characters once spaces are unified and trimmed, with at least one visible one and no control or invisible character. Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 600 characters as sent. Two items may have the same name.","maxLength":600,"minLength":1,"type":"string"},"ItemNotes":{"description":"Plain text, cleaned and checked like a task's notes (see TaskNotes): up to 2000 characters, line breaks allowed. Otherwise it is refused with 422 and code invalid_notes. Empty, or only spaces and line breaks, means no notes. At most 4000 characters as sent.","maxLength":4000,"type":"string"},"UpdateItemRequest":{"additionalProperties":false,"description":"The fields to change. Each one left out keeps its stored value.","properties":{"expires_on":{"description":"The expiry date, a day in the household's time zone, past days included; not before the year 1900. Left out, it stays as stored.","format":"date","type":"string"},"minimum":{"description":"The quantity to keep at least. Left out, it stays as stored.","maximum":9999,"minimum":0,"type":"integer"},"name":{"$ref":"#/$defs/ItemName"},"no_expiry":{"description":"True to remove the expiry date; expires_on is then ignored. Left out or false, it changes nothing.","type":"boolean"},"no_minimum":{"description":"True to remove the minimum; minimum is then ignored. Left out or false, it changes nothing.","type":"boolean"},"no_quantity":{"description":"True to remove the quantity; quantity is then ignored. Left out or false, it changes nothing.","type":"boolean"},"notes":{"$ref":"#/$defs/ItemNotes"},"quantity":{"description":"How many there are. Left out, it stays as stored.","maximum":9999,"minimum":0,"type":"integer"}},"type":"object"}},"additionalProperties":false,"properties":{"body":{"$ref":"#/$defs/UpdateItemRequest"},"itemId":{"description":"The id of an item of the household.","format":"uuid","type":"string"}},"required":["body","itemId"],"type":"object"}`,
+			Method:      "PATCH",
+			Path:        "/api/v1/items/{itemId}",
+			PathParams:  []string{"itemId"},
+			Body:        true,
 		},
 		{
 			Name:        "update_me",

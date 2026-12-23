@@ -244,7 +244,7 @@ describe("deleting", () => {
     const { user } = await open(cupboard);
     await user.click(key("Delete place"));
     expect(screen.getByRole("dialog", { name: "Delete Cupboard?" })).toBeVisible();
-    expect(dialog()).toHaveTextContent("The places inside it and its tasks move up to Garage.");
+    expect(dialog()).toHaveTextContent("The places inside it, its things and its tasks move up to Garage.");
     await user.click(within(dialog()).getByRole("button", { name: "Keep it" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(count(del)).toBe(0);

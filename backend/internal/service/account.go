@@ -53,7 +53,8 @@ var (
 const (
 	LimitSignIn      = "sign_in"      // too many wrong sign-in tries
 	LimitPreview     = "preview"      // too many schedule previews from one member
-	LimitPlaceWrites = "place_writes" // too many changes to places from one member
+	LimitPlaceWrites = "place_writes" // too many changes to places and items from one member
+	LimitSearch      = "search"       // too many searches from one member
 	LimitTaskWrites  = "task_writes"  // too many changes to tasks from one member
 )
 

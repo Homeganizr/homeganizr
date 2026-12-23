@@ -1,0 +1,38 @@
+.form {
+  margin-bottom: var(--space-4);
+}
+.field {
+  position: relative;
+  max-width: 520px;
+}
+.field input {
+  padding-left: 40px;
+}
+.icon {
+  position: absolute;
+  bottom: 14px;
+  left: 13px;
+  z-index: 1;
+  width: 16px;
+  height: 16px;
+  fill: var(--text-faint);
+  pointer-events: none;
+}
+/* No gap of its own: the list starts right under the heading, as in the mockup. */
+.results > button {
+  margin-top: 10px;
+}
+.browse {
+  margin-top: var(--space-4);
+}
+.tag {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border: 2px solid currentColor;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-pixel);
+  font-size: 0.6875rem;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}

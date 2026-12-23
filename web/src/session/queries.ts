@@ -1,4 +1,4 @@
-import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useCallback, useRef, useSyncExternalStore, useState } from "react";
 import {
   mutationOptions,
   queryOptions,
@@ -773,6 +773,18 @@ export function useRequestPasswordReset() {
 }
 
 /**
+ * The longest sign-out waits for them: a member who pressed it on a shared device and walked away must not stay signed
+ * in behind a stalled connection. What is not answered by then may be lost, which is the lesser harm.
+ */
+export const signOutWaitMs = 3_000;
+
+/**
+ * What has to reach the server while the session is still there, when the person asks to sign out (pending counts).
+ * Each returns what to wait for, or null when there is nothing.
+ */
+export const beforeSignOut = new Set<(queryClient: QueryClient) => Promise<unknown> | null>();
+
+/**
  * Chooses a new password with a reset link (resetPassword) and starts the member's session through the same barriers
  * as sign-in. A link the server cannot use answers 410: that is `null` (the screen says so), not an error. A browser
  * that is already signed in is refused as the server would (409, `password_reset_already_signed_in`) without a request.
@@ -839,9 +851,23 @@ export function useSignOut() {
   const queryClient = useQueryClient();
   const once = useSingleShot();
   const mutation = useMutation(signOutMutation(queryClient));
+  // The wait for counts comes before the request: the key looks busy through both.
+  const [waiting, setWaiting] = useState(false);
   // One press, one request. A failure is shown by useSignOutFailed.
-  const mutate = () => void once(() => mutation.mutateAsync().catch(() => undefined));
-  return { ...mutation, mutate };
+  const mutate = () =>
+    void once(async () => {
+      const waits = [...beforeSignOut].flatMap((send) => send(queryClient) ?? []);
+      // With nothing to wait for, the request goes at once, within the press.
+      if (waits.length > 0) {
+        setWaiting(true);
+        let cap: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([Promise.all(waits), new Promise((resolve) => (cap = setTimeout(resolve, signOutWaitMs)))]);
+        clearTimeout(cap);
+      }
+      await mutation.mutateAsync().catch(() => undefined);
+      setWaiting(false);
+    });
+  return { ...mutation, isPending: waiting || mutation.isPending, mutate };
 }
 
 /** Whether the last attempt to sign out failed: the person is still signed in and should be told. */

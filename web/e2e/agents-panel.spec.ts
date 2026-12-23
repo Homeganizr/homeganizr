@@ -140,7 +140,7 @@ for (const viewport of [phone, computer]) {
         await expect(bens.root.getByText(words("en", "agents.form.needsWrite")).first()).toBeVisible();
         await expect(bens.tool("get_now")).toBeEnabled();
         await press(bens.tool("list_places")); // leaves one reading tool out
-        await expect(bens.root).toContainText(words("en", "agents.form.toolsChosen_other").replace("{{count}}", "7"));
+        await expect(bens.root).toContainText(words("en", "agents.form.toolsChosen_other").replace("{{count}}", "10"));
         await bens.nameField.fill("Kitchen assistant");
         await bens.passwordField.fill(ben.member.password);
         await press(bens.days("days30"));
@@ -180,7 +180,7 @@ for (const viewport of [phone, computer]) {
         // The list row: name, access, tools, how long it is good for, and that it was not used yet... then used.
         const row = bens.row("Kitchen assistant");
         await expect(row).toContainText(words("en", "agents.tokens.read"));
-        await expect(row).toContainText("7 tools");
+        await expect(row).toContainText("10 tools");
         await expect(row).toContainText(/Good until /);
         await expect(row).toContainText(words("en", "agents.tokens.notUsed"));
 

@@ -23,15 +23,23 @@ func TestGroupsAreTheContractsEnum(t *testing.T) {
 }
 
 // What the classification decides, on the real contract: every read is in
-// "reading" (previewSchedule too, a POST marked as a read) but the list of
-// places, which is with the other place tools, every change is elsewhere, deleting a task is a change, and the health check is public.
+// "reading" (previewSchedule too, a POST marked as a read) but the reads of
+// places and items, which are with their other tools, every change is elsewhere, deleting a task is a change, and the health check is public.
 func TestTheContractsClassification(t *testing.T) {
 	for _, tool := range toolcatalog.All() {
-		assert.Equal(t, tool.ReadOnly && tool.Name != "list_places", tool.Group == "reading", "%s: only reads are in the reading group", tool.Name)
+		assert.Equal(t, tool.ReadOnly && tool.Group != "things", tool.Group == "reading", "%s: only reads are in the reading group", tool.Name)
 	}
-	places, ok := toolcatalog.Lookup("list_places")
-	require.True(t, ok)
-	assert.Equal(t, toolcatalog.Tool{Name: "list_places", Group: "things", ReadOnly: true}, places)
+	things := map[string]bool{} // each tool of the group, and whether it only reads
+	for _, tool := range toolcatalog.All() {
+		if tool.Group == "things" {
+			things[tool.Name] = tool.ReadOnly
+		}
+	}
+	assert.Equal(t, map[string]bool{
+		"list_places": true, "create_place": false, "rename_place": false, "move_place": false, "reorder_places": false, "delete_place": false,
+		"list_items": true, "get_item": true, "search_things": true,
+		"create_item": false, "update_item": false, "change_item_quantity": false, "move_item": false, "delete_item": false,
+	}, things)
 	preview, ok := toolcatalog.Lookup("preview_schedule")
 	require.True(t, ok)
 	assert.True(t, preview.ReadOnly)

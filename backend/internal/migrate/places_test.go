@@ -128,6 +128,7 @@ func TestPlacesRollbackRefusesToLoseDeeperPlaces(t *testing.T) {
 			_, err := db.ExecContext(t.Context(), `INSERT INTO places (household_id, id, parent_id, name, name_key, position, deleted_at, deleted_by)
 				VALUES ($1, gen_random_uuid(), $2, 'Shelf', 'shelf', 0, `+deleted+`)`, roomsHousehold, roomA)
 			require.NoError(t, err)
+			rollBackItems(t, url)
 			const all = `SELECT jsonb_agg(p ORDER BY id)::text FROM places p`
 			before, schemaBefore := text(t, db, all), text(t, db, schema)
 
@@ -139,7 +140,25 @@ func TestPlacesRollbackRefusesToLoseDeeperPlaces(t *testing.T) {
 			assert.Equal(t, "places rollback would lose places deeper than a room", pgErr.Message)
 			assert.Equal(t, before, text(t, db, all))
 			assert.Equal(t, schemaBefore, text(t, db, schema))
-			assert.Empty(t, run(t, url, migrate.Up).Find("migration applied"), "it is still applied")
+			assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), 1, "it is still applied: only the items come back")
 		})
 	}
+}
+
+// The way down takes the items away and leaves everything else as it was, the
+// function that removes a place included; the way up brings it all back.
+func TestItemsUpAndDown(t *testing.T) {
+	url, db := roomsDB(t)
+	run(t, url, migrate.Up)
+	withItems := text(t, db, schema)
+	rollBackItems(t, url)
+	without := text(t, db, schema)
+	assert.NotContains(t, without, "items")
+	run(t, url, migrate.Up)
+	assert.Equal(t, withItems, text(t, db, schema))
+	_, err := db.ExecContext(t.Context(), `INSERT INTO items (household_id, id, place_id, name, name_key, created_at, updated_at)
+		VALUES ($1, gen_random_uuid(), $2, 'Drill', 'drill', now(), now())`, roomsHousehold, roomA)
+	require.NoError(t, err)
+	rollBackItems(t, url)
+	assert.Equal(t, without, text(t, db, schema))
 }

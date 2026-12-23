@@ -638,7 +638,7 @@ description = "Create-household screen: the person running this server has switc
 other = "New households can't be created on this server. Ask the person who runs it."
 
 [error.too_many_requests.wait]
-description = "A request refused for a short while because too many came at once: creating households from one network, the task editor's schedule preview while typing fast, adding, renaming, moving, ordering or deleting places very fast, saving, completing, discarding or undoing tasks very fast, or opening one more live connection (the one that keeps screens up to date) when the member already has many open, for example in many tabs. The app does not show it for the live connection."
+description = "A request refused for a short while because too many came at once: creating households from one network, the task editor's schedule preview while typing fast, adding, renaming, moving, ordering or deleting places or items very fast, searching very fast, saving, completing, discarding or undoing tasks very fast, or opening one more live connection (the one that keeps screens up to date) when the member already has many open, for example in many tabs. The app does not show it for the live connection."
 other = "That's a lot at once. Wait a moment and try again."
 
 [error.invalid_name.blank]
@@ -702,8 +702,52 @@ description = "Things screen: the place being changed no longer exists, for exam
 other = "That place doesn't exist anymore."
 
 [error.parent_not_found.missing]
-description = "Things screen: the place chosen to hold a new or moved place no longer exists, for example another member deleted it a moment ago."
+description = "Things screen: the place chosen to hold a new or moved place or item no longer exists, for example another member deleted it a moment ago."
 other = "The place you chose doesn't exist anymore. Choose another one."
+
+[error.invalid_name.item_blank]
+description = "Item screen: the name given to an item (a thing the household owns) is only spaces."
+other = "An item's name can't be only spaces."
+
+[error.invalid_name.item_characters]
+description = "Item screen: the name given to an item holds invisible control characters (such as a line break), usually pasted by accident."
+other = "That name has invisible characters that can't be used. Type it again."
+
+[error.invalid_name.item_too_long]
+description = "Item screen: the name given to an item is longer than 120 characters."
+other = "An item's name can't be longer than 120 characters."
+
+[error.invalid_expiry.year]
+description = "Item screen: the expiry date typed for an item is before the year 1900, usually a year typed halfway."
+other = "Check the year of the expiry date."
+
+[error.invalid_quantity_change.zero]
+description = "Counting an item up or down by 0. The app never sends this; an agent can meet it."
+other = "A change of quantity can't be 0."
+
+[error.item_not_found.missing]
+description = "Things and item screens: the item being read or changed no longer exists, for example another member deleted it a moment ago."
+other = "That item doesn't exist anymore."
+
+[error.too_many_items.limit]
+description = "Item screen: the household already has the most items it can have (20000), so a new one can't be added."
+other = "You've reached the limit of 20,000 items. Delete one to add another."
+
+[error.no_quantity.uncounted]
+description = "Counting an item up or down when it has no quantity, for example because another member just removed it."
+other = "This item has no quantity to count from. Set one first."
+
+[error.quantity_out_of_range.limit]
+description = "Counting an item up or down with the plus and minus keys: the result would be below 0 or above 9999, for example because another member counted at the same time."
+other = "A quantity goes from 0 to 9999. Nothing changed."
+
+[error.unavailable.items_busy]
+description = "Things and item screens: a change to an item did not go through because other changes to the household's places and items were still being made. Nothing changed; trying again works."
+other = "Other changes are being saved right now. Nothing changed. Try again in a moment."
+
+[error.unavailable.search_busy]
+description = "Things screen: the search for an item or a place could not be made because too many searches were being made at once."
+other = "The search is busy right now. Try again in a moment."
 
 [error.invalid_title.blank]
 description = "Task editor: the task's title is empty or only spaces."
@@ -718,11 +762,11 @@ description = "Task editor: the task's title holds invisible control characters 
 other = "That title has invisible characters that can't be used. Type it again."
 
 [error.invalid_notes.too_long]
-description = "Task editor: the task's notes are longer than 2000 characters (counted once the spaces and blank lines around them are removed)."
+description = "Task editor and item screen: the notes are longer than 2000 characters (counted once the spaces and blank lines around them are removed)."
 other = "Notes can't be longer than 2000 characters."
 
 [error.invalid_notes.characters]
-description = "Task editor: the task's notes hold invisible control characters other than line breaks (such as a tab), usually pasted by accident."
+description = "Task editor and item screen: the notes hold invisible control characters other than line breaks (such as a tab), usually pasted by accident."
 other = "The notes have invisible characters that can't be used, such as tabs. Type them again."
 
 [error.member_not_found.task_assignee]

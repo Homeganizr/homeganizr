@@ -10,6 +10,7 @@ import { ForgotPasswordScreen } from "./screens/ForgotPassword/ForgotPasswordScr
 import { ResetPasswordScreen } from "./screens/ResetPassword/ResetPasswordScreen";
 import { HouseScreen } from "./screens/House/HouseScreen";
 import { NowScreen } from "./screens/Now/NowScreen";
+import { ItemScreen } from "./screens/Things/ItemScreen";
 import { LabelScreen } from "./screens/Things/LabelScreen";
 import { PlaceScreen } from "./screens/Things/PlaceScreen";
 import { ThingsScreen } from "./screens/Things/ThingsScreen";
@@ -120,6 +121,7 @@ export function App() {
             <Route path="/tasks/new" element={<EditorScreen />} />
             <Route path="/tasks/:taskId" element={<EditorScreen />} />
             <Route path="/things" element={<ThingsScreen />} />
+            <Route path="/things/items/:itemId" element={<ItemScreen />} />
             <Route path="/things/:placeId" element={<PlaceScreen />} />
             <Route path="/things/:placeId/label" element={<LabelScreen />} />
             <Route path="/house" element={<HouseScreen />} />

@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { components } from "../api/gen/schema";
 import { applyAgentSettingsChanged, applyAgentTokensChanged } from "../agents/queries";
 import { applyDevicesChanged } from "../devices/queries";
+import { applyItemsChanged } from "../items/queries";
 import { applyInvitesChanged, applyMembersChanged } from "../members/queries";
 import { applyPlacesChanged } from "../places/queries";
 import { applyHouseholdChanged, applyMeUpdated, handleSessionEnded } from "../session/queries";
@@ -34,8 +35,12 @@ export function applyMessage(
       return applyMeUpdated(queryClient, message.me);
     case "places.changed":
       applyPlacesChanged(queryClient);
+      // Items move up with a deleted place, and their paths in the search results change.
+      applyItemsChanged(queryClient);
       // A place renamed, moved or deleted shows on tasks, so the lists and any open task are read again too.
       return applyTasksChanged(queryClient);
+    case "items.changed":
+      return applyItemsChanged(queryClient);
     case "household.changed":
       // The time zone changed. A tasks.changed message follows it, so Now, Upcoming and All tasks read their lists again.
       return applyHouseholdChanged(queryClient);

@@ -50,6 +50,7 @@ var migrations = []string{
 	"00025_invite_pending_link.sql",
 	"00026_invite_delivery_failed.sql",
 	"00027_places.sql",
+	"00028_items.sql",
 }
 
 // rollBackEmailStoredForm rolls back the migrations from the emails' stored
@@ -62,10 +63,17 @@ func rollBackEmailStoredForm(t *testing.T, url string) {
 	rollBackStoredFormBeforePlaces(t, url)
 }
 
-// rollBackPlaces rolls back the tree of places: the rooms are back.
+// rollBackPlaces rolls back the items and the tree of places: the rooms are
+// back.
 func rollBackPlaces(t *testing.T, url string) {
 	t.Helper()
+	rollBackItems(t, url)
 	assert.Equal(t, "00027_places.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
+}
+
+func rollBackItems(t *testing.T, url string) {
+	t.Helper()
+	assert.Equal(t, "00028_items.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 }
 
 func rollBackStoredFormBeforePlaces(t *testing.T, url string) {
@@ -708,6 +716,26 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"invites UPDATE(next_token_hash)",
 		"invites UPDATE(sent_at)",
 		"invites UPDATE(token_hash)",
+		"items INSERT(created_at)",
+		"items INSERT(expires_on)",
+		"items INSERT(household_id)",
+		"items INSERT(id)",
+		"items INSERT(minimum)",
+		"items INSERT(name)",
+		"items INSERT(name_key)",
+		"items INSERT(notes)",
+		"items INSERT(place_id)",
+		"items INSERT(quantity)",
+		"items INSERT(updated_at)",
+		"items SELECT",
+		"items UPDATE(expires_on)",
+		"items UPDATE(minimum)",
+		"items UPDATE(name)",
+		"items UPDATE(name_key)",
+		"items UPDATE(notes)",
+		"items UPDATE(place_id)",
+		"items UPDATE(quantity)",
+		"items UPDATE(updated_at)",
 		"members INSERT(colour)",
 		"members INSERT(created_at)",
 		"members INSERT(household_id)",
@@ -827,7 +855,7 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 	// Only the application role and the owner can execute the privileged functions
 	// (functions are callable by PUBLIC unless revoked).
 	for _, function := range []string{"sweep_expired_sessions()", "sweep_expired_household_confirmations()", "households_to_roll_forward()",
-		"remove_member(uuid,uuid,uuid,timestamptz)", "remove_place(uuid,uuid,uuid,timestamptz)", "withdraw_invite(uuid,uuid,uuid,timestamptz)",
+		"remove_member(uuid,uuid,uuid,timestamptz)", "remove_place(uuid,uuid,uuid,timestamptz)", "remove_item(uuid,uuid,uuid,timestamptz)", "withdraw_invite(uuid,uuid,uuid,timestamptz)",
 		"claim_invite(uuid,uuid,bytea)", "reset_member_password(uuid,uuid,bytea,text)", "supersede_password_resets(uuid,bytea)",
 		"sweep_expired_password_resets()", "issue_password_reset(uuid,uuid,bytea,bigint)", "hold_credential_verifier(uuid,uuid,text)"} {
 		t.Run(function, func(t *testing.T) {
@@ -1037,7 +1065,7 @@ func TestSoftDeleteRollbackRefusesToLoseRetainedRows(t *testing.T) {
 		'read', ARRAY['list_rooms'], now(), now() + interval '1 day')`, household, member)
 	require.NoError(t, err)
 
-	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 15, "00013 to 00027")
+	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 16, "00013 to 00028")
 	rollBackEvictableCounters(t, url)
 	assert.Equal(t, "00018_rate_limit_namespaces.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 	assert.Equal(t, "00017_sweep_without_waiting.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
@@ -1045,7 +1073,7 @@ func TestSoftDeleteRollbackRefusesToLoseRetainedRows(t *testing.T) {
 	assert.Equal(t, "00015_task_completions.sql", run(t, url, migrate.Down).One("migration rolled back").Str("migration_name"))
 	require.Len(t, run(t, url, migrate.Down).Find("migration rolled back"), 1)
 	require.Len(t, run(t, url, migrate.Down).Find("migration rolled back"), 1, "live rows alone permit downgrade")
-	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 15)
+	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 16)
 	rollBackPlaces(t, url) // the removals below are of the time of the rooms
 	app, err := migrate.OpenDB(appURL, migrate.LockTimeout)
 	require.NoError(t, err)
@@ -1102,7 +1130,7 @@ func TestSoftDeleteRollbackRefusesToLoseRetainedRows(t *testing.T) {
 	assert.Equal(t, "55000", pgErr.Code)
 	assert.Equal(t, "soft-delete rollback would lose retained data", pgErr.Message)
 	assert.Equal(t, before, snapshot("rooms"), "audit, identity metadata and replacements survive the refused rollback")
-	assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), 14, "00014 to 00027 are applied again; 00013 remained applied")
+	assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), 15, "00014 to 00028 are applied again; 00013 remained applied")
 	var forced bool
 	require.NoError(t, admin.QueryRowContext(ctx, `
 		SELECT bool_and(relforcerowsecurity) FROM pg_class
@@ -1127,7 +1155,7 @@ func TestSoftDeleteRollbackRefusesToLoseRetainedRows(t *testing.T) {
 		SELECT has_table_privilege('public.invites', 'DELETE')
 		   AND to_regprocedure('public.claim_invite(uuid,uuid,bytea)') IS NULL`).Scan(&oldClaimPath))
 	assert.True(t, oldClaimPath)
-	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 15)
+	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 16)
 }
 
 // A counter that exists when the namespaces arrive belongs to none, and the
@@ -1146,7 +1174,7 @@ func TestRateLimitsWithoutANamespaceKeepWorking(t *testing.T) {
 	_, err = db.ExecContext(ctx, `INSERT INTO rate_limits (key, window_start, hits) VALUES (sha256('old'::bytea), now(), 3)`)
 	require.NoError(t, err)
 
-	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 10, "00018 to 00027")
+	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 11, "00018 to 00028")
 	var namespace string
 	var hits int
 	require.NoError(t, db.QueryRowContext(ctx, `SELECT namespace, hits FROM rate_limits`).Scan(&namespace, &hits))
@@ -1221,7 +1249,7 @@ func TestEvictableCountersMigrations(t *testing.T) {
 	require.NoError(t, admin.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.columns
 		WHERE table_schema = 'public' AND column_name IN ('protected', 'ends_at') AND table_name IN ('sign_in_throttles', 'rate_limits')`).Scan(&columns))
 	assert.Zero(t, columns)
-	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 9)
+	require.Len(t, run(t, url, migrate.Up).Find("migration applied"), 10)
 	assert.Len(t, indexes(), 4)
 }
 
