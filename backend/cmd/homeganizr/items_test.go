@@ -153,7 +153,7 @@ func TestItemsAreListedInPages(t *testing.T) {
 		t.Helper()
 		return decodeAs[gen.Items](t, api.do(t, http.MethodGet, "/api/v1/places/"+home.String()+"/items"+query, ""), http.StatusOK)
 	}
-	long := strings.Repeat("\U00020000", 120) // the longest cursor there can be
+	long := strings.Repeat("\U00020000", 120) // the longest name once folded
 	expands := strings.Repeat("\u33C2", 120)  // each character is "a.m."
 	names := []string{expands, "Banane", "beurre", "Éclair", "eau", "Écran", "echelle", long}
 	for _, name := range names {
@@ -191,10 +191,9 @@ func TestItemsAreListedInPages(t *testing.T) {
 	assert.Len(t, page("?cursor="+*all.NextCursor).Items, 200)
 
 	bad := func(raw string) string { return "cursor=" + base64.RawURLEncoding.EncodeToString([]byte(raw)) }
-	id := strings.Repeat("i", 16)
 	for _, query := range []string{
-		"limit=0", "limit=201", "limit=x", "cursor=", "cursor=%20", "cursor=abc", "cursor=" + strings.Repeat("a", 701),
-		bad("short"), bad(id + "\x00"), bad(id + "\xff"), bad(id + strings.Repeat("x", 121)),
+		"limit=0", "limit=201", "limit=x", "cursor=", "cursor=%20", "cursor=abc", "cursor=" + strings.Repeat("a", 44),
+		bad("short"), bad(strings.Repeat("i", 16)), bad(strings.Repeat("i", 31)),
 	} {
 		requireRefusal(t, api.do(t, http.MethodGet, "/api/v1/places/"+home.String()+"/items?"+query, ""), http.StatusBadRequest, "invalid_request")
 	}

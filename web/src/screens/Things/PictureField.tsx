@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ServerMessage } from "../../api/serverMessage";
 import { Button } from "../../components/Button/Button";
 import { Dialog } from "../../components/Dialog/Dialog";
+import { reveal } from "../../lib/pinnedKeys";
 import { pictureProblem, pictureTypes } from "../../pictures/queries";
 import { sendNote } from "../../pictures/notes";
 import { unsentReporter } from "../../pictures/unsent";
@@ -76,10 +77,17 @@ export function PictureField({
     noteLine.current?.focus({ preventScroll: true });
   }, []);
 
-  // The key that was used may be gone (the empty view became the picture): the keyboard goes to one that stays.
+  // The key that was used may be gone (the empty view became the picture): the keyboard goes to one that stays. The
+  // picture or a note may also have pushed it behind keys pinned over the page: it and the note are scrolled clear.
   const [settled, setSettled] = useState(0);
   useEffect(() => {
-    if (settled && document.activeElement === document.body) root.current?.querySelector("button")?.focus();
+    if (!settled) return;
+    if (document.activeElement === document.body) root.current?.querySelector("button")?.focus();
+    const focused = document.activeElement;
+    // Somebody who went on to another field while the picture was sent is left there.
+    if (!focused || !root.current?.contains(focused)) return;
+    reveal(focused);
+    if (noteLine.current) reveal(noteLine.current);
   }, [settled]);
 
   // A removal is done, for the member, when the picture has left the screen: the lists may be read after the answer.
@@ -106,7 +114,10 @@ export function PictureField({
     event.target.value = "";
     if (!file || held()) return;
     const wrong = pictureProblem(file);
-    if (wrong) return setNote(wrong === "type" ? t("picture.wrongType") : t("picture.tooLarge"));
+    if (wrong) {
+      setNote(wrong === "type" ? t("picture.wrongType") : t("picture.tooLarge"));
+      return setSettled((count) => count + 1);
+    }
     busy.current = true;
     setPending("send");
     setNote(null);

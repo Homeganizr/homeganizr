@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FocusEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -9,6 +9,7 @@ import { EmptyState } from "../../components/EmptyState/EmptyState";
 import { TextInput } from "../../components/TextInput/TextInput";
 import { Heading, Label } from "../../components/Type/Type";
 import { useCounting } from "../../items/counting";
+import { keepClearOfKeys, pinnedKeys } from "../../lib/pinnedKeys";
 import { sendNote } from "../../pictures/notes";
 import { useItemPicture } from "../../pictures/queries";
 import { unsentReporter } from "../../pictures/unsent";
@@ -103,14 +104,6 @@ type FormProps = {
   setDeleting: (deleting: boolean) => void;
   onGone: () => void;
 };
-
-/**
- * The browser leaves a field partly behind the pinned keys where it is when the keyboard reaches it: it is scrolled
- * clear (the page's scroll padding says by how much). Not for a pointer press on a key, which must not move under it.
- */
-function reveal(event: FocusEvent) {
-  if (event.target.matches(":focus-visible")) event.target.scrollIntoView?.({ block: "nearest" });
-}
 
 function Form({ stored, places, setDeleting, onGone }: FormProps) {
   const { t } = useTranslation();
@@ -380,7 +373,7 @@ function Form({ stored, places, setDeleting, onGone }: FormProps) {
         {t("item.eyebrow")}
       </Label>
       <Heading look="h1">{title}</Heading>
-      <form ref={form} className={styles.form} onSubmit={submit} onFocus={reveal} noValidate>
+      <form ref={form} className={styles.form} onSubmit={submit} {...keepClearOfKeys} noValidate>
         <Panel id="item-what" title={t("item.whatPanel")}>
           <div className={styles.fields}>
             <TextInput label={t("item.name")} look="title" autoComplete="off" maxLength={600} {...fields.name} />
@@ -447,7 +440,7 @@ function Form({ stored, places, setDeleting, onGone }: FormProps) {
             </p>
           ) : null}
         </div>
-        <div className={styles.actions}>
+        <div ref={pinnedKeys} className={styles.actions}>
           <Button type="submit" variant="primary" aria-disabled={pending || undefined}>
             {t("item.saveKey")}
           </Button>

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/base64"
@@ -10,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -30,7 +30,7 @@ var (
 	ErrItemNotesTooLong     = errors.New("the item notes are longer than 2000 characters")
 	ErrItemNotesUnusable    = errors.New("the item notes hold characters that cannot be used")
 	ErrItemExpiry           = errors.New("the item expiry date is outside the years accepted")
-	ErrItemCursor           = errors.New("the cursor is not one the server made")
+	ErrItemCursor           = errors.New("the cursor does not have the form of one")
 	ErrItemNotFound         = errors.New("there is no such item in the household")
 	ErrItemPlaceNotFound    = errors.New("the item's place is not a place of the household")
 	ErrTooManyItems         = errors.New("the household already has the most items it can have")
@@ -103,19 +103,22 @@ type ItemEdit struct {
 // regard to case and accents, without their notes: at most limit of them (1 to
 // MaxItemsPage), those after cursor, which is "" for the first page or the
 // next of the page before. next is "" on the last page. A place that is not
-// the household's is ErrPlaceNotFound, a cursor the server did not make
-// ErrItemCursor.
+// the household's is ErrPlaceNotFound, a cursor that does not have the form of
+// one ErrItemCursor.
 func (s *ItemService) List(ctx context.Context, place uuid.UUID, cursor string, limit int) (items []store.Item, next string, err error) {
 	if _, ok := auth.From(ctx); !ok {
 		return nil, "", errNotSignedIn
 	}
-	after, err := readItemCursor(cursor)
+	from, err := readItemCursor(cursor)
 	if err != nil {
 		return nil, "", err
 	}
 	limit = min(max(limit, 1), MaxItemsPage)
 	err = s.Tx.DoSnapshot(ctx, func(ctx context.Context) error {
-		var err error
+		after, err := s.resume(ctx, from)
+		if err != nil {
+			return err
+		}
 		items, err = s.Items.ListIn(ctx, place, after, limit+1)
 		if err != nil {
 			return err
@@ -133,32 +136,79 @@ func (s *ItemService) List(ctx context.Context, place uuid.UUID, cursor string, 
 		return nil, "", err
 	}
 	if len(items) > limit {
+		next = itemCursor{last: items[limit-1].ID, following: items[limit].ID}.String()
 		items = items[:limit]
-		next = itemCursor(items[limit-1])
 	}
 	return items, next, nil
 }
 
-// itemCursor is the position just after the item, as text: its id, then its
-// name key.
-func itemCursor(item store.Item) string {
-	return base64.RawURLEncoding.EncodeToString(append(item.ID[:], item.NameKey...))
+// itemCursor says where the next page starts by the ids of two items: the
+// last of the page and the one that followed it. A cursor goes into the
+// address, which is logged on the way, so it holds nothing a member typed.
+// The zero value is the first page.
+type itemCursor struct{ last, following uuid.UUID }
+
+func (c itemCursor) String() string {
+	return base64.RawURLEncoding.EncodeToString(append(c.last[:], c.following[:]...))
 }
 
-func readItemCursor(cursor string) (store.ItemPosition, error) {
+func readItemCursor(cursor string) (itemCursor, error) {
 	if cursor == "" {
-		return store.ItemPosition{}, nil
+		return itemCursor{}, nil
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(cursor)
-	if err != nil || len(raw) < len(uuid.UUID{}) {
-		return store.ItemPosition{}, ErrItemCursor
+	if err != nil || len(raw) != 2*len(uuid.UUID{}) {
+		return itemCursor{}, ErrItemCursor
 	}
-	id, key := uuid.UUID(raw[:len(uuid.UUID{})]), string(raw[len(uuid.UUID{}):])
-	// PostgreSQL refuses a text that holds the character 0.
-	if !utf8.ValidString(key) || strings.ContainsRune(key, 0) || utf8.RuneCountInString(key) > maxItemNameKey {
-		return store.ItemPosition{}, ErrItemCursor
+	return itemCursor{last: uuid.UUID(raw[:len(uuid.UUID{})]), following: uuid.UUID(raw[len(uuid.UUID{}):])}, nil
+}
+
+// resume is the position the cursor's page starts after, from where its two
+// items are in the order now: after the last one and before the following
+// one, whichever comes first. So a rename or a deletion of one of them between
+// two pages leaves none out: some may come again. If both are renamed, or one
+// renamed and the other deleted, unchanged items can be left out: only reading
+// again from the first page is sure to give them all. An item moved elsewhere
+// keeps its position. An id that is not a current item of the household (deleted,
+// another household's, made up) is passed over; with neither, the list starts
+// again from the first page.
+func (s *ItemService) resume(ctx context.Context, c itemCursor) (store.ItemPosition, error) {
+	var from store.ItemPosition
+	found := false
+	for _, anchor := range []struct {
+		id     uuid.UUID
+		before bool
+	}{{c.last, false}, {c.following, true}} {
+		if anchor.id == uuid.Nil {
+			continue
+		}
+		item, err := s.Items.Get(ctx, anchor.id)
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return store.ItemPosition{}, err
+		}
+		at := store.ItemPosition{NameKey: item.NameKey, ID: item.ID}
+		if anchor.before {
+			at.ID = previousID(at.ID)
+		}
+		if !found || cmp.Or(strings.Compare(at.NameKey, from.NameKey), bytes.Compare(at.ID[:], from.ID[:])) < 0 {
+			from, found = at, true
+		}
 	}
-	return store.ItemPosition{NameKey: key, ID: id}, nil
+	return from, nil
+}
+
+// previousID is the id just below this one in the order of ids.
+func previousID(id uuid.UUID) uuid.UUID {
+	for i := len(id) - 1; i >= 0; i-- {
+		id[i]--
+		if id[i] != 0xff {
+			break
+		}
+	}
+	return id
 }
 
 // itemNameKey is what lists order the item by: the first maxItemNameKey

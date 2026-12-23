@@ -1,8 +1,9 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { onlineManager } from "@tanstack/react-query";
 import type { components } from "../../api/gen/schema";
 import { countQuietMs, countTimeoutMs } from "../../items/counting";
-import { signOutWaitMs } from "../../session/queries";
+import { sessionKeys, signOutWaitMs } from "../../session/queries";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { json, mockSession, notSignedIn, renderApp, sam, testHome } from "../../test/server";
 
@@ -160,20 +161,173 @@ test("signing out inside the wait sends the count and waits for its answer befor
   await waitFor(() => expect(count("DELETE /api/v1/session")).toBe(1));
 });
 
-test("a stalled count does not hold up sign-out for more than the cap", async () => {
-  await open({
-    [counts]: () => new Promise<Response>(() => undefined),
-    "DELETE /api/v1/session": () => new Response(null, { status: 204 }),
-  });
+const signOut = () => screen.getAllByRole("button", { name: "Sign out" })[0]!;
+const signedOut = "DELETE /api/v1/session";
+const notSaved = "A count may not have been saved.";
+const gone = () => new Response(null, { status: 204 });
+const signInScreen = () => screen.findByRole("heading", { level: 1, name: "Welcome home" });
+
+test("a slow count is waited for, and when all is saved sign-in says nothing", async () => {
+  const slow = held(() => json(200, { ...bulbs, quantity: 3 }));
+  await open({ [counts]: slow.handler, [signedOut]: gone });
   vi.useFakeTimers({ shouldAdvanceTime: true });
   press("Bulbs");
-  act(() => screen.getByRole("button", { name: "Sign out" }).click());
+  act(() => signOut().click());
   await act(() => vi.advanceTimersByTimeAsync(signOutWaitMs - 500));
   expect(count(counts)).toBe(1);
-  expect(count("DELETE /api/v1/session")).toBe(0);
-  expect(screen.getByRole("button", { name: "Sign out" })).toHaveAttribute("aria-disabled", "true");
-  await act(() => vi.advanceTimersByTimeAsync(600));
-  await waitFor(() => expect(count("DELETE /api/v1/session")).toBe(1));
+  expect(count(signedOut)).toBe(0);
+  expect(signOut()).toHaveAttribute("aria-disabled", "true");
+  act(() => slow.release());
+  await signInScreen();
+  expect(count(signedOut)).toBe(1);
+  expect(screen.queryByText(notSaved)).toBeNull();
+});
+
+test("a stalled count does not stop one press from signing out, and sign-in says so until the next sign-in", async () => {
+  await open({
+    [counts]: () => new Promise<Response>(() => undefined),
+    [signedOut]: gone,
+    "POST /api/v1/session": () => json(200, sam),
+  });
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  press("Bulbs");
+  act(() => signOut().click());
+  await act(() => vi.advanceTimersByTimeAsync(signOutWaitMs));
+  await signInScreen();
+  expect(count(signedOut)).toBe(1);
+  expect(await screen.findByText(notSaved)).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent(notSaved);
+  expect(screen.queryByText(/Bulbs/)).toBeNull();
+  await user.type(screen.getByLabelText("Email"), "sam@example.com");
+  await user.type(screen.getByLabelText("Password"), "correct horse battery{Enter}");
+  await waitFor(() => expect(screen.queryByRole("heading", { name: "Welcome home" })).toBeNull());
+  expect(screen.queryByText(notSaved)).toBeNull();
+});
+
+test("a refused count does not stop one press from signing out, and sign-in says so", async () => {
+  await open({ [counts]: () => error(429, "too_many_requests"), [signedOut]: gone });
+  press("Bulbs");
+  act(() => signOut().click());
+  await signInScreen();
+  expect(count(signedOut)).toBe(1);
+  expect(await screen.findByText(notSaved)).toBeVisible();
+});
+
+test("a count that failed after the member left, with no note seen, is said on sign-in", async () => {
+  const { navigate } = await open({ [counts]: () => error(429, "too_many_requests"), [signedOut]: gone });
+  press("Bulbs");
+  act(() => navigate("/house"));
+  await screen.findByRole("heading", { level: 1, name: "House" });
+  await sent(counts, [{ delta: 1 }]);
+  await pause(50);
+  act(() => signOut().click());
+  await signInScreen();
+  expect(count(signedOut)).toBe(1);
+  expect(await screen.findByText(notSaved)).toBeVisible();
+});
+
+test("a sign-out that fails says only that, and the member stays signed in", async () => {
+  await open({ [counts]: () => error(429, "too_many_requests"), [signedOut]: () => error(503, "unavailable") });
+  press("Bulbs");
+  act(() => signOut().click());
+  expect(await screen.findByText(/We couldn't sign you out/)).toBeVisible();
+  expect(count(signedOut)).toBe(1);
+  expect(screen.queryByText(notSaved)).toBeNull();
+});
+
+test("a window closed during the wait sends the sign-out at once, kept alive, and only once", async () => {
+  let keptAlive: boolean | undefined;
+  await open({
+    [counts]: () => new Promise<Response>(() => undefined),
+    [signedOut]: (request) => ((keptAlive = request.keepalive), gone()),
+  });
+  press("Bulbs");
+  act(() => signOut().click());
+  await sent(counts, [{ delta: 1 }]);
+  act(() => void window.dispatchEvent(new Event("pagehide")));
+  await waitFor(() => expect(count(signedOut)).toBe(1), { timeout: 500 });
+  expect(keptAlive).toBe(true);
+  await signInScreen();
+  expect(count(signedOut)).toBe(1);
+});
+
+test("a session that ended during the wait sends no sign-out", async () => {
+  let ended = false;
+  await open({
+    "GET /api/v1/me": () => (ended ? notSignedIn() : json(200, sam)),
+    [counts]: () => new Promise<Response>(() => undefined),
+  });
+  const live = socket();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  press("Bulbs");
+  act(() => signOut().click());
+  ended = true;
+  act(() => live.receive({ type: "session.ended" }));
+  await signInScreen();
+  await act(() => vi.advanceTimersByTimeAsync(signOutWaitMs + countQuietMs));
+  expect(count(signedOut)).toBe(0);
+  expect(count(counts)).toBe(1);
+  expect(await screen.findByText(notSaved)).toBeVisible();
+});
+
+test("a press behind a count on its way is sent at once when sign-out is pressed", async () => {
+  const slow = held(() => json(200, { ...bulbs, quantity: 3 }));
+  let requests = 0;
+  await open({
+    [counts]: () => ((requests += 1) === 1 ? slow.handler() : json(200, { ...bulbs, quantity: 4 })),
+    [signedOut]: gone,
+  });
+  press("Bulbs");
+  await sent(counts, [{ delta: 1 }]);
+  press("Bulbs");
+  act(() => signOut().click());
+  await waitFor(() => expect(server.bodies[counts]).toEqual([{ delta: 1 }, { delta: 1 }]), { timeout: 300 });
+  act(() => slow.release());
+  await signInScreen();
+  expect(screen.queryByText(notSaved)).toBeNull();
+});
+
+test("a press made while sign-out is waiting is counted before the session ends", async () => {
+  const slow = held(() => json(200, { ...bulbs, quantity: 3 }));
+  await open({ [counts]: slow.handler, [fuseCounts]: () => json(200, { ...fuses, quantity: 8 }), [signedOut]: gone });
+  press("Bulbs");
+  act(() => signOut().click());
+  await sent(counts, [{ delta: 1 }]);
+  press("Fuses");
+  act(() => slow.release());
+  await waitFor(() => expect(count(signedOut)).toBe(1), { timeout: 2000 });
+  expect(server.requests.indexOf(fuseCounts)).toBeGreaterThan(-1);
+  expect(server.requests.indexOf(fuseCounts)).toBeLessThan(server.requests.indexOf(signedOut));
+});
+
+test("two presses on Sign out while a count is on its way send one request", async () => {
+  const slow = held(() => json(200, { ...bulbs, quantity: 3 }));
+  await open({ [counts]: slow.handler, [signedOut]: gone });
+  press("Bulbs");
+  act(() => {
+    signOut().click();
+    signOut().click();
+  });
+  act(() => slow.release());
+  await waitFor(() => expect(count(signedOut)).toBe(1));
+  await pause(100);
+  expect(count(signedOut)).toBe(1);
+});
+
+test("a window hidden on another screen sends what was still waiting behind a count", async () => {
+  const slow = held(() => json(200, { ...bulbs, quantity: 3 }));
+  let requests = 0;
+  const { navigate } = await open({
+    [counts]: () => ((requests += 1) === 1 ? slow.handler() : json(200, { ...bulbs, quantity: 4 })),
+  });
+  press("Bulbs");
+  await sent(counts, [{ delta: 1 }]);
+  press("Bulbs");
+  act(() => navigate("/house"));
+  await screen.findByRole("heading", { level: 1, name: "House" });
+  act(() => void window.dispatchEvent(new Event("pagehide")));
+  await waitFor(() => expect(server.bodies[counts]).toEqual([{ delta: 1 }, { delta: 1 }]), { timeout: 300 });
 });
 
 test("a session that ended within the wait sends nothing", async () => {
@@ -234,4 +388,50 @@ test("an answer to Save after the member left does not pull them back", async ()
   act(() => slow.release());
   await pause(100);
   expect(location()).toBe("/now");
+});
+
+test("a window hidden during the wait sends the sign-out at once", async () => {
+  await open({ [counts]: () => new Promise<Response>(() => undefined), [signedOut]: gone });
+  press("Bulbs");
+  act(() => signOut().click());
+  await sent(counts, [{ delta: 1 }]);
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(count(signedOut)).toBe(1), { timeout: 500 });
+});
+
+test("offline, sign-out fails into its note and the key is free again", async () => {
+  await open({ [signedOut]: () => Promise.reject(new TypeError("offline")) });
+  act(() => onlineManager.setOnline(false));
+  try {
+    act(() => signOut().click());
+    expect(await screen.findByText(/We couldn't sign you out/)).toBeVisible();
+    await waitFor(() => expect(signOut()).not.toHaveAttribute("aria-disabled"));
+  } finally {
+    act(() => onlineManager.setOnline(true));
+  }
+});
+
+test("a note about a count is brought into view", async () => {
+  const scrolled: Element[] = [];
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolled.push(this);
+  };
+  try {
+    await open({ [counts]: () => error(429, "too_many_requests") });
+    press("Bulbs");
+    const note = await screen.findByText(/may not have been saved/, undefined, { timeout: 2000 });
+    await waitFor(() => expect(scrolled).toContain(note));
+  } finally {
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  }
+});
+
+test("a sign-in seen in another tab's answer drops the line about a count", async () => {
+  const { client } = await open({ [counts]: () => error(429, "too_many_requests"), [signedOut]: gone });
+  press("Bulbs");
+  act(() => signOut().click());
+  expect(await screen.findByText(notSaved)).toBeVisible();
+  await act(() => client.refetchQueries({ queryKey: sessionKeys.me }));
+  expect(client.getQueryData(sessionKeys.countNotSaved)).toBeUndefined();
 });

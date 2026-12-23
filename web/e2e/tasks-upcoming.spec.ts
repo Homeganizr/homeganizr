@@ -439,10 +439,13 @@ for (const viewport of [phone, computer]) {
         await createTask(context.request, { title: "File the form", when: { mode: "deadline", date: deadline } });
         await openFrozen(page);
         await expect(up.row(page, deadline, "File the form")).toContainText("Deadline");
+        const completed = answerOf(page, "complete");
         await up.check(page, deadline, "File the form").click();
         await expect(up.undoDone(page, deadline, "File the form")).toBeVisible();
         await clock.advance(page, undoMs + foldMs);
         await expect(up.row(page, deadline, "File the form")).toHaveCount(0);
+        // the page's clock is frozen, so no real time has passed: leaving now would abort the request still on its way
+        expect((await completed).status()).toBe(200);
         await page.clock.resume();
         await openNow(page);
         await expect(now.row(page, "File the form")).toHaveCount(0);

@@ -1,8 +1,10 @@
-import { useCallback, useRef, useSyncExternalStore, useState } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import {
   mutationOptions,
   queryOptions,
   replaceEqualDeep,
+  skipToken,
+  useIsMutating,
   useMutation,
   useMutationState,
   useQuery,
@@ -35,6 +37,8 @@ export const sessionKeys = {
   householdCreation: publicKey("any", "household-creation"),
   /** Set (to true) when the person chose to sign out, so that signing in again does not send them back to where they were. */
   signedOut: sessionKey("signed-out"),
+  /** Set (to true) when the session was ended with a count not confirmed saved, for the sign-in screen to say. */
+  countNotSaved: sessionKey("count-not-saved"),
 };
 
 /** Mutation keys, so that a screen can say when a request failed and the language save is one request wherever it starts. */
@@ -63,6 +67,9 @@ export const meQuery = () =>
       }
       const answer = res.response.status === 401 ? null : ensureOk(res);
       if (!isCurrent(client, asked)) return client.getQueryData<Me | null>(sessionKeys.me) ?? null;
+      // Somebody is signed in again (from another tab, say): what was left for the sign-in screen is over. Not while a
+      // sign-out of this window is on its way, whose old cookie still answers.
+      if (answer && state.signingOut.size === 0) client.removeQueries({ queryKey: sessionKeys.countNotSaved });
       const shown = client.getQueryData<Me | null>(sessionKeys.me);
       // Somebody else: the cookie changed hands (another tab signed in). That is a new session, not an update of this one.
       if (answer && shown && shown.member.id !== answer.member.id) replaceSession(client);
@@ -484,6 +491,7 @@ function startSession(queryClient: QueryClient, me: Me) {
   void queryClient.cancelQueries({ queryKey: sessionKeys.me });
   removeMemberQueries(queryClient);
   queryClient.removeQueries({ queryKey: sessionKeys.signedOut });
+  queryClient.removeQueries({ queryKey: sessionKeys.countNotSaved });
   queryClient.setQueryData(sessionKeys.me, commit(queryClient, me));
 }
 
@@ -773,16 +781,60 @@ export function useRequestPasswordReset() {
 }
 
 /**
- * The longest sign-out waits for them: a member who pressed it on a shared device and walked away must not stay signed
- * in behind a stalled connection. What is not answered by then may be lost, which is the lesser harm.
+ * The longest sign-out waits for them, all together: one press always ends the session, so that a member who walked away
+ * from a shared device is not left signed in behind a refused or stalled request.
  */
 export const signOutWaitMs = 3_000;
 
+/** What has to reach the server while the session is still there, when the person asks to sign out (pending counts). */
+export const beforeSignOut = new Set<{
+  /** Sends what is pending. What to wait for (false: not saved), or null when nothing is on its way. */
+  send: (queryClient: QueryClient) => Promise<boolean> | null;
+  /** Something was not saved and the member has not been told. */
+  lost: (queryClient: QueryClient) => boolean;
+}>();
+
+const sendPending = (queryClient: QueryClient) => [...beforeSignOut].flatMap((work) => work.send(queryClient) ?? []);
+
 /**
- * What has to reach the server while the session is still there, when the person asks to sign out (pending counts).
- * Each returns what to wait for, or null when there is nothing.
+ * Waits for what is pending, at most `signOutWaitMs`: true when all of it was confirmed saved. A window closed or hidden
+ * during the wait may not get to wait any longer: `leaving` is called at once.
  */
-export const beforeSignOut = new Set<(queryClient: QueryClient) => Promise<unknown> | null>();
+async function savedInTime(queryClient: QueryClient, first: Promise<boolean>[], leaving: () => void) {
+  let over = false;
+  let stop = () => {};
+  const cut = new Promise<false>((resolve) => {
+    const gone = () => {
+      leaving();
+      resolve(false);
+    };
+    const hidden = () => {
+      if (document.visibilityState === "hidden") gone();
+    };
+    const timer = setTimeout(() => resolve(false), signOutWaitMs);
+    window.addEventListener("pagehide", gone);
+    document.addEventListener("visibilitychange", hidden);
+    stop = () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", gone);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  });
+  const all = (async () => {
+    let saved = true;
+    // Asked again until nothing is left: the person may have pressed on while waiting.
+    for (let waits = first; waits.length > 0 && !over; waits = over ? [] : sendPending(queryClient)) {
+      saved = (await Promise.all(waits)).every(Boolean) && saved;
+    }
+    return saved;
+  })();
+  try {
+    return await Promise.race([all, cut]);
+  } finally {
+    over = true;
+    stop();
+  }
+}
 
 /**
  * Chooses a new password with a reset link (resetPassword) and starts the member's session through the same barriers
@@ -808,39 +860,77 @@ export function useResetPassword() {
 export const signOutMutation = (queryClient: QueryClient) =>
   mutationOptions({
     mutationKey: sessionMutationKeys.signOut,
+    // Offline, it is attempted and fails into its note, rather than waiting in the library's queue with the key busy.
+    networkMode: "always",
     mutationFn: async () => {
       const startedIn = stateOf(queryClient).epoch;
+      const sameStill = () => stateOf(queryClient).epoch === startedIn;
       const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(), signOutTimeout);
-      const request = api.DELETE("/api/v1/session", { signal: abort.signal });
-      const settled = request.then(
-        () => undefined,
-        () => undefined,
-      );
-      const { signingOut } = stateOf(queryClient);
-      signingOut.add(settled);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const remove = () =>
+        api.DELETE("/api/v1/session", {
+          signal: abort.signal,
+          // Sent so that leaving the page does not cancel it.
+          keepalive: true,
+        });
+      let request: ReturnType<typeof remove> | undefined;
+      let settled: Promise<void> | undefined;
+      const send = () => {
+        if (request) return;
+        // The person chose this, and it is known before the request is sent: the server's `session.ended` can reach
+        // this tab before the answer, and must not be taken for a session that ran out where the person was. Nothing
+        // watches this flag, so it would be collected after five minutes; it lasts until the next sign-in.
+        queryClient.setQueryDefaults(sessionKeys.signedOut, { gcTime: Infinity });
+        queryClient.setQueryData(sessionKeys.signedOut, true);
+        timer = setTimeout(() => abort.abort(), signOutTimeout);
+        request = remove();
+        settled = request.then(
+          () => undefined,
+          () => undefined,
+        );
+        stateOf(queryClient).signingOut.add(settled);
+      };
+      // For the sign-in screen, which is all that is left to say it on.
+      const noteNotSaved = () => {
+        queryClient.setQueryDefaults(sessionKeys.countNotSaved, { gcTime: Infinity });
+        queryClient.setQueryData(sessionKeys.countNotSaved, true);
+      };
+
+      let saved = ![...beforeSignOut].some((work) => work.lost(queryClient));
+      const waits = sendPending(queryClient);
+      // With nothing to wait for, the request goes at once.
+      if (waits.length > 0) {
+        const inTime = await savedInTime(queryClient, waits, () => {
+          if (!sameStill()) return;
+          noteNotSaved();
+          send();
+        });
+        saved = inTime && saved;
+      }
+      // The session ended meanwhile: there is nothing to sign out of, and a newer one is not to be ended.
+      if (!request && !sameStill()) {
+        if (!saved && !queryClient.getQueryData(sessionKeys.me)) noteNotSaved();
+        return;
+      }
+      if (!saved) noteNotSaved();
+      send();
       try {
-        const res = await request;
+        const res = await request!;
         if (!res.response.ok) throw new Error(`sign-out failed (${res.response.status})`);
       } catch (error) {
         // Given up with no answer: a failure only if the person is still signed in; if the session ended meanwhile, it is done.
-        if (!abort.signal.aborted || stateOf(queryClient).epoch === startedIn) throw error;
+        if (!abort.signal.aborted || sameStill()) throw error;
       } finally {
         clearTimeout(timer);
-        signingOut.delete(settled);
+        stateOf(queryClient).signingOut.delete(settled!);
       }
     },
-    onMutate: () => {
-      // The person chose this, and it is known from the start: the server's `session.ended` can reach this tab before
-      // the answer to the request, and must not be taken for a session that ran out where the person was. Nothing
-      // watches this flag, so it would be collected after five minutes; it lasts until the next sign-in.
-      queryClient.setQueryDefaults(sessionKeys.signedOut, { gcTime: Infinity });
-      queryClient.setQueryData(sessionKeys.signedOut, true);
-      return momentOf(queryClient);
-    },
+    onMutate: () => momentOf(queryClient),
     // Still the same session: the person did not sign out after all. (If it ended meanwhile, they did.)
     onError: (_error, _variables, context) => {
-      if (context && sameSession(queryClient, context)) queryClient.removeQueries({ queryKey: sessionKeys.signedOut });
+      if (!context || !sameSession(queryClient, context)) return;
+      queryClient.removeQueries({ queryKey: sessionKeys.signedOut });
+      queryClient.removeQueries({ queryKey: sessionKeys.countNotSaved });
     },
     onSuccess: (_data, _variables, context) => {
       if (sameSession(queryClient, context)) endSession(queryClient);
@@ -851,23 +941,14 @@ export function useSignOut() {
   const queryClient = useQueryClient();
   const once = useSingleShot();
   const mutation = useMutation(signOutMutation(queryClient));
-  // The wait for counts comes before the request: the key looks busy through both.
-  const [waiting, setWaiting] = useState(false);
+  // Shared by every Sign out key: busy while the counts are waited for and while the request is on its way.
+  const isPending = useIsMutating({ mutationKey: sessionMutationKeys.signOut }) > 0;
   // One press, one request. A failure is shown by useSignOutFailed.
   const mutate = () =>
     void once(async () => {
-      const waits = [...beforeSignOut].flatMap((send) => send(queryClient) ?? []);
-      // With nothing to wait for, the request goes at once, within the press.
-      if (waits.length > 0) {
-        setWaiting(true);
-        let cap: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([Promise.all(waits), new Promise((resolve) => (cap = setTimeout(resolve, signOutWaitMs)))]);
-        clearTimeout(cap);
-      }
       await mutation.mutateAsync().catch(() => undefined);
-      setWaiting(false);
     });
-  return { ...mutation, isPending: waiting || mutation.isPending, mutate };
+  return { ...mutation, isPending, mutate };
 }
 
 /** Whether the last attempt to sign out failed: the person is still signed in and should be told. */
@@ -877,4 +958,9 @@ export function useSignOutFailed(): boolean {
     select: (mutation) => mutation.state.status,
   });
   return statuses.at(-1) === "error";
+}
+
+/** Whether a count was not confirmed saved when this window signed out. Until the next sign-in. */
+export function useCountNotSaved(): boolean {
+  return useQuery({ queryKey: sessionKeys.countNotSaved, queryFn: skipToken, gcTime: Infinity }).data === true;
 }

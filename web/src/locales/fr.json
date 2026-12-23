@@ -315,6 +315,7 @@
       "player": "Connexion joueur",
       "welcome": "Bienvenue à la maison",
       "intro": "Connecte-toi avec l'e-mail que ton foyer a utilisé pour t'ajouter.",
+      "countNotSaved": "Un décompte n'a peut-être pas été enregistré.",
       "email": "E-mail",
       "emailPlaceholder": "toi@exemple.fr",
       "password": "Mot de passe",

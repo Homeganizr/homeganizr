@@ -917,11 +917,17 @@ paths:
           required: false
           description: >-
             The next_cursor of the page before, as it was given. Leave it out
-            for the first page.
+            for the first page. It is made from two items, the last of that page
+            and the one after it. If one of them has been renamed or deleted
+            since, some items may come again (match items by id), and if both
+            have been deleted the answer is the first page. If both have been
+            renamed, or one renamed and the other deleted, items that did not
+            change can also be left out: to be sure of the whole list, read it
+            again from the first page.
           schema:
             type: string
             minLength: 1
-            maxLength: 700
+            maxLength: 43
             pattern: "^[A-Za-z0-9_-]+$"
         - name: limit
           in: query
@@ -4345,10 +4351,10 @@ components:
             $ref: "#/components/schemas/ItemRow"
         next_cursor:
           type: string
-          maxLength: 700
+          maxLength: 43
           description: >-
-            Where the next page starts: send it as cursor. Its content means
-            nothing outside the server. Absent on the last page.
+            Where the next page starts: send it as cursor. It holds item ids
+            only, and its form may change. Absent on the last page.
     CreateItemRequest:
       type: object
       additionalProperties: false

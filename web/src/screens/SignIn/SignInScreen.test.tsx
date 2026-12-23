@@ -160,7 +160,7 @@ test("a refusal and a missing field are announced as alerts, not as polite statu
   expect(within(screen.getByRole("alert")).getByText("Enter your email and your password.")).toBeInTheDocument();
   await fillIn(user);
   expect(await within(screen.getByRole("alert")).findByText(message, { exact: false })).toBeInTheDocument();
-  expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  expect(screen.getByRole("status")).toBeEmptyDOMElement();
 });
 
 describe("a note follows the language", () => {

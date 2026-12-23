@@ -277,7 +277,7 @@ var ownFormats = []string{
 	"the access is neither read nor read_write",
 	"the application role named by migrate.app-role does not exist: create it before migrating (see docs/deployment.md)",
 	"the change of quantity is zero",
-	"the cursor is not one the server made",
+	"the cursor does not have the form of one",
 	"the database is not empty after reverting every migration",
 	"the database is not in the UTF8 server encoding, which the emails need: create it with ENCODING 'UTF8' (see docs/deployment.md), then migrate again",
 	"the database role of database-url can bypass row-level security: serve needs the application role (see docs/deployment.md)",

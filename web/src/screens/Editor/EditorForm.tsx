@@ -17,6 +17,7 @@ import { TextInput } from "../../components/TextInput/TextInput";
 import { Toggle } from "../../components/Toggle/Toggle";
 import { Label } from "../../components/Type/Type";
 import { useFormat } from "../../i18n/format";
+import { keepClearOfKeys, pinnedKeys } from "../../lib/pinnedKeys";
 import { useSingleShot } from "../../lib/useSingleShot";
 import type { HouseholdMember } from "../../members/queries";
 import type { Place } from "../../places/queries";
@@ -503,6 +504,7 @@ export function EditorForm({
       className={taskId && !policyShown(draft) ? `${styles.editor} ${styles.withoutPolicy}` : styles.editor}
       ref={form}
       onSubmit={submit}
+      {...keepClearOfKeys}
       noValidate
     >
       <Panel id={whatId} title={t("screens.editor.whatPanel")}>
@@ -939,7 +941,7 @@ export function EditorForm({
           )}
         </div>
         <EditorNote id={noteIds.save} text={problems.save} />
-        <div className={styles.actions}>
+        <div ref={pinnedKeys} className={styles.actions}>
           <Button
             type="submit"
             variant="primary"

@@ -16,7 +16,9 @@ import { invalidateItems, readNumberOf, readsSoFar } from "./queries";
  * - otherwise over the latest read, so that the counts of others show between two presses.
  *
  * The queue belongs to the session, not to a screen: a run is sent when the member leaves, and its answer is still
- * heard. A refused or failed change drops what was pending, never sends it again, and says so.
+ * heard. When the window is hidden or closed, what is pending is sent at once, beside a request on its way. A refused
+ * or failed change drops what was pending, never sends it again, and says so. Signing out waits a little for the
+ * answers, and says on the sign-in screen when one did not confirm (see `beforeSignOut`).
  */
 export const countQuietMs = 700;
 export const quantityLimit = 9999;
@@ -29,8 +31,11 @@ type Entry = {
   name: string;
   /** Added up, not sent yet. */
   pending: number;
-  /** On its way. */
+  /** On its way: the sum of the changes, and how many requests carry them. */
   inflight: number;
+  out: number;
+  /** How many requests were refused or got no answer. */
+  failures: number;
   /** The quantity the changes are laid over: kept up to date by each draw while nothing is on its way. */
   base: number;
   /** The last answer, and how many reads had started when it came. */
@@ -42,7 +47,8 @@ type Entry = {
 };
 
 type Snapshot = { version: number; problem: CountProblem | null };
-type Counting = { epoch: number; items: Map<string, Entry>; snapshot: Snapshot };
+/** `unseen`: the problem has not been on screen yet. */
+type Counting = { epoch: number; items: Map<string, Entry>; snapshot: Snapshot; unseen: boolean };
 
 const stores = new WeakMap<QueryClient, Counting>();
 const listeners = new WeakMap<QueryClient, Set<() => void>>();
@@ -53,7 +59,7 @@ function storeOf(queryClient: QueryClient): Counting {
   let store = stores.get(queryClient);
   if (!store || store.epoch !== epoch) {
     store?.items.forEach((entry) => clearTimeout(entry.timer));
-    store = { epoch, items: new Map(), snapshot: nothing };
+    store = { epoch, items: new Map(), snapshot: nothing, unseen: false };
     stores.set(queryClient, store);
   }
   return store;
@@ -75,7 +81,7 @@ const clamp = (value: number) => Math.min(quantityLimit, Math.max(0, value));
 function shownOf(store: Counting, itemId: string, quantity: number | undefined, read: number): number | undefined {
   const entry = store.items.get(itemId);
   if (!entry || quantity === undefined) return quantity;
-  if (entry.inflight === 0) entry.base = entry.saved && read <= entry.saved.after ? entry.saved.quantity : quantity;
+  if (entry.out === 0) entry.base = entry.saved && read <= entry.saved.after ? entry.saved.quantity : quantity;
   return clamp(entry.base + entry.inflight + entry.pending);
 }
 
@@ -114,29 +120,41 @@ function reasonOf(error: unknown): CountProblem["reason"] {
   return code === "item_not_found" ? "gone" : "failed";
 }
 
-/** One request per item at a time. */
+/** One request per item at a time, except when the window is hidden or closed (see `flushForGood`). */
 function send(queryClient: QueryClient, store: Counting, itemId: string) {
   const entry = store.items.get(itemId);
-  if (!entry || !alive(queryClient, store) || entry.inflight !== 0 || entry.pending === 0) return;
+  if (!entry || !alive(queryClient, store) || entry.out !== 0 || entry.pending === 0) return;
+  dispatch(queryClient, store, itemId, entry);
+}
+
+function dispatch(queryClient: QueryClient, store: Counting, itemId: string, entry: Entry) {
   clearTimeout(entry.timer);
   entry.timer = undefined;
   const delta = entry.pending;
-  entry.inflight = delta;
+  entry.inflight += delta;
+  entry.out += 1;
   entry.pending = 0;
+  if (![...store.items.values()].some((other) => other.pending !== 0)) unwatchWindow(queryClient);
   void (async () => {
     // Only a failure of this request says something: a note raised meanwhile by another item stays.
     let problem: CountProblem | undefined;
     try {
       const item = await post(itemId, delta);
       if (!alive(queryClient, store)) return wake(queryClient);
-      entry.inflight = 0;
-      if (item.quantity !== undefined) {
+      entry.inflight -= delta;
+      entry.out -= 1;
+      // With another request still on its way the answer may or may not hold it: only this change is taken in.
+      if (entry.out !== 0) entry.base = clamp(entry.base + delta);
+      else if (item.quantity !== undefined) {
         entry.saved = { quantity: item.quantity, after: readsSoFar() };
         entry.base = item.quantity;
       }
     } catch (error) {
       if (!alive(queryClient, store)) return wake(queryClient);
-      entry.inflight = 0;
+      entry.inflight -= delta;
+      entry.out -= 1;
+      entry.failures += 1;
+      store.unseen = true;
       // What was pressed since was counted from a number that is wrong: it goes too.
       entry.pending = 0;
       clearTimeout(entry.timer);
@@ -159,47 +177,59 @@ function flush(queryClient: QueryClient) {
   }
 }
 
-/** The page is going away: there is no later, so what is pending is sent beside the request on its way. */
+/**
+ * The window is hidden or closing: there may be no later, so what is pending is sent beside the request on its way.
+ * The window may come back, so the answer is heard as any other.
+ */
 function flushForGood(queryClient: QueryClient) {
   const store = storeOf(queryClient);
-  for (const [itemId, entry] of store.items) {
-    clearTimeout(entry.timer);
-    entry.timer = undefined;
-    if (entry.pending === 0) continue;
-    if (entry.inflight === 0) send(queryClient, store, itemId);
-    else {
-      const delta = entry.pending;
-      entry.pending = 0;
-      changed(queryClient, store);
-      // The page may come back (from the back-forward cache): the answer is heard as any other.
-      void post(itemId, delta)
-        .catch((error: unknown) => {
-          if (alive(queryClient, store))
-            changed(queryClient, store, { itemId, name: entry.name, reason: reasonOf(error) });
-        })
-        .finally(() => {
-          if (alive(queryClient, store)) void invalidateItems(queryClient);
-        });
-    }
-  }
+  for (const [itemId, entry] of store.items) if (entry.pending !== 0) dispatch(queryClient, store, itemId, entry);
+}
+
+/**
+ * The window is listened to while a count is pending, whichever screen is open by then: a run can still be waiting
+ * behind a request after the member has left the screen that counted it.
+ */
+const watchers = new WeakMap<QueryClient, { hidden: () => void; gone: () => void }>();
+
+function watchWindow(queryClient: QueryClient) {
+  const watcher = watchers.get(queryClient) ?? {
+    hidden: () => {
+      if (document.visibilityState === "hidden") flushForGood(queryClient);
+    },
+    gone: () => flushForGood(queryClient),
+  };
+  watchers.set(queryClient, watcher);
+  // The same function is added once, however often this is called.
+  document.addEventListener("visibilitychange", watcher.hidden);
+  window.addEventListener("pagehide", watcher.gone);
+}
+
+function unwatchWindow(queryClient: QueryClient) {
+  const watcher = watchers.get(queryClient);
+  if (!watcher) return;
+  document.removeEventListener("visibilitychange", watcher.hidden);
+  window.removeEventListener("pagehide", watcher.gone);
 }
 
 /**
  * Sends what is pending for an item and resolves once nothing of it is on its way, so that a quantity typed afterwards
- * is not counted on top of. Null when there is nothing to wait for.
+ * is not counted on top of: true unless a change was refused or got no answer meanwhile. Null when there is nothing to
+ * wait for.
  */
-function settle(queryClient: QueryClient, itemId: string): Promise<void> | null {
+function settle(queryClient: QueryClient, itemId: string): Promise<boolean> | null {
   const store = storeOf(queryClient);
   const entry = store.items.get(itemId);
-  const idle = () => !entry || (entry.pending === 0 && entry.inflight === 0);
+  const idle = () => !entry || (entry.pending === 0 && entry.out === 0);
   if (!entry || idle()) return null;
+  const failures = entry.failures;
   return new Promise((resolve) => {
     const set = listeners.get(queryClient) ?? new Set<() => void>();
     listeners.set(queryClient, set);
     const check = () => {
       if (alive(queryClient, store) && !idle()) return;
       set.delete(check);
-      resolve();
+      resolve(entry.failures === failures);
     };
     set.add(check);
     entry.held = false;
@@ -208,10 +238,19 @@ function settle(queryClient: QueryClient, itemId: string): Promise<void> | null 
   });
 }
 
-// Signing out ends the session the pending presses belong to: they are sent, and answered, first.
-beforeSignOut.add((queryClient) => {
-  const waits = [...storeOf(queryClient).items.keys()].flatMap((itemId) => settle(queryClient, itemId) ?? []);
-  return waits.length > 0 ? Promise.all(waits) : null;
+// Signing out ends the session the pending presses belong to: all of them are sent at once, beside a request on its way,
+// and their answers awaited for as long as sign-out waits. A change that failed earlier, with its note never on screen,
+// counts as not saved too.
+beforeSignOut.add({
+  send(queryClient) {
+    flushForGood(queryClient);
+    const waits = [...storeOf(queryClient).items.keys()].flatMap((itemId) => settle(queryClient, itemId) ?? []);
+    return waits.length > 0 ? Promise.all(waits).then((saved) => saved.every(Boolean)) : null;
+  },
+  lost(queryClient) {
+    const store = storeOf(queryClient);
+    return store.unseen && store.snapshot.problem !== null;
+  },
 });
 
 /** For a screen that shows quantities and keys to change them. Leaving it sends what is pending. */
@@ -229,19 +268,7 @@ export function useCounting() {
   );
   const snapshot = useSyncExternalStore(subscribe, () => storeOf(queryClient).snapshot);
 
-  useEffect(() => {
-    const hidden = () => {
-      if (document.visibilityState === "hidden") flush(queryClient);
-    };
-    const gone = () => flushForGood(queryClient);
-    document.addEventListener("visibilitychange", hidden);
-    window.addEventListener("pagehide", gone);
-    return () => {
-      document.removeEventListener("visibilitychange", hidden);
-      window.removeEventListener("pagehide", gone);
-      flush(queryClient);
-    };
-  }, [queryClient]);
+  useEffect(() => () => flush(queryClient), [queryClient]);
 
   return {
     problem: snapshot.problem,
@@ -257,12 +284,22 @@ export function useCounting() {
       if (next < 0 || next > quantityLimit) return undefined;
       let entry = store.items.get(item.id);
       if (!entry) {
-        entry = { name: item.name, pending: 0, inflight: 0, base: current, held: false, urgent: false };
+        entry = {
+          name: item.name,
+          pending: 0,
+          inflight: 0,
+          out: 0,
+          failures: 0,
+          base: current,
+          held: false,
+          urgent: false,
+        };
         store.items.set(item.id, entry);
       }
       entry.name = item.name;
       entry.urgent = false;
       entry.pending += delta;
+      watchWindow(queryClient);
       arm(queryClient, store, item.id, entry);
       changed(queryClient, store, null);
       return next;
@@ -276,6 +313,10 @@ export function useCounting() {
       arm(queryClient, store, itemId, entry);
     },
     settle: (itemId: string) => settle(queryClient, itemId),
+    /** The problem is on screen. */
+    sawProblem() {
+      storeOf(queryClient).unseen = false;
+    },
     dismissProblem() {
       const store = storeOf(queryClient);
       if (store.snapshot.problem) changed(queryClient, store, null);
