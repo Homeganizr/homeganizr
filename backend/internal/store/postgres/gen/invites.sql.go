@@ -63,7 +63,7 @@ const createInvite = `-- name: CreateInvite :one
 
 INSERT INTO invites (id, household_id, token_hash, email, name, created_at, sent_at, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $6, $7)
-RETURNING id, household_id, email, name, created_at, sent_at, expires_at
+RETURNING id, household_id, email, name, created_at, sent_at, expires_at, delivery_failed
 `
 
 type CreateInviteParams struct {
@@ -77,13 +77,14 @@ type CreateInviteParams struct {
 }
 
 type CreateInviteRow struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	Email       string
-	Name        string
-	CreatedAt   time.Time
-	SentAt      time.Time
-	ExpiresAt   time.Time
+	ID             uuid.UUID
+	HouseholdID    uuid.UUID
+	Email          string
+	Name           string
+	CreatedAt      time.Time
+	SentAt         time.Time
+	ExpiresAt      time.Time
+	DeliveryFailed bool
 }
 
 // Invites (00008_invites.sql). All but FindInviteByToken run only inside the
@@ -109,6 +110,7 @@ func (q *Queries) CreateInvite(ctx context.Context, arg CreateInviteParams) (Cre
 		&i.CreatedAt,
 		&i.SentAt,
 		&i.ExpiresAt,
+		&i.DeliveryFailed,
 	)
 	return i, err
 }
@@ -136,40 +138,75 @@ func (q *Queries) DeleteInvite(ctx context.Context, arg DeleteInviteParams) (boo
 	return removed, err
 }
 
-const dropInvitePending = `-- name: DropInvitePending :exec
-UPDATE invites
-SET next_token_hash = NULL, next_sent_at = NULL, next_expires_at = NULL
-WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL AND next_token_hash = $3
+const failInviteResend = `-- name: FailInviteResend :one
+UPDATE invites AS i
+SET next_token_hash = NULL, next_sent_at = NULL, next_expires_at = NULL, delivery_failed = true
+FROM (
+    SELECT v.id, v.delivery_failed FROM invites AS v
+    WHERE v.household_id = $1 AND v.id = $2 AND v.deleted_at IS NULL AND v.next_token_hash = $3
+    FOR UPDATE
+) AS held
+WHERE i.id = held.id
+RETURNING (NOT held.delivery_failed)::boolean AS marked
 `
 
-type DropInvitePendingParams struct {
+type FailInviteResendParams struct {
 	HouseholdID uuid.UUID
 	ID          uuid.UUID
 	TokenHash   []byte
 }
 
 // The email of the pending link whose hash is given was not accepted: the
-// link is forgotten, and the one in use was never touched.
-func (q *Queries) DropInvitePending(ctx context.Context, arg DropInvitePendingParams) error {
-	_, err := q.db.Exec(ctx, dropInvitePending, arg.HouseholdID, arg.ID, arg.TokenHash)
-	return err
+// link is forgotten, the one in use was never touched, and the invite is
+// marked. It answers whether the mark changed; no row when that link is no
+// longer the pending one, and then nothing changes.
+func (q *Queries) FailInviteResend(ctx context.Context, arg FailInviteResendParams) (bool, error) {
+	row := q.db.QueryRow(ctx, failInviteResend, arg.HouseholdID, arg.ID, arg.TokenHash)
+	var marked bool
+	err := row.Scan(&marked)
+	return marked, err
+}
+
+const failInviteSend = `-- name: FailInviteSend :execrows
+UPDATE invites SET delivery_failed = true
+WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL
+    AND token_hash = $3 AND next_token_hash IS NULL AND NOT delivery_failed
+`
+
+type FailInviteSendParams struct {
+	HouseholdID uuid.UUID
+	ID          uuid.UUID
+	TokenHash   []byte
+}
+
+// The email of a first invite, whose link hash is given, was not accepted.
+// Marked only while that link is still the invite's and no later send is
+// waiting for its answer; no row is written when nothing changes.
+func (q *Queries) FailInviteSend(ctx context.Context, arg FailInviteSendParams) (int64, error) {
+	result, err := q.db.Exec(ctx, failInviteSend, arg.HouseholdID, arg.ID, arg.TokenHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const findInviteByToken = `-- name: FindInviteByToken :one
 SELECT id, household_id, email, name, created_at, sent_at,
-       (CASE WHEN token_hash = $1 THEN expires_at ELSE next_expires_at END)::timestamptz AS expires_at
+       (CASE WHEN token_hash = $1 THEN expires_at ELSE next_expires_at END)::timestamptz AS expires_at,
+       delivery_failed
 FROM invites
 WHERE (token_hash = $1 OR next_token_hash = $1) AND deleted_at IS NULL
 `
 
 type FindInviteByTokenRow struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	Email       string
-	Name        string
-	CreatedAt   time.Time
-	SentAt      time.Time
-	ExpiresAt   time.Time
+	ID             uuid.UUID
+	HouseholdID    uuid.UUID
+	Email          string
+	Name           string
+	CreatedAt      time.Time
+	SentAt         time.Time
+	ExpiresAt      time.Time
+	DeliveryFailed bool
 }
 
 // The join screen's lookup, in an identity transaction presenting the hash
@@ -187,12 +224,13 @@ func (q *Queries) FindInviteByToken(ctx context.Context, tokenHash []byte) (Find
 		&i.CreatedAt,
 		&i.SentAt,
 		&i.ExpiresAt,
+		&i.DeliveryFailed,
 	)
 	return i, err
 }
 
 const getInvite = `-- name: GetInvite :one
-SELECT id, household_id, email, name, created_at, sent_at, expires_at
+SELECT id, household_id, email, name, created_at, sent_at, expires_at, delivery_failed
 FROM invites
 WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL
 `
@@ -203,13 +241,14 @@ type GetInviteParams struct {
 }
 
 type GetInviteRow struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	Email       string
-	Name        string
-	CreatedAt   time.Time
-	SentAt      time.Time
-	ExpiresAt   time.Time
+	ID             uuid.UUID
+	HouseholdID    uuid.UUID
+	Email          string
+	Name           string
+	CreatedAt      time.Time
+	SentAt         time.Time
+	ExpiresAt      time.Time
+	DeliveryFailed bool
 }
 
 func (q *Queries) GetInvite(ctx context.Context, arg GetInviteParams) (GetInviteRow, error) {
@@ -223,25 +262,27 @@ func (q *Queries) GetInvite(ctx context.Context, arg GetInviteParams) (GetInvite
 		&i.CreatedAt,
 		&i.SentAt,
 		&i.ExpiresAt,
+		&i.DeliveryFailed,
 	)
 	return i, err
 }
 
 const listInvites = `-- name: ListInvites :many
-SELECT id, household_id, email, name, created_at, sent_at, expires_at
+SELECT id, household_id, email, name, created_at, sent_at, expires_at, delivery_failed
 FROM invites
 WHERE household_id = $1 AND deleted_at IS NULL
 ORDER BY created_at, id
 `
 
 type ListInvitesRow struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	Email       string
-	Name        string
-	CreatedAt   time.Time
-	SentAt      time.Time
-	ExpiresAt   time.Time
+	ID             uuid.UUID
+	HouseholdID    uuid.UUID
+	Email          string
+	Name           string
+	CreatedAt      time.Time
+	SentAt         time.Time
+	ExpiresAt      time.Time
+	DeliveryFailed bool
 }
 
 // The oldest first.
@@ -262,6 +303,7 @@ func (q *Queries) ListInvites(ctx context.Context, householdID uuid.UUID) ([]Lis
 			&i.CreatedAt,
 			&i.SentAt,
 			&i.ExpiresAt,
+			&i.DeliveryFailed,
 		); err != nil {
 			return nil, err
 		}
@@ -277,7 +319,7 @@ const promoteInvitePending = `-- name: PromoteInvitePending :one
 WITH promoted AS (
     UPDATE invites
     SET token_hash = next_token_hash, sent_at = next_sent_at, expires_at = next_expires_at,
-        next_token_hash = NULL, next_sent_at = NULL, next_expires_at = NULL
+        next_token_hash = NULL, next_sent_at = NULL, next_expires_at = NULL, delivery_failed = false
     WHERE household_id = $1 AND id = $2 AND deleted_at IS NULL AND next_token_hash = $3
     RETURNING 1
 )
@@ -304,7 +346,7 @@ func (q *Queries) PromoteInvitePending(ctx context.Context, arg PromoteInvitePen
 const proposeInvitePending = `-- name: ProposeInvitePending :one
 UPDATE invites SET next_token_hash = $1, next_sent_at = $2, next_expires_at = $3
 WHERE household_id = $4 AND id = $5 AND deleted_at IS NULL
-RETURNING id, household_id, email, name, created_at, sent_at, expires_at
+RETURNING id, household_id, email, name, created_at, sent_at, expires_at, delivery_failed
 `
 
 type ProposeInvitePendingParams struct {
@@ -316,13 +358,14 @@ type ProposeInvitePendingParams struct {
 }
 
 type ProposeInvitePendingRow struct {
-	ID          uuid.UUID
-	HouseholdID uuid.UUID
-	Email       string
-	Name        string
-	CreatedAt   time.Time
-	SentAt      time.Time
-	ExpiresAt   time.Time
+	ID             uuid.UUID
+	HouseholdID    uuid.UUID
+	Email          string
+	Name           string
+	CreatedAt      time.Time
+	SentAt         time.Time
+	ExpiresAt      time.Time
+	DeliveryFailed bool
 }
 
 // Sending again: a new link beside the one in use, which keeps working until
@@ -345,6 +388,7 @@ func (q *Queries) ProposeInvitePending(ctx context.Context, arg ProposeInvitePen
 		&i.CreatedAt,
 		&i.SentAt,
 		&i.ExpiresAt,
+		&i.DeliveryFailed,
 	)
 	return i, err
 }
