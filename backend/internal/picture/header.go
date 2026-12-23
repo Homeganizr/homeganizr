@@ -21,8 +21,11 @@ const (
 type header struct {
 	format        format
 	width, height int
-	// memory is what decoding the file takes at most, in bytes.
+	// memory is what making the copies takes at most, in bytes: the decoding,
+	// the strip of scale, and the copies themselves.
 	memory int64
+	// displayP3 says that the colours are Display P3 and not sRGB.
+	displayP3 bool
 	// orientation is the EXIF one, 1 to 8. 1 is upright.
 	orientation int
 }
@@ -31,7 +34,7 @@ func (h header) affordable() error {
 	if h.width <= 0 || h.height <= 0 {
 		return fmt.Errorf("%dx%d pixels: %w", h.width, h.height, ErrUnreadable)
 	}
-	if pixels := int64(h.width) * int64(h.height); pixels > MaxPixels || h.memory > MaxDecodeMemory {
+	if pixels := int64(h.width) * int64(h.height); max(h.width, h.height) > MaxSide || pixels > MaxPixels || h.memory > MaxDecodeMemory {
 		return fmt.Errorf("%d pixels, %d bytes to decode: %w", pixels, h.memory, ErrTooManyPixels)
 	}
 	return nil
@@ -41,17 +44,27 @@ const pngSignature = "\x89PNG\r\n\x1a\n"
 
 // readHeader recognises the format from the first bytes, whatever the file was
 // called and whatever type it was sent as.
-func readHeader(file []byte) (header, error) {
+func readHeader(file []byte) (h header, err error) {
 	switch {
 	case bytes.HasPrefix(file, []byte("\xff\xd8\xff")):
-		return readJPEG(file)
+		h, err = readJPEG(file)
 	case bytes.HasPrefix(file, []byte(pngSignature)):
-		return readPNG(file)
+		h, err = readPNG(file)
 	case len(file) >= 12 && string(file[:4]) == "RIFF" && string(file[8:12]) == "WEBP":
-		return readWebP(file)
+		h, err = readWebP(file)
+	default:
+		err = ErrUnsupported
 	}
-	return header{}, ErrUnsupported
+	if err != nil {
+		return header{}, err
+	}
+	h.memory += 4*int64(h.width)*stripRows + copiesMemory
+	return h, nil
 }
+
+// copiesMemory is what the two copies take at most, as pixels, turned, and as
+// the files written from them.
+const copiesMemory = 2*4*LargeSide*LargeSide + 8<<20
 
 const (
 	jpegRST0  = 0xd0
@@ -59,6 +72,7 @@ const (
 	jpegEOI   = 0xd9
 	jpegSOS   = 0xda
 	jpegAPP1  = 0xe1
+	jpegAPP2  = 0xe2
 	jpegAPP14 = 0xee
 	jpegSOF0  = 0xc0
 	jpegSOF1  = 0xc1
@@ -76,6 +90,7 @@ func readJPEG(file []byte) (header, error) {
 
 	var frame []byte
 	scans, progressive, adobeRGB, oriented := 0, false, false, false
+	drawn := map[byte]bool{}
 	for at := 2; at+1 < len(file); {
 		// Bytes between two segments, and the drawing itself, are skipped: in
 		// both, an 0xff that is no marker is followed by a zero.
@@ -102,12 +117,29 @@ func readJPEG(file []byte) (header, error) {
 			}
 			frame, progressive = segment, marker == jpegSOF2
 		case jpegSOS:
+			// Only a progressive file draws a part of the picture again. The
+			// decoder does so for any, at the full price each time.
 			if scans++; scans > maxScans {
 				return header{}, fmt.Errorf("drawn in more than %d passes: %w", maxScans, ErrTooManyPixels)
+			}
+			if len(segment) == 0 || len(segment) < 1+2*int(segment[0]) {
+				return header{}, fmt.Errorf("%w: no whole scan", ErrUnreadable)
+			}
+			for i := range int(segment[0]) {
+				component := segment[1+2*i]
+				if drawn[component] && !progressive {
+					return header{}, fmt.Errorf("%w: a part is drawn twice", ErrUnreadable)
+				}
+				drawn[component] = true
 			}
 		case jpegAPP1:
 			if exif, ok := bytes.CutPrefix(segment, []byte("Exif\x00\x00")); ok && !oriented {
 				h.orientation, oriented = exifOrientation(exif), true
+			}
+		case jpegAPP2:
+			// A long profile is cut into parts. That of Display P3 is short.
+			if profile, ok := bytes.CutPrefix(segment, []byte("ICC_PROFILE\x00\x01\x01")); ok {
+				h.displayP3 = isDisplayP3(profile)
 			}
 		case jpegAPP14:
 			// Adobe's note that the colours are not YCbCr.
@@ -186,7 +218,7 @@ func readPNG(file []byte) (header, error) {
 	}
 	info := file[first:]
 	width, height := binary.BigEndian.Uint32(info), binary.BigEndian.Uint32(info[4:])
-	if width > MaxPixels || height > MaxPixels {
+	if width > MaxSide || height > MaxSide {
 		return header{}, fmt.Errorf("%dx%d pixels: %w", width, height, ErrTooManyPixels)
 	}
 	h.width, h.height = int(width), int(height)
@@ -194,7 +226,8 @@ func readPNG(file []byte) (header, error) {
 	// Four bytes a pixel, whatever the colours, and eight with 16 bits a
 	// colour. An interlaced file is decoded in passes, each an image of its
 	// own next to the whole one.
-	h.memory = 4 * int64(width) * int64(height)
+	// The rows are unpacked one by one, each next to the one before.
+	h.memory = 4*int64(width)*int64(height) + 8*int64(width)
 	if info[8] == 16 {
 		h.memory *= 2
 	}
@@ -202,15 +235,18 @@ func readPNG(file []byte) (header, error) {
 		h.memory *= 2
 	}
 
+	oriented, profiled := false, false
 	for at := len(pngSignature); at+8 <= len(file); {
 		length, name := int64(binary.BigEndian.Uint32(file[at:])), string(file[at+4:at+8])
 		end := int64(at) + 8 + length
 		if end > int64(len(file)) || name == "IEND" {
 			break
 		}
-		if name == "eXIf" {
-			h.orientation = exifOrientation(file[at+8 : end])
-			break
+		switch {
+		case name == "eXIf" && !oriented:
+			h.orientation, oriented = exifOrientation(file[at+8:end]), true
+		case name == "iCCP" && !profiled:
+			h.displayP3, profiled = isDisplayP3(unpackProfile(file[at+8:end])), true
 		}
 		at = int(end) + 4 // its checksum
 	}
@@ -241,6 +277,8 @@ func readWebP(file []byte) (header, error) {
 			// Four bytes a pixel, as much again for a picture with a palette,
 			// and the tiles that say how each part is packed.
 			bytesPerPixel, tables = max(bytesPerPixel, 9), webpTables
+		case "ICCP":
+			h.displayP3 = isDisplayP3(content)
 		case "EXIF":
 			content = bytes.TrimPrefix(content, []byte("Exif\x00\x00"))
 			h.orientation = exifOrientation(content)

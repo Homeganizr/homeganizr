@@ -30,20 +30,24 @@ const (
 	// pixels. A smaller picture is not enlarged.
 	LargeSide = 1600
 	SmallSide = 320
-	// MaxPixels is the most pixels a file may declare: a 48 megapixel phone
-	// photo is accepted.
-	MaxPixels = 50_000_000
-	// MaxDecodeMemory is the most memory, in bytes, a file may need to be
-	// decoded. It is worked out from the file's header (see header.go), because
+	// MaxPixels is the most pixels a file may declare: a phone photo of 50
+	// megapixels (8160 by 6144) is accepted.
+	MaxPixels = 51_000_000
+	// MaxSide is the longest side a file may declare, whatever its format: the
+	// most a JPEG can have. Decoders hold whole rows, so a file of few rows costs
+	// memory by its width.
+	MaxSide = 65_535
+	// MaxDecodeMemory is the most memory, in bytes, making the copies of a file
+	// may take. It is worked out from the file's header (see header.go), because
 	// the same number of pixels costs up to ten times more in one format than
 	// in another. It is what bounds the server's memory; MaxPixels bounds the
 	// time.
 	MaxDecodeMemory = 256 << 20
-	// maxScans is how many passes a JPEG may draw its picture in. Encoders
-	// write about ten. Each pass goes over the whole picture and can cost a few
-	// bytes only, so a small file could otherwise keep a processor busy for
-	// minutes.
-	maxScans = 100
+	// maxScans is how many passes a progressive JPEG may draw its picture in.
+	// Encoders write about ten. Each pass goes over the whole picture and can
+	// cost a few bytes only, so a small file could otherwise keep a processor
+	// busy for minutes.
+	maxScans = 30
 	// decodeTime is how long the decoding of one file may take.
 	decodeTime = 20 * time.Second
 	// quality of the JPEG copies.
@@ -125,7 +129,11 @@ func decodeAndScale(ctx context.Context, file []byte, header header) (*image.RGB
 		return nil, fmt.Errorf("the header says %dx%d and the content %dx%d: %w",
 			header.width, header.height, size.X, size.Y, ErrUnreadable)
 	}
-	return scale(decoded, LargeSide), nil
+	large := scale(decoded, LargeSide)
+	if header.displayP3 {
+		toSRGB(large)
+	}
+	return large, nil
 }
 
 // decode runs the decoder of one format, never the one a registry would pick.
@@ -143,6 +151,12 @@ func decode(ctx context.Context, file []byte, format format) (decoded image.Imag
 		decoded, err = png.Decode(source)
 	case formatWebP:
 		decoded, err = webp.Decode(source)
+		switch lossy := decoded.(type) {
+		case *image.YCbCr:
+			decoded = videoRange{YCbCr: lossy}
+		case *image.NYCbCrA:
+			decoded = videoRange{YCbCr: &lossy.YCbCr, alpha: lossy.A, stride: lossy.AStride}
+		}
 	default:
 		return nil, ErrUnsupported
 	}

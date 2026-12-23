@@ -4,14 +4,17 @@ package picturetest
 
 import (
 	"bytes"
+	"compress/zlib"
 	_ "embed"
 	"encoding/binary"
 	"hash/crc32"
 	"image"
 	"image/color"
+	"image/draw"
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"math"
 	"testing"
 )
 
@@ -38,6 +41,13 @@ var lossyAlphaWebP []byte
 
 //go:embed testdata/lossless.webp
 var losslessWebP []byte
+
+//go:embed testdata/colours.webp
+var coloursWebP []byte
+
+// ColoursWebP is black, white and (220, 30, 30) as cwebp writes them with loss,
+// each 32 pixels wide and high, from left to right.
+func ColoursWebP() []byte { return bytes.Clone(coloursWebP) }
 
 // LossyWebP is Corners(64, 48) as cwebp writes it.
 func LossyWebP() []byte { return bytes.Clone(lossyWebP) }
@@ -190,6 +200,118 @@ func HugePNG(width, height uint32) []byte {
 	out := pngChunk([]byte("\x89PNG\r\n\x1a\n"), "IHDR", info)
 	out = pngChunk(out, "IDAT", []byte{0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01})
 	return pngChunk(out, "IEND", nil)
+}
+
+// WideRow is a transparent PNG of 16 bits a colour, or 8, whose size in bytes
+// says nothing of what its rows take in memory.
+func WideRow(t testing.TB, width, height, bits int) []byte {
+	t.Helper()
+	info := binary.BigEndian.AppendUint32(nil, uint32(width))
+	info = binary.BigEndian.AppendUint32(info, uint32(height))
+	info = append(info, byte(bits), 6, 0, 0, 0)
+	var drawing bytes.Buffer
+	to := zlib.NewWriter(&drawing)
+	row := make([]byte, 1+width*4*bits/8)
+	for range height {
+		if _, err := to.Write(row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := to.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out := pngChunk([]byte("\x89PNG\r\n\x1a\n"), "IHDR", info)
+	out = pngChunk(out, "IDAT", drawing.Bytes())
+	return pngChunk(out, "IEND", nil)
+}
+
+// DisplayP3 is the colour profile phones put in their photos: the primaries of
+// Display P3, as profiles write them, with the curve of sRGB.
+func DisplayP3() []byte {
+	return displayP3("\x03", 2.4, 1/1.055, 0.055/1.055, 1/12.92, 0.04045)
+}
+
+// DisplayP3Long is DisplayP3 with its curve in the longer of its two forms.
+func DisplayP3Long() []byte {
+	return displayP3("\x04", 2.4, 1/1.055, 0.055/1.055, 1/12.92, 0.04045, 0, 0)
+}
+
+func displayP3(form string, values ...float64) []byte {
+	number := func(out []byte, values ...float64) []byte {
+		for _, v := range values {
+			out = binary.BigEndian.AppendUint32(out, uint32(int32(math.Round(v*65536))))
+		}
+		return out
+	}
+	xyz := func(x, y, z float64) []byte { return number([]byte("XYZ \x00\x00\x00\x00"), x, y, z) }
+	curve := number([]byte("para\x00\x00\x00\x00\x00"+form+"\x00\x00"), values...)
+	parts := []struct {
+		name    string
+		content []byte
+	}{
+		{"rXYZ", xyz(0.51512, 0.24120, -0.00105)},
+		{"gXYZ", xyz(0.29198, 0.69225, 0.04189)},
+		{"bXYZ", xyz(0.15710, 0.06657, 0.78407)},
+		{"rTRC", curve}, {"gTRC", curve}, {"bTRC", curve},
+	}
+	header := make([]byte, 128)
+	copy(header[12:], "mntrRGB XYZ ")
+	copy(header[36:], "acsp")
+	table := binary.BigEndian.AppendUint32(nil, uint32(len(parts)))
+	var content []byte
+	for _, part := range parts {
+		table = append(table, part.name...)
+		table = binary.BigEndian.AppendUint32(table, uint32(128+4+12*len(parts)+len(content)))
+		table = binary.BigEndian.AppendUint32(table, uint32(len(part.content)))
+		content = append(content, part.content...)
+	}
+	out := append(append(header, table...), content...)
+	binary.BigEndian.PutUint32(out, uint32(len(out)))
+	return out
+}
+
+// JPEGWithProfile puts a colour profile in a JPEG file of one colour.
+func JPEGWithProfile(t testing.TB, c color.Color, profile []byte) []byte {
+	t.Helper()
+	file := encodeJPEG(t, plain(c))
+	var out bytes.Buffer
+	out.Write(file[:2])
+	segment(&out, 0xe2, append([]byte("ICC_PROFILE\x00\x01\x01"), profile...))
+	out.Write(file[2:])
+	return out.Bytes()
+}
+
+// PNGWithProfile does it for a PNG file.
+func PNGWithProfile(t testing.TB, c color.Color, profile []byte) []byte {
+	t.Helper()
+	file := PNG(t, plain(c))
+	var packed bytes.Buffer
+	to := zlib.NewWriter(&packed)
+	if _, err := to.Write(profile); err != nil {
+		t.Fatal(err)
+	}
+	if err := to.Close(); err != nil {
+		t.Fatal(err)
+	}
+	const afterHeader = 8 + 25
+	out := pngChunk(bytes.Clone(file[:afterHeader]), "iCCP", append([]byte("Display P3\x00\x00"), packed.Bytes()...))
+	return append(out, file[afterHeader:]...)
+}
+
+// WebPWithProfile does it for ColoursWebP.
+func WebPWithProfile(profile []byte) []byte {
+	const hasICC = 1 << 5
+	return RIFF(
+		Chunk{"VP8X", []byte{hasICC, 0, 0, 0, 95, 0, 0, 31, 0, 0}},
+		Chunk{"ICCP", profile},
+		Chunk{"VP8 ", coloursWebP[20 : 20+binary.LittleEndian.Uint32(coloursWebP[16:])]},
+	)
+}
+
+func plain(c color.Color) image.Image {
+	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	draw.Draw(img, img.Rect, image.NewUniform(c), image.Point{}, draw.Src)
+	return img
 }
 
 // Flat says how FlatJPEG draws.

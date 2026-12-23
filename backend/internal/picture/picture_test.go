@@ -163,6 +163,56 @@ func TestTheAcceptedFormats(t *testing.T) {
 	}
 }
 
+// requireColour checks one pixel, to within what the JPEG of the copy loses.
+func requireColour(t *testing.T, what string, img image.Image, at image.Point, want color.RGBA) {
+	t.Helper()
+	r, g, b, _ := img.At(at.X, at.Y).RGBA()
+	for i, got := range []uint32{r, g, b} {
+		if value := int([]uint8{want.R, want.G, want.B}[i]); value-int(got>>8) > 4 || int(got>>8)-value > 4 {
+			t.Errorf("%s is (%d, %d, %d), want (%d, %d, %d)", what, r>>8, g>>8, b>>8, want.R, want.G, want.B)
+			return
+		}
+	}
+}
+
+// A lossy WebP stores brightness from 16 to 235 and not from 0 to 255.
+func TestALossyWebPKeepsItsColours(t *testing.T) {
+	_, large, _ := process(t, picturetest.ColoursWebP())
+	requireColour(t, "black", large, image.Pt(8, 16), color.RGBA{})
+	requireColour(t, "white", large, image.Pt(48, 16), color.RGBA{R: 255, G: 255, B: 255})
+	requireColour(t, "red", large, image.Pt(88, 16), color.RGBA{R: 220, G: 30, B: 30})
+	_, large, _ = process(t, picturetest.LossyAlphaWebP())
+	requireColour(t, "blue, not transparent", large, image.Pt(48, 24), color.RGBA{B: 0xe0})
+}
+
+// Phones write Display P3, whose numbers mean other colours than those of sRGB,
+// which is what a copy without a profile is read as.
+func TestDisplayP3BecomesSRGB(t *testing.T) {
+	red, middle := color.RGBA{R: 234, G: 51, B: 35, A: 255}, image.Pt(16, 16)
+	for name, build := range map[string]func(testing.TB, color.Color, []byte) []byte{"jpeg": picturetest.JPEGWithProfile, "png": picturetest.PNGWithProfile} {
+		for _, test := range []struct{ from, want color.RGBA }{
+			{red, color.RGBA{R: 255}},
+			{color.RGBA{R: 128, G: 128, B: 128, A: 255}, color.RGBA{R: 128, G: 128, B: 128}},
+			{color.RGBA{R: 255, G: 255, B: 255, A: 255}, color.RGBA{R: 255, G: 255, B: 255}},
+			{color.RGBA{G: 255, A: 255}, color.RGBA{G: 255}}, // outside sRGB: the nearest
+			{color.RGBA{R: 100, G: 150, B: 200, A: 255}, color.RGBA{R: 82, G: 152, B: 204}},
+		} {
+			_, large, _ := process(t, build(t, test.from, picturetest.DisplayP3()))
+			requireColour(t, name, large, middle, test.want)
+		}
+		_, large, _ := process(t, build(t, red, picturetest.DisplayP3Long()))
+		requireColour(t, name+", longer curve", large, middle, color.RGBA{R: 255})
+		broken := picturetest.DisplayP3()
+		for name, profile := range map[string][]byte{"cut": broken[:200], "none": {}, "junk": bytes.Repeat([]byte{0xff}, 600)} {
+			_, large, _ := process(t, build(t, red, profile))
+			requireColour(t, name, large, middle, red)
+		}
+	}
+	_, large, _ := process(t, picturetest.WebPWithProfile(picturetest.DisplayP3()))
+	requireColour(t, "webp white", large, image.Pt(48, 16), color.RGBA{R: 255, G: 255, B: 255})
+	requireColour(t, "webp red", large, image.Pt(88, 16), color.RGBA{R: 241})
+}
+
 func TestTransparencyBecomesWhite(t *testing.T) {
 	half := image.NewNRGBA(image.Rect(0, 0, 64, 48))
 	for y := range 48 {
@@ -226,7 +276,13 @@ func TestWhatIsRefused(t *testing.T) {
 		"the largest png":              {picturetest.HugePNG(1<<31-1, 1<<31-1), picture.ErrTooManyPixels},
 		"a huge jpeg":                  {picturetest.FlatJPEG(picturetest.Flat{Width: 65535, Height: 65535, Sampling: []byte{0x11}})[:400], picture.ErrTooManyPixels},
 		"a huge webp":                  {picturetest.FlatWebP(16384, 16384), picture.ErrTooManyPixels},
-		"a jpeg drawn again and again": {repeated, picture.ErrTooManyPixels},
+		"a jpeg drawn again and again": {repeated, picture.ErrUnreadable},
+		"a grey jpeg drawn twice":      {picturetest.FlatJPEG(picturetest.Flat{Width: 64, Height: 64, Sampling: []byte{0x11}, Scans: 2}), picture.ErrUnreadable},
+		"a jpeg drawn twice":           {picturetest.FlatJPEG(picturetest.Flat{Width: 64, Height: 64, Sampling: []byte{0x11, 0x22, 0x11}, Scans: 2}), picture.ErrUnreadable},
+		"too many progressive passes":  {picturetest.FlatJPEG(picturetest.Flat{Width: 64, Height: 64, Sampling: []byte{0x11}, Progressive: true, Scans: 31}), picture.ErrTooManyPixels},
+		"a row of 33 million pixels":   {picturetest.WideRow(t, 33_000_000, 1, 16), picture.ErrTooManyPixels},
+		"a row of 50 million pixels":   {picturetest.WideRow(t, 50_000_000, 1, 8), picture.ErrTooManyPixels},
+		"a column too long":            {picturetest.WideRow(t, 1, 65_536, 8), picture.ErrTooManyPixels},
 		"a costly progressive jpeg":    {picturetest.FlatJPEG(picturetest.Flat{Width: 6000, Height: 5000, Sampling: []byte{0x11, 0x11, 0x11}, Progressive: true}), picture.ErrTooManyPixels},
 		"a file of too many bytes":     {append(bytes.Clone(photo), make([]byte, picture.MaxBytes)...), picture.ErrUnreadable},
 	} {
@@ -247,15 +303,19 @@ func TestAGivenUpRequestStopsTheWork(t *testing.T) {
 }
 
 // The header alone decides whether a file is decoded, so the memory worked out
-// from it must hold: this measures what decoding each kind of file really
-// allocates. It is not parallel, because it reads the process's counters.
+// from it must hold: this measures what making the copies of each kind of file
+// really allocates. It is not parallel, because it reads the process's counters.
 func TestTheMemoryWorkedOutFromTheHeaderHolds(t *testing.T) {
 	const width, height, slack = 2000, 1500, 1 << 20
 	wide := image.NewNRGBA64(image.Rect(0, 0, width, height))
 	files := map[string][]byte{
-		"png":            picturetest.PNG(t, picturetest.Corners(width, height)),
-		"png of 16 bits": picturetest.PNG(t, wide),
-		"lossless webp":  picturetest.FlatWebP(width, height),
+		"png":                       picturetest.PNG(t, picturetest.Corners(width, height)),
+		"png of 16 bits":            picturetest.PNG(t, wide),
+		"lossless webp":             picturetest.FlatWebP(width, height),
+		"png of 1 row":              picturetest.WideRow(t, 65_535, 1, 8),
+		"png of 1 row of 16 bits":   picturetest.WideRow(t, 65_535, 1, 16),
+		"png of 16 rows of 16 bits": picturetest.WideRow(t, 65_535, 16, 16),
+		"the widest png":            picturetest.WideRow(t, 65_535, 300, 16),
 	}
 	for name, sampling := range map[string][]byte{
 		"grey jpeg": {0x11}, "jpeg 420": {0x22, 0x11, 0x11}, "jpeg 444": {0x11, 0x11, 0x11}, "jpeg 410": {0x42, 0x11, 0x11},
@@ -272,23 +332,34 @@ func TestTheMemoryWorkedOutFromTheHeaderHolds(t *testing.T) {
 		}
 	}
 	for name, file := range files {
-		memory, decode, err := picture.DecodeForTest(t.Context(), file)
+		memory, err := picture.MemoryForTest(file)
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
 		var before, after runtime.MemStats
 		runtime.ReadMemStats(&before)
-		if err := decode(); err != nil {
+		if _, err := picture.Process(t.Context(), file); err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
 		runtime.ReadMemStats(&after)
 		used := int64(after.TotalAlloc - before.TotalAlloc)
-		t.Logf("%-32s %6.2f bytes a pixel, %6.2f worked out", name,
-			float64(used)/(width*height), float64(memory)/(width*height))
+		t.Logf("%-32s %6.1f MB, %6.1f worked out", name, float64(used)/1e6, float64(memory)/1e6)
 		if used > memory+slack {
-			t.Errorf("%s: decoding allocates %d bytes, and the header says %d", name, used, memory)
+			t.Errorf("%s: it allocates %d bytes, and the header says %d", name, used, memory)
+		}
+	}
+}
+
+// 8160 by 6144 is what cameras call 50 megapixels.
+func TestTheSizesOfCamerasAreAccepted(t *testing.T) {
+	for name, file := range map[string][]byte{
+		"50 megapixels":             picturetest.FlatJPEG(picturetest.Flat{Width: 8160, Height: 6144, Sampling: []byte{0x22, 0x11, 0x11}}),
+		"12 megapixels progressive": picturetest.FlatJPEG(picturetest.Flat{Width: 4032, Height: 3024, Sampling: []byte{0x11, 0x11, 0x11}, Progressive: true, Scans: 12}),
+	} {
+		if _, err := picture.Process(t.Context(), file); err != nil {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

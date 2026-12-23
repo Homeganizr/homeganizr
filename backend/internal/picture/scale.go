@@ -7,7 +7,8 @@ import (
 )
 
 // stripRows is how many rows of the source are turned into plain colours at a
-// time: the full-size picture never exists twice in memory.
+// time. A picture of more rows than that never exists twice in memory, and one
+// of fewer is small, because no side is longer than MaxSide.
 const stripRows = 16
 
 // scale draws a picture on a white background, at most side pixels long and
@@ -30,9 +31,13 @@ func scale(from image.Image, side int) *image.RGBA {
 
 	for top := 0; top < height; top += stripRows {
 		rows := min(stripRows, height-top)
-		area := image.Rect(0, 0, width, rows)
-		draw.Draw(strip, area, white, image.Point{}, draw.Src)
-		draw.Draw(strip, area, from, bounds.Min.Add(image.Pt(0, top)), draw.Over)
+		if video, ok := from.(videoRange); ok {
+			video.draw(strip, top, rows)
+		} else {
+			area := image.Rect(0, 0, width, rows)
+			draw.Draw(strip, area, white, image.Point{}, draw.Src)
+			draw.Draw(strip, area, from, bounds.Min.Add(image.Pt(0, top)), draw.Over)
+		}
 		for y := range rows {
 			averageRow(row, strip.Pix[y*strip.Stride:][:4*width], width, toWidth)
 			for left := toHeight; left > 0; {
