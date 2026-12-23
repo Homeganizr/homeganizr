@@ -21,7 +21,7 @@ Retro neon.
 | Cyan `#22e5ff` | State: selected, done, current. |
 | Yellow `#ffe345` | Focus ring and small labels; used sparingly. |
 | Member markers | Magenta, yellow, lime `#b6ff3b`, violet `#b99bff`, sky `#8fb4ff`. Cyan is never a person's colour, since it means state. |
-| Navigation | Computer: a left rail with Now, Upcoming, All tasks, House, and "Add task" in the page header. Phone: a bottom bar with Now, Upcoming, All tasks and a magenta Add key; House sits in the top bar. |
+| Navigation | Computer: a left rail with Now, Upcoming, All tasks, House, and "Add task" in the page header. Phone: a bottom bar with Now, Upcoming, All tasks and a magenta Add key; House sits in the top bar. Planned with [[places]], and already drawn in the mockups: a fifth entry, "Things", after All tasks (rail: Now, Upcoming, All tasks, Things, House; phone bar: Now, Upcoming, All tasks, Things, Add). Below 375px wide the bar's labels are 9px instead of 10px so that five fit, in French and Spanish too. The app has four entries until the first slice of that feature. |
 | Undo | A completed or discarded row stays in place with an Undo key and a bar that runs down over 6 seconds, then folds away. |
 | Time of day | A small flat plate in the pixel font, yellow on a sunk well, on its own line above the title of a task that has a [[product#Time of day\|time]]; on All tasks it follows the next date. One look for every time, whether it has passed or not. A task without a time has no plate and no empty place for one. |
 | Red | Not in the palette. |
@@ -74,6 +74,21 @@ The arcade folder holds: `signin.html` (on a phone its stage shows a half-set su
 
 The `create.html` mockup also shows the email confirmation flow. Open `create.html?state=inbox` for the inbox prompt, `create.html?state=confirm` for the password form, or `create.html?state=unusable` for a link that can’t be used. These screens share the signup layout and its logo-only stage on phones. See [[product#Joining and signing in]].
 
+### Mockups of places and items
+
+Six pages show the planned feature of [[places]]; nothing of it is built yet. `index.html` links to each page and state.
+
+| Page | Shows | States |
+|---|---|---|
+| `things.html` | The Things screen, which is Home: the tree, Find, the keys to the two lists, Home's items and picture | `?q=shelf` (results), `?q=piano` (no result), `?empty=1` |
+| `place.html?p=shelf` | A place: its items, the places inside, rename, move, delete | `?p=attic&empty=1`, `?p=tin` (the depth limit), `?p=cupboard&show=delete`, `?p=pantry&show=delete` (refused) |
+| `item.html?i=drill` | Edit, move and delete an item | `?new=1&p=shelf`, `?i=flour` |
+| `choose.html` | Choosing a place, one level at a time | |
+| `lists.html` | "Expiring soon" | `?tab=low` ("Running low"), `?empty=1` |
+| `label.html?p=shelf` | The label to print, with a drawn stand-in for the QR code | |
+
+Not drawn: dragging (the handles work with the arrow keys), loading, busy and failed-save states, the place choice inside the task editor (it uses `choose.html`), and a real QR code.
+
 ### Mockup verification
 
 The scripted checks used headless Chrome. Safari, Firefox, physical phones and screen readers are outside that coverage.
@@ -85,6 +100,7 @@ The scripted checks used headless Chrome. Safari, Firefox, physical phones and s
 - The editor's "Pause or delete" panel follows [[product#Done before|Done before]]. Its hint explains that pausing takes the task off Now and Upcoming. A one-off task offers deletion only. The delete dialog uses the shorter wording of [[product#Deleting]] for a one-off task or one that is already paused. A refused pause or resume shows the server's note at the switch in the editor's existing note style.
 - The House mockup (`house.html`) was brought up to date on 2026-12-11 (owner's decision) and shows the screen as the owner and, with `?as=member`, as an ordinary member; a small "Mockup: view as" switch at its top exists in the mockup only. It carries the "Owner" tag, the "Household" panel and the seven sections in one column, the last being "Devices" with its remove dialog and, under the list, the quiet "Sign out everywhere else" key with its own dialog ([[product#Devices]]); its add-a-member and new-token forms end with the "Your password" field and its line (the mockup does not draw that field's notes: the build is the reference for them) ([[product#The household]]). The "Owner" tag is magenta through the `--tag-role` token: a role, where cyan ("Invited") is a state and dim ("You") is the reader. Where the two still differ the build is the reference: the mockup has no loading, busy, "Try again" or refused-save states, no "token shown once" block, its room handle does not drag, and its tool list is written by hand where the app gets each tool's group from the server. In the build the dialog's "Change time zone" key is the primary key and "Keep Paris" has the focus; after a refused save the dialog closes and the note shows in the panel; a saved zone is announced ("Time zone changed to Tokyo."). Escape closes the open picker and gives the focus back to "Change". A long zone name is cut off in the picker as on the create-household screen; the mockup has a screenshot of it.
 - The Members panel is built from [[product#Members and invites]], and the mockup now follows it. Members show no email and no "Edit" key. The owner alone sees a "Remove" key on every row but their own (with a confirmation dialog like the room one), the waiting invites and the "Add a member" form. The form has no colour picker: a colour is given when the person joins, so a waiting invite's marker is a dashed outline with the initial. Invites go by email, so "Copy invite link" is replaced by "Send again", and "Cancel invite" reads "Withdraw"; under the name come the email and "Link good until" a date, or "The link has run out." The "Invited" tag is cyan, since it is a state; the mockup draws it, and "Signed in" in the Devices panel, with the same cyan state tag. The mockup does not draw the line a waiting invite's row shows when a "Send again" email could not be sent ("The email could not be sent. You can try again."); the build is the reference for it.
+- Since the mockups of [[places]] were drawn (2026-12-22), `house.html` is ahead of the app: it has no "Rooms" panel, no room tools, and a "Things" tool group, and every mockup page has the fifth menu entry. The notes in this list that describe the Rooms panel and a "Rooms" tool group describe the app as built, until the first slice of that feature removes them. The component sheet shows place rows beside member rows.
 - The join screen (`/join`, opened from an invite email) has no mockup. It is built like the confirmation screens of `create.html`: the password form, and the same screen for a link that can't be used.
 - The language choice is mocked on the create-household screen (a "Language: English" line with a "Change" key that reveals three keys: English, Français, Español). The sign-in screen has none. The House screen's "Language" section uses the same three-key control.
 - On the House screen the sections come in this order: Rooms, Members, Household, Language, Time format, Agents, then the signed-in line (owner's decisions, 2026-12-06, 2026-12-07 and 2026-12-11), in one column at every size, in the build and in the mockup.
