@@ -1128,6 +1128,7 @@
     "removed": "Picture removed.",
     "removeBar": "Remove picture",
     "removeTitle": "Remove this picture?",
+    "keepKey": "Keep it",
     "removeText": "The picture of {{name}} is erased. You can add another one.",
     "wrongType": "A picture has to be a JPEG, PNG or WebP file.",
     "tooLarge": "That picture is larger than 10 MB. Choose a smaller one.",

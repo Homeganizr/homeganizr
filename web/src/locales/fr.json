@@ -1154,6 +1154,7 @@
     "removed": "Photo retirée.",
     "removeBar": "Retirer la photo",
     "removeTitle": "Retirer cette photo ?",
+    "keepKey": "La garder",
     "removeText": "La photo de « {{name}} » est effacée. Tu pourras en ajouter une autre.",
     "wrongType": "Une photo doit être un fichier JPEG, PNG ou WebP.",
     "tooLarge": "Cette photo dépasse 10 Mo. Choisis-en une plus légère.",

@@ -245,7 +245,7 @@ export function PictureField({
         actions={
           <>
             <Button data-autofocus onClick={closeConfirm} aria-disabled={off}>
-              {t("places.keepKey")}
+              {t("picture.keepKey")}
             </Button>
             <Button variant="discard" onClick={takeAway} aria-disabled={off}>
               {t("picture.removeBar")}
