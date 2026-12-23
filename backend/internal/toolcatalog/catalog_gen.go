@@ -4,7 +4,7 @@ package toolcatalog
 
 // generatedGroups are the contract's x-mcp-groups, in order.
 func generatedGroups() []Group {
-	return []Group{"reading", "tasks", "rooms", "you"}
+	return []Group{"reading", "tasks", "things", "you"}
 }
 
 // generatedTools are the tools that need a member, by group and by name.
@@ -15,7 +15,6 @@ func generatedTools() []Tool {
 		{Name: "get_task", Group: "reading", ReadOnly: true},
 		{Name: "get_upcoming", Group: "reading", ReadOnly: true},
 		{Name: "list_members", Group: "reading", ReadOnly: true},
-		{Name: "list_rooms", Group: "reading", ReadOnly: true},
 		{Name: "list_tasks", Group: "reading", ReadOnly: true},
 		{Name: "preview_schedule", Group: "reading", ReadOnly: true},
 		{Name: "complete_occurrence", Group: "tasks", ReadOnly: false},
@@ -26,10 +25,12 @@ func generatedTools() []Tool {
 		{Name: "resume_task", Group: "tasks", ReadOnly: false},
 		{Name: "undo_occurrence", Group: "tasks", ReadOnly: false},
 		{Name: "update_task", Group: "tasks", ReadOnly: false},
-		{Name: "create_room", Group: "rooms", ReadOnly: false},
-		{Name: "delete_room", Group: "rooms", ReadOnly: false},
-		{Name: "rename_room", Group: "rooms", ReadOnly: false},
-		{Name: "reorder_rooms", Group: "rooms", ReadOnly: false},
+		{Name: "create_place", Group: "things", ReadOnly: false},
+		{Name: "delete_place", Group: "things", ReadOnly: false},
+		{Name: "list_places", Group: "things", ReadOnly: true},
+		{Name: "move_place", Group: "things", ReadOnly: false},
+		{Name: "rename_place", Group: "things", ReadOnly: false},
+		{Name: "reorder_places", Group: "things", ReadOnly: false},
 		{Name: "update_me", Group: "you", ReadOnly: false},
 	}
 }
