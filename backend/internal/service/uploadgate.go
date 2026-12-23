@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,18 +22,21 @@ const (
 	// uploadsAtOnce is how many pictures the process receives at once. A file
 	// costs memory only for what arrived of it, so there are many places: a slow
 	// one is not in the way of the others. uploadsPerHousehold and
-	// uploadsPerAddress are how many may be one household's, and may come from
-	// one address.
+	// uploadsPerNetwork are how many may be one household's, and may come from
+	// one network (see networkOf).
 	uploadsAtOnce       = 100
 	uploadsPerHousehold = 3
-	uploadsPerAddress   = 8
+	uploadsPerNetwork   = 8
 	// uploadMemory is the most bytes of files held at once, the one being
 	// decoded aside.
 	uploadMemory = 100_000_000
 	// uploadChunk is how much memory an upload takes at a time.
 	uploadChunk = 64 << 10
-	// uploadGrace is how long an upload keeps its place whatever its speed.
+	// uploadGrace is how long an upload keeps its place whatever its speed, and
+	// uploadSlow the speed below which it may then lose it: the largest file
+	// would take longer than the three minutes a request has by default.
 	uploadGrace = 10 * time.Second
+	uploadSlow  = 56_000
 	// decodeWait is how long a file waits to be decoded: one is at a time,
 	// because it is what takes memory (picture.MaxDecodeMemory).
 	decodeWait = 60 * time.Second
@@ -42,9 +46,24 @@ const (
 )
 
 // UploadGate shares out what pictures cost while they are added: places,
-// memory and the one decoder. When something runs out, whoever takes the most
-// of it gives some back, and not whoever comes last. So neither one household,
-// nor one address, nor several households with slow files keep the others out.
+// memory and the one decoder. When something runs out, the network that has the
+// most of it gives some back, and not whoever comes last.
+//
+// What someone can do to the one upload of an honest member, with any number of
+// households, from M networks that are not the member's:
+//   - memory: nothing, while the file is smaller than uploadMemory/(M+1). As
+//     long as the memory is full and the file holds less than that, one of the M
+//     holds more, and gives way. The largest file passes for M up to 8, one of
+//     4 MB for M up to 23.
+//   - places: nothing, while M is below uploadsAtOnce: then one of the networks
+//     has two.
+//   - the decoder: make it wait for the file being decoded, and for one file of
+//     each of the M, about a second each.
+//
+// So one person with one IPv4 address, one IPv6 /48 or both does nothing to
+// anyone elsewhere. The networks of other members count in M like those of an
+// attacker. Behind the same address as the attacker, a member shares the places
+// of that network: there, a household with two more gives way, then a slow file.
 //
 // An upload that loses its place ends with ErrPicturesBusy, as one that finds
 // none does.
@@ -56,7 +75,7 @@ type UploadGate struct {
 	// comes later, in the order they came.
 	decoding bool
 	waiting  []*pictureUpload
-	// spent is the time the decoder worked lately, by household and by address.
+	// spent is the time the decoder worked lately, by household and by network.
 	spent map[any]spentTime
 	// process is picture.Process.
 	process func(ctx context.Context, file []byte) (picture.Copies, error)
@@ -75,7 +94,7 @@ func (s spentTime) left(now time.Time) time.Duration {
 // lock guards what changes.
 type pictureUpload struct {
 	household uuid.UUID
-	address   string // empty when unknown
+	network   string
 	from      io.Reader
 	start     time.Time
 	received  int // bytes that arrived
@@ -94,67 +113,103 @@ func NewUploadGate() *UploadGate {
 // enter takes a place for the file in from, or returns ErrPicturesBusy at once.
 // The caller calls leave when the picture is stored or refused.
 func (g *UploadGate) enter(ctx context.Context, household uuid.UUID, from io.Reader) (*pictureUpload, error) {
-	u := &pictureUpload{household: household, from: from, start: time.Now(), turn: make(chan struct{}), gone: make(chan struct{})}
-	if address := clientaddr.From(ctx); address.IsValid() {
-		u.address = clientaddr.Key(address)
+	u := &pictureUpload{
+		household: household, network: networkOf(ctx, household), from: from, start: time.Now(),
+		turn: make(chan struct{}), gone: make(chan struct{}),
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.count(func(o *pictureUpload) bool { return o.household == household }) >= uploadsPerHousehold {
+	places := g.shares(func(*pictureUpload) int { return 1 })
+	if places.household[household] >= uploadsPerHousehold {
 		return nil, ErrPicturesBusy
 	}
-	neighbour := func(o *pictureUpload) bool { return o.address == u.address }
-	if u.address != "" && g.count(neighbour) >= uploadsPerAddress && !g.freePlace(household, neighbour) {
-		return nil, ErrPicturesBusy
-	}
-	anyone := func(*pictureUpload) bool { return true }
-	if g.count(anyone) >= uploadsAtOnce && !g.freePlace(household, anyone) {
-		return nil, ErrPicturesBusy
+	// A place taken from someone leaves them no fewer than the newcomer gets.
+	full, networkFull := len(g.uploads) >= uploadsAtOnce, places.network[u.network] >= uploadsPerNetwork
+	if full || networkFull {
+		among := func(o *pictureUpload) bool { return !networkFull || o.network == u.network }
+		victim := g.largest(u, places, 1, among)
+		if victim == nil {
+			victim = g.tooSlow(u, among)
+		}
+		if victim == nil {
+			return nil, ErrPicturesBusy
+		}
+		g.remove(victim)
 	}
 	g.uploads[u] = struct{}{}
 	return u, nil
 }
 
-func (g *UploadGate) count(which func(*pictureUpload) bool) (n int) {
-	for u := range g.uploads {
-		if which(u) {
-			n++
-		}
+// networkOf is whom an upload counts for: its IPv4 address or, for IPv6, the
+// /48 network, because one subscriber usually has every address of one. It is
+// the household itself when the address is not known.
+func networkOf(ctx context.Context, household uuid.UUID) string {
+	address := clientaddr.From(ctx)
+	if network := clientaddr.NetworkKey(address); network != "" {
+		return network
 	}
-	return n
+	if !address.IsValid() {
+		return household.String()
+	}
+	return clientaddr.Key(address)
 }
 
-// freePlace takes the place of one of those uploads for the household. It
-// chooses one of a household that has two more than this one; when there is
-// none, the slowest file, once it had its time.
-func (g *UploadGate) freePlace(household uuid.UUID, among func(*pictureUpload) bool) bool {
-	places := map[uuid.UUID]int{}
+// shares is how much of something each network and each household has.
+type shares struct {
+	network   map[string]int
+	household map[uuid.UUID]int
+}
+
+func (g *UploadGate) shares(of func(*pictureUpload) int) shares {
+	s := shares{map[string]int{}, map[uuid.UUID]int{}}
 	for u := range g.uploads {
-		places[u.household]++
+		s.network[u.network] += of(u)
+		s.household[u.household] += of(u)
 	}
+	return s
+}
+
+// largest is the upload that must give way to the needy one: of the network
+// that has the most, its household that has the most, and there the slowest. It
+// is nil when no network has more than the needy one's, by more than the
+// margin, and no household of its own network has more than its household.
+func (g *UploadGate) largest(needy *pictureUpload, has shares, margin int, among func(*pictureUpload) bool) *pictureUpload {
 	now := time.Now()
 	var victim *pictureUpload
-	most, slowest := 0, 0.0
 	for u := range g.uploads {
-		if u.fixed || u.household == household || !among(u) {
+		if u.fixed || !among(u) {
 			continue
 		}
-		has := places[u.household]
-		if has < places[household]+2 {
-			if u.whole || now.Sub(u.start) < uploadGrace {
-				continue
-			}
-			has = 0
+		more := has.network[u.network] > has.network[needy.network]+margin
+		if u.network == needy.network {
+			more = has.household[u.household] > has.household[needy.household]+margin
 		}
-		if speed := u.speed(now); victim == nil || has > most || has == most && speed < slowest {
-			victim, most, slowest = u, has, speed
+		if more && (victim == nil || cmp.Or(
+			cmp.Compare(has.network[u.network], has.network[victim.network]),
+			cmp.Compare(has.household[u.household], has.household[victim.household]),
+			cmp.Compare(victim.speed(now), u.speed(now)),
+		) > 0) {
+			victim = u
 		}
 	}
-	if victim == nil {
-		return false
+	return victim
+}
+
+// tooSlow is the slowest upload that could not bring a large file in time, once
+// it had its grace.
+func (g *UploadGate) tooSlow(needy *pictureUpload, among func(*pictureUpload) bool) *pictureUpload {
+	now := time.Now()
+	var victim *pictureUpload
+	for u := range g.uploads {
+		speed := u.speed(now)
+		if u.fixed || u.household == needy.household || !among(u) || speed >= uploadSlow || now.Sub(u.start) < uploadGrace {
+			continue
+		}
+		if victim == nil || speed < victim.speed(now) {
+			victim = u
+		}
 	}
-	g.remove(victim)
-	return true
+	return victim
 }
 
 // speed is in bytes a second since the start; that of a whole file is beyond
@@ -166,8 +221,8 @@ func (u *pictureUpload) speed(now time.Time) float64 {
 	return float64(u.received) / max(now.Sub(u.start), time.Millisecond).Seconds()
 }
 
-// hold gives the upload more memory. When there is none, the address that holds
-// the most gives up a file, from its household that holds the most.
+// hold gives the upload more memory. When there is none left, whoever holds the
+// most gives up a file.
 func (g *UploadGate) hold(u *pictureUpload, size int) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -175,58 +230,16 @@ func (g *UploadGate) hold(u *pictureUpload, size int) error {
 		return ErrPicturesBusy
 	}
 	for g.held+size > uploadMemory {
-		if !g.freeMemory(u) {
+		held := g.shares(func(o *pictureUpload) int { return o.held })
+		victim := g.largest(u, held, 0, func(*pictureUpload) bool { return true })
+		if victim == nil {
 			return ErrPicturesBusy
 		}
+		g.remove(victim)
 	}
 	g.held += size
 	u.held += size
 	return nil
-}
-
-func (g *UploadGate) freeMemory(needy *pictureUpload) bool {
-	bySource, byHousehold := map[any]int{}, map[uuid.UUID]int{}
-	for u := range g.uploads {
-		bySource[u.source()] += u.held
-		byHousehold[u.household] += u.held
-	}
-	now := time.Now()
-	// more says whether a holds more than b, or as much and slower.
-	more := func(a, b *pictureUpload) (much, same bool) {
-		if x, y := bySource[a.source()], bySource[b.source()]; x != y {
-			return x > y, false
-		}
-		x, y := byHousehold[a.household], byHousehold[b.household]
-		return x > y, x == y
-	}
-	var victim *pictureUpload
-	for u := range g.uploads {
-		if u.fixed || u.held == 0 {
-			continue
-		}
-		if much, _ := more(u, needy); !much {
-			continue
-		}
-		if victim == nil {
-			victim = u
-		} else if much, same := more(u, victim); much || same && u.speed(now) < victim.speed(now) {
-			victim = u
-		}
-	}
-	if victim == nil {
-		return false
-	}
-	g.remove(victim)
-	return true
-}
-
-// source is whom an upload counts for: its address, or its household when the
-// address is not known.
-func (u *pictureUpload) source() any {
-	if u.address != "" {
-		return u.address
-	}
-	return u.household
 }
 
 // remove takes the place and the memory of an upload away, and stops waiting
@@ -308,9 +321,9 @@ func (u *pictureUpload) lostPlace() bool {
 }
 
 // decode makes the copies of the file when its turn comes, and not before: the
-// next file is always one of the household, and the address, whose files took
-// the decoder the least time lately. So those of a household whose files are
-// slow to decode wait for each other, and not everyone for them.
+// next file is always one of the network whose files took the decoder the least
+// time lately and, within it, of the household. So those of a household whose
+// files are slow to decode wait for each other, and not everyone for them.
 func (g *UploadGate) decode(ctx context.Context, u *pictureUpload, chunks [][]byte) (picture.Copies, error) {
 	g.mu.Lock()
 	if _, in := g.uploads[u]; !in {
@@ -344,9 +357,6 @@ func (g *UploadGate) decode(ctx context.Context, u *pictureUpload, chunks [][]by
 	}
 	file := slices.Concat(chunks...)
 	clear(chunks)
-	g.mu.Lock()
-	g.release(u)
-	g.mu.Unlock()
 	return g.process(ctx, file)
 }
 
@@ -356,12 +366,15 @@ func (g *UploadGate) next() {
 		return
 	}
 	now := time.Now()
-	cost := func(u *pictureUpload) time.Duration {
-		return max(g.spent[u.household].left(now), g.spent[u.source()].left(now))
-	}
-	first := slices.MinFunc(g.waiting, func(a, b *pictureUpload) int { return int(cost(a) - cost(b)) })
+	first := slices.MinFunc(g.waiting, func(a, b *pictureUpload) int {
+		return cmp.Or(
+			cmp.Compare(g.spent[a.network].left(now), g.spent[b.network].left(now)),
+			cmp.Compare(g.spent[a.household].left(now), g.spent[b.household].left(now)),
+		)
+	})
 	g.waiting = slices.DeleteFunc(g.waiting, func(u *pictureUpload) bool { return u == first })
 	g.decoding, first.fixed = true, true
+	g.release(first) // its file is the decoder's now
 	close(first.turn)
 }
 
@@ -385,9 +398,7 @@ func (g *UploadGate) decoded(u *pictureUpload, took time.Duration) {
 		}
 	}
 	g.spent[u.household] = spentTime{g.spent[u.household].left(now) + took, now}
-	if u.address != "" {
-		g.spent[u.address] = spentTime{g.spent[u.address].left(now) + took, now}
-	}
+	g.spent[u.network] = spentTime{g.spent[u.network].left(now) + took, now}
 	g.decoding = false
 	g.next()
 }

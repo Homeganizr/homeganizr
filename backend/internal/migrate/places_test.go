@@ -204,34 +204,50 @@ func TestPicturesUpAndDown(t *testing.T) {
 }
 
 // A picture that is being added when the migration is undone is not lost: the
-// check waits for it, and then finds it.
+// check waits for it, and then finds it. Neither do the two wait for each other
+// when the request has only read the items so far.
 func TestUndoingPicturesWaitsForOneBeingAdded(t *testing.T) {
-	url, db := roomsDB(t)
-	run(t, url, migrate.Up)
-	tx, err := db.BeginTx(t.Context(), nil)
-	require.NoError(t, err)
-	defer func() { _ = tx.Rollback() }()
-	const key = "aaaa0000bbbb1111aaaa0000bbbb1111"
-	_, err = tx.ExecContext(t.Context(), `SELECT plan_picture($1, now())`, key)
-	require.NoError(t, err)
-	_, err = tx.ExecContext(t.Context(), `INSERT INTO pictures (id, household_id, place_id, storage_key, width, height, created_at)
-		VALUES (gen_random_uuid(), $1, $2, $3, 10, 10, now())`, roomsHousehold, roomA, key)
-	require.NoError(t, err)
+	for name, before := range map[string]bool{"its row is written": true, "only the items are read": false} {
+		t.Run(name, func(t *testing.T) {
+			url, db := roomsDB(t)
+			run(t, url, migrate.Up)
+			tx, err := db.BeginTx(t.Context(), nil)
+			require.NoError(t, err)
+			defer func() { _ = tx.Rollback() }()
+			const key = "aaaa0000bbbb1111aaaa0000bbbb1111"
+			add := func() {
+				t.Helper()
+				_, err = tx.ExecContext(t.Context(), `SELECT plan_picture($1, now())`, key)
+				require.NoError(t, err)
+				_, err = tx.ExecContext(t.Context(), `INSERT INTO pictures (id, household_id, place_id, storage_key, width, height, created_at)
+					VALUES (gen_random_uuid(), $1, $2, $3, 10, 10, now())`, roomsHousehold, roomA, key)
+				require.NoError(t, err)
+			}
+			_, err = tx.ExecContext(t.Context(), `SELECT count(*) FROM items`)
+			require.NoError(t, err)
+			if before {
+				add()
+			}
 
-	down := make(chan error, 1)
-	ctx, _ := logtest.Context(t, t.Context())
-	go func() { down <- migrate.Run(ctx, cfg(url), migrate.Down, io.Discard) }()
-	require.Eventually(t, func() bool {
-		var waiting bool
-		require.NoError(t, db.QueryRowContext(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_database d ON d.oid = l.database
-			WHERE d.datname = current_database() AND NOT l.granted)`).Scan(&waiting))
-		return waiting
-	}, 10*time.Second, 10*time.Millisecond, "undoing waits")
-	require.NoError(t, tx.Commit())
-	var pgErr *pgconn.PgError
-	require.ErrorAs(t, <-down, &pgErr)
-	assert.Equal(t, "55000", pgErr.Code)
-	var pictures int
-	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT count(*) FROM pictures`).Scan(&pictures))
-	assert.Equal(t, 1, pictures)
+			down := make(chan error, 1)
+			ctx, _ := logtest.Context(t, t.Context())
+			go func() { down <- migrate.Run(ctx, cfg(url), migrate.Down, io.Discard) }()
+			require.Eventually(t, func() bool {
+				var waiting bool
+				require.NoError(t, db.QueryRowContext(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+					WHERE d.datname = current_database() AND NOT l.granted)`).Scan(&waiting))
+				return waiting
+			}, 10*time.Second, 10*time.Millisecond, "undoing waits")
+			if !before {
+				add()
+			}
+			require.NoError(t, tx.Commit())
+			var pgErr *pgconn.PgError
+			require.ErrorAs(t, <-down, &pgErr)
+			assert.Equal(t, "55000", pgErr.Code)
+			var pictures int
+			require.NoError(t, db.QueryRowContext(t.Context(), `SELECT count(*) FROM pictures`).Scan(&pictures))
+			assert.Equal(t, 1, pictures)
+		})
+	}
 }

@@ -355,8 +355,10 @@ func TestTheMemoryWorkedOutFromTheHeaderHolds(t *testing.T) {
 // 8160 by 6144 is what cameras call 50 megapixels.
 func TestTheSizesOfCamerasAreAccepted(t *testing.T) {
 	for name, file := range map[string][]byte{
-		"50 megapixels":             picturetest.FlatJPEG(picturetest.Flat{Width: 8160, Height: 6144, Sampling: []byte{0x22, 0x11, 0x11}}),
-		"12 megapixels progressive": picturetest.FlatJPEG(picturetest.Flat{Width: 4032, Height: 3024, Sampling: []byte{0x11, 0x11, 0x11}, Progressive: true, Scans: 12}),
+		"50 megapixels":              picturetest.FlatJPEG(picturetest.Flat{Width: 8160, Height: 6144, Sampling: []byte{0x22, 0x11, 0x11}}),
+		"12 megapixels lossless":     picturetest.PhoneWebP(),
+		"12 megapixels, see-through": picturetest.PhoneAlphaWebP(),
+		"12 megapixels progressive":  picturetest.FlatJPEG(picturetest.Flat{Width: 4032, Height: 3024, Sampling: []byte{0x11, 0x11, 0x11}, Progressive: true, Scans: 12}),
 	} {
 		if _, err := picture.Process(t.Context(), file); err != nil {
 			t.Errorf("%s: %v", name, err)

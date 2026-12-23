@@ -35,8 +35,10 @@ func fromAddress(t *testing.T, address string) context.Context {
 type drip struct {
 	left, part int
 	every      time.Duration
-	stop       chan struct{}
-	once       sync.Once
+	// trickle is how many bytes follow, one each 15 seconds.
+	trickle int
+	stop    chan struct{}
+	once    sync.Once
 }
 
 func newDrip(size, part int, every time.Duration) *drip {
@@ -45,7 +47,11 @@ func newDrip(size, part int, every time.Duration) *drip {
 
 func (d *drip) Read(p []byte) (int, error) {
 	if d.left == 0 {
-		return 0, io.EOF
+		if d.trickle == 0 {
+			return 0, io.EOF
+		}
+		d.trickle--
+		d.left, d.part, d.every = 1, 1, 15*time.Second
 	}
 	select {
 	case <-time.After(d.every):
@@ -91,95 +97,149 @@ func TestAHouseholdHasThreeUploadsAtOnce(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// When every place is taken, even by one upload for each household, the slowest
-// goes, but not one that only just began.
-func TestTheSlowestUploadGivesItsPlace(t *testing.T) {
+// The network with the most places gives one up, whatever their speed. When each
+// has one, a file goes that could not arrive in time, once it had its grace.
+func TestAPlaceIsTakenFromWhoHasTheMost(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		g := NewUploadGate()
 		g.process = instantly
 		var uploads []*pictureUpload
 		for n := range uploadsAtOnce {
-			u, err := g.enter(fromAddress(t, fmt.Sprintf("192.0.2.%d", n/uploadsPerAddress)), uuid.New(), nil)
+			u, err := g.enter(fromAddress(t, fmt.Sprintf("192.0.2.%d", max(n, 1))), uuid.New(), nil)
 			require.NoError(t, err)
-			g.arrived(u, 1000+n)
+			g.arrived(u, 10_000_000)
 			uploads = append(uploads, u)
 		}
-		g.arrived(uploads[7], -900)
 		ctx := fromAddress(t, "198.51.100.1")
-		require.ErrorIs(t, add(ctx, g, uuid.New(), newDrip(10, 10, 0)), ErrPicturesBusy)
+		newcomer, err := g.enter(ctx, uuid.New(), nil)
+		require.NoError(t, err)
+		assert.True(t, uploads[0].lostPlace() != uploads[1].lostPlace(), "one of the two of one network")
+		g.leave(newcomer)
+		newcomer, err = g.enter(fromAddress(t, "198.51.100.2"), uuid.New(), nil)
+		require.NoError(t, err)
+		g.arrived(newcomer, 10_000_000)
+
+		uploads[7].received = 1000
+		require.ErrorIs(t, add(ctx, g, uuid.New(), newDrip(10, 10, 0)), ErrPicturesBusy, "it only just began")
 		time.Sleep(uploadGrace)
 		require.NoError(t, add(ctx, g, uuid.New(), newDrip(10, 10, 0)))
-		assert.Equal(t, uploadsAtOnce-1, g.InUse())
 		assert.True(t, uploads[7].lostPlace())
 	})
 }
 
-// Files that arrive and then stop hold much memory. The address that holds the
-// most gives it back, not the household that needs a little.
-func TestMemoryIsTakenFromWhoHoldsTheMost(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		g := NewUploadGate()
-		g.process = instantly
-		var refused atomic.Int32
-		for n, address := range []string{"192.0.2.1", "192.0.2.2", "192.0.2.3"} {
-			ctx := fromAddress(t, address)
-			for range uploadsPerAddress - n {
-				go func() {
-					file := newDrip(picture.MaxBytes, uploadChunk, time.Millisecond)
-					stalls := io.MultiReader(io.LimitReader(file, picture.MaxBytes-uploadChunk), newDrip(1, 1, time.Hour))
-					if errors.Is(add(ctx, g, uuid.New(), stalls), ErrPicturesBusy) {
-						refused.Add(1)
-					}
-				}()
-			}
-		}
-		time.Sleep(time.Minute)
-		ctx := fromAddress(t, "198.51.100.1")
-		for range 5 {
-			require.NoError(t, add(ctx, g, uuid.New(), newDrip(picture.MaxBytes, uploadChunk, time.Millisecond)))
-		}
-		assert.NotZero(t, refused.Load())
-		g.mu.Lock()
-		assert.LessOrEqual(t, g.held, uploadMemory)
-		g.mu.Unlock()
-		time.Sleep(2 * time.Hour)
-		synctest.Wait()
-		assert.Zero(t, g.InUse())
-		assert.Zero(t, g.held)
-	})
+// hoard sends a file that stops growing at that size and then trickles, and
+// sends it again whenever it is refused, for as long as ctx lasts.
+func hoard(ctx context.Context, g *UploadGate, household uuid.UUID, size int) {
+	for ctx.Err() == nil {
+		file := newDrip(size, uploadChunk, time.Millisecond)
+		file.trickle = 12
+		_ = add(ctx, g, household, file)
+		time.Sleep(time.Second)
+	}
 }
 
-// A household whose files take long to decode waits for itself.
+// One person, with any number of households and one network, does nothing to a
+// photo from elsewhere, whatever size of file they hold.
+func TestOnePersonCannotKeepAPhotoOut(t *testing.T) {
+	for name, address := range map[string]func(household, upload int) string{
+		"one IPv4 address":        func(int, int) string { return "192.0.2.1" },
+		"an IPv6 /64 a household": func(h, _ int) string { return fmt.Sprintf("[2001:db8:1:%x::1]", h) },
+		"an IPv6 /64 an upload":   func(h, u int) string { return fmt.Sprintf("[2001:db8:1:%x::1]", 3*h+u) },
+		"an IPv4 address and an IPv6 /48": func(h, u int) string {
+			if u == 0 {
+				return "192.0.2.1"
+			}
+			return fmt.Sprintf("[2001:db8:1:%x::1]", 3*h+u)
+		},
+	} {
+		for _, size := range []int{2_100_000, 9_900_000} {
+			t.Run(fmt.Sprintf("%s, %d bytes", name, size), func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					requirePhotosArrive(t, 24, size, picture.MaxBytes, address)
+				})
+			})
+		}
+	}
+}
+
+// The bound the comment of UploadGate gives: the largest file against eight
+// networks that hold the most they can.
+func TestTheLargestFilePassesAgainstEightNetworks(t *testing.T) {
+	for _, size := range []int{4_000_000, 9_900_000} {
+		synctest.Test(t, func(t *testing.T) {
+			requirePhotosArrive(t, 24, size, picture.MaxBytes, func(h, _ int) string { return fmt.Sprintf("192.0.2.%d", h%8) })
+		})
+	}
+}
+
+// requirePhotosArrive sends photos at 1 MB a second from a household on its own
+// network, while those households, three uploads each, hoard files of that size.
+func requirePhotosArrive(t *testing.T, households, hoarded, photo int, address func(household, upload int) string) {
+	t.Helper()
+	g := NewUploadGate()
+	g.process = instantly
+	attack, stop := context.WithCancel(t.Context())
+	for h := range households {
+		household := uuid.New()
+		for u := range uploadsPerHousehold {
+			from := fromAddress(t, address(h, u))
+			ctx, cancel := context.WithCancel(from)
+			context.AfterFunc(attack, cancel)
+			go hoard(ctx, g, household, hoarded)
+		}
+	}
+	time.Sleep(30 * time.Second)
+	ctx := fromAddress(t, "198.51.100.1")
+	for range 6 {
+		require.NoError(t, add(ctx, g, uuid.New(), newDrip(photo, uploadChunk, uploadChunk*time.Microsecond)))
+		time.Sleep(time.Second)
+	}
+	stop()
+	time.Sleep(time.Hour)
+	synctest.Wait()
+	assert.Zero(t, g.InUse())
+	assert.Zero(t, g.held)
+}
+
+// A household whose files take long to decode waits for itself, also when it
+// shares its address with the others.
 func TestCostlyFilesHoldUpTheirOwnHousehold(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		const long = 15 * time.Second
-		g := NewUploadGate()
-		g.process = func(_ context.Context, file []byte) (picture.Copies, error) {
-			if len(file) == 1 {
-				time.Sleep(long)
-			}
-			return picture.Copies{}, nil
-		}
-		costly := fromAddress(t, "192.0.2.1")
-		for range 2 {
-			household := uuid.New()
-			for range uploadsPerHousehold {
-				go func() { _ = add(costly, g, household, newDrip(1, 1, 0)) }()
-			}
-		}
-		synctest.Wait()
-		other, ctx := uuid.New(), fromAddress(t, "198.51.100.1")
-		for range 4 { // each time, those of the others are waiting already
-			start := time.Now()
-			require.NoError(t, add(ctx, g, other, newDrip(2, 2, 0)))
-			assert.LessOrEqual(t, time.Since(start), long, "it waits for the one being decoded, and no other")
-			time.Sleep(time.Second)
-		}
-		time.Sleep(10 * time.Minute)
-		synctest.Wait()
-		assert.Zero(t, g.InUse())
-		assert.False(t, g.decoding)
-	})
+	for name, address := range map[string]string{"another address": "198.51.100.1", "the same address": "192.0.2.1"} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				const long = 9 * time.Second
+				g := NewUploadGate()
+				g.process = func(_ context.Context, file []byte) (picture.Copies, error) {
+					if len(file) == 1 {
+						time.Sleep(long)
+					}
+					return picture.Copies{}, nil
+				}
+				for range 2 {
+					household := uuid.New()
+					for range uploadsPerHousehold {
+						go func() { _ = add(fromAddress(t, "192.0.2.1"), g, household, newDrip(1, 1, 0)) }()
+					}
+				}
+				synctest.Wait()
+				other, ctx := uuid.New(), fromAddress(t, address)
+				for n := range 4 { // each time, those of the others are waiting already
+					start := time.Now()
+					require.NoError(t, add(ctx, g, other, newDrip(2, 2, 0)))
+					most := long // it waits for the one being decoded, and no other
+					if n == 0 && name == "the same address" {
+						most *= 2 // and for the first of the other household, which came before
+					}
+					assert.LessOrEqual(t, time.Since(start), most)
+					time.Sleep(time.Second)
+				}
+				time.Sleep(10 * time.Minute)
+				synctest.Wait()
+				assert.Zero(t, g.InUse())
+				assert.False(t, g.decoding)
+			})
+		})
+	}
 }
 
 func TestAFileDoesNotWaitForTheDecoderForEver(t *testing.T) {

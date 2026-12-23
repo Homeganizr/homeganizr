@@ -298,9 +298,9 @@ func (s *PictureService) room(ctx context.Context) error {
 }
 
 // abandon makes the files of a picture that was not added due to be erased
-// after pictureFilesSettle, even when the request is over. When it cannot, they stay planned and go
-// after pictureFilesKept. The database ignores it for files that a picture did
-// take, which is what an unknown commit can leave.
+// after pictureFilesSettle, even when the request is over. When it cannot, they
+// stay planned and go after pictureFilesKept. The database ignores it for files
+// that a picture did take, which is what an unknown commit can leave.
 func (s *PictureService) abandon(ctx context.Context, key string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureCleanUp)
 	defer cancel()

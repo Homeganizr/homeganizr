@@ -162,6 +162,25 @@ func TestOnlyARefusalShowsThatABucketIsPrivate(t *testing.T) {
 	}
 }
 
+// Servers that start together must not answer for each other's objects.
+func TestEachCheckHasAnObjectOfItsOwn(t *testing.T) {
+	t.Parallel()
+	written := make(chan string, 2)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPut {
+			written <- r.URL.Path
+		}
+		if r.Header.Get("Authorization") == "" {
+			w.WriteHeader(http.StatusForbidden)
+		}
+	}))
+	t.Cleanup(server.Close)
+	store := blob.NewS3(blob.S3Config{Endpoint: server.URL, Region: "us-east-1", Bucket: "bucket", AccessKeyID: "key", SecretAccessKey: "secret", PathStyle: true})
+	require.NoError(t, store.Check(t.Context()))
+	require.NoError(t, store.Check(t.Context()))
+	assert.NotEqual(t, <-written, <-written)
+}
+
 // What the store and the SDK say can name the address, the bucket and the
 // key: none of it is repeated.
 func TestAFailureSaysNothingOfTheStore(t *testing.T) {

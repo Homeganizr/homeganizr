@@ -129,7 +129,8 @@ func (d *Disk) Check(ctx context.Context) error {
 	if err := d.write(probe, []byte("homeganizr")); err != nil {
 		return fmt.Errorf("write to the picture folder: %w: %w", ErrUnusable, err)
 	}
-	if err := d.root.Remove(probe); err != nil {
+	// Another server that checks the same folder may have removed it.
+	if err := d.root.Remove(probe); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("remove from the picture folder: %w: %w", ErrUnusable, err)
 	}
 	return nil

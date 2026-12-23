@@ -3,9 +3,11 @@ package blob
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -166,7 +168,9 @@ func (s *S3) erase(ctx context.Context, key string) error {
 // Check writes an object, makes sure that it is refused without the
 // credentials, and removes it.
 func (s *S3) Check(ctx context.Context) error {
-	const key = objectPrefix + probe
+	// Each check has an object of its own: another server's check that erased a
+	// shared one would make a public bucket answer that there is none.
+	key := objectPrefix + probe + "-" + strings.ToLower(rand.Text())
 	if err := s.put(ctx, key, []byte("homeganizr")); err != nil {
 		if failed, ok := errors.AsType[*S3Error](err); ok && failed.refused() {
 			return fmt.Errorf("%w: %w", ErrUnusable, err)

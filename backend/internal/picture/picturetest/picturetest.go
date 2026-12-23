@@ -42,8 +42,19 @@ var lossyAlphaWebP []byte
 //go:embed testdata/lossless.webp
 var losslessWebP []byte
 
+//go:embed testdata/phone.webp
+var phoneWebP []byte
+
+//go:embed testdata/phone-alpha.webp
+var phoneAlphaWebP []byte
+
 //go:embed testdata/colours.webp
 var coloursWebP []byte
+
+// PhoneWebP and PhoneAlphaWebP are 4032 by 3024 pixels, lossless and lossy with
+// transparency: the two forms of WebP that take the most memory.
+func PhoneWebP() []byte      { return bytes.Clone(phoneWebP) }
+func PhoneAlphaWebP() []byte { return bytes.Clone(phoneAlphaWebP) }
 
 // ColoursWebP is black, white and (220, 30, 30) as cwebp writes them with loss,
 // each 32 pixels wide and high, from left to right.

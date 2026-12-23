@@ -229,8 +229,9 @@ SET LOCAL search_path TO DEFAULT;
 SET LOCAL search_path = pg_catalog, pg_temp;
 
 -- First, as a statement of its own: the check below then sees every picture
--- that was being added, and none can be added after it.
-LOCK TABLE public.places, public.items, public.pictures, public.picture_erasures IN ACCESS EXCLUSIVE MODE;
+-- that was being added, and none can be added after it. The items come first, as
+-- in most of what the application does with both.
+LOCK TABLE public.items, public.places, public.pictures, public.picture_erasures IN ACCESS EXCLUSIVE MODE;
 
 -- +goose StatementBegin
 DO $$

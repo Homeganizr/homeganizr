@@ -42,7 +42,7 @@ const (
 	// the same number of pixels costs up to ten times more in one format than
 	// in another. It is what bounds the server's memory; MaxPixels bounds the
 	// time.
-	MaxDecodeMemory = 256 << 20
+	MaxDecodeMemory = 288 << 20
 	// maxScans is how many passes a progressive JPEG may draw its picture in.
 	// Encoders write about ten. Each pass goes over the whole picture and can
 	// cost a few bytes only, so a small file could otherwise keep a processor

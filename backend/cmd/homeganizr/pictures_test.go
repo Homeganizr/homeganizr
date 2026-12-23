@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -334,6 +335,51 @@ func TestPicturesAreCappedPerHousehold(t *testing.T) {
 	ada.setItem(t, two.Id, photo)
 	s.erase(t)
 	assert.Len(t, files.Names(t), 6)
+}
+
+// The ceiling holds for pictures that are added at the same moment, which all
+// found room before their files arrived.
+func TestTheCeilingHoldsForPicturesAddedAtOnce(t *testing.T) {
+	t.Parallel()
+	cfg := appConfig(testHTTPConfig())
+	cfg.Pictures.MaxPerHousehold = 2
+	files := &meeting{Store: blobtest.Disk(t), all: make(chan struct{})}
+	files.missing.Store(3)
+	s := newAppStack(t, cfg, picturesIn(files))
+	ada := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	home, photo := ada.home(t), picturetest.JPEG(t, 16, 16)
+	statuses := make(chan int, 3)
+	for n := range 3 {
+		target := itemPicture(ada.addItem(t, home, fmt.Sprintf("Item %d", n), "").Id)
+		go func() { statuses <- ada.send(t, target, photo).Code }()
+	}
+	got := []int{<-statuses, <-statuses, <-statuses}
+	assert.ElementsMatch(t, []int{http.StatusOK, http.StatusOK, http.StatusConflict}, got)
+	assert.Equal(t, 2, s.rows(t, "pictures"))
+}
+
+// meeting is a storage whose first files wait for each other.
+type meeting struct {
+	blob.Store
+	missing atomic.Int32
+	all     chan struct{}
+}
+
+func (m *meeting) Put(ctx context.Context, name string, content []byte) error {
+	if err := m.Store.Put(ctx, name, content); err != nil {
+		return err
+	}
+	if strings.Contains(name, "large") {
+		if m.missing.Add(-1) == 0 {
+			close(m.all)
+		}
+		select {
+		case <-m.all:
+		case <-time.After(10 * time.Second):
+			return blobtest.ErrBroken
+		}
+	}
+	return nil
 }
 
 func TestUploadsAreLimitedPerMember(t *testing.T) {
@@ -735,12 +781,13 @@ func TestAnUploadIsRefusedBeforeItsFileIsRead(t *testing.T) {
 }
 
 // Several households with files that hardly arrive do not keep another one out,
-// neither from one address nor from several.
+// neither from one address or network nor from several.
 func TestSlowUploadsLeaveRoomForOthers(t *testing.T) {
 	t.Parallel()
-	for name, address := range map[string]func(int) string{
+	for name, address := range map[string]func(upload int) string{
 		"one address":       func(int) string { return "203.0.113.1" },
-		"several addresses": func(n int) string { return fmt.Sprintf("203.0.113.%d", n) },
+		"one network":       func(n int) string { return fmt.Sprintf("2001:db8:1:%x::1", n) },
+		"several addresses": func(n int) string { return fmt.Sprintf("203.0.113.%d", n/3) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -754,9 +801,9 @@ func TestSlowUploadsLeaveRoomForOthers(t *testing.T) {
 				home := placesAPI{s.appStack, cookie}.home(t)
 				for range 3 {
 					if len(slow) == 8 {
-						break // the most of one address
+						break // the most of one network
 					}
-					u := s.startUpload(t, placePicture(home), cookie, picture.MaxBytes, "X-Forwarded-For", address(n))
+					u := s.startUpload(t, placePicture(home), cookie, picture.MaxBytes, "X-Forwarded-For", address(len(slow)))
 					u.write(t, photo[:10])
 					slow = append(slow, u)
 					require.Eventually(t, func() bool { return s.uploads.InUse() == len(slow) }, 5*time.Second, time.Millisecond)
@@ -765,12 +812,12 @@ func TestSlowUploadsLeaveRoomForOthers(t *testing.T) {
 			cookie := s.createHousehold(t, "ada@example.com", "en")
 			home := placesAPI{s.appStack, cookie}.home(t)
 			for range 3 {
-				u := s.startUpload(t, placePicture(home), cookie, len(photo), "X-Forwarded-For", address(4))
+				u := s.startUpload(t, placePicture(home), cookie, len(photo), "X-Forwarded-For", address(12))
 				u.write(t, photo)
 				status, body := u.result(t)
 				require.Equal(t, http.StatusOK, status, body)
 			}
-			if name != "one address" {
+			if name == "several addresses" {
 				assert.Equal(t, len(slow), s.uploads.InUse(), "nobody had to go")
 				return
 			}
