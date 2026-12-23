@@ -181,7 +181,7 @@ test("adding a member sends the trimmed name and email, empties the form, puts f
   expect(emailField()).toHaveValue("");
   expect(passwordField()).toHaveValue("");
   expect(nameField()).toHaveFocus();
-  expect(await within(panel()).findByText("Kim invited. An email with a link is on its way.")).toBeInTheDocument();
+  expect(await within(panel()).findByText("Kim invited. Sending the email with the link.")).toBeInTheDocument();
 });
 
 test.each([
@@ -273,7 +273,7 @@ describe("the password, asked again", () => {
     expect(nameField()).toHaveValue("Kim");
     expect(emailField()).toHaveValue("kim@example.com");
     expect(state.invites).toEqual([]);
-    expect(within(panel()).queryByText("Kim invited. An email with a link is on its way.")).toBeNull();
+    expect(within(panel()).queryByText("Kim invited. Sending the email with the link.")).toBeNull();
     // Still signed in: the screen stays and the live connection stays.
     expect(screen.getByRole("heading", { level: 1, name: "House" })).toBeVisible();
     expect(socket.closedByApp).toBe(false);
@@ -311,7 +311,7 @@ describe("the password, asked again", () => {
     await within(panel()).findByText(note);
     await user.type(passwordField(), password);
     await user.click(addKey());
-    expect(await within(panel()).findByText("Kim invited. An email with a link is on its way.")).toBeInTheDocument();
+    expect(await within(panel()).findByText("Kim invited. Sending the email with the link.")).toBeInTheDocument();
     expect(passwordField()).toHaveValue("");
     expect(server.bodies["POST /api/v1/invites"]!.map((body) => (body as { password: string }).password)).toEqual([
       "not it",
@@ -809,10 +809,14 @@ test("who is the owner follows the members' live message without a reload", asyn
 });
 
 const failedLine = "The email could not be sent. You can try again.";
-const announced = () =>
+const failedSaid = (name: string) => `The email to ${name} could not be sent. You can try again.`;
+const spoken = () =>
   screen
     .queryAllByRole("status")
-    .some((region) => region.classList.contains("sr-only") && region.textContent === failedLine);
+    .filter((region) => region.classList.contains("sr-only"))
+    .map((region) => region.textContent)
+    .join("");
+const announced = () => spoken().includes("could not be sent");
 
 test("a failed email shows one line on its row alone, describes Send again, and is not announced on load", async () => {
   await open({ invites: [{ ...kim, delivery_failed: true }, robin] });
@@ -837,7 +841,7 @@ test("the failed line arrives live and is announced, stays while sending again, 
 
   state.invites = [{ ...kim, delivery_failed: true }];
   signal(socket, "invites.changed");
-  await waitFor(() => expect(announced()).toBe(true));
+  await waitFor(() => expect(spoken()).toBe(failedSaid("Kim")));
   expect(within(panel()).getAllByRole("listitem")[2]).toHaveTextContent(failedLine);
 
   await user.click(within(panel()).getByRole("button", { name: "Send again to Kim" }));
@@ -849,6 +853,19 @@ test("the failed line arrives live and is announced, stays while sending again, 
   state.invites = [kim];
   signal(socket, "invites.changed");
   await waitFor(() => expect(within(panel()).queryAllByText(failedLine)).toHaveLength(0));
+});
+
+test("two emails that fail at once are both announced, each by the invitee's name", async () => {
+  const { state, socket } = await open({ invites: [kim, robin] });
+  await within(panel()).findByText("kim@example.com");
+
+  state.invites = [
+    { ...kim, delivery_failed: true },
+    { ...robin, delivery_failed: true },
+  ];
+  signal(socket, "invites.changed");
+  await waitFor(() => expect(spoken()).toBe(`${failedSaid("Kim")} ${failedSaid("Robin")}`));
+  expect(within(panel()).getAllByText(failedLine)).toHaveLength(2);
 });
 
 test("a name with a tab at its edge is sent as typed, spaces aside, and the server's refusal shows at the name", async () => {

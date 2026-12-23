@@ -200,10 +200,14 @@ export function MembersPanel() {
   const failedBefore = useRef<ReadonlySet<string> | null>(null);
   useEffect(() => {
     if (!invites.data) return;
-    const failed = new Set(invites.data.filter((invite) => invite.delivery_failed).map((invite) => invite.id));
+    const failing = invites.data.filter((invite) => invite.delivery_failed);
+    const failed = new Set(failing.map((invite) => invite.id));
     const before = failedBefore.current;
     failedBefore.current = failed;
-    if (before && [...failed].some((id) => !before.has(id))) add(t("members.deliveryFailed"));
+    if (!before) return;
+    for (const invite of failing) {
+      if (!before.has(invite.id)) add(t("members.deliveryFailedName", { name: invite.name }));
+    }
   }, [invites.data, add, t]);
 
   const others = (list ?? []).filter((member) => member.id !== me?.member.id);
