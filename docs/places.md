@@ -1,10 +1,10 @@
 # Places and items
 
-Status: Planned, nothing is built. This document holds the behaviour decided on 2026-12-22 for the next large feature. The mockups come first, then the slices in [[#Order of work]]. Until the first slice lands, rooms work as [[product#Rooms]] says.
+Status: Built, except pictures. Members describe their home as a tree of places on the Things screen, keep items in places, find them, read the "Expiring soon" and "Running low" lists, give a task any place, and print a label with a code for a place. Agents have a tool for every operation. [[#Pictures]] are planned and not built.
 
 The household describes its home as a tree of places and says where each thing is. A member can then answer "where is the drill?" from a phone.
 
-Owner's decisions of 2026-12-22 unless marked otherwise. A point marked "orchestrator's decision" is open to the owner's correction.
+Owner's decisions of 2026-12-22 unless marked otherwise. A point marked "orchestrator's decision" is open to the owner's correction. Nothing was deployed when this was built, so no old route, tool or event was kept.
 
 ## Vocabulary
 
@@ -14,7 +14,7 @@ Owner's decisions of 2026-12-22 unless marked otherwise. A point marked "orchest
 | Home | The top of the tree. Each household has exactly one. |
 | Room | A place directly under Home. The word keeps its meaning from [[product#Vocabulary]]. |
 | Item | A thing the household owns, kept in one place. |
-| Path | The places from Home down to a place or an item: "Home > Garage > Left cupboard > Top shelf". |
+| Path | The places from Home down to a place or an item: "Home › Garage › Left cupboard › Top shelf". |
 
 ## The tree
 
@@ -31,101 +31,180 @@ flowchart TD
 
 Boxes are places, rounded boxes are items.
 
-- **One tree for the household.** Home exists from the start. It can be renamed, and it cannot be moved or deleted.
-- **Rooms join the tree.** The rooms a household already has become the places directly under Home, in the same order, with the same names. Nothing about their tasks changes at that moment.
-- **Depth.** A path has at most 10 places, Home included. Adding or moving a place that would go deeper is refused with a plain note.
-- **Name.** The rules of a room's name ([[product#Rooms]]): 1 to 40 characters, the same cleaning, and two places inside the same place cannot have the same name, ignoring case. Two places in different parts of the tree may share a name ("Top shelf").
-- **Order.** The places inside a place have the household's order, changed by dragging or from the keyboard, as rooms are today.
-- **Moving a place** to another place takes everything inside it along: its places and its items. A move into itself, or into a place inside itself, is refused.
-- **Deleting a place** asks for confirmation and names it. What it held moves up one level, to the place that contained it, and the confirmation says so (orchestrator's decision: nothing is lost silently, as a removed room leaves its tasks in place). A place moved up that would meet a place of the same name there is refused with a plain note; the member renames one first. Deletion follows [[product#Principles|"Deletion is final in the app"]].
-- **How many.** Up to 2,000 places in a household (orchestrator's decision: a ceiling nobody should meet).
-- **Any member** can manage places and items, as any member manages tasks and rooms.
+- **One tree for the household.** Home exists from the start. A new household's Home is named in the language the household is created in ("Home", "Maison", "Casa"). It can be renamed from its own page, and it cannot be moved or deleted.
+- **Rooms joined the tree.** The rooms a household had became the places directly under Home, in the same order, with the same names, and their tasks kept them. A place moved deeper stops being a room; a place moved under Home becomes one.
+- **Depth.** A path has at most 10 places, Home included. Adding or moving a place that would go deeper is refused with a plain note, and "Add inside" is not offered at the tenth level.
+- **Name.** 1 to 40 characters, with the same rule for characters as a task's title ([[product#The editor, for a one-off task]]): at least one visible character, nothing invisible or control, every kind of space stored as one ordinary space. Two places inside the same place cannot have the same name, ignoring case and accents. Two places in different parts of the tree may share a name ("Top shelf").
+- **Order.** The places inside a place have the household's order, changed by dragging a handle or with the arrow keys from the same handle. A new place and a moved place go last.
+- **Moving a place** to another place takes everything inside it along: its places and its items. A move into itself, or into a place inside itself, is refused. A move to where it already is does nothing.
+- **Deleting a place** asks for confirmation and names it. The places inside it take its spot one level up, in their order; its items move up one level too; the dialog says so. If a place that moves up would meet a place of the same name there, the delete is refused before the dialog, with a plain note; the member renames one first. Deletion follows [[product#Principles|"Deletion is final in the app"]]: the row is kept, marked.
+- **How many.** Up to 2,000 places in a household, Home included (orchestrator's decision: a ceiling nobody should meet).
+- **How fast.** A member can make about 60 changes a minute to places and items together; beyond that a change is refused for a moment with a plain note. Reordering with a held key and a run of count presses each go out as one change.
+- **Any member** can manage places and items, as any member manages tasks.
 
 ### Tasks and places
 
-- A task may be given to a place, as it is given to a room today. This stays optional ([[product#Principles]]).
-- The room filter ([[product#Filters]]) keeps one key for each room. A room's key shows the tasks of that room and of every place inside it (orchestrator's decision).
-- Deleting a place moves its tasks up one level, like its items. Deleting a room leaves its tasks without a place, as today.
-- Choosing a place deeper than a room in the task editor arrives with its own slice ([[#Order of work]]). Until then the editor offers the rooms.
+- A task may be given to any place except Home. This stays optional ([[product#Principles]]); "No place" is ordinary.
+- In the task editor the field is "Place". It opens the [[#Choosing a place|place choice]]; choosing at the level of Home means "No place".
+- A task row shows the place by its own name, without the path, so that it fits a phone (orchestrator's decision). Two places with the same name look alike on a row; the editor shows the path.
+- The room filter ([[product#Filters]]) keeps one key for each room. A room's key shows the tasks of that room and of every place inside it.
+- Deleting a place moves its tasks up one level, like its items. Deleting a room leaves its tasks with no place.
+- A place deleted by someone else while the editor is open falls back, visibly, to "No place".
+- An edit that says nothing about the place keeps it. This matters to agents: see [[scheduling#Tasks and occurrences]].
 
 ## Items
 
-- **An item has** a name, one place, and optionally notes, a quantity, a minimum quantity, an expiry date and a picture.
-- **Name.** 1 to 120 characters, cleaned like a task title ([[product#The editor, for a one-off task]]). Two items may have the same name, even in the same place.
-- **Place.** An item is always somewhere. Home itself is a valid place for it ("somewhere in the house").
-- **Moving** an item changes its place. Nothing else about it changes.
-- **Quantity** is optional. When given it is a whole number from 0 to 9,999 (orchestrator's decision: no unit in the first version; "Flour 1 kg" goes in the name). A list row has "+" and "−" keys, so counting needs no form.
+- **An item has** a name, one place, and optionally notes, a quantity, a minimum quantity and an expiry date.
+- **Name.** 1 to 120 characters, cleaned like a task title. Two items may have the same name, even in the same place.
+- **Notes.** Plain text, up to 2,000 characters.
+- **Place.** An item is always somewhere. Home itself is a valid place for it ("somewhere in the house"); Home's items show on the Things screen.
+- **Moving** an item changes its place with the [[#Choosing a place|place choice]]. Editing an item never moves it.
+- **Quantity** is optional. When given it is a whole number from 0 to 9,999, with no unit ("Flour 1 kg" goes in the name). A row has "+" and "−" keys, so counting needs no form. An item without a quantity has no keys.
+- **Counting.** A run of presses is sent as one change, 0.7 seconds after the last press. Two members counting at the same time both count. The keys stop at 0 and 9,999. What is pending is sent when the member leaves the screen, hides the window or signs out.
 - **Expiry date** is optional. It is a day, read in the household's time zone.
+- **A place's list of items** is ordered by name, ignoring case and accents, 200 at a time with "Show more".
 - **Deleting** an item asks for confirmation and follows [[product#Principles|"Deletion is final in the app"]].
 - **How many.** Up to 20,000 items in a household (orchestrator's decision).
-- **How fast.** About 60 changes a minute for a member, as for tasks and rooms.
 
 ## Finding an item
 
-- A search field looks in item names and place names.
-- It ignores case and accents, and it accepts a small typing mistake.
-- Each result shows the full path. Choosing a result opens the place with the item marked.
+- The Find field on the Things screen looks in item names and place names. It does not look in notes.
+- It ignores case and accents, and the order of the words. Every word typed must match: a whole word, the start of a word, or the inside of one.
+- It forgives one typing mistake in a word of four letters or more: a wrong, missing, extra or swapped letter, or a left-out space between two words.
+- Each result shows the full path. Choosing an item opens its place with the item marked; choosing a place opens it.
+- At most 50 results, the closest first, with a plain line when there are more.
+- The search is in the address (`?q=`), so a reload keeps it.
 
 ## Expiring soon
 
-- A list of the items whose expiry date is in the next 7 days or has passed, nearest first (orchestrator's decision on the 7 days).
+- A list of the items whose expiry date is in the next 7 days or has passed, nearest first (orchestrator's decision on the 7 days). "Today" is the household's day, and an open list follows when the day turns.
+- A date is said plainly: "Expires 28 Dec", "Expires today", "Expired 3 Dec".
 - It is in the app only. There is no email and no notification ([[product#Out of scope for v1]]).
 - **No blame.** A passed date is a fact about the item. The list never says who added or placed it, and counts nothing about people ([[product#Principles]]).
 
 ## Running low
 
 - An item can have a minimum quantity ("keep at least 2").
-- When its quantity is less than the minimum, the item is on the "Running low" list, with its path.
-- The list is read only. It is not the shopping list that [[product#Out of scope for v1]] plans for later.
+- When its quantity is less than the minimum, the item is on the "Running low" list, with its path, quantity and minimum. An item with no quantity is never low.
+- The "+" and "−" keys work on the list, and an item leaves it when it is no longer low.
+- It is not the shopping list that [[product#Out of scope for v1]] plans for later.
+
+The two lists share one page with two tabs, opened from the Things screen. Each shows at most 200 items and says so when there are more.
+
+## Labels with a code
+
+- Each place page, Home's included, has a "Print label" key. It opens a page with a QR code, the place's name and its path.
+- Printing gives one label, 62 mm wide, with nothing else on the paper (orchestrator's decision on the size).
+- Scanning the code with a phone opens that place in the app. Someone signed out signs in first and then lands on the place. A place that is gone, or of another household, shows the plain "not here any more" state.
+- The code holds the app's address and the place's identifier, nothing readable. The app draws it on the device; no outside service sees it.
+- Sign-in only ever returns to an address of the app itself.
 
 ## Pictures
+
+Planned, not built.
 
 - Home, each place and each item can have one picture.
 - A member takes it with the phone's camera or chooses a file. JPEG, PNG and WebP are accepted, up to 10 MB (orchestrator's decision).
 - The server makes its own copy at a reduced size, with a small version for lists. It removes what the camera wrote into the file, the location included. Nothing of the original file is kept.
 - Only members of the household can see a picture. Its address cannot be guessed and does not work signed out.
 - Replacing or removing a picture erases its file (orchestrator's decision: a picture of a home is private, so it is not kept after the member removes it).
-- **Storage is a setting of the installation**: a folder on disk by default, or an S3-compatible object store. The operator's side goes in [[deployment]] when the slice is built.
+- **Storage is a setting of the installation**: a folder on disk by default, or an S3-compatible object store. The operator's side goes in [[deployment]] when it is built.
 
-## Labels with a code
+## Choosing a place
 
-- Each place has a "Print label" page: a QR code, the place's name and its path.
-- Scanning the code with a phone opens that place in the app, after sign-in if needed.
-- The code holds the app's address and an identifier of the place, nothing readable. The app draws it on the device; no outside service sees it.
+One component serves moving an item, moving a place and the task editor (owner's decision: one level at a time).
 
-## Live, and agents
-
-- Every change to places and items shows on the open screens of the household without a reload ([[product#Live updates]]).
-- **Agent tools are never optional** (owner's rule, 2026-12-22). Every slice below ships the MCP tools of its operations in the same pull request, as [[product#Agent access]] says: read the tree, search, the two lists, and add, edit, move and delete places and items, quantities and pictures included. A slice without its tools is not done.
-- **The room tools are replaced** (owner's decision, 2026-12-22). The "Rooms" group of [[product#On House]] goes away with the first slice: one group, "Things", takes its place in the household's switches and in a token's tools, and the tools for places do what the room tools did.
-- **Nothing is deployed yet** (owner, 2026-12-22), so a slice may change contracts, tools and stored data freely. No slice has to keep an old tool name or an old token working.
-- How an agent sends a picture file is decided when the pictures slice is designed.
+- The path is on top, as keys that go back up. Below are the places of the current level. A search looks in all places and shows each result with its path. One key confirms; Escape empties the search first, then closes.
+- It opens where the thing is: the item's place, the parent of the place being moved, or the task's place.
+- A move that cannot be made says why in the same sheet: into itself, too deep, or a name already there.
+- If the level shown is deleted by someone else, it falls back to the nearest place that is left.
 
 ## Screens
 
-Owner's decisions of 2026-12-22, from the mockups in `design/mockups/arcade/` ([[design-brief#Mockups]]):
+Owner's decisions of 2026-12-22, from the mockups in `design/mockups/arcade/` ([[design-brief#Mockups of places and items]]):
 
-- **The screen is called "Things".** It is a fifth entry in the menu, after All tasks: before House in the computer's rail, before the Add key in the phone's bar ([[design-brief#Chosen direction: arcade]]).
-- **Home's screen is the Things screen itself**: the tree, Find, the keys to the two lists, and Home's own items and picture (orchestrator's decision).
-- **The "Rooms" panel leaves House.** Rooms are managed on Things only.
-- **Choosing a place** (to move an item or a place, and later in the task editor) goes one level at a time: the path on top, the places of that level below, a search, and one "Move here" key.
-- **"Expiring soon" and "Running low" share one page**, and removing a picture asks for confirmation (orchestrator's decisions).
+- **The screen is called "Things"** ("Objets", "Cosas"). It is a fifth entry in the menu, after All tasks: before House in the computer's rail, before the Add key in the phone's bar ([[design-brief#Chosen direction: arcade]]).
+- **Home's screen is the Things screen itself**: the tree, Find, the keys to the two lists, and Home's own items (orchestrator's decision). Branches of the tree fold, and stay folded until sign-out.
+- **The "Rooms" panel left House.** Rooms are managed on Things only.
+- A place has its own page: its items, the places inside it, and the keys to rename, move, delete and print a label.
+
+| Address | Screen |
+|---|---|
+| `/things` | The tree, Find, Home's items |
+| `/things/:placeId` | A place; `?mark=` an item marks it |
+| `/things/items/:itemId` | An item's form; `new` for a new one |
+| `/things/lists` | "Expiring soon"; `?tab=low` for "Running low" |
+| `/things/:placeId/label` | The label |
 
 Phone and computer layouts carry equal weight, as everywhere ([[design-brief]]).
 
-## Order of work
+## Live, and agents
 
-Each line is one vertical slice with its own pull request ([[workflow]]). Each slice includes its agent tools ([[#Live, and agents]]).
+- Every change to places and items shows on the open screens of the household without a reload ([[live-updates#Real-time events]]): `places.changed` and `items.changed`.
+- **Agent tools are never optional** (owner's rule, 2026-12-22). Every operation shipped its MCP tool in the same pull request, and the same holds for what comes next.
+- **The room tools were replaced.** One group, "Things", holds the sixteen tools below in the household's switches and in a token's tools ([[product#On House]]). A household that had switched room tools off keeps the matching place tools off.
+- An agent gives a task a place through the task tools. It builds a label's address from `list_places`: the app's address, then `/things/` and the place's identifier.
+- How an agent sends a picture file is decided when pictures are built.
 
-| Order | Slice | What a member can do after it |
+| Tool | Operation | Changes something |
 |---|---|---|
-| 1 | Places | See the home as a tree, with the rooms under Home; add, rename, order, move and delete places. |
-| 2 | Items | Add an item to a place, edit it, move it, delete it; set a quantity and an expiry date. |
-| 3 | Find | Search for an item or a place and see its path. |
-| 4 | Expiring soon and running low | Read the two lists. |
-| 5 | Tasks at any place | Give a task to a place deeper than a room. |
-| 6 | Labels | Print a label for a place and open the place by scanning it. |
-| 7 | Pictures | Add a picture to Home, a place or an item. Storage on disk or in an object store. |
+| `list_places` | `GET /api/v1/places` | no |
+| `create_place` | `POST /api/v1/places` | yes |
+| `rename_place` | `PATCH /api/v1/places/{placeId}` | yes |
+| `move_place` | `PUT /api/v1/places/{placeId}/parent` | yes |
+| `reorder_places` | `PUT /api/v1/places/{placeId}/order` | yes |
+| `delete_place` | `DELETE /api/v1/places/{placeId}` | yes |
+| `list_items` | `GET /api/v1/places/{placeId}/items` | no |
+| `get_item` | `GET /api/v1/items/{itemId}` | no |
+| `create_item` | `POST /api/v1/items` | yes |
+| `update_item` | `PATCH /api/v1/items/{itemId}` | yes |
+| `move_item` | `PUT /api/v1/items/{itemId}/place` | yes |
+| `change_item_quantity` | `POST /api/v1/items/{itemId}/quantity-changes` | yes |
+| `delete_item` | `DELETE /api/v1/items/{itemId}` | yes |
+| `search_things` | `GET /api/v1/search?q=` | no |
+| `list_expiring_items` | `GET /api/v1/expiring-items` | no |
+| `list_low_items` | `GET /api/v1/low-items` | no |
+
+`update_item` changes only the fields it is sent; `no_quantity`, `no_minimum` and `no_expiry` clear one, and empty notes remove the notes.
+
+## How it is built
+
+The tables, policies, functions and lock order are in [[tenancy#Places and items]]. The browser's side is in [[frontend#Places and items]].
+
+### Refusals
+
+| Code | Meaning |
+|---|---|
+| `invalid_name` | The name is empty, too long, or has a character that is not allowed |
+| `parent_not_found`, `place_not_found`, `item_not_found` | Unknown, deleted or of another household. For a task, Home is refused as `place_not_found` too |
+| `place_name_taken` | A place with that name is already there |
+| `moved_up_name_taken` | Deleting would bring a place next to one of the same name |
+| `place_too_deep` | The path would be longer than 10 |
+| `place_inside_itself` | A move into itself or into a place inside itself |
+| `home_is_fixed` | Home cannot be moved or deleted |
+| `too_many_places`, `too_many_items` | The household's ceiling is reached |
+| `places_changed` | A reorder was made from a list that is no longer current |
+| `invalid_notes`, `invalid_expiry`, `invalid_quantity_change` | The value is refused; a year before 1900 is not an expiry |
+| `no_quantity`, `quantity_out_of_range` | A count on an item without a quantity, or past 0 or 9,999 |
+| `unavailable` | Places, items or the search are busy; try again |
+| `too_many_requests` | The rate limit, with how long to wait |
+
+### Limits
+
+| Limit | Value | Setting |
+|---|---|---|
+| Changes to places and items, per member | 60 a minute, bursts of 20 | `HOMEGANIZR_PLACES_WRITE_RATE_PER_MINUTE`, `HOMEGANIZR_PLACES_WRITE_BURST` |
+| Searches, per member | 120 a minute, bursts of 30 | none |
+| Searches at once | 1 per household, 3 per process; a waiting search gives up after 2 seconds | none |
+| Search text | 120 characters; 8 words of 40 letters are used | none |
+
+### Search
+
+Names are matched in the server process, over the household's current places and items read in one snapshot (orchestrator's decision, from the reviews). A trigram index was tried and dropped: row-level security kept the planner from using it well, and short words matched badly. With at most 22,000 names per household the cost is bounded, and the limits above bound how many searches run at once. Each name's folded form is stored (`name_key`), so a change to the folding rules needs a migration.
+
+### Going back
+
+The down step of the migration that made rooms into places refuses while any place, deleted ones included, is deeper than a room. The down step of the items migration drops every item. See [[deployment]].
 
 ## Ideas kept for later
 
@@ -137,3 +216,4 @@ Not decided, not planned:
 - Categories or tags.
 - A unit for the quantity.
 - More than one home in a household.
+- Several labels on one sheet.

@@ -7,10 +7,10 @@ This folder is an [Obsidian](https://obsidian.md) vault: open `docs/` as a vault
 | Document | What it answers |
 |---|---|
 | [[product\|Product specification]] | What the app does, the scheduling rules, the screens. |
-| [[places\|Places and items]] | Planned: the home as a tree of places, and where each thing is. |
+| [[places\|Places and items]] | The home as a tree of places, the items kept in them, Find, the two lists and labels. |
 | [[design-brief\|Design brief]] | The arcade look, its tokens and its constraints. |
 | [[architecture\|Architecture]] | Requirements, backend layers, stack and repository layout. |
-| [[tenancy\|Household data and tenancy]] | Database isolation, rooms, sessions, password reset and invites. |
+| [[tenancy\|Household data and tenancy]] | Database isolation, places and items, sessions, password reset and invites. |
 | [[scheduling\|Scheduling and storage]] | Task transactions, the scheduling engine and the roll-forward job. |
 | [[frontend\|Frontend architecture]] | Theming, query state and screen behaviour. |
 | [[live-updates\|Live updates over WebSocket]] | Event delivery, connection lifetime and reconnects. |
