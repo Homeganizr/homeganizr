@@ -419,7 +419,7 @@ func TestItemsHoldWhilePlacesAreDeleted(t *testing.T) {
 		places = append(places, room)
 		api.addItem(t, room.Id, "Lamp", "")
 		require.Equal(t, http.StatusCreated, api.do(t, http.MethodPost, "/api/v1/tasks",
-			`{"title":"Sweep","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"room_id":"`+room.Id.String()+`"}`).Code)
+			`{"title":"Sweep","schedule":{"kind":"oneOff","when":{"mode":"noDate"}},"place_id":"`+room.Id.String()+`"}`).Code)
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
