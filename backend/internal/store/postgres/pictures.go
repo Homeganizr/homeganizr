@@ -144,12 +144,12 @@ func (r *PictureErasureRepository) Plan(ctx context.Context, key string, due tim
 	return gen.New(tx).PlanPicture(ctx, gen.PlanPictureParams{StorageKey: key, DueAt: due})
 }
 
-func (r *PictureErasureRepository) Abandon(ctx context.Context, key string) error {
+func (r *PictureErasureRepository) Abandon(ctx context.Context, key string, due time.Time) error {
 	tx, err := identityTx(ctx)
 	if err != nil {
 		return err
 	}
-	return gen.New(tx).AbandonPicture(ctx, key)
+	return gen.New(tx).AbandonPicture(ctx, gen.AbandonPictureParams{StorageKey: key, DueAt: due})
 }
 
 func (r *PictureErasureRepository) Take(ctx context.Context, at time.Time, limit int) ([]string, error) {

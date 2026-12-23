@@ -63,9 +63,9 @@ type PictureErasureRepository interface {
 	// Plan writes down files that are about to be made, to be erased at due
 	// unless a picture takes them before (PictureRepository.Create).
 	Plan(ctx context.Context, key string, due time.Time) error
-	// Abandon makes planned files due at once. It does nothing for files a
-	// picture took.
-	Abandon(ctx context.Context, key string) error
+	// Abandon makes planned files due at that moment. It does nothing for files
+	// a picture took.
+	Abandon(ctx context.Context, key string, due time.Time) error
 	// Take returns the keys of at most limit pictures whose files are due to be
 	// erased at that moment. No picture can take them any more, and they are due
 	// again later, further apart each time, until Erased.

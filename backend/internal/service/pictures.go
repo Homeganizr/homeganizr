@@ -8,8 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net/http"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -46,18 +44,18 @@ func (e *TooManyPicturesError) Error() string {
 }
 
 const (
-	// uploadsAtOnce is how many pictures the process receives at once, each in
-	// memory (picture.MaxBytes at most), and uploadsPerHousehold how many of
-	// them may be one household's.
-	uploadsAtOnce       = 8
-	uploadsPerHousehold = 3
-	// decodeWait is how long a file waits to be decoded: one is at a time,
-	// because it is what takes memory (picture.MaxDecodeMemory).
-	decodeWait = 30 * time.Second
 	// pictureFilesKept is how long the files of a picture whose row was never
 	// written may stay, should the server stop before it erases them. It is
 	// far longer than an upload can last.
 	pictureFilesKept = time.Hour
+	// pictureFilesSettle is how long the files of a picture that was not added
+	// stay. An object store may finish a write after it was given up, and must
+	// not do so after the files were erased: nothing would know them.
+	pictureFilesSettle = 10 * time.Minute
+	// erasureFailures is after how many failures in a row the eraser leaves the
+	// rest for its next run: a storage that does not answer takes its time for
+	// each file.
+	erasureFailures = 5
 	// pictureCleanUp is the time given to write down that files can go, even
 	// when the request is over.
 	pictureCleanUp = 10 * time.Second
@@ -84,65 +82,10 @@ type PictureService struct {
 	// Limiter limits the removals of one member: the PlaceService's own.
 	// UploadLimiter limits the pictures one member sends. Nil limits nothing.
 	Limiter, UploadLimiter *MemberLimiter
-	// Gate bounds the pictures received at once.
+	// Gate shares out the places and the memory for pictures being received.
 	Gate *UploadGate
 	// Max is the most pictures a household can have.
 	Max int
-}
-
-// UploadGate bounds the pictures the process receives and decodes at once.
-type UploadGate struct {
-	mu         sync.Mutex
-	all        int
-	households map[uuid.UUID]int
-	decoder    chan struct{}
-	wait       time.Duration
-}
-
-func NewUploadGate() *UploadGate {
-	return &UploadGate{households: map[uuid.UUID]int{}, decoder: make(chan struct{}, 1), wait: decodeWait}
-}
-
-// enter takes one of the places for an upload, or returns ErrPicturesBusy at
-// once. The caller calls leave when the picture is stored or refused.
-func (g *UploadGate) enter(household uuid.UUID) (leave func(), err error) {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	if g.all >= uploadsAtOnce || g.households[household] >= uploadsPerHousehold {
-		return nil, ErrPicturesBusy
-	}
-	g.all++
-	g.households[household]++
-	return func() {
-		g.mu.Lock()
-		defer g.mu.Unlock()
-		g.all--
-		if g.households[household]--; g.households[household] == 0 {
-			delete(g.households, household)
-		}
-	}, nil
-}
-
-// InUse is how many pictures are being received, decoded or stored.
-func (g *UploadGate) InUse() int {
-	g.mu.Lock()
-	defer g.mu.Unlock()
-	return g.all
-}
-
-// decode makes the copies of the file when its turn comes.
-func (g *UploadGate) decode(ctx context.Context, file []byte) (picture.Copies, error) {
-	timer := time.NewTimer(g.wait)
-	defer timer.Stop()
-	select {
-	case g.decoder <- struct{}{}:
-	case <-timer.C:
-		return picture.Copies{}, ErrPicturesBusy
-	case <-ctx.Done():
-		return picture.Copies{}, ctx.Err()
-	}
-	defer func() { <-g.decoder }()
-	return picture.Process(ctx, file)
 }
 
 // SetPlace gives a place, Home included, the picture in file, and erases the
@@ -216,11 +159,11 @@ func (s *PictureService) set(ctx context.Context, of store.PictureOf, file io.Re
 	if err := allowed(s.UploadLimiter, id.MemberID, LimitPictures); err != nil {
 		return store.Picture{}, err
 	}
-	leave, err := s.Gate.enter(id.HouseholdID)
+	upload, err := s.Gate.enter(ctx, id.HouseholdID, file)
 	if err != nil {
 		return store.Picture{}, err
 	}
-	defer leave()
+	defer s.Gate.leave(upload)
 	err = s.Tx.Do(ctx, func(ctx context.Context) error {
 		if err := find(ctx); err != nil {
 			return err
@@ -235,7 +178,7 @@ func (s *PictureService) set(ctx context.Context, of store.PictureOf, file io.Re
 		return store.Picture{}, err
 	}
 
-	copies, err := s.receive(ctx, file)
+	copies, err := s.receive(ctx, upload)
 	if err != nil {
 		return store.Picture{}, err
 	}
@@ -261,16 +204,12 @@ func (s *PictureService) set(ctx context.Context, of store.PictureOf, file io.Re
 
 // receive reads the file and makes the copies. The file is garbage when it
 // returns.
-func (s *PictureService) receive(ctx context.Context, from io.Reader) (picture.Copies, error) {
-	file, err := io.ReadAll(io.LimitReader(from, picture.MaxBytes+1))
-	var tooLarge *http.MaxBytesError
-	switch {
-	case errors.As(err, &tooLarge) || err == nil && len(file) > picture.MaxBytes:
-		return picture.Copies{}, ErrPictureTooLarge
-	case err != nil:
-		return picture.Copies{}, fmt.Errorf("%w: %w", ErrUploadInterrupted, err)
+func (s *PictureService) receive(ctx context.Context, upload *pictureUpload) (picture.Copies, error) {
+	file, err := s.Gate.receive(upload)
+	if err != nil {
+		return picture.Copies{}, err
 	}
-	copies, err := s.Gate.decode(ctx, file)
+	copies, err := s.Gate.decode(ctx, upload, file)
 	switch {
 	case errors.Is(err, picture.ErrDecoderFault):
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "the picture decoder failed on a file", observability.Err(err))
@@ -358,14 +297,14 @@ func (s *PictureService) room(ctx context.Context) error {
 	return err
 }
 
-// abandon makes the files of a picture that was not added due to be erased,
-// even when the request is over. When it cannot, they stay planned and go
+// abandon makes the files of a picture that was not added due to be erased
+// after pictureFilesSettle, even when the request is over. When it cannot, they stay planned and go
 // after pictureFilesKept. The database ignores it for files that a picture did
 // take, which is what an unknown commit can leave.
 func (s *PictureService) abandon(ctx context.Context, key string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), pictureCleanUp)
 	defer cancel()
-	err := s.IdentityTx.Do(ctx, func(ctx context.Context) error { return s.Erasures.Abandon(ctx, key) })
+	err := s.IdentityTx.Do(ctx, func(ctx context.Context) error { return s.Erasures.Abandon(ctx, key, s.Now().Add(pictureFilesSettle)) })
 	if err != nil {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "the files of a picture that was not added will be erased later", observability.Err(err))
 	}
@@ -509,12 +448,13 @@ func (e PictureEraser) Run(ctx context.Context) {
 	}
 }
 
-// RunOnce erases everything that is due, and logs what it did.
+// RunOnce erases everything that is due, and logs what it did. It stops when the
+// storage seems not to answer.
 func (e PictureEraser) RunOnce(ctx context.Context) {
 	log := observability.FromContext(ctx)
-	erased, failed := 0, 0
+	erased, failed, inARow := 0, 0, 0
 	var failure error
-	for {
+	for inARow < erasureFailures {
 		keys, err := e.take(ctx)
 		if err != nil {
 			if ctx.Err() == nil {
@@ -524,10 +464,14 @@ func (e PictureEraser) RunOnce(ctx context.Context) {
 		}
 		for _, key := range keys {
 			if err := e.erase(ctx, key); err != nil {
-				failed++
 				failure = err
+				failed++
+				if inARow++; inARow == erasureFailures {
+					break // those that were taken are due again later, too
+				}
 				continue
 			}
+			inARow = 0
 			erased++
 		}
 		if len(keys) < erasuresAtOnce || ctx.Err() != nil {

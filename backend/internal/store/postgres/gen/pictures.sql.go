@@ -13,11 +13,16 @@ import (
 )
 
 const abandonPicture = `-- name: AbandonPicture :exec
-SELECT public.abandon_picture($1::text)
+SELECT public.abandon_picture($1::text, $2::timestamptz)
 `
 
-func (q *Queries) AbandonPicture(ctx context.Context, storageKey string) error {
-	_, err := q.db.Exec(ctx, abandonPicture, storageKey)
+type AbandonPictureParams struct {
+	StorageKey string
+	DueAt      time.Time
+}
+
+func (q *Queries) AbandonPicture(ctx context.Context, arg AbandonPictureParams) error {
+	_, err := q.db.Exec(ctx, abandonPicture, arg.StorageKey, arg.DueAt)
 	return err
 }
 

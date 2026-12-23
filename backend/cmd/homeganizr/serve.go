@@ -215,13 +215,15 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 // openPictures opens the picture storage and checks it. A folder that cannot be
 // written, a refused key or a bucket anyone can read stops the start: the
 // operator has to act. An object store that does not answer does not: the app
-// is worth having without its pictures.
+// is worth having without its pictures. Nothing is written to it before the
+// check has passed (blob.Checked).
 func openPictures(ctx context.Context, cfg config.PicturesConfig) (blob.Store, error) {
 	log := observability.FromContext(ctx)
-	pictures, err := cfg.Store()
+	store, err := cfg.Store()
 	if err != nil {
 		return nil, err
 	}
+	pictures := blob.NewChecked(store)
 	if cfg.PlainEndpoint() {
 		log.LogAttrs(ctx, slog.LevelWarn, "pictures travel to the object store without encryption: use an https address outside a private network")
 	}

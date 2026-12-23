@@ -31,7 +31,7 @@ DELETE FROM pictures WHERE household_id = $1 AND item_id = @item_id::uuid;
 SELECT public.plan_picture(@storage_key::text, @due_at::timestamptz);
 
 -- name: AbandonPicture :exec
-SELECT public.abandon_picture(@storage_key::text);
+SELECT public.abandon_picture(@storage_key::text, @due_at::timestamptz);
 
 -- name: TakePictureErasures :many
 SELECT public.take_picture_erasures(@at::timestamptz, @most::integer)::text AS storage_key;

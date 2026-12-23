@@ -7,6 +7,7 @@ import (
 	"mime"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/getkin/kin-openapi/openapi3"
@@ -30,6 +31,11 @@ const (
 	// uploadStall is how long a file may stop arriving before the request is
 	// given up.
 	uploadStall = 20 * time.Second
+	// uploadSpeed is the average a file must keep, in bytes a second, once
+	// uploadStart is over: one that trickles does not hold its place for the
+	// whole of the request's time.
+	uploadSpeed = 8000
+	uploadStart = 20 * time.Second
 	// uploadRest is how long a file that is refused halfway may still arrive.
 	uploadRest = time.Second
 	// uploadAnswer is the time left to answer once a file's time is over.
@@ -88,6 +94,11 @@ type upload struct {
 	io.ReadCloser
 	conn *http.ResponseController
 	end  time.Time
+	// slowest is when what arrived so far would be too little.
+	slowest time.Time
+	// mu guards the two below, and the read deadline with them.
+	mu                 sync.Mutex
+	interrupted, whole bool
 }
 
 func newUpload(w http.ResponseWriter, r *http.Request) *upload {
@@ -95,7 +106,7 @@ func newUpload(w http.ResponseWriter, r *http.Request) *upload {
 	if !ok {
 		end = time.Now().Add(uploadStall)
 	}
-	u := &upload{ReadCloser: r.Body, conn: http.NewResponseController(w), end: end}
+	u := &upload{ReadCloser: r.Body, conn: http.NewResponseController(w), end: end, slowest: time.Now().Add(uploadStart)}
 	u.allow(r, u.conn.SetWriteDeadline(end.Add(uploadAnswer)))
 	u.allow(r, u.conn.SetReadDeadline(u.next()))
 	return u
@@ -111,19 +122,41 @@ func (u *upload) allow(r *http.Request, err error) {
 }
 
 func (u *upload) next() time.Time {
-	stall := time.Now().Add(uploadStall)
-	if stall.After(u.end) {
-		return u.end
+	next := time.Now().Add(uploadStall)
+	for _, limit := range []time.Time{u.slowest, u.end} {
+		if next.After(limit) {
+			next = limit
+		}
 	}
-	return stall
+	return next
+}
+
+// Interrupt makes the read that waits for more of the file fail now, or the
+// next one. It may be called while another goroutine reads, and does nothing
+// once the file is whole.
+func (u *upload) Interrupt() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.whole {
+		return
+	}
+	u.interrupted = true
+	_ = u.conn.SetReadDeadline(time.Now())
 }
 
 func (u *upload) Read(p []byte) (int, error) {
 	n, err := u.ReadCloser.Read(p)
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.slowest = u.slowest.Add(time.Duration(n) * time.Second / uploadSpeed)
+	if u.interrupted && err == nil {
+		return n, nil // the deadline stays: the next read fails
+	}
 	next := u.next()
 	switch {
 	case errors.Is(err, io.EOF):
-		// The file is whole: from now on the server watches the connection only
+		u.whole = true
+		// From now on the server watches the connection only
 		// to notice that the client left.
 		next = u.end.Add(uploadAnswer)
 	case err != nil:

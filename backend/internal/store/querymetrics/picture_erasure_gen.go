@@ -25,9 +25,9 @@ func NewPictureErasureRepository(next store.PictureErasureRepository, reg promet
 	return &PictureErasureRepository{next: next, c: collectorsFor(reg)}
 }
 
-func (r *PictureErasureRepository) Abandon(ctx context.Context, key string) error {
+func (r *PictureErasureRepository) Abandon(ctx context.Context, key string, due time.Time) error {
 	start := time.Now()
-	err := r.next.Abandon(ctx, key)
+	err := r.next.Abandon(ctx, key, due)
 	r.c.observe("picture_erasure", "Abandon", start, err)
 	return err
 }

@@ -180,10 +180,22 @@ func (s *S3) Check(ctx context.Context) error {
 	if public == nil {
 		return ErrPublic
 	}
-	if refused, ok := errors.AsType[*S3Error](public); !ok || refused.Status == 0 {
+	if !private(public) {
 		return fmt.Errorf("check that the picture bucket is private: %w", public)
 	}
 	return nil
+}
+
+// private reports whether a stranger's request failed because strangers are
+// refused, and not because the store was in trouble or busy. Stores say it
+// differently: 403, 401, 404, which hides that the object is there, and some
+// 400, for a request without a signature. A redirect says nothing yet.
+func private(err error) bool {
+	if errors.Is(err, ErrNotFound) {
+		return true
+	}
+	answer, ok := errors.AsType[*S3Error](err)
+	return ok && answer.refused() && answer.Status >= 400
 }
 
 // S3Error is a failed call to the object store. It says what was asked, the

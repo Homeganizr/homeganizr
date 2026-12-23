@@ -21,7 +21,7 @@ type Store interface {
 	// Delete erases a file, and everything a Put that failed left of it. It
 	// is no error when there is none. When it returns nil, nothing is left.
 	Delete(ctx context.Context, name string) error
-	// Check says at start-up whether files can be kept, and kept private.
+	// Check says whether files can be kept, and kept private.
 	Check(ctx context.Context) error
 }
 

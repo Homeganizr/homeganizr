@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"io"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/stretchr/testify/assert"
@@ -200,4 +201,37 @@ func TestPicturesUpAndDown(t *testing.T) {
 	do(`SELECT picture_erased($1)`, key)
 	run(t, url, migrate.Down)
 	assert.Equal(t, without, text(t, db, schema))
+}
+
+// A picture that is being added when the migration is undone is not lost: the
+// check waits for it, and then finds it.
+func TestUndoingPicturesWaitsForOneBeingAdded(t *testing.T) {
+	url, db := roomsDB(t)
+	run(t, url, migrate.Up)
+	tx, err := db.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	const key = "aaaa0000bbbb1111aaaa0000bbbb1111"
+	_, err = tx.ExecContext(t.Context(), `SELECT plan_picture($1, now())`, key)
+	require.NoError(t, err)
+	_, err = tx.ExecContext(t.Context(), `INSERT INTO pictures (id, household_id, place_id, storage_key, width, height, created_at)
+		VALUES (gen_random_uuid(), $1, $2, $3, 10, 10, now())`, roomsHousehold, roomA, key)
+	require.NoError(t, err)
+
+	down := make(chan error, 1)
+	ctx, _ := logtest.Context(t, t.Context())
+	go func() { down <- migrate.Run(ctx, cfg(url), migrate.Down, io.Discard) }()
+	require.Eventually(t, func() bool {
+		var waiting bool
+		require.NoError(t, db.QueryRowContext(t.Context(), `SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+			WHERE d.datname = current_database() AND NOT l.granted)`).Scan(&waiting))
+		return waiting
+	}, 10*time.Second, 10*time.Millisecond, "undoing waits")
+	require.NoError(t, tx.Commit())
+	var pgErr *pgconn.PgError
+	require.ErrorAs(t, <-down, &pgErr)
+	assert.Equal(t, "55000", pgErr.Code)
+	var pictures int
+	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT count(*) FROM pictures`).Scan(&pictures))
+	assert.Equal(t, 1, pictures)
 }

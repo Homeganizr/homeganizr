@@ -13,8 +13,8 @@ var _ store.PictureErasureRepository = (*PictureErasureRepository)(nil)
 
 // Abandon passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *PictureErasureRepository) Abandon(ctx context.Context, key string) error {
-	return r.next.Abandon(ctx, key)
+func (r *PictureErasureRepository) Abandon(ctx context.Context, key string, due time.Time) error {
+	return r.next.Abandon(ctx, key, due)
 }
 
 // Erased passes the call to the next layer. Write it by hand in a sibling

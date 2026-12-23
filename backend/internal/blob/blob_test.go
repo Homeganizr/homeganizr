@@ -131,6 +131,37 @@ func TestAPublicBucketIsRefused(t *testing.T) {
 	require.ErrorIs(t, blob.NewS3(cfg).Check(t.Context()), blob.ErrPublic)
 }
 
+// Only a refusal shows that a bucket is private: a store in trouble, or one
+// that asks to slow down, said nothing about it.
+func TestOnlyARefusalShowsThatABucketIsPrivate(t *testing.T) {
+	t.Parallel()
+	for status, private := range map[int]bool{
+		http.StatusBadRequest: true, http.StatusUnauthorized: true, http.StatusForbidden: true, http.StatusNotFound: true,
+		http.StatusRequestTimeout: false, http.StatusTooManyRequests: false, http.StatusInternalServerError: false,
+		http.StatusServiceUnavailable: false, http.StatusTemporaryRedirect: false,
+	} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Authorization") == "" {
+					w.WriteHeader(status)
+					if status == http.StatusNotFound {
+						_, _ = w.Write([]byte(`<Error><Code>NoSuchKey</Code></Error>`))
+					}
+				}
+			}))
+			t.Cleanup(server.Close)
+			err := blob.NewS3(blob.S3Config{Endpoint: server.URL, Region: "us-east-1", Bucket: "bucket", AccessKeyID: "key", SecretAccessKey: "secret", PathStyle: true}).Check(t.Context())
+			if private {
+				require.NoError(t, err)
+				return
+			}
+			require.Error(t, err)
+			require.NotErrorIs(t, err, blob.ErrUnusable, "it may pass later")
+		})
+	}
+}
+
 // What the store and the SDK say can name the address, the bucket and the
 // key: none of it is repeated.
 func TestAFailureSaysNothingOfTheStore(t *testing.T) {

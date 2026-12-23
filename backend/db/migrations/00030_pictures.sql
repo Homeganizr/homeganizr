@@ -155,21 +155,25 @@ $$;
 -- +goose StatementEnd
 REVOKE ALL ON FUNCTION public.plan_picture(text, timestamptz) FROM PUBLIC;
 
--- The picture will not be made: its files can go now. Nothing happens for
--- files that are not on the list, such as those of a picture.
+-- The picture will not be made: its files are to be erased at p_due. Nothing
+-- happens for files that are not on the list, such as those of a picture.
 -- +goose StatementBegin
-CREATE FUNCTION public.abandon_picture(p_key text) RETURNS void
+CREATE FUNCTION public.abandon_picture(p_key text, p_due timestamptz) RETURNS void
     LANGUAGE sql SECURITY DEFINER
     SET search_path = pg_catalog, pg_temp
 AS $$
-    UPDATE public.picture_erasures SET due_at = '-infinity' WHERE storage_key = p_key AND NOT erasing;
+    UPDATE public.picture_erasures SET due_at = p_due WHERE storage_key = p_key AND NOT erasing;
 $$;
 -- +goose StatementEnd
-REVOKE ALL ON FUNCTION public.abandon_picture(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.abandon_picture(text, timestamptz) FROM PUBLIC;
 
 -- Takes files to erase, at most p_most, and sets when to try again should the
 -- caller not finish: after one minute, then twice as long each time, up to
--- about four hours. Two servers never take the same ones.
+-- about four hours. Two servers that ask at once take different ones; another
+-- may take the same ones after that time, which is harmless: files are erased
+-- once or twice alike.
+-- The keys are chosen first, in an array: as a subquery of IN the planner may
+-- run the choice again for every row, and take far more than p_most.
 -- +goose StatementBegin
 CREATE FUNCTION public.take_picture_erasures(p_at timestamptz, p_most integer) RETURNS SETOF text
     LANGUAGE sql SECURITY DEFINER
@@ -177,9 +181,9 @@ CREATE FUNCTION public.take_picture_erasures(p_at timestamptz, p_most integer) R
 AS $$
     UPDATE public.picture_erasures SET erasing = true, attempts = least(attempts + 1, 1000),
         due_at = p_at + make_interval(mins => (2 ^ least(attempts, 8))::integer)
-    WHERE storage_key IN (
+    WHERE storage_key = ANY (ARRAY(
         SELECT storage_key FROM public.picture_erasures WHERE due_at <= p_at
-        ORDER BY due_at, storage_key LIMIT least(greatest(p_most, 0), 1000) FOR UPDATE SKIP LOCKED)
+        ORDER BY due_at, storage_key LIMIT least(greatest(p_most, 0), 1000) FOR UPDATE SKIP LOCKED))
     RETURNING storage_key;
 $$;
 -- +goose StatementEnd
@@ -211,7 +215,7 @@ BEGIN
     END IF;
     -- A picture never changes: a new one replaces it.
     EXECUTE pg_catalog.format('GRANT SELECT, INSERT (id, household_id, place_id, item_id, storage_key, width, height, created_at), DELETE ON public.pictures TO %I', app);
-    EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION public.plan_picture(text, timestamptz), public.abandon_picture(text), '
+    EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION public.plan_picture(text, timestamptz), public.abandon_picture(text, timestamptz), '
         'public.take_picture_erasures(timestamptz, integer), public.picture_erased(text) TO %I', app);
 END
 $$;
@@ -223,6 +227,10 @@ SET LOCAL search_path TO DEFAULT;
 -- Without these tables nothing knows which files to erase: the pictures must
 -- be removed first, and their files erased, while the application runs.
 SET LOCAL search_path = pg_catalog, pg_temp;
+
+-- First, as a statement of its own: the check below then sees every picture
+-- that was being added, and none can be added after it.
+LOCK TABLE public.places, public.items, public.pictures, public.picture_erasures IN ACCESS EXCLUSIVE MODE;
 
 -- +goose StatementBegin
 DO $$
@@ -236,7 +244,7 @@ $$;
 -- +goose StatementEnd
 DROP FUNCTION public.picture_erased(text);
 DROP FUNCTION public.take_picture_erasures(timestamptz, integer);
-DROP FUNCTION public.abandon_picture(text);
+DROP FUNCTION public.abandon_picture(text, timestamptz);
 DROP FUNCTION public.plan_picture(text, timestamptz);
 DROP TRIGGER items_deleted_picture ON public.items;
 DROP TRIGGER places_deleted_picture ON public.places;

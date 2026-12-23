@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 
 	"github.com/google/uuid"
@@ -64,10 +65,21 @@ var pictureRefusals = []struct {
 	{service.ErrPictureFiles, refusal{status: http.StatusServiceUnavailable, code: codeUnavailable, id: i18n.ErrorPicturesBusy}},
 }
 
+// stoppedByServer reports whether the server gave the file up, for its time or
+// its place, and the client is there to be told. The end of a read cancels the
+// request's context whoever caused it.
+func stoppedByServer(ctx context.Context, err error) bool {
+	if errors.Is(err, service.ErrPicturesBusy) {
+		return true
+	}
+	return errors.Is(err, service.ErrUploadInterrupted) &&
+		(errors.Is(err, os.ErrDeadlineExceeded) || !errors.Is(ctx.Err(), context.Canceled))
+}
+
 // refusePicture is the status and body of a refused request about a picture;
 // status 0 for an error that is not a refusal, which goes up to the pipeline.
 func refusePicture(ctx context.Context, err error) (int, gen.Error) {
-	if ctx.Err() != nil && !errors.Is(err, service.ErrUploadInterrupted) || errors.Is(ctx.Err(), context.Canceled) {
+	if ctx.Err() != nil && !stoppedByServer(ctx, err) {
 		return 0, gen.Error{} // the request ended, which is why the work failed
 	}
 	var tooMany *service.TooManyPicturesError

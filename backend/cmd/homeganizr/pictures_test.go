@@ -398,6 +398,9 @@ func TestFilesAreErasedWhateverFails(t *testing.T) {
 			assert.Equal(t, http.StatusOK, api.read(t, first.Id, "large").Code)
 			require.Len(t, files.Names(t), 3, "the file whose answer was lost is there")
 			s.erase(t)
+			require.Len(t, files.Names(t), 3, "the storage may still be writing the other")
+			s.clock.Advance(10 * time.Minute)
+			s.erase(t)
 			require.Len(t, files.Names(t), 2)
 
 			// The place goes away between the files and the database's row.
@@ -407,6 +410,7 @@ func TestFilesAreErasedWhateverFails(t *testing.T) {
 			}
 			requireRefusal(t, api.send(t, placePicture(garage.Id), photo), http.StatusNotFound, "place_not_found")
 			require.Len(t, files.Names(t), 4)
+			s.clock.Advance(10 * time.Minute)
 			s.erase(t)
 			require.Len(t, files.Names(t), 2)
 
@@ -427,6 +431,30 @@ func TestFilesAreErasedWhateverFails(t *testing.T) {
 			assert.Contains(t, s.scrape(t), `homeganizr_picture_erasures_total{outcome="failed"} 1`)
 		})
 	}
+}
+
+// A storage that does not answer is not asked for every file of a long list,
+// which would take its time for each.
+func TestErasingStopsWhenTheStorageFails(t *testing.T) {
+	t.Parallel()
+	files := blobtest.Disk(t)
+	faulty := &blobtest.Faulty{Store: files}
+	s := newAppStack(t, appConfig(testHTTPConfig()), picturesIn(faulty))
+	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	home := api.home(t)
+	photo := picturetest.JPEG(t, 16, 16)
+	for n := range 8 {
+		item := api.addItem(t, home, fmt.Sprintf("Item %d", n), "")
+		api.setItem(t, item.Id, photo)
+		require.Equal(t, http.StatusNoContent, api.do(t, http.MethodDelete, itemPath(item.Id), "").Code)
+	}
+	faulty.FailDelete.Store(true)
+	s.erase(t)
+	assert.Contains(t, s.scrape(t), `homeganizr_picture_erasures_total{outcome="failed"} 5`)
+	faulty.FailDelete.Store(false)
+	s.clock.Advance(time.Minute)
+	s.erase(t)
+	assert.Empty(t, files.Names(t))
 }
 
 // What a server that died in the middle left behind is erased after an hour.
@@ -630,12 +658,15 @@ type upload struct{ conn net.Conn }
 
 // startUpload sends the headers of a request that announces a file of size
 // bytes, or one of an unknown size when it is negative.
-func (s liveStack) startUpload(t *testing.T, target string, cookie *http.Cookie, size int) upload {
+func (s liveStack) startUpload(t *testing.T, target string, cookie *http.Cookie, size int, headers ...string) upload {
 	t.Helper()
 	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", s.host)
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
 	head := "PUT " + target + " HTTP/1.1\r\nHost: " + s.host + "\r\nContent-Type: " + fileType + "\r\n"
+	for i := 0; i+1 < len(headers); i += 2 {
+		head += headers[i] + ": " + headers[i+1] + "\r\n"
+	}
 	if cookie != nil {
 		head += "Cookie: " + cookieHeader(cookie) + "\r\n"
 	}
@@ -701,6 +732,67 @@ func TestAnUploadIsRefusedBeforeItsFileIsRead(t *testing.T) {
 		assert.Equal(t, http.StatusOK, status, body)
 	}
 	assert.Zero(t, s.uploads.InUse())
+}
+
+// Several households with files that hardly arrive do not keep another one out,
+// neither from one address nor from several.
+func TestSlowUploadsLeaveRoomForOthers(t *testing.T) {
+	t.Parallel()
+	for name, address := range map[string]func(int) string{
+		"one address":       func(int) string { return "203.0.113.1" },
+		"several addresses": func(n int) string { return fmt.Sprintf("203.0.113.%d", n) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cfg := liveConfig()
+			cfg.HTTP.TrustedProxies = "127.0.0.1"
+			s := newLiveStack(t, cfg)
+			photo := picturetest.JPEG(t, 16, 16)
+			var slow []upload
+			for n := range 3 {
+				cookie := s.createHousehold(t, fmt.Sprintf("slow%d@example.com", n), "en")
+				home := placesAPI{s.appStack, cookie}.home(t)
+				for range 3 {
+					if len(slow) == 8 {
+						break // the most of one address
+					}
+					u := s.startUpload(t, placePicture(home), cookie, picture.MaxBytes, "X-Forwarded-For", address(n))
+					u.write(t, photo[:10])
+					slow = append(slow, u)
+					require.Eventually(t, func() bool { return s.uploads.InUse() == len(slow) }, 5*time.Second, time.Millisecond)
+				}
+			}
+			cookie := s.createHousehold(t, "ada@example.com", "en")
+			home := placesAPI{s.appStack, cookie}.home(t)
+			for range 3 {
+				u := s.startUpload(t, placePicture(home), cookie, len(photo), "X-Forwarded-For", address(4))
+				u.write(t, photo)
+				status, body := u.result(t)
+				require.Equal(t, http.StatusOK, status, body)
+			}
+			if name != "one address" {
+				assert.Equal(t, len(slow), s.uploads.InUse(), "nobody had to go")
+				return
+			}
+			// One lost its place, and was told at once.
+			require.Equal(t, len(slow)-1, s.uploads.InUse())
+			answered := make(chan string, len(slow))
+			for _, u := range slow {
+				go func() {
+					_ = u.conn.SetReadDeadline(time.Now().Add(time.Second))
+					line, _ := bufio.NewReader(u.conn).ReadString('\n')
+					answered <- line
+				}()
+			}
+			var lines []string
+			for range slow {
+				if line := <-answered; line != "" {
+					lines = append(lines, line)
+				}
+			}
+			assert.Equal(t, []string{"HTTP/1.1 503 Service Unavailable\r\n"}, lines)
+		})
+	}
 }
 
 // A slow phone has far more time than another request, but not for ever.

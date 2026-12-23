@@ -239,7 +239,7 @@ func TestFilesAreErasedUntilTheyAreGone(t *testing.T) {
 	// Finished or abandoned is only what is on the list and in the right state.
 	require.NoError(t, d.inIdentity(t, func(ctx context.Context) error { return erasures.Erased(ctx, keyNumber(1)) }))
 	assert.Equal(t, 1, count(t, t.Context(), d.superuser, `SELECT count(*) FROM picture_erasures`), "nobody erased it yet")
-	require.NoError(t, d.inIdentity(t, func(ctx context.Context) error { return erasures.Abandon(ctx, keyNumber(1)) }))
+	require.NoError(t, d.inIdentity(t, func(ctx context.Context) error { return erasures.Abandon(ctx, keyNumber(1), at) }))
 
 	when := at
 	for _, wait := range []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute} {
@@ -269,8 +269,32 @@ func TestFilesAreErasedUntilTheyAreGone(t *testing.T) {
 	}))
 	_, err := erasures.Take(t.Context(), at, 1)
 	assert.ErrorIs(t, err, ErrNoTransaction)
-	err = d.inHousehold(t, uuid.New(), func(ctx context.Context) error { return erasures.Abandon(ctx, keyNumber(1)) })
+	err = d.inHousehold(t, uuid.New(), func(ctx context.Context) error { return erasures.Abandon(ctx, keyNumber(1), at) })
 	assert.ErrorIs(t, err, ErrNotIdentityTransaction)
+}
+
+// The limit holds whatever the planner makes of the statement. With a table it
+// believes to have one row, it looks the files to take up again for each row.
+func TestNoMoreFilesAreTakenThanAskedFor(t *testing.T) {
+	d := newTenancyDB(t)
+	exec := func(sql string) {
+		t.Helper()
+		_, err := d.superuser.Exec(t.Context(), sql)
+		require.NoError(t, err)
+	}
+	exec(`INSERT INTO picture_erasures (storage_key, due_at) SELECT lpad(to_hex(n), 32, '0'), '2026-01-01' FROM generate_series(1, 1000) n`)
+	exec(`DELETE FROM picture_erasures WHERE storage_key <> lpad('1', 32, '0')`)
+	exec(`ANALYZE picture_erasures`)
+	exec(`INSERT INTO picture_erasures (storage_key, due_at) SELECT lpad(to_hex(n), 32, '0'), '2026-01-01' FROM generate_series(2, 301) n`)
+	for range 3 {
+		require.NoError(t, d.inIdentity(t, func(ctx context.Context) error {
+			keys, err := NewPictureErasureRepository().Take(ctx, at, 50)
+			require.NoError(t, err)
+			assert.Len(t, keys, 50)
+			return nil
+		}))
+	}
+	assert.Equal(t, 150, count(t, t.Context(), d.superuser, `SELECT count(*) FROM picture_erasures WHERE erasing`))
 }
 
 // The functions run as the owner, whom row-level security binds too: each one

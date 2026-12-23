@@ -24,9 +24,9 @@ func NewPictureErasureRepository(next store.PictureErasureRepository, log QueryL
 	return &PictureErasureRepository{next: next, log: log}
 }
 
-func (r *PictureErasureRepository) Abandon(ctx context.Context, key string) error {
+func (r *PictureErasureRepository) Abandon(ctx context.Context, key string, due time.Time) error {
 	start := time.Now()
-	err := r.next.Abandon(ctx, key)
+	err := r.next.Abandon(ctx, key, due)
 	r.log.Observe(ctx, "picture_erasure", "Abandon", start, err)
 	return err
 }

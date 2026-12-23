@@ -872,7 +872,7 @@ func TestTheApplicationRoleGetsTheListedRights(t *testing.T) {
 		"remove_member(uuid,uuid,uuid,timestamptz)", "remove_place(uuid,uuid,uuid,timestamptz)", "remove_item(uuid,uuid,uuid,timestamptz)", "withdraw_invite(uuid,uuid,uuid,timestamptz)",
 		"claim_invite(uuid,uuid,bytea)", "reset_member_password(uuid,uuid,bytea,text)", "supersede_password_resets(uuid,bytea)",
 		"sweep_expired_password_resets()", "issue_password_reset(uuid,uuid,bytea,bigint)", "hold_credential_verifier(uuid,uuid,text)",
-		"plan_picture(text,timestamptz)", "abandon_picture(text)", "take_picture_erasures(timestamptz,integer)", "picture_erased(text)"} {
+		"plan_picture(text,timestamptz)", "abandon_picture(text,timestamptz)", "take_picture_erasures(timestamptz,integer)", "picture_erased(text)"} {
 		t.Run(function, func(t *testing.T) {
 			frows, err := db.QueryContext(t.Context(), `
 				SELECT COALESCE(r.rolname, 'PUBLIC')

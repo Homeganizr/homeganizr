@@ -2316,7 +2316,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The file cannot be used. The code says why: unsupported_picture (its content is not a JPEG, a PNG or a still WebP; a HEIC photo, a GIF, an SVG and a WebP that moves get this one), unreadable_picture (it is damaged or not whole) or picture_too_many_pixels (more than 50 million pixels, or fewer in a form that takes too much memory to read). Nothing was changed. The message is translated. */
+        /** @description The file cannot be used. The code says why: unsupported_picture (its content is not a JPEG, a PNG or a still WebP; a HEIC photo, a GIF, an SVG and a WebP that moves get this one), unreadable_picture (it is damaged or not whole) or picture_too_many_pixels (more than 51 million pixels, a side of more than 65,535, or fewer in a form that takes too much memory to read). Nothing was changed. The message is translated. */
         PictureRefused: {
             headers: {
                 [name: string]: unknown;
