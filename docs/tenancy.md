@@ -91,7 +91,7 @@ flowchart LR
 
 - Every write to a place or an item takes the household's places advisory lock first, a rename included. It waits 2 seconds at most, then answers 503 `unavailable`.
 - Deleting a place then takes the tasks lock, since it moves tasks.
-- A task write takes the tasks lock, the task row, then the member and place rows it refers to (`FOR KEY SHARE`), as [[scheduling#Tasks and occurrences]] describes.
+- A task write that can add an open task (create, edit, undo) takes the tasks lock, the task row, then the member and place rows it refers to (`FOR KEY SHARE`). Complete and discard take only the task's row. See [[scheduling#Tasks and occurrences]].
 
 **Pictures.** `pictures` holds one row per picture: `id`, `household_id`, `place_id` or `item_id`, `storage_key`, `width`, `height`, `created_at`. It is household data, with row-level security forced (`pictures_tenant`, `pictures_owner_read`, `pictures_owner_delete`); the application role may select, insert per column and delete. The storage key is made by the server and never from anything a member typed.
 

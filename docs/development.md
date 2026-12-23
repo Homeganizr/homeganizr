@@ -132,4 +132,4 @@ An outside pull request may not change `.agents/` or `.claude/`: both steer agen
 
 ## Pictures in development
 
-Pictures are kept on disk by default, under `data/pictures`. The development compose file also has an `s3` service, a local S3-compatible store, so that the object-store code is tested without any cloud account; the same test suite runs against both kinds of storage.
+Pictures are kept on disk by default, under `.data/pictures` in the checkout (`mise` sets `HOMEGANIZR_PICTURES_DIR`; the binary's own default is `data/pictures`). The development compose file also has an `s3` service, a local S3-compatible store, so that the object-store code is tested without any cloud account; the same test suite runs against both kinds of storage.

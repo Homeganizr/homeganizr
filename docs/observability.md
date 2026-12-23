@@ -90,4 +90,4 @@ How it is done:
 
 ## Pictures
 
-`homeganizr_picture_erasures_total{outcome}` counts the files the erasing job handled, by outcome. A count of failures that keeps growing means the storage refuses deletes: removed pictures are then still in storage, which [[places#Pictures]] promises they are not. Log lines about pictures carry identifiers and sizes only, never a file's content or name.
+`homeganizr_picture_erasures_total{outcome}` counts the pictures whose files the erasing job was to erase, by outcome. A count of failures that keeps growing means the storage refuses deletes: removed pictures are then still in storage, which [[places#Pictures]] promises they are not. Log lines about pictures never carry a picture's content or the name of the member's file. A storage error can name the file the server made.
