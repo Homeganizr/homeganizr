@@ -156,7 +156,7 @@ for (const viewport of [phone, computer]) {
           await dialog.getByRole("button", { name: "Move here" }).click();
           await expect(dialog).toHaveCount(0);
           await order(other, ["Home", "Kitchen", "Garage"]);
-          await expect(other.getByRole("button", { name: "Close Kitchen" })).toBeVisible();
+          await expect(other.getByRole("button", { name: "Places inside Kitchen" })).toBeVisible();
         } finally {
           await otherContext.close();
         }
