@@ -3,7 +3,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { ensureOk } from "../api/request";
 import { ServerMessage } from "../api/serverMessage";
-import { beforeSignOut, sessionEpoch, signOutStage, useSessionEpoch } from "../session/queries";
+import { beforeSignOut, sessionEpoch, useSessionEpoch } from "../session/queries";
 import { invalidateItems, readNumberOf, readsSoFar } from "./queries";
 
 /**
@@ -19,11 +19,6 @@ import { invalidateItems, readNumberOf, readsSoFar } from "./queries";
  * heard. When the window is hidden or closed, what is pending is sent at once, beside a request on its way. A refused
  * or failed change drops what was pending, never sends it again, and says so. Signing out waits a little for the
  * answers, and says on the sign-in screen when one did not confirm (see `beforeSignOut`).
- *
- * A browser gives one server only six connections (HTTP/1.1), shared by all its tabs, and counts that are never
- * answered must not keep a sign-out from leaving. So a count is an ordinary request that can be aborted, which frees
- * its connection; just before the sign-out is sent, every tab aborts its counts and sends none. Only what is still
- * unsent when the page goes away is sent `keepalive`, and never while a sign-out is under way.
  */
 export const countQuietMs = 700;
 export const quantityLimit = 9999;
@@ -53,14 +48,7 @@ type Entry = {
 
 type Snapshot = { version: number; problem: CountProblem | null };
 /** `unseen`: the problem has not been on screen yet. */
-type Counting = {
-  epoch: number;
-  items: Map<string, Entry>;
-  snapshot: Snapshot;
-  unseen: boolean;
-  /** The requests on their way, so that a sign-out can abort them. */
-  flights: Set<AbortController>;
-};
+type Counting = { epoch: number; items: Map<string, Entry>; snapshot: Snapshot; unseen: boolean };
 
 const stores = new WeakMap<QueryClient, Counting>();
 const listeners = new WeakMap<QueryClient, Set<() => void>>();
@@ -71,7 +59,7 @@ function storeOf(queryClient: QueryClient): Counting {
   let store = stores.get(queryClient);
   if (!store || store.epoch !== epoch) {
     store?.items.forEach((entry) => clearTimeout(entry.timer));
-    store = { epoch, items: new Map(), snapshot: nothing, unseen: false, flights: new Set() };
+    store = { epoch, items: new Map(), snapshot: nothing, unseen: false };
     stores.set(queryClient, store);
   }
   return store;
@@ -107,24 +95,21 @@ function arm(queryClient: QueryClient, store: Counting, itemId: string, entry: E
       }, countQuietMs);
 }
 
-/** One change. Not answered in `countTimeoutMs`, or in the way of a sign-out, it is aborted: it may have been saved. */
-async function post(queryClient: QueryClient, store: Counting, itemId: string, delta: number, keepalive: boolean) {
-  if (signOutStage(queryClient) === "sent") throw new Error("a sign-out is on its way");
+async function post(itemId: string, delta: number) {
   const limit = new AbortController();
   const timer = setTimeout(() => limit.abort(), countTimeoutMs);
-  store.flights.add(limit);
   try {
     return ensureOk(
       await api.POST("/api/v1/items/{itemId}/quantity-changes", {
         params: { path: { itemId } },
         body: { delta },
-        keepalive,
+        // Sent so that leaving the page does not cancel it.
+        keepalive: true,
         signal: limit.signal,
       }),
     );
   } finally {
     clearTimeout(timer);
-    store.flights.delete(limit);
   }
 }
 
@@ -142,18 +127,19 @@ function send(queryClient: QueryClient, store: Counting, itemId: string) {
   dispatch(queryClient, store, itemId, entry);
 }
 
-function dispatch(queryClient: QueryClient, store: Counting, itemId: string, entry: Entry, keepalive = false) {
+function dispatch(queryClient: QueryClient, store: Counting, itemId: string, entry: Entry) {
   clearTimeout(entry.timer);
   entry.timer = undefined;
   const delta = entry.pending;
   entry.inflight += delta;
   entry.out += 1;
   entry.pending = 0;
+  if (![...store.items.values()].some((other) => other.pending !== 0)) unwatchWindow(queryClient);
   void (async () => {
     // Only a failure of this request says something: a note raised meanwhile by another item stays.
     let problem: CountProblem | undefined;
     try {
-      const item = await post(queryClient, store, itemId, delta, keepalive);
+      const item = await post(itemId, delta);
       if (!alive(queryClient, store)) return wake(queryClient);
       entry.inflight -= delta;
       entry.out -= 1;
@@ -175,7 +161,6 @@ function dispatch(queryClient: QueryClient, store: Counting, itemId: string, ent
       entry.timer = undefined;
       problem = { itemId, name: entry.name, reason: reasonOf(error) };
     }
-    if (![...store.items.values()].some((other) => other.pending !== 0 || other.out !== 0)) unwatchWindow(queryClient);
     changed(queryClient, store, problem);
     void invalidateItems(queryClient);
     if (entry.pending !== 0 && (entry.urgent || (!entry.timer && !entry.held))) send(queryClient, store, itemId);
@@ -196,15 +181,14 @@ function flush(queryClient: QueryClient) {
  * The window is hidden or closing: there may be no later, so what is pending is sent beside the request on its way.
  * The window may come back, so the answer is heard as any other.
  */
-function flushForGood(queryClient: QueryClient, keepalive = false) {
+function flushForGood(queryClient: QueryClient) {
   const store = storeOf(queryClient);
-  for (const [itemId, entry] of store.items)
-    if (entry.pending !== 0) dispatch(queryClient, store, itemId, entry, keepalive);
+  for (const [itemId, entry] of store.items) if (entry.pending !== 0) dispatch(queryClient, store, itemId, entry);
 }
 
 /**
- * The window is listened to while a count is pending or unanswered, whichever screen is open by then: a run can still be
- * waiting behind a request after the member has left the screen that counted it.
+ * The window is listened to while a count is pending, whichever screen is open by then: a run can still be waiting
+ * behind a request after the member has left the screen that counted it.
  */
 const watchers = new WeakMap<QueryClient, { hidden: () => void; gone: () => void }>();
 
@@ -213,8 +197,7 @@ function watchWindow(queryClient: QueryClient) {
     hidden: () => {
       if (document.visibilityState === "hidden") flushForGood(queryClient);
     },
-    // Going away: what is sent now has to outlive the page, unless a sign-out needs the connections.
-    gone: () => flushForGood(queryClient, signOutStage(queryClient) === null),
+    gone: () => flushForGood(queryClient),
   };
   watchers.set(queryClient, watcher);
   // The same function is added once, however often this is called.
@@ -263,14 +246,6 @@ beforeSignOut.add({
     flushForGood(queryClient);
     const waits = [...storeOf(queryClient).items.keys()].flatMap((itemId) => settle(queryClient, itemId) ?? []);
     return waits.length > 0 ? Promise.all(waits).then((saved) => saved.every(Boolean)) : null;
-  },
-  abort(queryClient) {
-    const store = storeOf(queryClient);
-    const unanswered = [...store.items.values()].some((entry) => entry.pending !== 0 || entry.out !== 0);
-    store.flights.forEach((flight) => flight.abort());
-    // What was not sent yet fails in the same way, without a request (see `post`).
-    flushForGood(queryClient);
-    return unanswered;
   },
   lost(queryClient) {
     const store = storeOf(queryClient);
