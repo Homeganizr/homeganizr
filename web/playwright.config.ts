@@ -21,9 +21,11 @@ function freePort(): Promise<number> {
 process.env.E2E_BACKEND_PORT ??= String(await freePort());
 process.env.E2E_CLOSED_BACKEND_PORT ??= String(await freePort());
 process.env.E2E_RELEASE_WEB_PORT ??= String(await freePort());
+process.env.E2E_SMTP_RELAY_PORT ??= String(await freePort());
 const backendPort = process.env.E2E_BACKEND_PORT;
 const closedPort = process.env.E2E_CLOSED_BACKEND_PORT;
 const releasePort = process.env.E2E_RELEASE_WEB_PORT;
+const smtpRelayPort = process.env.E2E_SMTP_RELAY_PORT;
 // The backend scripts/e2e.mjs builds before every run (one binary: the specs only look at the version of the first server).
 const backendBinary = "../bin/homeganizr-e2e";
 
@@ -39,7 +41,8 @@ const backendEnv = {
   HOMEGANIZR_HTTP_TRUSTED_PROXIES: "127.0.0.1/32,::1/128",
   HOMEGANIZR_LOG_LEVEL: "warn",
   HOMEGANIZR_PUBLIC_WEB_ORIGIN: `http://localhost:${port}`,
-  HOMEGANIZR_SMTP_ADDR: `localhost:${process.env.MAILPIT_SMTP_PORT ?? 1025}`,
+  // Mailpit, behind a relay that lets a spec have one delivery refused (e2e/smtp-relay.mjs).
+  HOMEGANIZR_SMTP_ADDR: `127.0.0.1:${smtpRelayPort}`,
   HOMEGANIZR_SMTP_MODE: "mailpit",
   HOMEGANIZR_SMTP_FROM: "homeganizr@example.test",
   HOMEGANIZR_SMTP_USERNAME: "",
@@ -69,6 +72,12 @@ export default defineConfig({
     locale: "en-US",
   },
   webServer: [
+    {
+      command: "exec node e2e/smtp-relay.mjs",
+      port: Number(smtpRelayPort),
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
     {
       command: `${backendBinary} serve`,
       url: `http://localhost:${backendPort}/api/v1/health`,

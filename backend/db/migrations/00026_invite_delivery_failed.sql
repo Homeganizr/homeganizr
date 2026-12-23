@@ -2,10 +2,10 @@
 -- A failed invite delivery (docs/product.md, "Members and invites";
 -- docs/tenancy.md, "Members and invites"). An email is sent after the answer,
 -- so the owner learns that the mail server did not accept it from the invite
--- itself: the mark is set by the delivery worker when the latest send of the
--- invite is not accepted, and cleared in the statement that makes a later,
--- accepted link the invite's. It says nothing about whether the address has
--- an account.
+-- itself: the mark is set by the delivery worker when the latest "Send again"
+-- of the invite is not accepted, and cleared in the statement that makes a
+-- later, accepted link the invite's. A first invite's email never sets it. It
+-- says nothing about whether the address has an account.
 SET LOCAL search_path = pg_catalog, pg_temp;
 
 ALTER TABLE public.invites

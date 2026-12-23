@@ -820,9 +820,8 @@ paths:
         receive invites.changed. Asks for the owner's own current password
         every time (see PasswordAgain): a person becomes a member for good, so
         a copy of the owner's sign-in alone must not be enough. The email is
-        sent after the answer: when the mail server does not accept it, the
-        invite's delivery_failed becomes true and the owner's connections
-        receive invites.changed. A wrong
+        sent after the answer; whatever happens to it, the invite's
+        delivery_failed stays false. A wrong
         password creates and sends nothing (422, code wrong_password), counted
         on the device like a wrong try at sign-in.
       tags: [members]
@@ -3366,9 +3365,10 @@ components:
         delivery_failed:
           type: boolean
           description: >-
-            The mail server did not accept the last email of this invite. It
-            stays so until a later send is accepted. It says nothing about
-            whether the address has an account.
+            The mail server did not accept the last "Send again" of this
+            invite. It stays so until a later send is accepted. The email of
+            a first invite never sets it. It says nothing about whether the
+            address has an account.
     Invites:
       type: array
       description: >-

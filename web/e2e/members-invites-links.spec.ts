@@ -361,4 +361,52 @@ test.describe("invite links and what the owner may do with them", () => {
     await expect(rowOf(page, "Lou")).toHaveCount(1);
     await expect(rowOf(page, "Lou")).not.toContainText("Invited");
   });
+
+  test("a send that fails after sending again is said on the row, and the line goes once a later send is accepted", async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(200_000);
+    await createMember(context.request);
+    await open(page, "/house", "House");
+    // The relay refuses the second message to such an address (e2e/smtp-relay.mjs).
+    const email = uniqueEmail("refuse-second");
+    await addMember(page, "Noa", email);
+    const first = await waitForInviteMail(email);
+    const failed = rowOf(page, "Noa").getByText(words("en", "members.deliveryFailed"), { exact: true });
+    await expect(failed).toHaveCount(0);
+    const stillHere = await page.evaluate(() => performance.timeOrigin);
+
+    // One address is written to once a minute across the deployment: wait it out, as an owner would.
+    await sleep(61_000);
+    await resendKey(page, "Noa").click();
+    await expect(failed).toBeVisible();
+    expect(await mailIds(email)).toEqual([first.id]);
+
+    await sleep(61_000);
+    await resendKey(page, "Noa").click();
+    await waitForInviteMail(email, [first.id]);
+    await expect(failed).toHaveCount(0);
+    expect(await page.evaluate(() => performance.timeOrigin), "without a reload").toBe(stillHere);
+  });
+
+  test("a name with a control character at its start or end is refused at the field, and nobody is invited", async ({
+    page,
+    context,
+  }) => {
+    await createMember(context.request);
+    await open(page, "/house", "House");
+    const email = uniqueEmail("edge");
+    for (const name of ["Ira\t", "\u0001Ira"]) {
+      await addMember(page, name, email);
+      await expect(
+        panelNote(page, "This name has invisible characters that can't be used. Type it again."),
+      ).toBeVisible();
+      await expect(addName(page)).toHaveAttribute("aria-invalid", "true");
+      // Typing clears the note, so the next attempt has to bring it back by itself.
+      await addName(page).fill("");
+      await expect(panelNote(page, /invisible characters/)).toHaveCount(0);
+    }
+    expect(await waitingInvites(context.request)).toEqual([]);
+  });
 });

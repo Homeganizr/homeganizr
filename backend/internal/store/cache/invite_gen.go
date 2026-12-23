@@ -36,12 +36,6 @@ func (r *InviteRepository) FailResend(ctx context.Context, id uuid.UUID, tokenHa
 	return r.next.FailResend(ctx, id, tokenHash)
 }
 
-// FailSend passes the call to the next layer. Write it by hand in a sibling
-// file to cache it: the generator then leaves it alone.
-func (r *InviteRepository) FailSend(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error) {
-	return r.next.FailSend(ctx, id, tokenHash)
-}
-
 // FindByToken passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *InviteRepository) FindByToken(ctx context.Context, tokenHash []byte) (store.Invite, error) {

@@ -478,12 +478,18 @@ func mailboxKey(email string) string {
 // The fifth count protects the recipient from several households at once.
 // It never refuses: past it, or when the counters are at their ceiling,
 // no room can be made and no one has mailed the address lately, deliver is
-// false and the email is silently not sent, as signup does, so an owner
-// learns nothing of another household's invites; they can send again a
-// minute later. At the ceiling, room is made for that count by evicting the
-// flow's old counters, and only when none can be made is the email not
-// delivered. Two mailbox spellings that differ by a plus tag are one
-// mailbox for the first and the fifth.
+// false and the email is silently not sent, as signup does; they can send
+// again a minute later. At the ceiling, room is made for that count by
+// evicting the flow's old counters, and only when none can be made is the
+// email not delivered. Two mailbox spellings that differ by a plus tag are
+// one mailbox for the first and the fifth.
+//
+// What a held message tells the owner: for an invite sent again they can
+// notice it (the new end never shows, a delivery mark stays), and that is
+// accepted. A first invite shows nothing in the invite list, the answer or
+// the events, and must stay that way: there, held, refused or accepted, it
+// looks the same, so it is never marked as not delivered (deliver). This
+// does not cover timing on the shared mail worker.
 func (s *MembershipService) mailLimits(ctx context.Context, household uuid.UUID, email string) (mailCount, error) {
 	a := s.accounts
 	now := a.now()
@@ -593,7 +599,8 @@ type inviteDelivery struct {
 	// hash is the hash of the link the email carries. resend: the invite is
 	// sent again, so that link is only the invite's pending one: the worker
 	// makes it the invite's link once the email is accepted, or forgets it
-	// when it is not. A first invite's link is the invite's from the start.
+	// and marks the invite when it is not. A first invite's link is the
+	// invite's from the start, and its delivery changes nothing.
 	hash   []byte
 	resend bool
 	// invite, household and owner say which invite that is, and whom to tell
@@ -632,30 +639,37 @@ func lifetimeDays(d time.Duration) int {
 // link when it has one: an account belongs to one household, so there is
 // nothing to do, and such an invite can never be used.
 //
-// The mail server accepting the email is what counts. When Send does not
-// return without an error (the server refused it, the send timed out, the
-// worker is stopping, the address could not be looked up, the delivery
-// panicked), the invite is marked as not delivered, if this is still its
-// latest send. For an invite sent again it also decides which link the
-// invite keeps: accepted, the new link replaces the old one and the mark is
-// cleared; not accepted, the new link is forgotten and the old one keeps
-// working, with its own end. An address with an account is no different here:
-// the note it gets is accepted or not like any other mail, so that nothing
-// tells the owner whether an address has an account. Such an invite can never
-// be joined whichever link it holds, because joining checks the address.
+// For an invite sent again, the mail server accepting the email is what
+// counts: accepted, the new link replaces the old one and the delivery mark
+// is cleared; when Send does not return without an error (the server refused
+// it, the send timed out, the worker is stopping, the address could not be
+// looked up, the delivery panicked), the new link is forgotten, the old one
+// keeps working with its own end, and the invite is marked as not delivered,
+// if this is still its latest send. An address with an account is no
+// different here: the note it gets is accepted or not like any other mail, so
+// that nothing tells the owner whether an address has an account. Such an
+// invite can never be joined whichever link it holds, because joining checks
+// the address.
 //
-// An email still waiting in the queue when the worker stops is recorded as
-// not accepted too (drop). A process that is killed records nothing: its
-// waiting and unfinished emails are lost, and their invites stay unmarked.
+// A first invite is never marked, whatever becomes of its email: a mark would
+// tell it apart from one the mailbox's cooldown held, and so tell the owner
+// that another household has just mailed the address (mailLimits).
+//
+// An invite sent again that still waits in the queue when the worker stops is
+// recorded as not accepted too (drop). A process that is killed records
+// nothing: its waiting and unfinished emails are lost, and their invites stay
+// unmarked.
 func (s *MembershipService) deliver(ctx context.Context, job inviteDelivery) {
 	ctx = observability.WithRequestID(ctx, job.requestID)
 	err := errDeliveryPanicked
 	observability.Guard(ctx, func() { err = s.sendInvite(ctx, job) })
 	log := observability.FromContext(ctx)
 	switch {
+	case !job.resend:
+		// A first invite's email changes nothing, accepted or not.
 	case err != nil:
 		s.recordFailure(ctx, job)
-	case job.resend:
+	default:
 		s.promotePending(ctx, job)
 	}
 	switch {
@@ -667,13 +681,15 @@ func (s *MembershipService) deliver(ctx context.Context, job inviteDelivery) {
 	}
 }
 
-// drop records, for an email the stopping worker will not send, what a
-// refused one records. ctx carries the bound of the whole drain.
+// drop logs an email the stopping worker will not send and, for an invite
+// sent again, records what a refused one records. ctx carries the bound of the whole drain.
 func (s *MembershipService) drop(ctx context.Context, job inviteDelivery) {
 	ctx = observability.WithRequestID(ctx, job.requestID)
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "invite email not sent: the mail worker is stopping",
 		slog.String(observability.KeyInviteID, job.invite.String()))
-	s.markFailed(ctx, job)
+	if job.resend {
+		s.markFailed(ctx, job)
+	}
 }
 
 // errDeliveryPanicked: sending an invite's email panicked.
@@ -759,21 +775,17 @@ func (s *MembershipService) recordFailure(ctx context.Context, job inviteDeliver
 	s.markFailed(ctx, job)
 }
 
-// markFailed records that the email of job was not accepted: it marks the
-// invite and, for an invite sent again, forgets the pending link (the link
-// already sent was never touched). Nothing changes when a later send has
-// taken job's place. The owner's windows are told when the mark changes. A
-// failure to record is logged at Warn (the invite then stays unmarked, and a
-// pending link nobody holds stays until the next send replaces it).
+// markFailed records that the email of job, an invite sent again, was not
+// accepted: it forgets the pending link (the link already sent was never
+// touched) and marks the invite. Nothing changes when a later send has taken
+// job's place. The owner's windows are told when the mark changes. A failure
+// to record is logged at Warn (the invite then stays unmarked, and a pending
+// link nobody holds stays until the next send replaces it).
 func (s *MembershipService) markFailed(ctx context.Context, job inviteDelivery) {
 	var marked bool
 	err := s.accounts.HouseholdTx.Do(tenant.With(ctx, job.household), func(ctx context.Context) error {
 		var err error
-		if job.resend {
-			marked, err = s.invites.FailResend(ctx, job.invite, job.hash)
-		} else {
-			marked, err = s.invites.FailSend(ctx, job.invite, job.hash)
-		}
+		marked, err = s.invites.FailResend(ctx, job.invite, job.hash)
 		return err
 	})
 	if err != nil {
