@@ -69,7 +69,8 @@ export function ItemsSection({ placeId, title, note, empty, mark, say, addOnPhon
     const before = shownBefore.current;
     if (before === null || !list || list.items.length <= before) return;
     shownBefore.current = null;
-    if (list.more) return;
+    // Only when the keyboard was left with nowhere to be: never away from where the member has gone since.
+    if (list.more || document.activeElement !== document.body) return;
     const id = list.items[before]!.id;
     focus.ref.current?.querySelector<HTMLElement>(`[data-place-id="${id}"] a`)?.focus();
   }, [list, focus.ref]);
@@ -219,7 +220,9 @@ export function ItemsSection({ placeId, title, note, empty, mark, say, addOnPhon
         </div>
       ) : null}
       <div role="status" aria-live="polite">
-        {items.isError && list ? <p className={styles.note}>{t("items.moreFailed")}</p> : null}
+        {items.isError && list?.more && wantedOf(queryClient, placeId).pages > list.pages ? (
+          <p className={styles.note}>{t("items.moreFailed")}</p>
+        ) : null}
       </div>
       <div role="status" aria-live="polite">
         {counting.problem ? <p className={styles.note}>{sentence(counting.problem)}</p> : null}

@@ -103,3 +103,33 @@ test("a marked item that is no longer in the place does not read the whole list"
   expect(state.cursors).toEqual([null]);
   expect(more()).toBeVisible();
 });
+
+test("a failed read is said only when it was asked for by Show more", async () => {
+  let failing = false;
+  let next: string | undefined = "2";
+  const { user } = await open(undefined, {
+    [list]: () =>
+      failing
+        ? json(500, { code: "internal", message: "Broken." })
+        : json(200, { items: [item(1)], ...(next ? { next_cursor: next } : {}) }),
+  });
+  const socket = FakeWebSocket.all[0]!;
+  act(() => socket.open());
+  failing = true;
+  const reads = count(list);
+  act(() => socket.receive({ type: "items.changed" }));
+  await waitFor(() => expect(count(list)).toBeGreaterThan(reads));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+  expect(screen.queryByText(/could not be read further/)).toBeNull();
+  await user.click(more());
+  expect(await screen.findByText(/could not be read further/)).toBeVisible();
+
+  // The next live read brings the rest: the keyboard stays where the member went since.
+  failing = false;
+  next = undefined;
+  const field = screen.getByLabelText("Add a place inside");
+  field.focus();
+  act(() => socket.receive({ type: "items.changed" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Show more" })).toBeNull());
+  expect(field).toHaveFocus();
+});

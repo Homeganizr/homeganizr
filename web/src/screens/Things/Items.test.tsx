@@ -209,6 +209,21 @@ describe("an item", () => {
     expect(screen.getByLabelText("Quantity")).toHaveFocus();
   });
 
+  test("a note with no field is brought into view, clear of the pinned keys", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      const { user } = await open(`/things/items/new?place=${garage.id}`, () => ({
+        "POST /api/v1/items": () => error(500, "internal"),
+      }));
+      await user.type(await screen.findByLabelText("Name"), "Saw{Enter}");
+      const note = await screen.findByText(/That did not work/);
+      expect(scrolled.mock.contexts).toContain(note);
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
+  });
+
   test("the server's words are shown when it refuses", async () => {
     const { user } = await open(`/things/items/new?place=${garage.id}`, () => ({
       "POST /api/v1/items": () => error(409, "too_many_items", "The house is full."),

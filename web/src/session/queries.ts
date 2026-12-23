@@ -772,8 +772,17 @@ export function useRequestPasswordReset() {
   });
 }
 
-/** What has to be sent while the session is still there, when the person asks to sign out (pending counts). */
-export const beforeSignOut = new Set<(queryClient: QueryClient) => void>();
+/**
+ * The longest sign-out waits for them: a member who pressed it on a shared device and walked away must not stay signed
+ * in behind a stalled connection. What is not answered by then may be lost, which is the lesser harm.
+ */
+export const signOutWaitMs = 3_000;
+
+/**
+ * What has to reach the server while the session is still there, when the person asks to sign out (pending counts).
+ * Each returns what to wait for, or null when there is nothing.
+ */
+export const beforeSignOut = new Set<(queryClient: QueryClient) => Promise<unknown> | null>();
 
 /**
  * Chooses a new password with a reset link (resetPassword) and starts the member's session through the same barriers
@@ -844,12 +853,15 @@ export function useSignOut() {
   const mutation = useMutation(signOutMutation(queryClient));
   // One press, one request. A failure is shown by useSignOutFailed.
   const mutate = () =>
-    void once(() => {
-      beforeSignOut.forEach((send) => send(queryClient));
-      return mutation.mutateAsync().then(
-        () => undefined,
-        () => undefined,
-      );
+    void once(async () => {
+      const waits = [...beforeSignOut].flatMap((send) => send(queryClient) ?? []);
+      // With nothing to wait for, the request goes at once, within the press.
+      if (waits.length > 0) {
+        let cap: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([Promise.all(waits), new Promise((resolve) => (cap = setTimeout(resolve, signOutWaitMs)))]);
+        clearTimeout(cap);
+      }
+      await mutation.mutateAsync().catch(() => undefined);
     });
   return { ...mutation, mutate };
 }

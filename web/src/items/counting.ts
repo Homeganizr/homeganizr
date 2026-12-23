@@ -62,9 +62,11 @@ function storeOf(queryClient: QueryClient): Counting {
 const alive = (queryClient: QueryClient, store: Counting) =>
   stores.get(queryClient) === store && store.epoch === sessionEpoch(queryClient);
 
+const wake = (queryClient: QueryClient) => listeners.get(queryClient)?.forEach((listener) => listener());
+
 function changed(queryClient: QueryClient, store: Counting, problem = store.snapshot.problem) {
   store.snapshot = { version: store.snapshot.version + 1, problem };
-  listeners.get(queryClient)?.forEach((listener) => listener());
+  wake(queryClient);
 }
 
 const clamp = (value: number) => Math.min(quantityLimit, Math.max(0, value));
@@ -126,14 +128,14 @@ function send(queryClient: QueryClient, store: Counting, itemId: string) {
     let problem: CountProblem | undefined;
     try {
       const item = await post(itemId, delta);
-      if (!alive(queryClient, store)) return;
+      if (!alive(queryClient, store)) return wake(queryClient);
       entry.inflight = 0;
       if (item.quantity !== undefined) {
         entry.saved = { quantity: item.quantity, after: readsSoFar() };
         entry.base = item.quantity;
       }
     } catch (error) {
-      if (!alive(queryClient, store)) return;
+      if (!alive(queryClient, store)) return wake(queryClient);
       entry.inflight = 0;
       // What was pressed since was counted from a number that is wrong: it goes too.
       entry.pending = 0;
@@ -182,9 +184,6 @@ function flushForGood(queryClient: QueryClient) {
   }
 }
 
-// Signing out ends the session the pending presses belong to: they are sent first.
-beforeSignOut.add(flushForGood);
-
 /**
  * Sends what is pending for an item and resolves once nothing of it is on its way, so that a quantity typed afterwards
  * is not counted on top of. Null when there is nothing to wait for.
@@ -208,6 +207,12 @@ function settle(queryClient: QueryClient, itemId: string): Promise<void> | null 
     send(queryClient, store, itemId);
   });
 }
+
+// Signing out ends the session the pending presses belong to: they are sent, and answered, first.
+beforeSignOut.add((queryClient) => {
+  const waits = [...storeOf(queryClient).items.keys()].flatMap((itemId) => settle(queryClient, itemId) ?? []);
+  return waits.length > 0 ? Promise.all(waits) : null;
+});
 
 /** For a screen that shows quantities and keys to change them. Leaving it sends what is pending. */
 export function useCounting() {

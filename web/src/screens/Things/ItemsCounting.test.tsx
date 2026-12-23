@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { components } from "../../api/gen/schema";
 import { countQuietMs, countTimeoutMs } from "../../items/counting";
+import { signOutWaitMs } from "../../session/queries";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { json, mockSession, notSignedIn, renderApp, sam, testHome } from "../../test/server";
 
@@ -144,16 +145,34 @@ test("a page going away sends the rest beside the request on its way, and says i
   expect(count(counts)).toBe(2);
 });
 
-test("signing out inside the wait sends the count before the session ends", async () => {
+test("signing out inside the wait sends the count and waits for its answer before the session ends", async () => {
+  const slow = held(() => json(200, { ...bulbs, quantity: 3 }));
   const { user } = await open({
-    [counts]: () => json(200, { ...bulbs, quantity: 3 }),
+    [counts]: slow.handler,
     "DELETE /api/v1/session": () => new Response(null, { status: 204 }),
   });
   press("Bulbs");
   await user.click(screen.getByRole("button", { name: "Sign out" }));
+  await sent(counts, [{ delta: 1 }]);
+  await pause(100);
+  expect(count("DELETE /api/v1/session")).toBe(0);
+  act(() => slow.release());
   await waitFor(() => expect(count("DELETE /api/v1/session")).toBe(1));
-  expect(server.bodies[counts]).toEqual([{ delta: 1 }]);
-  expect(server.requests.indexOf(counts)).toBeLessThan(server.requests.indexOf("DELETE /api/v1/session"));
+});
+
+test("a stalled count does not hold up sign-out for more than the cap", async () => {
+  await open({
+    [counts]: () => new Promise<Response>(() => undefined),
+    "DELETE /api/v1/session": () => new Response(null, { status: 204 }),
+  });
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  press("Bulbs");
+  act(() => screen.getByRole("button", { name: "Sign out" }).click());
+  await act(() => vi.advanceTimersByTimeAsync(signOutWaitMs - 500));
+  expect(count(counts)).toBe(1);
+  expect(count("DELETE /api/v1/session")).toBe(0);
+  await act(() => vi.advanceTimersByTimeAsync(600));
+  await waitFor(() => expect(count("DELETE /api/v1/session")).toBe(1));
 });
 
 test("a session that ended within the wait sends nothing", async () => {

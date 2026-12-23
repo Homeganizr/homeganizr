@@ -138,6 +138,11 @@ function Form({ stored, places, setDeleting }: FormProps) {
   const [confirming, setConfirming] = useState(false);
   const [deleteProblem, setDeleteProblem] = useState(false);
   const form = useRef<HTMLFormElement>(null);
+  // A note that belongs to no field may be far below the keys pinned on the phone: it is brought into view.
+  const note = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (problem && !problem.field) note.current?.scrollIntoView?.({ block: "center" });
+  }, [problem]);
 
   function start() {
     busy.current = true;
@@ -372,7 +377,7 @@ function Form({ stored, places, setDeleting }: FormProps) {
         </Panel>
         <div className={problem ? undefined : "sr-only"} role="status" aria-live="polite">
           {problem ? (
-            <p id="item-problem" className={styles.note}>
+            <p ref={note} id="item-problem" className={styles.note}>
               {problem.text}
             </p>
           ) : null}
