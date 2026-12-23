@@ -65,6 +65,9 @@ x-hardened: &hardened
 x-image: &image ghcr.io/homeganizr/homeganizr:${HOMEGANIZR_IMAGE_TAG:?set HOMEGANIZR_IMAGE_TAG in deploy/.env to a released version such as 1.2.3 (there is no latest)}
 
 x-postgres-image: &postgres-image postgres:18.7
+# That image declares a volume for its data, so a container made from it leaves an empty one
+# behind unless something is mounted there. The services that hold no data mount memory on it.
+x-no-postgres-data: &no-postgres-data /var/lib/postgresql
 
 # Where the pictures are kept, disk or s3: the app, the backup and the restore must agree.
 x-pictures-storage: &pictures-storage ${HOMEGANIZR_PICTURES_STORAGE:-disk}
@@ -92,6 +95,8 @@ services:
         target: /backups
         bind:
           create_host_path: false
+    tmpfs:
+      - *no-postgres-data
 
   postgres:
     image: *postgres-image
@@ -207,6 +212,11 @@ services:
       HOMEGANIZR_SESSION_COOKIE_SECURE: ${HOMEGANIZR_SESSION_COOKIE_SECURE:-true}
       HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN: ${HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN:-true}
       HOMEGANIZR_LOG_LEVEL: ${HOMEGANIZR_LOG_LEVEL:-info}
+      HOMEGANIZR_PLACES_WRITE_RATE_PER_MINUTE: ${HOMEGANIZR_PLACES_WRITE_RATE_PER_MINUTE:-60}
+      HOMEGANIZR_PLACES_WRITE_BURST: ${HOMEGANIZR_PLACES_WRITE_BURST:-20}
+      HOMEGANIZR_PICTURES_UPLOAD_RATE_PER_MINUTE: ${HOMEGANIZR_PICTURES_UPLOAD_RATE_PER_MINUTE:-10}
+      HOMEGANIZR_PICTURES_UPLOAD_BURST: ${HOMEGANIZR_PICTURES_UPLOAD_BURST:-10}
+      HOMEGANIZR_HTTP_UPLOAD_TIMEOUT: ${HOMEGANIZR_HTTP_UPLOAD_TIMEOUT:-3m}
       # disk is the volume below. s3 is an object store, which the S3 values describe.
       HOMEGANIZR_PICTURES_STORAGE: *pictures-storage
       HOMEGANIZR_PICTURES_MAX_PER_HOUSEHOLD: ${HOMEGANIZR_PICTURES_MAX_PER_HOUSEHOLD:-5000}
@@ -260,6 +270,7 @@ services:
           create_host_path: false
     tmpfs:
       - /tmp
+      - *no-postgres-data
     healthcheck:
       # Unhealthy after a failed backup, healthy again after the next good one.
       test: ["CMD-SHELL", "[ \"$$(cat /tmp/backup-status)\" = ok ]"]
@@ -301,6 +312,7 @@ services:
           create_host_path: false
     tmpfs:
       - /tmp
+      - *no-postgres-data
     depends_on:
       pictures-volume:
         condition: service_completed_successfully

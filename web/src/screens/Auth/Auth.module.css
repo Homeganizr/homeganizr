@@ -154,6 +154,10 @@
   color: var(--text-strong);
 }
 
+.notice + .notice {
+  margin-top: 8px;
+}
+
 .start {
   margin-top: 6px;
   padding-right: var(--depth);

@@ -1,5 +1,16 @@
 import type { APIRequestContext, Page } from "@playwright/test";
-import { createMember, expect, fillSignIn, newBrowserContext, open, signedIn, submitSignIn, test } from "./support";
+import {
+  createMember,
+  expect,
+  fillSignIn,
+  newBrowserContext,
+  open,
+  POLL_REQUEST_TIMEOUT,
+  signedIn,
+  submitSignIn,
+  test,
+  unlessTimedOut,
+} from "./support";
 import { createRoom, listPlaces } from "./tasks";
 
 const phone = { width: 375, height: 812 };
@@ -14,7 +25,10 @@ const order = (page: Page, names: string[]) => expect.poll(() => listed(page)).t
 
 /** What the server holds, which is what a reload would show: wait for it before reloading. */
 const savedOrder = (request: APIRequestContext) =>
-  expect.poll(async () => (await listPlaces(request)).map((place) => place.name));
+  expect.poll(async () => {
+    const places = await unlessTimedOut(listPlaces(request, { timeout: POLL_REQUEST_TIMEOUT }));
+    return places?.map((place) => place.name);
+  });
 
 const handle = (page: Page, name: string) => page.getByRole("button", { name: `Move ${name}`, exact: true });
 const addRoomField = (page: Page) => page.getByLabel("Add a room");

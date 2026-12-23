@@ -2,9 +2,14 @@ import { MutationCache, QueryCache, QueryClient, type QueryClientConfig } from "
 import { isExpectedRefusal } from "../api/serverMessage";
 import { reportError } from "./report-error";
 
-/** An answer the server made on purpose for the person (a 4xx) is not an unexpected error. */
+/** A request the app itself stopped, on purpose. */
+export class GivenUp extends Error {
+  override name = "GivenUp";
+}
+
+/** An answer the server made on purpose for the person (a 4xx), or a request given up, is not an unexpected error. */
 function report(error: unknown, context: string) {
-  if (!isExpectedRefusal(error)) reportError(error, context);
+  if (!isExpectedRefusal(error) && !(error instanceof GivenUp)) reportError(error, context);
 }
 
 /** The app's query client. Failed queries and mutations are reported once, here, for every caller. */

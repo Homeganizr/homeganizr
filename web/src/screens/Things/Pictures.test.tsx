@@ -175,6 +175,37 @@ describe("a place's picture", () => {
     expect(await screen.findByText("The picture was not saved. Try again in a moment.")).toBeVisible();
   });
 
+  const proxyAnswers = [
+    ["a page of its own", () => new Response("<html>413 Request Entity Too Large</html>", { status: 413 })],
+    ["an empty body", () => new Response(null, { status: 413, headers: { "Content-Length": "0" } })],
+    ["JSON without a code", () => json(413, { message: "Proxy words." })],
+  ] as const;
+
+  test.each(proxyAnswers)(
+    "a 413 from in front of the server, with %s, does not ask to try again",
+    async (_, answer) => {
+      const { user } = open(place, {}, () => ({ [placePut]: answer }));
+      await screen.findByRole("button", { name: "Add a picture" });
+      await user.upload(fileInput(), jpeg());
+      expect(await screen.findByText("The server did not accept a picture this large.")).toBeVisible();
+      expect(screen.queryByText(/Try again|Proxy words/)).toBeNull();
+    },
+  );
+
+  test.each(proxyAnswers)("after the member left, a 413 with %s is said once, without a retry", async (_, answer) => {
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => (release = resolve));
+    const { user } = open(place, {}, () => ({ [placePut]: async () => (await wait, answer()) }));
+    await screen.findByRole("button", { name: "Add a picture" });
+    await user.upload(fileInput(), jpeg());
+    await user.click(screen.getAllByRole("link", { name: "Things" })[0]!);
+    await screen.findByRole("heading", { level: 1, name: "Things" });
+    act(() => release());
+    const note = (await screen.findByText("The picture of Garage was not saved.")).parentElement!;
+    expect(note).toHaveTextContent("The server did not accept a picture this large.");
+    expect(note).not.toHaveTextContent(/Try again|Proxy words/);
+  });
+
   test("a file of another kind or over 10 MB is refused before anything is sent", async () => {
     open(place);
     await screen.findByRole("button", { name: "Add a picture" });

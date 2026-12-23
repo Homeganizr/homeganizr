@@ -308,7 +308,10 @@ test("an existing address gets the same inbox response and an email that opens s
   await openConfirmation(page, first.link);
   expect((await submitPassword(page)).status()).toBe(201);
   await expect(page).toHaveURL(/\/now$/);
-  await page.context().clearCookies();
+  // Signed out on the server, not by clearing cookies: the live connection's handshake sends the session cookie again,
+  // and one still in flight would put a cleared cookie back.
+  const signedOut = await page.request.delete("/api/v1/session", { headers: { "Sec-Fetch-Site": "same-origin" } });
+  expect(signedOut.status()).toBe(204);
   await open(page, "/create", createTitle);
 
   await waitForCooldown();
