@@ -81,10 +81,12 @@ for (const scenario of cases) {
     test("refreshes the date and sections without a task event", async ({ context, page }) => {
       await createMember(context.request, { language, timeZone });
 
-      // An open, quiet connection and two server snapshots of the same occurrences.
-      await page.routeWebSocket("**/api/v1/live", (socket) =>
-        socket.send(JSON.stringify({ type: "hello", version: "dev" })),
-      );
+      // An open, quiet connection and two server snapshots of the same occurrences. It says hello once the screen is
+      // drawn, so that the one read this brings can be counted.
+      let greet: (() => void) | undefined;
+      await page.routeWebSocket("**/api/v1/live", (socket) => {
+        greet = () => socket.send(JSON.stringify({ type: "hello", version: "dev" }));
+      });
       const planned: components["schemas"]["NowEntry"] = {
         task_id: "10000000-0000-4000-8000-000000000001",
         occurrence_id: "10000000-0000-4000-8000-000000000002",
@@ -118,6 +120,9 @@ for (const scenario of cases) {
       await expect(page.getByText(beforeLabel, { exact: true })).toBeVisible();
       await expect(today.getByRole("link", { name: planned.title })).toBeVisible();
       await expect(anyTime.getByRole("link", { name: deadline.title })).toBeVisible();
+      await expect.poll(() => greet).toBeDefined();
+      greet!();
+      await expect.poll(() => reads).toBe(2);
       if (timeZone === "America/New_York") {
         await today.getByRole("checkbox").focus();
         await page.keyboard.press("Tab");
@@ -129,7 +134,7 @@ for (const scenario of cases) {
       const remaining = boundary - (await page.evaluate(() => Date.now()));
       await page.clock.fastForward(remaining - 1_000);
       await expect(page.getByText(beforeLabel, { exact: true })).toBeVisible();
-      expect(reads).toBe(1);
+      expect(reads).toBe(2);
 
       await page.clock.runFor(1_000 + ("refreshAllowance" in scenario ? scenario.refreshAllowance : 0));
       await page.clock.resume();
@@ -140,7 +145,7 @@ for (const scenario of cases) {
         await expect(stillOpen.getByRole("link", { name: planned.title })).toBeFocused();
       }
       await expect(anyTime).toHaveCount(0);
-      expect(reads).toBe(2);
+      expect(reads).toBe(3);
     });
   });
 }

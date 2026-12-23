@@ -1,4 +1,5 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { Query, QueryClient } from "@tanstack/react-query";
+import { isExpectedRefusal } from "../api/serverMessage";
 import { zWsMessage } from "../api/gen/zod.gen";
 import { reportError } from "../lib/report-error";
 import { sessionEpoch, sessionKeys } from "../session/queries";
@@ -38,13 +39,20 @@ function parse(data: unknown): WSMessage | null {
   return null;
 }
 
+/** A read the server answered with a refusal, and nothing to show besides. */
+function refused({ state }: Query): boolean {
+  return state.status === "error" && state.data === undefined && isExpectedRefusal(state.error);
+}
+
 /**
  * Opens the one live connection of this session and keeps it open until `close()`. Messages are hints on top of the
  * HTTP API:
  * - a try has succeeded once it has opened and received `hello`; one that closes before, or has not by
  *   `handshakeTimeout`, has failed, and refetches `me`: a browser cannot see why a handshake was refused, and an
  *   answer "not signed in" there ends the session, which closes this connection;
- * - after a socket ended or a try failed, the next `hello` refetches every query, once (what was missed while away).
+ * - each connection's `hello` refetches every query on screen, once: what changed while no connection was there to
+ *   say so, whether that was before the first one (the screen had already read its data) or after a drop. The first
+ *   `hello` leaves a read the server refused as it is: the same question would get the same refusal;
  *   Tries are spaced by growing waits that start over only after `stableAfter`, so a server that accepts and drops
  *   cannot cause refetches more often than those waits;
  * - `close()` closes the socket at once, whatever its state, and nothing of it is heard again;
@@ -101,15 +109,14 @@ export function openLiveConnection(queryClient: QueryClient, url: string = liveU
       greeted = true;
       clearTimeout(deadline);
       stable = setTimeout(() => (failures = 0), stableAfter);
-      if (behind) {
-        behind = false;
-        // A first read still on its way (no data yet) would be reused by the refetch below, and may predate what was
-        // missed while away: cancel it so that the refetch asks again.
-        for (const query of queryClient.getQueryCache().findAll({ type: "active", fetchStatus: "fetching" })) {
-          if (query.state.data === undefined) void query.cancel({ silent: true });
-        }
-        void queryClient.invalidateQueries();
+      const away = behind;
+      behind = false;
+      // A first read still on its way (no data yet) would be reused by the refetch below, and may predate what was
+      // missed: cancel it so that the refetch asks again.
+      for (const query of queryClient.getQueryCache().findAll({ type: "active", fetchStatus: "fetching" })) {
+        if (query.state.data === undefined) void query.cancel({ silent: true });
       }
+      void queryClient.invalidateQueries(away ? {} : { predicate: (query) => !refused(query) });
     };
   }
 
