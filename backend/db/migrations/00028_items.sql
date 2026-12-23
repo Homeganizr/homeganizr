@@ -42,7 +42,8 @@ ALTER TABLE public.items ALTER COLUMN name SET STATISTICS 0;
 
 -- The current items: a page of a place's, in order, and all of the
 -- household's (counted when one is added, read by the search). Deleted items
--- are kept without a limit, so nothing the app reads may go through them.
+-- are kept without a limit: this lets a read leave them out, though PostgreSQL
+-- may still read the whole table while it is small enough for that to be cheaper.
 -- There is no index to search names: the search compares them in the server.
 CREATE INDEX items_current_idx ON public.items (household_id, place_id, name_key, id) WHERE deleted_at IS NULL;
 -- For the foreign key, which looks at deleted items too: without it, deleting

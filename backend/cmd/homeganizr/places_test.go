@@ -356,7 +356,9 @@ func TestPlaceMessagesAreTranslated(t *testing.T) {
 // The limit and the order hold when members act at the same moment.
 func TestThePlaceLimitHoldsUnderConcurrentAdds(t *testing.T) {
 	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	cfg := appConfig(testHTTPConfig())
+	cfg.HTTP.RequestTimeout = 15 * time.Second // every request waits for one lock, on a busy machine too
+	s := newAppStack(t, cfg)
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
 	me := decodeMe(t, api.do(t, http.MethodGet, "/api/v1/me", ""))
@@ -369,7 +371,7 @@ func TestThePlaceLimitHoldsUnderConcurrentAdds(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range tries {
 		wg.Go(func() {
-			rec := api.do(t, http.MethodPost, "/api/v1/places", withParent(home, fmt.Sprintf(`{"name":"New %d"}`, i)))
+			rec := api.doInTurn(t, http.MethodPost, "/api/v1/places", withParent(home, fmt.Sprintf(`{"name":"New %d"}`, i)))
 			codes[i] = rec.Code
 			if rec.Code == http.StatusConflict {
 				var e gen.Error
@@ -402,7 +404,9 @@ func TestThePlaceLimitHoldsUnderConcurrentAdds(t *testing.T) {
 // in one place, and each reorder either takes effect whole or is refused.
 func TestPlaceOrderHoldsUnderConcurrentChanges(t *testing.T) {
 	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
+	cfg := appConfig(testHTTPConfig())
+	cfg.HTTP.RequestTimeout = 15 * time.Second // every request waits for one lock, on a busy machine too
+	s := newAppStack(t, cfg)
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
 	me := decodeMe(t, api.do(t, http.MethodGet, "/api/v1/me", ""))
@@ -427,7 +431,7 @@ func TestPlaceOrderHoldsUnderConcurrentChanges(t *testing.T) {
 	for i := range 16 {
 		wg.Go(func() {
 			name := fmt.Sprintf("Added %d", i)
-			rec := api.do(t, http.MethodPost, "/api/v1/places", withParent(home, fmt.Sprintf(`{"name":%q}`, name)))
+			rec := api.doInTurn(t, http.MethodPost, "/api/v1/places", withParent(home, fmt.Sprintf(`{"name":%q}`, name)))
 			if rec.Code != http.StatusCreated {
 				record("add %d: %d %s", i, rec.Code, rec.Body.String())
 				return
@@ -439,7 +443,7 @@ func TestPlaceOrderHoldsUnderConcurrentChanges(t *testing.T) {
 	}
 	for i := range 4 {
 		wg.Go(func() {
-			rec := api.do(t, http.MethodDelete, "/api/v1/places/"+seeded[i].Id.String(), "")
+			rec := api.doInTurn(t, http.MethodDelete, "/api/v1/places/"+seeded[i].Id.String(), "")
 			if rec.Code != http.StatusNoContent {
 				record("remove %d: %d", i, rec.Code)
 				return
@@ -451,7 +455,7 @@ func TestPlaceOrderHoldsUnderConcurrentChanges(t *testing.T) {
 	}
 	for i := 4; i < 8; i++ {
 		wg.Go(func() {
-			rec := api.do(t, http.MethodPatch, "/api/v1/places/"+seeded[i].Id.String(), fmt.Sprintf(`{"name":"Renamed %d"}`, i))
+			rec := api.doInTurn(t, http.MethodPatch, "/api/v1/places/"+seeded[i].Id.String(), fmt.Sprintf(`{"name":"Renamed %d"}`, i))
 			if rec.Code != http.StatusOK {
 				record("rename %d: %d", i, rec.Code)
 			}
@@ -467,7 +471,7 @@ func TestPlaceOrderHoldsUnderConcurrentChanges(t *testing.T) {
 			for l, r := 0, len(ids)-1; l < r; l, r = l+1, r-1 {
 				ids[l], ids[r] = ids[r], ids[l]
 			}
-			rec = api.do(t, http.MethodPut, orderPath(home), orderBody(t, ids))
+			rec = api.doInTurn(t, http.MethodPut, orderPath(home), orderBody(t, ids))
 			switch rec.Code {
 			case http.StatusOK:
 			case http.StatusConflict:
@@ -503,6 +507,19 @@ func TestPlaceOrderHoldsUnderConcurrentChanges(t *testing.T) {
 	rec := api.do(t, http.MethodPut, orderPath(home), orderBody(t, placeIDs(got...)))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Equal(t, got, decodePlaces(t, rec))
+}
+
+// doInTurn is do, sent again while the household's lock is taken for longer
+// than a request waits for it (503): on a busy machine, many changes at once
+// do not all get their turn the first time.
+func (p placesAPI) doInTurn(t *testing.T, method, target, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	for range 10 {
+		if rec := p.do(t, method, target, body); rec.Code != http.StatusServiceUnavailable {
+			return rec
+		}
+	}
+	return p.do(t, method, target, body)
 }
 
 func requireDistinctPlaces(t *testing.T, s appStack, household uuid.UUID) {

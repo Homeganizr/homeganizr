@@ -43,6 +43,8 @@ func TestFinderFindsNames(t *testing.T) {
 		{"lightbolb", "Light bulb", false},
 		{"lightold", "Light bulb old", false}, // not neighbours
 		{"abc", "A bc", false},
+		{"sofa", "So fa", true},
+		{"sofa", "So far", false}, // four letters and only a start
 	} {
 		_, ok := newFinder(c.search).match(c.name)
 		assert.Equal(t, c.want, ok, "%q in %q", c.search, c.name)

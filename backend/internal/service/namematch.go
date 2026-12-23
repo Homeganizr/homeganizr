@@ -193,7 +193,7 @@ func (f *finder) match(name string) (distance int, ok bool) {
 
 // spaceLeftOut is how the word want is found in two neighbouring words of the
 // last name written as one: "lightbulb" in "Light bulbs". The space is the
-// one mistake.
+// one mistake; as in wordDistance, the start of a word needs one letter more.
 func (f *finder) spaceLeftOut(want []rune) int {
 	best := notFound
 	if len(want) < fuzzyLetters {
@@ -211,7 +211,9 @@ func (f *finder) spaceLeftOut(want []rune) int {
 		if len(rest) == len(second) {
 			return foundNear
 		}
-		best = foundNearStart
+		if len(want) > fuzzyLetters {
+			best = foundNearStart
+		}
 	}
 	return best
 }
