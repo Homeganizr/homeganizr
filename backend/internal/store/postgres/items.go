@@ -7,7 +7,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 )
@@ -47,6 +49,44 @@ func (r *ItemRepository) ListIn(ctx context.Context, place uuid.UUID, after stor
 		items[i] = store.Item{
 			ID: row.ID, PlaceID: row.PlaceID, Name: row.Name, NameKey: row.NameKey,
 			Quantity: numberFromPG(row.Quantity), Minimum: numberFromPG(row.Minimum), ExpiresOn: expires,
+		}
+	}
+	return items, nil
+}
+
+func (r *ItemRepository) ListExpiring(ctx context.Context, until schedule.Date, limit int) ([]store.Item, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListExpiringItems(ctx, gen.ListExpiringItemsParams{
+		HouseholdID: household, Until: dateToPG(until), Page: int32(limit), //nolint:gosec // the service bounds it
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]store.Item, len(rows))
+	for i, row := range rows {
+		if items[i], err = listedItem(row.ID, row.PlaceID, row.Name, row.Quantity, row.Minimum, row.ExpiresOn); err != nil {
+			return nil, err
+		}
+	}
+	return items, nil
+}
+
+func (r *ItemRepository) ListLow(ctx context.Context, limit int) ([]store.Item, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListLowItems(ctx, gen.ListLowItemsParams{HouseholdID: household, Page: int32(limit)}) //nolint:gosec // the service bounds it
+	if err != nil {
+		return nil, err
+	}
+	items := make([]store.Item, len(rows))
+	for i, row := range rows {
+		if items[i], err = listedItem(row.ID, row.PlaceID, row.Name, row.Quantity, row.Minimum, row.ExpiresOn); err != nil {
+			return nil, err
 		}
 	}
 	return items, nil
@@ -130,6 +170,15 @@ func (r *ItemRepository) Delete(ctx context.Context, id, actor uuid.UUID, at tim
 		return store.ErrNotFound
 	}
 	return nil
+}
+
+// listedItem is an item of a list of the whole household's.
+func listedItem(id, place uuid.UUID, name string, quantity, minimum *int32, expiresOn pgtype.Date) (store.Item, error) {
+	expires, err := dateFromPG(expiresOn)
+	return store.Item{
+		ID: id, PlaceID: place, Name: name,
+		Quantity: numberFromPG(quantity), Minimum: numberFromPG(minimum), ExpiresOn: expires,
+	}, err
 }
 
 // itemFromRow is the item of a query's row, or the rule its refusal stands

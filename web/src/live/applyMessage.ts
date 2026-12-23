@@ -43,6 +43,8 @@ export function applyMessage(
       return applyItemsChanged(queryClient);
     case "household.changed":
       // The time zone changed. A tasks.changed message follows it, so Now, Upcoming and All tasks read their lists again.
+      // Which day is today decides what expires soon.
+      applyItemsChanged(queryClient);
       return applyHouseholdChanged(queryClient);
     case "tasks.changed":
       return applyTasksChanged(queryClient);

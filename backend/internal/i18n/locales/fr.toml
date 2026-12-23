@@ -750,6 +750,9 @@ other = "Tu as atteint la limite de 2 000 endroits. Supprimes-en un pour en ajo
 [error.places_changed.stale]
 other = "Les endroits viennent de changer, donc ton nouvel ordre n'a pas été enregistré. Vérifie la liste et réessaie."
 
+[place.home_name]
+other = "Maison"
+
 [error.place_not_found.missing]
 other = "Cet endroit n'existe plus."
 

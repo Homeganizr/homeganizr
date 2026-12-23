@@ -17,6 +17,8 @@ export const itemKeys = {
   inPlace: (placeId: string) => memberKey("any", "items", placeId),
   one: (itemId: string) => memberKey("any", "item", itemId),
   search: (q: string) => memberKey("any", "search", q),
+  expiring: memberKey("any", "expiring-items"),
+  low: memberKey("any", "low-items"),
 };
 
 /**
@@ -128,7 +130,25 @@ export const searchQuery = (q: string) =>
     staleTime: 30_000,
   });
 
-const itemEntries = ["items", "item", "search"];
+/** The lists of the whole household: what expires soon, and what is running low (numbered, for the counts). */
+export const expiringQuery = () =>
+  queryOptions({
+    queryKey: itemKeys.expiring,
+    queryFn: async ({ signal }) => ensureOk(await api.GET("/api/v1/expiring-items", { signal })),
+    retry,
+    staleTime: 60_000,
+  });
+
+export const lowQuery = () =>
+  queryOptions({
+    queryKey: itemKeys.low,
+    queryFn: ({ signal }) => numbered(async () => ensureOk(await api.GET("/api/v1/low-items", { signal }))),
+    structuralSharing: false,
+    retry,
+    staleTime: 60_000,
+  });
+
+const itemEntries = ["items", "item", "search", "expiring-items", "low-items"];
 
 /** Reads again the items, the open item and the search results, by reads that start now. */
 export function invalidateItems(queryClient: QueryClient) {

@@ -697,6 +697,10 @@ other = "You've reached the limit of 2000 places. Delete one to add another."
 description = "Things screen: places were put in another order while another member added, moved or deleted one there, so the new order was not saved. The list on screen is refreshed."
 other = "The places just changed, so your order wasn't saved. Have another look and try again."
 
+[place.home_name]
+description = "Things screen: the name a new household's top place starts with, the one that holds every room and thing (the whole home). Stored once, when the household is created; members can rename it."
+other = "Home"
+
 [error.place_not_found.missing]
 description = "Things screen: the place being changed no longer exists, for example another member deleted it a moment ago."
 other = "That place doesn't exist anymore."

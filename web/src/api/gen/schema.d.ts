@@ -411,6 +411,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/expiring-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the items expiring soon
+         * @description Returns the items whose expiry date is in the next 7 days or has passed, the nearest date first (items of the same date by name), each with its path from Home. "Today" is the day in the household's time zone, given as today: an item expires soon when its expires_on is today + 7 days or earlier, however long ago. Items with no expiry date are not on the list. At most 200 items: more is true when there are others. To take an item off the list, edit its expiry date (updateItem) or delete it. Needs a signed-in member; any member may use it.
+         */
+        get: operations["listExpiringItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/low-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the items running low
+         * @description Returns the items that have fewer than the minimum they are to be kept at (both a quantity and a minimum, and quantity below minimum), by name, each with its path from Home. An item that is not counted or has no minimum is never on the list. At most 200 items: more is true when there are others. To count an item up, use changeItemQuantity. Needs a signed-in member; any member may use it.
+         */
+        get: operations["listLowItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/members": {
         parameters: {
             query?: never;
@@ -1537,6 +1577,48 @@ export interface components {
             id: string;
             /** @example Garage */
             name: string;
+        };
+        /** @description An item on a list of the whole household, with where it is. */
+        LocatedItem: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The place it is kept in.
+             */
+            place_id: string;
+            /** @example Drill */
+            name: string;
+            /** @description How many there are. Absent when it is not counted. */
+            quantity?: number;
+            /** @description The quantity to keep at least. Absent when there is none. */
+            minimum?: number;
+            /**
+             * Format: date
+             * @description Its expiry date, a day in the household's time zone. It may have passed. Absent when there is none.
+             * @example 2027-03-02
+             */
+            expires_on?: string;
+            /** @description The places from Home down, Home first; the last one is the place the item is in. */
+            path: components["schemas"]["PathPlace"][];
+        };
+        ExpiringItems: {
+            /**
+             * Format: date
+             * @description The household's day that the list was made for.
+             * @example 2027-03-01
+             */
+            today: string;
+            /** @description The nearest expiry date first. */
+            items: components["schemas"]["LocatedItem"][];
+            /** @description True when more items belong on the list than the 200 returned. */
+            more: boolean;
+        };
+        LowItems: {
+            /** @description By name. */
+            items: components["schemas"]["LocatedItem"][];
+            /** @description True when more items belong on the list than the 200 returned. */
+            more: boolean;
         };
         /** @description A member of the household, as others see them: no email, no settings. */
         HouseholdMember: {
@@ -3325,6 +3407,48 @@ export interface operations {
             401: components["responses"]["NotSignedIn"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["SearchBusy"];
+        };
+    };
+    listExpiringItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. Empty when no item belongs on it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpiringItems"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+        };
+    };
+    listLowItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The list. Empty when no item belongs on it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LowItems"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
         };
     };
     listMembers: {

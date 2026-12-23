@@ -175,6 +175,58 @@ func (q *Queries) GetItem(ctx context.Context, arg GetItemParams) (Item, error) 
 	return i, err
 }
 
+const listExpiringItems = `-- name: ListExpiringItems :many
+SELECT id, place_id, name, quantity, minimum, expires_on
+FROM items
+WHERE household_id = $1 AND deleted_at IS NULL AND expires_on <= $2::date
+ORDER BY expires_on, name_key, id
+LIMIT $3::integer
+`
+
+type ListExpiringItemsParams struct {
+	HouseholdID uuid.UUID
+	Until       pgtype.Date
+	Page        int32
+}
+
+type ListExpiringItemsRow struct {
+	ID        uuid.UUID
+	PlaceID   uuid.UUID
+	Name      string
+	Quantity  *int32
+	Minimum   *int32
+	ExpiresOn pgtype.Date
+}
+
+// The household's items that expire on a day or before it, the nearest first
+// (items_expiring_idx, 00029).
+func (q *Queries) ListExpiringItems(ctx context.Context, arg ListExpiringItemsParams) ([]ListExpiringItemsRow, error) {
+	rows, err := q.db.Query(ctx, listExpiringItems, arg.HouseholdID, arg.Until, arg.Page)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExpiringItemsRow
+	for rows.Next() {
+		var i ListExpiringItemsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PlaceID,
+			&i.Name,
+			&i.Quantity,
+			&i.Minimum,
+			&i.ExpiresOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listItemNames = `-- name: ListItemNames :many
 SELECT id, place_id, name FROM items WHERE household_id = $1 AND deleted_at IS NULL
 `
@@ -256,6 +308,57 @@ func (q *Queries) ListItemsInPlace(ctx context.Context, arg ListItemsInPlacePara
 			&i.PlaceID,
 			&i.Name,
 			&i.NameKey,
+			&i.Quantity,
+			&i.Minimum,
+			&i.ExpiresOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLowItems = `-- name: ListLowItems :many
+SELECT id, place_id, name, quantity, minimum, expires_on
+FROM items
+WHERE household_id = $1 AND deleted_at IS NULL AND quantity < minimum
+ORDER BY name_key, id
+LIMIT $2::integer
+`
+
+type ListLowItemsParams struct {
+	HouseholdID uuid.UUID
+	Page        int32
+}
+
+type ListLowItemsRow struct {
+	ID        uuid.UUID
+	PlaceID   uuid.UUID
+	Name      string
+	Quantity  *int32
+	Minimum   *int32
+	ExpiresOn pgtype.Date
+}
+
+// The household's items with less than their minimum, by name
+// (items_low_idx, 00029: its predicate is this comparison).
+func (q *Queries) ListLowItems(ctx context.Context, arg ListLowItemsParams) ([]ListLowItemsRow, error) {
+	rows, err := q.db.Query(ctx, listLowItems, arg.HouseholdID, arg.Page)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLowItemsRow
+	for rows.Next() {
+		var i ListLowItemsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.PlaceID,
+			&i.Name,
 			&i.Quantity,
 			&i.Minimum,
 			&i.ExpiresOn,

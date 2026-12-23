@@ -872,6 +872,8 @@
       "reorder_places": "Reordenar los lugares",
       "resume_task": "Reanudar una tarea",
       "search_things": "Buscar cosas y lugares",
+      "list_expiring_items": "Leer lo que caduca pronto",
+      "list_low_items": "Leer lo que se está agotando",
       "undo_occurrence": "Deshacer una tarea completada o descartada",
       "update_item": "Modificar una cosa",
       "update_me": "Cambiar tu idioma y formato de hora",
@@ -1108,6 +1110,22 @@
     "count_one": "{{count}} resultado",
     "count_many": "{{count}} de resultados",
     "count_other": "{{count}} resultados"
+  },
+  "lists": {
+    "label": "Listas",
+    "eyebrow": "Cosas que revisar",
+    "expiring": "Caducan pronto",
+    "low": "Se están agotando",
+    "expiringSub": "Fechas de los próximos 7 días y fechas ya pasadas. Las más cercanas primero.",
+    "lowSub": "Cosas de las que hay menos de lo que quieres tener.",
+    "expiringEmptyTitle": "No hay fechas próximas",
+    "expiringEmptyText": "Las cosas con fecha de caducidad aparecen aquí desde una semana antes.",
+    "lowEmptyTitle": "No falta nada",
+    "lowEmptyText": "Pon un número en «Tener al menos» a una cosa y aparecerá aquí cuando haya menos.",
+    "quantity": "Cantidad: {{quantity}}",
+    "lowLine": "Cantidad: {{quantity}}, tener al menos {{minimum}}",
+    "more": "Solo se muestran las primeras 200.",
+    "left": "{{name}} ya no está en la lista."
   },
   "label": {
     "eyebrow": "Para pegar en el lugar",

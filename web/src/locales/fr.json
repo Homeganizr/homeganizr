@@ -872,6 +872,8 @@
       "reorder_places": "Réorganiser les endroits",
       "resume_task": "Reprendre une tâche",
       "search_things": "Chercher des objets et des endroits",
+      "list_expiring_items": "Lire ce qui périme bientôt",
+      "list_low_items": "Lire ce qui s’épuise",
       "undo_occurrence": "Annuler une tâche terminée ou écartée",
       "update_item": "Modifier un objet",
       "update_me": "Changer ta langue et ton format de l'heure",
@@ -1108,6 +1110,22 @@
     "count_one": "{{count}} résultat",
     "count_many": "{{count}} de résultats",
     "count_other": "{{count}} résultats"
+  },
+  "lists": {
+    "label": "Listes",
+    "eyebrow": "Objets à surveiller",
+    "expiring": "Bientôt périmés",
+    "low": "Bientôt épuisés",
+    "expiringSub": "Les dates des 7 prochains jours et les dates déjà passées. Les plus proches d’abord.",
+    "lowSub": "Les objets dont il reste moins que ce que tu veux garder.",
+    "expiringEmptyTitle": "Aucune date à venir",
+    "expiringEmptyText": "Les objets avec une date de péremption apparaissent ici la semaine qui la précède.",
+    "lowEmptyTitle": "Rien ne manque",
+    "lowEmptyText": "Remplis « Garder au moins » pour un objet : il apparaîtra ici quand il y en aura moins.",
+    "quantity": "Quantité : {{quantity}}",
+    "lowLine": "Reste : {{quantity}}, garder au moins {{minimum}}",
+    "more": "Seuls les 200 premiers sont affichés.",
+    "left": "{{name}} n’est plus dans la liste."
   },
   "label": {
     "eyebrow": "À coller sur l'endroit",

@@ -12,6 +12,7 @@ import { HouseScreen } from "./screens/House/HouseScreen";
 import { NowScreen } from "./screens/Now/NowScreen";
 import { ItemScreen } from "./screens/Things/ItemScreen";
 import { LabelScreen } from "./screens/Things/LabelScreen";
+import { ListsScreen } from "./screens/Things/ListsScreen";
 import { PlaceScreen } from "./screens/Things/PlaceScreen";
 import { ThingsScreen } from "./screens/Things/ThingsScreen";
 import { TasksScreen } from "./screens/Tasks/TasksScreen";
@@ -122,6 +123,7 @@ export function App() {
             <Route path="/tasks/:taskId" element={<EditorScreen />} />
             <Route path="/things" element={<ThingsScreen />} />
             <Route path="/things/items/:itemId" element={<ItemScreen />} />
+            <Route path="/things/lists" element={<ListsScreen />} />
             <Route path="/things/:placeId" element={<PlaceScreen />} />
             <Route path="/things/:placeId/label" element={<LabelScreen />} />
             <Route path="/house" element={<HouseScreen />} />

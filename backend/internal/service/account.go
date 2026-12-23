@@ -363,6 +363,10 @@ func (s *AccountService) completeHousehold(ctx context.Context, hash []byte, det
 	if err != nil {
 		return SignedIn{}, fmt.Errorf("home id: %w", err)
 	}
+	homeName, homeNameKey, err := newHomeName(details.Language)
+	if err != nil {
+		return SignedIn{}, fmt.Errorf("home name: %w", err)
+	}
 	var (
 		me    Me
 		grant deviceGrant

@@ -526,6 +526,30 @@ export const zSearchResults = z.object({
 });
 
 /**
+ * An item on a list of the whole household, with where it is.
+ */
+export const zLocatedItem = z.object({
+    id: z.uuid(),
+    place_id: z.uuid(),
+    name: z.string(),
+    quantity: z.optional(z.int().check(z.gte(0), z.lte(9999))),
+    minimum: z.optional(z.int().check(z.gte(0), z.lte(9999))),
+    expires_on: z.optional(z.iso.date()),
+    path: z.array(zPathPlace).check(z.minLength(1), z.maxLength(10))
+});
+
+export const zExpiringItems = z.object({
+    today: z.iso.date(),
+    items: z.array(zLocatedItem).check(z.maxLength(200)),
+    more: z.boolean()
+});
+
+export const zLowItems = z.object({
+    items: z.array(zLocatedItem).check(z.maxLength(200)),
+    more: z.boolean()
+});
+
+/**
  * A member of the household, as others see them: no email, no settings.
  */
 export const zHouseholdMember = z.object({
@@ -1138,6 +1162,16 @@ export const zSearchThingsQuery = z.object({
  * What was found, the closest first. Empty when nothing was.
  */
 export const zSearchThingsResponse = zSearchResults;
+
+/**
+ * The list. Empty when no item belongs on it.
+ */
+export const zListExpiringItemsResponse = zExpiringItems;
+
+/**
+ * The list. Empty when no item belongs on it.
+ */
+export const zListLowItemsResponse = zLowItems;
 
 /**
  * The members, the oldest first.
