@@ -8,6 +8,7 @@ import { Logo } from "../components/Type/Type";
 import { useMe, useSignOut } from "../session/queries";
 import { Icon } from "./icons";
 import { NewVersion } from "./NewVersion";
+import { PictureNote } from "./PictureNote";
 import { SignOutNote } from "./SignOutNote";
 import styles from "./AppShell.module.css";
 
@@ -92,6 +93,7 @@ export function AppShell() {
       <main id="main" ref={main} tabIndex={-1} className={styles.main}>
         <NewVersion />
         <SignOutNote />
+        <PictureNote />
         <Outlet />
       </main>
 

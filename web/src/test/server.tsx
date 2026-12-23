@@ -326,9 +326,11 @@ export function renderApp(entry: string | { pathname: string; state: unknown }) 
     return null;
   }
   let where = "";
+  let carried: unknown;
   function LocationProbe() {
-    const { pathname, search } = useLocation();
+    const { pathname, search, state } = useLocation();
     where = pathname + search;
+    carried = state;
     return null;
   }
   const view = render(
@@ -340,5 +342,12 @@ export function renderApp(entry: string | { pathname: string; state: unknown }) 
       </MemoryRouter>
     </QueryClientProvider>,
   );
-  return { client, navigate: (to: string) => navigate(to), back: () => navigate(-1), location: () => where, ...view };
+  return {
+    client,
+    navigate: (to: string) => navigate(to),
+    back: () => navigate(-1),
+    location: () => where,
+    historyState: () => carried,
+    ...view,
+  };
 }

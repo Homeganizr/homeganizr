@@ -1160,6 +1160,12 @@
     "failed": "La foto no se ha guardado. Inténtalo de nuevo en un momento.",
     "removeFailed": "No se ha podido quitar la foto. Inténtalo de nuevo en un momento.",
     "thisItem": "esta cosa",
-    "chosen": "La foto se enviará al guardar."
+    "chosen": "La foto se enviará al guardar.",
+    "takePhotoReplace": "Hacer una foto para cambiar la foto",
+    "chooseFileReplace": "Elegir un archivo para cambiar la foto",
+    "loadFailed": "La foto no se ha cargado.",
+    "unsent": "La foto ({{name}}) no se ha guardado.",
+    "unremoved": "Puede que la foto ({{name}}) no se haya quitado.",
+    "dismiss": "Cerrar"
   }
 }

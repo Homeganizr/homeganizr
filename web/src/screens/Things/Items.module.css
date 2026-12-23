@@ -87,3 +87,15 @@
     display: none;
   }
 }
+/* The narrowest phones: the count keys go under the name rather than squeeze it. */
+@media (max-width: 359px) {
+  .row {
+    flex-wrap: wrap;
+  }
+  .row .main {
+    flex-basis: 150px;
+  }
+  .row .quantity {
+    margin-left: auto;
+  }
+}

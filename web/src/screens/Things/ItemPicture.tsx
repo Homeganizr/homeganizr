@@ -14,9 +14,12 @@ type Props = {
   onChoose: (file: File | null) => void;
   say: (text: string) => void;
   firstNote?: string;
+  /** A new item is being saved with the picture as it was at the press. */
+  locked?: boolean;
+  isLocked?: () => boolean;
 };
 
-export function ItemPicture({ stored, name, chosen, onChoose, say, firstNote }: Props) {
+export function ItemPicture({ stored, name, chosen, onChoose, say, firstNote, locked, isLocked }: Props) {
   const { t } = useTranslation();
   const { set, remove } = useItemPicture();
   const preview = useMemo(() => (chosen ? URL.createObjectURL(chosen) : undefined), [chosen]);
@@ -34,6 +37,8 @@ export function ItemPicture({ stored, name, chosen, onChoose, say, firstNote }: 
           confirmRemove={false}
           chosenText={t("picture.chosen")}
           say={say}
+          locked={locked}
+          isLocked={isLocked}
         />
         {chosen ? <p className={styles.hint}>{t("picture.chosen")}</p> : null}
       </>

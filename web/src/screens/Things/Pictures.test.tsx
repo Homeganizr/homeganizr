@@ -46,6 +46,11 @@ function open(path: string, start: Partial<State> = {}, extra: (state: State) =>
 const fileInput = (kind = "file") => document.querySelector<HTMLInputElement>(`input[data-picture="${kind}"]`)!;
 const image = (name: string) => screen.queryByRole("img", { name: `Picture of ${name}` });
 const key = (name: string) => screen.getByRole("button", { name });
+function held(answer: () => Response) {
+  let release: () => void = () => undefined;
+  const wait = new Promise<void>((resolve) => (release = resolve));
+  return { release: () => release(), handler: async () => (await wait, answer()) };
+}
 const stored = (state: State, value: Place["picture"]) => {
   state.garage = { ...garage, picture: value };
   return json(200, state.garage);
@@ -84,13 +89,15 @@ describe("a place's picture", () => {
   test("two choices while the first is on its way are one request", async () => {
     let release: () => void = () => undefined;
     const wait = new Promise<void>((resolve) => (release = resolve));
-    const { user } = open(place, {}, (state) => ({
+    open(place, {}, (state) => ({
       [placePut]: async () => (await wait, stored(state, picture(1))),
     }));
     await screen.findByRole("button", { name: "Add a picture" });
-    await user.upload(fileInput(), jpeg());
-    await user.upload(fileInput(), jpeg());
+    act(() => {
+      for (let press = 0; press < 2; press += 1) fireEvent.change(fileInput(), { target: { files: [jpeg()] } });
+    });
     expect(screen.getByText("Sending the picture…")).toBeVisible();
+    await waitFor(() => expect(count(placePut)).toBeGreaterThan(0));
     expect(count(placePut)).toBe(1);
     act(() => release());
     await waitFor(() => expect(image("Garage")).not.toBeNull());
@@ -131,7 +138,7 @@ describe("a place's picture", () => {
 
   test("a failed removal is said in the dialog", async () => {
     const { user } = open(place, { garage: { ...garage, picture: picture(1) } }, () => ({
-      [placeDelete]: () => error(503, "unavailable"),
+      [placeDelete]: () => error(500, "internal"),
     }));
     await screen.findByRole("img", { name: "Picture of Garage" });
     await user.click(key("Remove the picture"));
@@ -181,11 +188,62 @@ describe("a place's picture", () => {
     expect(count(placePut)).toBe(0);
   });
 
-  test("a picture that does not load leaves the place without one", async () => {
+  test("a picture that does not load keeps its keys, with a line in its place", async () => {
     open(place, { garage: { ...garage, picture: picture(1) } });
     fireEvent.error(await screen.findByRole("img", { name: "Picture of Garage" }));
     expect(image("Garage")).toBeNull();
-    expect(key("Add a picture")).toBeVisible();
+    expect(screen.getByText("The picture did not load.")).toBeVisible();
+    expect(key("Replace the picture")).toBeVisible();
+    expect(key("Remove the picture")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Add a picture" })).toBeNull();
+  });
+
+  test("on a touch screen with a picture, both keys say they replace it", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(pointer: coarse)",
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    open(place, { garage: { ...garage, picture: picture(1) } });
+    await screen.findByRole("button", { name: "Take a photo to replace the picture" });
+    expect(key("Choose a file to replace the picture")).toHaveTextContent("Choose a file");
+  });
+
+  test("a failed replacement keeps the old picture", async () => {
+    const { user } = open(place, { garage: { ...garage, picture: picture(1) } }, () => ({
+      [placePut]: () => error(422, "unreadable_picture"),
+    }));
+    await screen.findByRole("img", { name: "Picture of Garage" });
+    await user.upload(fileInput(), jpeg());
+    expect(await screen.findByText("Server words.")).toBeVisible();
+    expect(image("Garage")).toHaveAttribute("src", `/api/v1/pictures/${picture(1).id}?size=large`);
+  });
+
+  test.each([
+    [429, "too_many_requests"],
+    [503, "unavailable"],
+  ])("a removal refused with %i says the server's words", async (status, code) => {
+    const { user } = open(place, { garage: { ...garage, picture: picture(1) } }, () => ({
+      [placeDelete]: () => error(status, code),
+    }));
+    await screen.findByRole("img", { name: "Picture of Garage" });
+    await user.click(key("Remove the picture"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove picture" }));
+    expect(await within(screen.getByRole("dialog")).findByText("Server words.")).toBeVisible();
+  });
+
+  test("a failure after the member left is still said", async () => {
+    const answer = held(() => error(503, "unavailable"));
+    const { user } = open(place, {}, () => ({ [placePut]: answer.handler }));
+    await screen.findByRole("button", { name: "Add a picture" });
+    await user.upload(fileInput(), jpeg());
+    await user.click(screen.getAllByRole("link", { name: "Things" })[0]!);
+    await screen.findByRole("heading", { level: 1, name: "Things" });
+    act(() => answer.release());
+    expect(await screen.findByText("The picture of Garage was not saved.")).toBeVisible();
+    expect(screen.getByText("Server words.")).toBeVisible();
+    await user.click(key("Dismiss"));
+    expect(screen.queryByText("The picture of Garage was not saved.")).toBeNull();
   });
 
   test("changed in another window, it follows", async () => {
@@ -246,11 +304,21 @@ describe("the item form", () => {
 
   const saw: Item = { id: id(7), place_id: garage.id, name: "Saw" };
   const sawPut = `PUT /api/v1/items/${saw.id}/picture`;
-  async function newSaw(answer: () => Response) {
+  const { createObjectURL, revokeObjectURL } = URL;
+  const revoke = vi.fn();
+  afterEach(() => {
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = revokeObjectURL;
+    revoke.mockClear();
+  });
+  async function newSaw(
+    answer: () => Response | Promise<Response>,
+    add = () => json(201, saw) as Response | Promise<Response>,
+  ) {
     URL.createObjectURL = () => "blob:chosen";
-    URL.revokeObjectURL = () => undefined;
+    URL.revokeObjectURL = revoke;
     const opened = open(`/things/items/new?place=${garage.id}`, {}, () => ({
-      "POST /api/v1/items": () => json(201, saw),
+      "POST /api/v1/items": () => add(),
       [`GET /api/v1/items/${saw.id}`]: () => json(200, saw),
       [sawPut]: answer,
     }));
@@ -281,6 +349,104 @@ describe("the item form", () => {
     await user.click(key("Remove the picture"));
     await waitFor(() => expect(image("Saw")).toBeNull());
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(revoke).toHaveBeenCalledWith("blob:chosen");
+  });
+
+  test("the held picture cannot be changed while the item is being saved", async () => {
+    const added = held(() => json(201, saw));
+    const { user } = await newSaw(() => json(200, { ...saw, picture: picture(1) }), added.handler);
+    await user.click(key("Save"));
+    expect(key("Remove the picture")).toHaveAttribute("aria-disabled", "true");
+    await user.click(key("Remove the picture"));
+    fireEvent.change(fileInput(), { target: { files: [new File(["other"], "o.png", { type: "image/png" })] } });
+    expect(image("Saw")).not.toBeNull();
+    act(() => added.release());
+    await waitFor(() => expect(server.bodies[sawPut]).toEqual(["jpeg bytes"]));
+  });
+
+  test("sending a new item's picture is said while it happens", async () => {
+    const sent = held(() => json(200, { ...saw, picture: picture(1) }));
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    const { user } = await newSaw(sent.handler);
+    await user.click(key("Save"));
+    const line = await screen.findByText("Sending the picture…");
+    expect(line.closest('[role="status"]')).not.toBeNull();
+    // The keys are pinned on a phone and the line may be below them: it is brought into view.
+    await waitFor(() => expect(scrolled.mock.contexts).toContain(line));
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+    act(() => sent.release());
+  });
+
+  test("leaving while a new item's picture is sent, a failure is still said", async () => {
+    const sent = held(() => error(422, "unreadable_picture"));
+    const { user } = await newSaw(sent.handler);
+    await user.click(key("Save"));
+    await screen.findByText("Sending the picture…");
+    await user.click(screen.getByRole("link", { name: "Cancel" }));
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    act(() => sent.release());
+    const note = await screen.findByText("The picture of Saw was not saved.");
+    // The next screen may be scrolled down: the note is brought into view.
+    await waitFor(() => expect(scrolled.mock.contexts).toContain(note.parentElement));
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  test("a network error on a new item's picture is said on the saved item, in view and focused", async () => {
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    const { user } = await newSaw(() => Promise.reject(new TypeError("Failed to fetch")));
+    await user.click(key("Save"));
+    const note = await screen.findByText("The picture was not saved. Try again in a moment.");
+    await waitFor(() => expect(note).toHaveFocus());
+    expect(scrolled.mock.contexts).toContain(note);
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+    expect(count("POST /api/v1/items")).toBe(1);
+  });
+});
+
+describe("the carried note", () => {
+  test("is said once: it does not come back with the history entry", async () => {
+    server = mockSession(sam, {
+      "GET /api/v1/places": () => json(200, [testHome, garage]),
+      [`GET /api/v1/items/${drill.id}`]: () => json(200, drill),
+    });
+    const view = renderApp({ pathname: `/things/items/${drill.id}`, state: { pictureNote: "Old words." } });
+    expect(await screen.findByText("Old words.")).toBeVisible();
+    await waitFor(() => expect(view.historyState()).toBeNull());
+  });
+});
+
+describe("a removal whose lists are read twice", () => {
+  test("says so and moves the keyboard once the picture has left", async () => {
+    let removed = false;
+    let reads = 0;
+    const second = held(() => json(200, drill));
+    const { user } = open(`/things/items/${drill.id}`, { drill: { ...drill, picture: picture(1) } }, (state) => ({
+      [`GET /api/v1/items/${drill.id}`]: () => {
+        if (!removed) return json(200, state.drill);
+        reads += 1;
+        // The first read never lands: the live message cancels it.
+        return reads === 1 ? new Promise<Response>(() => undefined) : second.handler();
+      },
+      [`DELETE /api/v1/items/${drill.id}/picture`]: () => {
+        removed = true;
+        return noContent();
+      },
+    }));
+    await screen.findByRole("img", { name: "Picture of Drill" });
+    await user.click(key("Remove the picture"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove picture" }));
+    await waitFor(() => expect(reads).toBe(1));
+    const socket = FakeWebSocket.all[0]!;
+    act(() => socket.open());
+    act(() => socket.receive({ type: "items.changed" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.queryByText("Picture removed.")).toBeNull();
+    act(() => second.release());
+    await waitFor(() => expect(key("Add a picture")).toHaveFocus());
+    expect(await screen.findByText("Picture removed.")).toBeInTheDocument();
   });
 });
 

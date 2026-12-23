@@ -11,6 +11,7 @@ import { Heading, Label } from "../../components/Type/Type";
 import { useCounting } from "../../items/counting";
 import { sendNote } from "../../pictures/notes";
 import { useItemPicture } from "../../pictures/queries";
+import { unsentReporter } from "../../pictures/unsent";
 import {
   itemKeys,
   itemQuery,
@@ -125,7 +126,12 @@ function Form({ stored, places, setDeleting, onGone }: FormProps) {
   // A new item's picture, held until the item has an id.
   const [photo, setPhoto] = useState<File | null>(null);
   const location = useLocation();
-  const unsent = (location.state as { pictureNote?: string } | null)?.pictureNote;
+  // Read once, then taken out of the history entry: Back or a reload must not say it again when it is no longer so.
+  const carried = (location.state as { pictureNote?: string } | null)?.pictureNote;
+  const [unsent] = useState(carried);
+  useEffect(() => {
+    if (carried) void navigate(".", { replace: true, state: null });
+  }, [carried, navigate]);
   const home = homeOf(places)!;
 
   // What the member typed. A field not typed in follows the server, so a live change shows there.
@@ -156,6 +162,8 @@ function Form({ stored, places, setDeleting, onGone }: FormProps) {
   }, []);
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+  // A new item's picture on its way.
+  const [sending, setSending] = useState(false);
   const [picking, setPicking] = useState(false);
   const [moveProblem, setMoveProblem] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -164,8 +172,8 @@ function Form({ stored, places, setDeleting, onGone }: FormProps) {
   // A note that belongs to no field may be far below the keys pinned on the phone: it is brought into view.
   const note = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    if (problem && !problem.field) note.current?.scrollIntoView?.({ block: "center" });
-  }, [problem]);
+    if (sending || (problem && !problem.field)) note.current?.scrollIntoView?.({ block: "center" });
+  }, [problem, sending]);
 
   function start() {
     busy.current = true;
@@ -271,11 +279,14 @@ function Form({ stored, places, setDeleting, onGone }: FormProps) {
               ...(value("expires_on") ? { expires_on: value("expires_on") } : {}),
             });
         if (!stored && photo) {
+          const report = unsentReporter(queryClient);
+          setSending(true);
           try {
             await picture.set({ itemId: saved.id, file: photo });
           } catch (error) {
             // The item is saved: its own page says why the picture is not, so that saving again adds no second item.
-            if (here.current)
+            if (!here.current) report({ what: "send", name: saved.name, error });
+            else
               void navigate(`/things/items/${saved.id}`, {
                 replace: true,
                 state: { pictureNote: sendNote(t, error) },
@@ -419,10 +430,17 @@ function Form({ stored, places, setDeleting, onGone }: FormProps) {
               onChoose={setPhoto}
               say={say}
               firstNote={unsent}
+              locked={!stored && pending}
+              isLocked={() => !stored && busy.current}
             />
           </div>
         </Panel>
-        <div className={problem ? undefined : "sr-only"} role="status" aria-live="polite">
+        <div className={problem || sending ? undefined : "sr-only"} role="status" aria-live="polite">
+          {sending ? (
+            <p ref={note} className={styles.hint}>
+              {t("picture.sending")}
+            </p>
+          ) : null}
           {problem ? (
             <p ref={note} id="item-problem" className={styles.note}>
               {problem.text}

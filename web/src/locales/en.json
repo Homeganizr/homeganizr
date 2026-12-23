@@ -1134,6 +1134,12 @@
     "failed": "The picture was not saved. Try again in a moment.",
     "removeFailed": "The picture could not be removed. Try again in a moment.",
     "thisItem": "this item",
-    "chosen": "The picture will be sent when you save."
+    "chosen": "The picture will be sent when you save.",
+    "takePhotoReplace": "Take a photo to replace the picture",
+    "chooseFileReplace": "Choose a file to replace the picture",
+    "loadFailed": "The picture did not load.",
+    "unsent": "The picture of {{name}} was not saved.",
+    "unremoved": "The picture of {{name}} may not have been removed.",
+    "dismiss": "Dismiss"
   }
 }

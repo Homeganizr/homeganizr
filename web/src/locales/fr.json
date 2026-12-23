@@ -1160,6 +1160,12 @@
     "failed": "La photo n’a pas été enregistrée. Réessayez dans un instant.",
     "removeFailed": "La photo n’a pas pu être retirée. Réessayez dans un instant.",
     "thisItem": "cet objet",
-    "chosen": "La photo sera envoyée à l’enregistrement."
+    "chosen": "La photo sera envoyée à l’enregistrement.",
+    "takePhotoReplace": "Prendre une photo pour remplacer la photo",
+    "chooseFileReplace": "Choisir un fichier pour remplacer la photo",
+    "loadFailed": "La photo ne s’est pas chargée.",
+    "unsent": "La photo ({{name}}) n’a pas été enregistrée.",
+    "unremoved": "La photo ({{name}}) n’a peut-être pas été retirée.",
+    "dismiss": "Fermer"
   }
 }
