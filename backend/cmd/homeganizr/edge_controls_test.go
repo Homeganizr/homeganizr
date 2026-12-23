@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"testing"
 
@@ -30,7 +31,7 @@ var edgeControls = map[string]string{
 	"paragraph separator": "\u2029",
 }
 
-// A room name or a task title with a control character at its start or at
+// A room name, a task title or an agent token name with a control character at its start or at
 // its end is refused over HTTP and over MCP, with the field note a name or a
 // title with a control character inside gets.
 func TestAControlCharacterAtAnEdgeIsRefusedOverHTTPAndMCP(t *testing.T) {
@@ -101,6 +102,19 @@ func TestAControlCharacterAtAnEdgeIsRefusedOverHTTPAndMCP(t *testing.T) {
 		}
 	}
 
+	// Agent token names, over HTTP only: no tool creates a token.
+	agents := agentsAPI{s, cookie}
+	for name, c := range edgeControls {
+		for where, tokenName := range map[string]string{"at the start": c + "Robot", "at the end": "Robot" + c} {
+			body, err := json.Marshal(map[string]string{"name": tokenName, "access": "read_write"})
+			require.NoError(t, err)
+			rec := agents.do(t, http.MethodPost, agentTokensPath, string(body))
+			e := requireRefusal(t, rec, http.StatusUnprocessableEntity, "invalid_name")
+			assert.NotEmpty(t, e.Message, name+" "+where)
+		}
+	}
+	assert.Len(t, agents.list(t), 1, "only the helper")
+
 	// Nothing was stored, and what was there is unchanged.
 	assert.Len(t, rooms.list(t), 1)
 	assert.Equal(t, "Kitchen", rooms.list(t)[0].Name)
@@ -112,4 +126,30 @@ func TestAControlCharacterAtAnEdgeIsRefusedOverHTTPAndMCP(t *testing.T) {
 	isError, text := useTool(t, session, "create_room", map[string]any{"body": map[string]any{"name": "\u00a0Hall\u3000"}})
 	require.False(t, isError, text)
 	assert.Equal(t, "Dishes after dinner", tasks.create(t, taskBody(t, " Dishes   after dinner ", "noDate", "", nil)).Title)
+}
+
+// A person's name with a control character or a line or paragraph separator
+// at either edge is refused, not trimmed, at household signup and on an
+// invite; spaces of any width at the ends are still dropped.
+func TestAPersonsNameWithAControlCharacterAtAnEdgeIsRefused(t *testing.T) {
+	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
+	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+
+	controls := map[string]string{"start of heading": "\u0001"}
+	maps.Copy(controls, edgeControls)
+	for name, c := range controls {
+		for where, person := range map[string]string{"at the start": c + "Kim", "at the end": "Kim" + c} {
+			t.Run(name+" "+where, func(t *testing.T) {
+				signup := s.call(t, http.MethodPost, requestConfirmationPath,
+					householdBody(t, person, "bea@example.com", testPassword, "Europe/Paris"))
+				requireRefusal(t, signup, http.StatusUnprocessableEntity, "invalid_name")
+				invite := ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, person, "kim@example.com"))
+				requireRefusal(t, invite, http.StatusUnprocessableEntity, "invalid_name")
+			})
+		}
+	}
+	assert.Empty(t, ada.invites(t), "no invite was stored")
+	noMail(t, s.mailbox)
+
+	assert.Equal(t, "Kim Lee", ada.invite(t, "\u00a0 Kim Lee\u3000", "kim@example.com").Name)
 }

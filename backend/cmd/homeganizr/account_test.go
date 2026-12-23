@@ -295,7 +295,7 @@ func TestHouseholdSignupAcceptsTheLimitsAndStoresTheTrimmedValues(t *testing.T) 
 			require.NoError(t, s.superuser.QueryRow(t.Context(),
 				`SELECT m.name, c.email FROM members m JOIN credentials c ON c.member_id = m.id WHERE c.email = $1`,
 				tt.email).Scan(&storedName, &storedEmail))
-			assert.Equal(t, strings.TrimSpace(tt.name), storedName)
+			assert.Equal(t, strings.Trim(tt.name, " "), storedName)
 			assert.Equal(t, tt.email, storedEmail)
 		})
 	}

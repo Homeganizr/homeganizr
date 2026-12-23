@@ -708,7 +708,12 @@ func TestAnInviteHasAPendingLinkBesideTheOneInUse(t *testing.T) {
 		ok, err := invites.Promote(ctx, inv.ID, inviteHash("new"))
 		assert.False(t, ok)
 		require.NoError(t, err)
-		return invites.Drop(ctx, inv.ID, inviteHash("new"))
+		marked, err := invites.FailResend(ctx, inv.ID, inviteHash("new"))
+		assert.False(t, marked)
+		require.NoError(t, err)
+		marked, err = invites.FailSend(ctx, inv.ID, inviteHash("old"))
+		assert.False(t, marked)
+		return err
 	}))
 	_, err = d.findByToken(t, inviteHash("new"), inviteHash("new"))
 	require.NoError(t, err, "still pending")
@@ -716,12 +721,24 @@ func TestAnInviteHasAPendingLinkBesideTheOneInUse(t *testing.T) {
 	// Dropping a link that is not the pending one does nothing; dropping the
 	// pending one forgets it and leaves the link in use.
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
-		require.NoError(t, invites.Drop(ctx, inv.ID, inviteHash("not pending")))
+		marked, err := invites.FailResend(ctx, inv.ID, inviteHash("not pending"))
+		require.NoError(t, err)
+		assert.False(t, marked)
+		marked, err = invites.FailSend(ctx, inv.ID, inviteHash("old"))
+		require.NoError(t, err)
+		assert.False(t, marked, "a later send is waiting")
 		return nil
 	}))
 	_, err = d.findByToken(t, inviteHash("new"), inviteHash("new"))
 	require.NoError(t, err)
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return invites.Drop(ctx, inv.ID, inviteHash("new")) }))
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		marked, err := invites.FailResend(ctx, inv.ID, inviteHash("new"))
+		assert.True(t, marked)
+		got, gerr := invites.Get(ctx, inv.ID)
+		require.NoError(t, gerr)
+		assert.True(t, got.DeliveryFailed)
+		return err
+	}))
 	_, err = d.findByToken(t, inviteHash("new"), inviteHash("new"))
 	assert.ErrorIs(t, err, store.ErrNotFound)
 	_, err = d.findByToken(t, inviteHash("old"), inviteHash("old"))
@@ -751,6 +768,10 @@ func TestAnInviteHasAPendingLinkBesideTheOneInUse(t *testing.T) {
 		require.NoError(t, err)
 		assert.True(t, got.ExpiresAt.Equal(end.Add(time.Hour)))
 		assert.True(t, got.SentAt.Equal(later))
+		assert.False(t, got.DeliveryFailed, "an accepted send clears the mark")
+		marked, err := invites.FailSend(ctx, inv.ID, inviteHash("old"))
+		require.NoError(t, err)
+		assert.False(t, marked, "a newer send was accepted")
 		return nil
 	}))
 	_, err = d.findByToken(t, inviteHash("old"), inviteHash("old"))

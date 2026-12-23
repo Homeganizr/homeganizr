@@ -159,6 +159,21 @@ func LogPanic(ctx context.Context, recovered any) {
 		slog.String(KeyPanicType, fmt.Sprintf("%T", recovered)), slog.String(KeyStack, string(debug.Stack())))
 }
 
+// Guard runs f and recovers a panic in it, logged with LogPanic. It reports
+// whether f panicked. It is for the goroutines that neither the HTTP nor the
+// MCP recovery covers: there the runtime would print the value in clear and
+// end the process.
+func Guard(ctx context.Context, f func()) (panicked bool) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			panicked = true
+			LogPanic(ctx, rec)
+		}
+	}()
+	f()
+	return false
+}
+
 // Recoverer turns a handler panic into a logged, counted 500 in the standard
 // Error shape. Place it inside Middleware, so the request is still logged and
 // recorded with status 500.

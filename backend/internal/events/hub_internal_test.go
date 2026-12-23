@@ -53,6 +53,9 @@ type fakeSocket struct {
 	readLimit int64
 	closed    chan struct{}
 	once      sync.Once
+	// panicIn names the method that panics once: "read", "write", "ping" or
+	// "cut".
+	panicIn string
 	// severed is closed by Cut.
 	severed   chan struct{}
 	severOnce sync.Once
@@ -79,7 +82,22 @@ func (f *fakeSocket) drop() {
 	})
 }
 
+// maybePanic panics in the method named by panicIn, the first time it is
+// called.
+func (f *fakeSocket) maybePanic(method string) {
+	f.mu.Lock()
+	due := f.panicIn == method
+	if due {
+		f.panicIn = ""
+	}
+	f.mu.Unlock()
+	if due {
+		panic(panicMarker)
+	}
+}
+
 func (f *fakeSocket) Reader(ctx context.Context) (websocket.MessageType, io.Reader, error) {
+	f.maybePanic("read")
 	select {
 	case err := <-f.frames:
 		return websocket.MessageText, nil, err
@@ -92,6 +110,7 @@ func (f *fakeSocket) Reader(ctx context.Context) (websocket.MessageType, io.Read
 }
 
 func (f *fakeSocket) Write(ctx context.Context, _ websocket.MessageType, p []byte) error {
+	f.maybePanic("write")
 	if f.block {
 		f.writing <- struct{}{}
 		select {
@@ -128,6 +147,7 @@ func (f *fakeSocket) Write(ctx context.Context, _ websocket.MessageType, p []byt
 
 func (f *fakeSocket) Ping(context.Context) error {
 	f.pings.Add(1)
+	f.maybePanic("ping")
 	return f.pingErr
 }
 
@@ -155,6 +175,7 @@ func (f *fakeSocket) CloseNow() error {
 func (f *fakeSocket) Cut() error {
 	f.severOnce.Do(func() { close(f.severed) })
 	f.drop()
+	f.maybePanic("cut")
 	return nil
 }
 

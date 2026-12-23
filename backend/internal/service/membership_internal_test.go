@@ -95,6 +95,13 @@ func TestCleanPersonNameSaysWhyItRefuses(t *testing.T) {
 		{"only spaces", "   ", ErrInvalidName},
 		{"only invisible characters", "\u200b\u2060", ErrInvalidName},
 		{"a control character", "Be\na", ErrNameUnusable},
+		{"a tab at the start", "\tBea", ErrNameUnusable},
+		{"a line feed at the end", "Bea\n", ErrNameUnusable},
+		{"a next line at the end", "Bea\u0085", ErrNameUnusable},
+		{"a line separator inside", "B\u2028ea", ErrNameUnusable},
+		{"a line separator at the end", "Bea\u2028", ErrNameUnusable},
+		{"a paragraph separator at the start", "\u2029Bea", ErrNameUnusable},
+		{"only a tab", "\t", ErrNameUnusable},
 		{"81 characters", strings.Repeat("n", 81), ErrNameTooLong},
 		{"81 characters once trimmed of spaces", "  " + strings.Repeat("n", 81) + "  ", ErrNameTooLong},
 		{"81 characters counted as characters, not bytes", strings.Repeat("é", 81), ErrNameTooLong},
@@ -102,9 +109,14 @@ func TestCleanPersonNameSaysWhyItRefuses(t *testing.T) {
 		_, err := cleanPersonName(c.raw)
 		assert.ErrorIs(t, err, c.want, c.label)
 	}
-	for _, raw := range []string{strings.Repeat("n", 80), "  " + strings.Repeat("n", 80) + "  ", strings.Repeat("é", 80)} {
+	for raw, want := range map[string]string{
+		strings.Repeat("n", 80):                             strings.Repeat("n", 80),
+		"  " + strings.Repeat("n", 80) + "  ":               strings.Repeat("n", 80),
+		"\u00a0\u2003" + strings.Repeat("é", 80) + "\u3000": strings.Repeat("é", 80),
+		" Kim   Lee ": "Kim   Lee",
+	} {
 		name, err := cleanPersonName(raw)
 		require.NoError(t, err)
-		assert.Equal(t, strings.TrimSpace(raw), name)
+		assert.Equal(t, want, name)
 	}
 }

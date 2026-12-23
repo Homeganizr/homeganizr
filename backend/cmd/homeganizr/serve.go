@@ -137,13 +137,16 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	log.LogAttrs(ctx, slog.LevelInfo, "listener bound", slog.String(observability.KeyServer, serverMetrics), slog.String(observability.KeyAddr, metricsLn.Addr().String()))
 	log.LogAttrs(ctx, slog.LevelInfo, "ready", slog.String(observability.KeyVersion, version))
 
+	// Each job's goroutine is guarded, so that a panic never prints its value
+	// or ends the process. The jobs that loop also recover within one turn
+	// of the loop, so that later turns still run.
 	// The sweep of expired sessions and stale counters runs beside the
 	// servers, from now until they have stopped.
 	sweepCtx, stopSweep := context.WithCancel(ctx)
 	swept := make(chan struct{})
 	go func() {
 		defer close(swept)
-		app.sweeper.Run(sweepCtx)
+		observability.Guard(sweepCtx, func() { app.sweeper.Run(sweepCtx) })
 	}()
 	// So does the job that brings tasks up to date as days turn: once now,
 	// then on its interval.
@@ -151,7 +154,7 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	rolled := make(chan struct{})
 	go func() {
 		defer close(rolled)
-		app.rollForwarder.Run(rollCtx)
+		observability.Guard(rollCtx, func() { app.rollForwarder.Run(rollCtx) })
 	}()
 	// The live hub too. A signal cancels ctx, so its connections are closed
 	// ("going away") while the servers drain: a hijacked connection is not
@@ -160,12 +163,12 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	hubDone := make(chan struct{})
 	go func() {
 		defer close(hubDone)
-		app.hub.Run(hubCtx)
+		observability.Guard(hubCtx, func() { app.hub.Run(hubCtx) })
 	}()
 	mailDone := make(chan struct{})
 	go func() {
 		defer close(mailDone)
-		app.confirmations.Run(mailCtx)
+		observability.Guard(mailCtx, func() { app.confirmations.Run(mailCtx) })
 	}()
 	err = runServers(ctx, cfg.HTTP.ShutdownTimeout,
 		boundServer{name: serverAPI, srv: newServer(ctx, public, cfg.HTTP), ln: publicLn},

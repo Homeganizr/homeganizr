@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -100,12 +101,25 @@ func (r *InviteRepository) Promote(ctx context.Context, id uuid.UUID, tokenHash 
 	return q.PromoteInvitePending(ctx, gen.PromoteInvitePendingParams{HouseholdID: household, ID: id, TokenHash: tokenHash})
 }
 
-func (r *InviteRepository) Drop(ctx context.Context, id uuid.UUID, tokenHash []byte) error {
+func (r *InviteRepository) FailResend(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error) {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return q.DropInvitePending(ctx, gen.DropInvitePendingParams{HouseholdID: household, ID: id, TokenHash: tokenHash})
+	marked, err := q.FailInviteResend(ctx, gen.FailInviteResendParams{HouseholdID: household, ID: id, TokenHash: tokenHash})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return marked, err
+}
+
+func (r *InviteRepository) FailSend(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error) {
+	q, household, err := householdQueries(ctx)
+	if err != nil {
+		return false, err
+	}
+	rows, err := q.FailInviteSend(ctx, gen.FailInviteSendParams{HouseholdID: household, ID: id, TokenHash: tokenHash})
+	return rows > 0, err
 }
 
 func (r *InviteRepository) Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error {
@@ -167,6 +181,6 @@ func (r *InviteRepository) FindByToken(ctx context.Context, tokenHash []byte) (s
 func inviteFromRow(row gen.ListInvitesRow) store.Invite {
 	return store.Invite{
 		ID: row.ID, HouseholdID: row.HouseholdID, Name: row.Name, Email: row.Email,
-		CreatedAt: row.CreatedAt, SentAt: row.SentAt, ExpiresAt: row.ExpiresAt,
+		CreatedAt: row.CreatedAt, SentAt: row.SentAt, ExpiresAt: row.ExpiresAt, DeliveryFailed: row.DeliveryFailed,
 	}
 }

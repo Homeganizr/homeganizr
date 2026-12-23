@@ -224,10 +224,20 @@ func (h *Hub) Run(ctx context.Context) {
 	log := observability.FromContext(ctx)
 	log.LogAttrs(ctx, slog.LevelDebug, "live hub started")
 	<-ctx.Done()
+	open, pending := h.stopAll()
+	for _, c := range open {
+		c.shutdown(ctx)
+	}
+	h.wg.Wait()
+	log.LogAttrs(ctx, slog.LevelInfo, "live connections closed", slog.Int(keyConnections, len(open)+pending))
+}
+
+// stopAll stops the hub: it revokes the pending reservations, returning how
+// many had begun to upgrade, and returns the open connections.
+func (h *Hub) stopAll() (open []*conn, pending int) {
 	h.mu.Lock()
+	defer h.mu.Unlock()
 	h.stopped = true
-	var open []*conn
-	pending := 0
 	for _, hc := range h.households {
 		for res := range hc.pending {
 			if res.cancel != nil {
@@ -239,12 +249,7 @@ func (h *Hub) Run(ctx context.Context) {
 			open = append(open, c)
 		}
 	}
-	h.mu.Unlock()
-	for _, c := range open {
-		c.shutdown()
-	}
-	h.wg.Wait()
-	log.LogAttrs(ctx, slog.LevelInfo, "live connections closed", slog.Int(keyConnections, len(open)+pending))
+	return open, pending
 }
 
 // Reservation is a place a member holds for a connection about to open. It
@@ -430,23 +435,34 @@ func (s librarySocket) Cut() error { return s.raw.Close() }
 
 // closeWithin closes ws with a close handshake, and cuts it if the browser
 // has not answered within d.
-func closeWithin(ws socket, d time.Duration, code websocket.StatusCode, reason string) {
-	t := time.AfterFunc(d, func() { _ = ws.Cut() })
+func closeWithin(ctx context.Context, ws socket, d time.Duration, code websocket.StatusCode, reason string) {
+	t := time.AfterFunc(d, func() { observability.Guard(ctx, func() { _ = ws.Cut() }) })
 	defer t.Stop()
 	_ = ws.Close(code, reason)
 }
 
-// serve owns a tracked upgrade through activation or bounded closure.
+// serve owns a tracked upgrade through activation or bounded closure. A
+// panic on the way ends this connection alone.
 func (h *Hub) serve(ctx context.Context, res *Reservation, ws socket) {
 	defer h.wg.Done()
 	defer res.cancel()
+	if observability.Guard(ctx, func() { h.upgrade(ctx, res, ws) }) {
+		observability.Guard(ctx, func() {
+			res.Release()
+			_ = ws.Cut()
+		})
+	}
+}
+
+// upgrade opens the connection of a tracked upgrade, or closes it.
+func (h *Hub) upgrade(ctx context.Context, res *Reservation, ws socket) {
 	ws.SetReadLimit(readLimit)
 	hello, err := h.encode(Message{Type: TypeHello, Payload: Hello{Version: h.cfg.Version}})
 	if err != nil {
 		res.Release()
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "live event could not be delivered",
 			slog.String(keyMessageType, string(TypeHello)), observability.Err(err))
-		closeWithin(ws, h.grace, websocket.StatusInternalError, "")
+		closeWithin(ctx, ws, h.grace, websocket.StatusInternalError, "")
 		return
 	}
 
@@ -469,11 +485,14 @@ func (h *Hub) serve(ctx context.Context, res *Reservation, ws socket) {
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelError, "live session check failed", observability.Err(checkErr))
 	}
 	if code, handshake := closeCode(reason); handshake {
-		closeWithin(ws, h.grace, code, closeText(reason))
+		closeWithin(ctx, ws, h.grace, code, closeText(reason))
 	} else {
 		_ = ws.Cut()
 	}
 }
+
+// errCheckPanicked is what a session check that panicked answers.
+var errCheckPanicked = errors.New("the session check panicked")
 
 // checkUpgrade gives the checker a deadline and lets cancellation close the
 // pending socket even if the checker is slow to return. The worker holds no
@@ -485,7 +504,11 @@ func (h *Hub) checkUpgrade(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout(h.cfg.SessionCheckInterval))
 	defer cancel()
 	result := make(chan error, 1)
-	go func(check SessionChecker) { result <- check(ctx) }(h.sessions)
+	go func(check SessionChecker) {
+		err := errCheckPanicked
+		observability.Guard(ctx, func() { err = check(ctx) })
+		result <- err
+	}(h.sessions)
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -500,41 +523,47 @@ func (h *Hub) checkUpgrade(ctx context.Context) error {
 // activate moves a pending upgrade to the broadcast registry under the
 // same lock that revokes it. A removal in progress gets to settle first.
 func (h *Hub) activate(ctx context.Context, c *conn, checkErr error) closeReason {
-	res := c.res
-	to := ToMember(c.id.HouseholdID, c.id.MemberID)
+	// Decided before the lock is taken: an error's own Is method is not run
+	// under it.
+	signedOut := errors.Is(checkErr, auth.ErrNotSignedIn)
 	for {
-		h.mu.Lock()
-		switch {
-		case res.revoked != "":
-			reason := res.revoked
-			h.mu.Unlock()
+		reason, pause := h.tryActivate(c, checkErr != nil, signedOut)
+		if pause == nil {
 			return reason
-		case h.stopped || res.released:
-			h.mu.Unlock()
-			return reasonShutdown
-		case errors.Is(checkErr, auth.ErrNotSignedIn):
-			h.mu.Unlock()
-			return reasonSessionEnded
-		case checkErr != nil:
-			h.mu.Unlock()
-			return reasonSessionCheckFailed
 		}
-		if pause := h.pauses[to]; pause != nil {
-			h.mu.Unlock()
-			select {
-			case <-pause.resumed:
-			case <-ctx.Done():
-			}
-			continue
+		select {
+		case <-pause.resumed:
+		case <-ctx.Done():
 		}
-		hc := h.households[c.id.HouseholdID]
-		delete(hc.pending, res)
-		hc.conns[c] = struct{}{}
-		h.metrics.connections.Inc()
-		h.wg.Add(1)
-		h.mu.Unlock()
-		return ""
 	}
+}
+
+// tryActivate is one try of activate. A pause means: wait for it and try
+// again. The lock is given back by defer, so that a panic never leaves the
+// hub locked.
+func (h *Hub) tryActivate(c *conn, checkFailed, signedOut bool) (closeReason, *deliveryPause) {
+	res := c.res
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	switch {
+	case res.revoked != "":
+		return res.revoked, nil
+	case h.stopped || res.released:
+		return reasonShutdown, nil
+	case signedOut:
+		return reasonSessionEnded, nil
+	case checkFailed:
+		return reasonSessionCheckFailed, nil
+	}
+	if pause := h.pauses[ToMember(c.id.HouseholdID, c.id.MemberID)]; pause != nil {
+		return "", pause
+	}
+	hc := h.households[c.id.HouseholdID]
+	delete(hc.pending, res)
+	hc.conns[c] = struct{}{}
+	h.metrics.connections.Inc()
+	h.wg.Add(1)
+	return "", nil
 }
 
 // remove takes a connection out of the registry and gives its place back.
@@ -567,7 +596,7 @@ func (h *Hub) Publish(ctx context.Context, to Audience, msg Message) {
 	out := outgoing{typ: msg.Type, data: data, final: final}
 	for _, c := range targets {
 		if final {
-			c.enqueueTerminal(out)
+			c.enqueueTerminal(ctx, out)
 		} else {
 			c.enqueue(out)
 		}

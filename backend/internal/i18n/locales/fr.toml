@@ -712,10 +712,10 @@ other = "Impossible de créer de nouveaux foyers sur ce serveur. Demande à la p
 other = "Ça fait beaucoup d'un coup. Attends un instant, puis réessaie."
 
 [error.invalid_name.blank]
-other = "Ton nom doit contenir au moins un caractère visible."
+other = "Ce nom doit contenir au moins un caractère visible."
 
 [error.invalid_name.too_long]
-other = "Ton nom ne peut pas dépasser 80 caractères."
+other = "Ce nom ne peut pas dépasser 80 caractères."
 
 [error.invalid_name.room_blank]
 other = "Le nom d'une pièce ne peut pas être composé uniquement d'espaces."
@@ -796,7 +796,7 @@ other = "Tu as déjà 1000 tâches en pause, le maximum pour un foyer. Rien n'a 
 other = "Ça ne ressemble pas à une adresse e-mail."
 
 [error.invalid_name.characters]
-other = "Ton nom contient des caractères invisibles, impossibles à utiliser. Retape-le."
+other = "Ce nom contient des caractères invisibles, impossibles à utiliser. Retape-le."
 
 [error.cross_origin.refused]
 other = "Cette requête vient d'un autre site, elle a donc été refusée. Ouvre l'application elle-même et réessaie."

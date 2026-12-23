@@ -30,10 +30,16 @@ func (r *InviteRepository) Delete(ctx context.Context, id uuid.UUID, actor uuid.
 	return r.next.Delete(ctx, id, actor, at)
 }
 
-// Drop passes the call to the next layer. Write it by hand in a sibling
+// FailResend passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *InviteRepository) Drop(ctx context.Context, id uuid.UUID, tokenHash []byte) error {
-	return r.next.Drop(ctx, id, tokenHash)
+func (r *InviteRepository) FailResend(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error) {
+	return r.next.FailResend(ctx, id, tokenHash)
+}
+
+// FailSend passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *InviteRepository) FailSend(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error) {
+	return r.next.FailSend(ctx, id, tokenHash)
 }
 
 // FindByToken passes the call to the next layer. Write it by hand in a sibling

@@ -123,40 +123,46 @@ func drainMemberWrites(ctx context.Context, inFlight map[*conn]chan struct{}) er
 // write. It registers the write under the same lock that pauses delivery,
 // so the removal either waits for it or prevents it from starting.
 func (c *conn) beginWrite(ctx context.Context) bool {
-	h := c.hub
-	to := ToMember(c.id.HouseholdID, c.id.MemberID)
 	for {
-		h.mu.Lock()
-		select {
-		case <-c.quit:
-			h.mu.Unlock()
-			return false
-		default:
-		}
-		if c.res.revoked != "" || h.stopped {
-			h.mu.Unlock()
-			return false
-		}
-		if pause := h.pauses[to]; pause != nil {
-			h.mu.Unlock()
-			select {
-			case <-pause.resumed:
-			case <-c.revoking:
-			case <-c.quit:
-			case <-ctx.Done():
-				return false
-			}
-			continue
-		}
-		if c.overflowed {
-			h.mu.Unlock()
+		allowed, tooSlow, pause := c.tryBeginWrite()
+		if tooSlow {
 			c.stop(reasonSlowClient)
+		}
+		if pause == nil {
+			return allowed
+		}
+		select {
+		case <-pause.resumed:
+		case <-c.revoking:
+		case <-c.quit:
+		case <-ctx.Done():
 			return false
 		}
-		h.writes[c] = make(chan struct{})
-		h.mu.Unlock()
-		return true
 	}
+}
+
+// tryBeginWrite is one try of beginWrite, under the hub lock. A pause means:
+// wait and try again.
+func (c *conn) tryBeginWrite() (allowed, tooSlow bool, pause *deliveryPause) {
+	h := c.hub
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	select {
+	case <-c.quit:
+		return false, false, nil
+	default:
+	}
+	if c.res.revoked != "" || h.stopped {
+		return false, false, nil
+	}
+	if pause := h.pauses[ToMember(c.id.HouseholdID, c.id.MemberID)]; pause != nil {
+		return false, false, pause
+	}
+	if c.overflowed {
+		return false, true, nil
+	}
+	h.writes[c] = make(chan struct{})
+	return true, false, nil
 }
 
 func (c *conn) finishWrite() {

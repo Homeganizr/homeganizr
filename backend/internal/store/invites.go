@@ -25,6 +25,9 @@ type Invite struct {
 	// its link stops working.
 	SentAt    time.Time
 	ExpiresAt time.Time
+	// DeliveryFailed: the mail server did not accept the last email of the
+	// invite.
+	DeliveryFailed bool
 }
 
 // NewInvite is an invite to store in the transaction's household.
@@ -70,14 +73,20 @@ type InviteRepository interface {
 	// promoted is replaced. ErrNotFound for an invite of another household.
 	Propose(ctx context.Context, id uuid.UUID, tokenHash []byte, at, expiresAt time.Time) (Invite, error)
 	// Promote makes the pending link with this hash the invite's link: the
-	// one in use stops working. It reports false, and changes nothing, when
+	// one in use stops working, and the invite is no longer marked as not
+	// delivered. It reports false, and changes nothing, when
 	// that link is no longer the pending one (another Propose replaced it,
 	// the invite was used up or withdrawn).
 	Promote(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error)
-	// Drop forgets the pending link with this hash, whose email was not
-	// accepted. The link in use is not touched. Nothing happens when that
-	// link is no longer the pending one.
-	Drop(ctx context.Context, id uuid.UUID, tokenHash []byte) error
+	// FailResend forgets the pending link with this hash, whose email was not
+	// accepted, and marks the invite as not delivered, in one statement. The
+	// link in use is not touched. It reports whether the mark changed.
+	// Nothing happens when that link is no longer the pending one.
+	FailResend(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error)
+	// FailSend marks a first invite whose email was not accepted, and reports
+	// whether the mark changed. Nothing happens unless the invite's link
+	// still has this hash and no pending link is waiting.
+	FailSend(ctx context.Context, id uuid.UUID, tokenHash []byte) (bool, error)
 	// Delete removes the invite. ErrNotFound for an invite of another
 	// household.
 	Delete(ctx context.Context, id, actor uuid.UUID, at time.Time) error

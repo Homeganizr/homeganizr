@@ -185,7 +185,9 @@ func (s *Confirmations) Run(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case job := <-s.jobs:
-			job(ctx)
+			// A panic ends this delivery alone, and its place in the queue is
+			// still given back.
+			observability.Guard(ctx, func() { job(ctx) })
 			<-s.slots
 		}
 	}

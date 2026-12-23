@@ -408,3 +408,13 @@ func TestServerErrorHandlerWithholdsThePanicValue(t *testing.T) {
 		})
 	}
 }
+
+// Guard recovers a panic of a goroutine nothing else covers, and logs it
+// without its value.
+func TestGuardRecoversAndKeepsTheValueOut(t *testing.T) {
+	ctx, logs := logtest.Context(t, t.Context())
+	assert.False(t, observability.Guard(ctx, func() {}))
+	assert.True(t, observability.Guard(ctx, func() { panic("SECRET-HOUSEHOLD-TITLE") }))
+	require.Len(t, logs.Find("panic in handler"), 1)
+	assert.NotContains(t, logs.Text(), "SECRET-HOUSEHOLD-TITLE")
+}
