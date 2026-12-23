@@ -160,6 +160,7 @@ A setting left empty in `.env.example` is required: `docker compose` stops and n
 | `HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN` | `true` as shipped. Set it to `false` once your household exists if the app can be reached from the internet. Invites keep working. |
 | `HOMEGANIZR_SMTP_ADDR`, `HOMEGANIZR_SMTP_MODE`, `HOMEGANIZR_SMTP_FROM` | Required. See [[#Mail server]]. The mode is `starttls` as shipped. |
 | `HOMEGANIZR_SMTP_USERNAME`, `HOMEGANIZR_SMTP_PASSWORD` | Both or neither. |
+| `HOMEGANIZR_PICTURES_STORAGE` and the other `HOMEGANIZR_PICTURES_*` values | `disk` as shipped. See [[#Pictures]]. |
 | `HOMEGANIZR_BACKUP_DIR` | Required. An existing folder on the host, owned by user id 999: `sudo install -d -o 999 -g 999 -m 700 <folder>`. |
 | `HOMEGANIZR_BACKUP_TIME` | Required. `HH:MM` in UTC. |
 | `HOMEGANIZR_LOG_LEVEL` | Optional: `debug`, `info`, `warn` or `error`. |
@@ -186,6 +187,7 @@ The stack expects a reverse proxy that you run yourself, in Docker on the same h
 - Pass `/mcp` with its `Authorization` header. Do not put the proxy's own password protection on this address: it would take that header over.
 - Make sure the proxy sees each visitor's real address. If it sees one gateway address for everyone, the app's limits count every visitor as one.
 - Turn on gzip or Brotli compression: the app sends its files uncompressed.
+- Allow request bodies of about 11 MB and requests that last up to 3 minutes on the picture addresses (`/api/v1/places/…/picture`, `/api/v1/items/…/picture`). Many proxies stop at 1 MB unless told otherwise.
 - Keep on the proxy's network only the proxy and the containers it serves.
 
 `HOMEGANIZR_HTTP_TRUSTED_PROXIES` names the addresses whose `X-Forwarded-For` header the app believes. Two choices:
@@ -196,6 +198,29 @@ The stack expects a reverse proxy that you run yourself, in Docker on the same h
 | The proxy container's own address | `docker inspect <proxy container> --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}'` | Narrowest. It can change when the proxy container is created again; until you update it, every visitor looks like the proxy. |
 
 The start check refuses an empty value, a range wider than /16 (IPv4) or /48 (IPv6), and anything that is not an address. If the network has an IPv6 subnet too, give both, separated by a comma. Two copies of the stack cannot share one proxy network, because the app's name on it is fixed.
+
+### Pictures
+
+Members can add pictures to places and items ([[places#Pictures]]). The app keeps its own reduced copies and serves them itself.
+
+| Setting | As shipped | Meaning |
+|---|---|---|
+| `HOMEGANIZR_PICTURES_STORAGE` | `disk` | `disk` or `s3` |
+| `HOMEGANIZR_PICTURES_DIR` | `/data/pictures` in the image | The folder, for `disk`. The stack mounts the volume `pictures` there |
+| `HOMEGANIZR_PICTURES_MAX_PER_HOUSEHOLD` | 5000 | A picture takes a few hundred kilobytes |
+| `HOMEGANIZR_PICTURES_UPLOAD_RATE_PER_MINUTE`, `HOMEGANIZR_PICTURES_UPLOAD_BURST` | 10, 10 | Per member |
+| `HOMEGANIZR_PICTURES_S3_ENDPOINT`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` | empty | For `s3` |
+| `HOMEGANIZR_PICTURES_S3_REGION`, `_PATH_STYLE` | `us-east-1`, `true` | For `s3` |
+| `HOMEGANIZR_HTTP_UPLOAD_TIMEOUT` | 3m | The longest an upload may take |
+
+- **On disk.** Nothing to set. The stack's `pictures-volume` service runs once at start so that the volume belongs to the app's user before anything else uses it.
+- **In an object store.** Use any store that speaks the S3 protocol, your own or a hosted one. Make the bucket first and keep it private: the app checks this and writes nothing until the check passes. Give it a key that can list, read, write and delete objects, and also list and delete versions if the bucket keeps old versions; otherwise removed pictures stay there. A leftover object named `pictures/.write-check-…` is from that check and is safe to delete.
+- **Changing the setting does not move the pictures that exist.**
+- **Backup.** With `disk`, each backup run copies the files its dump names into `pictures/` in the backup folder, and a restore puts them back. With `s3`, the backup does not copy them and says so: use what the store offers. A picture removed or replaced while a backup runs can be missing after a restore of that dump; its place or item then shows no picture. A removed picture stays in the backup folder until the last dump that names it is rotated out.
+- **Memory.** Decoding pictures can take about 420 MB more at worst.
+- **The proxy's addresses must be right** ([[#The reverse proxy]]). Uploads share a small number of places per client address; if the app sees the proxy's address for everyone, all members share the same few.
+- **A known limit.** Someone who signs in from many separate networks at once can crowd out other people's uploads for a while, with little traffic. Sign-in is required, so on an instance where anyone can create a household, put rate limiting in front of the app, as [[#Other requirements]] says.
+- **Going back.** Stop the app before running the pictures migration down. It refuses while a picture or a queued erasure remains.
 
 ### Releases
 

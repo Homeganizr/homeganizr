@@ -1,6 +1,6 @@
 # Places and items
 
-Status: Built, except pictures. Members describe their home as a tree of places on the Things screen, keep items in places, find them, read the "Expiring soon" and "Running low" lists, give a task any place, and print a label with a code for a place. Agents have a tool for every operation. [[#Pictures]] are planned and not built.
+Status: Built. Members describe their home as a tree of places on the Things screen, keep items in places, find them, read the "Expiring soon" and "Running low" lists, give a task any place, print a label with a code for a place, and add a picture to Home, a place or an item. Agents have a tool for every operation.
 
 The household describes its home as a tree of places and says where each thing is. A member can then answer "where is the drill?" from a phone.
 
@@ -101,14 +101,15 @@ The two lists share one page with two tabs, opened from the Things screen. Each 
 
 ## Pictures
 
-Planned, not built.
-
-- Home, each place and each item can have one picture.
-- A member takes it with the phone's camera or chooses a file. JPEG, PNG and WebP are accepted, up to 10 MB (orchestrator's decision).
-- The server makes its own copy at a reduced size, with a small version for lists. It removes what the camera wrote into the file, the location included. Nothing of the original file is kept.
-- Only members of the household can see a picture. Its address cannot be guessed and does not work signed out.
-- Replacing or removing a picture erases its file (orchestrator's decision: a picture of a home is private, so it is not kept after the member removes it).
-- **Storage is a setting of the installation**: a folder on disk by default, or an S3-compatible object store. The operator's side goes in [[deployment]] when it is built.
+- Home, each place and each item can have one picture. It shows on the place's page and the item's form, and small on rows, in Find and in the two lists.
+- A member takes it with the phone's camera or chooses a file; on a touch screen these are two keys. A new item can hold its picture before it is first saved.
+- JPEG, PNG and WebP are accepted, judged by what the file contains and not by its name, up to 10 MB. Anything else is refused with a plain note that names the three formats; a phone's HEIC photo is among the refused, and phones usually convert when a web page asks for a picture. An animated WebP is refused; an animated PNG keeps its still frame.
+- **The server makes its own copies**: a picture of 1,600 px at most on its long side and a small one of 320 px, both JPEG. Everything the camera wrote into the file is gone, the location included. Transparent parts become white. Nothing of the original file is kept.
+- Only members of the household can see a picture. Its address does not work signed out, with another household's sign-in or token, or by guessing.
+- **Removing** asks for confirmation. Replacing or removing a picture erases its files, and so does deleting its place or item (orchestrator's decision: a picture of a home is private, so it is not kept after the member removes it). The files go within about a minute.
+- **How many.** One per place and per item, 5,000 per household as shipped, and about 10 uploads a minute per member. Each refusal is a plain note.
+- **Agents** can set and remove a picture, and see that there is one. A picture sent by an agent is at most 750,000 bytes, as base64, because a larger limit would apply to every call on the agent endpoint. An agent cannot download a picture.
+- **Storage is a setting of the installation**: a folder on disk by default, or an S3-compatible object store. The operator's side is in [[deployment#Pictures]]; how it is built is in [[architecture#Pictures]].
 
 ## Choosing a place
 
@@ -142,9 +143,8 @@ Phone and computer layouts carry equal weight, as everywhere ([[design-brief]]).
 
 - Every change to places and items shows on the open screens of the household without a reload ([[live-updates#Real-time events]]): `places.changed` and `items.changed`.
 - **Agent tools are never optional** (owner's rule, 2026-12-22). Every operation shipped its MCP tool in the same pull request, and the same holds for what comes next.
-- **The room tools were replaced.** One group, "Things", holds the sixteen tools below in the household's switches and in a token's tools ([[product#On House]]). A household that had switched room tools off keeps the matching place tools off.
+- **The room tools were replaced.** One group, "Things", holds the twenty tools below in the household's switches and in a token's tools ([[product#On House]]). A household that had switched room tools off keeps the matching place tools off.
 - An agent gives a task a place through the task tools. It builds a label's address from `list_places`: the app's address, then `/things/` and the place's identifier.
-- How an agent sends a picture file is decided when pictures are built.
 
 | Tool | Operation | Changes something |
 |---|---|---|
@@ -164,6 +164,8 @@ Phone and computer layouts carry equal weight, as everywhere ([[design-brief]]).
 | `search_things` | `GET /api/v1/search?q=` | no |
 | `list_expiring_items` | `GET /api/v1/expiring-items` | no |
 | `list_low_items` | `GET /api/v1/low-items` | no |
+| `set_place_picture`, `remove_place_picture` | `PUT`, `DELETE /api/v1/places/{placeId}/picture` | yes |
+| `set_item_picture`, `remove_item_picture` | `PUT`, `DELETE /api/v1/items/{itemId}/picture` | yes |
 
 `update_item` changes only the fields it is sent; `no_quantity`, `no_minimum` and `no_expiry` clear one, and empty notes remove the notes.
 
@@ -204,7 +206,7 @@ Names are matched in the server process, over the household's current places and
 
 ### Going back
 
-The down step of the migration that made rooms into places refuses while any place, deleted ones included, is deeper than a room. The down step of the items migration drops every item. See [[deployment]].
+The down step of the migration that made rooms into places refuses while any place, deleted ones included, is deeper than a room. The down step of the items migration drops every item. The down step of the pictures migration refuses while a picture or a queued erasure remains. See [[deployment]].
 
 ## Ideas kept for later
 
