@@ -135,6 +135,21 @@ func TestAPanicInASessionCheckEndsThatConnectionAlone(t *testing.T) {
 	}
 }
 
+// A panic while the connection is being opened, before any goroutine of its
+// own exists, cuts the socket and gives its place back.
+func TestAPanicWhileAConnectionOpensFreesItsPlace(t *testing.T) {
+	h := newTestHub(t, Config{MaxConnectionsPerMember: 1}, nil)
+	ids := []uuidPair{{uuid.New(), uuid.New()}, {uuid.New(), uuid.New()}}
+	other := h.open(t, identity(ids[1].household, ids[1].member, "b"))
+	f := newFakeSocket()
+	f.panicIn = "limit"
+	h.openSocket(t, identity(ids[0].household, ids[0].member, "a"), f)
+	assert.True(t, f.wasSevered())
+	h.panicked(t)
+	h.survives(t, 0, 1, []*fakeSocket{nil, other}, ids)
+	h.stop()
+}
+
 // Cutting a connection whose close hangs happens on a timer's goroutine.
 func TestAPanicInATimerIsRecovered(t *testing.T) {
 	h := newTestHub(t, Config{}, nil)

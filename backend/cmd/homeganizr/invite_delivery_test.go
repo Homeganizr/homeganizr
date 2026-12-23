@@ -228,6 +228,25 @@ func TestAnEmailNotHandedOverMarksTheInvite(t *testing.T) {
 		s.stopMail()
 		assert.True(t, ada.failed(t, inv.Id))
 	})
+	t.Run("the worker stops with emails waiting", func(t *testing.T) {
+		s, sender, ada := newDeliveryStack(t)
+		kim := ada.invite(t, "Kim", "kim@example.com")
+		s.mailbox.receive(t)
+		sender.manual.Store(true)
+		ada.invite(t, "Max", "max@example.com")
+		sender.next(t) // holds the worker
+		s.clock.Advance(time.Minute)
+		ada.resend(t, kim.Id)
+		lee := ada.invite(t, "Lee", "lee@example.com")
+		require.Equal(t, 1, s.pendingLinks(t))
+
+		s.stopMail()
+		assert.True(t, ada.failed(t, kim.Id), "a waiting resend")
+		assert.True(t, ada.failed(t, lee.Id), "a waiting first invite")
+		assert.Zero(t, s.pendingLinks(t))
+		assert.Empty(t, sender.asked, "nothing is sent while stopping")
+		noMail(t, s.mailbox)
+	})
 	t.Run("the account lookup fails", func(t *testing.T) {
 		s, sender, ada := newDeliveryStack(t)
 		sender.manual.Store(true)

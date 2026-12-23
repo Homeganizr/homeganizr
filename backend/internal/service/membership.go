@@ -614,7 +614,10 @@ func (s *MembershipService) send(ctx context.Context, slot *mailSlot, deliver bo
 		requestID: observability.RequestIDFrom(ctx), days: lifetimeDays(s.cfg.InviteLifetime),
 		hash: hash, resend: resend, invite: invite.ID, household: invite.HouseholdID, owner: inviter.ID,
 	}
-	slot.send(func(ctx context.Context) { s.deliver(ctx, job) })
+	slot.send(mailJob{
+		run:  func(ctx context.Context) { s.deliver(ctx, job) },
+		drop: func(ctx context.Context) { s.drop(ctx, job) },
+	})
 }
 
 // lifetimeDays is the invite lifetime in whole days, rounded up, as the
@@ -640,6 +643,10 @@ func lifetimeDays(d time.Duration) int {
 // the note it gets is accepted or not like any other mail, so that nothing
 // tells the owner whether an address has an account. Such an invite can never
 // be joined whichever link it holds, because joining checks the address.
+//
+// An email still waiting in the queue when the worker stops is recorded as
+// not accepted too (drop). A process that is killed records nothing: its
+// waiting and unfinished emails are lost, and their invites stay unmarked.
 func (s *MembershipService) deliver(ctx context.Context, job inviteDelivery) {
 	ctx = observability.WithRequestID(ctx, job.requestID)
 	err := errDeliveryPanicked
@@ -658,6 +665,15 @@ func (s *MembershipService) deliver(ctx context.Context, job inviteDelivery) {
 	default:
 		log.LogAttrs(ctx, slog.LevelInfo, "invite email sent")
 	}
+}
+
+// drop records, for an email the stopping worker will not send, what a
+// refused one records. ctx carries the bound of the whole drain.
+func (s *MembershipService) drop(ctx context.Context, job inviteDelivery) {
+	ctx = observability.WithRequestID(ctx, job.requestID)
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "invite email not sent: the mail worker is stopping",
+		slog.String(observability.KeyInviteID, job.invite.String()))
+	s.markFailed(ctx, job)
 }
 
 // errDeliveryPanicked: sending an invite's email panicked.
@@ -735,16 +751,21 @@ func (s *MembershipService) promotePending(ctx context.Context, job inviteDelive
 	}
 }
 
-// recordFailure records that the email of job was not accepted: it marks the
-// invite and, for an invite sent again, forgets the pending link (the link
-// already sent was never touched). Nothing changes when a later send has
-// taken job's place. The owner's windows are told when the mark changes. It
-// runs even when the worker is stopping. A failure is logged at Warn (the
-// invite then stays unmarked, and a pending link nobody holds stays until the
-// next send replaces it).
+// recordFailure is markFailed for the delivery in progress: it runs even
+// when the worker is stopping, within inviteCleanupTimeout.
 func (s *MembershipService) recordFailure(ctx context.Context, job inviteDelivery) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), inviteCleanupTimeout)
 	defer cancel()
+	s.markFailed(ctx, job)
+}
+
+// markFailed records that the email of job was not accepted: it marks the
+// invite and, for an invite sent again, forgets the pending link (the link
+// already sent was never touched). Nothing changes when a later send has
+// taken job's place. The owner's windows are told when the mark changes. A
+// failure to record is logged at Warn (the invite then stays unmarked, and a
+// pending link nobody holds stays until the next send replaces it).
+func (s *MembershipService) markFailed(ctx context.Context, job inviteDelivery) {
 	var marked bool
 	err := s.accounts.HouseholdTx.Do(tenant.With(ctx, job.household), func(ctx context.Context) error {
 		var err error

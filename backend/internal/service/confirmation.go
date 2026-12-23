@@ -28,6 +28,9 @@ const (
 
 	mailQueueCapacity = 16
 	mailLookupTimeout = 30 * time.Second
+	// mailDrainTimeout bounds everything a stopping worker does about the
+	// jobs that are still waiting, all of them together.
+	mailDrainTimeout = 5 * time.Second
 )
 
 var (
@@ -50,8 +53,14 @@ type confirmationDelivery struct {
 	email, token, language, requestID string
 }
 
-// mailJob is one delivery in the queue: what the worker runs for it.
-type mailJob func(ctx context.Context)
+// mailJob is one delivery in the queue.
+type mailJob struct {
+	// run sends it.
+	run func(ctx context.Context)
+	// drop, when set, records that it will never be sent: the worker stopped
+	// while it was waiting. It must not send anything.
+	drop func(ctx context.Context)
+}
 
 // Confirmations handles the public signup flow and the bounded delivery
 // queue that every email of the app goes through (signup, invites).
@@ -62,6 +71,8 @@ type Confirmations struct {
 	stopping <-chan struct{}
 	jobs     chan mailJob
 	slots    chan struct{}
+	// drainTimeout is mailDrainTimeout; tests shorten it.
+	drainTimeout time.Duration
 }
 
 func NewConfirmations(ctx context.Context, accounts *AccountService, sender ConfirmationSender, origin string) *Confirmations {
@@ -69,6 +80,8 @@ func NewConfirmations(ctx context.Context, accounts *AccountService, sender Conf
 		accounts: accounts, sender: sender, origin: origin, stopping: ctx.Done(),
 		jobs:  make(chan mailJob, mailQueueCapacity),
 		slots: make(chan struct{}, mailQueueCapacity),
+
+		drainTimeout: mailDrainTimeout,
 	}
 }
 
@@ -175,22 +188,59 @@ func (s *Confirmations) Request(ctx context.Context, in NewHousehold) error {
 	// reached storage, and delivery jobs carry no password at all. Hand off a
 	// committed job even if the request has since been canceled.
 	job := confirmationDelivery{details.Email, token, details.Language, observability.RequestIDFrom(ctx)}
-	slot.send(func(ctx context.Context) { s.deliver(ctx, job) })
+	slot.send(mailJob{run: func(ctx context.Context) { s.deliver(ctx, job) }})
 	return nil
 }
 
+// Run delivers the queued jobs one at a time until ctx is cancelled, then
+// drops the ones still waiting (drain) and returns. A process that is killed
+// runs none of this: its waiting jobs are lost with nothing recorded.
 func (s *Confirmations) Run(ctx context.Context) {
 	for ctx.Err() == nil {
 		select {
 		case <-ctx.Done():
-			return
 		case job := <-s.jobs:
+			// Both were ready: nothing is sent once the worker is stopping.
+			if ctx.Err() != nil {
+				s.drop(ctx, job)
+				continue
+			}
 			// A panic ends this delivery alone, and its place in the queue is
 			// still given back.
-			observability.Guard(ctx, func() { job(ctx) })
+			observability.Guard(ctx, func() { job.run(ctx) })
 			<-s.slots
 		}
 	}
+	s.drain(ctx)
+}
+
+// drain drops every job still waiting, and those of requests that had a
+// place reserved when the worker stopped and hand them over now. It is done
+// once it holds every place itself: then no job is queued and none can
+// come. All of it takes at most drainTimeout; what is left after that is
+// lost, as when the process is killed.
+func (s *Confirmations) drain(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), s.drainTimeout)
+	defer cancel()
+	for held := 0; held < cap(s.slots); {
+		select {
+		case s.slots <- struct{}{}:
+			held++
+		case job := <-s.jobs:
+			s.drop(ctx, job)
+		case <-ctx.Done():
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "mail worker stopped before its queue was emptied")
+			return
+		}
+	}
+}
+
+// drop records that job will not be sent and gives its place back.
+func (s *Confirmations) drop(ctx context.Context, job mailJob) {
+	if job.drop != nil {
+		observability.Guard(ctx, func() { job.drop(ctx) })
+	}
+	<-s.slots
 }
 
 // hasAccount tells the delivery worker whether an address already belongs to

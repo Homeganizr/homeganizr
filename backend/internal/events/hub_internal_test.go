@@ -53,8 +53,8 @@ type fakeSocket struct {
 	readLimit int64
 	closed    chan struct{}
 	once      sync.Once
-	// panicIn names the method that panics once: "read", "write", "ping" or
-	// "cut".
+	// panicIn names the method that panics once: "read", "write", "ping",
+	// "cut" or "limit" (SetReadLimit).
 	panicIn string
 	// severed is closed by Cut.
 	severed   chan struct{}
@@ -190,6 +190,7 @@ func (f *fakeSocket) wasSevered() bool {
 }
 
 func (f *fakeSocket) SetReadLimit(n int64) {
+	f.maybePanic("limit")
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.readLimit = n

@@ -140,7 +140,7 @@ func (s *PasswordResetService) Request(ctx context.Context, email string, client
 	job := passwordResetDelivery{email: email, token: token, hash: hash, requestID: observability.RequestIDFrom(ctx)}
 	// The reservation guarantees this send fits. It is handed off even if
 	// the request has since been cancelled.
-	slot.send(func(ctx context.Context) { s.deliver(ctx, job) })
+	slot.send(mailJob{run: func(ctx context.Context) { s.deliver(ctx, job) }})
 	return nil
 }
 

@@ -137,10 +137,10 @@ func TestAPanicInADeliveryJobLeavesTheWorkerAndItsQueue(t *testing.T) {
 			slot, err = queue.reserveMail()
 			return err == nil
 		}, 5*time.Second, time.Millisecond)
-		slot.send(func(context.Context) {
+		slot.send(mailJob{run: func(context.Context) {
 			defer func() { ran <- struct{}{} }()
 			panic(jobPanicMarker)
-		})
+		}})
 		select {
 		case <-ran:
 		case <-time.After(5 * time.Second):
