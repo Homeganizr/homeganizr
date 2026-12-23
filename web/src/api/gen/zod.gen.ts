@@ -437,7 +437,8 @@ export const zInvite = z.object({
     id: z.uuid(),
     name: z.string(),
     email: z.string(),
-    expires_at: z.iso.datetime()
+    expires_at: z.iso.datetime(),
+    delivery_failed: z.boolean()
 });
 
 /**
