@@ -150,6 +150,24 @@ type PendingHouseholdConfirmation struct {
 	ExpiresAt    time.Time
 }
 
+type Picture struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	PlaceID     *uuid.UUID
+	ItemID      *uuid.UUID
+	StorageKey  string
+	Width       int32
+	Height      int32
+	CreatedAt   time.Time
+}
+
+type PictureErasure struct {
+	StorageKey string
+	DueAt      time.Time
+	Erasing    bool
+	Attempts   int32
+}
+
 type Place struct {
 	ID           uuid.UUID
 	HouseholdID  uuid.UUID

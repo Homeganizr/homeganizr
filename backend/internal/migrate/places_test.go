@@ -140,7 +140,7 @@ func TestPlacesRollbackRefusesToLoseDeeperPlaces(t *testing.T) {
 			assert.Equal(t, "places rollback would lose places deeper than a room", pgErr.Message)
 			assert.Equal(t, before, text(t, db, all))
 			assert.Equal(t, schemaBefore, text(t, db, schema))
-			assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), 1, "it is still applied: only the items come back")
+			assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), 2, "it is still applied: only the items and the pictures come back")
 		})
 	}
 }
@@ -160,5 +160,44 @@ func TestItemsUpAndDown(t *testing.T) {
 		VALUES ($1, gen_random_uuid(), $2, 'Drill', 'drill', now(), now())`, roomsHousehold, roomA)
 	require.NoError(t, err)
 	rollBackItems(t, url)
+	assert.Equal(t, without, text(t, db, schema))
+}
+
+// The way down takes the pictures away and leaves everything else as it was.
+// It refuses while files are known: after it, nothing could erase them.
+func TestPicturesUpAndDown(t *testing.T) {
+	url, db := roomsDB(t)
+	run(t, url, migrate.Up)
+	with := text(t, db, schema)
+	run(t, url, migrate.Down)
+	without := text(t, db, schema)
+	assert.NotContains(t, without, "picture")
+	run(t, url, migrate.Up)
+	assert.Equal(t, with, text(t, db, schema))
+
+	refused := func(why string) {
+		t.Helper()
+		ctx, _ := logtest.Context(t, t.Context())
+		err := migrate.Run(ctx, cfg(url), migrate.Down, io.Discard)
+		var pgErr *pgconn.PgError
+		require.ErrorAs(t, err, &pgErr, why)
+		assert.Equal(t, "55000", pgErr.Code, why)
+		assert.Equal(t, with, text(t, db, schema), why)
+	}
+	do := func(sql string, args ...any) {
+		t.Helper()
+		_, err := db.ExecContext(t.Context(), sql, args...)
+		require.NoError(t, err)
+	}
+	const key = "aaaa0000bbbb1111aaaa0000bbbb1111"
+	do(`SELECT plan_picture($1, now())`, key)
+	do(`INSERT INTO pictures (id, household_id, place_id, storage_key, width, height, created_at)
+		VALUES (gen_random_uuid(), $1, $2, $3, 10, 10, now())`, roomsHousehold, roomA, key)
+	refused("a picture is stored")
+	do(`DELETE FROM pictures`)
+	refused("its files are not erased")
+	do(`SELECT take_picture_erasures(now(), 10)`)
+	do(`SELECT picture_erased($1)`, key)
+	run(t, url, migrate.Down)
 	assert.Equal(t, without, text(t, db, schema))
 }
