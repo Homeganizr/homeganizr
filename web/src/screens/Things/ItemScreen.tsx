@@ -13,6 +13,8 @@ import { keepClearOfKeys, pinnedKeys } from "../../lib/pinnedKeys";
 import { sendNote } from "../../pictures/notes";
 import { useItemPicture } from "../../pictures/queries";
 import { unsentReporter } from "../../pictures/unsent";
+import { startUpload } from "../../pictures/uploads";
+import { sessionEpoch } from "../../session/queries";
 import {
   itemKeys,
   itemQuery,
@@ -256,6 +258,10 @@ function Form({ stored, places, setDeleting, onGone }: FormProps) {
     if (stored && Object.keys(body!).length === 0) return void navigate(`${back}?mark=${stored.id}`, { replace: true });
     start();
     setProblem(null);
+    // A new item's picture is on its way from this press: signing out waits for the item and then the picture.
+    const upload = !stored && photo ? startUpload(queryClient) : null;
+    const pressedIn = sessionEpoch(queryClient);
+    const report = unsentReporter(queryClient);
     void (async () => {
       try {
         // Presses still on their way go first: a typed quantity is not to be counted on top of.
@@ -271,12 +277,13 @@ function Form({ stored, places, setDeleting, onGone }: FormProps) {
               ...(value("minimum").trim() ? { minimum: Number(value("minimum")) } : {}),
               ...(value("expires_on") ? { expires_on: value("expires_on") } : {}),
             });
-        if (!stored && photo) {
-          const report = unsentReporter(queryClient);
+        if (upload && photo) {
           setSending(true);
           try {
-            await picture.set({ itemId: saved.id, file: photo });
+            await picture.set({ itemId: saved.id, file: photo, upload });
           } catch (error) {
+            // The session ended: the sign-in screen says what has to be said.
+            if (sessionEpoch(queryClient) !== pressedIn) return;
             // The item is saved: its own page says why the picture is not, so that saving again adds no second item.
             if (!here.current) report({ what: "send", name: saved.name, error });
             else
@@ -289,6 +296,7 @@ function Form({ stored, places, setDeleting, onGone }: FormProps) {
         }
         if (here.current) void navigate(`/things/${saved.place_id}?mark=${saved.id}`, { replace: true });
       } catch (error) {
+        upload?.end(false);
         stop();
         if (isGone(error)) onGone();
         else refuse(noteFor(error));

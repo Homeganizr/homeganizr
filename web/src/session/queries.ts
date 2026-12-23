@@ -10,6 +10,7 @@ import {
   useQuery,
   useQueryClient,
   type QueryClient,
+  type QueryKey,
 } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { ensureOk, serverError } from "../api/request";
@@ -39,7 +40,20 @@ export const sessionKeys = {
   signedOut: sessionKey("signed-out"),
   /** Set (to true) when the session was ended with a count not confirmed saved, for the sign-in screen to say. */
   countNotSaved: sessionKey("count-not-saved"),
+  /** The same for a picture that was on its way. */
+  pictureNotSaved: sessionKey("picture-not-saved"),
 };
+
+/** For the sign-in screen, which is all that is left to say it on. */
+export function noteNotSaved(queryClient: QueryClient, note: QueryKey) {
+  queryClient.setQueryDefaults(note, { gcTime: Infinity });
+  queryClient.setQueryData(note, true);
+}
+
+function dropNotes(queryClient: QueryClient) {
+  queryClient.removeQueries({ queryKey: sessionKeys.countNotSaved });
+  queryClient.removeQueries({ queryKey: sessionKeys.pictureNotSaved });
+}
 
 /** Mutation keys, so that a screen can say when a request failed and the language save is one request wherever it starts. */
 export const sessionMutationKeys = {
@@ -69,7 +83,7 @@ export const meQuery = () =>
       if (!isCurrent(client, asked)) return client.getQueryData<Me | null>(sessionKeys.me) ?? null;
       // Somebody is signed in again (from another tab, say): what was left for the sign-in screen is over. Not while a
       // sign-out of this window is on its way, whose old cookie still answers.
-      if (answer && state.signingOut.size === 0) client.removeQueries({ queryKey: sessionKeys.countNotSaved });
+      if (answer && state.signingOut.size === 0) dropNotes(client);
       const shown = client.getQueryData<Me | null>(sessionKeys.me);
       // Somebody else: the cookie changed hands (another tab signed in). That is a new session, not an update of this one.
       if (answer && shown && shown.member.id !== answer.member.id) replaceSession(client);
@@ -321,9 +335,11 @@ function commit(queryClient: QueryClient, me: Me): Me {
 
 /** Nobody is signed in any more: drop everything the last member could see and remember it. */
 export function endSession(queryClient: QueryClient) {
+  const givenUp = dropOnTheWay(queryClient);
   nextEpoch(queryClient);
   void queryClient.cancelQueries();
   removeMemberQueries(queryClient);
+  givenUp.forEach((note) => noteNotSaved(queryClient, note));
   queryClient.setQueryData(sessionKeys.me, null);
 }
 
@@ -401,6 +417,8 @@ function recheck(queryClient: QueryClient, connection: { stop: () => void; recon
       return void invalidateEntries(queryClient, {});
     }
     via?.stop();
+    // Somebody else holds the browser now: what was on its way is given up, and they are told nothing of it.
+    if (answer && shown) dropOnTheWay(queryClient);
     endSession(queryClient);
   })();
 }
@@ -478,6 +496,7 @@ export function watchSiblingTabs(queryClient: QueryClient): () => void {
 
 /** A `me` read found another member behind the cookie: what the previous member left goes, as at a sign-in. */
 function replaceSession(queryClient: QueryClient) {
+  dropOnTheWay(queryClient);
   nextEpoch(queryClient);
   removeMemberQueries(queryClient);
 }
@@ -487,11 +506,12 @@ function replaceSession(queryClient: QueryClient) {
  * answer belongs to the session before); whatever the previous member left in the cache goes.
  */
 function startSession(queryClient: QueryClient, me: Me) {
+  dropOnTheWay(queryClient);
   nextEpoch(queryClient);
   void queryClient.cancelQueries({ queryKey: sessionKeys.me });
   removeMemberQueries(queryClient);
   queryClient.removeQueries({ queryKey: sessionKeys.signedOut });
-  queryClient.removeQueries({ queryKey: sessionKeys.countNotSaved });
+  dropNotes(queryClient);
   queryClient.setQueryData(sessionKeys.me, commit(queryClient, me));
 }
 
@@ -786,32 +806,67 @@ export function useRequestPasswordReset() {
  */
 export const signOutWaitMs = 3_000;
 
-/** What has to reach the server while the session is still there, when the person asks to sign out (pending counts). */
+/** What has to reach the server while the session is still there, when the person asks to sign out (counts, pictures). */
 export const beforeSignOut = new Set<{
+  /** Says on the sign-in screen that some of this may not have been saved. */
+  note: QueryKey;
   /** Sends what is pending. What to wait for (false: not saved), or null when nothing is on its way. */
   send: (queryClient: QueryClient) => Promise<boolean> | null;
   /** Something was not saved and the member has not been told. */
   lost: (queryClient: QueryClient) => boolean;
+  /**
+   * Gives up what is still on its way, so that nothing of it is sent after the session ends: whether there was any.
+   * Left out for what may finish on its own.
+   */
+  drop?: (queryClient: QueryClient) => boolean;
 }>();
 
-const sendPending = (queryClient: QueryClient) => [...beforeSignOut].flatMap((work) => work.send(queryClient) ?? []);
+type Work = typeof beforeSignOut extends Set<infer W> ? W : never;
+
+const sendPending = (queryClient: QueryClient) =>
+  [...beforeSignOut].flatMap((work) => {
+    const wait = work.send(queryClient);
+    return wait ? [{ work, wait }] : [];
+  });
+
+/** Gives up all that can be given up; the notes of what there was. */
+const dropOnTheWay = (queryClient: QueryClient) =>
+  [...beforeSignOut].flatMap((work) => (work.drop?.(queryClient) ? [work.note] : []));
+
+/** Whether a sign-out request is on its way. */
+export const isSigningOut = (queryClient: QueryClient) => stateOf(queryClient).signingOut.size > 0;
 
 /**
- * Waits for what is pending, at most `signOutWaitMs`: true when all of it was confirmed saved. A window closed or hidden
- * during the wait may not get to wait any longer: `leaving` is called at once.
+ * Waits for what is pending, at most `signOutWaitMs`, and adds to `unsaved` what was not confirmed saved by then. A
+ * window closed or hidden during the wait may not get to wait any longer: `leaving` is called at once.
  */
-async function savedInTime(queryClient: QueryClient, first: Promise<boolean>[], leaving: () => void) {
+async function savedInTime(
+  queryClient: QueryClient,
+  first: ReturnType<typeof sendPending>,
+  unsaved: Set<Work>,
+  leaving: () => void,
+) {
   let over = false;
   let stop = () => {};
-  const cut = new Promise<false>((resolve) => {
+  // What has not answered yet, and what was pressed since the last round.
+  const waiting = new Set<Work>();
+  const cutShort = () => {
+    waiting.forEach((work) => unsaved.add(work));
+    sendPending(queryClient).forEach(({ work }) => unsaved.add(work));
+  };
+  const cut = new Promise<void>((resolve) => {
     const gone = () => {
+      cutShort();
       leaving();
-      resolve(false);
+      resolve();
     };
     const hidden = () => {
       if (document.visibilityState === "hidden") gone();
     };
-    const timer = setTimeout(() => resolve(false), signOutWaitMs);
+    const timer = setTimeout(() => {
+      cutShort();
+      resolve();
+    }, signOutWaitMs);
     window.addEventListener("pagehide", gone);
     document.addEventListener("visibilitychange", hidden);
     stop = () => {
@@ -821,15 +876,19 @@ async function savedInTime(queryClient: QueryClient, first: Promise<boolean>[], 
     };
   });
   const all = (async () => {
-    let saved = true;
     // Asked again until nothing is left: the person may have pressed on while waiting.
     for (let waits = first; waits.length > 0 && !over; waits = over ? [] : sendPending(queryClient)) {
-      saved = (await Promise.all(waits)).every(Boolean) && saved;
+      waits.forEach(({ work }) => waiting.add(work));
+      await Promise.all(
+        waits.map(async ({ work, wait }) => {
+          if (!(await wait)) unsaved.add(work);
+          waiting.delete(work);
+        }),
+      );
     }
-    return saved;
   })();
   try {
-    return await Promise.race([all, cut]);
+    await Promise.race([all, cut]);
   } finally {
     over = true;
     stop();
@@ -877,6 +936,8 @@ export const signOutMutation = (queryClient: QueryClient) =>
       let settled: Promise<void> | undefined;
       const send = () => {
         if (request) return;
+        // What is still on its way is given up before the request that ends its session.
+        dropOnTheWay(queryClient).forEach((note) => noteNotSaved(queryClient, note));
         // The person chose this, and it is known before the request is sent: the server's `session.ended` can reach
         // this tab before the answer, and must not be taken for a session that ran out where the person was. Nothing
         // watches this flag, so it would be collected after five minutes; it lasts until the next sign-in.
@@ -890,29 +951,23 @@ export const signOutMutation = (queryClient: QueryClient) =>
         );
         stateOf(queryClient).signingOut.add(settled);
       };
-      // For the sign-in screen, which is all that is left to say it on.
-      const noteNotSaved = () => {
-        queryClient.setQueryDefaults(sessionKeys.countNotSaved, { gcTime: Infinity });
-        queryClient.setQueryData(sessionKeys.countNotSaved, true);
-      };
-
-      let saved = ![...beforeSignOut].some((work) => work.lost(queryClient));
+      const unsaved = new Set([...beforeSignOut].filter((work) => work.lost(queryClient)));
+      const noteUnsaved = () => unsaved.forEach((work) => noteNotSaved(queryClient, work.note));
       const waits = sendPending(queryClient);
       // With nothing to wait for, the request goes at once.
       if (waits.length > 0) {
-        const inTime = await savedInTime(queryClient, waits, () => {
+        await savedInTime(queryClient, waits, unsaved, () => {
           if (!sameStill()) return;
-          noteNotSaved();
+          noteUnsaved();
           send();
         });
-        saved = inTime && saved;
       }
       // The session ended meanwhile: there is nothing to sign out of, and a newer one is not to be ended.
       if (!request && !sameStill()) {
-        if (!saved && !queryClient.getQueryData(sessionKeys.me)) noteNotSaved();
+        if (!queryClient.getQueryData(sessionKeys.me)) noteUnsaved();
         return;
       }
-      if (!saved) noteNotSaved();
+      noteUnsaved();
       send();
       try {
         const res = await request!;
@@ -930,7 +985,7 @@ export const signOutMutation = (queryClient: QueryClient) =>
     onError: (_error, _variables, context) => {
       if (!context || !sameSession(queryClient, context)) return;
       queryClient.removeQueries({ queryKey: sessionKeys.signedOut });
-      queryClient.removeQueries({ queryKey: sessionKeys.countNotSaved });
+      dropNotes(queryClient);
     },
     onSuccess: (_data, _variables, context) => {
       if (sameSession(queryClient, context)) endSession(queryClient);
@@ -963,4 +1018,9 @@ export function useSignOutFailed(): boolean {
 /** Whether a count was not confirmed saved when this window signed out. Until the next sign-in. */
 export function useCountNotSaved(): boolean {
   return useQuery({ queryKey: sessionKeys.countNotSaved, queryFn: skipToken, gcTime: Infinity }).data === true;
+}
+
+/** The same for a picture that was on its way when the session ended. */
+export function usePictureNotSaved(): boolean {
+  return useQuery({ queryKey: sessionKeys.pictureNotSaved, queryFn: skipToken, gcTime: Infinity }).data === true;
 }

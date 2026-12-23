@@ -5,7 +5,13 @@ import { ServerMessage } from "../../api/serverMessage";
 import { Button } from "../../components/Button/Button";
 import { TextInput } from "../../components/TextInput/TextInput";
 import { Heading, Label } from "../../components/Type/Type";
-import { useCookieRequest, useCountNotSaved, useHouseholdCreation, useSignIn } from "../../session/queries";
+import {
+  useCookieRequest,
+  useCountNotSaved,
+  useHouseholdCreation,
+  usePictureNotSaved,
+  useSignIn,
+} from "../../session/queries";
 import { AuthLayout, authStyles as styles } from "../Auth/AuthLayout";
 import { NoteRegion, useNote } from "../Auth/Note";
 
@@ -47,11 +53,12 @@ export function SignInScreen() {
   const creationOpen = useHouseholdCreation().data?.open === true;
   // Put in the status region once that is in the page, so that it is announced.
   const countNotSaved = useCountNotSaved();
-  const [said, setSaid] = useState(false);
+  const pictureNotSaved = usePictureNotSaved();
+  const [said, setSaid] = useState({ count: false, picture: false });
   useEffect(() => {
-    const timer = setTimeout(() => setSaid(countNotSaved));
+    const timer = setTimeout(() => setSaid({ count: countNotSaved, picture: pictureNotSaved }));
     return () => clearTimeout(timer);
-  }, [countNotSaved]);
+  }, [countNotSaved, pictureNotSaved]);
 
   // What each field carries when a note is about it (its reason is read with it). Made here: attributes are text to the linter.
   const marks = { email: about("email"), password: about("password") };
@@ -118,7 +125,10 @@ export function SignInScreen() {
       </Heading>
       <p className={styles.intro}>{t("screens.signIn.intro")}</p>
 
-      <div role="status">{said ? <p className={styles.notice}>{t("screens.signIn.countNotSaved")}</p> : null}</div>
+      <div role="status">
+        {said.count ? <p className={styles.notice}>{t("screens.signIn.countNotSaved")}</p> : null}
+        {said.picture ? <p className={styles.notice}>{t("screens.signIn.pictureNotSaved")}</p> : null}
+      </div>
 
       <form ref={form} className={styles.form} onSubmit={submit} noValidate>
         <NoteRegion noteKey={noteKey} noteId={noteId}>

@@ -3,7 +3,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { ensureOk } from "../api/request";
 import { ServerMessage } from "../api/serverMessage";
-import { beforeSignOut, sessionEpoch, useSessionEpoch } from "../session/queries";
+import { beforeSignOut, sessionEpoch, sessionKeys, useSessionEpoch } from "../session/queries";
 import { invalidateItems, readNumberOf, readsSoFar } from "./queries";
 
 /**
@@ -242,6 +242,7 @@ function settle(queryClient: QueryClient, itemId: string): Promise<boolean> | nu
 // and their answers awaited for as long as sign-out waits. A change that failed earlier, with its note never on screen,
 // counts as not saved too.
 beforeSignOut.add({
+  note: sessionKeys.countNotSaved,
   send(queryClient) {
     flushForGood(queryClient);
     const waits = [...storeOf(queryClient).items.keys()].flatMap((itemId) => settle(queryClient, itemId) ?? []);
