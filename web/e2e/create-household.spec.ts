@@ -186,6 +186,20 @@ test.describe("creating a household", () => {
     expect(response.status()).toBe(422);
   });
 
+  test("a name with a control character at its start or end is refused at the field", async ({ page }) => {
+    await open(page, "/create", createTitle);
+    for (const name of ["Sam\t", "\u0001Sam"]) {
+      await fillCreate(page, { name });
+      await submitCreate(page).click();
+      await expect(note(page), JSON.stringify(name)).toHaveText(
+        "This name has invisible characters that can't be used. Type it again.",
+      );
+      await expect(field.name(page)).toHaveAttribute("aria-invalid", "true");
+      await expect(page).toHaveURL(/\/create$/);
+      await field.name(page).fill("");
+    }
+  });
+
   test("a password of ten characters made of spaces and accents is enough, and signs in again", async ({ page }) => {
     const email = uniqueEmail("accents");
     const odd = "é é é é é "; // ten characters
