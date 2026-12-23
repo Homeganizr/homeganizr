@@ -65,3 +65,7 @@
   height: 20px;
   fill: var(--text-faint);
 }
+/* The status line is always there to be heard; empty, it takes no room. */
+.pic > [role="status"]:empty {
+  margin-top: -12px;
+}
