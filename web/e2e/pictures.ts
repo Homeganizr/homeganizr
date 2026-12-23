@@ -69,7 +69,15 @@ function exif(): Buffer {
     [0x0002, 5, 3, latitude],
   ]);
   [48, 1, 51, 1, 30, 1].forEach((part, index) => tiff.writeUInt32LE(part, latitude + 4 * index));
-  const body = Buffer.concat([Buffer.from("Exif\0\0", "binary"), tiff]);
+  return segment(Buffer.concat([Buffer.from("Exif\0\0", "binary"), tiff]));
+}
+
+/** The same place again as text, the way an editing app writes it (XMP). */
+const xmp = () =>
+  segment(Buffer.from('http://ns.adobe.com/xap/1.0/\0<x:xmpmeta exif:GPSLatitude="48,51.5N"/>', "binary"));
+
+/** An application segment of a JPEG, the kind that holds notes. */
+function segment(body: Buffer): Buffer {
   const head = Buffer.from([0xff, 0xe1, 0, 0]);
   head.writeUInt16BE(body.length + 2, 2);
   return Buffer.concat([head, body]);
@@ -81,5 +89,5 @@ function exif(): Buffer {
  */
 export async function phonePhoto(page: Page): Promise<Buffer> {
   const jpeg = await draw(page, "image/jpeg", 600, 400, "columns", red, blue);
-  return Buffer.concat([jpeg.subarray(0, 2), exif(), jpeg.subarray(2)]);
+  return Buffer.concat([jpeg.subarray(0, 2), exif(), xmp(), jpeg.subarray(2)]);
 }

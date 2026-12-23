@@ -24,6 +24,10 @@ async function choose(page: Page, key: Locator, file: File) {
 }
 
 async function remove(page: Page, name: string) {
+  let removals = 0;
+  page.on("request", (request) => {
+    if (request.method() === "DELETE" && request.url().endsWith("/picture")) removals++;
+  });
   await removeKey(page).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(`The picture of ${name} is erased`);
@@ -31,6 +35,7 @@ async function remove(page: Page, name: string) {
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(image(page, name)).toBeVisible();
+  expect(removals).toBe(0);
   await removeKey(page).click();
   await dialog.getByRole("button", { name: "Remove picture" }).click();
   await expect(dialog).toHaveCount(0);
@@ -152,9 +157,14 @@ for (const viewport of [phone, computer]) {
     signedIn("holds the picture of a new item until it is saved", async ({ page, context }) => {
       const [garage] = await createPath(context.request, ["Garage"]);
       await open(page, `/things/items/new?place=${garage}`, "New item");
+      const writes: string[] = [];
+      page.on("request", (request) => {
+        if (request.method() !== "GET" && request.url().includes("/api/v1/items")) writes.push(request.method());
+      });
       await page.getByLabel("Name").fill("Ladder");
       await choose(page, addKey(page, touch), png(await plainPicture(page, green)));
       await expect(image(page, "Ladder")).toBeVisible();
+      expect(writes).toEqual([]);
       await page.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page).not.toHaveURL(/\/items\/new/);
       await page.goto(`/things/${garage}`);
@@ -179,29 +189,39 @@ for (const viewport of [phone, computer]) {
     signedIn("says plainly why a file is refused and keeps what was there", async ({ page, context }) => {
       const [garage] = await createPath(context.request, ["Garage"]);
       await open(page, `/things/${garage}`, "Garage");
+      await choose(page, addKey(page, touch), png(await plainPicture(page, red)));
+      await expect(page.getByText("Picture saved.")).toBeVisible();
+      const kept = (await image(page, "Garage").getAttribute("src"))!;
+      const stillThere = async () => {
+        await expect(image(page, "Garage")).toHaveAttribute("src", kept);
+        expect((await context.request.get(kept)).status()).toBe(200);
+      };
       let sent = 0;
       page.on("request", (request) => {
         if (request.method() === "PUT" && request.url().endsWith("/picture")) sent++;
       });
+      const offer = (file: File) => choose(page, replaceKey(page, touch), file);
 
-      await choose(page, addKey(page, touch), { name: "list.txt", mimeType: "text/plain", buffer: Buffer.from("no") });
+      await offer({ name: "list.txt", mimeType: "text/plain", buffer: Buffer.from("no") });
       await expect(page.getByText(words("en", "picture.wrongType"))).toBeVisible();
-      await choose(page, addKey(page, touch), png(Buffer.alloc(10_000_001)));
+      await stillThere();
+      await offer(png(Buffer.alloc(10_000_001)));
       await expect(page.getByText(words("en", "picture.tooLarge"))).toBeVisible();
+      await stillThere();
       expect(sent).toBe(0);
 
       // The name and type say picture and the content does not: only the server can tell.
-      const fake = { name: "drawing.jpg", mimeType: "image/jpeg", buffer: Buffer.from("this is not a picture") };
-      await choose(page, addKey(page, touch), fake);
+      await offer({ name: "drawing.jpg", mimeType: "image/jpeg", buffer: Buffer.from("this is not a picture") });
       await expect(page.getByText("That file can't be used.")).toBeVisible();
+      await stillThere();
       const cut = (await phonePhoto(page)).subarray(0, 700);
-      await choose(page, addKey(page, touch), { name: "cut.jpg", mimeType: "image/jpeg", buffer: cut });
+      await offer({ name: "cut.jpg", mimeType: "image/jpeg", buffer: cut });
       await expect(page.getByText("That picture can't be read.")).toBeVisible();
+      await stillThere();
       expect(sent).toBe(2);
-      await expect(image(page, "Garage")).toHaveCount(0);
 
-      await choose(page, addKey(page, touch), png(await plainPicture(page, red)));
-      await expect(image(page, "Garage")).toBeVisible();
+      await offer(png(await plainPicture(page, green)));
+      await expect(image(page, "Garage")).not.toHaveAttribute("src", kept);
       await expect(page.getByText("That picture can't be read.")).toHaveCount(0);
     });
   });
@@ -213,7 +233,8 @@ signedIn(
     const [garage] = await createPath(context.request, ["Garage"]);
     await open(page, `/things/${garage}`, "Garage");
     const photo = await phonePhoto(page);
-    expect(photo.includes("Exif")).toBe(true);
+    const traces = ["Exif", "GPS", "II*\0", "http://ns.adobe.com"];
+    for (const trace of traces) expect(photo.includes(trace)).toBe(true);
     await choose(page, addKey(page, false), { name: "photo.jpg", mimeType: "image/jpeg", buffer: photo });
 
     const picture = image(page, "Garage");
@@ -226,7 +247,7 @@ signedIn(
       const response = await context.request.get(copy);
       expect(response.status()).toBe(200);
       const body = await response.body();
-      for (const trace of ["Exif", "GPS", "II*\0", "http://ns.adobe.com"]) expect(body.includes(trace)).toBe(false);
+      for (const trace of traces) expect(body.includes(trace)).toBe(false);
     }
 
     const stranger = await newBrowserContext(browser, { baseURL });
