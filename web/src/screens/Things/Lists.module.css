@@ -13,7 +13,9 @@
   line-height: 1.2;
 }
 /* The tab that is open stays pressed in. */
-.keys .key[aria-current="page"] {
+/* Hovered too: it must not lift and look like the other one. */
+.keys .key[aria-current="page"],
+.keys .key[aria-current="page"]:hover:not(:active) {
   transform: translate(var(--depth), var(--depth));
   border-color: var(--state-lit);
   background: var(--surface-well);

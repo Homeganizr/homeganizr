@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../../components/Button/Button";
 import { useFormat } from "../../i18n/format";
@@ -14,12 +14,20 @@ type Props = {
   data: object | undefined;
   counting: ReturnType<typeof useCounting>;
   say: (text: string) => void;
+  /** Whether a press is to be ignored just now. */
+  ignore?: () => boolean;
 };
 
 /** The "−" and "+" keys of a counted item, with its number; nothing for an item that is not counted. */
-export function QuantityKeys({ item, data, counting, say }: Props) {
+export function QuantityKeys({ item, data, counting, say, ignore }: Props) {
   const { t } = useTranslation();
   const format = useFormat();
+  // A row that goes while its key is held down hears no release: the run is ended here, so that it is still sent.
+  const hold = useRef(counting.hold);
+  useEffect(() => {
+    hold.current = counting.hold;
+  });
+  useEffect(() => () => hold.current(item.id, false), [item.id]);
   const quantity = counting.shown(item, data);
   if (quantity === undefined) return null;
   const key = (delta: 1 | -1, label: string, sign: string) => (
@@ -30,6 +38,7 @@ export function QuantityKeys({ item, data, counting, say }: Props) {
       aria-disabled={(delta < 0 ? quantity <= 0 : quantity >= quantityLimit) || undefined}
       data-place-key={delta < 0 ? "minus" : "plus"}
       onClick={() => {
+        if (ignore?.()) return;
         const next = counting.press(item, data, delta);
         if (next !== undefined) say(t("items.counted", { name: item.name, quantity: format.number(next) }));
       }}

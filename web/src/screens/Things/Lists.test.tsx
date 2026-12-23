@@ -1,6 +1,7 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { components } from "../../api/gen/schema";
+import { countQuietMs } from "../../items/counting";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { json, mockSession, renderApp, sam, testHome } from "../../test/server";
 
@@ -28,7 +29,10 @@ const counts = `POST /api/v1/items/${bulbs.id}/quantity-changes`;
 
 let server: ReturnType<typeof mockSession>;
 beforeEach(() => FakeWebSocket.all.splice(0));
-afterEach(() => server.restore());
+afterEach(() => {
+  vi.useRealTimers();
+  server.restore();
+});
 
 type Handlers = NonNullable<Parameters<typeof mockSession>[1]>;
 function open(at: string, extra: Handlers = {}) {
@@ -126,7 +130,8 @@ test('"+" takes the item off the list once the server answers, keeps the keyboar
   expect(screen.getByRole("link", { name: "Bulbs" })).toBeInTheDocument();
   act(() => release());
   await waitFor(() => expect(screen.queryByRole("link", { name: "Bulbs" })).not.toBeInTheDocument());
-  expect(screen.getByRole("button", { name: "One more Fuses" })).toHaveFocus();
+  // Never onto a key that counts: the next press would change another item.
+  expect(screen.getByRole("link", { name: "Fuses" })).toHaveFocus();
   expect(await screen.findByText("Bulbs is no longer on the list.")).toBeInTheDocument();
 });
 
@@ -155,4 +160,65 @@ test.each([
   state.expiring = [milk];
   act(() => live.receive({ type }));
   await waitFor(() => expect(screen.queryByRole("link", { name: gone })).not.toBeInTheDocument());
+});
+
+const fuseCounts = `POST /api/v1/items/${fuses.id}/quantity-changes`;
+const pause = (ms: number) => act(() => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+test("a second tap just after a row left does not count the row that moved under it", async () => {
+  const { state } = open("/things/lists?tab=low", {
+    [fuseCounts]: () => json(200, { ...fuses, path: undefined, quantity: 2 }),
+  });
+  await screen.findByRole("link", { name: "Bulbs" });
+  const live = socket();
+  state.low = [fuses];
+  act(() => live.receive({ type: "items.changed" }));
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Bulbs" })).not.toBeInTheDocument());
+  const plus = screen.getByRole("button", { name: "One more Fuses" });
+  act(() => plus.click());
+  expect(within(row("Fuses")).getByText("1 left, keep at least 5")).toBeInTheDocument();
+  await pause(700);
+  act(() => plus.click());
+  expect(within(row("Fuses")).getByText("2 left, keep at least 5")).toBeInTheDocument();
+});
+
+test("a key held on a row that leaves is released, so its presses are still sent", async () => {
+  const { state } = open("/things/lists?tab=low", {
+    [counts]: () => json(200, { ...bulbs, path: undefined, quantity: 3 }),
+  });
+  const plus = await screen.findByRole("button", { name: "One more Bulbs" });
+  act(() => plus.click());
+  fireEvent.keyDown(plus, { key: "Enter", repeat: true });
+  const live = socket();
+  state.low = [fuses];
+  act(() => live.receive({ type: "items.changed" }));
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Bulbs" })).not.toBeInTheDocument());
+  await waitFor(() => expect(server.bodies[counts]).toEqual([{ delta: 1 }]), { timeout: countQuietMs + 1000 });
+});
+
+test("expiring soon is read again when the household's day changes while the page is open", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  // 23:59 on 1 March in Paris, the household's time zone.
+  vi.setSystemTime(new Date("2027-03-01T22:59:00Z"));
+  let today = "2027-03-01";
+  open("/things/lists", {
+    "GET /api/v1/expiring-items": () => json(200, { today, items: [eggs], more: false }),
+  });
+  expect(await screen.findByText(/^Expires today, /)).toBeInTheDocument();
+  today = "2027-03-02";
+  await act(() => vi.advanceTimersByTimeAsync(2 * 60_000));
+  expect(await screen.findByText(/^Expired /)).toBeInTheDocument();
+});
+
+test("what left while the page was closed is not announced on the way back", async () => {
+  const { user, state, client } = open("/things/lists?tab=low");
+  await screen.findByRole("link", { name: "Bulbs" });
+  await user.click(screen.getByRole("link", { name: "Expiring soon" }));
+  await screen.findByRole("link", { name: "Milk" });
+  state.low = [fuses];
+  await act(() => client.invalidateQueries());
+  await user.click(screen.getByRole("link", { name: "Running low" }));
+  await waitFor(() => expect(screen.queryByRole("link", { name: "Bulbs" })).not.toBeInTheDocument());
+  await pause(100);
+  expect(screen.queryByText("Bulbs is no longer on the list.")).not.toBeInTheDocument();
 });
