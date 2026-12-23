@@ -35,10 +35,15 @@ ARG TARGETARCH
 RUN case "${VERSION}" in ''|*[!A-Za-z0-9._+-]*) echo "VERSION must use only letters, digits and . _ + -" >&2; exit 1;; esac
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/homeganizr ./cmd/homeganizr
+# The folder of the pictures. An empty volume mounted on it takes its owner and
+# mode: the app's user writes, and so does its group (the restore is in it).
+RUN mkdir -p /out/data/pictures && chmod 0770 /out/data/pictures
 
 # Stage 3: the image that runs. No shell, no package manager, not root.
 FROM gcr.io/distroless/static-debian13:nonroot
 COPY --from=build /out/homeganizr /homeganizr
+COPY --from=build --chown=65532:65532 /out/data /data
+ENV HOMEGANIZR_PICTURES_DIR=/data/pictures
 EXPOSE 8080
 ENTRYPOINT ["/homeganizr"]
 CMD ["serve"]
