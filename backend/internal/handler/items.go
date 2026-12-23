@@ -18,7 +18,7 @@ import (
 
 // Items is what the handler needs from the item service.
 type Items interface {
-	List(ctx context.Context, place uuid.UUID) ([]store.Item, error)
+	List(ctx context.Context, place uuid.UUID, cursor string, limit int) (items []store.Item, next string, err error)
 	Get(ctx context.Context, id uuid.UUID) (store.Item, error)
 	Create(ctx context.Context, item service.NewItem) (store.Item, error)
 	Update(ctx context.Context, id uuid.UUID, edit service.ItemEdit) (store.Item, error)
@@ -78,16 +78,29 @@ func refuseItem(ctx context.Context, err error) (int, gen.Error) {
 }
 
 func (h *Handler) ListItems(ctx context.Context, req gen.ListItemsRequestObject) (gen.ListItemsResponseObject, error) {
-	items, err := h.items.List(ctx, req.PlaceId)
+	limit := service.MaxItemsPage
+	if req.Params.Limit != nil {
+		limit = *req.Params.Limit
+	}
+	items, next, err := h.items.List(ctx, req.PlaceId, orZero(req.Params.Cursor), limit)
+	if errors.Is(err, service.ErrItemCursor) {
+		return gen.ListItems400JSONResponse(refuse(ctx, refusal{
+			status: http.StatusBadRequest, code: codeInvalidRequest, field: "cursor",
+			id: i18n.ErrorInvalidRequestNamedParameterUnread, data: i18n.Data{"Name": "cursor"},
+		})), nil
+	}
 	if err != nil {
 		if status, refused := refusePlace(ctx, err, ""); status == http.StatusNotFound {
 			return gen.ListItems404JSONResponse{PlaceNotFoundJSONResponse: gen.PlaceNotFoundJSONResponse(refused)}, nil
 		}
 		return nil, err
 	}
-	out := make(gen.ListItems200JSONResponse, len(items)) // [] and not null when empty
+	out := gen.ListItems200JSONResponse{Items: make([]gen.ItemRow, len(items))} // [] and not null when empty
+	if next != "" {
+		out.NextCursor = &next
+	}
 	for i, item := range items {
-		out[i] = gen.ItemRow{
+		out.Items[i] = gen.ItemRow{
 			Id: item.ID, PlaceId: item.PlaceID, Name: item.Name,
 			Quantity: item.Quantity, Minimum: item.Minimum, ExpiresOn: optionalDateToAPI(item.ExpiresOn),
 		}

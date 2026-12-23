@@ -4,6 +4,8 @@ import (
 	"math/rand/v2"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,12 +38,31 @@ func TestFinderFindsNames(t *testing.T) {
 		{"д", "Дрель", true},
 		{"елка", "Ёлка", true},
 		{"電", "電池", true},
+		{"lightbulb", "Light bulb", true}, // the space is the mistake
+		{"lightbul", "Old light bulbs", true},
+		{"lightbolb", "Light bulb", false},
+		{"lightold", "Light bulb old", false}, // not neighbours
+		{"abc", "A bc", false},
 	} {
 		_, ok := newFinder(c.search).match(c.name)
 		assert.Equal(t, c.want, ok, "%q in %q", c.search, c.name)
 	}
 	assert.Empty(t, newFinder(" !? ").want)
 	assert.Len(t, newFinder(strings.Repeat("a b c d e f g h i j ", 5)).want, maxFindWords)
+}
+
+// No character makes a name much longer: what a search or a sort costs
+// depends on the length of the names as folded.
+func TestFoldingIsBounded(t *testing.T) {
+	f := newFolder()
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if n := len(f.fold(nil, string(r))); n > maxFolded {
+			t.Fatalf("%U becomes %d characters", r, n)
+		}
+	}
+	assert.Len(t, f.fold(nil, strings.Repeat("\uFDFA", maxItemNameChars)), maxItemNameChars)
+	assert.Equal(t, "oe", itemNameKey("Œ"))
+	assert.Equal(t, maxItemNameKey, utf8.RuneCountInString(itemNameKey(strings.Repeat("\u33C2", maxItemNameChars))))
 }
 
 // Every single mistake in ordinary household words of four letters or more
@@ -105,6 +126,10 @@ func worstNames(kind string) []string {
 			}
 		case "single letters":
 			b.WriteString(strings.Repeat("é ", 60))
+		case "expanding": // a whole phrase in one character
+			b.WriteString(strings.Repeat("\uFDFA", 120))
+		case "many words": // "a.m." in one character, the most words there can be
+			b.WriteString(strings.Repeat("\u33C2", 120))
 		}
 		names[i] = b.String()
 	}
@@ -115,6 +140,7 @@ func BenchmarkFinderWorst(b *testing.B) {
 	for kind, search := range map[string]string{
 		"near words": "abcd abce abcf abcg abch abci abcj abck", "repeats": strings.Repeat("a", 39) + "b " + strings.Repeat("a", 38) + "b " + strings.Repeat("a", 37) + "b",
 		"every character": "éa éb éc éd ée éf ég zzzz", "single letters": "é e abcd",
+		"expanding": "اللم اللن اللك عليم عليك وسلن وسلك صلىك", "many words": "a m b c d e f g",
 	} {
 		names := worstNames(kind)
 		b.Run(kind, func(b *testing.B) {

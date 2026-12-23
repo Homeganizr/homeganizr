@@ -28,6 +28,9 @@ type Item struct {
 	ID      uuid.UUID
 	PlaceID uuid.UUID
 	Name    string
+	// NameKey is what a list is ordered by: the name without case and
+	// accents, cut (the service makes it).
+	NameKey string
 	// Notes is empty when there are none, and always in a list of items.
 	Notes string
 	// Quantity is nil when the item is not counted.
@@ -45,6 +48,13 @@ type ItemName struct {
 	Name    string
 }
 
+// ItemPosition is a place in the order of a list: just after the item with
+// this name key and id. The zero value is before every item.
+type ItemPosition struct {
+	NameKey string
+	ID      uuid.UUID
+}
+
 // ItemRepository stores the items of the transaction's household. Every
 // change is made under the household's lock on its places
 // (PlaceRepository.Lock): the place of an item cannot be deleted, nor the
@@ -52,9 +62,9 @@ type ItemName struct {
 type ItemRepository interface {
 	// Count returns how many current items the household has.
 	Count(ctx context.Context) (int, error)
-	// ListIn returns the items directly in the place, in no order, without
-	// their notes.
-	ListIn(ctx context.Context, place uuid.UUID) ([]Item, error)
+	// ListIn returns at most limit of the items directly in the place, those
+	// after the position, by name key and then id, without their notes.
+	ListIn(ctx context.Context, place uuid.UUID, after ItemPosition, limit int) ([]Item, error)
 	// Names returns the name and the place of every current item.
 	Names(ctx context.Context) ([]ItemName, error)
 	// Get returns ErrNotFound for a deleted item and for one of another

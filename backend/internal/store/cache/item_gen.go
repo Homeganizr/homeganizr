@@ -44,8 +44,8 @@ func (r *ItemRepository) Get(ctx context.Context, id uuid.UUID) (store.Item, err
 
 // ListIn passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
-func (r *ItemRepository) ListIn(ctx context.Context, place uuid.UUID) ([]store.Item, error) {
-	return r.next.ListIn(ctx, place)
+func (r *ItemRepository) ListIn(ctx context.Context, place uuid.UUID, after store.ItemPosition, limit int) ([]store.Item, error) {
+	return r.next.ListIn(ctx, place, after, limit)
 }
 
 // Move passes the call to the next layer. Write it by hand in a sibling

@@ -11,7 +11,7 @@ import (
 
 // How the names of things are compared: folded (no case, no accents), word
 // by word, forgiving one mistake in a word. The work for one name is bounded
-// by its length and by the two constants below, whatever is searched for.
+// by its length and by the constants below, whatever is searched for.
 const (
 	// maxFindWords is how many words of a search text count; more are left
 	// out.
@@ -21,6 +21,11 @@ const (
 	maxFindLetters = 40
 	// fuzzyLetters is the length from which a word may hold a mistake.
 	fuzzyLetters = 4
+	// maxFolded is the most characters one character may become. One that
+	// stands for more, such as the Arabic ligature that is a whole phrase of
+	// 18, is left as it is: a name of 120 of them would cost as much as 18
+	// names.
+	maxFolded = 4
 )
 
 // folder folds names. It remembers what it worked out for each character, so
@@ -94,6 +99,9 @@ func foldLetter(r rune) []rune {
 		default:
 			out = append(out, c)
 		}
+	}
+	if len(out) > maxFolded {
+		return []rune{r}
 	}
 	return out
 }
@@ -169,6 +177,9 @@ func (f *finder) match(name string) (distance int, ok bool) {
 				break
 			}
 		}
+		if best > foundNear {
+			best = min(best, f.spaceLeftOut(w))
+		}
 		if best == notFound {
 			return 0, false
 		}
@@ -178,6 +189,31 @@ func (f *finder) match(name string) (distance int, ok bool) {
 	// The worst word counts first: a name found as written comes before one
 	// found with a mistake.
 	return worst*notFound*maxFindWords + sum, true
+}
+
+// spaceLeftOut is how the word want is found in two neighbouring words of the
+// last name written as one: "lightbulb" in "Light bulbs". The space is the
+// one mistake.
+func (f *finder) spaceLeftOut(want []rune) int {
+	best := notFound
+	if len(want) < fuzzyLetters {
+		return best
+	}
+	for i := range max(len(f.words)-1, 0) {
+		first, second := f.words[i], f.words[i+1]
+		if len(first) >= len(want) || !slices.Equal(first, want[:len(first)]) {
+			continue
+		}
+		rest := want[len(first):]
+		if len(rest) > len(second) || !slices.Equal(rest, second[:len(rest)]) {
+			continue
+		}
+		if len(rest) == len(second) {
+			return foundNear
+		}
+		best = foundNearStart
+	}
+	return best
 }
 
 // wordDistance is how the word want is found in the word in; notFound when

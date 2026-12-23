@@ -60,9 +60,9 @@ func (r *ItemRepository) Get(ctx context.Context, id uuid.UUID) (store.Item, err
 	return r0, err
 }
 
-func (r *ItemRepository) ListIn(ctx context.Context, place uuid.UUID) ([]store.Item, error) {
+func (r *ItemRepository) ListIn(ctx context.Context, place uuid.UUID, after store.ItemPosition, limit int) ([]store.Item, error) {
 	start := time.Now()
-	r0, err := r.next.ListIn(ctx, place)
+	r0, err := r.next.ListIn(ctx, place, after, limit)
 	r.log.Observe(ctx, "item", "ListIn", start, err)
 	return r0, err
 }

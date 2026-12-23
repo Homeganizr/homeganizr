@@ -27,12 +27,14 @@ func (r *ItemRepository) Count(ctx context.Context) (int, error) {
 	return int(n), err
 }
 
-func (r *ItemRepository) ListIn(ctx context.Context, place uuid.UUID) ([]store.Item, error) {
+func (r *ItemRepository) ListIn(ctx context.Context, place uuid.UUID, after store.ItemPosition, limit int) ([]store.Item, error) {
 	q, household, err := householdQueries(ctx)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := q.ListItemsInPlace(ctx, gen.ListItemsInPlaceParams{HouseholdID: household, PlaceID: place})
+	rows, err := q.ListItemsInPlace(ctx, gen.ListItemsInPlaceParams{
+		HouseholdID: household, PlaceID: place, AfterKey: after.NameKey, AfterID: after.ID, Page: int32(limit), //nolint:gosec // the service bounds it
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -43,7 +45,7 @@ func (r *ItemRepository) ListIn(ctx context.Context, place uuid.UUID) ([]store.I
 			return nil, err
 		}
 		items[i] = store.Item{
-			ID: row.ID, PlaceID: row.PlaceID, Name: row.Name,
+			ID: row.ID, PlaceID: row.PlaceID, Name: row.Name, NameKey: row.NameKey,
 			Quantity: numberFromPG(row.Quantity), Minimum: numberFromPG(row.Minimum), ExpiresOn: expires,
 		}
 	}
@@ -80,7 +82,7 @@ func (r *ItemRepository) Create(ctx context.Context, item store.Item, at time.Ti
 		return store.Item{}, err
 	}
 	return itemFromRow(q.CreateItem(ctx, gen.CreateItemParams{
-		ID: item.ID, HouseholdID: household, PlaceID: item.PlaceID, Name: item.Name, Notes: item.Notes,
+		ID: item.ID, HouseholdID: household, PlaceID: item.PlaceID, Name: item.Name, NameKey: item.NameKey, Notes: item.Notes,
 		Quantity: numberToPG(item.Quantity), Minimum: numberToPG(item.Minimum), ExpiresOn: dateToPG(item.ExpiresOn), At: at,
 	}))
 }
@@ -91,7 +93,7 @@ func (r *ItemRepository) Update(ctx context.Context, item store.Item, at time.Ti
 		return store.Item{}, err
 	}
 	return itemFromRow(q.UpdateItem(ctx, gen.UpdateItemParams{
-		HouseholdID: household, ID: item.ID, Name: item.Name, Notes: item.Notes,
+		HouseholdID: household, ID: item.ID, Name: item.Name, NameKey: item.NameKey, Notes: item.Notes,
 		Quantity: numberToPG(item.Quantity), Minimum: numberToPG(item.Minimum), ExpiresOn: dateToPG(item.ExpiresOn), UpdatedAt: at,
 	}))
 }
@@ -147,7 +149,7 @@ func itemFromRow(row gen.Item, err error) (store.Item, error) {
 	}
 	expires, err := dateFromPG(row.ExpiresOn)
 	return store.Item{
-		ID: row.ID, PlaceID: row.PlaceID, Name: row.Name, Notes: row.Notes,
+		ID: row.ID, PlaceID: row.PlaceID, Name: row.Name, NameKey: row.NameKey, Notes: row.Notes,
 		Quantity: numberFromPG(row.Quantity), Minimum: numberFromPG(row.Minimum), ExpiresOn: expires,
 	}, err
 }

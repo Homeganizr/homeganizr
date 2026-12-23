@@ -3,11 +3,14 @@ package service
 import (
 	"cmp"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -27,6 +30,7 @@ var (
 	ErrItemNotesTooLong     = errors.New("the item notes are longer than 2000 characters")
 	ErrItemNotesUnusable    = errors.New("the item notes hold characters that cannot be used")
 	ErrItemExpiry           = errors.New("the item expiry date is outside the years accepted")
+	ErrItemCursor           = errors.New("the cursor is not one the server made")
 	ErrItemNotFound         = errors.New("there is no such item in the household")
 	ErrItemPlaceNotFound    = errors.New("the item's place is not a place of the household")
 	ErrTooManyItems         = errors.New("the household already has the most items it can have")
@@ -40,6 +44,11 @@ var (
 const (
 	// MaxItems is the most items a household can have.
 	MaxItems = 20000
+	// MaxItemsPage is the most items of a place one request returns.
+	MaxItemsPage = 200
+	// maxItemNameKey is the most characters of a name that order a list; the
+	// table holds the same limit.
+	maxItemNameKey = 120
 	// maxItemNameChars is the longest item name, in characters.
 	maxItemNameChars = 120
 	// minExpiryYear keeps out the dates a half-typed year gives.
@@ -85,16 +94,24 @@ type ItemEdit struct {
 	NoQuantity, NoMinimum, NoExpiry bool
 }
 
-// List returns the items directly in the place, by name, without their
-// notes. A place that is not the household's is ErrPlaceNotFound.
-func (s *ItemService) List(ctx context.Context, place uuid.UUID) ([]store.Item, error) {
+// List returns one page of the items directly in the place, by name without
+// regard to case and accents, without their notes: at most limit of them (1 to
+// MaxItemsPage), those after cursor, which is "" for the first page or the
+// next of the page before. next is "" on the last page. A place that is not
+// the household's is ErrPlaceNotFound, a cursor the server did not make
+// ErrItemCursor.
+func (s *ItemService) List(ctx context.Context, place uuid.UUID, cursor string, limit int) (items []store.Item, next string, err error) {
 	if _, ok := auth.From(ctx); !ok {
-		return nil, errNotSignedIn
+		return nil, "", errNotSignedIn
 	}
-	var items []store.Item
-	err := s.Tx.DoSnapshot(ctx, func(ctx context.Context) error {
+	after, err := readItemCursor(cursor)
+	if err != nil {
+		return nil, "", err
+	}
+	limit = min(max(limit, 1), MaxItemsPage)
+	err = s.Tx.DoSnapshot(ctx, func(ctx context.Context) error {
 		var err error
-		items, err = s.Items.ListIn(ctx, place)
+		items, err = s.Items.ListIn(ctx, place, after, limit+1)
 		if err != nil || len(items) > 0 {
 			return err // an item is always in a current place
 		}
@@ -105,30 +122,43 @@ func (s *ItemService) List(ctx context.Context, place uuid.UUID) ([]store.Item, 
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return itemsByName(items), nil
+	if len(items) > limit {
+		items = items[:limit]
+		next = itemCursor(items[limit-1])
+	}
+	return items, next, nil
 }
 
-// itemsByName returns the items by name, without regard to case and accents.
-func itemsByName(items []store.Item) []store.Item {
-	type keyed struct {
-		key  []rune
-		item store.Item
+// itemCursor is the position just after the item, as text: its id, then its
+// name key.
+func itemCursor(item store.Item) string {
+	return base64.RawURLEncoding.EncodeToString(append(item.ID[:], item.NameKey...))
+}
+
+func readItemCursor(cursor string) (store.ItemPosition, error) {
+	if cursor == "" {
+		return store.ItemPosition{}, nil
 	}
-	fold := newFolder()
-	all := make([]keyed, len(items))
-	for i, item := range items {
-		all[i] = keyed{fold.fold(nil, item.Name), item}
+	raw, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil || len(raw) < len(uuid.UUID{}) {
+		return store.ItemPosition{}, ErrItemCursor
 	}
-	slices.SortFunc(all, func(a, b keyed) int {
-		return cmp.Or(slices.Compare(a.key, b.key), cmp.Compare(a.item.Name, b.item.Name), slices.Compare(a.item.ID[:], b.item.ID[:]))
-	})
-	out := make([]store.Item, len(all))
-	for i, k := range all {
-		out[i] = k.item
+	id, key := uuid.UUID(raw[:len(uuid.UUID{})]), string(raw[len(uuid.UUID{}):])
+	// PostgreSQL refuses a text that holds the character 0.
+	if !utf8.ValidString(key) || strings.ContainsRune(key, 0) || utf8.RuneCountInString(key) > maxItemNameKey {
+		return store.ItemPosition{}, ErrItemCursor
 	}
-	return out
+	return store.ItemPosition{NameKey: key, ID: id}, nil
+}
+
+// itemNameKey is what lists order the item by: the first maxItemNameKey
+// characters of its folded name. It is stored: a change to how names are
+// folded needs a migration that makes the keys again.
+func itemNameKey(name string) string {
+	key := newFolder().fold(nil, name)
+	return string(key[:min(len(key), maxItemNameKey)])
 }
 
 // Get returns an item, ErrItemNotFound when it is not the household's or is
@@ -216,7 +246,7 @@ func (s *ItemService) Create(ctx context.Context, n NewItem) (store.Item, error)
 	name, nameErr := cleanItemName(n.Name)
 	notes, notesErr := cleanItemNotes(n.Notes)
 	invalid := cmp.Or(nameErr, notesErr, checkExpiry(n.ExpiresOn))
-	item := store.Item{ID: id, PlaceID: n.PlaceID, Name: name, Notes: notes, Quantity: n.Quantity, Minimum: n.Minimum, ExpiresOn: n.ExpiresOn}
+	item := store.Item{ID: id, PlaceID: n.PlaceID, Name: name, NameKey: itemNameKey(name), Notes: notes, Quantity: n.Quantity, Minimum: n.Minimum, ExpiresOn: n.ExpiresOn}
 	_, err = s.change(ctx, invalid, func(ctx context.Context, _ uuid.UUID, now time.Time) (bool, error) {
 		count, err := s.Items.Count(ctx)
 		if err != nil {
@@ -257,7 +287,7 @@ func (s *ItemService) Update(ctx context.Context, id uuid.UUID, e ItemEdit) (sto
 		}
 		item = old
 		if e.Name != nil {
-			item.Name = name
+			item.Name, item.NameKey = name, itemNameKey(name)
 		}
 		if e.Notes != nil {
 			item.Notes = notes

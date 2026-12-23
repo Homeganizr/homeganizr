@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"math/rand/v2"
 	"strings"
 	"testing"
 	"time"
@@ -35,7 +36,7 @@ func TestItemRepository(t *testing.T) {
 	items := NewItemRepository()
 
 	flour := store.Item{
-		ID: newID(), PlaceID: kitchen.ID, Name: "Flour", Notes: "White\nsieved", Quantity: number(0), Minimum: number(2),
+		ID: newID(), PlaceID: kitchen.ID, Name: "Flour", NameKey: "flour", Notes: "White\nsieved", Quantity: number(0), Minimum: number(2),
 		ExpiresOn: schedule.Date{Year: 2027, Month: 3, Day: 2},
 	}
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
@@ -46,7 +47,7 @@ func TestItemRepository(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, flour, got)
 
-		listed, err := items.ListIn(ctx, kitchen.ID)
+		listed, err := items.ListIn(ctx, kitchen.ID, store.ItemPosition{}, 10)
 		require.NoError(t, err)
 		without := flour
 		without.Notes = ""
@@ -97,7 +98,7 @@ func TestOneHouseholdCannotReachAnothersItems(t *testing.T) {
 		names, err := items.Names(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, []store.ItemName{{ID: mine.ID, PlaceID: mine.PlaceID, Name: "Mine"}}, names)
-		listed, err := items.ListIn(ctx, kitchen.ID)
+		listed, err := items.ListIn(ctx, kitchen.ID, store.ItemPosition{}, 10)
 		require.NoError(t, err)
 		assert.Empty(t, listed)
 		_, err = items.Get(ctx, drill.ID)
@@ -141,7 +142,7 @@ func TestOneHouseholdCannotReachAnothersItems(t *testing.T) {
 		assert.False(t, removed)
 	})
 	for _, sql := range []string{
-		`INSERT INTO items (id, household_id, place_id, name, created_at, updated_at) SELECT gen_random_uuid(), '` + a.String() + `', '` + kitchen.ID.String() + `', 'Sneaky', now(), now()`,
+		`INSERT INTO items (id, household_id, place_id, name, name_key, created_at, updated_at) SELECT gen_random_uuid(), '` + a.String() + `', '` + kitchen.ID.String() + `', 'Sneaky', 'sneaky', now(), now()`,
 		`UPDATE items SET household_id = '` + a.String() + `'`,
 		`UPDATE items SET deleted_at = now(), deleted_by = '` + actorB.String() + `'`,
 		`DELETE FROM items`,
@@ -169,6 +170,62 @@ func (d tenancyDB) asHousehold(t *testing.T, hh uuid.UUID, fn func(ctx context.C
 	})
 }
 
+// incompressible is a text of n characters of four bytes each.
+func incompressible(n int) string {
+	rng := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // a test's text
+	out := make([]rune, n)
+	for i := range out {
+		out[i] = rune(0x20000 + rng.IntN(0xA000))
+	}
+	return string(out)
+}
+
+// The pages of a place hold each current item once, by key and then id, and
+// an item added, removed or renamed between two pages moves no other.
+func TestItemPages(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, actor := d.household(t, "a@example.com")
+	kitchen, hall := d.addRoom(t, hh, "Kitchen"), d.addRoom(t, hh, "Hall")
+	items := NewItemRepository()
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		add := func(place uuid.UUID, key string) store.Item {
+			item, err := items.Create(ctx, store.Item{ID: newID(), PlaceID: place, Name: "x", NameKey: key}, at)
+			require.NoError(t, err)
+			return item
+		}
+		var want []uuid.UUID
+		for _, key := range []string{"", "Z", "a", "a", "a", "a b", "ab", "é", "電"} {
+			want = append(want, add(kitchen.ID, key).ID)
+		}
+		add(hall.ID, "a")
+		require.NoError(t, items.Delete(ctx, add(kitchen.ID, "a").ID, actor, at))
+		page := func(after store.ItemPosition, limit int) ([]uuid.UUID, store.ItemPosition) {
+			listed, err := items.ListIn(ctx, kitchen.ID, after, limit)
+			require.NoError(t, err)
+			var ids []uuid.UUID
+			for _, item := range listed {
+				ids = append(ids, item.ID)
+				after = store.ItemPosition{NameKey: item.NameKey, ID: item.ID}
+			}
+			return ids, after
+		}
+		for limit := 1; limit <= len(want)+1; limit++ {
+			var got []uuid.UUID
+			for ids, after := page(store.ItemPosition{}, limit); len(ids) > 0; ids, after = page(after, limit) {
+				got = append(got, ids...)
+			}
+			assert.Equal(t, want, got, "pages of %d", limit)
+		}
+
+		_, after := page(store.ItemPosition{}, 4)
+		require.NoError(t, items.Delete(ctx, want[3], actor, at)) // the item the page ended with
+		add(kitchen.ID, "A")
+		rest, _ := page(after, 100)
+		assert.Equal(t, want[4:], rest)
+		return nil
+	}))
+}
+
 func TestItemTableRules(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, actor := d.household(t, "a@example.com")
@@ -187,6 +244,8 @@ func TestItemTableRules(t *testing.T) {
 	assert.Equal(t, checkViolation, pgCode(create(store.Item{})), "a name has at least one character")
 	assert.Equal(t, checkViolation, pgCode(create(store.Item{Name: strings.Repeat("x", 121)})))
 	assert.Equal(t, checkViolation, pgCode(create(store.Item{Name: "x", Notes: strings.Repeat("x", 2001)})))
+	assert.Equal(t, checkViolation, pgCode(create(store.Item{Name: "x", NameKey: strings.Repeat("x", 121)})))
+	assert.NoError(t, create(store.Item{Name: "x", NameKey: incompressible(120)}), "the longest key fits in the index")
 	assert.ErrorIs(t, create(store.Item{Name: "x", Quantity: number(-1)}), store.ErrQuantityOutOfRange)
 	assert.ErrorIs(t, create(store.Item{Name: "x", Quantity: number(1 << 40)}), store.ErrQuantityOutOfRange)
 	assert.Equal(t, checkViolation, pgCode(create(store.Item{Name: "x", Minimum: number(10000)})))
@@ -197,12 +256,13 @@ func TestItemTableRules(t *testing.T) {
 	// A deleted place takes no item, whatever writes it.
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return NewPlaceRepository().Delete(ctx, kitchen.ID, actor, at) }))
 	assert.ErrorIs(t, create(store.Item{Name: "x"}), store.ErrItemPlaceNotFound)
-	_, err := d.superuser.Exec(t.Context(), `INSERT INTO items (id, household_id, place_id, name, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 'x', now(), now())`, hh, kitchen.ID)
+	_, err := d.superuser.Exec(t.Context(), `INSERT INTO items (id, household_id, place_id, name, name_key, created_at, updated_at) VALUES (gen_random_uuid(), $1, $2, 'x', 'x', now(), now())`, hh, kitchen.ID)
 	assert.Equal(t, "23503", pgCode(err))
 }
 
-// The items of a deleted place, deleted ones too, go to the place that held
-// it: Home for a room. What is elsewhere stays.
+// The items of a deleted place go to the place that held it: Home for a room.
+// What is elsewhere stays, and so does a deleted item: nothing shows it, and
+// there is no limit to how many there are.
 func TestDeletingAPlaceMovesItsItemsUp(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, actor := d.household(t, "a@example.com")
@@ -225,7 +285,7 @@ func TestDeletingAPlaceMovesItsItemsUp(t *testing.T) {
 
 	remove(shelf.ID)
 	assert.Equal(t, garage.ID, placeOf(drill.ID))
-	assert.Equal(t, garage.ID, placeOf(old.ID), "a deleted item does not stay in a deleted place")
+	assert.Equal(t, shelf.ID, placeOf(old.ID), "a deleted item costs the deletion nothing")
 	assert.Equal(t, box.ID, placeOf(bits.ID), "the box moved up with what is in it")
 	remove(garage.ID)
 	assert.Equal(t, home, placeOf(drill.ID))
