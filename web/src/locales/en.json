@@ -751,7 +751,8 @@
     "moved": "{{name}} moved to {{parent}}.",
     "ordered": "{{name}}, position {{position}} of {{total}}",
     "gone": "This place isn't here any more.",
-    "goneAction": "Back to Things"
+    "goneAction": "Back to Things",
+    "labelKey": "Print label"
   },
   "picker": {
     "moveTitle": "Move {{name}}",
@@ -992,5 +993,12 @@
     "line": "Asked again because this opens a new way into your household.",
     "wrong": "That password isn't right. Check it and try again.",
     "needed": "Type your password to go on."
+  },
+  "label": {
+    "eyebrow": "Stick it on the place",
+    "title": "Print label",
+    "text": "Scan the code with a phone to open this place here.",
+    "code": "QR code that opens this place",
+    "print": "Print"
   }
 }

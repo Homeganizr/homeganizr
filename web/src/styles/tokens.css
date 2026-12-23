@@ -30,6 +30,9 @@
   --palette-violet: #b99bff;
   --palette-sky: #8fb4ff;
 
+  --palette-paper: #ffffff;
+  --palette-print-ink: #000000;
+
   --palette-white-a08: rgba(255, 255, 255, 0.08);
   --palette-white-a10: rgba(255, 255, 255, 0.1);
   --palette-white-a45: rgba(255, 255, 255, 0.45);
@@ -49,6 +52,10 @@
   --surface-key-off: var(--palette-ink-800);
   --surface-backdrop: var(--palette-ink-950-a82);
   --surface-grid-line: var(--palette-ink-500-a13);
+
+  /* A printed label: dark on white whatever the theme, so that a phone can scan it */
+  --surface-label: var(--palette-paper);
+  --text-on-label: var(--palette-print-ink);
 
   /* Borders */
   --border-line: var(--palette-ink-600);
