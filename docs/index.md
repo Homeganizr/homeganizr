@@ -7,6 +7,7 @@ This folder is an [Obsidian](https://obsidian.md) vault: open `docs/` as a vault
 | Document | What it answers |
 |---|---|
 | [[product\|Product specification]] | What the app does, the scheduling rules, the screens. |
+| [[places\|Places and items]] | Planned: the home as a tree of places, and where each thing is. |
 | [[design-brief\|Design brief]] | The arcade look, its tokens and its constraints. |
 | [[architecture\|Architecture]] | Requirements, backend layers, stack and repository layout. |
 | [[tenancy\|Household data and tenancy]] | Database isolation, rooms, sessions, password reset and invites. |

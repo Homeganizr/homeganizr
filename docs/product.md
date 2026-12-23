@@ -581,6 +581,8 @@ flowchart TD
 
 Rooms are managed on the House screen (see [[#Screens in v1]]), by any member (owner's decisions, 2026-12-06, unless marked otherwise).
 
+Planned: rooms become the first level of a tree of places that also holds the household's things. See [[places]]. Until its first slice is built, the rules below are the whole of it.
+
 - **Name.** 1 to 40 characters once the spaces around it are removed, with at least one visible character. Nothing invisible can make two rooms differ: characters that cannot be seen or that show as a blank (control characters, invisible formatting marks, line breaks, blank fillers) are refused; the few invisible marks that real names need, the joiners inside emoji families or Persian words, are kept when they stand between two visible characters (or right after an emoji's own selector), one at a time, but never make a name count as a different one; and every kind of space is stored as one ordinary space, so "Living  room" with two spaces, or with a non-breaking space, is "Living room". Emoji are fine. Letters of different alphabets that happen to look alike (a Latin K and a Cyrillic К) are different letters and are not unified (orchestrator's decision: out of scope for v1). "Ignoring case" covers accents and other alphabets: "Écurie" and "écurie" are the same name. The field does not cut a long name while it is typed: a name over 40 characters gets a plain note when it is submitted. Two rooms of one household cannot have the same name, ignoring case: "kitchen" is refused while "Kitchen" exists, with a plain note under the field. The same rules apply to a rename.
 - **Order.** A new room goes last. A member can move a room by dragging it, or with the keyboard from the same handle (orchestrator's decision: nothing in the app is reachable by pointer only). The order belongs to the household: everyone sees the same one, and it is the order the room filter and the task editor will offer.
 - **Removing** asks for confirmation, naming the room. Its tasks keep going, without a room; nothing else about them changes. Removing cannot be undone, but a room is only a name: adding it again is the way back, and the tasks it had are not put back in it.
@@ -904,7 +906,7 @@ An eligible operation ships its MCP tool with its HTTP operation. The contract m
 ## Out of scope for v1
 
 - Reminders and notifications of any kind.
-- Shopping list and other household helpers (planned later).
+- Shopping list and other household helpers (planned later). Where things are kept is planned next: see [[places]].
 - Hosting. The app runs locally during development and is built so that cloud or home hosting both remain possible.
 - Belonging to more than one household. The system itself holds many households (see [[tenancy#Households and tenancy]]), but a member belongs to exactly one.
 - Colour variants. The design is built on CSS variables so they can be added later.
