@@ -213,6 +213,8 @@ Members can add pictures to places and items ([[places#Pictures]]). The app keep
 | `HOMEGANIZR_PICTURES_S3_REGION`, `_PATH_STYLE` | `us-east-1`, `true` | For `s3` |
 | `HOMEGANIZR_HTTP_UPLOAD_TIMEOUT` | 3m | The longest an upload may take |
 
+The shipped compose file passes the storage, the ceiling per household and the S3 values from `.env`. The upload rate, its burst and the upload time limit keep their values as shipped; to change one, add it to the `environment` of the `homeganizr` service.
+
 - **On disk.** Nothing to set. The stack's `pictures-volume` service runs once at start so that the volume belongs to the app's user before anything else uses it.
 - **In an object store.** Use any store that speaks the S3 protocol, your own or a hosted one. Make the bucket first and keep it private: the app checks this and writes nothing until the check passes. Give it a key that can list, read, write and delete objects, and also list and delete versions if the bucket keeps old versions; otherwise removed pictures stay there. A leftover object named `pictures/.write-check-…` is from that check and is safe to delete.
 - **Changing the setting does not move the pictures that exist.**
@@ -276,4 +278,4 @@ Drain application readers and writers before applying or rolling back the migrat
 
 Stop the app before the migration that turns rooms into [[places|places]], too: it renames the table and the agent tools. Its down step refuses while any place, a deleted one included, is deeper than a room, with the message "places rollback would lose places deeper than a room". The down step of the items migration drops the `items` table, so every item is lost.
 
-A reverse proxy's access log holds the address of each request. One address of the places feature carries text a member typed: the search (`/api/v1/search?q=`). The others carry identifiers only. Treat the proxy's logs as household data, or leave the query string out of them.
+A reverse proxy's access log holds the address of each request. One address of the places feature carries text a member typed: the search (`/api/v1/search?q=`), so the log records what members search for. The others, the paging cursor included, carry identifiers only. Treat the proxy's logs as household data, or leave the query string out of them.

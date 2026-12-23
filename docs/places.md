@@ -1,6 +1,6 @@
 # Places and items
 
-Status: Built. Members describe their home as a tree of places on the Things screen, keep items in places, find them, read the "Expiring soon" and "Running low" lists, give a task any place, print a label with a code for a place, and add a picture to Home, a place or an item. Agents have a tool for every operation.
+Status: Built. Members describe their home as a tree of places on the Things screen, keep items in places, find them, read the "Expiring soon" and "Running low" lists, give a task any place, print a label with a code for a place, and add a picture to Home, a place or an item. Agents have a tool for every operation except fetching a picture.
 
 The household describes its home as a tree of places and says where each thing is. A member can then answer "where is the drill?" from a phone.
 
@@ -34,7 +34,7 @@ Boxes are places, rounded boxes are items.
 - **One tree for the household.** Home exists from the start. A new household's Home is named in the language the household is created in ("Home", "Maison", "Casa"). It can be renamed from its own page, and it cannot be moved or deleted.
 - **Rooms joined the tree.** The rooms a household had became the places directly under Home, in the same order, with the same names, and their tasks kept them. A place moved deeper stops being a room; a place moved under Home becomes one.
 - **Depth.** A path has at most 10 places, Home included. Adding or moving a place that would go deeper is refused with a plain note, and "Add inside" is not offered at the tenth level.
-- **Name.** 1 to 40 characters, with the same rule for characters as a task's title ([[product#The editor, for a one-off task]]): at least one visible character, nothing invisible or control, every kind of space stored as one ordinary space. Two places inside the same place cannot have the same name, ignoring case and accents. Two places in different parts of the tree may share a name ("Top shelf").
+- **Name.** 1 to 40 characters, with the same rule for characters as a task's title ([[product#The editor, for a one-off task]]): at least one visible character, nothing invisible or control, every kind of space stored as one ordinary space. Two places inside the same place cannot have the same name, ignoring case ("Écurie" and "Ecurie" are two names). Two places in different parts of the tree may share a name ("Top shelf").
 - **Order.** The places inside a place have the household's order, changed by dragging a handle or with the arrow keys from the same handle. A new place and a moved place go last.
 - **Moving a place** to another place takes everything inside it along: its places and its items. A move into itself, or into a place inside itself, is refused. A move to where it already is does nothing.
 - **Deleting a place** asks for confirmation and names it. The places inside it take its spot one level up, in their order; its items move up one level too; the dialog says so. If a place that moves up would meet a place of the same name there, the delete is refused before the dialog, with a plain note; the member renames one first. Deletion follows [[product#Principles|"Deletion is final in the app"]]: the row is kept, marked.
@@ -60,7 +60,7 @@ Boxes are places, rounded boxes are items.
 - **Place.** An item is always somewhere. Home itself is a valid place for it ("somewhere in the house"); Home's items show on the Things screen.
 - **Moving** an item changes its place with the [[#Choosing a place|place choice]]. Editing an item never moves it.
 - **Quantity** is optional. When given it is a whole number from 0 to 9,999, with no unit ("Flour 1 kg" goes in the name). A row has "+" and "−" keys, so counting needs no form. An item without a quantity has no keys.
-- **Counting.** A run of presses is sent as one change, 0.7 seconds after the last press. Two members counting at the same time both count. The keys stop at 0 and 9,999. What is pending is sent when the member leaves the screen, hides the window or signs out.
+- **Counting.** A run of presses is sent as one change, 0.7 seconds after the last press. Two members counting at the same time both count. The keys stop at 0 and 9,999. What is pending is sent when the member leaves the screen, hides or closes the window, or signs out. Signing out waits at most 3 seconds for it; if a count may not have been saved, the sign-in screen says so, naming no item and no person.
 - **Expiry date** is optional. It is a day, read in the household's time zone.
 - **A place's list of items** is ordered by name, ignoring case and accents, 200 at a time with "Show more".
 - **Deleting** an item asks for confirmation and follows [[product#Principles|"Deletion is final in the app"]].
@@ -70,7 +70,7 @@ Boxes are places, rounded boxes are items.
 
 - The Find field on the Things screen looks in item names and place names. It does not look in notes.
 - It ignores case and accents, and the order of the words. Every word typed must match: a whole word, the start of a word, or the inside of one.
-- It forgives one typing mistake in a word of four letters or more: a wrong, missing, extra or swapped letter, or a left-out space between two words.
+- It forgives one typing mistake: a wrong, missing, extra or swapped letter, or a left-out space between two words. The typed word must have four letters or more to match a whole word this way, and five or more to match the start of a longer word.
 - Each result shows the full path. Choosing an item opens its place with the item marked; choosing a place opens it.
 - At most 50 results, the closest first, with a plain line when there are more.
 - The search is in the address (`?q=`), so a reload keeps it.
@@ -78,7 +78,7 @@ Boxes are places, rounded boxes are items.
 ## Expiring soon
 
 - A list of the items whose expiry date is in the next 7 days or has passed, nearest first (orchestrator's decision on the 7 days). "Today" is the household's day, and an open list follows when the day turns.
-- A date is said plainly: "Expires 28 Dec", "Expires today", "Expired 3 Dec".
+- A date is said plainly: "Expires 28 Dec", "Expires today, 23 Dec", "Expired 3 Dec".
 - It is in the app only. There is no email and no notification ([[product#Out of scope for v1]]).
 - **No blame.** A passed date is a fact about the item. The list never says who added or placed it, and counts nothing about people ([[product#Principles]]).
 
@@ -101,7 +101,7 @@ The two lists share one page with two tabs, opened from the Things screen. Each 
 
 ## Pictures
 
-- Home, each place and each item can have one picture. It shows on the place's page and the item's form, and small on rows, in Find and in the two lists.
+- Home, each place and each item can have one picture. It shows on the place's page and the item's form, and small on item rows, on item results in Find and in the two lists. A place's picture shows on its page only.
 - A member takes it with the phone's camera or chooses a file; on a touch screen these are two keys. A new item can hold its picture before it is first saved.
 - JPEG, PNG and WebP are accepted, judged by what the file contains and not by its name, up to 10 MB. Anything else is refused with a plain note that names the three formats; a phone's HEIC photo is among the refused, and phones usually convert when a web page asks for a picture. An animated WebP is refused; an animated PNG keeps its still frame.
 - **The server makes its own copies**: a picture of 1,600 px at most on its long side and a small one of 320 px, both JPEG. Everything the camera wrote into the file is gone, the location included. Transparent parts become white. Nothing of the original file is kept.
@@ -125,7 +125,7 @@ One component serves moving an item, moving a place and the task editor (owner's
 Owner's decisions of 2026-12-22, from the mockups in `design/mockups/arcade/` ([[design-brief#Mockups of places and items]]):
 
 - **The screen is called "Things"** ("Objets", "Cosas"). It is a fifth entry in the menu, after All tasks: before House in the computer's rail, before the Add key in the phone's bar ([[design-brief#Chosen direction: arcade]]).
-- **Home's screen is the Things screen itself**: the tree, Find, the keys to the two lists, and Home's own items (orchestrator's decision). Branches of the tree fold, and stay folded until sign-out.
+- **Home's screen is the Things screen itself**: the tree, Find, the keys to the two lists, and Home's own items (orchestrator's decision). Branches of the tree fold, and stay folded until sign-out or a reload of the page.
 - **The "Rooms" panel left House.** Rooms are managed on Things only.
 - A place has its own page: its items, the places inside it, and the keys to rename, move, delete and print a label.
 
@@ -142,7 +142,7 @@ Phone and computer layouts carry equal weight, as everywhere ([[design-brief]]).
 ## Live, and agents
 
 - Every change to places and items shows on the open screens of the household without a reload ([[live-updates#Real-time events]]): `places.changed` and `items.changed`.
-- **Agent tools are never optional** (owner's rule, 2026-12-22). Every operation shipped its MCP tool in the same pull request, and the same holds for what comes next.
+- **Agent tools are never optional** (owner's rule, 2026-12-22). Every operation shipped its MCP tool in the same pull request, and the same holds for what comes next. The one exception is fetching a picture's file: no tool returns a file ([[mcp#Files from an agent]]).
 - **The room tools were replaced.** One group, "Things", holds the twenty tools below in the household's switches and in a token's tools ([[product#On House]]). A household that had switched room tools off keeps the matching place tools off.
 - An agent gives a task a place through the task tools. It builds a label's address from `list_places`: the app's address, then `/things/` and the place's identifier.
 
@@ -202,7 +202,7 @@ The tables, policies, functions and lock order are in [[tenancy#Places and items
 
 ### Search
 
-Names are matched in the server process, over the household's current places and items read in one snapshot (orchestrator's decision, from the reviews). A trigram index was tried and dropped: row-level security kept the planner from using it well, and short words matched badly. With at most 22,000 names per household the cost is bounded, and the limits above bound how many searches run at once. Each name's folded form is stored (`name_key`), so a change to the folding rules needs a migration.
+Names are matched in the server process, over the household's current places and items read in one snapshot (orchestrator's decision, from the reviews). The reason given by the authors and accepted in review: under row-level security a trigram index is used poorly, and short words match badly with trigrams. With at most 22,000 names per household the cost is bounded, and the limits above bound how many searches run at once. The search folds names when it runs and stores nothing, so its rules can change without a migration. `name_key` serves two other things: the order of a list of items, and the uniqueness of a place's name among its neighbours.
 
 ### Going back
 
