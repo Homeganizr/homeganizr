@@ -1160,6 +1160,7 @@
     "removeText": "La photo de « {{name}} » est effacée. Tu pourras en ajouter une autre.",
     "wrongType": "Une photo doit être un fichier JPEG, PNG ou WebP.",
     "tooLarge": "Cette photo dépasse 10 Mo. Choisis-en une plus légère.",
+    "notAccepted": "Le serveur n'a pas accepté une photo aussi lourde.",
     "failed": "La photo n'a pas été enregistrée. Réessaie dans un instant.",
     "removeFailed": "La photo n'a pas pu être retirée. Réessaie dans un instant.",
     "thisItem": "cet objet",

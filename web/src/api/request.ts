@@ -10,9 +10,12 @@ export function serverError(error: unknown, status: number): Error {
   return Object.assign(new Error(`unexpected answer (${status})`), { status });
 }
 
-/** The body of an answer, or the error it carried. */
+/**
+ * The body of an answer, or the error it carried. A refusal with an empty body carries none, and keeps its status all
+ * the same.
+ */
 export function ensureOk<D>(res: { data?: D; error?: unknown; response: Response }): D {
-  if (res.error !== undefined) throw serverError(res.error, res.response.status);
+  if (res.error !== undefined || !res.response.ok) throw serverError(res.error, res.response.status);
   if (res.data === undefined) throw new Error("no answer");
   return res.data;
 }

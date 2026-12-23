@@ -1134,6 +1134,7 @@
     "removeText": "The picture of {{name}} is erased. You can add another one.",
     "wrongType": "A picture has to be a JPEG, PNG or WebP file.",
     "tooLarge": "That picture is larger than 10 MB. Choose a smaller one.",
+    "notAccepted": "The server did not accept a picture this large.",
     "failed": "The picture was not saved. Try again in a moment.",
     "removeFailed": "The picture could not be removed. Try again in a moment.",
     "thisItem": "this item",

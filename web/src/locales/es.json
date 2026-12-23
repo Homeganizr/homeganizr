@@ -1160,6 +1160,7 @@
     "removeText": "La foto de «{{name}}» se borra. Puedes añadir otra.",
     "wrongType": "La foto debe ser un archivo JPEG, PNG o WebP.",
     "tooLarge": "Esa foto pesa más de 10 MB. Elige una más ligera.",
+    "notAccepted": "El servidor no ha aceptado una foto tan pesada.",
     "failed": "La foto no se ha guardado. Inténtalo de nuevo en un momento.",
     "removeFailed": "No se ha podido quitar la foto. Inténtalo de nuevo en un momento.",
     "thisItem": "esta cosa",
