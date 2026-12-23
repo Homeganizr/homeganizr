@@ -4,7 +4,7 @@
 
 A web app for running a house: household tasks with flexible scheduling, and no blame.
 
-Members can create or join a household, manage rooms and members, and schedule and act on tasks from Now and Upcoming. Tasks can be one-off or repeat after completion or on a calendar. All tasks is still a placeholder. The full screen inventory and planned features are in the [product specification](docs/product.md#screens-in-v1).
+Members can create or join a household, manage members, schedule and act on tasks, and say where things are kept in a tree of places from Now and Upcoming. Tasks can be one-off or repeat after completion or on a calendar. All tasks is still a placeholder. The full screen inventory and planned features are in the [product specification](docs/product.md#screens-in-v1).
 
 ## Getting started
 
