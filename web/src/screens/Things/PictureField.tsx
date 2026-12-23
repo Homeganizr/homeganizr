@@ -140,11 +140,13 @@ export function PictureField({
     setRemoveFailed(null);
     const report = unsentReporter(queryClient);
     void (async () => {
+      // Set before the change: a held picture leaves the screen before `remove` has answered.
+      removing.current = true;
       try {
         await remove();
-        removing.current = true;
         setConfirming(false);
       } catch (error) {
+        removing.current = false;
         if (!here.current) return report({ what: "remove", name, error });
         // The server's words for these say how long to wait, or that it is not the picture's fault.
         const spoken =

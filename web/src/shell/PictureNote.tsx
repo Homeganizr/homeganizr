@@ -14,6 +14,11 @@ export function PictureNote() {
   useEffect(() => {
     if (unsent) note.current?.scrollIntoView?.({ block: "nearest" });
   }, [unsent]);
+  // The key goes with the note: the keyboard stays on the page.
+  function close() {
+    note.current?.closest("main")?.focus();
+    dismiss();
+  }
   return (
     <div role="status" aria-live="polite">
       {unsent ? (
@@ -24,7 +29,7 @@ export function PictureNote() {
               : t("picture.unremoved", { name: unsent.name })}
           </p>
           {unsent.what === "send" ? <p>{sendNote(t, unsent.error)}</p> : null}
-          <Button size="sm" onClick={dismiss}>
+          <Button size="sm" onClick={close}>
             {t("picture.dismiss")}
           </Button>
         </div>

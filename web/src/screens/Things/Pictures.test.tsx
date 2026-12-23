@@ -244,6 +244,7 @@ describe("a place's picture", () => {
     expect(screen.getByText("Server words.")).toBeVisible();
     await user.click(key("Dismiss"));
     expect(screen.queryByText("The picture of Garage was not saved.")).toBeNull();
+    expect(screen.getByRole("main")).toHaveFocus();
   });
 
   test("changed in another window, it follows", async () => {
@@ -346,9 +347,12 @@ describe("the item form", () => {
 
   test("a chosen picture can be taken back before saving, without a dialog", async () => {
     const { user } = await newSaw(() => noContent());
-    await user.click(key("Remove the picture"));
+    key("Remove the picture").focus();
+    await user.keyboard("{Enter}");
     await waitFor(() => expect(image("Saw")).toBeNull());
     expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(key("Add a picture")).toHaveFocus());
+    expect(await screen.findByText("Picture removed.")).toBeInTheDocument();
     expect(revoke).toHaveBeenCalledWith("blob:chosen");
   });
 
