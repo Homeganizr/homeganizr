@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Place — Homeganizr (arcade)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bungee&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="rail">
+    <a class="logo" href="index.html">HOME<b>GANIZR</b></a>
+
+    <nav class="nav nav--5" aria-label="Main">
+      <a class="nav__item" href="now.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM6 6h4v4H6z"/></svg>
+        Now
+      </a>
+      <a class="nav__item" href="upcoming.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z"/></svg>
+        Upcoming
+      </a>
+      <a class="nav__item" href="tasks.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>
+        All tasks
+      </a>
+      <a class="nav__item" href="places.html" data-places-link aria-current="page">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v4h10V3zM3 9v4h10V9zM6 4h4v2H6zM6 10h4v2H6z"/></svg>
+        <span data-places-name>Places</span>
+      </a>
+      <a class="nav__item nav__item--house" href="house.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>
+        House
+      </a>
+      <a class="nav__item nav__add" href="editor.html?new=1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z"/></svg>
+        Add<span class="sr-only"> task</span>
+      </a>
+    </nav>
+
+    <div class="rail__end">
+      <a class="btn btn--quiet btn--sm rail__house" href="house.html"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>House</a>
+    </div>
+    <div class="who">
+      <span class="avatar" aria-hidden="true">J</span>
+      <span class="rail__who-text"><b>Julien</b><a class="rail__signout" href="signin.html">Sign out</a></span>
+      <span class="sr-only">Signed in as Julien</span>
+    </div>
+    <div class="floor rail__floor" aria-hidden="true"></div>
+  </header>
+
+  <main class="main">
+    <nav class="crumbs" aria-label="Path" id="crumbs"></nav>
+    <div class="placehead">
+      <p class="px pagehead__eyebrow" id="kind">Place</p>
+      <h1 class="h1" id="name"></h1>
+      <form id="rename" class="lrow lrow--edit" hidden><div class="lrow__form"><label class="field"><span class="field__label">Name</span><input class="input" maxlength="40" required autocomplete="off"></label>
+        <p class="notice" role="status" id="rename-note" hidden></p>
+        <span class="lrow__keys"><button class="btn btn--primary btn--sm" type="submit">Save</button><button class="btn btn--quiet btn--sm" type="button" id="rename-cancel">Cancel</button></span></div></form>
+      <div class="hkeys" id="keys">
+        <button class="btn btn--quiet btn--sm" type="button" id="do-rename">Rename</button>
+        <button class="btn btn--quiet btn--sm" type="button" id="do-move">Move</button>
+        <a class="btn btn--quiet btn--sm" id="do-label" href="label.html">Print label</a>
+        <button class="btn btn--discard btn--sm" type="button" id="do-delete">Delete place</button>
+      </div>
+      <p class="notice" id="refusal" role="status" style="margin-top:14px" hidden></p>
+    </div>
+    <div class="pboard">
+      <section class="sect" aria-labelledby="h-items">
+        <div class="sect__head"><h2 class="h2" id="h-items">Things here</h2></div>
+        <ul class="lrows" id="items"></ul>
+        <div class="empty" id="noitems" hidden><svg class="empty__icon" viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v4h10V3zM3 9v4h10V9zM6 4h4v2H6zM6 10h4v2H6z"/></svg><span class="empty__title">Nothing here yet</span><p>Add a thing, or move one here from another place.</p></div>
+        <div class="hkeys" style="margin-top:14px"><a class="btn btn--primary" id="additem" href="item.html?new=1">Add item</a></div>
+      </section>
+      <div>
+        <section class="sect" aria-labelledby="h-kids">
+          <div class="sect__head"><h2 class="h2" id="h-kids">Places inside</h2></div>
+          <ul class="lrows" id="kids"></ul>
+          <p class="dim" id="nokids" hidden>No places inside this one.</p>
+          <form class="addrow" id="add-place">
+            <label class="px" for="new-place">Add a place inside</label>
+            <div class="addrow__line"><input class="input" id="new-place" maxlength="40" placeholder="Shelf, box, drawer…" autocomplete="off" required><button class="btn btn--secondary" type="submit">Add</button></div>
+            <p class="notice" id="add-note" role="status" hidden></p>
+          </form>
+          <p class="notice" id="deep" style="margin-top:14px" hidden>A path holds 10 places, Home included. No place can be added inside this one. Things can still go here.</p>
+        </section>
+        <section class="sect" aria-labelledby="h-pic" style="margin-top:32px">
+          <div class="sect__head"><h2 class="h2" id="h-pic">Picture</h2></div>
+          <div id="picture"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  var P = HG.P, esc = HG.esc, id = P[HG.params.get('p')] ? HG.params.get('p') : 'shelf';
+  var p = P[id], chain, mark = HG.params.get('mark');
+  var $ = function (x) { return document.getElementById(x); };
+  function head() {
+    chain = HG.chain(id);
+    document.title = p.name + ' — Homeganizr (arcade)';
+    $('name').textContent = p.name;
+    $('kind').textContent = id === 'home' ? 'The top of the house' : p.parent === 'home' ? 'Room' : 'Place';
+    $('crumbs').innerHTML = '<a href="places.html" data-places-name>' + (HG.params.get('name') === 'things' ? 'Things' : 'Places') + '</a>' +
+      chain.slice(0, -1).map(function (c) { return '<span aria-hidden="true">›</span><a href="place.html?p=' + c.id + '">' + esc(c.name) + '</a>'; }).join('');
+    $('do-label').href = 'label.html?p=' + id;
+    $('additem').href = 'item.html?new=1&p=' + id;
+    $('do-move').hidden = $('do-delete').hidden = id === 'home';
+    var deep = chain.length >= 10;
+    $('add-place').hidden = deep; $('deep').hidden = !deep;
+  }
+  function kids() {
+    $('kids').innerHTML = p.kids.map(function (k) {
+      return '<li class="lrow"><button class="lrow__handle" data-sort type="button" aria-label="Move ' + esc(P[k].name) + '">' + HG.GRIP + '</button><span class="lrow__main"><a class="lrow__name task__title" href="place.html?p=' + k + '">' + esc(P[k].name) + '</a></span></li>';
+    }).join('');
+    $('nokids').hidden = p.kids.length > 0;
+  }
+  head(); kids();
+  var list = HG.itemsIn(id);
+  $('items').innerHTML = list.map(function (i) { return HG.itemRow(i, i.id === mark); }).join('');
+  $('noitems').hidden = list.length > 0;
+  HG.picture($('picture'), id === 'shelf' || id === 'garage', 'place', p.name);
+
+  function taken(parent, name, self) { return P[parent].kids.some(function (k) { return k !== self && P[k].name.toLowerCase() === name.toLowerCase(); }); }
+  var rename = $('rename'), input = rename.querySelector('input');
+  function close() { rename.hidden = true; $('keys').hidden = false; $('name').hidden = false; $('rename-note').hidden = true; $('do-rename').focus(); }
+  $('do-rename').addEventListener('click', function () { rename.hidden = false; $('keys').hidden = true; $('name').hidden = true; input.value = p.name; input.focus(); input.select(); });
+  $('rename-cancel').addEventListener('click', close);
+  rename.addEventListener('keydown', function (e) { if (e.key === 'Escape') close(); });
+  rename.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = input.value.trim();
+    if (!v) return;
+    if (p.parent && taken(p.parent, v, id)) { $('rename-note').textContent = P[p.parent].name + ' already has a place with that name.'; $('rename-note').hidden = false; return; }
+    p.name = v; head(); close(); HG.say('Renamed to ' + v + '.');
+  });
+  $('add-place').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = $('new-place').value.trim(), note = $('add-note');
+    if (!v) return;
+    var dup = taken(id, v);
+    note.hidden = !dup; note.textContent = dup ? p.name + ' already has a place with that name.' : '';
+    if (dup) return;
+    var nid = 'new' + Object.keys(P).length;
+    P[nid] = { id: nid, name: v, parent: id, kids: [] }; p.kids.push(nid);
+    $('new-place').value = ''; kids(); HG.say(v + ' added.');
+  });
+  $('do-move').addEventListener('click', function () {
+    HG.pick({ title: 'Move ' + p.name, verb: 'Move here', start: p.parent, moving: id, done: function (to) {
+      var old = P[p.parent]; old.kids.splice(old.kids.indexOf(id), 1); p.parent = to; P[to].kids.push(id); head(); HG.say(p.name + ' moved to ' + P[to].name + '.');
+    } });
+  });
+  $('do-delete').addEventListener('click', function () {
+    var up = P[p.parent];
+    var clash = p.kids.filter(function (k) { return taken(up.id, P[k].name, id); })[0];
+    var note = $('refusal');
+    if (clash) {
+      note.textContent = 'Can’t delete ' + p.name + ' yet. ' + up.name + ' already has a place called ' + P[clash].name + ', and the one inside ' + p.name + ' would move up next to it. Rename one of them first.';
+      note.hidden = false; return;
+    }
+    note.hidden = true;
+    HG.confirm({ bar: 'Delete place', title: 'Delete ' + p.name + '?', text: 'What it holds moves up to ' + up.name + ': its places, its things and its tasks. This cannot be undone.', keep: 'Keep it', go: 'Delete place' },
+      function () { location.href = 'place.html?p=' + up.id; });
+  });
+  if (HG.params.get('show') === 'delete') $('do-delete').click();
+  if (HG.params.get('show') === 'move') $('do-move').click();
+})();
+</script>
+</body>
+</html>

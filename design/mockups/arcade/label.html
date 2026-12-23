@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Print label — Homeganizr (arcade)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bungee&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="rail">
+    <a class="logo" href="index.html">HOME<b>GANIZR</b></a>
+
+    <nav class="nav nav--5" aria-label="Main">
+      <a class="nav__item" href="now.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v10h10V3zM6 6h4v4H6z"/></svg>
+        Now
+      </a>
+      <a class="nav__item" href="upcoming.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 2h14v13H1zM3 6v7h10V6zM4 0h2v3H4zM10 0h2v3h-2z"/></svg>
+        Upcoming
+      </a>
+      <a class="nav__item" href="tasks.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>
+        All tasks
+      </a>
+      <a class="nav__item" href="places.html" data-places-link aria-current="page">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v4h10V3zM3 9v4h10V9zM6 4h4v2H6zM6 10h4v2H6z"/></svg>
+        <span data-places-name>Places</span>
+      </a>
+      <a class="nav__item nav__item--house" href="house.html">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>
+        House
+      </a>
+      <a class="nav__item nav__add" href="editor.html?new=1">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 1h4v5h5v4h-5v5H6v-5H1V6h5z"/></svg>
+        Add<span class="sr-only"> task</span>
+      </a>
+    </nav>
+
+    <div class="rail__end">
+      <a class="btn btn--quiet btn--sm rail__house" href="house.html"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>House</a>
+    </div>
+    <div class="who">
+      <span class="avatar" aria-hidden="true">J</span>
+      <span class="rail__who-text"><b>Julien</b><a class="rail__signout" href="signin.html">Sign out</a></span>
+      <span class="sr-only">Signed in as Julien</span>
+    </div>
+    <div class="floor rail__floor" aria-hidden="true"></div>
+  </header>
+
+  <main class="main">
+    <a class="btn btn--quiet btn--sm backlink" id="back" href="places.html"><span aria-hidden="true">◄</span> Back</a>
+    <div class="pagehead noprint"><div><p class="px pagehead__eyebrow">Stick it on the place</p><h1 class="h1">Print label</h1><p class="pagehead__sub">Scan the code with a phone to open this place here.</p></div></div>
+    <div class="labelsheet">
+      <svg id="qr" viewBox="0 0 25 25" role="img" aria-label="QR code that opens this place"></svg>
+      <h2 id="name"></h2>
+      <p id="path"></p>
+    </div>
+    <div class="hkeys noprint" style="margin-top:20px"><button class="btn btn--primary" type="button" onclick="window.print()">Print</button></div>
+  </main>
+</div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  var id = HG.P[HG.params.get('p')] ? HG.params.get('p') : 'shelf', p = HG.P[id];
+  document.getElementById('back').href = 'place.html?p=' + id;
+  document.getElementById('back').innerHTML = '<span aria-hidden="true">◄</span> ' + HG.esc(p.name);
+  document.getElementById('name').textContent = p.name;
+  document.getElementById('path').innerHTML = HG.pathHtml(id);
+  /* A drawn stand-in, not a readable code. */
+  var d = '', seed = 7;
+  function finder(x, y) { d += 'M' + x + ' ' + y + 'h7v7h-7zM' + (x + 1) + ' ' + (y + 1) + 'v5h5v-5zM' + (x + 2) + ' ' + (y + 2) + 'h3v3h-3z'; }
+  finder(0, 0); finder(18, 0); finder(0, 18);
+  for (var y = 0; y < 25; y++) for (var x = 0; x < 25; x++) {
+    seed = (seed * 73 + 41) % 997;
+    if ((x < 8 && y < 8) || (x > 16 && y < 8) || (x < 8 && y > 16)) continue;
+    if (seed % 2) d += 'M' + x + ' ' + y + 'h1v1h-1z';
+  }
+  document.getElementById('qr').innerHTML = '<path fill-rule="evenodd" d="' + d + '"/>';
+})();
+</script>
+</body>
+</html>
