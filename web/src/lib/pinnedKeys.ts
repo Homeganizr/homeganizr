@@ -44,6 +44,8 @@ export const keepClearOfKeys = {
     if (event.currentTarget.contains(event.target) && event.target.matches(":focus-visible")) reveal(event.target);
   },
   onClick(event: MouseEvent<HTMLElement>) {
-    if (event.currentTarget.contains(event.target as Node)) reveal(event.target);
+    // Only a press on a control: a tap on a hint or on blank space moves nothing.
+    const control = (event.target as Element).closest("input, textarea, select, button, a, label");
+    if (control && event.currentTarget.contains(control)) reveal(control);
   },
 };
