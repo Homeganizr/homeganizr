@@ -187,8 +187,7 @@
   if (form) HG.refresh();
 })();
 
-/* Places and items (planned feature): sample tree, shared rows, the place picker and the mockup-only variants.
-   Query switches: ?name=things, ?nav=top, ?picker=tree. */
+/* Places and items (planned feature): sample tree, shared rows and the place picker. */
 (function () {
   'use strict';
   var HG = window.HG;
@@ -336,11 +335,9 @@
 
   /* ---- choosing a place -------------------------------------------------
      o: { title, verb, start, moving (place id being moved), done(id), cancel() }
-     Default "steps": one level at a time, with the path above and a search field. ?picker=tree: the whole tree. */
+     One level at a time, with the path above and a search field. */
   HG.picker = function (host, o) {
-    var tree = (o.mode || params.get('picker')) === 'tree';
-    var here = o.start || 'home', q = '', open = {};
-    HG.chain(here).forEach(function (p) { open[p.id] = true; });
+    var here = o.start || 'home', q = '';
     function inside(id) { return o.moving && HG.chain(id).some(function (p) { return p.id === o.moving; }); }
     function refusal(id) {
       if (inside(id)) return 'A place can’t go inside itself.';
@@ -354,22 +351,12 @@
     function key(id, label, sub, extra) {
       return '<button type="button" class="btn btn--quiet picker__key' + (extra || '') + '" data-to="' + id + '"><span class="picker__name">' + label + (sub ? '<span class="lrow__sub">' + sub + '</span>' : '') + '</span>';
     }
-    function branch(id, level) {
-      var p = P[id], has = p.kids.length;
-      var row = '<li style="--lvl:' + Math.min(level, 5) + '" class="picker__node">' +
-        (has ? '<button type="button" class="btn btn--quiet btn--sm picker__fold" data-fold="' + id + '" aria-expanded="' + !!open[id] + '" aria-label="' + (open[id] ? 'Close ' : 'Open ') + esc(p.name) + '">' + (open[id] ? '−' : '+') + '</button>' : '<span class="picker__fold"></span>') +
-        key(id, esc(p.name), inside(id) ? 'Can’t move here' : '', id === here ? ' is-on' : '') + '</button></li>';
-      if (has && open[id]) p.kids.forEach(function (k) { row += branch(k, level + 1); });
-      return row;
-    }
     function draw(focus) {
-      path.hidden = tree || !!q;
+      path.hidden = !!q;
       path.innerHTML = HG.chain(here).map(function (p) { return '<button type="button" class="btn btn--quiet btn--sm" data-to="' + p.id + '"' + (p.id === here ? ' aria-current="location"' : '') + '>' + esc(p.name) + '</button>'; }).join('<span aria-hidden="true">›</span>');
       if (q) {
         var hits = Object.keys(P).filter(function (id) { return HG.matches(P[id].name, q); });
         list.innerHTML = hits.length ? hits.map(function (id) { return '<li>' + key(id, esc(P[id].name), esc(HG.pathText(id))) + '</button></li>'; }).join('') : '<li class="picker__none">No place is called that.</li>';
-      } else if (tree) {
-        list.innerHTML = branch('home', 0);
       } else {
         list.innerHTML = P[here].kids.length ? P[here].kids.map(function (id) { return '<li>' + key(id, esc(P[id].name), inside(id) ? 'Can’t move here' : '') + '<span class="picker__go" aria-hidden="true">›</span></button></li>'; }).join('') : '<li class="picker__none">No places inside ' + esc(P[here].name) + '.</li>';
       }
@@ -383,11 +370,10 @@
     host.firstChild.addEventListener('click', function (e) {
       var b = e.target.closest('button');
       if (!b) return;
-      if (b.hasAttribute('data-fold')) { var id = b.getAttribute('data-fold'); open[id] = !open[id]; draw('[data-fold="' + id + '"]'); }
-      else if (b.hasAttribute('data-to')) {
+      if (b.hasAttribute('data-to')) {
         here = b.getAttribute('data-to');
-        if (q) { q = ''; input.value = ''; HG.chain(here).forEach(function (p) { open[p.id] = true; }); }
-        draw(tree ? '.picker__key[data-to="' + here + '"]' : '.nothing');
+        if (q) { q = ''; input.value = ''; }
+        draw('[aria-current="location"]');
         HG.say(HG.pathText(here) + ' chosen.');
       } else if (b.hasAttribute('data-cancel')) { if (o.cancel) o.cancel(); }
       else if (b.hasAttribute('data-ok') && ok.getAttribute('aria-disabled') !== 'true') o.done(here);
@@ -404,7 +390,7 @@
     d.addEventListener('close', function () { d.remove(); if (from) from.focus(); });
     HG.picker(d.querySelector('.dialog__host'), { verb: o.verb, start: o.start, moving: o.moving, cancel: function () { d.close(); }, done: function (id) { d.close(); o.done(id); } });
     d.showModal();
-    var at = d.querySelector('[aria-current="location"]') || d.querySelector('.picker__key.is-on');
+    var at = d.querySelector('[aria-current="location"]');
     if (at) at.focus(); // not the search field: a phone would open its keyboard over the list
   };
 
@@ -421,32 +407,4 @@
     if (n.indexOf(q) > -1) return true;
     return q.length > 3 && n.split(/\s+/).some(function (w) { return near(w.slice(0, q.length), q) || near(w, q); });
   };
-
-  /* ---- mockup-only variants: the screen's name and where it sits in the menu ---- */
-  var link = document.querySelector('[data-places-link]');
-  if (link) {
-    if (params.get('name') === 'things') {
-      document.querySelectorAll('[data-places-name]').forEach(function (el) { el.textContent = 'Things'; });
-      document.title = document.title.replace(/^Places/, 'Things');
-    }
-    if (params.get('nav') === 'top') {
-      var end = document.querySelector('.rail__end'), copy = document.createElement('a');
-      copy.className = 'btn btn--quiet btn--sm rail__house';
-      copy.href = link.getAttribute('href');
-      if (link.hasAttribute('aria-current')) copy.setAttribute('aria-current', 'page');
-      copy.textContent = link.textContent.trim();
-      end.insertBefore(copy, end.firstChild);
-      link.parentNode.classList.remove('nav--5');
-      link.classList.add('nav__item--house'); // phone bar back to four; the computer rail keeps it
-    }
-    var keep = ['name', 'nav', 'picker'].filter(function (k) { return params.has(k); });
-    if (keep.length) document.addEventListener('click', function (e) {
-      var a = e.target.closest('a[href]');
-      if (!a) return;
-      var u = new URL(a.getAttribute('href'), location.href);
-      if (!/\/(places|place|item|lists|label|choose|house)\.html$/.test(u.pathname)) return;
-      keep.forEach(function (k) { if (!u.searchParams.has(k)) u.searchParams.set(k, params.get(k)); });
-      a.href = u.href;
-    }, true);
-  }
 })();

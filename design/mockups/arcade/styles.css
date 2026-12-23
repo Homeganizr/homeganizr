@@ -1520,8 +1520,8 @@ a.minical__day.is-off { border-color: transparent; background: none; box-shadow:
   .nav--5 .nav__item { padding: 4px 1px; font-size: 0.625rem; letter-spacing: 0; }
 }
 
-@media (max-width: 359px) {
-  .nav.nav--5 { grid-template-columns: repeat(4, minmax(0, 1fr)) 46px; gap: 5px; padding-left: 5px; padding-right: 9px; }
+@media (max-width: 374px) {
+  .nav.nav--5 { grid-template-columns: repeat(4, minmax(0, 1fr)) 48px; gap: 5px; padding-left: 5px; padding-right: 9px; }
   .nav--5 .nav__item { padding: 4px 0; border-width: 1px; font-size: 0.5625rem; }
 }
 
@@ -1542,7 +1542,7 @@ a.minical__day.is-off { border-color: transparent; background: none; box-shadow:
 .tree { display: grid; gap: 8px; }
 .tree li { display: flex; align-items: center; gap: 8px; min-height: 56px; margin-left: calc(var(--lvl, 0) * 14px); padding: 6px 10px 6px 8px; border: 2px solid var(--line); border-radius: var(--r-2); background: var(--page); }
 .tree a { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; padding: 8px 0; }
-.tree .btn, .picker__fold { flex: none; width: 36px; padding: 0; }
+.tree .btn { flex: none; width: 36px; padding: 0; }
 .tree__gap { flex: none; width: 36px; }
 .tree .tree__home { border-color: var(--cyan-deep); }
 
@@ -1592,9 +1592,7 @@ a.minical__day.is-off { border-color: transparent; background: none; box-shadow:
 .picker__key { display: flex; width: 100%; min-width: 0; justify-content: space-between; min-height: 48px; padding: 6px 14px; text-align: left; white-space: normal; font-family: var(--font-body); font-weight: 700; font-size: 1rem; line-height: 1.25; }
 .picker__name { min-width: 0; overflow-wrap: anywhere; }
 .picker__name .lrow__sub { font-weight: 400; }
-.picker__key.is-on { border-color: var(--cyan); background: var(--well); color: var(--cyan); }
 .picker__go { font-size: 1.5rem; line-height: 1; color: var(--cyan); }
-.picker__node { display: flex; gap: 10px; margin-left: calc(var(--lvl) * 16px); }
 .picker__none { padding: 12px; color: var(--text-dim); text-align: center; border: 2px dashed var(--ink-500); border-radius: var(--r-2); }
 .picker__foot { display: grid; gap: 8px; padding: 10px 18px 16px 14px; border-top: 2px solid var(--line); background: var(--surface); }
 .picker__chosen { font-size: var(--fs-small); color: var(--text-dim); overflow-wrap: anywhere; }
@@ -1614,17 +1612,6 @@ a.minical__day.is-off { border-color: transparent; background: none; box-shadow:
   .app { display: block; }
   .main { padding: 0; }
   .labelsheet { border: 2px solid var(--ink-950); }
-}
-
-/* Variant: two keys in the phone's top bar. */
-@media (max-width: 359px) {
-  .rail:has(.rail__house ~ .rail__house) .avatar { display: none; }
-}
-@media (max-width: 479px) {
-  .rail__end .rail__house ~ .rail__house svg { display: none; }
-  .rail__end:has(.rail__house ~ .rail__house) { gap: 8px; }
-  .rail:has(.rail__house ~ .rail__house) { gap: 8px; padding-left: 12px; padding-right: 10px; }
-  .rail:has(.rail__house ~ .rail__house) .logo { font-size: 1.0625rem; }
 }
 
 @media (min-width: 1000px) {

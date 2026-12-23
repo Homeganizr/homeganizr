@@ -28,9 +28,9 @@
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>
         All tasks
       </a>
-      <a class="nav__item" href="places.html" data-places-link aria-current="page">
+      <a class="nav__item" href="things.html" aria-current="page">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v4h10V3zM3 9v4h10V9zM6 4h4v2H6zM6 10h4v2H6z"/></svg>
-        <span data-places-name>Places</span>
+        <span>Things</span>
       </a>
       <a class="nav__item nav__item--house" href="house.html">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>
@@ -108,7 +108,7 @@
     document.title = p.name + ' — Homeganizr (arcade)';
     $('name').textContent = p.name;
     $('kind').textContent = id === 'home' ? 'The top of the house' : p.parent === 'home' ? 'Room' : 'Place';
-    $('crumbs').innerHTML = '<a href="places.html" data-places-name>' + (HG.params.get('name') === 'things' ? 'Things' : 'Places') + '</a>' +
+    $('crumbs').innerHTML = '<a href="things.html">Things</a>' +
       chain.slice(0, -1).map(function (c) { return '<span aria-hidden="true">›</span><a href="place.html?p=' + c.id + '">' + esc(c.name) + '</a>'; }).join('');
     $('do-label').href = 'label.html?p=' + id;
     $('additem').href = 'item.html?new=1&p=' + id;

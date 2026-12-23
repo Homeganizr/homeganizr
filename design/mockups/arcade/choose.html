@@ -28,9 +28,9 @@
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 2h2v2H1zM5 2h10v2H5zM1 7h2v2H1zM5 7h10v2H5zM1 12h2v2H1zM5 12h10v2H5z"/></svg>
         All tasks
       </a>
-      <a class="nav__item" href="places.html" data-places-link aria-current="page">
+      <a class="nav__item" href="things.html" aria-current="page">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h14v14H1zM3 3v4h10V3zM3 9v4h10V9zM6 4h4v2H6zM6 10h4v2H6z"/></svg>
-        <span data-places-name>Places</span>
+        <span>Things</span>
       </a>
       <a class="nav__item nav__item--house" href="house.html">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 6h-2v8H9v-4H7v4H3V7H1z"/></svg>
@@ -54,8 +54,7 @@
   </header>
 
   <main class="main">
-    <div class="pagehead"><div><p class="px pagehead__eyebrow">Moving, and later in the task editor</p><h1 class="h1">Choose a place</h1><p class="pagehead__sub" id="sub"></p></div></div>
-    <nav class="variant" aria-label="Mockup: variants"><span class="px">Mockup: compare</span><a class="btn btn--quiet btn--sm" href="choose.html" data-v="steps">One level at a time</a><a class="btn btn--quiet btn--sm" href="choose.html?picker=tree" data-v="tree">Whole tree</a></nav>
+    <div class="pagehead"><div><p class="px pagehead__eyebrow">Moving, and later in the task editor</p><h1 class="h1">Choose a place</h1><p class="pagehead__sub">One level at a time, the path above, and a search to jump.</p></div></div>
     <div class="picker--page" id="host"></div>
   </main>
 </div>
@@ -63,9 +62,6 @@
 <script src="app.js"></script>
 <script>
 (function () {
-  var tree = HG.params.get('picker') === 'tree';
-  document.querySelector('[data-v="' + (tree ? 'tree' : 'steps') + '"]').setAttribute('aria-current', 'page');
-  document.getElementById('sub').textContent = tree ? 'Variant: every place in one indented list, opened branch by branch.' : 'Recommended: one level at a time, the path above, and a search to jump.';
   var start = HG.P[HG.params.get('p')] ? HG.params.get('p') : 'garage';
   HG.picker(document.getElementById('host'), { verb: 'Move here', start: start, done: function (id) { HG.say('Moved to ' + HG.P[id].name + '.'); } });
 })();
