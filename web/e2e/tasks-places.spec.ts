@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { callTool, makeToken } from "./agents";
 import { createPath } from "./places";
-import { expect } from "./support";
+import { expect, pressTab } from "./support";
 import {
   addDays,
   computer,
@@ -45,7 +45,7 @@ for (const viewport of [phone, computer]) {
         // The keys of a level follow its path key, so Tab reaches them without a mouse.
         const key = dialog.getByRole("listitem").getByRole("button", { name, exact: true });
         for (let presses = 0; presses < 6 && !(await key.evaluate((e) => e === document.activeElement)); presses++)
-          await page.keyboard.press("Tab");
+          await pressTab(page);
         await expect(key, `${name} is reached from ${level}`).toBeFocused();
         await page.keyboard.press("Enter");
         await expect(dialog.getByRole("button", { name, exact: true })).toBeFocused();

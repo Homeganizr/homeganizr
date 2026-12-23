@@ -1,5 +1,5 @@
 import type { components } from "../src/api/gen/schema";
-import { createMember, expect, test, words } from "./support";
+import { createMember, expect, test, words, pressTab } from "./support";
 import { clock, computer, createRoom, phone } from "./tasks";
 
 const cases = [
@@ -125,7 +125,7 @@ for (const scenario of cases) {
       await expect.poll(() => reads).toBe(2);
       if (timeZone === "America/New_York") {
         await today.getByRole("checkbox").focus();
-        await page.keyboard.press("Tab");
+        await pressTab(page);
         await expect(today.getByRole("link", { name: planned.title })).toBeFocused();
       }
 
@@ -325,10 +325,10 @@ for (const viewport of [phone, computer]) {
           await expect(title).not.toHaveCSS("outline-style", "solid");
         } else {
           await today.getByRole("checkbox").focus();
-          await page.keyboard.press("Tab");
+          await pressTab(page);
           await expect(title).toBeFocused();
           if (focused === "Discard") {
-            await page.keyboard.press("Tab");
+            await pressTab(page);
             await expect(today.getByRole("button", { name: discardName })).toBeFocused();
           }
         }
@@ -359,7 +359,8 @@ for (const viewport of [phone, computer]) {
             expect(
               bounds!.y + bounds!.height + ring,
               "bottom of the focus ring above the fixed navigation",
-            ).toBeLessThanOrEqual(nav!.y);
+              // half a pixel: WebKit scrolls by whole pixels while the layout is in fractions of one
+            ).toBeLessThanOrEqual(nav!.y + 0.5);
           }
         }
         if (viewport === computer || focused !== "Discard")

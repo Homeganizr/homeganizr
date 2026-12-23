@@ -1,7 +1,7 @@
 import type { APIRequestContext, Browser, Page } from "@playwright/test";
 import { callTool, makeToken } from "./agents";
 import { createPath } from "./places";
-import { createMember, expect, newBrowserContext, open, test, type Member, words } from "./support";
+import { createMember, expect, newBrowserContext, open, test, type Member, words, pressTab } from "./support";
 import {
   addDays,
   calmTimeZone,
@@ -167,7 +167,7 @@ for (const viewport of [phone, computer]) {
       await expect(heading(page, "Running low")).toBeFocused();
       await expect(plus(page, "Batteries")).toBeVisible();
       for (let step = 0; step < 6 && !(await plus(page, "Batteries").evaluate((e) => e === document.activeElement));) {
-        await page.keyboard.press("Tab");
+        await pressTab(page);
         step++;
       }
       await expect(plus(page, "Batteries")).toBeFocused();

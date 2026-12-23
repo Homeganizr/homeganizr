@@ -148,6 +148,15 @@ export async function finishSignup(page: Page, email: string, pass = password, l
 }
 
 /** Goes to a screen and waits for its heading, so that nothing is typed before the app has drawn. */
+/**
+ * Tab to the next control, or back with Shift. WebKit on macOS keeps plain Tab for text fields and menus, as Safari
+ * does; Option+Tab there goes through every control.
+ */
+export async function pressTab(page: Page, { back = false }: { back?: boolean } = {}) {
+  const webkit = page.context().browser()?.browserType().name() === "webkit" && process.platform === "darwin";
+  await page.keyboard.press(`${webkit ? "Alt+" : ""}${back ? "Shift+" : ""}Tab`);
+}
+
 export async function open(page: Page, path: string, heading: string | RegExp) {
   await page.goto(path);
   await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();

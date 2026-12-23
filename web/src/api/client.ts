@@ -7,7 +7,8 @@ export const api = createClient<paths>({
   baseUrl: window.location.origin,
   // Looked up at each call, so a test can replace fetch after this module is loaded.
   // The session cookie travels with every request: same origin, through the dev proxy in development.
-  fetch: (request) => globalThis.fetch(request),
+  // `keepalive` is named again: Firefox drops a Request sent while its tab closes when only the Request carries it.
+  fetch: (request) => globalThis.fetch(request, request.keepalive ? { keepalive: true } : undefined),
 });
 
 /** Every request names the current language, so server-made text comes back in it. */

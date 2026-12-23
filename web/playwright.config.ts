@@ -26,6 +26,13 @@ const backendPort = process.env.E2E_BACKEND_PORT;
 const closedPort = process.env.E2E_CLOSED_BACKEND_PORT;
 const releasePort = process.env.E2E_RELEASE_WEB_PORT;
 const smtpRelayPort = process.env.E2E_SMTP_RELAY_PORT;
+// Which engine runs the specs: Chromium unless E2E_ENGINE names another of Playwright's (install it first with
+// `PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install firefox webkit`). Window sizes are set by the specs themselves.
+// Playwright's WebKit is not Safari on an iPhone.
+const engines = { chromium: "Desktop Chrome", firefox: "Desktop Firefox", webkit: "Desktop Safari" } as const;
+const engine = process.env.E2E_ENGINE || "chromium";
+if (!(engine in engines))
+  throw new Error(`E2E_ENGINE must be one of ${Object.keys(engines).join(", ")}, not ${engine}`);
 // The backend scripts/e2e.mjs builds before every run (one binary: the specs only look at the version of the first server).
 const backendBinary = "../bin/homeganizr-e2e";
 
@@ -67,7 +74,7 @@ export default defineConfig({
   use: {
     trace: process.env.CI ? "on-first-retry" : "off",
     baseURL: `http://localhost:${port}`,
-    ...devices["Desktop Chrome"],
+    ...devices[engines[engine as keyof typeof engines]],
     // The browser language is pinned, so the specs read English whatever the machine is set to.
     locale: "en-US",
   },
