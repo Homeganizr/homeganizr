@@ -45,13 +45,13 @@ for (const viewport of [phone, computer]) {
         await expect(editor.title(page)).toHaveValue("Pull weeds");
         await expect(editor.notes(page)).toHaveValue("Back garden");
         await expect(editor.date(page)).toHaveValue(today);
-        await expect(editor.room(page)).toHaveText(/Kitchen/);
+        await expect(editor.place(page)).toHaveText("Home › Kitchen");
         await expect(page.getByRole("radio", { name: member.name, exact: true })).toBeChecked();
 
         // title, notes and room first: it stays where it is
         await editor.title(page).fill("Pull the weeds");
         await editor.notes(page).fill("Front and back");
-        await editor.room(page).selectOption({ label: "Garage" });
+        await editor.choosePlace(page, "Garage");
         await editor.save(page).click();
         await expect(page).toHaveURL(/\/now$/);
         await expect(titles(page, "Today")).toHaveText(["Pull the weeds"]);
@@ -73,7 +73,7 @@ for (const viewport of [phone, computer]) {
         // empty the person, the room and the notes; no date
         await now.title(page, "Pull the weeds").click();
         await editor.choose(page, "Nobody");
-        await editor.room(page).selectOption({ label: "No room" });
+        await editor.choosePlace(page);
         await editor.notes(page).fill("");
         await editor.choose(page, "No date");
         await editor.save(page).click();
@@ -86,7 +86,7 @@ for (const viewport of [phone, computer]) {
         await page.reload();
         await now.title(page, "Pull the weeds").click();
         await expect(editor.notes(page)).toHaveValue("");
-        await expect(editor.room(page)).toHaveValue("");
+        await expect(editor.place(page)).toHaveText("No place");
         await expect(page.getByRole("radio", { name: "Nobody", exact: true })).toBeChecked();
         await expect(page.getByRole("radio", { name: "No date", exact: true })).toBeChecked();
         await expect(editor.date(page)).toHaveCount(0);
@@ -180,16 +180,16 @@ for (const viewport of [phone, computer]) {
     });
 
     signedIn(
-      "a room removed while the editor is open falls back, visibly, to No room, and saving works",
+      "a room removed while the editor is open falls back, visibly, to No place, and saving works",
       async ({ page, context }) => {
         const cellar = await createRoom(context.request, "Cellar");
         await page.goto("/tasks/new");
-        await editor.room(page).selectOption({ label: "Cellar" });
+        await editor.choosePlace(page, "Cellar");
         await editor.title(page).fill("Sort the cellar");
         const gone = await context.request.delete(`/api/v1/places/${cellar.id}`);
         expect(gone.status()).toBe(204);
-        await expect(editor.room(page)).toHaveValue("");
-        await expect(page.locator("aside")).toContainText("No room");
+        await expect(editor.place(page)).toHaveText("No place");
+        await expect(page.locator("aside")).toContainText("No place");
         await expect(editor.title(page)).toHaveValue("Sort the cellar");
         await editor.add(page).click();
         await expect(page).toHaveURL(/\/now$/);

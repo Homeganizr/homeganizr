@@ -63,12 +63,13 @@ type Task struct {
 	UpdatedAt time.Time
 }
 
-// ListedTask is a task with what a row of a list shows of it: its member and
-// room when it has them.
+// ListedTask is a task with what a row of a list shows of it: its member,
+// place and the room of that place when it has them.
 type ListedTask struct {
 	Task     Task    // without its notes: a list does not show them
 	Assignee *Member // ID, Name and Colour only
 	Room     *Room   // ID and Name only
+	Place    *TaskPlace
 }
 
 // TaskFields is a task's definition as it is written, to create a task or to
@@ -177,13 +178,14 @@ type ClosedOccurrence struct {
 const MaxRecorded = schedule.RecordWindowDays + 1
 
 // NowOccurrence is an open occurrence with what Now shows of it: its task,
-// and the task's member and room when it has them.
+// and the task's member, place and room when it has them.
 type NowOccurrence struct {
 	ID       uuid.UUID
 	Due      schedule.Date
 	Task     Task    // without its notes: Now does not show them
 	Assignee *Member // ID, Name and Colour only
 	Room     *Room   // ID and Name only
+	Place    *TaskPlace
 }
 
 // OccurrenceRepository stores the occurrences of the transaction's

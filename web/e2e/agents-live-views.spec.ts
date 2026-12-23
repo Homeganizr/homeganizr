@@ -30,7 +30,10 @@ for (const viewport of [phone, computer]) {
           const token = await makeToken(context.request, { name: "Live views", access: "read_write" });
           const today = await householdToday(context.request);
           const tomorrow = addDays(today, 1);
-          const make = async (title: string, extra: { assignee_id?: string; room_id?: string; when?: object } = {}) => {
+          const make = async (
+            title: string,
+            extra: { assignee_id?: string; place_id?: string; when?: object } = {},
+          ) => {
             const { when, ...rest } = extra;
             const result = await callTool(request, token.secret, "create_task", {
               body: { title, schedule: { kind: "oneOff", when: when ?? { mode: "noDate" } }, ...rest },
@@ -90,8 +93,8 @@ for (const viewport of [phone, computer]) {
           await expect(heading(all, "All tasks")).toBeVisible();
           await allLive.connected();
           await pick(all, "Kitchen");
-          const kitchenTask = await make("Agent kitchen job", { room_id: kitchen.id });
-          await make("Agent garage job", { room_id: garage.id });
+          const kitchenTask = await make("Agent kitchen job", { place_id: kitchen.id });
+          await make("Agent garage job", { place_id: garage.id });
           await expect(seen(all, "Agent kitchen job")).toBeVisible();
           await expect(seen(all, "Agent garage job")).toHaveCount(0);
           expect((await callTool(request, token.secret, "delete_task", { taskId: kitchenTask })).isError).toBe(false);

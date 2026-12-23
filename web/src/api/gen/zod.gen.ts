@@ -386,6 +386,14 @@ export const zRoom = z.object({
 });
 
 /**
+ * The place a task is at, which may be a room or any place inside one.
+ */
+export const zTaskPlace = z.object({
+    id: z.uuid(),
+    name: z.string()
+});
+
+/**
  * A named spot in the home that can hold other places: a room, a cupboard, a shelf, a box. Home is the top of the tree.
  */
 export const zPlace = z.object({
@@ -595,7 +603,8 @@ export const zNowEntry = z.object({
     date: z.optional(z.iso.date()),
     time_of_day: z.optional(zTimeOfDay),
     assignee: z.optional(zHouseholdMember),
-    room: z.optional(zRoom)
+    room: z.optional(zRoom),
+    place: z.optional(zTaskPlace)
 });
 
 /**
@@ -617,11 +626,12 @@ export const zUpcomingTask = z.object({
     schedule: zTaskSchedule,
     time_of_day: z.optional(zTimeOfDay),
     assignee: z.optional(zHouseholdMember),
-    room: z.optional(zRoom)
+    room: z.optional(zRoom),
+    place: z.optional(zTaskPlace)
 });
 
 /**
- * One task on one date of Upcoming. It is either the task's open occurrence (actionable true, with its occurrence_id) or a projection of a calendar task's rule (actionable false). The task's title, schedule, time of day, assignee and room are in tasks, under task_id.
+ * One task on one date of Upcoming. It is either the task's open occurrence (actionable true, with its occurrence_id) or a projection of a calendar task's rule (actionable false). The task's title, schedule, time of day, assignee, place and room are in tasks, under task_id.
  */
 export const zUpcomingEntry = z.object({
     task_id: z.uuid(),
@@ -670,6 +680,7 @@ export const zRunningTask = z.object({
     time_of_day: z.optional(zTimeOfDay),
     assignee: z.optional(zHouseholdMember),
     room: z.optional(zRoom),
+    place: z.optional(zTaskPlace),
     next: zTaskNext,
     next_date: z.optional(z.iso.date())
 });
@@ -682,7 +693,8 @@ export const zPausedTask = z.object({
     title: z.string(),
     schedule: zTaskSchedule,
     assignee: z.optional(zHouseholdMember),
-    room: z.optional(zRoom)
+    room: z.optional(zRoom),
+    place: z.optional(zTaskPlace)
 });
 
 /**
@@ -706,6 +718,7 @@ export const zTask = z.object({
     miss_policy: zMissPolicy,
     paused: z.boolean(),
     assignee_id: z.optional(z.uuid()),
+    place_id: z.optional(z.uuid()),
     room_id: z.optional(z.uuid())
 });
 
@@ -736,7 +749,7 @@ export const zTaskTitle = z.string().check(z.minLength(1), z.maxLength(600));
 export const zTaskNotes = z.string().check(z.maxLength(4000));
 
 /**
- * A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day and assignee_id left out are empty: no notes, no time, nobody. miss_policy and room_id left out are, when creating, the default of the schedule's kind and no room; an edit that leaves them out keeps the stored policy and the task's place. no_room takes the task out of its room.
+ * A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day and assignee_id left out are empty: no notes, no time, nobody. miss_policy and place_id left out are, when creating, the default of the schedule's kind and no place; an edit that leaves them out keeps the stored policy and the task's place. no_place takes the task away from its place.
  */
 export const zTaskInput = z.object({
     title: zTaskTitle,
@@ -745,8 +758,8 @@ export const zTaskInput = z.object({
     time_of_day: z.optional(zTimeOfDay),
     miss_policy: z.optional(zMissPolicy),
     assignee_id: z.optional(z.uuid()),
-    room_id: z.optional(z.uuid()),
-    no_room: z.optional(z.boolean())
+    place_id: z.optional(z.uuid()),
+    no_place: z.optional(z.boolean())
 });
 
 /**

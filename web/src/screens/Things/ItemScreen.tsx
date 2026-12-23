@@ -415,10 +415,10 @@ function Form({ stored, places, setDeleting }: FormProps) {
         <PlacePicker
           places={places}
           start={chain.length ? placeId : home.id}
-          confirmLabel={stored ? undefined : t("item.chooseKey")}
+          confirmLabel={() => (stored ? t("picker.moveHere") : t("item.chooseKey"))}
           busy={pending}
           problem={moveProblem}
-          onChoose={() => setMoveProblem(null)}
+          onBrowse={() => setMoveProblem(null)}
           onCancel={closePicker}
           onConfirm={choose}
         />

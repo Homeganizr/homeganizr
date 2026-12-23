@@ -306,7 +306,9 @@
       "deleteText": "<b>{{name}}</b> sale de todas las listas para siempre. No se puede deshacer. Si solo necesitas un descanso, ponla en pausa.",
       "deleteTextOneOff": "<b>{{name}}</b> sale de todas las listas para siempre. No se puede deshacer.",
       "keepKey": "Conservarla",
-      "deleteConfirmKey": "Eliminar tarea"
+      "deleteConfirmKey": "Eliminar tarea",
+      "place": "Lugar",
+      "factPlace": "Lugar"
     },
     "signIn": {
       "title": "Iniciar sesión",
@@ -434,7 +436,8 @@
   },
   "chip": {
     "nobody": "Nadie",
-    "noRoom": "Sin zona"
+    "noRoom": "Sin zona",
+    "noPlace": "Sin lugar"
   },
   "dialog": {
     "specimenLabel": "{{name}} (ejemplo)"
@@ -774,7 +777,8 @@
     "moved": "{{name}} movido a {{parent}}.",
     "ordered": "{{name}}, posición {{position}} de {{total}}",
     "gone": "Este lugar ya no está aquí.",
-    "goneAction": "Volver a Cosas"
+    "goneAction": "Volver a Cosas",
+    "labelKey": "Imprimir etiqueta"
   },
   "picker": {
     "moveTitle": "Mover {{name}}",
@@ -787,7 +791,9 @@
     "nameTaken": "{{parent}} ya tiene un lugar llamado {{name}}. Cambia primero el nombre de uno de los dos.",
     "parentGone": "Ese lugar ya no está. Elige otro.",
     "noMatch": "Ningún lugar se llama así.",
-    "noneInside": "No hay lugares dentro de {{name}}."
+    "noneInside": "No hay lugares dentro de {{name}}.",
+    "chooseTitle": "Elegir un lugar",
+    "chooseHere": "Elegir este lugar"
   },
   "members": {
     "title": "Miembros",
@@ -1105,5 +1111,12 @@
     "count_one": "{{count}} resultado",
     "count_many": "{{count}} de resultados",
     "count_other": "{{count}} resultados"
+  },
+  "label": {
+    "eyebrow": "Para pegar en el lugar",
+    "title": "Imprimir etiqueta",
+    "text": "Escanea el código con un teléfono para abrir este lugar aquí.",
+    "code": "Código QR que abre este lugar",
+    "print": "Imprimir"
   }
 }

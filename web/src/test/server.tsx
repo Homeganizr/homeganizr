@@ -131,8 +131,8 @@ const taskInputProperties = [
   "schedule",
   "miss_policy",
   "assignee_id",
-  "room_id",
-  "no_room",
+  "place_id",
+  "no_place",
   "time_of_day",
 ];
 

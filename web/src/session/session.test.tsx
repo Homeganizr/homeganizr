@@ -245,6 +245,9 @@ describe("where signing in leads", () => {
     ["a path inside the app", "/tasks", "All tasks"],
     ["another site's address", "https://evil.example/tasks", "Now"],
     ["a protocol-relative address", "//evil.example", "Now"],
+    ["a protocol-relative address written with a backslash", "/\\evil.example", "Now"],
+    ["a protocol-relative address hidden behind a tab", "/\t/evil.example", "Now"],
+    ["a path that resolves to a protocol-relative one", "/.//evil.example", "Now"],
     ["a relative address", "tasks", "Now"],
     ["something that is not text", 42, "Now"],
   ])("a member who is signed in already is sent to %s", async (_label, from, heading) => {
@@ -252,6 +255,24 @@ describe("where signing in leads", () => {
     renderApp({ pathname: "/signin", state: { from } });
     expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
   });
+});
+
+test("signing in after opening a place's address returns to that place", async () => {
+  const home = { id: "0198b000-0000-7000-8000-0000000000f0", name: "Home" };
+  const garage = { id: "0198b000-0000-7000-8000-000000000001", name: "Garage", parent_id: home.id };
+  let signedIn = false;
+  server = mockSession(null, {
+    "GET /api/v1/me": () => (signedIn ? json(200, sam) : notSignedIn()),
+    "POST /api/v1/session": () => ((signedIn = true), json(200, sam)),
+    "GET /api/v1/places": () => json(200, [home, garage]),
+  });
+  const { location } = renderApp(`/things/${garage.id}`);
+  const user = userEvent.setup();
+  await user.type(await screen.findByLabelText("Email"), "sam@example.com");
+  await user.type(screen.getByLabelText("Password"), "correct horse");
+  await user.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(await screen.findByRole("heading", { level: 1, name: "Garage" })).toBeVisible();
+  expect(location()).toBe(`/things/${garage.id}`);
 });
 
 test("if the server cannot say who is signed in, the app says so and offers to try again", async () => {

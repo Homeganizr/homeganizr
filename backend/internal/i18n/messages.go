@@ -236,7 +236,7 @@ const (
 	ErrorInvalidTimeOfDay       MessageID = "error.invalid_time_of_day.malformed"
 	ErrorTimeOfDayUndated       MessageID = "error.invalid_time_of_day.undated"
 	ErrorTaskMemberNotFound     MessageID = "error.member_not_found.task_assignee"
-	ErrorTaskRoomNotFound       MessageID = "error.room_not_found.task_room"
+	ErrorTaskPlaceNotFound      MessageID = "error.place_not_found.task_place"
 	ErrorTooManyTasks           MessageID = "error.too_many_tasks.limit"
 	ErrorTasksBusy              MessageID = "error.unavailable.tasks_busy"
 	ErrorNowBusy                MessageID = "error.unavailable.now_busy"

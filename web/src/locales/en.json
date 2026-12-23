@@ -284,7 +284,9 @@
       "deleteText": "<b>{{name}}</b> leaves every list for good. This cannot be undone. If you only need a break from it, pause it instead.",
       "deleteTextOneOff": "<b>{{name}}</b> leaves every list for good. This cannot be undone.",
       "keepKey": "Keep it",
-      "deleteConfirmKey": "Delete task"
+      "deleteConfirmKey": "Delete task",
+      "place": "Place",
+      "factPlace": "Place"
     },
     "signIn": {
       "title": "Sign in",
@@ -412,7 +414,8 @@
   },
   "chip": {
     "nobody": "Nobody",
-    "noRoom": "No room"
+    "noRoom": "No room",
+    "noPlace": "No place"
   },
   "dialog": {
     "specimenLabel": "{{name}} example"
@@ -751,7 +754,8 @@
     "moved": "{{name}} moved to {{parent}}.",
     "ordered": "{{name}}, position {{position}} of {{total}}",
     "gone": "This place isn't here any more.",
-    "goneAction": "Back to Things"
+    "goneAction": "Back to Things",
+    "labelKey": "Print label"
   },
   "picker": {
     "moveTitle": "Move {{name}}",
@@ -764,7 +768,9 @@
     "nameTaken": "{{parent}} already has a place called {{name}}. Rename one first.",
     "parentGone": "That place isn't there any more. Choose another.",
     "noMatch": "No place is called that.",
-    "noneInside": "No places inside {{name}}."
+    "noneInside": "No places inside {{name}}.",
+    "chooseTitle": "Choose a place",
+    "chooseHere": "Choose this place"
   },
   "members": {
     "title": "Members",
@@ -1079,5 +1085,12 @@
     "more": "More than 50 match. Type more to narrow them down.",
     "count_one": "{{count}} found",
     "count_other": "{{count}} found"
+  },
+  "label": {
+    "eyebrow": "Stick it on the place",
+    "title": "Print label",
+    "text": "Scan the code with a phone to open this place here.",
+    "code": "QR code that opens this place",
+    "print": "Print"
   }
 }

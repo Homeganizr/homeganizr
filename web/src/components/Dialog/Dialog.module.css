@@ -76,3 +76,8 @@
 .sheet .bar {
   overflow-wrap: anywhere;
 }
+@media (max-height: 500px) {
+  .sheet {
+    height: calc(100dvh - 16px - var(--depth-lg));
+  }
+}

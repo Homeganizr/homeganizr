@@ -521,7 +521,7 @@ export default function ComponentsPage() {
             <Chip variant="room" name={t("sheet.chips.garage")} />
             <Chip variant="room" name={t("sheet.chips.attic")} />
             <Chip variant="nobody" />
-            <Chip variant="noRoom" />
+            <Chip variant="noPlace" />
           </div>
         </Spec>
 

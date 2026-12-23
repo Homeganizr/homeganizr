@@ -72,7 +72,7 @@ func (f *fakeTasks) Create(_ context.Context, in service.TaskInput) (service.Sav
 		return service.SavedTask{}, err
 	}
 	in.Schedule = resolved
-	t := store.Task{ID: uuid.New(), Title: in.Title, Notes: in.Notes, Schedule: in.Schedule, AssigneeID: in.AssigneeID, RoomID: in.RoomID}
+	t := store.Task{ID: uuid.New(), Title: in.Title, Notes: in.Notes, Schedule: in.Schedule, AssigneeID: in.AssigneeID, PlaceID: in.PlaceID, RoomID: in.PlaceID}
 	f.tasks[t.ID] = t
 	f.open[uuid.New()] = t.ID
 	saved := service.SavedTask{Task: t}

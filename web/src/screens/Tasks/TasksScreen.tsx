@@ -154,7 +154,7 @@ export function TasksScreen() {
         </p>
         <div className={styles.chips}>
           {task.assignee ? <Chip variant="person" name={task.assignee.name} color={task.assignee.colour} /> : null}
-          {task.room ? <Chip variant="room" name={task.room.name} /> : null}
+          {task.place ? <Chip variant="room" name={task.place.name} /> : null}
         </div>
         <ButtonLink
           className={styles.edit}

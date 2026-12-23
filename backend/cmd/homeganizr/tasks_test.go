@@ -49,6 +49,10 @@ type nowRow struct {
 		ID   string `json:"id"`
 		Name string `json:"name"`
 	} `json:"room"`
+	Place *struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	} `json:"place"`
 }
 
 type taskView struct {
@@ -56,6 +60,7 @@ type taskView struct {
 	Title      string  `json:"title"`
 	Notes      *string `json:"notes"`
 	AssigneeID *string `json:"assignee_id"`
+	PlaceID    *string `json:"place_id"`
 	RoomID     *string `json:"room_id"`
 	Schedule   struct {
 		Kind string `json:"kind"`
@@ -131,7 +136,7 @@ func TestTasksFromCreationToUndo(t *testing.T) {
 
 	room := placesAPI{s, api.cookie}.create(t, "Kitchen")
 	bins := api.create(t, taskBody(t, "  Take the bins out ", "scheduledDay", "2026-12-05", map[string]any{
-		"notes": "Blue lid\r\nfirst", "assignee_id": me.Member.Id, "room_id": room.Id,
+		"notes": "Blue lid\r\nfirst", "assignee_id": me.Member.Id, "place_id": room.Id,
 	}))
 	assert.Equal(t, "Take the bins out", bins.Title)
 	require.NotNil(t, bins.Notes)
@@ -248,8 +253,8 @@ func TestTasksStayInTheirHousehold(t *testing.T) {
 		u := requireRefusal(t, bea.do(t, http.MethodPost, occurrencePath(uuid.NewString(), action), ""), http.StatusNotFound, "occurrence_not_found")
 		assert.Equal(t, u, e, "the same answer as for an id that does not exist")
 	}
-	requireRefusal(t, bea.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "x", "noDate", "", map[string]any{"room_id": adaRoom.Id})),
-		http.StatusUnprocessableEntity, "room_not_found")
+	requireRefusal(t, bea.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "x", "noDate", "", map[string]any{"place_id": adaRoom.Id})),
+		http.StatusUnprocessableEntity, "place_not_found")
 	requireRefusal(t, bea.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "x", "noDate", "", map[string]any{"assignee_id": adaMe.Member.Id})),
 		http.StatusUnprocessableEntity, "member_not_found")
 	assert.Empty(t, bea.now(t).AnyTime)
@@ -272,11 +277,12 @@ func TestRemovingARoomKeepsItsTasks(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	room := placesAPI{s, api.cookie}.create(t, "Kitchen")
-	task := api.create(t, taskBody(t, "Mop", "noDate", "", map[string]any{"room_id": room.Id}))
+	task := api.create(t, taskBody(t, "Mop", "noDate", "", map[string]any{"place_id": room.Id}))
 	require.Equal(t, http.StatusNoContent, api.do(t, http.MethodDelete, "/api/v1/places/"+room.Id.String(), "").Code)
 	rec := api.do(t, http.MethodGet, "/api/v1/tasks/"+task.ID, "")
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "room_id")
+	assert.NotContains(t, rec.Body.String(), "place_id")
 	assert.Nil(t, api.now(t).AnyTime[0].Room)
 }
 

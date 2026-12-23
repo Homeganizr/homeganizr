@@ -7,7 +7,7 @@ export type ChipProps =
   | { variant: "person"; name: string; color?: MemberColor }
   | { variant: "room"; name: string }
   | { variant: "nobody" }
-  | { variant: "noRoom" };
+  | { variant: "noPlace" };
 
 /**
  * Flat information, never a control. A person carries a coloured initial block, a room a cyan outline.
@@ -35,7 +35,7 @@ export function Chip(props: ChipProps) {
   }
   return (
     <span className={[styles.chip, styles.none].join(" ")}>
-      {props.variant === "nobody" ? t("chip.nobody") : t("chip.noRoom")}
+      {props.variant === "nobody" ? t("chip.nobody") : t("chip.noPlace")}
     </span>
   );
 }

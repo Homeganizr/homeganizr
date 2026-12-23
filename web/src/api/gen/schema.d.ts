@@ -793,7 +793,7 @@ export interface paths {
         put?: never;
         /**
          * Create a task
-         * @description Creates a task: a title, optional notes, when it happens and, optionally, the member it is given to (assignee_id, from the list of members) and its room (room_id, a place directly under Home, from the list of places). A task is one-off (on a day, by a deadline, or with no date), repeats after completion (every N days, weeks, months or years after the day it was last done or discarded, first due on firstDue, until an optional end date, inclusive), or repeats on the calendar (the dates of a rule counted from a date, until an optional end date, inclusive; see CalendarSchedule). A one-off date and a first due date must be today or later, in the household's time zone. For an after-completion schedule, lastDone may replace firstDue. It must be before today. The first due date is one interval after lastDone and must still be today or later. An end date must not be before the first due date or the counted-from date. miss_policy says what happens when an occurrence's day passes; left out, it is the default of the schedule's kind. time_of_day is an optional time within the day (HH:MM, in the household's time zone) for any task that has a date; it only orders the task among those of its day on Now and changes nothing else. A one-off task is on Now at once when it has no date, a deadline or today's date; a task on a later day, including a repeating task first due later, shows on Now on that day. Any signed-in member may do it. A household has at most 1000 tasks with something still to do (an open occurrence): creating one more is refused with 409 and code too_many_tasks until one is done or discarded. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together: creating, editing, completing, discarding, undoing).
+         * @description Creates a task: a title, optional notes, when it happens and, optionally, the member it is given to (assignee_id, from the list of members) and the place it is at (place_id: any place of the household except Home, at any depth, a room or a shelf inside one). The list_places tool (the list of places) gives every place with its id and the place that holds it, so its path from Home. A task is one-off (on a day, by a deadline, or with no date), repeats after completion (every N days, weeks, months or years after the day it was last done or discarded, first due on firstDue, until an optional end date, inclusive), or repeats on the calendar (the dates of a rule counted from a date, until an optional end date, inclusive; see CalendarSchedule). A one-off date and a first due date must be today or later, in the household's time zone. For an after-completion schedule, lastDone may replace firstDue. It must be before today. The first due date is one interval after lastDone and must still be today or later. An end date must not be before the first due date or the counted-from date. miss_policy says what happens when an occurrence's day passes; left out, it is the default of the schedule's kind. time_of_day is an optional time within the day (HH:MM, in the household's time zone) for any task that has a date; it only orders the task among those of its day on Now and changes nothing else. A one-off task is on Now at once when it has no date, a deadline or today's date; a task on a later day, including a repeating task first due later, shows on Now on that day. Any signed-in member may do it. A household has at most 1000 tasks with something still to do (an open occurrence): creating one more is refused with 409 and code too_many_tasks until one is done or discarded. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together: creating, editing, completing, discarding, undoing).
          */
         post: operations["createTask"];
         delete?: never;
@@ -814,12 +814,12 @@ export interface paths {
         };
         /**
          * Read a task
-         * @description Returns a task's definition, as the task editor shows it: its title, notes, schedule, time of day, miss policy, the member it is given to, its room, whether it is paused, and the three most recent completions (if any). A deleted task is not found. Needs a signed-in member; any member may use it.
+         * @description Returns a task's definition, as the task editor shows it: its title, notes, schedule, time of day, miss policy, the member it is given to, its place (place_id) and the room containing it (room_id), whether it is paused, and the three most recent completions (if any). A deleted task is not found. Needs a signed-in member; any member may use it.
          */
         get: operations["getTask"];
         /**
          * Edit a task
-         * @description Replaces a task's definition with the one sent. The fields listed in TaskInput describe what to send. An after-completion schedule uses firstDue when editing (lastDone is refused). Leaving out notes, time_of_day or assignee_id removes that value. miss_policy and the task's place keep their stored value when left out: send room_id only to move the task to another room, and no_room only to take it out of its room. The last save wins. Changing only the title, notes, time of day, member or room leaves the task where it is on Now. A new time only moves it within its day's order. Any time of day is accepted, regardless of the current hour. Changing the miss policy applies at once to the occurrence on Now: it keeps its date, and from then on follows the new policy. Changing when it happens (including from one-off to repeating or back) replaces what is on Now and starts the schedule anew as for a new task, so its date must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. One exception: changing only the interval or the end date of a task that repeats after completion keeps what is on Now as it is (its first due date is not checked again), and the new interval counts from the next completion or discard; a changed end date must be today or later. Giving a new date to a task that was already done, or a later end date to a repeating task that had ended, brings it back, within the ceiling of 1000 tasks with something still to do. A paused task stays paused whatever is changed, and nothing is put on Now for it; a new schedule is still checked as for a new task, and it must stay a repeating one (a paused task cannot become one-off: 422 invalid_schedule). Pausing and resuming are their own operations, not part of an edit. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         * @description Replaces a task's definition with the one sent. The fields listed in TaskInput describe what to send. An after-completion schedule uses firstDue when editing (lastDone is refused). Leaving out notes, time_of_day or assignee_id removes that value. miss_policy and the task's place keep their stored value when left out: send place_id only to move the task to another place, and no_place only to take it away from its place. place_id is any place of the household except Home, at any depth; the list_places tool (the list of places) gives every place with its id and the place that holds it, so its path from Home. The last save wins. Changing only the title, notes, time of day, member or place leaves the task where it is on Now. A new time only moves it within its day's order. Any time of day is accepted, regardless of the current hour. Changing the miss policy applies at once to the occurrence on Now: it keeps its date, and from then on follows the new policy. Changing when it happens (including from one-off to repeating or back) replaces what is on Now and starts the schedule anew as for a new task, so its date must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. One exception: changing only the interval or the end date of a task that repeats after completion keeps what is on Now as it is (its first due date is not checked again), and the new interval counts from the next completion or discard; a changed end date must be today or later. Giving a new date to a task that was already done, or a later end date to a repeating task that had ended, brings it back, within the ceiling of 1000 tasks with something still to do. A paused task stays paused whatever is changed, and nothing is put on Now for it; a new schedule is still checked as for a new task, and it must stay a repeating one (a paused task cannot become one-off: 422 invalid_schedule). Pausing and resuming are their own operations, not part of an edit. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
          */
         put: operations["updateTask"];
         post?: never;
@@ -1347,6 +1347,13 @@ export interface components {
             /** @example Kitchen */
             name: string;
         };
+        /** @description The place a task is at, which may be a room or any place inside one. */
+        TaskPlace: {
+            /** Format: uuid */
+            id: string;
+            /** @example Top shelf */
+            name: string;
+        };
         /** @description A named spot in the home that can hold other places: a room, a cupboard, a shelf, a box. Home is the top of the tree. */
         Place: {
             /** Format: uuid */
@@ -1662,6 +1669,7 @@ export interface components {
             time_of_day?: components["schemas"]["TimeOfDay"];
             assignee?: components["schemas"]["HouseholdMember"];
             room?: components["schemas"]["Room"];
+            place?: components["schemas"]["TaskPlace"];
         };
         /** @description What is planned for the 35 days that start tomorrow. Only what is still to do: nothing that was done, discarded, missed or replaced. Each task is sent once, in tasks; the entries of days refer to it by task_id. */
         Upcoming: {
@@ -1699,6 +1707,7 @@ export interface components {
             time_of_day?: components["schemas"]["TimeOfDay"];
             assignee?: components["schemas"]["HouseholdMember"];
             room?: components["schemas"]["Room"];
+            place?: components["schemas"]["TaskPlace"];
         };
         /** @description One date of the window and what is planned on it. */
         UpcomingDay: {
@@ -1707,7 +1716,7 @@ export interface components {
             /** @description In the order they are due: a time of day first, the earliest first, then none, the oldest task first. A date holds at most one entry per task. */
             entries: components["schemas"]["UpcomingEntry"][];
         };
-        /** @description One task on one date of Upcoming. It is either the task's open occurrence (actionable true, with its occurrence_id) or a projection of a calendar task's rule (actionable false). The task's title, schedule, time of day, assignee and room are in tasks, under task_id. */
+        /** @description One task on one date of Upcoming. It is either the task's open occurrence (actionable true, with its occurrence_id) or a projection of a calendar task's rule (actionable false). The task's title, schedule, time of day, assignee, place and room are in tasks, under task_id. */
         UpcomingEntry: {
             /**
              * Format: uuid
@@ -1750,6 +1759,7 @@ export interface components {
             time_of_day?: components["schemas"]["TimeOfDay"];
             assignee?: components["schemas"]["HouseholdMember"];
             room?: components["schemas"]["Room"];
+            place?: components["schemas"]["TaskPlace"];
             next: components["schemas"]["TaskNext"];
             /**
              * Format: date
@@ -1774,6 +1784,7 @@ export interface components {
             schedule: components["schemas"]["TaskSchedule"];
             assignee?: components["schemas"]["HouseholdMember"];
             room?: components["schemas"]["Room"];
+            place?: components["schemas"]["TaskPlace"];
         };
         /** @description A task's definition, as the task editor shows it. */
         Task: {
@@ -1796,7 +1807,12 @@ export interface components {
             assignee_id?: string;
             /**
              * Format: uuid
-             * @description The room it is in: a place directly under Home. When the task is at a place deeper than that, the room containing the place. Absent when none.
+             * @description The place it is at, exactly: a room or any place inside one. Absent when none.
+             */
+            place_id?: string;
+            /**
+             * Format: uuid
+             * @description The room that is, or that contains, the task's place: a place directly under Home. Absent when the task is at no place.
              */
             room_id?: string;
         };
@@ -1825,7 +1841,7 @@ export interface components {
              */
             shows_on_now_from?: string;
         };
-        /** @description A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day and assignee_id left out are empty: no notes, no time, nobody. miss_policy and room_id left out are, when creating, the default of the schedule's kind and no room; an edit that leaves them out keeps the stored policy and the task's place. no_room takes the task out of its room. */
+        /** @description A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day and assignee_id left out are empty: no notes, no time, nobody. miss_policy and place_id left out are, when creating, the default of the schedule's kind and no place; an edit that leaves them out keeps the stored policy and the task's place. no_place takes the task away from its place. */
         TaskInput: {
             title: components["schemas"]["TaskTitle"];
             notes?: components["schemas"]["TaskNotes"];
@@ -1841,11 +1857,11 @@ export interface components {
             assignee_id?: string;
             /**
              * Format: uuid
-             * @description The room to put it in: a place directly under Home, from the list of places. Any other id, Home or a deeper place included, is refused with 422 and code room_not_found. Left out when creating, the task has no room. Left out when editing, the task stays at the place it has at that moment, wherever that place was moved: leave it out unless the room is to change. When editing a task that is at a place inside this room, the task keeps that place.
+             * @description The place to put it at: any current place of the household except Home, at any depth, from the list of places (the list_places tool, which gives each place's id and the place that holds it). Home, a place of another household, a deleted or an unknown id is refused with 422 and code place_not_found. Left out when creating, the task is at no place. Left out when editing, the task stays at the place it has at that moment, wherever that place was moved: leave it out unless the place is to change.
              */
-            room_id?: string;
-            /** @description True to take the task out of its room when editing; room_id is then ignored. Left out or false, it changes nothing. When creating, true is the same as leaving out room_id. */
-            no_room?: boolean;
+            place_id?: string;
+            /** @description True to take the task away from its place when editing; place_id is then ignored. Left out or false, it changes nothing. When creating, true is the same as leaving out place_id. */
+            no_place?: boolean;
         };
         /**
          * @description The task's title. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the title is then 1 to 120 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character. Two exceptions, which emoji and some scripts need: a zero-width joiner or non-joiner between two visible characters (never two in a row), and one U+FE0E or U+FE0F right after a visible character. Otherwise it is refused with 422 and code invalid_title, the message telling which rule. The title is stored and returned as cleaned. At most 600 characters as sent, so that spaces around a valid title never make a request invalid. Two tasks may have the same title.
@@ -2139,7 +2155,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The request fits the contract but a task rule refuses it. The code says which: invalid_title (after the surrounding spaces are removed the title is empty, shows no visible character, is longer than 120 characters, or holds a control, separator or invisible character, see TaskTitle), invalid_notes (longer than 2000 characters, holding a control character other than a line break or an invisible character, or only invisible characters, see TaskNotes), invalid_schedule (a date before today, in the household's time zone, an end date before the first due date or the counted-from date, or a calendar rule with no date between today and its end date), invalid_time_of_day (time_of_day is not a time written HH:MM from 00:00 to 23:59, or is given to a one-off task with no date), member_not_found (assignee_id is not a member of the household) or room_not_found (room_id is not a room, a place directly under Home, of the household). A member or room of another household gets the same answer as an unknown one. The message says why, in the request's language. The field is named in the log, never its value. */
+        /** @description The request fits the contract but a task rule refuses it. The code says which: invalid_title (after the surrounding spaces are removed the title is empty, shows no visible character, is longer than 120 characters, or holds a control, separator or invisible character, see TaskTitle), invalid_notes (longer than 2000 characters, holding a control character other than a line break or an invisible character, or only invisible characters, see TaskNotes), invalid_schedule (a date before today, in the household's time zone, an end date before the first due date or the counted-from date, or a calendar rule with no date between today and its end date), invalid_time_of_day (time_of_day is not a time written HH:MM from 00:00 to 23:59, or is given to a one-off task with no date), member_not_found (assignee_id is not a member of the household) or place_not_found (place_id is Home, or is not a current place of the household). A member or place of another household gets the same answer as an unknown one. The message says why, in the request's language. The field is named in the log, never its value. */
         InvalidTask: {
             headers: {
                 [name: string]: unknown;
