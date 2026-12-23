@@ -777,7 +777,7 @@ other = "Las notas tienen caracteres invisibles que no se pueden usar, como tabu
 other = "Esa persona ya no está en tu hogar. Elige a otra, o a nadie."
 
 [error.place_not_found.task_place]
-other = "Esa zona ya no existe. Elige otra, o ninguna zona."
+other = "Ese lugar ya no existe. Elige otro, o ningún lugar."
 
 [error.too_many_tasks.limit]
 other = "Ya tienes 1000 tareas por hacer, el máximo para un hogar. No se ha guardado nada."

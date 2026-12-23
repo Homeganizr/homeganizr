@@ -195,10 +195,12 @@
       "scheduledDay": "Día previsto",
       "deadline": "Fecha límite",
       "person": "Persona",
+      "place": "Lugar",
       "addKey": "Añadir",
       "saveKey": "Guardar",
       "cancelKey": "Cancelar",
       "factPerson": "Persona",
+      "factPlace": "Lugar",
       "pickDay": "Elige un día para verlo en palabras sencillas.",
       "loading": "Cargando la tarea…",
       "loadFailed": "No se pudo cargar la tarea.",
@@ -431,7 +433,8 @@
     "ok": "Servidor: {{status}} (versión {{version}})"
   },
   "chip": {
-    "nobody": "Nadie"
+    "nobody": "Nadie",
+    "noPlace": "Sin lugar"
   },
   "dialog": {
     "specimenLabel": "{{name}} (ejemplo)"
@@ -771,7 +774,8 @@
     "moved": "{{name}} movido a {{parent}}.",
     "ordered": "{{name}}, posición {{position}} de {{total}}",
     "gone": "Este lugar ya no está aquí.",
-    "goneAction": "Volver a Cosas"
+    "goneAction": "Volver a Cosas",
+    "labelKey": "Imprimir etiqueta"
   },
   "picker": {
     "moveTitle": "Mover {{name}}",
@@ -784,7 +788,9 @@
     "nameTaken": "{{parent}} ya tiene un lugar llamado {{name}}. Cambia primero el nombre de uno de los dos.",
     "parentGone": "Ese lugar ya no está. Elige otro.",
     "noMatch": "Ningún lugar se llama así.",
-    "noneInside": "No hay lugares dentro de {{name}}."
+    "noneInside": "No hay lugares dentro de {{name}}.",
+    "chooseTitle": "Elegir un lugar",
+    "chooseHere": "Elegir este lugar"
   },
   "members": {
     "title": "Miembros",
@@ -1012,5 +1018,12 @@
     "line": "Se pide de nuevo porque esto abre una nueva forma de entrar en tu hogar.",
     "wrong": "Esa contraseña no es correcta. Revísala e inténtalo de nuevo.",
     "needed": "Escribe tu contraseña para continuar."
+  },
+  "label": {
+    "eyebrow": "Para pegar en el lugar",
+    "title": "Imprimir etiqueta",
+    "text": "Escanea el código con un teléfono para abrir este lugar aquí.",
+    "code": "Código QR que abre este lugar",
+    "print": "Imprimir"
   }
 }
