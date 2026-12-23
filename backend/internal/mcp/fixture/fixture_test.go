@@ -2,7 +2,9 @@ package fixture_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -96,6 +98,21 @@ func (f *fake) PreviewThing(_ context.Context, r gen.PreviewThingRequestObject) 
 func (f *fake) UpdateThing(_ context.Context, r gen.UpdateThingRequestObject) (gen.UpdateThingResponseObject, error) {
 	f.record(r)
 	return gen.UpdateThing204Response{}, nil
+}
+
+// received is a file the handler was given, read as a handler reads it.
+type received struct {
+	thing uuid.UUID
+	file  string
+}
+
+func (f *fake) SetThingPicture(_ context.Context, r gen.SetThingPictureRequestObject) (gen.SetThingPictureResponseObject, error) {
+	file, err := io.ReadAll(r.Body)
+	if err != nil {
+		return nil, err
+	}
+	f.record(received{r.ThingId, string(file)})
+	return gen.SetThingPicture204Response{}, nil
 }
 
 // everyone is a carrier that finds a proof in every request, and anyone the
@@ -210,7 +227,7 @@ func TestEveryOperationHasItsTool(t *testing.T) {
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
 	}
-	assert.Equal(t, []string{"create_thing", "delete_thing", "get_health", "get_thing_by_id", "list_things", "preview_thing", "update_thing"}, names)
+	assert.Equal(t, []string{"create_thing", "delete_thing", "get_health", "get_thing_by_id", "list_things", "preview_thing", "set_thing_picture", "update_thing"}, names)
 }
 
 // The hints come from the contract: a GET reads, and so does a POST marked
@@ -232,7 +249,7 @@ func TestToolHintsFollowTheContract(t *testing.T) {
 	}
 	assert.Equal(t, map[string]hints{
 		"get_health": {readOnly: true}, "get_thing_by_id": {readOnly: true}, "list_things": {readOnly: true}, "preview_thing": {readOnly: true},
-		"create_thing": {}, "update_thing": {}, "delete_thing": {destructive: true},
+		"create_thing": {}, "update_thing": {}, "set_thing_picture": {}, "delete_thing": {destructive: true},
 	}, got)
 }
 
@@ -269,6 +286,44 @@ func TestPathQueryAndBodyReachTheHandler(t *testing.T) {
 	res = e.call(t, "delete_thing", `{"thingId":"`+thingID.String()+`"}`)
 	require.False(t, res.IsError, text(t, res))
 	assert.Equal(t, "No content.", text(t, res))
+}
+
+// A file is base64 in a tool call and itself in a request: the handler is given
+// the same bytes, whatever they are.
+func TestAFileReachesTheHandlerAsItIs(t *testing.T) {
+	e := start(t)
+	call := func(body string) *sdk.CallToolResult {
+		t.Helper()
+		return e.call(t, "set_thing_picture", `{"thingId":"`+thingID.String()+`"`+body+`}`)
+	}
+	encoded := func(file string) string { return `,"body":"` + base64.StdEncoding.EncodeToString([]byte(file)) + `"` }
+	target := "/things/" + thingID.String() + "/picture"
+	for name, file := range map[string]string{
+		"binary": "\xff\xd8\x00\n{", "json": `{"thingId":"x"}`, "the largest an agent sends": strings.Repeat("\xff", 3000), "one less": strings.Repeat("\xff", 2999),
+	} {
+		res := call(encoded(file))
+		require.False(t, res.IsError, "%s: %s", name, text(t, res))
+		assert.Equal(t, received{thingID, file}, e.fake.last(t), name)
+		require.Equal(t, http.StatusNoContent, e.httpWithType(t, http.MethodPut, target, file, "application/octet-stream").Code, name)
+		assert.Equal(t, received{thingID, file}, e.fake.last(t), name)
+	}
+
+	before := e.fake.calls()
+	for name, body := range map[string]string{
+		"no file": "", "null": `,"body":null`, "empty": `,"body":""`, "not text": `,"body":{"a":1}`, "not base64": `,"body":"SECRET!"`,
+		"base64 for addresses": `,"body":"_-_-"`, "one byte too many": encoded(strings.Repeat("x", 3001)), "far too large": encoded(strings.Repeat("x", 30_000)),
+	} {
+		res := call(body)
+		assert.Equal(t, "invalid_arguments", errorCode(t, res), name)
+		assert.NotContains(t, text(t, res), "SECRET", name)
+	}
+	// Over HTTP a file may be larger than from an agent, up to its own limit.
+	assert.Equal(t, http.StatusRequestEntityTooLarge, e.httpWithType(t, http.MethodPut, target, strings.Repeat("x", 4001), "application/octet-stream").Code)
+	for _, contentType := range []string{"application/json", "image/jpeg", "multipart/form-data; boundary=x", "text/plain"} {
+		assert.Equal(t, http.StatusUnsupportedMediaType, e.httpWithType(t, http.MethodPut, target, `{}`, contentType).Code, contentType)
+	}
+	assert.Equal(t, before, e.fake.calls(), "a refused file never reaches the handler")
+	assert.Equal(t, http.StatusNoContent, e.httpWithType(t, http.MethodPut, target, strings.Repeat("x", 4000), "application/octet-stream").Code)
 }
 
 // MCP allows structured content only for JSON objects: a list answer is text.

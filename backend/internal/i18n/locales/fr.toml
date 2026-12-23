@@ -461,6 +461,9 @@ other = "cette méthode n'est pas autorisée sur ce chemin"
 [error.unsupported_media_type.not_json]
 other = "le corps de la requête doit être au format JSON (Content-Type: application/json)"
 
+[error.unsupported_media_type.not_a_file]
+other = "le corps de la requête doit être le fichier lui-même (Content-Type: application/octet-stream)"
+
 [error.payload_too_large.body]
 other = "le corps de la requête est trop volumineux"
 
@@ -571,6 +574,12 @@ other = "l'argument « {{.Name}} » doit contenir des chaînes, des nombres ou
 
 [error.invalid_arguments.not_scalar_or_list]
 other = "l'argument « {{.Name}} » doit être une chaîne, un nombre, un booléen ou une liste de ces valeurs"
+
+[error.invalid_arguments.not_base64]
+other = "l'argument « {{.Name}} » doit contenir les octets du fichier en base64"
+
+[error.invalid_arguments.file_too_large]
+other = "le fichier de l'argument « {{.Name}} » doit compter au plus {{.Bytes}} octets : réduis-le"
 
 [error.forbidden.refused]
 other = "la requête a été refusée"
@@ -788,6 +797,33 @@ other = "D'autres changements sont en cours d'enregistrement. Rien n'a changé. 
 
 [error.unavailable.search_busy]
 other = "La recherche est occupée pour le moment. Réessaie dans un instant."
+
+[error.payload_too_large.picture]
+other = "Cette image dépasse 10 Mo. Choisis-en une plus légère."
+
+[error.unsupported_picture.format]
+other = "Ce fichier ne peut pas être utilisé. Choisis une image JPEG, PNG ou WebP non animée."
+
+[error.unreadable_picture.damaged]
+other = "Cette image est illisible. Le fichier est peut-être abîmé. Essaies-en une autre."
+
+[error.picture_too_many_pixels.limit]
+other = "Cette image est trop grande pour être ouverte. Réduis ses dimensions ou choisis-en une autre."
+
+[error.too_many_pictures.limit]
+other = "Ton foyer a déjà {{.Max}} images, le maximum possible. Retires-en une pour en ajouter une autre."
+
+[error.upload_interrupted.incomplete]
+other = "L'image n'est pas arrivée en entier. Rien n'a changé. Réessaie."
+
+[error.unavailable.pictures_busy]
+other = "L'image n'a pas pu être enregistrée pour le moment. Rien n'a changé. Réessaie dans un instant."
+
+[error.unavailable.pictures_unread]
+other = "L'image ne peut pas être affichée pour le moment. Réessaie dans un instant."
+
+[error.picture_not_found.missing]
+other = "Cette image n'existe plus."
 
 [error.invalid_title.blank]
 other = "Donne un titre à la tâche."

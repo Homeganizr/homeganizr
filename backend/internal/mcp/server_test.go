@@ -234,7 +234,7 @@ func TestStrictMiddlewaresRunForTools(t *testing.T) {
 
 func TestAllowAllByDefault(t *testing.T) {
 	f := start(t, stubHealth{}, nil)
-	assert.Equal(t, []string{"change_item_quantity", "complete_occurrence", "create_item", "create_place", "create_task", "delete_item", "delete_place", "delete_task", "discard_occurrence", "get_health", "get_item", "get_me", "get_now", "get_task", "get_upcoming", "list_items", "list_members", "list_places", "list_tasks", "move_item", "move_place", "pause_task", "preview_schedule", "rename_place", "reorder_places", "resume_task", "search_things", "undo_occurrence", "update_item", "update_me", "update_task"}, toolNames(t, f.session))
+	assert.Equal(t, []string{"change_item_quantity", "complete_occurrence", "create_item", "create_place", "create_task", "delete_item", "delete_place", "delete_task", "discard_occurrence", "get_health", "get_item", "get_me", "get_now", "get_task", "get_upcoming", "list_items", "list_members", "list_places", "list_tasks", "move_item", "move_place", "pause_task", "preview_schedule", "remove_item_picture", "remove_place_picture", "rename_place", "reorder_places", "resume_task", "search_things", "set_item_picture", "set_place_picture", "undo_occurrence", "update_item", "update_me", "update_task"}, toolNames(t, f.session))
 }
 
 func TestUnknownToolIsAProtocolError(t *testing.T) {

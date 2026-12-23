@@ -124,6 +124,9 @@ type ServerInterface interface {
 	// UpdateThing Update a thing
 	// (PUT /things/{thingId})
 	UpdateThing(w http.ResponseWriter, r *http.Request, thingId openapi_types.UUID, params UpdateThingParams)
+	// SetThingPicture Set the picture of a thing
+	// (PUT /things/{thingId}/picture)
+	SetThingPicture(w http.ResponseWriter, r *http.Request, thingId openapi_types.UUID)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -174,6 +177,12 @@ func (_ Unimplemented) GetThingByID(w http.ResponseWriter, r *http.Request, thin
 // UpdateThing Update a thing
 // (PUT /things/{thingId})
 func (_ Unimplemented) UpdateThing(w http.ResponseWriter, r *http.Request, thingId openapi_types.UUID, params UpdateThingParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// SetThingPicture Set the picture of a thing
+// (PUT /things/{thingId}/picture)
+func (_ Unimplemented) SetThingPicture(w http.ResponseWriter, r *http.Request, thingId openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -395,6 +404,32 @@ func (siw *ServerInterfaceWrapper) UpdateThing(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// SetThingPicture operation middleware
+func (siw *ServerInterfaceWrapper) SetThingPicture(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thingId" -------------
+	var thingId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thingId", chi.URLParam(r, "thingId"), &thingId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thingId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetThingPicture(w, r, thingId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -526,6 +561,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Put(options.BaseURL+"/things/{thingId}", wrapper.UpdateThing)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/things/{thingId}/picture", wrapper.SetThingPicture)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/things/preview", wrapper.PreviewThing)
@@ -704,6 +742,23 @@ func (response UpdateThing204Response) VisitUpdateThingResponse(w http.ResponseW
 	return nil
 }
 
+type SetThingPictureRequestObject struct {
+	ThingId openapi_types.UUID `json:"thingId"`
+	Body    io.Reader
+}
+
+type SetThingPictureResponseObject interface {
+	VisitSetThingPictureResponse(w http.ResponseWriter) error
+}
+
+type SetThingPicture204Response struct {
+}
+
+func (response SetThingPicture204Response) VisitSetThingPictureResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// GetHealth Health
@@ -730,6 +785,9 @@ type StrictServerInterface interface {
 	// UpdateThing Update a thing
 	// (PUT /things/{thingId})
 	UpdateThing(ctx context.Context, request UpdateThingRequestObject) (UpdateThingResponseObject, error)
+	// SetThingPicture Set the picture of a thing
+	// (PUT /things/{thingId}/picture)
+	SetThingPicture(ctx context.Context, request SetThingPictureRequestObject) (SetThingPictureResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -1012,27 +1070,56 @@ func (sh *strictHandler) UpdateThing(w http.ResponseWriter, r *http.Request, thi
 	}
 }
 
+// SetThingPicture operation middleware
+func (sh *strictHandler) SetThingPicture(w http.ResponseWriter, r *http.Request, thingId openapi_types.UUID) {
+	var request SetThingPictureRequestObject
+
+	request.ThingId = thingId
+
+	request.Body = r.Body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetThingPicture(ctx, request.(SetThingPictureRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetThingPicture")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetThingPictureResponseObject); ok {
+		if err := validResponse.VisitSetThingPictureResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // Base64 encoded, compressed with deflate, json marshaled OpenAPI spec.
 // Stored as a slice of fixed-width chunks rather than one concatenated
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"zFZNc9s2EP0rnG2PtCTbOeGYpk08zUw7jnvS6ACTKwkx8RFgYYvV8L93AJASRVK2m7aeniiR2Le77+0H",
-	"9lBoabRCRQ7YHlyxRcnjz5+t1Tb8MFYbtCQwvi50ieFJtUFg4MgKtYEmB4nO8c3UtyYHi9+8sFgCWyaE",
-	"4/lV3p3X91+xoIB1q7Ucu1ZcTrs23KKi8OlHi2tg8MP8mNa8zWkeQZscnPgzwki+E9JLYNeHCIQi3KCN",
-	"IY+CutsGdxOE+OR7iJGDKMP7tbaSEzDwXpQQuODlb6qqgZH1mI/TeRAqGqIK0S2h4tJADsWWCwurCYOO",
-	"GNxxaarwrTWRfPcZ1Ya2wC4XU4aaoqHyVcXvKzwbkm0FeZnfgdgx4xjfWOegBRbeCqq/BIzE5wPW4SEU",
-	"MCi0fhDYITBw6JzQCg5Q3IhfsYYmYAm11lEHQZGDX8SOvA3Wj2ijGYPFbDG7DAlpg4obAQyuZ4vZNYQi",
-	"om0MYL5FXgXK9rDBqGyQm5PQ6qYEBh+RPqUTIVVntHIp8qvFu/Ao0RVWGEoeE1h9ki2w5SoH56XktgYG",
-	"LVw4Mndioy5C8nsw2k24/yI26kZBohkdvddlnepQUdsF3JhKFNFk/tVpdezsVzfVuAGapnlNviF+LDOh",
-	"ns04JBHO5LC7kIUBtuaVw0gAhTZzPfZP8W+RvFUuS8fyTOETOsrWwjqaQT4g67NwdJcA45jgEgmtA7Yc",
-	"4n7ST5nkqs5IZzb6CGixCr95tPWxCCshBUHeY/QwSS4XixykUO2/qbmyn8QkvoF+46Q2PHoQhNJNzr72",
-	"BbeW1+fxnVAFnsR8mEolJ4RRyzerkdiLv1Vlh4ifGxl32+ksmnygjn5I5XQooCBsWwNdEV1srPYGWByw",
-	"3WaYbKGfLHLC5Pz7++gViTXNUNRxD13+F05P2StivmUg5N3V1b/mL90QJvxZXHuH5UCyxHrGk2wj1Vox",
-	"ezNgbiw+Cnw6Pwt/TwfeRMnmHzbEdyk3qvs2447F7EnQVnvKHH8MfwWNeO26oXsf/l/ow/2jz/c+Pm/K",
-	"Jo3dCgnHnH+I74+Uv7QQEs6wGBLKi8WQn13BMYD39c0H+F/o8hEp0wrPpNOfSKdLKA7rcPXo7YIkwrP7",
-	"YHinnJjexk9uT1PxAsP6bGMd78w/TNmbjlPxDpZLaetbr062SxvPvdYVctWtkzftzolS9DGzYSmmfF+e",
-	"S6fXmfaiulw1qxOLQFOv51rrVfPXAA==",
+	"zFdLc9s2EP4rnG2PlETHPuGYpk08zUwztnvS6ACRKwkx8QiwtMVq+N87AEg9SMpW0tbTE0UQ+Hb3+/YB",
+	"7SDX0miFihywHbh8g5KHn79aq63/Yaw2aElgWM51gf5JtUFg4MgKtYYmBYnO8fXYtyYFi98qYbEANo8I",
+	"h/2LtNuvl18xJ491p7UcmlZcjps23KIi/+lniytg8NPsENasjWkWQJsUnPgrwEi+FbKSwK73HghFuEYb",
+	"XB449bDx5kYIqaLtPkYKovDrK20lJ2BQVaIAzwUv/lBlDYxshekwnEehwkFU3rs5lFwaSCHfcGFhMXKg",
+	"Iwa3XJrSf2uPSL79jGpNG2BX2dhBTeGgqsqSL0s865JtBXmd357YIeLg31BnrwXmlRVU33uMyOcj1v4h",
+	"FDDItX4U2CEwcOic0Ar2UNyI37GGxmMJtdJBB0GBg9/ElirrTz+hDccYZNNseuUD0gYVNwIYXE+z6TX4",
+	"JKJNcGC2QV56ynawxqCsl5uT0Oq2AAYfkT7FHT5UZ7Ry0fN32Y1/FOhyKwxFixGsPokW2HyRgquk5LYG",
+	"Bi2c3zJzYq0mPvgdGO1GzN+LtbpVEGlGR+91Ucc8VNRWATemFHk4MvvqtDpU9sVFNSyApmkuidf7j0Ui",
+	"1IsR+yD8nhS2E5kbYCteOgwEkC8zd8T+Kf4dUmWVS+K2NFH4jI6SlbCOppD2yPosHD1EwNAmuERC64DN",
+	"+7if9HMiuaoT0okNNjxayMJvFdr6kISlkIIgPWJ030musiwFKVT7NtZXdqOYxNdwXDixDA8WBKF0o72v",
+	"XeDW8vo8vhMqxxOf912p4IQwKPlmMRA7+64s23v8Ust42IxH0aQ9dfRjTKd9Anlh2xzokmiytroywEKD",
+	"7SbDaAn9YpETRuM/XkcXBNY0fVGHNXT1Xxg9ZS8P8RaekJt37/41e/GGMGLP4qpyWPQki6wnPMo2UK0V",
+	"86gHzIzFJ4HP53vhl7jhTZRs/mFB/JByg7xvI+5YTJ4FbXRFieNP/lXQgNeuGrp1/z7R+/vHMd+78Lwt",
+	"mth2SyQccv4hrB8of20gRJx+MkSUV5MhPTuCgwPv69sP8L/Q5SNSohWeCee4I50OodCs/dXjaBZEEV6c",
+	"B/075Uj3NtXo9DQlz9GPz9bX4cz80xRH3XHM395wKWx9V6mT6dL6s9S6RK66cfKm1TmSilWIrJ+KMd7v",
+	"6Uv7OpkZkYc7Jtt1fPcua22ifmn3vaH+l9Gtc0KaOLLI5SntexNLobitR4xcMNzGLohIPQHukUI+tmQm",
+	"enUqBt9OlrqoJ8uaPO5NlmVnROqWw5G4+zrLsqZ3FW3/ZMwXzaI7EYC8JEf9sgVdNH8PAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

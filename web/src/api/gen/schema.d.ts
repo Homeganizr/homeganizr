@@ -213,7 +213,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a place
-         * @description Deletes a place. The places directly inside it move up one level, to the place that held it: they take its spot there, in their order, each with everything inside it. The items kept in it move up too, to the place that held it. Its own tasks move up as well; when the place is a room (directly under Home), they are left without a room. It cannot be undone. Home cannot be deleted. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).
+         * @description Deletes a place, with its picture. The places directly inside it move up one level, to the place that held it: they take its spot there, in their order, each with everything inside it. The items kept in it move up too, to the place that held it. Its own tasks move up as well; when the place is a room (directly under Home), they are left without a room. It cannot be undone. Home cannot be deleted. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).
          */
         delete: operations["deletePlace"];
         options?: never;
@@ -266,6 +266,33 @@ export interface paths {
         put: operations["reorderPlaces"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/{placeId}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a place of the household. */
+                placeId: components["parameters"]["PlaceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give a place a picture
+         * @description Sets the picture of a place, Home included, from the bytes of a JPEG, PNG or still WebP file, and replaces the one it had, which is erased. The format is decided from the content, whatever the file is called. The server keeps two JPEG copies of its own, without the camera's notes (the place where it was taken included), and never the file as sent. A household has at most the number of pictures its server is set to. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member.
+         */
+        put: operations["setPlacePicture"];
+        post?: never;
+        /**
+         * Remove the picture of a place
+         * @description Removes the picture of a place and erases it: it cannot be undone. Without a picture nothing changes, and that is not an error. Ask the person before removing. Any signed-in member may do it. Every connection of the household receives a places.changed message when something changed. Limited per member (changes to places and items count together).
+         */
+        delete: operations["removePlacePicture"];
         options?: never;
         head?: never;
         patch?: never;
@@ -333,7 +360,7 @@ export interface paths {
         post?: never;
         /**
          * Delete an item
-         * @description Deletes an item. It leaves its place and the search at once, cannot be undone and is not found by any operation from then on. Ask the person before deleting. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).
+         * @description Deletes an item, with its picture. It leaves its place and the search at once, cannot be undone and is not found by any operation from then on. Ask the person before deleting. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).
          */
         delete: operations["deleteItem"];
         options?: never;
@@ -385,6 +412,53 @@ export interface paths {
          * @description Adds delta to an item's quantity: 1 for one more, -3 for three fewer. The sum is made on the quantity stored at that moment, so changes made at once by several members all count. Several presses may be sent as one change. The item must have a quantity; set a first one with updateItem. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).
          */
         post: operations["changeItemQuantity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{itemId}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an item of the household. */
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Give an item a picture
+         * @description Sets the picture of an item, from the bytes of a JPEG, PNG or still WebP file, and replaces the one it had, which is erased. The format is decided from the content, whatever the file is called. The server keeps two JPEG copies of its own, without the camera's notes (the place where it was taken included), and never the file as sent. A household has at most the number of pictures its server is set to. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member.
+         */
+        put: operations["setItemPicture"];
+        post?: never;
+        /**
+         * Remove the picture of an item
+         * @description Removes the picture of an item and erases it: it cannot be undone. Without a picture nothing changes, and that is not an error. Ask the person before removing. Any signed-in member may do it. Every connection of the household receives an items.changed message when something changed. Limited per member (changes to places and items count together).
+         */
+        delete: operations["removeItemPicture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pictures/{pictureId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a picture
+         * @description Returns one of the two copies of a picture of the household, as a JPEG file. A replaced picture has another id, and the old id is not found from then on. The browser may keep the file, but asks again each time it shows it (Cache-Control private, no-cache), so that somebody who left the household or signed out no longer sees it. Needs a signed-in member; any member may use it.
+         */
+        get: operations["getPicture"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1365,6 +1439,16 @@ export interface components {
             parent_id?: string;
             /** @example Left cupboard */
             name: string;
+            picture?: components["schemas"]["Picture"];
+        };
+        /** @description The picture of a place or an item. Absent when it has none. Its two copies are at /api/v1/pictures/{id}?size=large and ?size=small. A replaced picture has a new id. */
+        Picture: {
+            /** Format: uuid */
+            id: string;
+            /** @description The width of the large copy, in pixels. */
+            width: number;
+            /** @description The height of the large copy, in pixels. */
+            height: number;
         };
         /** @description Places of the household. */
         Places: components["schemas"]["Place"][];
@@ -1418,6 +1502,7 @@ export interface components {
              * @example 2027-03-02
              */
             expires_on?: string;
+            picture?: components["schemas"]["Picture"];
         };
         /** @description An item as a list shows it, without its notes. */
         ItemRow: {
@@ -1440,6 +1525,7 @@ export interface components {
              * @example 2027-03-02
              */
             expires_on?: string;
+            picture?: components["schemas"]["Picture"];
         };
         /** @description One page of the items of a place, by name. */
         Items: {
@@ -2094,6 +2180,60 @@ export interface components {
         };
         /** @description The household's places or items are being changed by other requests, or, for the deletion of a place, its tasks are (deleting a place also changes the tasks in it), and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again. */
         PlacesBusy: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Nothing was changed: too many pictures are being sent at once, the household's places or items are being changed by other requests, or the picture could not be stored (code unavailable). Try again. */
+        PicturesBusy: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The request does not match the contract (code invalid_request), or the file did not arrive whole, or came too slowly (code upload_interrupted). Nothing was changed. */
+        UploadUnreadable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The household already has as many pictures as its server allows (code too_many_pictures). Replacing a picture is still possible. Nothing was changed. The message is translated and says how many. */
+        TooManyPictures: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The file is larger than 10000000 bytes (code payload_too_large). Nothing was changed. The message is translated. The connection may be closed before the whole file is sent: check the size first. */
+        PictureTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The body is not sent as application/octet-stream (code unsupported_media_type). */
+        NotAFile: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The file cannot be used. The code says why: unsupported_picture (its content is not a JPEG, a PNG or a still WebP; a HEIC photo, a GIF, an SVG and a WebP that moves get this one), unreadable_picture (it is damaged or not whole) or picture_too_many_pixels (more than 50 million pixels, or fewer in a form that takes too much memory to read). Nothing was changed. The message is translated. */
+        PictureRefused: {
             headers: {
                 [name: string]: unknown;
             };
@@ -2988,6 +3128,77 @@ export interface operations {
             503: components["responses"]["PlacesBusy"];
         };
     };
+    setPlacePicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a place of the household. */
+                placeId: components["parameters"]["PlaceId"];
+            };
+            cookie?: never;
+        };
+        /** @description The bytes of the picture file, at most 10000000. */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The place, with its new picture. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Place"];
+                };
+            };
+            400: components["responses"]["UploadUnreadable"];
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["PlaceNotFound"];
+            409: components["responses"]["TooManyPictures"];
+            413: components["responses"]["PictureTooLarge"];
+            415: components["responses"]["NotAFile"];
+            422: components["responses"]["PictureRefused"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["PicturesBusy"];
+        };
+    };
+    removePlacePicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a place of the household. */
+                placeId: components["parameters"]["PlaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The place has no picture. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["PlaceNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["PlacesBusy"];
+        };
+    };
     listItems: {
         parameters: {
             query?: {
@@ -3287,6 +3498,149 @@ export interface operations {
             };
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["PlacesBusy"];
+        };
+    };
+    setItemPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an item of the household. */
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        /** @description The bytes of the picture file, at most 10000000. */
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The item, with its new picture. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            400: components["responses"]["UploadUnreadable"];
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["ItemNotFound"];
+            409: components["responses"]["TooManyPictures"];
+            413: components["responses"]["PictureTooLarge"];
+            415: components["responses"]["NotAFile"];
+            422: components["responses"]["PictureRefused"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["PicturesBusy"];
+        };
+    };
+    removeItemPicture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an item of the household. */
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item has no picture. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["ItemNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["PlacesBusy"];
+        };
+    };
+    getPicture: {
+        parameters: {
+            query?: {
+                /** @description large is at most 1600 pixels on its longest side, small, for lists, at most 320. */
+                size?: "large" | "small";
+            };
+            header?: {
+                /** @description The ETag of the copy the browser has. */
+                "If-None-Match"?: string;
+            };
+            path: {
+                /** @description The id of a picture, from a place or an item. */
+                pictureId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The picture. */
+            200: {
+                headers: {
+                    "Cache-Control": string;
+                    "Content-Disposition": string;
+                    "Content-Security-Policy": string;
+                    "Cross-Origin-Resource-Policy": string;
+                    ETag: string;
+                    "X-Content-Type-Options": string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description The browser has this copy already. */
+            304: {
+                headers: {
+                    "Cache-Control": string;
+                    ETag: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            /** @description The household has no such picture, or its file is missing (code picture_not_found). A picture of another household gets the same answer. The message is translated. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The pictures cannot be read right now (code unavailable). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
     searchThings: {

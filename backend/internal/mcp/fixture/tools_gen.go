@@ -69,6 +69,19 @@ Returns things, newest first.`,
 			Body:        true,
 		},
 		{
+			Name:        "set_thing_picture",
+			OperationID: "setThingPicture",
+			Description: `Set the picture of a thing
+
+An agent can send a file of at most 3000 bytes.`,
+			InputSchema: `{"additionalProperties":false,"properties":{"body":{"contentEncoding":"base64","description":"The bytes of the file, in base64 (the standard alphabet, padded). The file has at most 3000 bytes: make a larger one smaller first.","maxLength":4000,"minLength":1,"type":"string"},"thingId":{"format":"uuid","type":"string"}},"required":["body","thingId"],"type":"object"}`,
+			Method:      "PUT",
+			Path:        "/things/{thingId}/picture",
+			PathParams:  []string{"thingId"},
+			Body:        true,
+			FileBytes:   3000,
+		},
+		{
 			Name:        "update_thing",
 			OperationID: "updateThing",
 			Description: `Update a thing

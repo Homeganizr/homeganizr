@@ -97,6 +97,26 @@ paths:
       responses:
         "204":
           description: deleted
+  /things/{thingId}/picture:
+    put:
+      operationId: setThingPicture
+      x-mcp-group: things
+      summary: Set the picture of a thing
+      x-max-body-bytes: 4000
+      x-mcp-max-bytes: 3000
+      parameters:
+        - name: thingId
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        "204":
+          description: set
   /things/preview:
     post:
       operationId: previewThing
