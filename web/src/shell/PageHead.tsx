@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ButtonLink, ButtonPlus } from "../components/Button/Button";
 import { Heading, Label } from "../components/Type/Type";
@@ -7,7 +8,7 @@ import styles from "./PageHead.module.css";
 export type PageHeadProps = {
   eyebrow?: string;
   title: string;
-  sub?: string;
+  sub?: ReactNode;
   /** Show the "Add task" key (computer only; the phone has it in the bottom bar). */
   showAdd?: boolean;
   /** "mega" for the four main screens; "h1" (plain page title) for the editor and other inner screens. */

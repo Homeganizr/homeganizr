@@ -1,0 +1,196 @@
+/* One section of the tree, or of a place page. */
+.board {
+  max-width: 720px;
+}
+.head {
+  margin-bottom: var(--space-4);
+}
+.rows,
+.tree {
+  display: grid;
+  gap: var(--space-2);
+}
+/* A level of the tree is indented under its parent; deep levels stop indenting so that names keep room. */
+.tree .branch,
+.tree .flat {
+  display: grid;
+  gap: var(--space-2);
+}
+.tree .branch {
+  margin-top: var(--space-2);
+  padding-left: 14px;
+}
+.tree .flat {
+  margin-top: var(--space-2);
+}
+.item {
+  min-width: 0;
+}
+.lifted {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 56px;
+  padding: 6px 10px 6px var(--space-2);
+  border: 2px solid var(--border-line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-page);
+}
+.homeRow {
+  border-color: var(--state-slab);
+}
+.dragging {
+  border-color: var(--state-lit);
+  box-shadow: var(--depth-sm) var(--depth-sm) 0 0 var(--state-slab);
+}
+
+/* The handle: a small key with a grip of dots on it. A pointer drags it; the arrow keys move it. */
+.handle {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 2px solid var(--border-key);
+  border-radius: var(--radius-sm);
+  background: var(--surface-key);
+  box-shadow:
+    inset 0 2px 0 var(--key-bevel),
+    var(--depth-sm) var(--depth-sm) 0 0 var(--key-slab);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform var(--motion-press) ease-out,
+    box-shadow var(--motion-press) ease-out;
+}
+.handle svg {
+  width: 16px;
+  height: 16px;
+  fill: var(--state-lit);
+}
+@media (hover: hover) {
+  .handle:hover:not(:active) {
+    transform: translate(-1px, -1px);
+    box-shadow:
+      inset 0 2px 0 var(--key-bevel),
+      calc(var(--depth-sm) + 1px) calc(var(--depth-sm) + 1px) 0 0 var(--key-slab);
+  }
+}
+.handle:active,
+.dragging .handle {
+  transform: translate(var(--depth-sm), var(--depth-sm));
+  box-shadow: none;
+  cursor: grabbing;
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: var(--space-2) 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--text-strong);
+  overflow-wrap: anywhere;
+}
+.row .fold {
+  flex: none;
+  width: 36px;
+  padding: 0;
+}
+.row .fold::before {
+  content: "+";
+}
+.row .fold[aria-expanded="true"]::before {
+  content: "−";
+}
+.gap {
+  flex: none;
+  width: 36px;
+}
+
+.note {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--border-key);
+  border-left: 6px solid var(--state-lit);
+  border-radius: var(--radius-sm);
+  background: var(--surface-well);
+  color: var(--text-strong);
+}
+.listNote {
+  margin-top: var(--space-3);
+}
+.add {
+  display: grid;
+  gap: 10px;
+  margin-top: var(--space-4);
+  padding-top: 18px;
+  border-top: 2px dashed var(--border-line);
+}
+.dim {
+  color: var(--text-dim);
+}
+.below {
+  margin-top: var(--space-4);
+}
+
+/* ---------- A place page ---------- */
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  margin-bottom: var(--space-4);
+  font-size: var(--fs-small);
+  color: var(--text-dim);
+}
+.crumbs span::before {
+  content: "› ";
+}
+.crumbs a {
+  display: inline-block;
+  padding: 6px 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.placeHead {
+  margin-bottom: var(--space-5);
+}
+.placeHead h1 {
+  overflow-wrap: anywhere;
+}
+.kind {
+  display: block;
+  margin-bottom: 10px;
+}
+.placeKeys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: 0 var(--depth-sm) var(--depth-sm) 0;
+}
+.rename {
+  display: grid;
+  gap: 14px;
+  max-width: 520px;
+  padding: var(--space-3);
+  border: 2px solid var(--state-slab);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+}
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 0 var(--depth-sm) var(--depth-sm) 0;
+}

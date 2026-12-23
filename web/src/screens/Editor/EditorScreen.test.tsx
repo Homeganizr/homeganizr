@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { json, mockSession, renderApp, sam } from "../../test/server";
+import { json, mockSession, renderApp, sam, placesOf } from "../../test/server";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { memberKeys } from "../../members/queries";
 import { taskKeys } from "../../tasks/queries";
@@ -38,7 +38,7 @@ async function open(
   server = mockSession(sam, {
     "GET /api/v1/now": () => json(200, now),
     "GET /api/v1/members": () => json(200, [samMember, alex]),
-    "GET /api/v1/rooms": () => json(200, [kitchen, garage]),
+    "GET /api/v1/places": () => json(200, placesOf([kitchen, garage])),
     "POST /api/v1/schedule/preview": preview,
     ...extra,
   });
@@ -868,8 +868,8 @@ describe("editing", () => {
     remote = { ...existing, title: "Bulk trash, renamed elsewhere", room_id: kitchen.id };
     act(() => socket.receive({ type: "tasks.changed" }));
     await screen.findByRole("heading", { level: 1, name: "Bulk trash, renamed elsewhere" });
-    act(() => socket.receive({ type: "rooms.changed" }));
-    await waitFor(() => expect(count("GET /api/v1/rooms")).toBeGreaterThan(1));
+    act(() => socket.receive({ type: "places.changed" }));
+    await waitFor(() => expect(count("GET /api/v1/places")).toBeGreaterThan(1));
     expect(screen.getByLabelText("Title")).toHaveValue("Bulk trash to the curb (mine)");
     expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
   });
@@ -886,14 +886,14 @@ describe("editing", () => {
   test("a room removed elsewhere while the editor is open falls back, visibly, to No room, and that is what is saved", async () => {
     let rooms = [garage];
     const { user } = await openExisting({
-      "GET /api/v1/rooms": () => json(200, rooms),
+      "GET /api/v1/places": () => json(200, placesOf(rooms)),
       [`PUT ${path}`]: () => json(200, existing),
     });
     expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
     rooms = [];
     const socket = FakeWebSocket.all[0]!;
     act(() => socket.open());
-    act(() => socket.receive({ type: "rooms.changed" }));
+    act(() => socket.receive({ type: "places.changed" }));
     await waitFor(() =>
       expect(within(screen.getByRole("combobox", { name: "Room" })).getAllByRole("option")).toHaveLength(1),
     );
@@ -905,6 +905,23 @@ describe("editing", () => {
     await screen.findByRole("heading", { level: 1, name: "Now" });
     expect(server.bodies[`PUT ${path}`]![0]).not.toHaveProperty("room_id");
     expect(server.bodies[`PUT ${path}`]![0]).toHaveProperty("assignee_id", alex.id);
+  });
+
+  test("a room moved deeper while the editor is open is followed to the room it now sits in", async () => {
+    let places = placesOf([kitchen, garage]);
+    const { user } = await openExisting({
+      "GET /api/v1/places": () => json(200, places),
+      [`PUT ${path}`]: () => json(200, existing),
+    });
+    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+    places = places.map((place) => (place.id === garage.id ? { ...place, parent_id: kitchen.id } : place));
+    const socket = FakeWebSocket.all[0]!;
+    act(() => socket.open());
+    act(() => socket.receive({ type: "places.changed" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Kitchen"));
+    await user.click(screen.getByRole("button", { name: "Save task" }));
+    await screen.findByRole("heading", { level: 1, name: "Now" });
+    expect(server.bodies[`PUT ${path}`]![0]).toHaveProperty("room_id", kitchen.id);
   });
 
   test("a person who has left falls back, visibly, to Nobody, and that is what is saved", async () => {
@@ -963,15 +980,15 @@ describe("editing", () => {
   test("Try again, with a list that is kept but whose last read failed: two presses send one read of it", async () => {
     // The rooms were read, then a live signal's read of them failed; the task itself could not be read.
     let roomReads = 0;
-    const rooms = held(() => json(200, [kitchen, garage]));
+    const rooms = held(() => json(200, placesOf([kitchen, garage])));
     let failTask = true;
     await open(`/tasks/${existing.id}`, {
       [`GET ${path}`]: () =>
         failTask ? json(429, { code: "too_many_requests", message: "Wait." }) : json(200, existing),
-      "GET /api/v1/rooms": () => {
+      "GET /api/v1/places": () => {
         roomReads += 1;
         return roomReads === 1
-          ? json(200, [kitchen, garage])
+          ? json(200, placesOf([kitchen, garage]))
           : roomReads === 2
             ? json(503, { code: "unavailable", message: "Busy." })
             : rooms.handler();
@@ -980,14 +997,14 @@ describe("editing", () => {
     expect(await screen.findByText("The task could not be loaded.")).toBeVisible();
     const socket = FakeWebSocket.all[0]!;
     act(() => socket.open());
-    act(() => socket.receive({ type: "rooms.changed" }));
+    act(() => socket.receive({ type: "places.changed" }));
     await waitFor(() => expect(roomReads).toBe(2));
     await new Promise((resolve) => setTimeout(resolve, 20));
     failTask = false;
     pressTwice(screen.getByRole("button", { name: "Try again" }));
     rooms.release();
     expect(await screen.findByLabelText("Title")).toHaveValue("Bulk trash to the curb");
-    expect(count("GET /api/v1/rooms")).toBe(3);
+    expect(count("GET /api/v1/places")).toBe(3);
   });
 
   test("an address that is not a task's id is a task that is not here, and nothing is asked", async () => {

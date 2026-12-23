@@ -3,9 +3,9 @@ import type { components } from "../api/gen/schema";
 import { applyAgentSettingsChanged, applyAgentTokensChanged } from "../agents/queries";
 import { applyDevicesChanged } from "../devices/queries";
 import { applyInvitesChanged, applyMembersChanged } from "../members/queries";
-import { applyRoomsChanged } from "../rooms/queries";
+import { applyPlacesChanged } from "../places/queries";
 import { applyHouseholdChanged, applyMeUpdated, handleSessionEnded } from "../session/queries";
-import { applyTasksChanged, invalidateNow, invalidateTaskList, invalidateUpcoming } from "../tasks/queries";
+import { applyTasksChanged } from "../tasks/queries";
 import { setServerVersion } from "./version";
 
 export type WSMessage = components["schemas"]["WSMessage"];
@@ -32,13 +32,10 @@ export function applyMessage(
       return setServerVersion(message.version);
     case "me.updated":
       return applyMeUpdated(queryClient, message.me);
-    case "rooms.changed":
-      applyRoomsChanged(queryClient);
-      // A room renamed or removed shows on its tasks, so Now, Upcoming and All tasks are read again too.
-      void invalidateNow(queryClient);
-      void invalidateUpcoming(queryClient);
-      void invalidateTaskList(queryClient);
-      return;
+    case "places.changed":
+      applyPlacesChanged(queryClient);
+      // A place renamed, moved or deleted shows on tasks, so the lists and any open task are read again too.
+      return applyTasksChanged(queryClient);
     case "household.changed":
       // The time zone changed. A tasks.changed message follows it, so Now, Upcoming and All tasks read their lists again.
       return applyHouseholdChanged(queryClient);

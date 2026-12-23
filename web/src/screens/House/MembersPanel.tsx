@@ -23,7 +23,7 @@ import { keyboardStillIn } from "./keyboardStillIn";
 import { MemberMark } from "./MemberMark";
 import { Panel } from "./Panel";
 import { useAnnouncer } from "./useAnnouncer";
-import rooms from "./RoomsPanel.module.css";
+import shared from "./ListPanel.module.css";
 import styles from "./MembersPanel.module.css";
 
 /** The time, refreshed every minute, so that "the link has run out" appears while the screen is open. */
@@ -329,9 +329,9 @@ export function MembersPanel() {
   return (
     <Panel id={headingId} title={t("members.title")}>
       <div ref={panel} tabIndex={-1} className={styles.panel} onFocus={rememberFocus} onBlur={forgetFocus}>
-        <p className={rooms.hint}>{t("members.hint")}</p>
+        <p className={shared.hint}>{t("members.hint")}</p>
 
-        {members.isPending && !membersFailed ? <p className={rooms.hint}>{t("members.loading")}</p> : null}
+        {members.isPending && !membersFailed ? <p className={shared.hint}>{t("members.loading")}</p> : null}
         {membersFailed ? (
           <EmptyState
             title={t("members.loadFailed")}
@@ -358,21 +358,21 @@ export function MembersPanel() {
         ) : null}
 
         {list && list.length + waiting.length > 0 ? (
-          <ul className={rooms.rows}>
+          <ul className={shared.rows}>
             {list.map((member) => {
               const own = member.id === me?.member.id;
               return (
-                <li key={member.id} className={rooms.row} data-row={`member:${member.id}`}>
+                <li key={member.id} className={shared.row} data-row={`member:${member.id}`}>
                   <MemberMark name={member.name} colour={member.colour} />
-                  <span className={rooms.main}>
-                    <span className={rooms.name}>{member.name}</span>
+                  <span className={shared.main}>
+                    <span className={shared.name}>{member.name}</span>
                     {own ? <span className={`${styles.tag} ${styles.dim}`}>{t("members.you")}</span> : null}
                     {member.owner ? (
                       <span className={`${styles.tag} ${styles.role}`}>{t("members.ownerTag")}</span>
                     ) : null}
                   </span>
                   {owner && !own ? (
-                    <span className={rooms.keys}>
+                    <span className={shared.keys}>
                       <Button
                         variant="discard"
                         size="sm"
@@ -388,10 +388,10 @@ export function MembersPanel() {
               );
             })}
             {waiting.map((invite) => (
-              <li key={invite.id} className={`${rooms.row} ${styles.waiting}`} data-row={`invite:${invite.id}`}>
+              <li key={invite.id} className={`${shared.row} ${styles.waiting}`} data-row={`invite:${invite.id}`}>
                 <MemberMark name={invite.name} />
-                <span className={rooms.main}>
-                  <span className={rooms.name}>{invite.name}</span>
+                <span className={shared.main}>
+                  <span className={shared.name}>{invite.name}</span>
                   <span className={styles.tag}>{t("members.invitedTag")}</span>
                   <span className={styles.sub}>{invite.email}</span>
                   <span className={styles.sub}>{expiry(invite)}</span>
@@ -401,7 +401,7 @@ export function MembersPanel() {
                     </span>
                   ) : null}
                 </span>
-                <span className={rooms.keys}>
+                <span className={shared.keys}>
                   <Button
                     variant="secondary"
                     size="sm"
@@ -431,7 +431,7 @@ export function MembersPanel() {
 
         <div role="status" aria-live="polite">
           {note ? (
-            <p className={`${rooms.fieldNote} ${rooms.listNote}`}>
+            <p className={`${shared.fieldNote} ${shared.listNote}`}>
               {note.kind === "gone" ? t("members.noteGone") : null}
               {note.kind === "wait" ? t("members.noteWait") : null}
               {note.kind === "dayLimit" ? t("members.noteDayLimit") : null}
@@ -474,7 +474,7 @@ export function MembersPanel() {
         <p>{t("members.removeText", { name: removing?.name ?? "" })}</p>
         <div role="status" aria-live="polite">
           {removeProblem ? (
-            <p className={rooms.fieldNote}>
+            <p className={shared.fieldNote}>
               {removeProblem.kind === "server" ? removeProblem.message : t("members.noteFailed")}
             </p>
           ) : null}

@@ -1,7 +1,7 @@
 /**
- * Where a dropped room goes. The direction is read from the order the member saw (`seen`): a room dragged down the
+ * Where a dropped place goes. The direction is read from the order the member saw (`seen`): a place dragged down the
  * list lands after the one it was dropped on, one dragged up lands before it. The result is that intent applied to the
- * list as it is now (`latest`). Returns null when there is nothing to send: a room that is gone has nowhere to land,
+ * list as it is now (`latest`). Returns null when there is nothing to send: a place that is gone has nowhere to land,
  * and a drop that changes nothing is no move.
  */
 export function dropOrder(seen: string[], latest: string[], moved: string, target: string): string[] | null {

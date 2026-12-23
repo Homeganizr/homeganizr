@@ -1,4 +1,4 @@
-/* The Agents panel. Rows, keys, notes and tags are the Rooms and Members panels' (RoomsPanel.module.css, MembersPanel.module.css); only what is new is here. */
+/* The Agents panel. Rows, keys, notes and tags are the shared list's and the Members panel's (ListPanel.module.css, MembersPanel.module.css); only what is new is here. */
 .section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

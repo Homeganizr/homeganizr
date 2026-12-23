@@ -680,7 +680,7 @@ describe("acting early", () => {
 });
 
 describe("live", () => {
-  test("tasks.changed and rooms.changed read Upcoming again", async () => {
+  test("tasks.changed and places.changed read Upcoming again", async () => {
     const { state } = await open();
     await screen.findByText("Tomorrow");
     const socket = FakeWebSocket.all[0]!;
@@ -689,7 +689,7 @@ describe("live", () => {
     act(() => socket.receive({ type: "tasks.changed" }));
     expect(await screen.findByRole("link", { name: "Sweep the porch" })).toBeVisible();
     state.upcoming = upcoming([{ date: "2026-12-03", entries: [{ ...vacuum, room: { ...kitchen, name: "Galley" } }] }]);
-    act(() => socket.receive({ type: "rooms.changed" }));
+    act(() => socket.receive({ type: "places.changed" }));
     expect(await screen.findByText("Galley")).toBeVisible();
   });
 

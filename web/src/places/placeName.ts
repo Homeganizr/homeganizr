@@ -1,7 +1,7 @@
 export const nameLimit = 40;
 
 /**
- * A room name as the server keeps it: trimmed, then in Unicode's composed form (NFC). An "é" typed as "e" plus an
+ * A place name as the server keeps it: trimmed, then in Unicode's composed form (NFC). An "é" typed as "e" plus an
  * accent is one character, as on the server.
  */
 export const cleanName = (typed: string) => typed.trim().normalize("NFC");

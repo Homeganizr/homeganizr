@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { json, mockSession, renderApp, sam } from "../test/server";
+import { json, mockSession, renderApp, sam, placesOf } from "../test/server";
 import { FakeWebSocket } from "../test/fakeWebSocket";
 import { alex, emptyNow, kitchen, samMember, task } from "../test/tasks";
 import { SchedulePlain } from "../components/SchedulePlain/SchedulePlain";
@@ -225,7 +225,7 @@ describe("the time of day follows the member's clock format", () => {
     const server = mockSession(sam, {
       "GET /api/v1/now": () => json(200, emptyNow("2026-12-02")),
       "GET /api/v1/members": () => json(200, [samMember, alex]),
-      "GET /api/v1/rooms": () => json(200, [kitchen]),
+      "GET /api/v1/places": () => json(200, placesOf([kitchen])),
       [`GET /api/v1/tasks/${timed.id}`]: () => json(200, { ...timed, done_before: [] }),
       "POST /api/v1/schedule/preview": () =>
         json(200, {

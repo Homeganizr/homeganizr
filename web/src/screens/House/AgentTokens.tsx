@@ -9,7 +9,7 @@ import { RetryKey, useRecoveredFocus } from "./AgentLimits";
 import { AgentNote } from "./AgentNote";
 import styles from "./AgentsPanel.module.css";
 import members from "./MembersPanel.module.css";
-import rooms from "./RoomsPanel.module.css";
+import shared from "./ListPanel.module.css";
 import { useDayLabel } from "./useDayLabel";
 
 /**
@@ -116,11 +116,11 @@ export function AgentTokens({ tokens, say }: { tokens: UseQueryResult<AgentToken
       {list && list.length === 0 ? <p className={styles.lead}>{t("agents.tokens.empty")}</p> : null}
 
       {list && list.length > 0 ? (
-        <ul className={rooms.rows}>
+        <ul className={shared.rows}>
           {list.map((token) => (
-            <li key={token.id} className={rooms.row} data-row={`token:${token.id}`}>
-              <span className={`${rooms.main} ${styles.tokenMain}`}>
-                <span className={rooms.name}>{token.name}</span>
+            <li key={token.id} className={shared.row} data-row={`token:${token.id}`}>
+              <span className={`${shared.main} ${styles.tokenMain}`}>
+                <span className={shared.name}>{token.name}</span>
                 {token.state !== "active" ? (
                   <span className={`${members.tag} ${members.dim}`}>
                     {token.state === "revoked" ? t("agents.tokens.revoked") : t("agents.tokens.expired")}
@@ -140,7 +140,7 @@ export function AgentTokens({ tokens, say }: { tokens: UseQueryResult<AgentToken
                 </span>
               </span>
               {token.state === "active" ? (
-                <span className={rooms.keys}>
+                <span className={shared.keys}>
                   <Button
                     variant="discard"
                     size="sm"

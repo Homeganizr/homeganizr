@@ -86,9 +86,9 @@
   bottom: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) 76px;
-  gap: 8px;
-  padding: var(--nav-padding-top) 14px var(--nav-padding-bottom) 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) 56px;
+  gap: 6px;
+  padding: var(--nav-padding-top) 12px var(--nav-padding-bottom) 8px;
   border-top: var(--nav-border-width) solid var(--border-line);
   background: var(--surface-card);
 }
@@ -99,14 +99,14 @@
   justify-content: center;
   gap: 5px;
   min-height: var(--nav-key-height);
-  padding: 4px;
+  padding: 4px 1px;
   border: 2px solid var(--border-key);
   border-radius: var(--radius-sm);
   background: var(--surface-key);
   color: var(--text-strong);
   font-family: var(--font-pixel);
-  font-size: 0.6875rem;
-  letter-spacing: 0.02em;
+  font-size: 0.625rem;
+  letter-spacing: 0;
   text-transform: uppercase;
   text-decoration: none;
   white-space: nowrap;
@@ -118,12 +118,18 @@
     box-shadow var(--motion-press) ease-out;
   -webkit-tap-highlight-color: transparent;
 }
-/* The narrowest phones: three keys share what the add key leaves, and the longer translated labels need the room. */
-@media (max-width: 359px) {
+/* The narrowest phones: four keys share what the add key leaves, and the longer translated labels need the room. */
+@media (max-width: 374px) {
+  .nav {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) 48px;
+    gap: 5px;
+    padding-left: 5px;
+    padding-right: 9px;
+  }
   .item {
-    padding: 4px 2px;
-    font-size: 0.625rem;
-    letter-spacing: 0;
+    padding: 4px 0;
+    border-width: 1px;
+    font-size: 0.5625rem;
   }
 }
 .item svg {

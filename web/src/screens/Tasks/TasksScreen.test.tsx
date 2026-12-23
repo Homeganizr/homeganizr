@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import { focusManager } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import { json, mockSession, renderApp, sam, type Me } from "../../test/server";
+import { json, mockSession, renderApp, sam, type Me, placesOf } from "../../test/server";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import {
   alex,
@@ -507,7 +507,7 @@ describe("the way back from the editor", () => {
         {
           "GET /api/v1/now": () => json(200, emptyNow("2026-12-02")),
           "GET /api/v1/members": () => json(200, [samMember, alex]),
-          "GET /api/v1/rooms": () => json(200, [kitchen, garage]),
+          "GET /api/v1/places": () => json(200, placesOf([kitchen, garage])),
           "POST /api/v1/schedule/preview": () =>
             json(200, {
               sentence: "Every 2 weeks.",
@@ -530,7 +530,7 @@ describe("the way back from the editor", () => {
 });
 
 describe("live", () => {
-  test("tasks.changed and rooms.changed read the list again, and what is typed and the sort stay", async () => {
+  test("tasks.changed and places.changed read the list again, and what is typed and the sort stay", async () => {
     const { state, user } = await open();
     const socket = FakeWebSocket.all[0]!;
     act(() => socket.open());
@@ -565,7 +565,7 @@ describe("live", () => {
       ),
       [],
     );
-    act(() => socket.receive({ type: "rooms.changed" }));
+    act(() => socket.receive({ type: "places.changed" }));
     expect(await screen.findByText("Galley")).toBeVisible();
     expect(screen.getByRole("searchbox", { name: "Find" })).toHaveValue("the");
   });

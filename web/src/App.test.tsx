@@ -91,7 +91,7 @@ test("the shell asks the server only who is signed in", async () => {
     expect([...server.requests].sort()).toEqual([
       "GET /api/v1/me",
       "GET /api/v1/members",
-      "GET /api/v1/rooms",
+      "GET /api/v1/places",
       "GET /api/v1/tasks",
     ]),
   );

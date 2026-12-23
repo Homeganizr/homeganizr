@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { json, mockSession, renderApp, sam } from "../../test/server";
+import { json, mockSession, renderApp, sam, placesOf } from "../../test/server";
 import { alex, emptyNow, kitchen, samMember, task } from "../../test/tasks";
 
 let server: ReturnType<typeof mockSession>;
@@ -21,7 +21,7 @@ async function openRepeating(extra: Parameters<typeof mockSession>[1] = {}) {
   server = mockSession(sam, {
     "GET /api/v1/now": () => json(200, emptyNow(today)),
     "GET /api/v1/members": () => json(200, [samMember, alex]),
-    "GET /api/v1/rooms": () => json(200, [kitchen]),
+    "GET /api/v1/places": () => json(200, placesOf([kitchen])),
     "POST /api/v1/schedule/preview": after,
     ...extra,
   });
@@ -56,7 +56,7 @@ test("an existing task keeps First due and offers no choice", async () => {
   server = mockSession(sam, {
     "GET /api/v1/now": () => json(200, emptyNow(today)),
     "GET /api/v1/members": () => json(200, [samMember]),
-    "GET /api/v1/rooms": () => json(200, []),
+    "GET /api/v1/places": () => json(200, placesOf([])),
     "POST /api/v1/schedule/preview": after,
     [`GET /api/v1/tasks/${existing.id}`]: () => json(200, { ...existing, done_before: [] }),
   });

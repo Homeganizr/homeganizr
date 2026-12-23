@@ -19,7 +19,8 @@ import { Label } from "../../components/Type/Type";
 import { useFormat } from "../../i18n/format";
 import { useSingleShot } from "../../lib/useSingleShot";
 import type { HouseholdMember } from "../../members/queries";
-import type { Room } from "../../rooms/queries";
+import type { Place } from "../../places/queries";
+import { roomIdOf, roomsOf } from "../../places/tree";
 import { useSchedulePreview } from "../../schedule/queries";
 import { refusalOf, useSaveTask } from "../../tasks/queries";
 import {
@@ -78,7 +79,7 @@ export type EditorFormProps = {
   /** What the form starts with. Taken once: nothing read later (a refetch, a live message) replaces what is typed. */
   initial: Draft;
   members: HouseholdMember[];
-  rooms: Room[];
+  places: Place[];
   /** The household's day. */
   today: string;
   /** Where Cancel goes, and where a save returns to (Now instead, for a task saved for a later day). */
@@ -100,7 +101,7 @@ export function EditorForm({
   taskId,
   initial,
   members,
-  rooms,
+  places,
   today,
   from,
   returnsHere,
@@ -190,10 +191,12 @@ export function EditorForm({
   }, []);
   // A person or a room removed elsewhere while the form is open falls back, visibly, to Nobody or No room, and that is
   // what is saved.
+  const rooms = roomsOf(places);
   const draft: Draft = {
     ...typed,
     assigneeId: members.some((member) => member.id === typed.assigneeId) ? typed.assigneeId : "",
-    roomId: rooms.some((room) => room.id === typed.roomId) ? typed.roomId : "",
+    // A room moved deeper is followed to the room it now sits in; a deleted one falls back to No room.
+    roomId: roomIdOf(places, typed.roomId),
   };
   const missing = problemOf(draft, today);
   const missingTime = hasDay(draft) && draft.hasTime && !draft.timeOfDay;

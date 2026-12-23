@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { json, mockSession, renderApp, sam } from "../../test/server";
+import { json, mockSession, renderApp, sam, placesOf } from "../../test/server";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { alex, emptyNow, kitchen, samMember, task } from "../../test/tasks";
 
@@ -18,7 +18,7 @@ async function openTask(detail: object, extra: Record<string, () => Response> = 
   server = mockSession(sam, {
     "GET /api/v1/now": () => json(200, emptyNow(today)),
     "GET /api/v1/members": () => json(200, [samMember, alex]),
-    "GET /api/v1/rooms": () => json(200, [kitchen]),
+    "GET /api/v1/places": () => json(200, placesOf([kitchen])),
     "POST /api/v1/schedule/preview": preview,
     [`GET ${path}`]: () => json(200, detail),
     ...extra,

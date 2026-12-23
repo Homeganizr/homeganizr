@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { FilterKeys } from "../components/SegmentedControl/SegmentedControl";
-import type { Room } from "../rooms/queries";
+import type { Room } from "../places/queries";
 import type { HouseholdMember } from "../members/queries";
 import type { Filter } from "./filter";
 import styles from "./FilterPanel.module.css";

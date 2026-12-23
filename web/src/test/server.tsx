@@ -25,6 +25,9 @@ export const sam: Me = {
   household: { id: "0198a000-0000-7000-8000-000000000002", time_zone: "Europe/Paris" },
 };
 
+/** The one place every household has. */
+export const testHome: Schemas["Place"] = { id: "0198a000-0000-7000-8000-0000000000f0", name: "Home" };
+
 export const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
 
@@ -73,15 +76,19 @@ const bodyShapes = {
     email: "string",
     password: "string",
   } satisfies Record<keyof Schemas["SignInRequest"], "string">,
-  "POST /api/v1/rooms": {
+  "POST /api/v1/places": {
+    parent_id: "string",
     name: "string",
-  } satisfies Record<keyof Schemas["CreateRoomRequest"], "string">,
-  "PATCH /api/v1/rooms/{roomId}": {
+  } satisfies Record<keyof Schemas["CreatePlaceRequest"], "string">,
+  "PATCH /api/v1/places/{placeId}": {
     name: "string",
-  } satisfies Record<keyof Schemas["RenameRoomRequest"], "string">,
-  "PUT /api/v1/room-order": {
-    roomIds: "strings",
-  } satisfies Record<keyof Schemas["ReorderRoomsRequest"], "strings">,
+  } satisfies Record<keyof Schemas["RenamePlaceRequest"], "string">,
+  "PUT /api/v1/places/{placeId}/parent": {
+    parent_id: "string",
+  } satisfies Record<keyof Schemas["MovePlaceRequest"], "string">,
+  "PUT /api/v1/places/{placeId}/order": {
+    place_ids: "strings",
+  } satisfies Record<keyof Schemas["ReorderPlacesRequest"], "strings">,
   "PATCH /api/v1/me": {
     language: ["en", "fr", "es"] satisfies Schemas["Language"][],
     time_format: ["h12", "h24"] satisfies Schemas["TimeFormat"][],
@@ -129,10 +136,10 @@ function bodyProblem(key: string, body: unknown): string | null {
     const extra = Object.keys(body as object).filter((name) => !taskInputProperties.includes(name));
     return extra.length ? `${key}: the contract has no property ${extra.map((name) => `"${name}"`).join(", ")}` : null;
   }
-  // A path with an id in it is looked up by its template: "PATCH /api/v1/rooms/<id>" is "PATCH /api/v1/rooms/{roomId}".
+  // A path with an id in it is looked up by its template: "PATCH /api/v1/places/<id>" is "PATCH /api/v1/places/{placeId}".
   const shape = (
     bodyShapes as Record<string, Record<string, "string" | "strings" | "boolean" | readonly (string | number)[]>>
-  )[key.replace(/\/rooms\/[^/]+$/, "/rooms/{roomId}")];
+  )[key.replace(/\/places\/[^/]+/, "/places/{placeId}")];
   if (!shape) return body === undefined ? null : `${key} is not an operation of the contract that takes a body`;
   if (typeof body !== "object" || body === null || Array.isArray(body)) return `${key}: the body is not an object`;
   const sent = body as Record<string, unknown>;
@@ -174,6 +181,12 @@ function bodyProblem(key: string, body: unknown): string | null {
   const extra = Object.keys(sent).filter((name) => !(name in shape));
   return extra.length ? `${key}: the contract has no property ${extra.map((name) => `"${name}"`).join(", ")}` : null;
 }
+
+/** The server's list of places when `rooms` are the rooms: Home, then each of them. */
+export const placesOf = (rooms: readonly { id: string; name: string }[]): Schemas["Place"][] => [
+  testHome,
+  ...rooms.map((room) => ({ ...room, parent_id: testHome.id })),
+];
 
 /**
  * Stands in for the server: `handlers` maps "METHOD /path" to an answer. `requests` lists what was asked, as
@@ -231,9 +244,9 @@ export function mockSession(me: Me | null, extra: Record<string, Handler> = {}, 
   return mockServer({
     "GET /api/v1/me": () => (me ? json(200, me) : notSignedIn()),
     "GET /api/v1/household-creation": () => json(200, { open: creationOpen }),
-    // Every House screen asks for the rooms and the members (and the owner for the waiting invites); a test about them
+    // Every House screen asks for the members (and the owner for the waiting invites); a test about them
     // says what they are.
-    "GET /api/v1/rooms": () => json(200, []),
+    "GET /api/v1/places": () => json(200, [testHome]),
     "GET /api/v1/members": () =>
       json(
         200,

@@ -1,4 +1,4 @@
-import { badLength, cleanName, nameLength } from "./roomName";
+import { badLength, cleanName, nameLength } from "./placeName";
 
 const composed = "é"; // é as one character
 const decomposed = "é"; // e followed by a combining acute accent
