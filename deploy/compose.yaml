@@ -65,6 +65,9 @@ x-hardened: &hardened
 x-image: &image ghcr.io/homeganizr/homeganizr:${HOMEGANIZR_IMAGE_TAG:?set HOMEGANIZR_IMAGE_TAG in deploy/.env to a released version such as 1.2.3 (there is no latest)}
 
 x-postgres-image: &postgres-image postgres:18.7
+# That image declares a volume for its data, so a container made from it leaves an empty one
+# behind unless something is mounted there. The services that hold no data mount memory on it.
+x-no-postgres-data: &no-postgres-data /var/lib/postgresql
 
 # Where the pictures are kept, disk or s3: the app, the backup and the restore must agree.
 x-pictures-storage: &pictures-storage ${HOMEGANIZR_PICTURES_STORAGE:-disk}
@@ -92,6 +95,8 @@ services:
         target: /backups
         bind:
           create_host_path: false
+    tmpfs:
+      - *no-postgres-data
 
   postgres:
     image: *postgres-image
@@ -265,6 +270,7 @@ services:
           create_host_path: false
     tmpfs:
       - /tmp
+      - *no-postgres-data
     healthcheck:
       # Unhealthy after a failed backup, healthy again after the next good one.
       test: ["CMD-SHELL", "[ \"$$(cat /tmp/backup-status)\" = ok ]"]
@@ -306,6 +312,7 @@ services:
           create_host_path: false
     tmpfs:
       - /tmp
+      - *no-postgres-data
     depends_on:
       pictures-volume:
         condition: service_completed_successfully

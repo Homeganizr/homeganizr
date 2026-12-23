@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -20,11 +21,11 @@ import (
 // value given.
 func TestASettingThatCannotWorkIsNamedInTheLog(t *testing.T) {
 	for name, tc := range map[string]struct{ value, message string }{
-		"HOMEGANIZR_HTTP_UPLOAD_TIMEOUT":             {"soon", "http.upload-timeout must be a duration such as 90s or 3m"},
-		"HOMEGANIZR_PICTURES_UPLOAD_RATE_PER_MINUTE": {"ten", "pictures.upload-rate-per-minute must be a whole number"},
-		"HOMEGANIZR_PICTURES_S3_PATH_STYLE":          {"maybe", "pictures.s3.path-style must be true or false"},
-		"HOMEGANIZR_PICTURES_UPLOAD_BURST":           {"0", "pictures.upload-burst must be positive"},
-		"HOMEGANIZR_LIVE_PING_INTERVAL":              {"5ms", "live.ping-interval must be at least one second"},
+		"HOMEGANIZR_HTTP_UPLOAD_TIMEOUT":             {"soon", "http.upload-timeout (HOMEGANIZR_HTTP_UPLOAD_TIMEOUT) must be a duration such as 90s or 3m"},
+		"HOMEGANIZR_PICTURES_UPLOAD_RATE_PER_MINUTE": {"ten", "pictures.upload-rate-per-minute (HOMEGANIZR_PICTURES_UPLOAD_RATE_PER_MINUTE) must be a whole number"},
+		"HOMEGANIZR_PICTURES_S3_PATH_STYLE":          {"maybe", "pictures.s3.path-style (HOMEGANIZR_PICTURES_S3_PATH_STYLE) must be true or false"},
+		"HOMEGANIZR_PICTURES_UPLOAD_BURST":           {"0", "pictures.upload-burst (HOMEGANIZR_PICTURES_UPLOAD_BURST) must be positive"},
+		"HOMEGANIZR_LIVE_PING_INTERVAL":              {"5ms", "live.ping-interval (HOMEGANIZR_LIVE_PING_INTERVAL) must be at least one second"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(name, tc.value)
@@ -77,6 +78,34 @@ func TestTheProductionStackPassesThePlacesAndPictureSettings(t *testing.T) {
 			assertDefault(t, f, string(line[1]), "deploy/.env.example")
 		}
 	})
+	assert.NotZero(t, checked)
+}
+
+// The postgres image declares a volume for its data. A service made from it
+// that mounts nothing there leaves an empty anonymous volume on the host.
+func TestNoPostgresImageServiceLeavesAnAnonymousVolume(t *testing.T) {
+	t.Parallel()
+	const data = "/var/lib/postgresql"
+	compose := viper.New()
+	compose.SetConfigFile("../../../deploy/compose.yaml")
+	require.NoError(t, compose.ReadInConfig())
+
+	checked := 0
+	for name := range compose.GetStringMap("services") {
+		service := "services." + name + "."
+		if !strings.HasPrefix(compose.GetString(service+"image"), "postgres:") {
+			continue
+		}
+		checked++
+		mounted := slices.Contains(compose.GetStringSlice(service+"tmpfs"), data)
+		if volumes, ok := compose.Get(service + "volumes").([]any); ok {
+			for _, v := range volumes {
+				s, short := v.(string)
+				mounted = mounted || short && strings.HasSuffix(s, ":"+data)
+			}
+		}
+		assert.True(t, mounted, "deploy/compose.yaml: %s must mount a volume or a tmpfs on %s", name, data)
+	}
 	assert.NotZero(t, checked)
 }
 

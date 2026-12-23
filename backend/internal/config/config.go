@@ -333,7 +333,17 @@ const (
 // logged as it is, so it holds a setting's name and a fixed text, never a value.
 type settingError struct{ setting, rule string }
 
-func (e settingError) Error() string { return e.setting + " " + e.rule }
+// Error names the environment variable too: it is what an operator sets.
+func (e settingError) Error() string {
+	return e.setting + " (" + envName(e.setting) + ") " + e.rule
+}
+
+// envName is the environment variable of a setting (see Load).
+func envName(setting string) string {
+	return envPrefix + "_" + strings.ToUpper(envKeyReplacer.Replace(setting))
+}
+
+var envKeyReplacer = strings.NewReplacer(".", "_", "-", "_")
 
 // unreadable refuses every setting given as a text that is not of its kind.
 func unreadable(v *viper.Viper, fs *pflag.FlagSet) error {
@@ -367,10 +377,10 @@ func unreadable(v *viper.Viper, fs *pflag.FlagSet) error {
 func (c Config) Validate() error {
 	var errs []error
 	if c.Addr == "" {
-		errs = append(errs, errors.New("addr must not be empty"))
+		errs = append(errs, settingError{"addr", "must not be empty"})
 	}
 	if c.Metrics.Addr == "" {
-		errs = append(errs, errors.New("metrics.addr must not be empty"))
+		errs = append(errs, settingError{"metrics.addr", "must not be empty"})
 	}
 	for name, d := range map[string]time.Duration{
 		"http.read-header-timeout":             c.HTTP.ReadHeaderTimeout,
@@ -399,7 +409,7 @@ func (c Config) Validate() error {
 		}
 	}
 	if c.Sweep.Interval > 0 && c.Sweep.Interval < MinSweepInterval {
-		errs = append(errs, errors.New("sweep.interval must be at least one minute"))
+		errs = append(errs, settingError{"sweep.interval", "must be at least one minute"})
 	}
 	for name, d := range map[string]time.Duration{
 		"live.ping-interval":          c.Live.PingInterval,
@@ -410,19 +420,19 @@ func (c Config) Validate() error {
 		}
 	}
 	if d := c.PasswordResets.Lifetime; d > 0 && (d < MinPasswordResetLifetime || d > MaxPasswordResetLifetime || d%time.Minute != 0) {
-		errs = append(errs, errors.New("password-resets.lifetime must be a whole number of minutes, from 5 minutes to 24 hours"))
+		errs = append(errs, settingError{"password-resets.lifetime", "must be a whole number of minutes, from 5 minutes to 24 hours"})
 	}
 	if c.SignIn.EmailWindow > MaxEmailWindow {
-		errs = append(errs, errors.New("sign-in.email-window must be at most one hour: a counter starts again after an hour without a wrong try"))
+		errs = append(errs, settingError{"sign-in.email-window", "must be at most one hour: a counter starts again after an hour without a wrong try"})
 	}
 	if c.HTTP.MaxHeaderBytes <= 0 {
-		errs = append(errs, errors.New("http.max-header-bytes must be positive"))
+		errs = append(errs, settingError{"http.max-header-bytes", "must be positive"})
 	}
 	if c.HTTP.MaxBodyBytes <= 0 {
-		errs = append(errs, errors.New("http.max-body-bytes must be positive"))
+		errs = append(errs, settingError{"http.max-body-bytes", "must be positive"})
 	}
 	if c.Database.MaxConns <= 0 {
-		errs = append(errs, errors.New("database.max-conns must be positive"))
+		errs = append(errs, settingError{"database.max-conns", "must be positive"})
 	}
 	for name, n := range map[string]int{
 		"households.creation-limit":             c.Households.CreationLimit,
@@ -461,11 +471,11 @@ func (c Config) Validate() error {
 		}
 	}
 	if _, err := clientaddr.ParseTrusted(c.HTTP.TrustedProxies); err != nil {
-		errs = append(errs, err)
+		errs = append(errs, settingError{"http.trusted-proxies", "must list IP addresses or CIDR prefixes, separated by commas"})
 	}
 	var level slog.Level
 	if err := level.UnmarshalText([]byte(c.Log.Level)); err != nil {
-		errs = append(errs, errors.New("log.level must be debug, info, warn or error"))
+		errs = append(errs, settingError{"log.level", "must be debug, info, warn or error"})
 	}
 	// Every DSN field, found by reflection. The message never quotes the
 	// URL: it may hold a password.
@@ -491,7 +501,7 @@ func (c Config) ValidateMigrate() error {
 		errs = append(errs, errors.New("migrate.database-url is required (flag --migrate.database-url or HOMEGANIZR_MIGRATE_DATABASE_URL): the migration role's connection"))
 	}
 	if !roleNameRe.MatchString(c.Migrate.AppRole) {
-		errs = append(errs, errors.New("migrate.app-role must be a plain PostgreSQL role name: lower-case letters, digits and underscores, at most 63, not starting with a digit"))
+		errs = append(errs, settingError{"migrate.app-role", "must be a plain PostgreSQL role name: lower-case letters, digits and underscores, at most 63, not starting with a digit"})
 	}
 	return errors.Join(errs...)
 }
@@ -575,7 +585,7 @@ func AddFlags(fs *pflag.FlagSet) {
 func Load(fs *pflag.FlagSet) (Config, error) {
 	v := viper.New()
 	v.SetEnvPrefix(envPrefix)
-	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_", "-", "_"))
+	v.SetEnvKeyReplacer(envKeyReplacer)
 	v.AutomaticEnv()
 
 	// Every key must be known so that environment variables reach Unmarshal.
