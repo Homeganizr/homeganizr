@@ -2,7 +2,7 @@
 -- Items: the things a household owns, each kept in one place (docs/places.md).
 --
 -- What the database itself refuses, whatever code writes:
---   * an item without a place, or in one that is deleted or of another
+--   * a current item without a place, or in one that is deleted or of another
 --     household (items_current_place). The place is locked by the check, so a
 --     deletion of the place that runs at the same time either moves the item
 --     up with the others or makes the item's change fail;
@@ -14,9 +14,13 @@ CREATE TABLE public.items (
     id           uuid PRIMARY KEY,
     household_id uuid NOT NULL REFERENCES public.households (id) ON DELETE CASCADE,
     place_id     uuid NOT NULL,
-    -- As cleaned by the server. Kept in the row whatever its length (MAIN):
-    -- the search and the list of a place read the names of many rows.
-    name         text STORAGE MAIN NOT NULL CHECK (char_length(name) BETWEEN 1 AND 120),
+    -- As cleaned by the server.
+    name         text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 120),
+    -- What a list is ordered by: the name without case and accents, made by
+    -- the server and cut, so that an index entry (2704 bytes at most) always
+    -- has room for it. "C" is the order of the characters' numbers, the same
+    -- on every server.
+    name_key     text COLLATE "C" NOT NULL CHECK (char_length(name_key) <= 120),
     notes        text NOT NULL DEFAULT '' CHECK (char_length(notes) <= 2000),
     -- NULL: not counted.
     quantity     integer CONSTRAINT items_quantity_range CHECK (quantity BETWEEN 0 AND 9999),
@@ -31,19 +35,20 @@ CREATE TABLE public.items (
     CONSTRAINT items_place_fkey FOREIGN KEY (household_id, place_id) REFERENCES public.places (household_id, id),
     CONSTRAINT items_deletion_shape CHECK ((deleted_at IS NULL) = (deleted_by IS NULL)),
     CONSTRAINT items_deleted_by_fkey FOREIGN KEY (household_id, deleted_by) REFERENCES public.members (household_id, id)
-)
--- Long notes are stored apart, so that reading the names does not read past
--- them.
-WITH (toast_tuple_target = 128);
+);
 -- No statement looks for or orders by a name, so its statistics would serve
 -- nothing, and to make them sorts names, which is very slow for hostile ones.
 ALTER TABLE public.items ALTER COLUMN name SET STATISTICS 0;
 
--- The items of a place, and all the items of the household (counted when one
--- is added, read by the search). There is no index on names: the policies
--- below would keep PostgreSQL from using a trigram one, and the search is
--- made on the household's names in the server.
-CREATE INDEX items_household_place_idx ON public.items (household_id, place_id);
+-- The current items: a page of a place's, in order, and all of the
+-- household's (counted when one is added, read by the search). Deleted items
+-- are kept without a limit, so nothing the app reads may go through them.
+-- There is no index to search names: the search compares them in the server.
+CREATE INDEX items_current_idx ON public.items (household_id, place_id, name_key, id) WHERE deleted_at IS NULL;
+-- For the foreign key, which looks at deleted items too: without it, deleting
+-- a household reads the whole table once for each of its places. On the place
+-- alone, so that PostgreSQL never prefers it for the household's items.
+CREATE INDEX items_place_idx ON public.items (place_id);
 
 ALTER TABLE public.items ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY;
 CREATE POLICY items_tenant ON public.items
@@ -96,8 +101,10 @@ $$;
 -- +goose StatementEnd
 REVOKE ALL ON FUNCTION public.remove_item(uuid, uuid, uuid, timestamptz) FROM PUBLIC;
 
--- 00027's removal of a place, which now also moves its items (deleted ones
--- too, so that none stays behind) to the place that held it, Home included.
+-- 00027's removal of a place, which now also moves its current items to the
+-- place that held it, Home included. Its deleted items stay with it: nothing
+-- shows them, and they are not limited in number, so moving them could take
+-- longer than a request may.
 -- Locks: as in 00027, then the items. A change to an item takes the
 -- household's lock on its places first, like this one.
 -- +goose StatementBegin
@@ -133,7 +140,7 @@ BEGIN
     UPDATE public.tasks SET place_id = CASE WHEN up_is_home THEN NULL ELSE up END
     WHERE household_id = p_household AND place_id = p_id;
     UPDATE public.items SET place_id = up, updated_at = p_at
-    WHERE household_id = p_household AND place_id = p_id;
+    WHERE household_id = p_household AND place_id = p_id AND deleted_at IS NULL;
     -- Marked before the places inside it move, so that one of them may have
     -- its name.
     UPDATE public.places SET deleted_at = p_at, deleted_by = p_actor
@@ -171,8 +178,8 @@ BEGIN
     -- The application sees only current items, and deletes one only through
     -- remove_item.
     EXECUTE pg_catalog.format('CREATE POLICY items_live ON public.items AS RESTRICTIVE TO %I USING (deleted_at IS NULL)', app);
-    EXECUTE pg_catalog.format('GRANT SELECT, INSERT (id, household_id, place_id, name, notes, quantity, minimum, expires_on, created_at, updated_at), '
-        'UPDATE (place_id, name, notes, quantity, minimum, expires_on, updated_at) ON public.items TO %I', app);
+    EXECUTE pg_catalog.format('GRANT SELECT, INSERT (id, household_id, place_id, name, name_key, notes, quantity, minimum, expires_on, created_at, updated_at), '
+        'UPDATE (place_id, name, name_key, notes, quantity, minimum, expires_on, updated_at) ON public.items TO %I', app);
     EXECUTE pg_catalog.format('GRANT EXECUTE ON FUNCTION public.remove_item(uuid, uuid, uuid, timestamptz) TO %I', app);
 END
 $$;

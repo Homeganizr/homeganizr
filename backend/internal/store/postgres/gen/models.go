@@ -92,6 +92,7 @@ type Item struct {
 	HouseholdID uuid.UUID
 	PlaceID     uuid.UUID
 	Name        string
+	NameKey     string
 	Notes       string
 	Quantity    *int32
 	Minimum     *int32
