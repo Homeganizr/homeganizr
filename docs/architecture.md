@@ -117,10 +117,13 @@ Wiring, at startup, from configuration:
 ## HTTP server rules
 
 - The public HTTP router sets `Cache-Control: no-store` on responses for `/api` and paths under `/api/`, including refusals and errors.
+- The same server serves the web app, built into the binary (`backend/internal/webui/`), on the same address as the API. It never answers inside `/api` or `/mcp`: an unknown path there gets the API's own not-found answer. A `GET` for any other path that is no file answers the page, so that a reload on a client route works. A missing file under `assets/` answers 404 and never the page, so a stale script never receives HTML.
+- Caching of the web app: files under `assets/` have a hash in their name and are sent with `public, max-age=31536000, immutable`; the page (`index.html`) with `no-store`; any other file with `no-cache`. Web responses carry `X-Content-Type-Options: nosniff`; the page also carries `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. There is no Content-Security-Policy yet; the built page has no inline script or style, so one would fit.
+- A binary built without the web files serves the API only. At start it logs `serving the web app built into the binary` or `no web app is built in: serving the API only`.
 - Every request gets a server-generated request id. The server ignores incoming `X-Request-Id` headers.
 - The server sets read, write and idle timeouts, a header size limit (64 KiB), a body size limit (1 MiB) and a per-request deadline (15 s). All are configuration (`http.*`).
 - In-flight requests are allowed to finish on shutdown, up to the shutdown timeout.
-- The recovery middleware logs the panic and stack and increments the panic counter. It writes the standard error response if headers are still uncommitted. It lets `http.ErrAbortHandler` propagate.
+- The recovery middleware logs the panic's Go type and the stack, never the recovered value, and increments the panic counter. It writes the standard error response if headers are still uncommitted. It lets `http.ErrAbortHandler` propagate.
 - When authentication or a handler observes client cancellation, the error path can record 499 in the request log with the cancellation detail at Debug.
 - Error responses contain a stable `code` and a translated `message`. A validation message identifies the field and the rule when it can. Malformed requests can get a general message. Diagnostic detail follows the [[observability#Logging|logging standard]].
 - Decoding and OpenAPI validation generally fail with 400. Validation of a time-of-day field's pattern or length returns 422 `invalid_time_of_day`. A schedule that fails a domain rule returns 422 `invalid_schedule`. Domain refusals also use other statuses, such as 409 for a conflict. Messages can include a value the server parsed and formatted, such as a date.
@@ -163,7 +166,8 @@ Wiring, at startup, from configuration:
 | Runtime validation in the browser | Zod, with schemas generated from `api/openapi.yaml` by `@hey-api/openapi-ts` (Zod plugin only, version pinned exactly). Used for WebSocket messages; forms later. |
 | Server data in the browser | TanStack Query |
 | Tools and tasks | mise (`mise.toml`) |
-| Services | Docker Compose (`compose.yaml`) runs PostgreSQL, Valkey, Mailpit, Grafana, Loki, Alloy and Prometheus. |
+| Services | Docker Compose (`compose.yaml`) runs PostgreSQL, Valkey, Mailpit, Grafana, Loki, Alloy and Prometheus for development. `deploy/compose.yaml` is the production stack; see [[deployment#Running with Docker Compose]]. |
+| Image and release | `backend/Dockerfile`, built from the repository root: a Node stage builds the web app, a Go stage builds the binary with the web app inside, and the final image is distroless and runs as a non-root user. `.github/workflows/release.yml` builds and publishes the image when a version tag is pushed; see [[deployment#Releases]]. |
 | Metrics library | `github.com/prometheus/client_golang` |
 | Git hooks | `.githooks/`, enabled by `mise run setup` |
 
@@ -182,6 +186,7 @@ Wiring, at startup, from configuration:
 | `backend/internal/store/cache/` | Cache wrappers around repositories (pass-through). |
 | `backend/internal/store/querymetrics/` | Query-metrics wrappers around repositories, generated; the shared collectors are hand-written. The metric and its label keep the word `repository`. |
 | `backend/internal/store/querylog/` | Query-log wrappers around repositories, generated; the shared `QueryLog` they call is hand-written. The log field and message keep the word `repository`. |
+| `backend/internal/webui/` | The built web app, embedded in the binary, and the handler that serves it. `dist/` holds a placeholder in git; `mise run build:web` fills it. |
 | `backend/internal/observability/` | The logger, the request id, the shared log keys, HTTP metrics. |
 | `backend/internal/logtest/` | Test helper that captures log lines so tests can assert them. |
 | `backend/internal/api/` | The request pipeline shared by HTTP and MCP: validation, exact property names, error answers. |
@@ -190,6 +195,7 @@ Wiring, at startup, from configuration:
 | `backend/tools/repogen/` | The repository-layer generator. |
 | `backend/tools/mcpgen/` | The MCP tool generator. |
 | `backend/tools/errgen/` | Lists the project's own error texts, for the allowlist that decides what an error may show in the log. |
+| `deploy/` | The production Compose file, its `.env.example`, the database role bootstrap and the backup and restore scripts. |
 | `backend/internal/config/` | The typed configuration struct, loaded by Viper. |
 | `backend/internal/tenant/` | The tenant context. |
 | `backend/internal/auth/` | The authenticator: from a carried proof to a member of a household. |

@@ -1,6 +1,6 @@
 # Homeganizr — deployment
 
-Status: the database roles and SMTP configuration described here are built, and the tests run against the same roles. No hosting target is chosen yet.
+Status: one image serves the API and the web app, and `deploy/` holds a Docker Compose stack for one host. The database roles and SMTP configuration described here are built, and the tests run against the same roles. Not yet tried by the team: the stack behind a real proxy with HTTPS, a real SMTP server over TLS, and an upgrade from one released version to the next.
 
 ## Database users
 
@@ -105,6 +105,104 @@ The member then signs in with that address and their password, or asks for a new
 
 Stop the old version of the app before the upgrade: once the migration has run, an old version that tries to store an address in an old form is refused by the database.
 
+## Running with Docker Compose
+
+The folder `deploy/` runs Homeganizr on one host that has Docker. The image holds the API and the web app, so one address serves both. The stack holds no proxy and no TLS: your own reverse proxy stands in front of it ([[#The reverse proxy]]). It also holds no mail server ([[#Mail server]]), no metrics and no log collection.
+
+```mermaid
+flowchart LR
+    Browser[Browser or agent] -- HTTPS --> Proxy[Your reverse proxy]
+    subgraph Proxy network, exists already
+        Proxy -- HTTP 8080 --> App[homeganizr]
+    end
+    subgraph Internal network
+        App --> PG[(postgres)]
+        App --> VK[(valkey)]
+        Migrate[migrate, one run] --> PG
+        Backup[backup, nightly] --> PG
+    end
+    Backup --> Dir[Backup folder on the host]
+    App -- SMTP --> Mail[Your mail server]
+```
+
+| File | What it is |
+|---|---|
+| `deploy/compose.yaml` | The stack. |
+| `deploy/.env.example` | Every setting, with its explanation. Copy it to `deploy/.env`, which git ignores. |
+| `deploy/postgres/init/10-roles.sh` | Creates the two database roles of [[#Database users]], once, on an empty volume. |
+| `deploy/scripts/preflight.sh` | Checks the settings before anything starts. |
+| `deploy/scripts/backup.sh`, `deploy/scripts/restore.sh` | The nightly dump and the restore. |
+
+| Service | What it does |
+|---|---|
+| `preflight` | One run. Checks the passwords, the trusted proxies and the backup folder. Every other service waits for it. |
+| `postgres` | PostgreSQL 18, on the internal network only. Its health check also confirms that the database and both roles exist. |
+| `valkey` | Valkey, on the internal network only, without a password. The app does not use it yet. |
+| `migrate` | One run of `homeganizr migrate up` as the migration role, on every `docker compose up`. The app starts only when it ends well. |
+| `homeganizr` | The app, on the internal network and on the proxy's network. It publishes no port on the host. |
+| `backup` | A `pg_dump` every night. |
+| `restore` | Runs only when asked, under the `restore` profile. |
+
+### Settings
+
+A setting left empty in `.env.example` is required: `docker compose` stops and names it. There is no default password anywhere.
+
+| Setting | Meaning |
+|---|---|
+| `HOMEGANIZR_IMAGE_TAG` | Required. The released version to run, such as `1.2.3`. There is no `latest`: an upgrade is a change you make here. |
+| `POSTGRES_PASSWORD` | Required. The password of the bootstrap superuser `postgres`, used only by the backup and the restore. |
+| `POSTGRES_OWNER_PASSWORD` | Required. The password of the migration role `homeganizr_owner`. |
+| `POSTGRES_APP_PASSWORD` | Required. The password of the application role `homeganizr_app`. |
+| `HOMEGANIZR_PROXY_NETWORK` | Required. The name of the Docker network your reverse proxy is on (`docker network ls`). It must exist already. |
+| `HOMEGANIZR_HTTP_TRUSTED_PROXIES` | Required. Which addresses are your proxy; see [[#The reverse proxy]]. |
+| `HOMEGANIZR_PUBLIC_WEB_ORIGIN` | Required. The address people open, `https` and no path, such as `https://household.example`. It is the address in the emails. |
+| `HOMEGANIZR_SESSION_COOKIE_SECURE` | `true`. Leave it. |
+| `HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN` | `true` as shipped. Set it to `false` once your household exists if the app can be reached from the internet. Invites keep working. |
+| `HOMEGANIZR_SMTP_ADDR`, `HOMEGANIZR_SMTP_MODE`, `HOMEGANIZR_SMTP_FROM` | Required. See [[#Mail server]]. The mode is `starttls` as shipped. |
+| `HOMEGANIZR_SMTP_USERNAME`, `HOMEGANIZR_SMTP_PASSWORD` | Both or neither. |
+| `HOMEGANIZR_BACKUP_DIR` | Required. An existing folder on the host, owned by user id 999: `sudo install -d -o 999 -g 999 -m 700 <folder>`. |
+| `HOMEGANIZR_BACKUP_TIME` | Required. `HH:MM` in UTC. |
+| `HOMEGANIZR_LOG_LEVEL` | Optional: `debug`, `info`, `warn` or `error`. |
+
+The three passwords must differ from each other. Each has at least 32 characters, from letters, digits and `. _ ~ -` only, because they are put into connection addresses. Make each with `openssl rand -hex 32`. Run `chmod 600 .env`. The passwords are used once, when the database volume is first created: to change one later, run `ALTER ROLE ... PASSWORD` in PostgreSQL as the superuser, put the same value in `.env`, and run `docker compose up -d`. The database name and the role names are fixed in the file.
+
+### Start, upgrade, back up, restore
+
+Run every command from `deploy/`.
+
+- **Start.** `cp .env.example .env`, fill in every empty value, then `docker compose up -d`. If the very first start fails, the volume holds nothing yet: correct `.env`, run `docker compose down -v`, and start again. Never run `down -v` on a stack that holds data.
+- **Upgrade.** Set the new `HOMEGANIZR_IMAGE_TAG`. Then `docker compose stop homeganizr`, `docker compose pull`, `docker compose up -d`. The app is stopped first so that the old version does not run while the migrations change the tables; expect a short interruption. If the migration fails, nothing serves: set the earlier tag back and run `docker compose up -d`.
+- **Back up.** A dump is written every night at `HOMEGANIZR_BACKUP_TIME`, as `homeganizr-<time>.dump`, and the seven newest stay; other files in the folder are left alone. `docker compose run --rm backup now` writes one at once. Each dump is read back. A dump with no household in it counts as failed, and a failed run removes no older dump, so a stack with no household yet shows the backup as unhealthy until the first household exists. A dump holds password verifiers: treat the folder as a secret, and copy it off the host.
+- **Restore**, into a new, empty stack: `docker compose up -d postgres`, then `docker compose --profile restore run --rm restore <file>.dump`, then `docker compose up -d`. The script refuses a database that is not empty.
+- **Look into the database.** Use the superuser: `docker compose exec postgres psql -U postgres -d homeganizr`. The migration role sees no household rows, because row-level security is forced ([[tenancy#Households and tenancy]]).
+
+### The reverse proxy
+
+The stack expects a reverse proxy that you run yourself, in Docker on the same host, for example Nginx Proxy Manager, Traefik or Caddy. The app joins that proxy's Docker network and is reachable only through it. Set the proxy up as follows:
+
+- Forward to `http`, host `homeganizr`, port 8080, and serve the public address over HTTPS only. The sign-in cookie is Secure, and the app refuses a public address that is not `https`.
+- Forward the WebSocket upgrade on `/api/v1/live` and keep an idle connection open for longer than 30 seconds (some proxies have a switch for WebSocket support). See "Proxy and live updates" in [[#Other requirements]].
+- Pass `Host` and `Origin` through unchanged.
+- Pass `/mcp` with its `Authorization` header. Do not put the proxy's own password protection on this address: it would take that header over.
+- Make sure the proxy sees each visitor's real address. If it sees one gateway address for everyone, the app's limits count every visitor as one.
+- Turn on gzip or Brotli compression: the app sends its files uncompressed.
+- Keep on the proxy's network only the proxy and the containers it serves.
+
+`HOMEGANIZR_HTTP_TRUSTED_PROXIES` names the addresses whose `X-Forwarded-For` header the app believes. Two choices:
+
+| Value | How to find it | Trade-off |
+|---|---|---|
+| The proxy network's subnet | `docker network inspect <network> --format '{{range .IPAM.Config}}{{.Subnet}} {{end}}'` | Stays right when the proxy container is created again. Every container on that network could then set a visitor's address, which is why only the proxy and what it serves belong there. |
+| The proxy container's own address | `docker inspect <proxy container> --format '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}'` | Narrowest. It can change when the proxy container is created again; until you update it, every visitor looks like the proxy. |
+
+The start check refuses an empty value, a range wider than /16 (IPv4) or /48 (IPv6), and anything that is not an address. If the network has an IPv6 subnet too, give both, separated by a comma. Two copies of the stack cannot share one proxy network, because the app's name on it is fixed.
+
+### Releases
+
+The workflow `.github/workflows/release.yml` builds the image and publishes it to `ghcr.io/homeganizr/homeganizr` when a tag `v*` is pushed: the tag `v1.2.3` gives the image tag `1.2.3`, for `linux/amd64` and `linux/arm64`, with provenance and a list of contents (SBOM). It fails unless the tagged commit is on `main`, and fails if that image tag exists already. Only the job that pushes has permission to write packages. Its guards live in the workflow file of the tagged commit, so the repository also needs a rule that lets only the owner create version tags ([[workflow#Repository settings]]).
+
+To build the image yourself, from the repository root: `docker build -f backend/Dockerfile --build-arg VERSION=<version> .`
+
 ## Mail server
 
 `homeganizr serve` requires a mail server for [[product#Joining and signing in|email confirmation]], invites and [[product#Forgotten password|password reset links]]. It checks the settings at startup and names those that need attention. Database migrations can run before mail is configured.
@@ -125,11 +223,11 @@ For development, `mise run db:up` starts Mailpit alongside PostgreSQL and Valkey
 | Topic | Requirement |
 |---|---|
 | Metrics | The metrics address (`HOMEGANIZR_METRICS_ADDR`) must not be reachable from the internet. |
-| Logs | The development log collector must not be used in production: it needs access to Docker itself. How logs are collected in production is decided when hosting is chosen. |
+| Logs | The development log collector must not be used in production: it needs access to Docker itself. The [[#Running with Docker Compose|production stack]] keeps each service's logs in Docker's own files, five files per service, rotated. |
 | PostgreSQL logs | Set both `log_parameter_max_length` and `log_parameter_max_length_on_error` to `0` for application connections. Invite redemption sends the decoded link token as a bound parameter. On managed PostgreSQL, verify the provider applies both settings and leaves bind values out of any additional SQL diagnostics. See [[observability#Logging]]. |
 | Secrets | Supply deployment credentials through your configuration. Flags, `HOMEGANIZR_*` variables and an optional `--config` file are described in [[architecture#Go conventions]]. Use credentials reserved for the deployment. |
 | Sign-in cookie | `HOMEGANIZR_SESSION_COOKIE_SECURE` is on by default. It can be turned off for a loopback HTTP public origin in development. |
-| Behind a proxy | Set `HOMEGANIZR_HTTP_TRUSTED_PROXIES` to your proxy's addresses. Without it every visitor appears to come from the proxy, and the limits on wrong sign-in tries, on household creation and on [[tenancy#Agent tokens|wrong agent tokens]] count them as one. A proxy must also pass `/mcp` and its `Authorization` header through to the app. |
+| Behind a proxy | Set `HOMEGANIZR_HTTP_TRUSTED_PROXIES` to your proxy's addresses; with the production stack, see [[#The reverse proxy]] for the choice between the proxy network's subnet and the proxy's own address. Without it every visitor appears to come from the proxy, and the limits on wrong sign-in tries, on household creation and on [[tenancy#Agent tokens|wrong agent tokens]] count them as one. A proxy must also pass `/mcp` and its `Authorization` header through to the app. |
 | Who may create a household | Anyone who reaches the app, by default. Set `HOMEGANIZR_HOUSEHOLDS_CREATION_OPEN=false` once your household exists if the app is reachable from the internet. `HOMEGANIZR_HOUSEHOLDS_CREATION_LIMIT` (5) and `HOMEGANIZR_HOUSEHOLDS_CREATION_WINDOW` (1h) limit confirmation email requests per network address, `HOMEGANIZR_HOUSEHOLDS_CREATION_NETWORK_LIMIT` (50) per IPv6 /48. |
 | On the public internet | Put rate limiting in front of the app. Its own limits slow guessing, but a flood from many addresses can still crowd out real sign-ins by sheer volume. Filling the counters no longer keeps anyone out: a full counter table makes room, and the counts that protect a member are never the ones thrown away ([[tenancy#What is evicted at the ceiling]]). During such a flood the limits per address are forgotten early, so the confirmation mail the app sends to unconfirmed addresses is bounded by the request rate only: that volume is what the rate limiting in front is for. Invite mail keeps its bound during such a flood: the counters for a household and for the deployment are never thrown away while they count (see "Invites" below). |
 | Invites | An invite link lasts `HOMEGANIZR_INVITES_LIFETIME` (168h). One household can send `HOMEGANIZR_INVITES_HOUSEHOLD_MAIL_LIMIT` (20) invite messages an hour and `HOMEGANIZR_INVITES_HOUSEHOLD_DAILY_MAIL_LIMIT` (30) a day. All households together can send `HOMEGANIZR_INVITES_DEPLOYMENT_MAIL_LIMIT` (100) an hour, which is at most 2,500 in any 24 hours, however many households exist. All three settings are optional. The mail carries no text of the sender's, only their confirmed address. **What remains:** on a deployment where anyone can create a household, many households together can use up the deployment's hour, and nobody's invite is then sent until that hour is over, at most 60 minutes. About 80 households, created once, can do that again at the start of every hour, every day, because each household's day starts again. The app logs `invite mail paused: the deployment's hourly limit is reached` at Warn when it happens. Closing household creation stops new households only; to end the pause, remove the households that send (the `household_id` of the `member invited` and `invite sent again` log lines at that time), in the database. If your deployment has many real households, raise the deployment limit: the bound on mail rises with it. If you raise the household limits, keep the deployment limit well above them, or one household can pause everyone; the app warns at startup when a household's hour and day limits both reach the deployment limit. See [[tenancy#Members and invites]], "Mail limits" and "Fairness". |

@@ -21,9 +21,10 @@ The owner must be able to track the app's performance.
 
 - Grafana, Loki, Alloy and Prometheus run in the compose file, with the data sources and a starter dashboard provisioned from files in `ops/`.
 - `/metrics` has its own unauthenticated listener (`metrics.addr`, default `127.0.0.1:9090`). The backend container binds it inside the Compose network for scraping by Prometheus. Compose publishes Prometheus on host port 9091. See [[deployment#Other requirements]] for the operator's network restrictions.
-- Metric labels take values from fixed sets only (HTTP method from a known list, route as the matched pattern, `unmatched` when no route matches, including a known path with the wrong method), never from raw request input.
+- Metric labels take values from fixed sets only (HTTP method from a known list, route as the matched pattern, the fixed label `web` for every request the built-in web app answers, `unmatched` when no route matches, including a known path with the wrong method), never from raw request input.
 - `homeganizr_http_panics_total` counts panics in MCP tools as well as in HTTP handlers.
-- The Alloy collector, limited to this project's containers, reads logs through the Docker socket, which is equivalent to full control of the host. This setup is for development only. How logs are collected in the cloud is decided when the hosting is chosen.
+- The Alloy collector, limited to this project's containers, reads logs through the Docker socket, which is equivalent to full control of the host. This setup is for development only. The production stack keeps logs in Docker's own files, with rotation; see [[deployment#Running with Docker Compose]].
+- A request that the built-in web app answers is logged with the route `web`, at Debug when its status is below 400.
 - Metrics are for the operator and describe the app as a whole. There are no per-household metrics and no household-facing export of them (dropped by the owner on 2026-12-05). Metrics are never labelled by household; the household id appears in log lines only, for debugging.
 
 ## Performance metrics
@@ -64,7 +65,7 @@ Rules:
 - Every layer logs: handlers and MCP at the edge, services for decisions and state changes, repositories at debug, jobs and the hub for their own work.
 - An error is logged once, where it is handled, with the wrapped chain; layers below return it without logging.
 - The level is configuration (`log.level`, default `info`). `mise run dev` runs the backend at `debug` unless `HOMEGANIZR_LOG_LEVEL` says otherwise.
-- Keep log fields to identifiers and safe diagnostic values at every level. Task titles, notes, names, emails, tokens, passwords and request bodies belong outside the log. Panic recovery currently records the recovered value, a gap in this rule.
+- Keep log fields to identifiers and safe diagnostic values at every level. Task titles, notes, names, emails, tokens, passwords and request bodies belong outside the log. Panic recovery records the Go type of the recovered value (`panic_type`) and the stack, never the value or its message. A panic that reaches net/http unrecovered is logged as a fixed message and the stack. The background jobs, the live hub and the mail worker recover nothing: a panic there stops the process.
 - The frontend reports unexpected errors to the browser console in development; shipping them to the server is not planned yet.
 
 How it is done:
