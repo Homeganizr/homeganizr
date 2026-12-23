@@ -97,16 +97,19 @@ Boxes are places, rounded boxes are items.
 
 - Every change to places and items shows on the open screens of the household without a reload ([[product#Live updates]]).
 - **Agent tools are never optional** (owner's rule, 2026-12-22). Every slice below ships the MCP tools of its operations in the same pull request, as [[product#Agent access]] says: read the tree, search, the two lists, and add, edit, move and delete places and items, quantities and pictures included. A slice without its tools is not done.
-- The household's switches and a token's tools get a new group for these tools ([[product#On House]]), from the first slice.
+- **The room tools are replaced** (owner's decision, 2026-12-22). The "Rooms" group of [[product#On House]] goes away with the first slice: one group, "Things", takes its place in the household's switches and in a token's tools, and the tools for places do what the room tools did.
+- **Nothing is deployed yet** (owner, 2026-12-22), so a slice may change contracts, tools and stored data freely. No slice has to keep an old tool name or an old token working.
 - How an agent sends a picture file is decided when the pictures slice is designed.
 
 ## Screens
 
-Left to the mockups, then decided by the owner:
+Owner's decisions of 2026-12-22, from the mockups in `design/mockups/arcade/` ([[design-brief#Mockups]]):
 
-- the name and place in the menu of the new screen;
-- whether the "Rooms" panel of House stays or gives way to the new screen;
-- how a place is chosen on a phone when the tree is deep.
+- **The screen is called "Things".** It is a fifth entry in the menu, after All tasks: before House in the computer's rail, before the Add key in the phone's bar ([[design-brief#Chosen direction: arcade]]).
+- **Home's screen is the Things screen itself**: the tree, Find, the keys to the two lists, and Home's own items and picture (orchestrator's decision).
+- **The "Rooms" panel leaves House.** Rooms are managed on Things only.
+- **Choosing a place** (to move an item or a place, and later in the task editor) goes one level at a time: the path on top, the places of that level below, a search, and one "Move here" key.
+- **"Expiring soon" and "Running low" share one page**, and removing a picture asks for confirmation (orchestrator's decisions).
 
 Phone and computer layouts carry equal weight, as everywhere ([[design-brief]]).
 
