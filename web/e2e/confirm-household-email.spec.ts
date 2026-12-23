@@ -231,6 +231,8 @@ test("signing in from another tab preserves both the active session and the conf
   const responseReleased = new Promise<void>((resolve) => {
     releaseResponse = resolve;
   });
+  // The live connection says nothing here: its first `hello` would read the session once more, at any moment.
+  await page.routeWebSocket("**/api/v1/live", () => {});
   // Keep the confirmation screen open for both clicks, even if the backend answers immediately.
   await page.route(meURL, async (route) => {
     if (!isSessionRead(route.request())) return route.continue();
