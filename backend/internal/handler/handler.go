@@ -25,6 +25,7 @@ type Handler struct {
 	live          Live
 	confirmations *service.Confirmations
 	places        Places
+	items         Items
 	tasks         Tasks
 	members       Members
 	membership    Membership

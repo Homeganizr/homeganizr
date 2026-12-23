@@ -1,0 +1,396 @@
+package service
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/homeganizr/homeganizr/backend/internal/auth"
+	"github.com/homeganizr/homeganizr/backend/internal/events"
+	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/schedule"
+	"github.com/homeganizr/homeganizr/backend/internal/store"
+)
+
+// Why a request about items is refused. The handler turns each into its
+// answer; none of them is a failure of the server.
+var (
+	ErrItemNameBlank        = errors.New("the item name is empty once trimmed, or shows no visible character")
+	ErrItemNameTooLong      = errors.New("the item name is longer than 120 characters")
+	ErrItemNameUnusable     = errors.New("the item name holds control, separator or invisible formatting characters")
+	ErrItemNotesTooLong     = errors.New("the item notes are longer than 2000 characters")
+	ErrItemNotesUnusable    = errors.New("the item notes hold characters that cannot be used")
+	ErrItemExpiry           = errors.New("the item expiry date is outside the years accepted")
+	ErrItemNotFound         = errors.New("there is no such item in the household")
+	ErrItemPlaceNotFound    = errors.New("the item's place is not a place of the household")
+	ErrTooManyItems         = errors.New("the household already has the most items it can have")
+	ErrNoQuantity           = errors.New("the item has no quantity to count from")
+	ErrQuantityOutOfRange   = errors.New("the quantity would be below 0 or above 9999")
+	ErrNoQuantityChange     = errors.New("the change of quantity is zero")
+	ErrItemsBusy            = errors.New("the household's places and items are being changed by other requests: try again")
+	errListedPathIsNotATree = errors.New("a place or an item has no path to Home")
+)
+
+const (
+	// MaxItems is the most items a household can have.
+	MaxItems = 20000
+	// maxItemNameChars is the longest item name, in characters.
+	maxItemNameChars = 120
+	// minExpiryYear keeps out the dates a half-typed year gives.
+	minExpiryYear = 1900
+)
+
+// ItemService lists, reads, adds, edits, counts, moves and deletes the items
+// of the signed-in member's household, and searches its items and places. Any
+// member may do any of it.
+type ItemService struct {
+	Items   store.ItemRepository
+	Places  store.PlaceRepository
+	Members MemberHold
+	// Tx scopes the work to the context's tenant (the household transactor).
+	Tx  SnapshotTransactor
+	Now func() time.Time
+	// Events tells the household's open screens that the items changed. Nil
+	// publishes nothing.
+	Events events.Publisher
+	// Limiter limits the changes of one member: the PlaceService's own, since
+	// changes to places and items count together. Nil limits nothing.
+	Limiter *MemberLimiter
+	// SearchLimiter limits the searches of one member. Nil limits nothing.
+	SearchLimiter *MemberLimiter
+	// SearchGate bounds the searches made at once.
+	SearchGate *SearchGate
+}
+
+// NewItem is an item to add. The zero ExpiresOn is no expiry date.
+type NewItem struct {
+	PlaceID           uuid.UUID
+	Name, Notes       string
+	Quantity, Minimum *int
+	ExpiresOn         schedule.Date
+}
+
+// ItemEdit is what to change of an item: a nil field keeps the stored value,
+// and the flags remove one.
+type ItemEdit struct {
+	Name, Notes                     *string
+	Quantity, Minimum               *int
+	ExpiresOn                       *schedule.Date
+	NoQuantity, NoMinimum, NoExpiry bool
+}
+
+// List returns the items directly in the place, by name, without their
+// notes. A place that is not the household's is ErrPlaceNotFound.
+func (s *ItemService) List(ctx context.Context, place uuid.UUID) ([]store.Item, error) {
+	if _, ok := auth.From(ctx); !ok {
+		return nil, errNotSignedIn
+	}
+	var items []store.Item
+	err := s.Tx.DoSnapshot(ctx, func(ctx context.Context) error {
+		var err error
+		items, err = s.Items.ListIn(ctx, place)
+		if err != nil || len(items) > 0 {
+			return err // an item is always in a current place
+		}
+		places, err := s.Places.List(ctx)
+		if err == nil && !slices.ContainsFunc(places, func(p store.Place) bool { return p.ID == place }) {
+			return ErrPlaceNotFound
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return itemsByName(items), nil
+}
+
+// itemsByName returns the items by name, without regard to case and accents.
+func itemsByName(items []store.Item) []store.Item {
+	type keyed struct {
+		key  []rune
+		item store.Item
+	}
+	fold := newFolder()
+	all := make([]keyed, len(items))
+	for i, item := range items {
+		all[i] = keyed{fold.fold(nil, item.Name), item}
+	}
+	slices.SortFunc(all, func(a, b keyed) int {
+		return cmp.Or(slices.Compare(a.key, b.key), cmp.Compare(a.item.Name, b.item.Name), slices.Compare(a.item.ID[:], b.item.ID[:]))
+	})
+	out := make([]store.Item, len(all))
+	for i, k := range all {
+		out[i] = k.item
+	}
+	return out
+}
+
+// Get returns an item, ErrItemNotFound when it is not the household's or is
+// deleted.
+func (s *ItemService) Get(ctx context.Context, id uuid.UUID) (store.Item, error) {
+	if _, ok := auth.From(ctx); !ok {
+		return store.Item{}, errNotSignedIn
+	}
+	var item store.Item
+	err := s.Tx.Do(ctx, func(ctx context.Context) error {
+		var err error
+		item, err = s.Items.Get(ctx, id)
+		return itemRefusal(err)
+	})
+	return item, err
+}
+
+// change is what every write has in common: the member, their limit, then one
+// transaction under the household's lock on its places. An item's place
+// cannot be deleted, nor its values changed by another request, between what
+// fn reads and what it writes. fn returns whether it changed something; the
+// open screens are told after the commit when it did. An invalid request (nil
+// when it is not) is refused before the transaction, and counts against the
+// limit.
+func (s *ItemService) change(ctx context.Context, invalid error, fn func(ctx context.Context, member uuid.UUID, now time.Time) (bool, error)) (bool, error) {
+	id, ok := auth.From(ctx)
+	if !ok {
+		return false, errNotSignedIn
+	}
+	if err := allowed(s.Limiter, id.MemberID, LimitPlaceWrites); err != nil {
+		return false, err
+	}
+	if invalid != nil {
+		return false, invalid
+	}
+	var changed bool
+	err := s.Tx.Do(ctx, func(ctx context.Context) error {
+		if err := s.Places.Lock(ctx); errors.Is(err, store.ErrPlacesBusy) {
+			return ErrItemsBusy
+		} else if err != nil {
+			return err
+		}
+		// Keeps the write from racing the removal of the member.
+		if err := s.Members.Hold(ctx, id.MemberID); errors.Is(err, store.ErrNotFound) {
+			return auth.ErrNotSignedIn
+		} else if err != nil {
+			return err
+		}
+		var err error
+		// To the microsecond, the precision the database keeps.
+		changed, err = fn(ctx, id.MemberID, s.Now().Truncate(time.Microsecond))
+		return itemRefusal(err)
+	})
+	if err != nil {
+		return false, err
+	}
+	if changed && s.Events != nil {
+		s.Events.Publish(ctx, events.ToHousehold(id.HouseholdID), events.Message{Type: events.TypeItemsChanged})
+	}
+	return changed, nil
+}
+
+// itemRefusal maps what the storage refused to what a member is told.
+func itemRefusal(err error) error {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		return ErrItemNotFound
+	case errors.Is(err, store.ErrItemPlaceNotFound):
+		return ErrItemPlaceNotFound
+	case errors.Is(err, store.ErrQuantityOutOfRange):
+		return ErrQuantityOutOfRange
+	}
+	return err
+}
+
+// Create adds an item to a place. It refuses a name, notes or an expiry date
+// that cannot be used, a place that is not the household's
+// (ErrItemPlaceNotFound) and a household that has MaxItems already
+// (ErrTooManyItems).
+func (s *ItemService) Create(ctx context.Context, n NewItem) (store.Item, error) {
+	id, err := uuid.NewV7()
+	if err != nil {
+		return store.Item{}, fmt.Errorf("item id: %w", err)
+	}
+	name, nameErr := cleanItemName(n.Name)
+	notes, notesErr := cleanItemNotes(n.Notes)
+	invalid := cmp.Or(nameErr, notesErr, checkExpiry(n.ExpiresOn))
+	item := store.Item{ID: id, PlaceID: n.PlaceID, Name: name, Notes: notes, Quantity: n.Quantity, Minimum: n.Minimum, ExpiresOn: n.ExpiresOn}
+	_, err = s.change(ctx, invalid, func(ctx context.Context, _ uuid.UUID, now time.Time) (bool, error) {
+		count, err := s.Items.Count(ctx)
+		if err != nil {
+			return false, err
+		}
+		if count >= MaxItems {
+			return false, ErrTooManyItems
+		}
+		item, err = s.Items.Create(ctx, item, now)
+		return true, err
+	})
+	if err != nil {
+		return store.Item{}, err
+	}
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "item added", slog.String(observability.KeyItemID, item.ID.String()))
+	return item, nil
+}
+
+// Update changes what the edit names of an item. An edit that changes
+// nothing writes nothing.
+func (s *ItemService) Update(ctx context.Context, id uuid.UUID, e ItemEdit) (store.Item, error) {
+	var name, notes string
+	var nameErr, notesErr, expiryErr error
+	if e.Name != nil {
+		name, nameErr = cleanItemName(*e.Name)
+	}
+	if e.Notes != nil {
+		notes, notesErr = cleanItemNotes(*e.Notes)
+	}
+	if e.ExpiresOn != nil && !e.NoExpiry {
+		expiryErr = checkExpiry(*e.ExpiresOn)
+	}
+	var item store.Item
+	changed, err := s.change(ctx, cmp.Or(nameErr, notesErr, expiryErr), func(ctx context.Context, _ uuid.UUID, now time.Time) (bool, error) {
+		old, err := s.Items.Get(ctx, id)
+		if err != nil {
+			return false, err
+		}
+		item = old
+		if e.Name != nil {
+			item.Name = name
+		}
+		if e.Notes != nil {
+			item.Notes = notes
+		}
+		item.Quantity = editedNumber(old.Quantity, e.Quantity, e.NoQuantity)
+		item.Minimum = editedNumber(old.Minimum, e.Minimum, e.NoMinimum)
+		switch {
+		case e.NoExpiry:
+			item.ExpiresOn = schedule.Date{}
+		case e.ExpiresOn != nil:
+			item.ExpiresOn = *e.ExpiresOn
+		}
+		if item.Name == old.Name && item.Notes == old.Notes && item.ExpiresOn == old.ExpiresOn &&
+			sameNumber(item.Quantity, old.Quantity) && sameNumber(item.Minimum, old.Minimum) {
+			return false, nil
+		}
+		item, err = s.Items.Update(ctx, item, now)
+		return true, err
+	})
+	if err != nil {
+		return store.Item{}, err
+	}
+	if changed {
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "item edited", slog.String(observability.KeyItemID, id.String()))
+	}
+	return item, nil
+}
+
+func editedNumber(old, sent *int, remove bool) *int {
+	switch {
+	case remove:
+		return nil
+	case sent != nil:
+		return sent
+	}
+	return old
+}
+
+func sameNumber(a, b *int) bool { return a == b || a != nil && b != nil && *a == *b }
+
+// ChangeQuantity adds delta to the item's quantity as it is stored at that
+// moment. It refuses a zero delta (ErrNoQuantityChange), an item that is not
+// counted (ErrNoQuantity) and a result outside 0 to store.MaxQuantity
+// (ErrQuantityOutOfRange); then nothing changes.
+func (s *ItemService) ChangeQuantity(ctx context.Context, id uuid.UUID, delta int) (store.Item, error) {
+	var invalid error
+	if delta == 0 {
+		invalid = ErrNoQuantityChange
+	}
+	var item store.Item
+	_, err := s.change(ctx, invalid, func(ctx context.Context, _ uuid.UUID, now time.Time) (bool, error) {
+		var err error
+		item, err = s.Items.ChangeQuantity(ctx, id, delta, now)
+		if err == nil && item.Quantity == nil {
+			return false, ErrNoQuantity
+		}
+		return true, err
+	})
+	if err != nil {
+		return store.Item{}, err
+	}
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "item counted", slog.String(observability.KeyItemID, id.String()))
+	return item, nil
+}
+
+// Move puts the item in another place, ErrItemPlaceNotFound when it is not
+// the household's. Moving it to the place it is in changes nothing.
+func (s *ItemService) Move(ctx context.Context, id, place uuid.UUID) (store.Item, error) {
+	var item store.Item
+	changed, err := s.change(ctx, nil, func(ctx context.Context, _ uuid.UUID, now time.Time) (bool, error) {
+		var err error
+		item, err = s.Items.Get(ctx, id)
+		if err != nil || item.PlaceID == place {
+			return false, err
+		}
+		item, err = s.Items.Move(ctx, id, place, now)
+		return true, err
+	})
+	if err != nil {
+		return store.Item{}, err
+	}
+	if changed {
+		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "item moved", slog.String(observability.KeyItemID, id.String()))
+	}
+	return item, nil
+}
+
+// Delete deletes the item. Its row is kept, marked; nothing in the app shows
+// it again.
+func (s *ItemService) Delete(ctx context.Context, id uuid.UUID) error {
+	_, err := s.change(ctx, nil, func(ctx context.Context, member uuid.UUID, now time.Time) (bool, error) {
+		return true, s.Items.Delete(ctx, id, member, now)
+	})
+	if err != nil {
+		return err
+	}
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "item deleted", slog.String(observability.KeyItemID, id.String()))
+	return nil
+}
+
+// cleanItemName returns an item's name ready to store, under the rule of
+// every one-line text members type (cleanLine).
+func cleanItemName(name string) (string, error) {
+	name, problem := cleanLine(name, maxItemNameChars)
+	switch problem {
+	case lineBlank:
+		return "", ErrItemNameBlank
+	case lineTooLong:
+		return "", ErrItemNameTooLong
+	case lineUnusable:
+		return "", ErrItemNameUnusable
+	}
+	return name, nil
+}
+
+// cleanItemNotes returns notes ready to store, under the rule of a task's
+// notes; empty is none.
+func cleanItemNotes(notes string) (string, error) {
+	notes, problem := cleanLines(notes, maxNotesChars)
+	switch problem {
+	case lineBlank, lineOK:
+		return notes, nil
+	case lineTooLong:
+		return "", ErrItemNotesTooLong
+	}
+	return "", ErrItemNotesUnusable
+}
+
+// checkExpiry accepts any day, past ones too, from minExpiryYear on, and the
+// zero date (none).
+func checkExpiry(d schedule.Date) error {
+	if !d.IsZero() && (!d.Valid() || d.Year < minExpiryYear) {
+		return ErrItemExpiry
+	}
+	return nil
+}

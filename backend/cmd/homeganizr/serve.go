@@ -298,6 +298,14 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			return querymetrics.NewPlaceRepository(r, g)
 		},
 		func(r store.PlaceRepository) store.PlaceRepository { return cache.NewPlaceRepository(r) })
+	items := wire(c, store.ItemRepository(postgres.NewItemRepository()),
+		func(r store.ItemRepository, l querylog.QueryLog) store.ItemRepository {
+			return querylog.NewItemRepository(r, l)
+		},
+		func(r store.ItemRepository, g prometheus.Registerer) store.ItemRepository {
+			return querymetrics.NewItemRepository(r, g)
+		},
+		func(r store.ItemRepository) store.ItemRepository { return cache.NewItemRepository(r) })
 	tasks := wire(c, store.TaskRepository(postgres.NewTaskRepository()),
 		func(r store.TaskRepository, l querylog.QueryLog) store.TaskRepository {
 			return querylog.NewTaskRepository(r, l)
@@ -463,6 +471,12 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		Places: places, Tasks: tasks, Members: members, Tx: householdTx, Now: now, Events: hub,
 		Limiter: service.NewMemberLimiter(cfg.Places.WriteRatePerMinute, cfg.Places.WriteBurst, now),
 	}
+	itemService := &service.ItemService{
+		Items: items, Places: places, Members: members, Tx: householdTx, Now: now, Events: hub,
+		Limiter:       placeService.Limiter,
+		SearchLimiter: service.NewMemberLimiter(service.SearchRatePerMinute, service.SearchBurst, now),
+		SearchGate:    service.NewSearchGate(),
+	}
 	taskService := &service.TaskService{
 		Tasks: tasks, Occurrences: occurrences, Households: households, Members: members, Places: places, Tx: householdTx, Now: now, Events: hub,
 		RollForwardLock: postgres.NewRollForwardLock(pool),
@@ -495,7 +509,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	}
 	return app{
 		handler: handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).
-			WithLive(live).WithPlaces(placeService).WithTasks(taskService).WithMembers(memberService).
+			WithLive(live).WithPlaces(placeService).WithItems(itemService).WithTasks(taskService).WithMembers(memberService).
 			WithConfirmations(confirmations).WithMembership(membership).WithAgents(agents).WithHouseholds(householdService).
 			WithPasswordResets(resets).WithDevices(deviceService),
 		confirmations: confirmations,

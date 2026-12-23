@@ -92,8 +92,8 @@ type PlaceRepository interface {
 	// ErrPlaceInsideItself, ErrPlaceTooDeep or ErrHomeIsFixed.
 	Move(ctx context.Context, id, parent uuid.UUID, at time.Time) (Place, error)
 	// Delete marks the place deleted and moves what it held up one level:
-	// the places inside it take its spot, its tasks go to its parent, or to
-	// no place when the parent is Home. The caller holds the household's
+	// the places inside it take its spot, its items go to its parent, and its
+	// tasks to its parent, or to no place when the parent is Home. The caller holds the household's
 	// tasks lock too. It returns ErrNotFound for Home and for a place of
 	// another household, and ErrPlaceNameTaken when a place that moves up
 	// meets its name there.

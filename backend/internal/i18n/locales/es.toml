@@ -758,6 +758,39 @@ other = "Ese lugar ya no existe."
 [error.parent_not_found.missing]
 other = "El lugar elegido ya no existe. Elige otro."
 
+[error.invalid_name.item_blank]
+other = "El nombre de una cosa no puede ser solo espacios."
+
+[error.invalid_name.item_characters]
+other = "Ese nombre tiene caracteres invisibles que no se pueden usar. Vuelve a escribirlo."
+
+[error.invalid_name.item_too_long]
+other = "El nombre de una cosa no puede tener más de 120 caracteres."
+
+[error.invalid_expiry.year]
+other = "Revisa el año de la fecha de caducidad."
+
+[error.invalid_quantity_change.zero]
+other = "Un cambio de cantidad no puede ser 0."
+
+[error.item_not_found.missing]
+other = "Esa cosa ya no existe."
+
+[error.too_many_items.limit]
+other = "Has llegado al límite de 20 000 cosas. Elimina una para añadir otra."
+
+[error.no_quantity.uncounted]
+other = "Esta cosa no tiene cantidad. Indícala primero."
+
+[error.quantity_out_of_range.limit]
+other = "Una cantidad va de 0 a 9999. No se ha cambiado nada."
+
+[error.unavailable.items_busy]
+other = "Se están guardando otros cambios. No se ha cambiado nada. Inténtalo de nuevo en un momento."
+
+[error.unavailable.search_busy]
+other = "La búsqueda está ocupada en este momento. Inténtalo de nuevo en un momento."
+
 [error.invalid_title.blank]
 other = "Ponle un título a la tarea."
 

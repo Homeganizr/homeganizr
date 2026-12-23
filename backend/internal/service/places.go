@@ -61,7 +61,8 @@ type PlaceService struct {
 	// Events tells the household's open screens that the places changed. Nil
 	// publishes nothing.
 	Events events.Publisher
-	// Limiter limits the writes of one member (every operation but List).
+	// Limiter limits the writes of one member (every operation but List). The
+	// changes to items take from the same one.
 	// Nil limits nothing.
 	Limiter *MemberLimiter
 }
@@ -250,11 +251,17 @@ func (s *PlaceService) lock(ctx context.Context, tasksToo bool) error {
 
 // allow takes one write from the member's bucket.
 func (s *PlaceService) allow(member uuid.UUID) error {
-	if s.Limiter == nil {
+	return allowed(s.Limiter, member, LimitPlaceWrites)
+}
+
+// allowed takes one request from the member's bucket; a nil limiter limits
+// nothing.
+func allowed(limiter *MemberLimiter, member uuid.UUID, limit string) error {
+	if limiter == nil {
 		return nil
 	}
-	if ok, retry := s.Limiter.Allow(member); !ok {
-		return &TooManyError{Limit: LimitPlaceWrites, RetryAfter: retry}
+	if ok, retry := limiter.Allow(member); !ok {
+		return &TooManyError{Limit: limit, RetryAfter: retry}
 	}
 	return nil
 }
@@ -391,8 +398,8 @@ func (s *PlaceService) Move(ctx context.Context, placeID, parent uuid.UUID) (sto
 }
 
 // Delete deletes a place. The places directly inside it take its spot, one
-// level up; its tasks go to the place that held it, or to none when it is a
-// room. It refuses Home (ErrHomeIsFixed), and a place holding one whose name
+// level up; its items go to the place that held it, and its tasks too, or to
+// no place when it is a room. It refuses Home (ErrHomeIsFixed), and a place holding one whose name
 // another place one level up already has (ErrMovedUpNameTaken). A place that
 // is not the household's is ErrPlaceNotFound.
 func (s *PlaceService) Delete(ctx context.Context, placeID uuid.UUID) error {

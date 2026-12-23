@@ -45,6 +45,15 @@ func NewPlaceRepository(next store.PlaceRepository) *PlaceRepository {
 	return &PlaceRepository{next: next}
 }
 
+// ItemRepository wraps a store.ItemRepository.
+type ItemRepository struct {
+	next store.ItemRepository
+}
+
+func NewItemRepository(next store.ItemRepository) *ItemRepository {
+	return &ItemRepository{next: next}
+}
+
 // TaskRepository wraps a store.TaskRepository.
 type TaskRepository struct {
 	next store.TaskRepository

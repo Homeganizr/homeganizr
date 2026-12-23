@@ -756,6 +756,39 @@ other = "Cet endroit n'existe plus."
 [error.parent_not_found.missing]
 other = "L'endroit choisi n'existe plus. Choisis-en un autre."
 
+[error.invalid_name.item_blank]
+other = "Le nom d'un objet ne peut pas être composé uniquement d'espaces."
+
+[error.invalid_name.item_characters]
+other = "Ce nom contient des caractères invisibles qu'on ne peut pas utiliser. Retape-le."
+
+[error.invalid_name.item_too_long]
+other = "Le nom d'un objet ne peut pas dépasser 120 caractères."
+
+[error.invalid_expiry.year]
+other = "Vérifie l'année de la date de péremption."
+
+[error.invalid_quantity_change.zero]
+other = "Un changement de quantité ne peut pas être de 0."
+
+[error.item_not_found.missing]
+other = "Cet objet n'existe plus."
+
+[error.too_many_items.limit]
+other = "Tu as atteint la limite de 20 000 objets. Supprimes-en un pour en ajouter un autre."
+
+[error.no_quantity.uncounted]
+other = "Cet objet n'a pas de quantité. Indique-la d'abord."
+
+[error.quantity_out_of_range.limit]
+other = "Une quantité va de 0 à 9999. Rien n'a changé."
+
+[error.unavailable.items_busy]
+other = "D'autres changements sont en cours d'enregistrement. Rien n'a changé. Réessaie dans un instant."
+
+[error.unavailable.search_busy]
+other = "La recherche est occupée pour le moment. Réessaie dans un instant."
+
 [error.invalid_title.blank]
 other = "Donne un titre à la tâche."
 

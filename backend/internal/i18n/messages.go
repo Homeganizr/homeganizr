@@ -211,7 +211,21 @@ const (
 	ErrorPlacesChanged              MessageID = "error.places_changed.stale"
 	ErrorPlaceNotFound              MessageID = "error.place_not_found.missing"
 	ErrorParentNotFound             MessageID = "error.parent_not_found.missing"
-	ErrorCrossOrigin                MessageID = "error.cross_origin.refused"
+
+	// Items and the search.
+	ErrorInvalidItemNameBlank      MessageID = "error.invalid_name.item_blank"
+	ErrorInvalidItemNameCharacters MessageID = "error.invalid_name.item_characters"
+	ErrorInvalidItemNameTooLong    MessageID = "error.invalid_name.item_too_long"
+	ErrorInvalidExpiry             MessageID = "error.invalid_expiry.year"
+	ErrorInvalidQuantityChange     MessageID = "error.invalid_quantity_change.zero"
+	ErrorItemNotFound              MessageID = "error.item_not_found.missing"
+	ErrorTooManyItems              MessageID = "error.too_many_items.limit"
+	ErrorNoQuantity                MessageID = "error.no_quantity.uncounted"
+	ErrorQuantityOutOfRange        MessageID = "error.quantity_out_of_range.limit"
+	ErrorItemsBusy                 MessageID = "error.unavailable.items_busy"
+	ErrorSearchBusy                MessageID = "error.unavailable.search_busy"
+
+	ErrorCrossOrigin MessageID = "error.cross_origin.refused"
 
 	// Tasks and Now.
 	ErrorInvalidTitleBlank      MessageID = "error.invalid_title.blank"

@@ -40,6 +40,7 @@ const (
 	KeyHouseholdID      = "household_id"       // the household a request acts for, once known
 	KeyMemberID         = "member_id"          // a member, by id: never a name or an email
 	KeyPlaceID          = "place_id"           // a place of the home, by id: never its name
+	KeyItemID           = "item_id"            // an item of the home, by id: never its name
 	KeyTaskID           = "task_id"            // a task, by id: never its title or notes
 	KeyOccurrenceID     = "occurrence_id"      // an occurrence of a task, by id
 	KeyNextOccurrenceID = "next_occurrence_id" // the occurrence a completion or discard set, by id
