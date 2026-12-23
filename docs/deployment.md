@@ -1,6 +1,6 @@
 # Homeganizr — deployment
 
-Status: one image serves the API and the web app, and `deploy/` holds a Docker Compose stack for one host. The database roles and SMTP configuration described here are built, and the tests run against the same roles. Not yet tried by the team: the stack behind a real proxy with HTTPS, a real SMTP server over TLS, and an upgrade from one released version to the next.
+Status: one image serves the API and the web app, and `deploy/` holds a Docker Compose stack for one host. The database roles and SMTP configuration described here are built, and the tests run against the same roles. The stack has been tried on one machine behind a reverse proxy (Nginx) with HTTPS and with a mail server over STARTTLS, both with test certificates. Not yet tried by the team: a real Linux host, a public certificate, other proxies, a real mail provider, a hosted object store, IPv6, and an upgrade from one released version to the next.
 
 ## Database users
 
@@ -171,7 +171,7 @@ The three passwords must differ from each other. Each has at least 32 characters
 
 Run every command from `deploy/`.
 
-- **Start.** `cp .env.example .env`, fill in every empty value, then `docker compose up -d`. If the very first start fails, the volume holds nothing yet: correct `.env`, run `docker compose down -v`, and start again. Never run `down -v` on a stack that holds data.
+- **Start.** `cp .env.example .env`, fill in every empty value, then `docker compose up -d`. If the very first start fails, the volume holds nothing yet: correct `.env`, run `docker compose down -v`, and start again. Never run `down -v` on a stack that holds data. After every `up -d`, run `docker compose ps`: the command reports success even when the app refuses a setting and keeps restarting. `docker compose logs homeganizr` then names the `HOMEGANIZR_` variable that is wrong and what it must be.
 - **Upgrade.** Set the new `HOMEGANIZR_IMAGE_TAG`. Then `docker compose stop homeganizr`, `docker compose pull`, `docker compose up -d`. The app is stopped first so that the old version does not run while the migrations change the tables; expect a short interruption. If the migration fails, nothing serves: set the earlier tag back and run `docker compose up -d`.
 - **Back up.** A dump is written every night at `HOMEGANIZR_BACKUP_TIME`, as `homeganizr-<time>.dump`, and the seven newest stay; other files in the folder are left alone. `docker compose run --rm backup now` writes one at once. Each dump is read back. A dump with no household in it counts as failed, and a failed run removes no older dump, so a stack with no household yet shows the backup as unhealthy until the first household exists. A dump holds password verifiers: treat the folder as a secret, and copy it off the host.
 - **Restore**, into a new, empty stack: `docker compose up -d postgres`, then `docker compose --profile restore run --rm restore <file>.dump`, then `docker compose up -d`. The script refuses a database that is not empty.
@@ -183,12 +183,14 @@ The stack expects a reverse proxy that you run yourself, in Docker on the same h
 
 - Forward to `http`, host `homeganizr`, port 8080, and serve the public address over HTTPS only. The sign-in cookie is Secure, and the app refuses a public address that is not `https`.
 - Forward the WebSocket upgrade on `/api/v1/live` and keep an idle connection open for longer than 30 seconds (some proxies have a switch for WebSocket support). See "Proxy and live updates" in [[#Other requirements]].
-- Pass `Host` and `Origin` through unchanged.
+- Pass `Host` and `Origin` through unchanged, and add the visitor's address to `X-Forwarded-For`.
 - Pass `/mcp` with its `Authorization` header. Do not put the proxy's own password protection on this address: it would take that header over.
 - Make sure the proxy sees each visitor's real address. If it sees one gateway address for everyone, the app's limits count every visitor as one.
-- Turn on gzip or Brotli compression: the app sends its files uncompressed.
-- Allow request bodies of about 11 MB and requests that last up to 3 minutes on the picture addresses (`/api/v1/places/…/picture`, `/api/v1/items/…/picture`). Many proxies stop at 1 MB unless told otherwise.
+- Turn on gzip or Brotli compression: the app sends its files uncompressed. Include `text/javascript` in the compressed types; some proxies leave it out.
+- Allow request bodies of about 11 MB and requests that last up to 3 minutes on the picture addresses (`/api/v1/places/…/picture`, `/api/v1/items/…/picture`). Many proxies stop at 1 MB unless told otherwise; the member is then told that the server did not accept a picture this large, and is not offered a retry. A proxy that buffers request bodies writes picture content to its temporary files: keep them on the host's own disk, readable by the proxy only.
 - Keep on the proxy's network only the proxy and the containers it serves.
+
+With Nginx, as one example, these are `client_max_body_size 11m`, HTTP/1.1 to the app with the `Upgrade` and `Connection` headers, `Host $http_host` and `X-Forwarded-For $proxy_add_x_forwarded_for`. In the team's trial the proxy's default timeouts were enough for a picture near 10 MB on a fast link; a slow link needs the 3 minutes.
 
 `HOMEGANIZR_HTTP_TRUSTED_PROXIES` names the addresses whose `X-Forwarded-For` header the app believes. Two choices:
 
@@ -213,7 +215,9 @@ Members can add pictures to places and items ([[places#Pictures]]). The app keep
 | `HOMEGANIZR_PICTURES_S3_REGION`, `_PATH_STYLE` | `us-east-1`, `true` | For `s3` |
 | `HOMEGANIZR_HTTP_UPLOAD_TIMEOUT` | 3m | The longest an upload may take |
 
-The shipped compose file passes the storage, the ceiling per household and the S3 values from `.env`. The upload rate, its burst and the upload time limit keep their values as shipped; to change one, add it to the `environment` of the `homeganizr` service.
+Every setting in this table can be set in `.env`, and `.env.example` lists them. So can the limit on changes to places and items, `HOMEGANIZR_PLACES_WRITE_RATE_PER_MINUTE` and `HOMEGANIZR_PLACES_WRITE_BURST` (60 and 20 as shipped, per member). A test keeps the compose file and `.env.example` in step.
+
+The image trusts public certificate authorities only. If your mail server or object store presents a certificate from an authority of your own, mount a bundle that holds it into the `homeganizr` container and name the file in `SSL_CERT_FILE`.
 
 - **On disk.** Nothing to set. The stack's `pictures-volume` service runs once at start so that the volume belongs to the app's user before anything else uses it.
 - **In an object store.** Use any store that speaks the S3 protocol, your own or a hosted one. Make the bucket first and keep it private: the app checks this and writes nothing until the check passes. Give it a key that can list, read, write and delete objects, and also list and delete versions if the bucket keeps old versions; otherwise removed pictures stay there. A leftover object named `pictures/.write-check-…` is from that check and is safe to delete.
