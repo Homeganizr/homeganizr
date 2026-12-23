@@ -56,3 +56,7 @@ flowchart TD
 ### Pointing a client at a local server
 
 Create a token on House ("Agents"). The address is `/mcp` on the app's own origin: the screen shows it, and in development the Vite server passes `/mcp` on to the backend. Give the client the address, the streamable HTTP transport and the header `Authorization: Bearer <token>`.
+
+## Files from an agent
+
+An operation that takes a file, such as a picture ([[places#Pictures]]), has a tool whose argument is the file as base64. The contract gives the largest size with `x-mcp-max-bytes`; for a picture it is 750,000 bytes. The limit is low because the endpoint's body limit applies to every call, including one without a token. No tool returns a file.

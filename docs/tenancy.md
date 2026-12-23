@@ -93,6 +93,10 @@ flowchart LR
 - Deleting a place then takes the tasks lock, since it moves tasks.
 - A task write takes the tasks lock, the task row, then the member and place rows it refers to (`FOR KEY SHARE`), as [[scheduling#Tasks and occurrences]] describes.
 
+**Pictures.** `pictures` holds one row per picture: `id`, `household_id`, `place_id` or `item_id`, `storage_key`, `width`, `height`, `created_at`. It is household data, with row-level security forced (`pictures_tenant`, `pictures_owner_read`, `pictures_owner_delete`); the application role may select, insert per column and delete. The storage key is made by the server and never from anything a member typed.
+
+`picture_erasures` is the queue of files to erase: `storage_key`, `due_at`, `erasing`, `attempts`. It names no household on purpose: a row is only a file name to delete, and it must outlive the picture, the item, the place and even the household it came from. The application role has no direct access to it (`picture_erasures_owner`), only four functions: `plan_picture` and `abandon_picture` around an upload, `take_picture_erasures` and `picture_erased` for the job that erases. A storage call that fails after the database change is therefore tried again by the job, and a file never stays because one call failed.
+
 **Indexes for reading.** `items_current_idx` serves a place's list in name order, `items_expiring_idx` the "Expiring soon" list, and `items_low_idx` the "Running low" list.
 
 **Limits.** 2,000 places and 20,000 items per household. One limiter per member covers the writes to both, kept in each instance's memory; the settings are in [[places#Limits]]. A refused request counts against it.

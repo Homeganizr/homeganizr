@@ -87,3 +87,7 @@ How it is done:
 - **Not logged on purpose:** scrapes of `/metrics`; the generated cache pass-throughs (cache hits and misses are logged when real caching exists).
 - **Tests assert the log lines that matter**, through the capturing helper in `backend/internal/logtest/`, including that a rejected value or a secret is absent from the log.
 - **In the web app**, every unexpected error goes through one function, `reportError` in `web/src/lib/report-error.ts`: render errors (a top-level error boundary), uncaught exceptions, unhandled promise rejections, and failed queries and mutations. In development it writes to the console; in production it does nothing yet, and it is the single place errors would be shipped from. After reporting a render failure, the boundary shows the [[frontend#Crash recovery|localized crash recovery screen]]. Once the API has its own error type, `reportError` logs that error's name, status and code and not the whole value. A failed query or mutation is reported only when it is unexpected: an answer the server made on purpose for the person (a 4xx, carried as `ServerMessage` with its status and translated message) is shown, not reported.
+
+## Pictures
+
+`homeganizr_picture_erasures_total{outcome}` counts the files the erasing job handled, by outcome. A count of failures that keeps growing means the storage refuses deletes: removed pictures are then still in storage, which [[places#Pictures]] promises they are not. Log lines about pictures carry identifiers and sizes only, never a file's content or name.

@@ -203,3 +203,24 @@ Wiring, at startup, from configuration:
 | `backend/internal/events/` | Event publisher and WebSocket hub. |
 | `backend/db/migrations/`, `backend/db/queries/` | SQL migrations and sqlc queries. An index on a table that already holds rows is built without blocking writes: the migration is marked `-- +goose NO TRANSACTION`, drops the index concurrently if it exists (a concurrent build that failed leaves an invalid index behind, and this lets the migration run again), then creates it concurrently. The down drops it concurrently. |
 | `web/` | The React app; `web/src/api/gen/` holds generated client types, never edited. |
+
+## Pictures
+
+What members see is in [[places#Pictures]]; the operator's side is in [[deployment#Pictures]]; the tables are in [[tenancy#Places and items]].
+
+```mermaid
+flowchart LR
+    U[Upload, raw bytes] --> C{Format, size and pixel count allowed?}
+    C -- no --> N[Refused, nothing stored]
+    C -- yes --> D[Decode, turn upright, drop metadata]
+    D --> E[Encode two JPEG copies]
+    E --> S[Storage: disk or object store]
+    S --> R[Row in pictures]
+```
+
+- **Two packages.** `backend/internal/picture` checks and re-encodes a file; `backend/internal/blob` is the storage, one small interface with two implementations, a folder on disk and an S3-compatible store, chosen by `pictures.storage`.
+- **A file is never stored as sent.** The format is read from the content. The limits are 10,000,000 bytes, 51 million pixels and 65,535 px a side, checked from the header before the image is decoded, so that a small file declaring a huge picture costs nothing. Decoding uses the Go standard library and the Go project's own image packages, with no C library, so the image stays distroless and builds for both processor families.
+- **Uploads share a bounded number of places** so that memory stays bounded: plan for about 420 MB at worst. They are shared out per client address, which is why the trusted-proxy setting must be right ([[deployment#The reverse proxy]]). An upload has its own time limit, `http.upload-timeout` (3 minutes), and its own body limit, declared in the contract with `x-max-body-bytes`.
+- **Pictures are served by the app**, after the same checks as any household data, with a fixed image content type, `nosniff` and a private cache policy. Nothing is ever served from a public folder or a public bucket address. With an object store, nothing is written until a check has shown that the bucket is private.
+- **Erasing** goes through the queue in [[tenancy#Places and items]], drained by a job about once a minute.
+- **Dependencies added:** `aws-sdk-go-v2` for the S3 protocol, and the Go project's image package for WebP. Development and the tests use a local S3-compatible service in Docker ([[development]]).

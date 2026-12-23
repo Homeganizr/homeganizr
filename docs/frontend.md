@@ -71,6 +71,7 @@ What members see is in [[places]]; the database side is in [[tenancy#Places and 
 - **The lists** keep their tab in the address (`?tab=low`). An open "Expiring soon" list checks every 30 seconds whether the household's day has turned and reads again when it has. A press on a row that has just left the list is ignored for 600 ms, so a second tap does not hit the row that moved up.
 - **The place choice** is one component, `PlacePicker.tsx`, for items, places and the task editor. Its search runs in the browser over the places already read (`web/src/places/search.ts`).
 - **The label** (`LabelScreen.tsx`) draws its code as SVG on the device with the `uqr` package, from the page's own origin and the place's id. The print style sheet hides everything but the label.
+- **Pictures** come with the place, the item, the row or the result that has one, as `picture {id, width, height}`, and are shown from `GET /api/v1/pictures/{pictureId}` in its large or small size. A changed picture has a new id, so no cache needs clearing. A picture chosen for a new item is held in the form and sent after the item's first save. A send that fails shows the app-wide plain note.
 - **Returning after sign-in** accepts only a path of the app's own origin (`web/src/session/returnPath.ts`); anything else goes to Now.
 
 ## Crash recovery

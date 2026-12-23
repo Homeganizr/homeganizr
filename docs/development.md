@@ -129,3 +129,7 @@ An outside pull request may not change `.agents/` or `.claude/`: both steer agen
 - Gitleaks scans staged changes in the pre-commit hook. `mise run secrets` scans the working tree and history reachable from `HEAD`, and CI runs that task.
 - `mise run setup` enables the pre-commit hook. GitHub push protection runs on push. The CI scan checks what reached the repository.
 - Development defaults (`homeganizr`, `homeganizr_owner` and `homeganizr_app` for PostgreSQL, `admin`/`admin` for Grafana) are accepted by the owner for local tools. CI uses passwords of the same kind for its throwaway database. Compose publishes development ports on loopback. The host-run backend defaults to `:8080`. Use separate credentials for [[deployment]].
+
+## Pictures in development
+
+Pictures are kept on disk by default, under `data/pictures`. The development compose file also has an `s3` service, a local S3-compatible store, so that the object-store code is tested without any cloud account; the same test suite runs against both kinds of storage.
