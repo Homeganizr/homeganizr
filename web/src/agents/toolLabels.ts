@@ -32,6 +32,8 @@ export function toolLabelsFor(t: TFunction): Record<string, string> {
     delete_item: t("agents.tools.delete_item"),
     change_item_quantity: t("agents.tools.change_item_quantity"),
     search_things: t("agents.tools.search_things"),
+    list_expiring_items: t("agents.tools.list_expiring_items"),
+    list_low_items: t("agents.tools.list_low_items"),
     pause_task: t("agents.tools.pause_task"),
     preview_schedule: t("agents.tools.preview_schedule"),
     resume_task: t("agents.tools.resume_task"),

@@ -14,6 +14,7 @@ import { useAnnouncer } from "../House/useAnnouncer";
 import { AddPlaceForm } from "./AddPlaceForm";
 import { Find } from "./Find";
 import { ItemsSection } from "./ItemsSection";
+import { ListKeys } from "./ListKeys";
 import { SortableList } from "./SortableList";
 import { useKeptFocus } from "./useKeptFocus";
 import { useSiblingOrder } from "./useSiblingOrder";
@@ -120,6 +121,7 @@ export function ThingsScreen() {
         action={home ? { to: newItemPath(home.id), label: t("items.addKey") } : undefined}
       />
       <Find>
+        <ListKeys />
         <div className={styles.columns}>
           <section className={styles.board} aria-labelledby={headingId}>
             <SectionHeader id={headingId} title={t("places.treeTitle")} />

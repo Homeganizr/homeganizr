@@ -83,3 +83,6 @@ export function withOrders(places: Place[], orders: ReadonlyMap<string, readonly
     [...(children.get(key) ?? [])].sort((a, b) => rank(a) - rank(b)).flatMap((place) => [place, ...walk(place.id)]);
   return walk("");
 }
+
+/** A path in one line, from Home down. */
+export const pathText = (path: readonly { name: string }[]) => path.map((step) => step.name).join(" › ");

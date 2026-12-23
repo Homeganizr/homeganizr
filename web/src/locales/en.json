@@ -849,6 +849,8 @@
       "reorder_places": "Reorder places",
       "resume_task": "Resume a task",
       "search_things": "Find things and places",
+      "list_expiring_items": "Read what expires soon",
+      "list_low_items": "Read what is running low",
       "undo_occurrence": "Undo a completed or discarded task",
       "update_item": "Change an item",
       "update_me": "Change your language and time format",
@@ -1082,6 +1084,22 @@
     "more": "More than 50 match. Type more to narrow them down.",
     "count_one": "{{count}} found",
     "count_other": "{{count}} found"
+  },
+  "lists": {
+    "label": "Lists",
+    "eyebrow": "Things to look at",
+    "expiring": "Expiring soon",
+    "low": "Running low",
+    "expiringSub": "Dates in the next 7 days, and dates already passed. Nearest first.",
+    "lowSub": "Things with fewer than you like to keep.",
+    "expiringEmptyTitle": "No dates coming up",
+    "expiringEmptyText": "Things with an expiry date show here in the week before it.",
+    "lowEmptyTitle": "Nothing running low",
+    "lowEmptyText": "Give an item a “keep at least” number and it shows here when there are fewer.",
+    "quantity": "Quantity: {{quantity}}",
+    "lowLine": "{{quantity}} left, keep at least {{minimum}}",
+    "more": "Only the first 200 are shown.",
+    "left": "{{name}} is no longer on the list."
   },
   "label": {
     "eyebrow": "Stick it on the place",
