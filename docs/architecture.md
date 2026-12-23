@@ -8,7 +8,7 @@ This note describes the backend's layers, conventions and dependencies. The link
 
 | Note | What it covers |
 |---|---|
-| [[tenancy\|Household data and tenancy]] | Row-level security, sessions, rooms and membership. |
+| [[tenancy\|Household data and tenancy]] | Row-level security, sessions, places, items and membership. |
 | [[scheduling\|Scheduling and storage]] | Task and occurrence transactions, dates and roll-forward. |
 | [[frontend\|Frontend architecture]] | Theming, query state, forms and the task screens. |
 | [[live-updates\|Live updates over WebSocket]] | The event contract, delivery, connection lifetime and reconnects. |
@@ -45,7 +45,7 @@ Dependencies point downward only.
 | Request pipeline (`backend/internal/api/`) | Hand-written, one instance for HTTP and MCP: the body limit, operation and origin checks, member resolution, contract validation, parameter decoding and the handler. It also supplies standard error responses. A JSON body is read once, by a strict decoder (`strictjson.go`), and the handler receives exactly the value that was validated. |
 | Handlers | Implement the generated server interface. Translate between transport types and domain types. No business rules. |
 | Services | Business rules. They call the scheduling engine, a separate package of pure functions with no I/O and no clock (`internal/schedule`): dates are whole days in its own `Date` type, and "today" is always a parameter, so it can be tested exhaustively. |
-| Repositories (interfaces) | What the services need from storage, expressed per aggregate (tasks, occurrences, members, rooms, households, agent tokens). |
+| Repositories (interfaces) | What the services need from storage, expressed per aggregate (tasks, occurrences, members, places, items, households, agent tokens). |
 | Cache | Wraps each repository behind the same interface. A pass-through at first. Optional, by configuration. |
 | Query metrics | Wraps each repository behind the same interface and records the duration and outcome of every call. Optional, by configuration. |
 | Query log | Wraps each repository behind the same interface and logs every call at Debug, and a slow call at Warn. Always present; the log level decides what is written. |
