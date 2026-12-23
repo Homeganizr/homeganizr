@@ -55,6 +55,10 @@ const changing = [
   "move_item",
   "change_item_quantity",
   "delete_item",
+  "set_place_picture",
+  "remove_place_picture",
+  "set_item_picture",
+  "remove_item_picture",
   "update_me",
 ];
 
@@ -266,7 +270,7 @@ test.describe("the owner's limits reach every token at once", () => {
     const off = (await first.json()) as { version: number; enabled: boolean; tools: { name: string }[] };
     expect(off.enabled).toBe(false);
     expect(off.tools.map((tool) => tool.name)).not.toContain("get_health");
-    expect(off.tools).toHaveLength(32);
+    expect(off.tools).toHaveLength(36);
     expect((await callTool(request, null, "get_health")).isError).toBe(false);
     expect((await callTool(request, made.secret, "get_health")).isError).toBe(false);
     expect(await toolNames(request, made.secret)).toEqual(["get_health"]);

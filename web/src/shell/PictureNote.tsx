@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "../components/Button/Button";
-import { sendNote } from "../pictures/notes";
+import { unsentReason } from "../pictures/notes";
 import { useUnsent } from "../pictures/unsent";
 import styles from "./AppShell.module.css";
 
@@ -28,7 +28,7 @@ export function PictureNote() {
               ? t("picture.unsent", { name: unsent.name })
               : t("picture.unremoved", { name: unsent.name })}
           </p>
-          {unsent.what === "send" ? <p>{sendNote(t, unsent.error)}</p> : null}
+          {unsent.what === "send" ? <p>{unsentReason(t, unsent.error)}</p> : null}
           <Button size="sm" onClick={close}>
             {t("picture.dismiss")}
           </Button>

@@ -1166,6 +1166,7 @@
     "loadFailed": "La foto no se ha cargado.",
     "unsent": "La foto de «{{name}}» no se ha guardado.",
     "unremoved": "Puede que la foto de «{{name}}» no se haya quitado.",
-    "dismiss": "Cerrar"
+    "dismiss": "Cerrar",
+    "retry": "Inténtalo de nuevo en un momento."
   }
 }

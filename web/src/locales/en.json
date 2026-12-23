@@ -1140,6 +1140,7 @@
     "loadFailed": "The picture did not load.",
     "unsent": "The picture of {{name}} was not saved.",
     "unremoved": "The picture of {{name}} may not have been removed.",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "retry": "Try again in a moment."
   }
 }

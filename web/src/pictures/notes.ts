@@ -22,3 +22,13 @@ export function sendNote(t: TFunction, error: unknown): string {
   if (error instanceof ServerMessage && error.code && spoken.has(error.code)) return error.message;
   return t("picture.failed");
 }
+
+/**
+ * The line under "The picture of … was not saved". The general line and a busy server's words say that again, so there
+ * only what to do is said.
+ */
+export function unsentReason(t: TFunction, error: unknown): string {
+  if (error instanceof ServerMessage && error.code !== "unavailable" && spoken.has(error.code ?? ""))
+    return error.message;
+  return t("picture.retry");
+}

@@ -1166,6 +1166,7 @@
     "loadFailed": "La photo ne s'est pas chargée.",
     "unsent": "La photo de « {{name}} » n'a pas été enregistrée.",
     "unremoved": "La photo de « {{name}} » n'a peut-être pas été retirée.",
-    "dismiss": "Fermer"
+    "dismiss": "Fermer",
+    "retry": "Réessaie dans un instant."
   }
 }

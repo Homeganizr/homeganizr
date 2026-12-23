@@ -209,6 +209,23 @@ describe("a place's picture", () => {
     expect(key("Choose a file to replace the picture")).toHaveTextContent("Choose a file");
   });
 
+  test.each([
+    ["a network error", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["a busy server", () => Promise.resolve(error(503, "unavailable"))],
+  ])("after the member left, %s says once that the picture was not saved", async (_, answer) => {
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => (release = resolve));
+    const { user } = open(place, {}, () => ({ [placePut]: async () => (await wait, answer()) }));
+    await screen.findByRole("button", { name: "Add a picture" });
+    await user.upload(fileInput(), jpeg());
+    await user.click(screen.getAllByRole("link", { name: "Things" })[0]!);
+    await screen.findByRole("heading", { level: 1, name: "Things" });
+    act(() => release());
+    const note = (await screen.findByText("The picture of Garage was not saved.")).parentElement!;
+    expect(note).toHaveTextContent("Try again in a moment.");
+    expect(note.textContent!.match(/not saved|couldn’t be saved|Server words/g)).toHaveLength(1);
+  });
+
   test("a failed replacement keeps the old picture", async () => {
     const { user } = open(place, { garage: { ...garage, picture: picture(1) } }, () => ({
       [placePut]: () => error(422, "unreadable_picture"),
@@ -233,7 +250,7 @@ describe("a place's picture", () => {
   });
 
   test("a failure after the member left is still said", async () => {
-    const answer = held(() => error(503, "unavailable"));
+    const answer = held(() => error(422, "unreadable_picture"));
     const { user } = open(place, {}, () => ({ [placePut]: answer.handler }));
     await screen.findByRole("button", { name: "Add a picture" });
     await user.upload(fileInput(), jpeg());
