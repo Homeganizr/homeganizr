@@ -2,6 +2,7 @@ import { keepPreviousData, queryOptions, useMutation, useQueryClient, type Query
 import { api } from "../api/client";
 import type { components } from "../api/gen/schema";
 import { ensureOk, serverError } from "../api/request";
+import { isExpectedRefusal } from "../api/serverMessage";
 import { invalidateEntries, memberKey } from "../lib/queryKeys";
 
 export type Item = components["schemas"]["Item"];
@@ -66,6 +67,9 @@ async function isIn(placeId: string, itemId: string, signal: AbortSignal) {
  * Every read starts from the first page and follows the cursors, so that a change anywhere in the list is taken in. It
  * reads the pages asked for, and on to the marked item when there is one.
  */
+/** A refusal (a 4xx: the thing is gone) is the answer, shown at once; only a failure is worth asking again. */
+const retry = (failures: number, error: unknown) => !isExpectedRefusal(error) && failures < 3;
+
 export const itemsQuery = (placeId: string) =>
   queryOptions({
     queryKey: itemKeys.inPlace(placeId),
@@ -95,6 +99,7 @@ export const itemsQuery = (placeId: string) =>
         return { items: [...found.values()], pages: read, more: !!cursor, mark };
       }),
     structuralSharing: false,
+    retry,
     // The live connection keeps it current, and a reconnect refetches it.
     staleTime: 60_000,
   });
@@ -105,6 +110,7 @@ export const itemQuery = (itemId: string) =>
     queryFn: ({ signal }) =>
       numbered(async () => ensureOk(await api.GET("/api/v1/items/{itemId}", { params: { path: { itemId } }, signal }))),
     structuralSharing: false,
+    retry,
     staleTime: 60_000,
   });
 

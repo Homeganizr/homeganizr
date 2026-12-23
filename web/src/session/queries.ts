@@ -1,4 +1,4 @@
-import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useCallback, useRef, useSyncExternalStore, useState } from "react";
 import {
   mutationOptions,
   queryOptions,
@@ -851,19 +851,23 @@ export function useSignOut() {
   const queryClient = useQueryClient();
   const once = useSingleShot();
   const mutation = useMutation(signOutMutation(queryClient));
+  // The wait for counts comes before the request: the key looks busy through both.
+  const [waiting, setWaiting] = useState(false);
   // One press, one request. A failure is shown by useSignOutFailed.
   const mutate = () =>
     void once(async () => {
       const waits = [...beforeSignOut].flatMap((send) => send(queryClient) ?? []);
       // With nothing to wait for, the request goes at once, within the press.
       if (waits.length > 0) {
+        setWaiting(true);
         let cap: ReturnType<typeof setTimeout> | undefined;
         await Promise.race([Promise.all(waits), new Promise((resolve) => (cap = setTimeout(resolve, signOutWaitMs)))]);
         clearTimeout(cap);
       }
       await mutation.mutateAsync().catch(() => undefined);
+      setWaiting(false);
     });
-  return { ...mutation, mutate };
+  return { ...mutation, isPending: waiting || mutation.isPending, mutate };
 }
 
 /** Whether the last attempt to sign out failed: the person is still signed in and should be told. */

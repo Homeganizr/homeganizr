@@ -195,12 +195,10 @@
       "scheduledDay": "Día previsto",
       "deadline": "Fecha límite",
       "person": "Persona",
-      "room": "Zona",
       "addKey": "Añadir",
       "saveKey": "Guardar",
       "cancelKey": "Cancelar",
       "factPerson": "Persona",
-      "factRoom": "Zona",
       "pickDay": "Elige un día para verlo en palabras sencillas.",
       "loading": "Cargando la tarea…",
       "loadFailed": "No se pudo cargar la tarea.",
@@ -436,7 +434,6 @@
   },
   "chip": {
     "nobody": "Nadie",
-    "noRoom": "Sin zona",
     "noPlace": "Sin lugar"
   },
   "dialog": {

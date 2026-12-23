@@ -45,8 +45,10 @@ function ItemPage({ itemId }: { itemId: string | null }) {
   const once = useSingleShot();
   // This member's own delete, on its way: a read answering "not found" does not take the screen away.
   const [deleting, setDeleting] = useState(false);
+  // A save or move was answered "not found": said at once, without waiting for the item to be read again.
+  const [gone, setGone] = useState(false);
 
-  if (itemId !== null && !deleting && isGone(item.error)) return <Gone />;
+  if (itemId !== null && !deleting && (gone || isGone(item.error))) return <Gone />;
   if (!places.data || (itemId !== null && !item.data)) {
     if (places.isFetching || item.isFetching) return <p className={styles.dim}>{t("item.loading")}</p>;
     return (
@@ -67,7 +69,7 @@ function ItemPage({ itemId }: { itemId: string | null }) {
   }
   // A count still on its way shows in the field as it does on the row.
   const stored = item.data ? { ...item.data, quantity: counting.shown(item.data, item.data) } : null;
-  return <Form stored={stored} places={places.data} setDeleting={setDeleting} />;
+  return <Form stored={stored} places={places.data} setDeleting={setDeleting} onGone={() => setGone(true)} />;
 }
 
 function Gone() {
@@ -91,9 +93,14 @@ function Gone() {
 type Field = "name" | "notes" | "quantity" | "minimum" | "expires_on";
 type Problem = { field?: Field; text: string };
 
-type FormProps = { stored: Item | null; places: Place[]; setDeleting: (deleting: boolean) => void };
+type FormProps = {
+  stored: Item | null;
+  places: Place[];
+  setDeleting: (deleting: boolean) => void;
+  onGone: () => void;
+};
 
-function Form({ stored, places, setDeleting }: FormProps) {
+function Form({ stored, places, setDeleting, onGone }: FormProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -250,8 +257,8 @@ function Form({ stored, places, setDeleting }: FormProps) {
         if (here.current) void navigate(`/things/${saved.place_id}?mark=${saved.id}`, { replace: true });
       } catch (error) {
         stop();
-        // Deleted elsewhere: the read that follows says so.
-        if (!isGone(error)) refuse(noteFor(error));
+        if (isGone(error)) onGone();
+        else refuse(noteFor(error));
       }
     })();
   }
@@ -279,10 +286,9 @@ function Form({ stored, places, setDeleting }: FormProps) {
         queryClient.setQueryData(itemKeys.one(stored.id), moved);
         say(t("item.moved", { name: moved.name, place: to.name }));
       } catch (error) {
-        if (!isGone(error)) {
-          stop();
-          return setMoveProblem(noteFor(error).text);
-        }
+        if (isGone(error)) return onGone();
+        stop();
+        return setMoveProblem(noteFor(error).text);
       }
       stop();
       setPicking(false);
@@ -368,8 +374,8 @@ function Form({ stored, places, setDeleting }: FormProps) {
         <Panel id="item-count" title={t("item.countPanel")}>
           <div className={styles.fields}>
             <div className={styles.numbers}>
-              <TextInput label={t("item.quantity")} look="num" inputMode={numbers} maxLength={4} {...fields.quantity} />
-              <TextInput label={t("item.minimum")} look="num" inputMode={numbers} maxLength={4} {...fields.minimum} />
+              <TextInput label={t("item.quantity")} look="num" inputMode={numbers} {...fields.quantity} />
+              <TextInput label={t("item.minimum")} look="num" inputMode={numbers} {...fields.minimum} />
             </div>
             <p className={styles.hint}>{t("item.optional")}</p>
             <TextInput type="date" look="date" label={t("item.expiry")} {...fields.expiry} />

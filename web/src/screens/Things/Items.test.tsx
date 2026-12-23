@@ -291,11 +291,31 @@ describe("an item", () => {
     expect(count(del)).toBe(1);
   });
 
+  test("Save on an item deleted meanwhile says it is gone, though no read has said so yet", async () => {
+    const { user } = await open(`/things/items/${drill.id}`, () => ({
+      [patch]: () => error(404, "item_not_found"),
+    }));
+    await user.type(await screen.findByLabelText("Name"), " 2{Enter}");
+    expect(await screen.findByRole("heading", { name: "This item isn't here any more." })).toBeVisible();
+  });
+
+  test.each(["Quantity", "Keep at least"])("%s over 9999 is kept as typed and refused", async (label) => {
+    const { user } = await open(`/things/items/new?place=${garage.id}`);
+    await user.type(await screen.findByLabelText("Name"), "Saw");
+    await user.type(screen.getByLabelText(label), "12345");
+    expect(screen.getByLabelText(label)).toHaveValue("12345");
+    await user.click(button("Save"));
+    expect(screen.getByText(/Enter a whole number from 0 to 9999/)).toBeVisible();
+    expect(count("POST /api/v1/items")).toBe(0);
+  });
+
   test("one deleted elsewhere says it is gone", async () => {
     await open(`/things/items/${drill.id}`, () => ({
       [`GET /api/v1/items/${drill.id}`]: () => error(404, "item_not_found"),
     }));
     expect(await screen.findByRole("heading", { name: "This item isn't here any more." })).toBeVisible();
+    // A refusal is not asked again (the app's client would otherwise try for seconds).
+    expect(count(`GET /api/v1/items/${drill.id}`)).toBe(1);
   });
 });
 

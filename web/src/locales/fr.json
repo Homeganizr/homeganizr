@@ -195,12 +195,10 @@
       "scheduledDay": "Jour prévu",
       "deadline": "Date limite",
       "person": "Personne",
-      "room": "Pièce",
       "addKey": "Ajouter",
       "saveKey": "Enregistrer",
       "cancelKey": "Annuler",
       "factPerson": "Personne",
-      "factRoom": "Pièce",
       "pickDay": "Choisis un jour pour le voir en clair.",
       "loading": "Chargement de la tâche…",
       "loadFailed": "Impossible de charger la tâche.",
@@ -436,7 +434,6 @@
   },
   "chip": {
     "nobody": "Personne",
-    "noRoom": "Aucune pièce",
     "noPlace": "Aucun endroit"
   },
   "dialog": {

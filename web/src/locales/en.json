@@ -180,12 +180,10 @@
       "scheduledDay": "Scheduled day",
       "deadline": "Deadline",
       "person": "Person",
-      "room": "Room",
       "addKey": "Add task",
       "saveKey": "Save task",
       "cancelKey": "Cancel",
       "factPerson": "Person",
-      "factRoom": "Room",
       "pickDay": "Pick a day to see it in plain words.",
       "loading": "Loading the task…",
       "loadFailed": "The task could not be loaded.",
@@ -414,7 +412,6 @@
   },
   "chip": {
     "nobody": "Nobody",
-    "noRoom": "No room",
     "noPlace": "No place"
   },
   "dialog": {

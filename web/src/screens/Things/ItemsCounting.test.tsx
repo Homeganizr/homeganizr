@@ -171,6 +171,7 @@ test("a stalled count does not hold up sign-out for more than the cap", async ()
   await act(() => vi.advanceTimersByTimeAsync(signOutWaitMs - 500));
   expect(count(counts)).toBe(1);
   expect(count("DELETE /api/v1/session")).toBe(0);
+  expect(screen.getByRole("button", { name: "Sign out" })).toHaveAttribute("aria-disabled", "true");
   await act(() => vi.advanceTimersByTimeAsync(600));
   await waitFor(() => expect(count("DELETE /api/v1/session")).toBe(1));
 });
