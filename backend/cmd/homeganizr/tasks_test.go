@@ -169,7 +169,7 @@ func TestTasksFromCreationToUndo(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &edited))
 	assert.Equal(t, "Bins", edited.Title)
 	assert.Nil(t, edited.Notes, "a field left out is emptied")
-	assert.Nil(t, edited.RoomID)
+	assert.Equal(t, row.Room.ID, *edited.RoomID, "but the room, which stays")
 	now = api.now(t)
 	assert.Equal(t, []string{"Call the plumber"}, titles(now.StillOpen))
 	assert.Equal(t, []string{"Bins", "Book the vet", "Fix the shelf"}, titles(now.AnyTime))

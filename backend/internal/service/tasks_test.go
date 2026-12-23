@@ -155,7 +155,9 @@ func (m *memTasks) GetForUpdate(ctx context.Context, id uuid.UUID) (store.Task, 
 	if m.waited != nil {
 		m.waited()
 	}
-	return m.Get(ctx, id)
+	t, err := m.Get(ctx, id)
+	t.RoomID = nil // as the repository: the room is not looked up
+	return t, err
 }
 
 func (m *memTasks) Update(_ context.Context, id uuid.UUID, f store.TaskFields, at time.Time) (store.Task, error) {
@@ -374,7 +376,7 @@ func newTasksFixture(t *testing.T) (tasksFixture, context.Context) {
 	return tasksFixture{
 		svc: &service.TaskService{
 			Places: repo,
-			Tasks: repo, Occurrences: memOccurrences{repo}, Households: oneHousehold{timeZone: "Pacific/Auckland"},
+			Tasks:  repo, Occurrences: memOccurrences{repo}, Households: oneHousehold{timeZone: "Pacific/Auckland"},
 			Members: memMembers{repo}, Tx: lockedTx{&repo.mu}, Now: clock.Now, Events: pub, UndoWindow: service.DefaultUndoWindow,
 			// The roll-forward lock: nothing to hold across instances in one
 			// process.
@@ -673,11 +675,11 @@ func TestEditingWithTheSameScheduleLeavesTheOccurrenceAlone(t *testing.T) {
 	assert.Equal(t, 1, f.repo.counted, "no ceiling check (only the creation's): nothing new opens")
 	assert.Equal(t, []string{"New title"}, titles(f.now(t, ctx).StillOpen))
 
-	// Every field is replaced: what is left out is emptied.
+	// What is left out is emptied, but for the place, which stays.
 	updated, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "New title", Schedule: onDay(6)})
 	require.NoError(t, err)
 	assert.Empty(t, updated.Notes)
-	assert.Nil(t, updated.RoomID)
+	assert.Equal(t, &room, updated.PlaceID)
 	assert.Nil(t, updated.AssigneeID)
 	line := f.logs.Find("task updated")[1]
 	assert.Equal(t, task.ID.String(), line.Str(observability.KeyTaskID))
@@ -1136,7 +1138,33 @@ func TestAnEditKeepsATasksDeeperPlaceWhenTheRoomIsTheSame(t *testing.T) {
 	saved, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Oil it", Schedule: noDate(), RoomID: &kitchen})
 	require.NoError(t, err)
 	assert.Equal(t, &kitchen, saved.PlaceID)
-	saved, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Oil it", Schedule: noDate()})
+
+	// The shelf moves to the kitchen while an editor is open: a save that
+	// names no room leaves the task on it. Only no_room takes it off.
+	f.repo.tasks[task.ID] = stored
+	f.svc.Places = placesOf{garage: garage, shelf: kitchen, kitchen: kitchen}
+	saved, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Oil the saw", Schedule: noDate()})
+	require.NoError(t, err)
+	assert.Equal(t, &shelf, saved.PlaceID)
+	saved, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Oil the saw", Schedule: noDate(), RoomID: &garage, NoRoom: true})
 	require.NoError(t, err)
 	assert.Nil(t, saved.PlaceID)
+}
+
+// Pausing a paused task and resuming a running one change nothing, and still
+// answer with the room.
+func TestAPauseOrResumeThatChangesNothingShowsTheRoom(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	room := uuid.New()
+	f.repo.rooms = map[uuid.UUID]bool{room: true}
+	weekly := every(1, schedule.Weeks, 6)
+	task, err := f.svc.Create(ctx, service.TaskInput{Title: "Water the plants", Schedule: weekly, RoomID: &room})
+	require.NoError(t, err)
+	for name, call := range map[string]func(context.Context, uuid.UUID) (service.SavedTask, error){"resume": f.svc.Resume, "pause": f.svc.Pause} {
+		for range 2 {
+			got, err := call(ctx, task.ID)
+			require.NoError(t, err, name)
+			assert.Equal(t, &room, got.RoomID, name)
+		}
+	}
 }

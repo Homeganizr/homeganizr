@@ -259,6 +259,24 @@ func TestPlaceAnswers(t *testing.T) {
 	}
 }
 
+// A taken name is logged for the field the request has: a move sends a
+// parent and no name.
+func TestATakenPlaceNameIsLoggedForTheFieldSent(t *testing.T) {
+	ctx, logs := logtest.Context(t, t.Context())
+	h := placesHandler(stubPlaces{err: service.ErrPlaceNameTaken})
+	_, err := h.CreatePlace(ctx, gen.CreatePlaceRequestObject{Body: &gen.CreatePlaceRequest{Name: "x"}})
+	require.NoError(t, err)
+	_, err = h.RenamePlace(ctx, gen.RenamePlaceRequestObject{Body: &gen.RenamePlaceRequest{Name: "x"}})
+	require.NoError(t, err)
+	_, err = h.MovePlace(ctx, gen.MovePlaceRequestObject{Body: &gen.MovePlaceRequest{ParentId: uuid.New()}})
+	require.NoError(t, err)
+	var fields []string
+	for _, l := range logs.Find("request refused") {
+		fields = append(fields, l.Str(observability.KeyField))
+	}
+	assert.Equal(t, []string{"/name", "/name", "/parent_id"}, fields)
+}
+
 func TestEncodeLivePlacesChanged(t *testing.T) {
 	raw, err := handler.EncodeLive(events.Message{Type: events.TypePlacesChanged})
 	require.NoError(t, err)

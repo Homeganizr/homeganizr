@@ -104,9 +104,10 @@ type TaskRepository interface {
 	// Get returns the task, or ErrNotFound for a task of another household
 	// and for a deleted task: no method returns a deleted task.
 	Get(ctx context.Context, id uuid.UUID) (Task, error)
-	// GetForUpdate returns the task, as Get, and holds its row until the
-	// transaction ends. Every change to a task or to its occurrences takes it
-	// first.
+	// GetForUpdate returns the task, as Get but without its RoomID, and holds
+	// its row until the transaction ends. Every change to a task or to its
+	// occurrences takes it first, for each task of a walk: the room is looked
+	// up only where it is needed (PlaceRepository.RoomOf, or Get).
 	GetForUpdate(ctx context.Context, id uuid.UUID) (Task, error)
 	// Update replaces the task's definition. It returns ErrNotFound,
 	// ErrMemberNotFound or ErrTaskPlaceNotFound as Get and Create do.

@@ -440,6 +440,7 @@ func taskInputFromAPI(body *gen.TaskInput) (service.TaskInput, bool) {
 		TimeOfDay:  body.TimeOfDay,
 		AssigneeID: body.AssigneeId,
 		RoomID:     body.RoomId,
+		NoRoom:     body.NoRoom != nil && *body.NoRoom,
 	}
 	if body.MissPolicy != nil {
 		in.Policy = missPolicyFromAPI(*body.MissPolicy)

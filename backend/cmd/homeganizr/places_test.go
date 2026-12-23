@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -761,6 +762,33 @@ func TestATreeOfPlacesAndItsTasks(t *testing.T) {
 	assert.Equal(t, []string{"Bench"}, api.inside(t, garage.Id))
 	assert.Equal(t, []string{"Shelf 1", "Shelf 2"}, api.inside(t, cabinet.Id))
 	assert.Equal(t, "Kitchen", room())
+
+	// Saves from an editor and from an agent that do not touch the room: the
+	// task stays on its shelf, wherever the shelf went. Only no_room takes a
+	// task out of its room.
+	placeOf := func(id string) (at *uuid.UUID) {
+		require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT place_id FROM tasks WHERE id = $1`, id).Scan(&at))
+		return at
+	}
+	rec = tasks.do(t, http.MethodPut, "/api/v1/tasks/"+task.ID, taskBody(t, "Oil it", "noDate", "", nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"room_id":"`+kitchen.Id.String()+`"`)
+	session := agent(t, s.served(t), agentsAPI{s, api.cookie}.create(t, `{"name":"Helper","access":"read_write"}`).Secret)
+	edit := func(more map[string]any) {
+		t.Helper()
+		body := map[string]any{"title": "Oil it well", "schedule": map[string]any{"kind": "oneOff", "when": map[string]any{"mode": "noDate"}}}
+		maps.Copy(body, more)
+		failed, text := useTool(t, session, "update_task", map[string]any{"taskId": task.ID, "body": body})
+		require.False(t, failed, text)
+	}
+	edit(nil)
+	assert.Equal(t, &shelf.Id, placeOf(task.ID))
+	edit(map[string]any{"room_id": garage.Id})
+	assert.Equal(t, &garage.Id, placeOf(task.ID), "a room that is named is where it goes")
+	edit(map[string]any{"no_room": true})
+	assert.Nil(t, placeOf(task.ID))
+	_, err = s.superuser.Exec(t.Context(), `UPDATE tasks SET place_id = $1`, shelf.Id)
+	require.NoError(t, err)
 
 	// Refused moves.
 	requireRefusal(t, api.move(t, kitchen.Id, shelf.Id), http.StatusConflict, "place_inside_itself")

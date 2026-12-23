@@ -140,11 +140,12 @@ func TestTaskAnswers(t *testing.T) {
 	})
 	t.Run("update maps the body", func(t *testing.T) {
 		var got service.TaskInput
-		body := &gen.TaskInput{Title: "Bins", Schedule: when(t, gen.OneOffNoDate{Mode: gen.NoDate})}
+		noRoom := true
+		body := &gen.TaskInput{Title: "Bins", NoRoom: &noRoom, Schedule: when(t, gen.OneOffNoDate{Mode: gen.NoDate})}
 		resp, err := tasksHandler(stubTasks{task: task, got: &got}).UpdateTask(ctx, gen.UpdateTaskRequestObject{TaskId: task.ID, Body: body})
 		require.NoError(t, err)
 		assert.IsType(t, gen.UpdateTask200JSONResponse{}, resp)
-		assert.Equal(t, service.TaskInput{Title: "Bins", Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}, got)
+		assert.Equal(t, service.TaskInput{Title: "Bins", NoRoom: true, Schedule: schedule.Schedule{Kind: schedule.OneOffKind, OneOff: schedule.OneOff{Mode: schedule.NoDate}}}, got)
 	})
 	t.Run("a saved task says from which day it shows on Now", func(t *testing.T) {
 		later := schedule.Date{Year: 2026, Month: 12, Day: 14}

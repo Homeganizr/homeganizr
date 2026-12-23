@@ -65,8 +65,11 @@ type TaskInput struct {
 	// TimeOfDay is the task's time of day as sent, HH:MM; nil for none.
 	TimeOfDay  *string
 	AssigneeID *uuid.UUID
-	// RoomID is its room: a place directly under Home.
+	// RoomID is the room to put it in: a place directly under Home. nil is no
+	// room for a new task, and leaves an edited one at the place it has.
 	RoomID *uuid.UUID
+	// NoRoom takes an edited task out of its room, whatever RoomID is.
+	NoRoom bool
 }
 
 // Now is what the household has to do now: its day, and the open
@@ -394,7 +397,7 @@ func (s *TaskService) Create(ctx context.Context, in TaskInput) (SavedTask, erro
 		if err := s.checkRoom(ctx); err != nil {
 			return err
 		}
-		if fields.PlaceID, err = s.placeFor(ctx, in.RoomID, nil); err != nil {
+		if fields.PlaceID, err = s.placeFor(ctx, in, nil); err != nil {
 			return err
 		}
 		task.Task, err = s.Tasks.Create(ctx, taskID, fields, now)
@@ -444,7 +447,8 @@ var errUnstoredClosure = errors.New("the scheduling engine closed an open occurr
 // superseded on today by the member, and a new one opens (the engine's Edit,
 // with its one exception for the interval or end date of a task that repeats
 // after completion). A different miss policy applies at once to the open
-// occurrence. A zero Policy keeps the task's own. Opening one where none was
+// occurrence. A zero Policy keeps the task's own, and so
+// does its place without a RoomID or NoRoom, as it is under the lock. Opening one where none was
 // open counts against MaxOpenTasks. A task that is not the household's is
 // ErrTaskNotFound; the other refusals are Create's.
 func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput) (SavedTask, error) {
@@ -513,7 +517,7 @@ func (s *TaskService) Update(ctx context.Context, taskID uuid.UUID, in TaskInput
 				return err
 			}
 		}
-		if fields.PlaceID, err = s.placeFor(ctx, in.RoomID, &old); err != nil {
+		if fields.PlaceID, err = s.placeFor(ctx, in, &old); err != nil {
 			return err
 		}
 		task.Task, err = s.Tasks.Update(ctx, taskID, fields, now)
@@ -932,20 +936,35 @@ type PlaceRooms interface {
 	RoomOf(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 }
 
-// placeFor is the place a task given to room is stored at; nil for none. The
+// placeFor is the place the task sent as in is stored at; nil for none. The
 // member names a room (ErrTaskRoomNotFound for anything else: a deeper place
-// and Home included). old is the task being edited, nil for a new one: when
-// its place is already in that room it stays there, so that saving a title
-// never takes a task off its shelf.
-func (s *TaskService) placeFor(ctx context.Context, room *uuid.UUID, old *store.Task) (*uuid.UUID, error) {
-	if room == nil {
+// and Home included). old is the task being edited, read under its lock, nil
+// for a new one: it keeps its place when no room is named, wherever that
+// place has moved since the member read the task, and when its place is
+// already in the room named. Saving a title never takes a task off its shelf.
+func (s *TaskService) placeFor(ctx context.Context, in TaskInput, old *store.Task) (*uuid.UUID, error) {
+	room := in.RoomID
+	switch {
+	case in.NoRoom:
+		return nil, nil
+	case room == nil && old != nil:
+		return old.PlaceID, nil
+	case room == nil:
 		return nil, nil
 	}
-	if old != nil && old.RoomID != nil && *old.RoomID == *room {
-		return old.PlaceID, nil
+	if old != nil && old.PlaceID != nil {
+		inside, err := s.Places.RoomOf(ctx, *old.PlaceID)
+		if err != nil {
+			// Never store.ErrNotFound: the caller holds the household's tasks
+			// lock, which deleting a place takes too.
+			return nil, fmt.Errorf("the room of the task's place: %w", err)
+		}
+		if inside == *room {
+			return old.PlaceID, nil
+		}
 	}
-	in, err := s.Places.RoomOf(ctx, *room)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && in != *room) {
+	is, err := s.Places.RoomOf(ctx, *room)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && is != *room) {
 		return nil, ErrTaskRoomNotFound
 	}
 	if err != nil {

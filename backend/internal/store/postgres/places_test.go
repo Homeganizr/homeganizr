@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -480,6 +481,15 @@ func TestTheDatabaseHoldsTheTree(t *testing.T) {
 	_, err = d.superuser.Exec(t.Context(), `UPDATE places SET deleted_at = now(), deleted_by = $2 WHERE id = $1`, home, actor)
 	assert.Equal(t, "23514", pgCode(err), "Home is not deleted")
 
+	// Home is no place for a task: a task there has none.
+	tasks := NewTaskRepository()
+	task, _ := d.addTask(t, a, store.TaskFields{Title: "t", Schedule: noDate, PlaceID: &box.ID})
+	atHome := store.TaskFields{Title: "t", Schedule: noDate, PlaceID: &home}
+	err = d.inHousehold(t, a, func(ctx context.Context) error { _, err := tasks.Create(ctx, newID(), atHome, at); return err })
+	assert.ErrorIs(t, err, store.ErrTaskPlaceNotFound)
+	err = d.inHousehold(t, a, func(ctx context.Context) error { _, err := tasks.Update(ctx, task.ID, atHome, at); return err })
+	assert.ErrorIs(t, err, store.ErrTaskPlaceNotFound)
+
 	require.NoError(t, move(shelf.ID, home))
 	assert.Equal(t, []string{"Garage", "Shelf"}, d.roomNames(t, a), "it goes last")
 	assert.Equal(t, []string{"Box"}, d.names(t, a, shelf.ID), "with what is inside it")
@@ -648,4 +658,100 @@ func TestTheRightsOnPlaces(t *testing.T) {
 		"places_live * restrictive (deleted_at IS NULL)",
 		"places_tenant * (household_id = (NULLIF(current_setting('app.household_id'::text, true), ''::text))::uuid)",
 	}, got)
+}
+
+// fillPlace adds n places to parent, past the repository, and moves each one
+// position on, so that the table holds old rows too. No statistics are
+// gathered: PostgreSQL plans for the table as it was when small.
+func (d tenancyDB) fillPlace(t *testing.T, hh, parent uuid.UUID, n int) {
+	t.Helper()
+	_, err := d.superuser.Exec(t.Context(), `INSERT INTO places (id, household_id, parent_id, name, name_key, position)
+		SELECT gen_random_uuid(), $1, $2, 'P' || n, 'p' || n, n FROM generate_series(1, $3::int) AS n`, hh, parent, n)
+	require.NoError(t, err)
+	_, err = d.superuser.Exec(t.Context(), `UPDATE places SET position = position + 1 WHERE parent_id = $1`, parent)
+	require.NoError(t, err)
+}
+
+// blocksRead is how many 8 kB blocks the statement reads, by its plan, with
+// what its functions and triggers read.
+func blocksRead(ctx context.Context, t *testing.T, tx pgx.Tx, statement string) int {
+	t.Helper()
+	var raw []byte
+	require.NoError(t, tx.QueryRow(ctx, `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) `+statement, pgx.QueryExecModeSimpleProtocol).Scan(&raw))
+	var plans []struct {
+		Plan struct {
+			Hit  int `json:"Shared Hit Blocks"`
+			Read int `json:"Shared Read Blocks"`
+		}
+	}
+	require.NoError(t, json.Unmarshal(raw, &plans))
+	require.Len(t, plans, 1)
+	return plans[0].Plan.Hit + plans[0].Plan.Read
+}
+
+// Finding a place's room looks up the places above it, one by one, however
+// many places there are, with the generic plan too: the one PostgreSQL uses
+// once a connection has run the statement a few times. It runs with each
+// read of a task.
+func TestFindingARoomReadsOnlyThePath(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, _ := d.household(t, "a@example.com")
+	place := d.addRoom(t, hh, "Level 2")
+	room := place.ID
+	for i := 3; i <= store.MaxPlaceDepth; i++ {
+		place = d.addPlace(t, hh, place.ID, fmt.Sprintf("Level %d", i))
+	}
+	// The rest of the household: the levels above filled, evenly.
+	for id := place; id.ParentID != nil && *id.ParentID != d.home(t, hh); {
+		d.fillPlace(t, hh, *id.ParentID, 237)
+		require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT id, parent_id FROM places WHERE id = $1`, *id.ParentID).Scan(&id.ID, &id.ParentID))
+	}
+	for i := range 60 {
+		small, _ := d.household(t, fmt.Sprintf("small%d@example.com", i))
+		d.addRoom(t, small, "Kitchen")
+	}
+	for _, analyzed := range []bool{false, true} {
+		if analyzed {
+			_, err := d.superuser.Exec(t.Context(), `VACUUM ANALYZE places`)
+			require.NoError(t, err)
+		}
+		for _, mode := range []string{"force_custom_plan", "force_generic_plan"} {
+			require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+				tx, err := householdTx(ctx)
+				require.NoError(t, err)
+				_, err = tx.Exec(ctx, `SELECT set_config('plan_cache_mode', $1, true)`, mode)
+				require.NoError(t, err)
+				got, err := NewPlaceRepository().RoomOf(ctx, place.ID)
+				require.NoError(t, err)
+				assert.Equal(t, room, got)
+				// The statement as the repository prepared it.
+				var name string
+				require.NoError(t, tx.QueryRow(ctx, `SELECT name FROM pg_prepared_statements WHERE statement LIKE '-- name: RoomOfPlace %'`).Scan(&name))
+				blocks := blocksRead(ctx, t, tx, fmt.Sprintf(`EXECUTE %s ('%s', '%s')`, pgx.Identifier{name}.Sanitize(), hh, place.ID))
+				t.Logf("%s, analyzed %t: %d blocks", mode, analyzed, blocks)
+				assert.Less(t, blocks, 150, "%s, analyzed %t", mode, analyzed)
+				return nil
+			}))
+		}
+	}
+}
+
+// Deleting a place that holds very many moves each of them up with a few
+// lookups, not a reading of the household's places for each, while others
+// wait for the lock: also when PostgreSQL has no statistics on them yet.
+func TestDeletingAVeryLargePlaceReadsLittle(t *testing.T) {
+	d := newTenancyDB(t)
+	hh, actor := d.household(t, "a@example.com")
+	big := d.addRoom(t, hh, "Big")
+	d.fillPlace(t, hh, big.ID, 1900)
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		tx, err := householdTx(ctx)
+		require.NoError(t, err)
+		start := time.Now()
+		blocks := blocksRead(ctx, t, tx, fmt.Sprintf(`SELECT public.remove_place('%s', '%s', '%s', now())`, hh, big.ID, actor))
+		t.Logf("%d blocks, %s", blocks, time.Since(start))
+		assert.Less(t, blocks, 1900*80)
+		return nil
+	}))
+	assert.Len(t, d.roomNames(t, hh), 1900)
 }

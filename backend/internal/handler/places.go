@@ -53,7 +53,7 @@ var placeRefusals = []struct {
 	{service.ErrPlaceNameUnusable, refusal{status: http.StatusUnprocessableEntity, code: codeInvalidName, field: "/name", id: i18n.ErrorInvalidPlaceNameCharacters}},
 	{service.ErrParentNotFound, refusal{status: http.StatusUnprocessableEntity, code: codeParentNotFound, field: "/parent_id", id: i18n.ErrorParentNotFound}},
 	{service.ErrPlaceNotFound, refusal{status: http.StatusNotFound, code: codePlaceNotFound, id: i18n.ErrorPlaceNotFound}},
-	{service.ErrPlaceNameTaken, refusal{status: http.StatusConflict, code: codePlaceNameTaken, field: "/name", id: i18n.ErrorPlaceNameTaken}},
+	{service.ErrPlaceNameTaken, refusal{status: http.StatusConflict, code: codePlaceNameTaken, id: i18n.ErrorPlaceNameTaken}},
 	{service.ErrMovedUpNameTaken, refusal{status: http.StatusConflict, code: codeMovedUpNameTaken, id: i18n.ErrorMovedUpNameTaken}},
 	{service.ErrPlaceTooDeep, refusal{status: http.StatusConflict, code: codePlaceTooDeep, field: "/parent_id", id: i18n.ErrorPlaceTooDeep}},
 	{service.ErrPlaceInsideItself, refusal{status: http.StatusConflict, code: codePlaceInsideItself, field: "/parent_id", id: i18n.ErrorPlaceInsideItself}},
@@ -65,9 +65,13 @@ var placeRefusals = []struct {
 
 // refusePlace is the status and body of a refused change to a place; status
 // 0 for an error that is not a refusal, which goes up to the pipeline.
-func refusePlace(ctx context.Context, err error) (int, gen.Error) {
+// nameField is the field of the request a taken name is logged for.
+func refusePlace(ctx context.Context, err error, nameField string) (int, gen.Error) {
 	for _, r := range placeRefusals {
 		if errors.Is(err, r.err) {
+			if r.code == codePlaceNameTaken {
+				r.field = nameField
+			}
 			return r.status, refuse(ctx, r.refusal)
 		}
 	}
@@ -95,7 +99,7 @@ func (h *Handler) CreatePlace(ctx context.Context, req gen.CreatePlaceRequestObj
 	if errors.As(err, &tooMany) {
 		return gen.CreatePlace429JSONResponse{TooManyRequestsJSONResponse: tooManyPlaces(ctx, tooMany)}, nil
 	}
-	switch status, refused := refusePlace(ctx, err); status {
+	switch status, refused := refusePlace(ctx, err, "/name"); status {
 	case http.StatusConflict:
 		return gen.CreatePlace409JSONResponse(refused), nil
 	case http.StatusUnprocessableEntity:
@@ -119,7 +123,7 @@ func (h *Handler) RenamePlace(ctx context.Context, req gen.RenamePlaceRequestObj
 	if errors.As(err, &tooMany) {
 		return gen.RenamePlace429JSONResponse{TooManyRequestsJSONResponse: tooManyPlaces(ctx, tooMany)}, nil
 	}
-	switch status, refused := refusePlace(ctx, err); status {
+	switch status, refused := refusePlace(ctx, err, "/name"); status {
 	case http.StatusNotFound:
 		return gen.RenamePlace404JSONResponse{PlaceNotFoundJSONResponse: gen.PlaceNotFoundJSONResponse(refused)}, nil
 	case http.StatusConflict:
@@ -145,7 +149,7 @@ func (h *Handler) MovePlace(ctx context.Context, req gen.MovePlaceRequestObject)
 	if errors.As(err, &tooMany) {
 		return gen.MovePlace429JSONResponse{TooManyRequestsJSONResponse: tooManyPlaces(ctx, tooMany)}, nil
 	}
-	switch status, refused := refusePlace(ctx, err); status {
+	switch status, refused := refusePlace(ctx, err, "/parent_id"); status {
 	case http.StatusNotFound:
 		return gen.MovePlace404JSONResponse{PlaceNotFoundJSONResponse: gen.PlaceNotFoundJSONResponse(refused)}, nil
 	case http.StatusConflict:
@@ -171,7 +175,7 @@ func (h *Handler) ReorderPlaces(ctx context.Context, req gen.ReorderPlacesReques
 	if errors.As(err, &tooMany) {
 		return gen.ReorderPlaces429JSONResponse{TooManyRequestsJSONResponse: tooManyPlaces(ctx, tooMany)}, nil
 	}
-	switch status, refused := refusePlace(ctx, err); status {
+	switch status, refused := refusePlace(ctx, err, "/name"); status {
 	case http.StatusNotFound:
 		return gen.ReorderPlaces404JSONResponse{PlaceNotFoundJSONResponse: gen.PlaceNotFoundJSONResponse(refused)}, nil
 	case http.StatusConflict:
@@ -191,7 +195,7 @@ func (h *Handler) DeletePlace(ctx context.Context, req gen.DeletePlaceRequestObj
 	if errors.As(err, &tooMany) {
 		return gen.DeletePlace429JSONResponse{TooManyRequestsJSONResponse: tooManyPlaces(ctx, tooMany)}, nil
 	}
-	switch status, refused := refusePlace(ctx, err); status {
+	switch status, refused := refusePlace(ctx, err, "/name"); status {
 	case http.StatusNotFound:
 		return gen.DeletePlace404JSONResponse{PlaceNotFoundJSONResponse: gen.PlaceNotFoundJSONResponse(refused)}, nil
 	case http.StatusConflict:

@@ -188,12 +188,14 @@ func (s *TaskService) Pause(ctx context.Context, taskID uuid.UUID) (SavedTask, e
 		if err := s.holdActor(ctx, id); err != nil {
 			return err
 		}
-		task.Task = old
 		if !old.Schedule.Kind.Repeating() {
 			return ErrTaskNotRepeating
 		}
 		if old.Paused {
-			return nil // paused already: nothing changes
+			// Paused already: nothing changes. Read for the answer, which
+			// shows the room.
+			task.Task, err = s.Tasks.Get(ctx, taskID)
+			return err
 		}
 		n, err := s.Tasks.CountPaused(ctx)
 		if err != nil {
@@ -262,7 +264,6 @@ func (s *TaskService) Resume(ctx context.Context, taskID uuid.UUID) (SavedTask, 
 		if err := s.holdActor(ctx, id); err != nil {
 			return err
 		}
-		task.Task = old
 		if !old.Schedule.Kind.Repeating() {
 			return ErrTaskNotRepeating
 		}
@@ -273,6 +274,9 @@ func (s *TaskService) Resume(ctx context.Context, taskID uuid.UUID) (SavedTask, 
 		}
 		if !old.Paused {
 			// Running already: nothing changes; the answer says where it is.
+			if task.Task, err = s.Tasks.Get(ctx, taskID); err != nil {
+				return err
+			}
 			open, err := s.openOf(ctx, taskID)
 			if err != nil || open == nil {
 				return err

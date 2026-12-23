@@ -128,7 +128,7 @@ func (r *TaskRepository) GetForUpdate(ctx context.Context, id uuid.UUID) (store.
 	if err != nil {
 		return store.Task{}, notFound(err)
 	}
-	return withRoom(ctx, q, household, row)
+	return taskFromRow(row)
 }
 
 func (r *TaskRepository) Update(ctx context.Context, id uuid.UUID, f store.TaskFields, at time.Time) (store.Task, error) {

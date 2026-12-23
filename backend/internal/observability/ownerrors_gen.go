@@ -288,6 +288,7 @@ var ownFormats = []string{
 	"the places of the listed tasks: %w",
 	"the roll-forward lock's connection is gone",
 	"the room of a task's place: %w",
+	"the room of the task's place: %w",
 	"the schedule or the miss policy has no stored form",
 	"the schedule service cannot read tasks",
 	"the scheduling engine closed an open occurrence the task does not have",
