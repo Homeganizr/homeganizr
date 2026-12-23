@@ -1484,7 +1484,7 @@ export interface components {
         /** @description One page of the items of a place, by name. */
         Items: {
             items: components["schemas"]["ItemRow"][];
-            /** @description Where the next page starts: send it as cursor. Its content means nothing outside the server. Absent on the last page. */
+            /** @description Where the next page starts: send it as cursor. It holds item ids only, and its form may change. Absent on the last page. */
             next_cursor?: string;
         };
         CreateItemRequest: {
@@ -3073,7 +3073,7 @@ export interface operations {
     listItems: {
         parameters: {
             query?: {
-                /** @description The next_cursor of the page before, as it was given. Leave it out for the first page. */
+                /** @description The next_cursor of the page before, as it was given. Leave it out for the first page. If the items it was made from have been renamed or deleted since, some items may come again, and if both of them have been deleted the answer is the first page: match items by id. */
                 cursor?: string;
                 /** @description How many items to return at most. */
                 limit?: number;

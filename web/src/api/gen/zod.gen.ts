@@ -459,7 +459,7 @@ export const zItemRow = z.object({
  */
 export const zItems = z.object({
     items: z.array(zItemRow).check(z.maxLength(200)),
-    next_cursor: z.optional(z.string().check(z.maxLength(700)))
+    next_cursor: z.optional(z.string().check(z.maxLength(43)))
 });
 
 export const zMoveItemRequest = z.object({
@@ -1087,7 +1087,7 @@ export const zListItemsPath = z.object({
 });
 
 export const zListItemsQuery = z.object({
-    cursor: z.optional(z.string().check(z.minLength(1), z.maxLength(700), z.regex(/^[A-Za-z0-9_-]+$/))),
+    cursor: z.optional(z.string().check(z.minLength(1), z.maxLength(43), z.regex(/^[A-Za-z0-9_-]+$/))),
     limit: z._default(z.optional(z.int().check(z.gte(1), z.lte(200))), 200)
 });
 
