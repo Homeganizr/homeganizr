@@ -632,7 +632,7 @@ export const zTaskTitle = z.string().check(z.minLength(1), z.maxLength(600));
 export const zTaskNotes = z.string().check(z.maxLength(4000));
 
 /**
- * A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day, assignee_id and room_id left out are empty: no notes, no time, nobody, no room. miss_policy left out is the default of the schedule's kind when creating, and keeps its stored value when editing. Only miss_policy keeps its stored value when an edit leaves it out.
+ * A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day and assignee_id left out are empty: no notes, no time, nobody. miss_policy and room_id left out are, when creating, the default of the schedule's kind and no room; an edit that leaves them out keeps the stored policy and the task's place. no_room takes the task out of its room.
  */
 export const zTaskInput = z.object({
     title: zTaskTitle,
@@ -641,7 +641,8 @@ export const zTaskInput = z.object({
     time_of_day: z.optional(zTimeOfDay),
     miss_policy: z.optional(zMissPolicy),
     assignee_id: z.optional(z.uuid()),
-    room_id: z.optional(z.uuid())
+    room_id: z.optional(z.uuid()),
+    no_room: z.optional(z.boolean())
 });
 
 /**

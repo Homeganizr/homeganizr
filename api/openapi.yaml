@@ -1924,9 +1924,11 @@ paths:
       description: >-
         Replaces a task's definition with the one sent. The fields listed in
         TaskInput describe what to send. An after-completion schedule uses
-        firstDue when editing (lastDone is refused). Leaving out notes, time_of_day,
-        assignee_id or room_id removes that value. Only miss_policy keeps its
-        stored value when left out. The last save wins. Changing only the
+        firstDue when editing (lastDone is refused). Leaving out notes, time_of_day
+        or assignee_id removes that value. miss_policy and the task's place
+        keep their stored value when left out: send room_id only to move the
+        task to another room, and no_room only to take it out of its room.
+        The last save wins. Changing only the
         title, notes, time of day, member or room leaves the task where it is
         on Now. A new time only moves it within its day's order. Any time of
         day is accepted, regardless of the current hour. Changing the miss
@@ -3970,11 +3972,11 @@ components:
       type: object
       description: >-
         A task's definition, to create a task or to replace one. Of the fields
-        below, notes, time_of_day, assignee_id and room_id left out are
-        empty: no notes, no time, nobody, no room. miss_policy left out is the
-        default of the schedule's kind when creating, and keeps its stored
-        value when editing. Only miss_policy keeps its stored value when an
-        edit leaves it out.
+        below, notes, time_of_day and assignee_id left out are empty: no
+        notes, no time, nobody. miss_policy and room_id left out are, when
+        creating, the default of the schedule's kind and no room; an edit that
+        leaves them out keeps the stored policy and the task's place. no_room
+        takes the task out of its room.
       additionalProperties: false
       required: [title, schedule]
       properties:
@@ -4022,11 +4024,19 @@ components:
           type: string
           format: uuid
           description: >-
-            Its room: a place directly under Home, from the list of places.
-            Leave it out for no room. Any other id, Home or a deeper place
-            included, is refused with 422 and code room_not_found. When
-            editing a task that is at a place inside this room, the task keeps
-            that place.
+            The room to put it in: a place directly under Home, from the list
+            of places. Any other id, Home or a deeper place included, is
+            refused with 422 and code room_not_found. Left out when creating,
+            the task has no room. Left out when editing, the task stays at the
+            place it has at that moment, wherever that place was moved: leave
+            it out unless the room is to change. When editing a task that is
+            at a place inside this room, the task keeps that place.
+        no_room:
+          type: boolean
+          description: >-
+            True to take the task out of its room when editing; room_id is
+            then ignored. Left out or false, it changes nothing. When
+            creating, true is the same as leaving out room_id.
     TaskTitle:
       type: string
       description: >-
