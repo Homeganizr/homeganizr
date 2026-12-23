@@ -1,8 +1,9 @@
-import { useCallback, useRef, useSyncExternalStore, useState } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import {
   mutationOptions,
   queryOptions,
   replaceEqualDeep,
+  useIsMutating,
   useMutation,
   useMutationState,
   useQuery,
@@ -773,16 +774,14 @@ export function useRequestPasswordReset() {
 }
 
 /**
- * The longest sign-out waits for them: a member who pressed it on a shared device and walked away must not stay signed
- * in behind a stalled connection. What is not answered by then may be lost, which is the lesser harm.
- */
-export const signOutWaitMs = 3_000;
-
-/**
  * What has to reach the server while the session is still there, when the person asks to sign out (pending counts).
- * Each returns what to wait for, or null when there is nothing.
+ * Each returns null when there is nothing, else what to wait for: false when something could not be saved, and then
+ * the person is not signed out. Each wait must end by itself.
  */
-export const beforeSignOut = new Set<(queryClient: QueryClient) => Promise<unknown> | null>();
+export const beforeSignOut = new Set<(queryClient: QueryClient) => Promise<boolean> | null>();
+
+/** The code of the error a sign-out ends with when something could not be saved first. */
+const notSaved = "not_saved_before_sign_out";
 
 /**
  * Chooses a new password with a reset link (resetPassword) and starts the member's session through the same barriers
@@ -810,6 +809,21 @@ export const signOutMutation = (queryClient: QueryClient) =>
     mutationKey: sessionMutationKeys.signOut,
     mutationFn: async () => {
       const startedIn = stateOf(queryClient).epoch;
+      // Asked again until there is nothing left: the person may have pressed on while waiting.
+      for (;;) {
+        const waits = [...beforeSignOut].flatMap((send) => send(queryClient) ?? []);
+        // With nothing to wait for, the request goes at once.
+        if (waits.length === 0) break;
+        const saved = await Promise.all(waits);
+        // The session ended meanwhile: there is nothing to sign out of, and a newer one is not to be ended.
+        if (stateOf(queryClient).epoch !== startedIn) return;
+        if (!saved.every(Boolean)) throw new ServerMessage("", 409, notSaved);
+      }
+      // The person chose this, and it is known before the request is sent: the server's `session.ended` can reach this
+      // tab before the answer, and must not be taken for a session that ran out where the person was. Nothing watches
+      // this flag, so it would be collected after five minutes; it lasts until the next sign-in.
+      queryClient.setQueryDefaults(sessionKeys.signedOut, { gcTime: Infinity });
+      queryClient.setQueryData(sessionKeys.signedOut, true);
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), signOutTimeout);
       const request = api.DELETE("/api/v1/session", { signal: abort.signal });
@@ -830,14 +844,7 @@ export const signOutMutation = (queryClient: QueryClient) =>
         signingOut.delete(settled);
       }
     },
-    onMutate: () => {
-      // The person chose this, and it is known from the start: the server's `session.ended` can reach this tab before
-      // the answer to the request, and must not be taken for a session that ran out where the person was. Nothing
-      // watches this flag, so it would be collected after five minutes; it lasts until the next sign-in.
-      queryClient.setQueryDefaults(sessionKeys.signedOut, { gcTime: Infinity });
-      queryClient.setQueryData(sessionKeys.signedOut, true);
-      return momentOf(queryClient);
-    },
+    onMutate: () => momentOf(queryClient),
     // Still the same session: the person did not sign out after all. (If it ended meanwhile, they did.)
     onError: (_error, _variables, context) => {
       if (context && sameSession(queryClient, context)) queryClient.removeQueries({ queryKey: sessionKeys.signedOut });
@@ -851,30 +858,26 @@ export function useSignOut() {
   const queryClient = useQueryClient();
   const once = useSingleShot();
   const mutation = useMutation(signOutMutation(queryClient));
-  // The wait for counts comes before the request: the key looks busy through both.
-  const [waiting, setWaiting] = useState(false);
-  // One press, one request. A failure is shown by useSignOutFailed.
+  // Shared by every Sign out key: busy while the counts are waited for and while the request is on its way.
+  const isPending = useIsMutating({ mutationKey: sessionMutationKeys.signOut }) > 0;
+  // One press, one request. A failure is shown by useSignOutFailure.
   const mutate = () =>
     void once(async () => {
-      const waits = [...beforeSignOut].flatMap((send) => send(queryClient) ?? []);
-      // With nothing to wait for, the request goes at once, within the press.
-      if (waits.length > 0) {
-        setWaiting(true);
-        let cap: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([Promise.all(waits), new Promise((resolve) => (cap = setTimeout(resolve, signOutWaitMs)))]);
-        clearTimeout(cap);
-      }
       await mutation.mutateAsync().catch(() => undefined);
-      setWaiting(false);
     });
-  return { ...mutation, isPending: waiting || mutation.isPending, mutate };
+  return { ...mutation, isPending, mutate };
 }
 
-/** Whether the last attempt to sign out failed: the person is still signed in and should be told. */
-export function useSignOutFailed(): boolean {
-  const statuses = useMutationState({
+/**
+ * Why the last attempt to sign out did not: "not_saved" (a count could not be saved first) or "failed". The person is
+ * still signed in and should be told. Null when there is nothing to say.
+ */
+export function useSignOutFailure(): "not_saved" | "failed" | null {
+  const attempts = useMutationState({
     filters: { mutationKey: sessionMutationKeys.signOut },
-    select: (mutation) => mutation.state.status,
+    select: ({ state }) => ({ status: state.status, error: state.error }),
   });
-  return statuses.at(-1) === "error";
+  const last = attempts.at(-1);
+  if (last?.status !== "error") return null;
+  return last.error instanceof ServerMessage && last.error.code === notSaved ? "not_saved" : "failed";
 }

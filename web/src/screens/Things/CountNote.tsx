@@ -13,8 +13,14 @@ export function CountNote({ counting }: { counting: ReturnType<typeof useCountin
     dismiss.current = counting.dismissProblem;
   });
   const seen = useRef(false);
+  const saw = useRef(counting.sawProblem);
   useEffect(() => {
-    if (counting.problem) seen.current = true;
+    saw.current = counting.sawProblem;
+  });
+  useEffect(() => {
+    if (!counting.problem) return;
+    seen.current = true;
+    saw.current();
   }, [counting.problem]);
   useEffect(
     () => () => {

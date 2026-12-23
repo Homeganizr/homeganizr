@@ -23,7 +23,8 @@
     },
     "signOut": "Sign out",
     "signedInAs": "Signed in as {{name}}",
-    "signOutFailed": "We couldn't sign you out, so you're still signed in. Try again in a moment."
+    "signOutFailed": "We couldn't sign you out, so you're still signed in. Try again in a moment.",
+    "signOutCountNotSaved": "A count may not have been saved, so you're still signed in. Press Sign out again to sign out anyway."
   },
   "filters": {
     "who": "Who",
