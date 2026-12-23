@@ -49,19 +49,21 @@ const (
 // memory and the one decoder. When something runs out, the network that has the
 // most of it gives some back, and not whoever comes last.
 //
-// What someone can do to the one upload of an honest member, with any number of
-// households, from M networks that are not the member's:
+// What someone can do to an honest member's upload, the only one of its network,
+// with any number of households, from M other networks:
 //   - memory: nothing, while the file is smaller than uploadMemory/(M+1). As
 //     long as the memory is full and the file holds less than that, one of the M
 //     holds more, and gives way. The largest file passes for M up to 8, one of
 //     4 MB for M up to 23.
-//   - places: nothing, while M is below uploadsAtOnce: then one of the networks
-//     has two.
-//   - the decoder: make it wait for the file being decoded, and for one file of
-//     each of the M, about a second each.
+//   - places: not take the one it has, while M is below uploadsAtOnce: another
+//     network has more, or would have. Nor keep it from getting one, unless
+//     every file of the networks that have two is decoded or being stored.
+//   - the decoder: make it wait for the file being decoded and, when no file of
+//     its network was decoded lately, for about one of each of the M. It is
+//     refused after decodeWait.
 //
-// So one person with one IPv4 address, one IPv6 /48 or both does nothing to
-// anyone elsewhere. The networks of other members count in M like those of an
+// So one person with one IPv4 address, one IPv6 /48 or both, who has 16 places
+// at most, stops no upload from elsewhere. The networks of other members count in M like those of an
 // attacker. Behind the same address as the attacker, a member shares the places
 // of that network: there, a household with two more gives way, then a slow file.
 //
@@ -123,13 +125,14 @@ func (g *UploadGate) enter(ctx context.Context, household uuid.UUID, from io.Rea
 	if places.household[household] >= uploadsPerHousehold {
 		return nil, ErrPicturesBusy
 	}
-	// A place taken from someone leaves them no fewer than the newcomer gets.
+	// A place taken from another network leaves it no fewer than the newcomer's
+	// gets, or was slow and one of the largest share there is.
 	full, networkFull := len(g.uploads) >= uploadsAtOnce, places.network[u.network] >= uploadsPerNetwork
 	if full || networkFull {
 		among := func(o *pictureUpload) bool { return !networkFull || o.network == u.network }
 		victim := g.largest(u, places, 1, among)
 		if victim == nil {
-			victim = g.tooSlow(u, among)
+			victim = g.tooSlow(u, places, among)
 		}
 		if victim == nil {
 			return nil, ErrPicturesBusy
@@ -196,11 +199,19 @@ func (g *UploadGate) largest(needy *pictureUpload, has shares, margin int, among
 }
 
 // tooSlow is the slowest upload that could not bring a large file in time, once
-// it had its grace.
-func (g *UploadGate) tooSlow(needy *pictureUpload, among func(*pictureUpload) bool) *pictureUpload {
+// it had its grace. One of another network is spared while any network has more
+// places than its own, or the needy one's would then have.
+func (g *UploadGate) tooSlow(needy *pictureUpload, places shares, among func(*pictureUpload) bool) *pictureUpload {
 	now := time.Now()
+	most := places.network[needy.network] + 1
+	for _, has := range places.network {
+		most = max(most, has)
+	}
 	var victim *pictureUpload
 	for u := range g.uploads {
+		if u.network != needy.network && places.network[u.network] < most {
+			continue
+		}
 		speed := u.speed(now)
 		if u.fixed || u.household == needy.household || !among(u) || speed >= uploadSlow || now.Sub(u.start) < uploadGrace {
 			continue
@@ -231,7 +242,7 @@ func (g *UploadGate) hold(u *pictureUpload, size int) error {
 	}
 	for g.held+size > uploadMemory {
 		held := g.shares(func(o *pictureUpload) int { return o.held })
-		victim := g.largest(u, held, 0, func(*pictureUpload) bool { return true })
+		victim := g.largest(u, held, 0, func(o *pictureUpload) bool { return o.held > 0 })
 		if victim == nil {
 			return ErrPicturesBusy
 		}

@@ -127,6 +127,49 @@ func TestAPlaceIsTakenFromWhoHasTheMost(t *testing.T) {
 	})
 }
 
+// A slow upload keeps the only place of its network while others have more,
+// also when theirs cannot be taken.
+func TestASlowUploadKeepsTheOnlyPlaceOfItsNetwork(t *testing.T) {
+	for name, stored := range map[string]bool{"the others arrive": false, "the others are being stored": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				g := NewUploadGate()
+				honest, err := g.enter(fromAddress(t, "198.51.100.1"), uuid.New(), nil)
+				require.NoError(t, err)
+				g.arrived(honest, 40_000*20)
+				for n := range uploadsAtOnce - 1 {
+					u, err := g.enter(fromAddress(t, fmt.Sprintf("192.0.2.%d", n%13)), uuid.New(), nil)
+					require.NoError(t, err)
+					g.arrived(u, 60_000*20)
+					u.fixed = stored
+				}
+				time.Sleep(20 * time.Second)
+				for _, address := range []string{"192.0.2.12", "203.0.113.1"} { // one with seven places, and one with none
+					_, _ = g.enter(fromAddress(t, address), uuid.New(), nil)
+					assert.False(t, honest.lostPlace(), "for %s", address)
+				}
+			})
+		})
+	}
+}
+
+// Ending an upload that holds no memory would free none.
+func TestMemoryIsTakenFromAnUploadThatHoldsSome(t *testing.T) {
+	g := NewUploadGate()
+	household, from := uuid.New(), fromAddress(t, "192.0.2.1")
+	large, err := g.enter(from, household, nil)
+	require.NoError(t, err)
+	require.NoError(t, g.hold(large, uploadMemory))
+	g.arrived(large, uploadMemory)
+	began, err := g.enter(from, household, nil)
+	require.NoError(t, err)
+	other, err := g.enter(fromAddress(t, "198.51.100.1"), uuid.New(), nil)
+	require.NoError(t, err)
+	require.NoError(t, g.hold(other, uploadChunk))
+	assert.True(t, large.lostPlace())
+	assert.False(t, began.lostPlace())
+}
+
 // hoard sends a file that stops growing at that size and then trickles, and
 // sends it again whenever it is refused, for as long as ctx lasts.
 func hoard(ctx context.Context, g *UploadGate, household uuid.UUID, size int) {
