@@ -581,7 +581,7 @@ other = "el argumento «{{.Name}}» debe ser una cadena, un número, un booleano
 other = "el argumento «{{.Name}}» debe contener los bytes del archivo en base64"
 
 [error.invalid_arguments.file_too_large]
-other = "el archivo del argumento «{{.Name}}» debe tener como máximo {{.Bytes}} bytes: hazlo más pequeño"
+other = "el archivo del argumento «{{.Name}}» debe tener como máximo {{.Bytes}} bytes: hay que reducirlo"
 
 [error.forbidden.refused]
 other = "se rechazó la solicitud"
@@ -804,31 +804,31 @@ other = "Se están guardando otros cambios. No se ha cambiado nada. Inténtalo d
 other = "La búsqueda está ocupada en este momento. Inténtalo de nuevo en un momento."
 
 [error.payload_too_large.picture]
-other = "Esa imagen pesa más de 10 MB. Elige una más ligera."
+other = "Esa foto pesa más de 10 MB. Elige una más ligera."
 
 [error.unsupported_picture.format]
-other = "Ese archivo no se puede usar. Elige una imagen JPEG, PNG o WebP sin animación."
+other = "Ese archivo no se puede usar. Elige una foto JPEG, PNG o WebP sin animación."
 
 [error.unreadable_picture.damaged]
-other = "Esa imagen no se puede leer. Puede que el archivo esté dañado. Prueba con otra."
+other = "Esa foto no se puede leer. Puede que el archivo esté dañado. Prueba con otra."
 
 [error.picture_too_many_pixels.limit]
-other = "Esa imagen es demasiado grande para abrirla. Reduce su tamaño o elige otra."
+other = "Esa foto es demasiado grande para abrirla. Reduce su tamaño o elige otra."
 
 [error.too_many_pictures.limit]
-other = "Tu hogar ya tiene {{.Max}} imágenes, el máximo posible. Quita una para añadir otra."
+other = "Tu hogar ya tiene {{.Max}} fotos, el máximo posible. Quita una para añadir otra."
 
 [error.upload_interrupted.incomplete]
-other = "La imagen no llegó completa. No se ha cambiado nada. Inténtalo de nuevo."
+other = "La foto no llegó completa. No se ha cambiado nada. Inténtalo de nuevo."
 
 [error.unavailable.pictures_busy]
-other = "No se pudo guardar la imagen en este momento. No se ha cambiado nada. Inténtalo de nuevo en un momento."
+other = "No se pudo guardar la foto en este momento. No se ha cambiado nada. Inténtalo de nuevo en un momento."
 
 [error.unavailable.pictures_unread]
-other = "La imagen no se puede mostrar en este momento. Inténtalo de nuevo en un momento."
+other = "La foto no se puede mostrar en este momento. Inténtalo de nuevo en un momento."
 
 [error.picture_not_found.missing]
-other = "Esa imagen ya no existe."
+other = "Esa foto ya no existe."
 
 [error.invalid_title.blank]
 other = "Ponle un título a la tarea."

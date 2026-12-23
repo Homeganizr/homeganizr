@@ -1154,9 +1154,9 @@
     "removed": "Foto quitada.",
     "removeBar": "Quitar foto",
     "removeTitle": "¿Quitar esta foto?",
-    "removeText": "La foto ({{name}}) se borra. Puedes añadir otra.",
+    "removeText": "La foto de «{{name}}» se borra. Puedes añadir otra.",
     "wrongType": "La foto debe ser un archivo JPEG, PNG o WebP.",
-    "tooLarge": "La foto supera los 10 MB. Elige una más pequeña.",
+    "tooLarge": "Esa foto pesa más de 10 MB. Elige una más ligera.",
     "failed": "La foto no se ha guardado. Inténtalo de nuevo en un momento.",
     "removeFailed": "No se ha podido quitar la foto. Inténtalo de nuevo en un momento.",
     "thisItem": "esta cosa",
@@ -1164,8 +1164,8 @@
     "takePhotoReplace": "Hacer una foto para cambiar la foto",
     "chooseFileReplace": "Elegir un archivo para cambiar la foto",
     "loadFailed": "La foto no se ha cargado.",
-    "unsent": "La foto ({{name}}) no se ha guardado.",
-    "unremoved": "Puede que la foto ({{name}}) no se haya quitado.",
+    "unsent": "La foto de «{{name}}» no se ha guardado.",
+    "unremoved": "Puede que la foto de «{{name}}» no se haya quitado.",
     "dismiss": "Cerrar"
   }
 }
