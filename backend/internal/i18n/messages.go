@@ -213,6 +213,9 @@ const (
 	ErrorPlaceNotFound              MessageID = "error.place_not_found.missing"
 	ErrorParentNotFound             MessageID = "error.parent_not_found.missing"
 
+	// PlaceHomeName is the name a new household's Home starts with.
+	PlaceHomeName MessageID = "place.home_name"
+
 	// Items and the search.
 	ErrorInvalidItemNameBlank      MessageID = "error.invalid_name.item_blank"
 	ErrorInvalidItemNameCharacters MessageID = "error.invalid_name.item_characters"

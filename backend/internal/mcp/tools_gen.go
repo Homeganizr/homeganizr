@@ -178,6 +178,17 @@ Returns what is planned for the 35 days that start tomorrow, in the household's 
 			Path:        "/api/v1/upcoming",
 		},
 		{
+			Name:        "list_expiring_items",
+			OperationID: "listExpiringItems",
+			Description: `List the items expiring soon
+
+Returns the items whose expiry date is in the next 7 days or has passed, the nearest date first (items of the same date by name), each with its path from Home. "Today" is the day in the household's time zone, given as today: an item expires soon when its expires_on is today + 7 days or earlier, however long ago. Items with no expiry date are not on the list. At most 200 items: more is true when there are others. To take an item off the list, edit its expiry date (updateItem) or delete it. Needs a signed-in member; any member may use it.`,
+			InputSchema: `{"additionalProperties":false,"type":"object"}`,
+			ReadOnly:    true,
+			Method:      "GET",
+			Path:        "/api/v1/expiring-items",
+		},
+		{
 			Name:        "list_items",
 			OperationID: "listItems",
 			Description: `List the items of a place
@@ -189,6 +200,17 @@ Returns the items kept directly in a place (placeId; Home for what is somewhere 
 			Path:        "/api/v1/places/{placeId}/items",
 			PathParams:  []string{"placeId"},
 			QueryParams: []string{"cursor", "limit"},
+		},
+		{
+			Name:        "list_low_items",
+			OperationID: "listLowItems",
+			Description: `List the items running low
+
+Returns the items that have fewer than the minimum they are to be kept at (both a quantity and a minimum, and quantity below minimum), by name, each with its path from Home. An item that is not counted or has no minimum is never on the list. At most 200 items: more is true when there are others. To count an item up, use changeItemQuantity. Needs a signed-in member; any member may use it.`,
+			InputSchema: `{"additionalProperties":false,"type":"object"}`,
+			ReadOnly:    true,
+			Method:      "GET",
+			Path:        "/api/v1/low-items",
 		},
 		{
 			Name:        "list_members",

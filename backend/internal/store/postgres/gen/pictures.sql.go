@@ -26,7 +26,7 @@ const countPictures = `-- name: CountPictures :one
 SELECT count(*) FROM pictures WHERE household_id = $1
 `
 
-// Pictures (00029_pictures.sql). The first ones run inside the transactor's
+// Pictures (00030_pictures.sql). The first ones run inside the transactor's
 // household transaction and name the household themselves; row-level security
 // enforces the same rule a second time.
 func (q *Queries) CountPictures(ctx context.Context, householdID uuid.UUID) (int64, error) {

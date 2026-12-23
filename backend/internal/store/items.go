@@ -70,6 +70,13 @@ type ItemRepository interface {
 	ListIn(ctx context.Context, place uuid.UUID, after ItemPosition, limit int) ([]Item, error)
 	// Names returns the name and the place of every current item.
 	Names(ctx context.Context) ([]ItemName, error)
+	// ListExpiring returns at most limit of the items whose expiry date is
+	// until or earlier, by date, then name key and id, without their notes and
+	// name keys.
+	ListExpiring(ctx context.Context, until schedule.Date, limit int) ([]Item, error)
+	// ListLow returns at most limit of the items with a quantity below their
+	// minimum, by name key and then id, without their notes and name keys.
+	ListLow(ctx context.Context, limit int) ([]Item, error)
 	// Get returns ErrNotFound for a deleted item and for one of another
 	// household; so does every method below.
 	Get(ctx context.Context, id uuid.UUID) (Item, error)

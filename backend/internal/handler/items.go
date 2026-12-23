@@ -26,6 +26,8 @@ type Items interface {
 	Move(ctx context.Context, id, place uuid.UUID) (store.Item, error)
 	Delete(ctx context.Context, id uuid.UUID) error
 	Search(ctx context.Context, text string) (found []service.Found, more bool, err error)
+	Expiring(ctx context.Context) (today schedule.Date, items []service.LocatedItem, more bool, err error)
+	Low(ctx context.Context) (items []service.LocatedItem, more bool, err error)
 }
 
 // WithItems gives the handler the item service. It returns h.
@@ -265,13 +267,45 @@ func (h *Handler) SearchThings(ctx context.Context, req gen.SearchThingsRequestO
 		if f.Kind == service.FoundPlace {
 			kind = gen.SearchResultKindPlace
 		}
-		path := make([]gen.PathPlace, len(f.Path))
-		for j, p := range f.Path {
-			path[j] = gen.PathPlace{Id: p.ID, Name: p.Name}
-		}
-		out.Results[i] = gen.SearchResult{Kind: kind, Id: f.ID, Name: f.Name, Path: path}
+		out.Results[i] = gen.SearchResult{Kind: kind, Id: f.ID, Name: f.Name, Path: pathToAPI(f.Path)}
 	}
 	return out, nil
+}
+
+func (h *Handler) ListExpiringItems(ctx context.Context, _ gen.ListExpiringItemsRequestObject) (gen.ListExpiringItemsResponseObject, error) {
+	today, items, more, err := h.items.Expiring(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ListExpiringItems200JSONResponse{Today: dateToAPI(today), Items: locatedItemsToAPI(items), More: more}, nil
+}
+
+func (h *Handler) ListLowItems(ctx context.Context, _ gen.ListLowItemsRequestObject) (gen.ListLowItemsResponseObject, error) {
+	items, more, err := h.items.Low(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return gen.ListLowItems200JSONResponse{Items: locatedItemsToAPI(items), More: more}, nil
+}
+
+// locatedItemsToAPI is [] and not null when empty.
+func locatedItemsToAPI(items []service.LocatedItem) []gen.LocatedItem {
+	out := make([]gen.LocatedItem, len(items))
+	for i, item := range items {
+		out[i] = gen.LocatedItem{
+			Id: item.ID, PlaceId: item.PlaceID, Name: item.Name, Path: pathToAPI(item.Path),
+			Quantity: item.Quantity, Minimum: item.Minimum, ExpiresOn: optionalDateToAPI(item.ExpiresOn),
+		}
+	}
+	return out
+}
+
+func pathToAPI(places []store.Place) []gen.PathPlace {
+	path := make([]gen.PathPlace, len(places))
+	for i, p := range places {
+		path[i] = gen.PathPlace{Id: p.ID, Name: p.Name}
+	}
+	return path
 }
 
 func itemToAPI(item store.Item) gen.Item {

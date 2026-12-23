@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -6,18 +6,17 @@ import { Button, ButtonLink } from "../../components/Button/Button";
 import { EmptyState } from "../../components/EmptyState/EmptyState";
 import { SectionHeader } from "../../components/SectionHeader/SectionHeader";
 import { useFormat } from "../../i18n/format";
-import { useCounting, type CountProblem } from "../../items/counting";
-import { householdToday } from "../../items/expiry";
+import { useCounting } from "../../items/counting";
+import { expiryText, householdToday } from "../../items/expiry";
 import { itemsQuery, wantedOf, type ItemRow } from "../../items/queries";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { useMe } from "../../session/queries";
 import { iconPaths } from "../../shell/icons";
+import { CountNote } from "./CountNote";
+import { QuantityKeys } from "./QuantityKeys";
 import { Thumb } from "./Thumb";
 import { useKeptFocus } from "./useKeptFocus";
 import styles from "./Items.module.css";
-
-const minusSign = "−";
-const plusSign = "+";
 
 type Props = {
   placeId: string;
@@ -87,81 +86,13 @@ export function ItemsSection({ placeId, title, note, empty, mark, say, addOnPhon
     marked.current?.focus({ preventScroll: true });
   }, [hasMarked, mark]);
 
-  // A note about a count is for whoever saw it: leaving drops it.
-  const dismiss = useRef(counting.dismissProblem);
-  useEffect(() => {
-    dismiss.current = counting.dismissProblem;
-  });
-  const seen = useRef(false);
-  useEffect(() => {
-    if (counting.problem) seen.current = true;
-  }, [counting.problem]);
-  useEffect(
-    () => () => {
-      if (seen.current) dismiss.current();
-    },
-    [],
-  );
-
-  function sentence(problem: CountProblem) {
-    const name = problem.name;
-    const texts = {
-      range: t("items.countRange", { name }),
-      none: t("items.countNone", { name }),
-      gone: t("items.countGone", { name }),
-      failed: t("items.countFailed", { name }),
-    };
-    return texts[problem.reason];
-  }
-
   const today = householdToday(timeZone);
 
   function details(item: ItemRow) {
     const parts: string[] = [];
-    if (item.expires_on) {
-      const date = format.shortDay(item.expires_on, today);
-      parts.push(
-        item.expires_on < today
-          ? t("items.expired", { date })
-          : item.expires_on === today
-            ? t("items.expiresToday", { date })
-            : t("items.expires", { date }),
-      );
-    }
+    if (item.expires_on) parts.push(expiryText(t, format, item.expires_on, today));
     if (item.minimum !== undefined) parts.push(t("items.keepAtLeast", { quantity: format.number(item.minimum) }));
     return parts.join(" · ");
-  }
-
-  function quantityKeys(item: ItemRow) {
-    const quantity = counting.shown(item, list);
-    if (quantity === undefined) return null;
-    const key = (delta: 1 | -1, label: string, sign: string) => (
-      <Button
-        size="sm"
-        className={styles.key}
-        aria-label={label}
-        aria-disabled={(delta < 0 ? quantity <= 0 : quantity >= 9999) || undefined}
-        data-place-key={delta < 0 ? "minus" : "plus"}
-        onClick={() => {
-          const next = counting.press(item, list, delta);
-          if (next !== undefined) say(t("items.counted", { name: item.name, quantity: format.number(next) }));
-        }}
-        onKeyDown={(event: KeyboardEvent) => {
-          if (event.repeat && (event.key === "Enter" || event.key === " ")) counting.hold(item.id, true);
-        }}
-        onKeyUp={() => counting.hold(item.id, false)}
-        onBlur={() => counting.hold(item.id, false)}
-      >
-        {sign}
-      </Button>
-    );
-    return (
-      <span className={styles.quantity} role="group" aria-label={t("items.quantityOf", { name: item.name })}>
-        {key(-1, t("items.fewer", { name: item.name }), minusSign)}
-        <span className={styles.number}>{format.number(quantity)}</span>
-        {key(1, t("items.more", { name: item.name }), plusSign)}
-      </span>
-    );
   }
 
   return (
@@ -203,7 +134,7 @@ export function ItemsSection({ placeId, title, note, empty, mark, say, addOnPhon
                   {sub ? <span className={styles.sub}>{sub}</span> : null}
                   {item.id === mark ? <span className="sr-only">{t("items.marked")}</span> : null}
                 </span>
-                {quantityKeys(item)}
+                <QuantityKeys item={item} data={list} counting={counting} say={say} />
               </li>
             );
           })}
@@ -226,9 +157,7 @@ export function ItemsSection({ placeId, title, note, empty, mark, say, addOnPhon
           <p className={styles.note}>{t("items.moreFailed")}</p>
         ) : null}
       </div>
-      <div role="status" aria-live="polite">
-        {counting.problem ? <p className={styles.note}>{sentence(counting.problem)}</p> : null}
-      </div>
+      <CountNote counting={counting} />
       {list ? (
         <div className={addOnPhoneOnly ? `${styles.add} ${styles.phoneOnly}` : styles.add}>
           <ButtonLink ref={addKey} to={`/things/items/new?place=${placeId}`} variant="primary">

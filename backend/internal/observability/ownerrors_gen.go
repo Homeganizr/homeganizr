@@ -121,6 +121,7 @@ var ownFormats = []string{
 	"home cannot be moved or deleted",
 	"home id: %w",
 	"home is not moved or deleted",
+	"home name: %w",
 	"household confirmation delivery is temporarily unavailable",
 	"household confirmation link is unusable",
 	"household confirmation password does not match",

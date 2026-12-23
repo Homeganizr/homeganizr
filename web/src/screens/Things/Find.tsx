@@ -10,13 +10,13 @@ import { TextInput } from "../../components/TextInput/TextInput";
 import { searchLimit, searchQuery, type SearchResults } from "../../items/queries";
 import { useDebounced } from "../../lib/useDebounced";
 import { useSingleShot } from "../../lib/useSingleShot";
+import { pathText } from "../../places/tree";
 import { iconPaths } from "../../shell/icons";
 import items from "./Items.module.css";
 import styles from "./Find.module.css";
 
 /** How long typing must stop before the search is sent (the server limits searches). */
 export const searchQuietMs = 300;
-const separator = " › ";
 const searchPath = "M2 2h8v2H4v6H2zM4 10h6v2H4zM10 4h2v6h-2zM12 12h2v2h-2zM10 10h2v2h-2z";
 
 /** The Find field and, while it holds something, the results in the place of `children`. The search is in the address. */
@@ -158,7 +158,7 @@ function Results({ found }: { found: SearchResults }) {
                 </Link>
                 {result.kind === "place" ? <span className={styles.tag}>{t("find.placeTag")}</span> : null}
               </span>
-              <span className={items.sub}>{result.path.map((step) => step.name).join(separator)}</span>
+              <span className={items.sub}>{pathText(result.path)}</span>
             </span>
           </li>
         );

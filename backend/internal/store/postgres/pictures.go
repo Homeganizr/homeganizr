@@ -131,7 +131,7 @@ func idToPG(id uuid.UUID) *uuid.UUID {
 // PictureErasureRepository keeps the list of picture files to erase. It takes
 // its queries from the identity transaction in the context
 // (IdentityTransactor.Do), and reaches the list through the functions of
-// 00029_pictures.sql alone.
+// 00030_pictures.sql alone.
 type PictureErasureRepository struct{}
 
 func NewPictureErasureRepository() *PictureErasureRepository { return &PictureErasureRepository{} }

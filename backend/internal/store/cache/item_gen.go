@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
@@ -42,10 +43,22 @@ func (r *ItemRepository) Get(ctx context.Context, id uuid.UUID) (store.Item, err
 	return r.next.Get(ctx, id)
 }
 
+// ListExpiring passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *ItemRepository) ListExpiring(ctx context.Context, until schedule.Date, limit int) ([]store.Item, error) {
+	return r.next.ListExpiring(ctx, until, limit)
+}
+
 // ListIn passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *ItemRepository) ListIn(ctx context.Context, place uuid.UUID, after store.ItemPosition, limit int) ([]store.Item, error) {
 	return r.next.ListIn(ctx, place, after, limit)
+}
+
+// ListLow passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *ItemRepository) ListLow(ctx context.Context, limit int) ([]store.Item, error) {
+	return r.next.ListLow(ctx, limit)
 }
 
 // Move passes the call to the next layer. Write it by hand in a sibling

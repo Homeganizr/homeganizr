@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
@@ -60,10 +61,24 @@ func (r *ItemRepository) Get(ctx context.Context, id uuid.UUID) (store.Item, err
 	return r0, err
 }
 
+func (r *ItemRepository) ListExpiring(ctx context.Context, until schedule.Date, limit int) ([]store.Item, error) {
+	start := time.Now()
+	r0, err := r.next.ListExpiring(ctx, until, limit)
+	r.log.Observe(ctx, "item", "ListExpiring", start, err)
+	return r0, err
+}
+
 func (r *ItemRepository) ListIn(ctx context.Context, place uuid.UUID, after store.ItemPosition, limit int) ([]store.Item, error) {
 	start := time.Now()
 	r0, err := r.next.ListIn(ctx, place, after, limit)
 	r.log.Observe(ctx, "item", "ListIn", start, err)
+	return r0, err
+}
+
+func (r *ItemRepository) ListLow(ctx context.Context, limit int) ([]store.Item, error) {
+	start := time.Now()
+	r0, err := r.next.ListLow(ctx, limit)
+	r.log.Observe(ctx, "item", "ListLow", start, err)
 	return r0, err
 }
 

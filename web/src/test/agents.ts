@@ -32,7 +32,16 @@ export const catalogue: Tool[] = [
     "undo_occurrence",
     "update_task",
   ),
-  ...tool("things", false, "get_item", "list_items", "list_places", "search_things"),
+  ...tool(
+    "things",
+    false,
+    "get_item",
+    "list_expiring_items",
+    "list_items",
+    "list_low_items",
+    "list_places",
+    "search_things",
+  ),
   ...tool(
     "things",
     true,

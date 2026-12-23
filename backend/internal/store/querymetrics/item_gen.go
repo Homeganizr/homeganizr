@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/homeganizr/homeganizr/backend/internal/schedule"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 	"github.com/prometheus/client_golang/prometheus"
 )
@@ -61,10 +62,24 @@ func (r *ItemRepository) Get(ctx context.Context, id uuid.UUID) (store.Item, err
 	return r0, err
 }
 
+func (r *ItemRepository) ListExpiring(ctx context.Context, until schedule.Date, limit int) ([]store.Item, error) {
+	start := time.Now()
+	r0, err := r.next.ListExpiring(ctx, until, limit)
+	r.c.observe("item", "ListExpiring", start, err)
+	return r0, err
+}
+
 func (r *ItemRepository) ListIn(ctx context.Context, place uuid.UUID, after store.ItemPosition, limit int) ([]store.Item, error) {
 	start := time.Now()
 	r0, err := r.next.ListIn(ctx, place, after, limit)
 	r.c.observe("item", "ListIn", start, err)
+	return r0, err
+}
+
+func (r *ItemRepository) ListLow(ctx context.Context, limit int) ([]store.Item, error) {
+	start := time.Now()
+	r0, err := r.next.ListLow(ctx, limit)
+	r.c.observe("item", "ListLow", start, err)
 	return r0, err
 }
 

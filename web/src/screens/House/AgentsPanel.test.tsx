@@ -354,7 +354,7 @@ describe("the member's tokens", () => {
       ],
     });
     const row = rowOf("Kitchen assistant");
-    expect(within(row).getByText(/^Read and write · 34 tools$/)).toBeVisible();
+    expect(within(row).getByText(/^Read and write · 36 tools$/)).toBeVisible();
     expect(within(row).getByText(/^Good until .*1 Mar/)).toBeVisible();
     expect(within(row).getByText("Not used yet")).toBeVisible();
     expect(within(row).getByRole("button", { name: "Revoke Kitchen assistant" })).toHaveTextContent("Revoke");
@@ -455,7 +455,7 @@ describe("a new token", () => {
     expect(within(panel()).getByRole("radio", { name: "90 days" })).toBeChecked();
     expect(within(panel()).getByRole("radio", { name: "30 days" })).not.toBeChecked();
     expect(within(panel()).getByRole("radio", { name: "1 year" })).not.toBeChecked();
-    expect(within(panel()).getByText("11 tools chosen")).toBeVisible();
+    expect(within(panel()).getByText("13 tools chosen")).toBeVisible();
     await user.click(disclosure(1));
     expect(formSwitch("Read Now")).toBeChecked();
     expect(formSwitch("Complete a task")).toBeDisabled();
@@ -464,7 +464,7 @@ describe("a new token", () => {
   test("Read-only locks every tool that changes something, and Read and write chooses them all again", async () => {
     const { user } = await open();
     await user.click(disclosure(1));
-    expect(within(panel()).getByText("11 tools chosen")).toBeVisible();
+    expect(within(panel()).getByText("13 tools chosen")).toBeVisible();
     const locked = formSwitch("Complete a task");
     expect(locked).not.toBeChecked();
     expect(locked).toBeDisabled();
@@ -474,7 +474,7 @@ describe("a new token", () => {
     await user.click(accessKey("Read and write"));
     expect(formSwitch("Complete a task")).toBeChecked();
     expect(formSwitch("Complete a task")).toBeEnabled();
-    expect(within(panel()).getByText("34 tools chosen")).toBeVisible();
+    expect(within(panel()).getByText("36 tools chosen")).toBeVisible();
     await user.click(accessKey("Read-only"));
     expect(formSwitch("Complete a task")).toBeDisabled();
   });
@@ -487,7 +487,7 @@ describe("a new token", () => {
     expect(locked).toBeDisabled();
     expect(locked).not.toBeChecked();
     expect(locked).toHaveAccessibleDescription("Switched off by the owner");
-    expect(within(panel()).getByText("33 tools chosen")).toBeVisible();
+    expect(within(panel()).getByText("35 tools chosen")).toBeVisible();
   });
 
   test("create sends the chosen tools, lifetime and access, then shows the secret once and the address, and moves focus to it", async () => {
@@ -520,7 +520,9 @@ describe("a new token", () => {
       "list_tasks",
       "preview_schedule",
       "get_item",
+      "list_expiring_items",
       "list_items",
+      "list_low_items",
       "list_places",
       "search_things",
     ]);
@@ -645,6 +647,8 @@ describe("a new token", () => {
       "Read the things in a place",
       "Read one item",
       "Find things and places",
+      "Read what expires soon",
+      "Read what is running low",
     ]) {
       await user.click(formSwitch(name));
     }
@@ -984,7 +988,7 @@ describe("review fixes", () => {
     expect(formSwitch("Read Now")).toHaveAttribute("aria-disabled", "true");
     await user.click(formSwitch("Read Now"));
     expect(formSwitch("Read Now")).toBeChecked();
-    expect(within(panel()).getByText("11 tools chosen")).toBeVisible();
+    expect(within(panel()).getByText("13 tools chosen")).toBeVisible();
     wait.release();
     await within(panel()).findByLabelText("Token");
     expect((server.bodies[create]![0] as { tools: string[] }).tools).toContain("get_now");

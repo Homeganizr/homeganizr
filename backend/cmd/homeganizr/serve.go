@@ -538,7 +538,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		Limiter: service.NewMemberLimiter(cfg.Places.WriteRatePerMinute, cfg.Places.WriteBurst, now),
 	}
 	itemService := &service.ItemService{
-		Items: items, Places: places, Pictures: pictures, Members: members, Tx: householdTx, Now: now, Events: hub,
+		Items: items, Places: places, Pictures: pictures, Members: members, Households: households, Tx: householdTx, Now: now, Events: hub,
 		Limiter:       placeService.Limiter,
 		SearchLimiter: service.NewMemberLimiter(service.SearchRatePerMinute, service.SearchBurst, now),
 		SearchGate:    service.NewSearchGate(),
