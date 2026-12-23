@@ -49,8 +49,10 @@ const (
 // PlaceService lists, adds, renames, moves, orders and deletes the places of
 // the signed-in member's household. Any member may do any of it.
 type PlaceService struct {
-	Places  store.PlaceRepository
-	Members MemberHold
+	Places store.PlaceRepository
+	// Pictures says which places have a picture. Nil shows none.
+	Pictures store.PictureRepository
+	Members  MemberHold
 	// Tasks is the household's lock on its tasks. Deleting a place moves its
 	// tasks, which writes their rows, so it takes that lock first, in the
 	// order every task change takes it (see TaskService.lock). Nil takes none.
@@ -160,6 +162,17 @@ func (s *PlaceService) read(ctx context.Context) (placeTree, error) {
 	places, err := s.Places.List(ctx)
 	if err != nil {
 		return placeTree{}, err
+	}
+	if s.Pictures != nil {
+		pictures, err := s.Pictures.OfPlaces(ctx)
+		if err != nil {
+			return placeTree{}, err
+		}
+		for i, p := range places {
+			if picture, ok := pictures[p.ID]; ok {
+				places[i].Picture = &picture
+			}
+		}
 	}
 	return newPlaceTree(places)
 }
@@ -342,6 +355,7 @@ func (s *PlaceService) Rename(ctx context.Context, placeID uuid.UUID, name strin
 		}
 		var err error
 		place, err = s.Places.Rename(ctx, placeID, name, key, now)
+		place.Picture = old.Picture
 		return true, err
 	})
 	if err != nil {
@@ -385,6 +399,7 @@ func (s *PlaceService) Move(ctx context.Context, placeID, parent uuid.UUID) (sto
 		}
 		var err error
 		place, err = s.Places.Move(ctx, placeID, parent, now)
+		place.Picture = old.Picture
 		return true, err
 	})
 	if err != nil {

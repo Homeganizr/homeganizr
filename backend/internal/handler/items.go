@@ -103,6 +103,7 @@ func (h *Handler) ListItems(ctx context.Context, req gen.ListItemsRequestObject)
 		out.Items[i] = gen.ItemRow{
 			Id: item.ID, PlaceId: item.PlaceID, Name: item.Name,
 			Quantity: item.Quantity, Minimum: item.Minimum, ExpiresOn: optionalDateToAPI(item.ExpiresOn),
+			Picture: pictureToAPI(item.Picture),
 		}
 	}
 	return out, nil
@@ -277,6 +278,7 @@ func itemToAPI(item store.Item) gen.Item {
 	out := gen.Item{
 		Id: item.ID, PlaceId: item.PlaceID, Name: item.Name,
 		Quantity: item.Quantity, Minimum: item.Minimum, ExpiresOn: optionalDateToAPI(item.ExpiresOn),
+		Picture: pictureToAPI(item.Picture),
 	}
 	if item.Notes != "" {
 		out.Notes = &item.Notes

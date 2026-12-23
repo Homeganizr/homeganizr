@@ -47,6 +47,9 @@ type Place struct {
 	NameKey   string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// Picture is nil when it has none, and always as PlaceRepository returns
+	// it: the service adds it.
+	Picture *Picture
 }
 
 // Room is a place directly under Home, as a task shows it.

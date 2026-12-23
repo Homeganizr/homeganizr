@@ -26,6 +26,7 @@ type Handler struct {
 	confirmations *service.Confirmations
 	places        Places
 	items         Items
+	pictures      Pictures
 	tasks         Tasks
 	members       Members
 	membership    Membership

@@ -49,6 +49,10 @@ import (
 // If a tool ever needs more time, raise http.request-timeout for everything
 // rather than exempting the endpoint silently.
 //
+// The operations that take a file are the one exception, over HTTP: their
+// limit is the contract's and their time is http.upload-timeout (see
+// internal/api/upload.go).
+//
 // web serves the built web app from the same origin; nil serves the API
 // alone. A GET or HEAD outside /api and /mcp goes to it: a path under /api or
 // /mcp that matches no route, and every other method, stay with the API's own
@@ -63,7 +67,7 @@ func newPublicHandler(apiHandler http.Handler, mcpServer *mcp.Server, metrics *o
 		i18n.Middleware,
 		metrics.Middleware(logger, healthRoute, observability.RouteWeb),
 		metrics.Recoverer(),
-		observability.Timeout(cfg.RequestTimeout),
+		observability.TimeoutBy(api.UploadTimeout(cfg.RequestTimeout, cfg.UploadTimeout)),
 		clients.Middleware,
 	)
 	// Inline middleware runs after routing, so a refused body is still

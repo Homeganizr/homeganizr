@@ -59,9 +59,11 @@ const (
 // of the signed-in member's household, and searches its items and places. Any
 // member may do any of it.
 type ItemService struct {
-	Items   store.ItemRepository
-	Places  store.PlaceRepository
-	Members MemberHold
+	Items  store.ItemRepository
+	Places store.PlaceRepository
+	// Pictures says which items have a picture. Nil shows none.
+	Pictures store.PictureRepository
+	Members  MemberHold
 	// Tx scopes the work to the context's tenant (the household transactor).
 	Tx  SnapshotTransactor
 	Now func() time.Time
@@ -112,8 +114,11 @@ func (s *ItemService) List(ctx context.Context, place uuid.UUID, cursor string, 
 	err = s.Tx.DoSnapshot(ctx, func(ctx context.Context) error {
 		var err error
 		items, err = s.Items.ListIn(ctx, place, after, limit+1)
-		if err != nil || len(items) > 0 {
-			return err // an item is always in a current place
+		if err != nil {
+			return err
+		}
+		if len(items) > 0 { // an item is always in a current place
+			return s.addPictures(ctx, items)
 		}
 		places, err := s.Places.List(ctx)
 		if err == nil && !slices.ContainsFunc(places, func(p store.Place) bool { return p.ID == place }) {
@@ -170,10 +175,43 @@ func (s *ItemService) Get(ctx context.Context, id uuid.UUID) (store.Item, error)
 	var item store.Item
 	err := s.Tx.Do(ctx, func(ctx context.Context) error {
 		var err error
-		item, err = s.Items.Get(ctx, id)
+		item, err = s.withPicture(ctx)(s.Items.Get(ctx, id))
 		return itemRefusal(err)
 	})
 	return item, err
+}
+
+// addPictures gives each item the picture it has.
+func (s *ItemService) addPictures(ctx context.Context, items []store.Item) error {
+	if s.Pictures == nil {
+		return nil
+	}
+	ids := make([]uuid.UUID, len(items))
+	for i, item := range items {
+		ids[i] = item.ID
+	}
+	pictures, err := s.Pictures.OfItems(ctx, ids)
+	if err != nil {
+		return err
+	}
+	for i, item := range items {
+		if picture, ok := pictures[item.ID]; ok {
+			items[i].Picture = &picture
+		}
+	}
+	return nil
+}
+
+// withPicture is addPictures for the one item a repository call returned.
+func (s *ItemService) withPicture(ctx context.Context) func(store.Item, error) (store.Item, error) {
+	return func(item store.Item, err error) (store.Item, error) {
+		if err != nil {
+			return item, err
+		}
+		items := []store.Item{item}
+		err = s.addPictures(ctx, items)
+		return items[0], err
+	}
 }
 
 // change is what every write has in common: the member, their limit, then one
@@ -281,7 +319,7 @@ func (s *ItemService) Update(ctx context.Context, id uuid.UUID, e ItemEdit) (sto
 	}
 	var item store.Item
 	changed, err := s.change(ctx, cmp.Or(nameErr, notesErr, expiryErr), func(ctx context.Context, _ uuid.UUID, now time.Time) (bool, error) {
-		old, err := s.Items.Get(ctx, id)
+		old, err := s.withPicture(ctx)(s.Items.Get(ctx, id))
 		if err != nil {
 			return false, err
 		}
@@ -305,6 +343,7 @@ func (s *ItemService) Update(ctx context.Context, id uuid.UUID, e ItemEdit) (sto
 			return false, nil
 		}
 		item, err = s.Items.Update(ctx, item, now)
+		item.Picture = old.Picture
 		return true, err
 	})
 	if err != nil {
@@ -340,7 +379,7 @@ func (s *ItemService) ChangeQuantity(ctx context.Context, id uuid.UUID, delta in
 	var item store.Item
 	_, err := s.change(ctx, invalid, func(ctx context.Context, _ uuid.UUID, now time.Time) (bool, error) {
 		var err error
-		item, err = s.Items.ChangeQuantity(ctx, id, delta, now)
+		item, err = s.withPicture(ctx)(s.Items.ChangeQuantity(ctx, id, delta, now))
 		if err == nil && item.Quantity == nil {
 			return false, ErrNoQuantity
 		}
@@ -359,11 +398,13 @@ func (s *ItemService) Move(ctx context.Context, id, place uuid.UUID) (store.Item
 	var item store.Item
 	changed, err := s.change(ctx, nil, func(ctx context.Context, _ uuid.UUID, now time.Time) (bool, error) {
 		var err error
-		item, err = s.Items.Get(ctx, id)
+		item, err = s.withPicture(ctx)(s.Items.Get(ctx, id))
 		if err != nil || item.PlaceID == place {
 			return false, err
 		}
+		picture := item.Picture
 		item, err = s.Items.Move(ctx, id, place, now)
+		item.Picture = picture
 		return true, err
 	})
 	if err != nil {
