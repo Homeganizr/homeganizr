@@ -76,78 +76,84 @@ export function PlacePicker(props: Props) {
 
   return (
     <div ref={root} className={styles.picker}>
-      <div className={styles.top}>
-        <div className={styles.search}>
-          <svg className={styles.searchIcon} viewBox="0 0 16 16" aria-hidden="true">
-            <path d={searchPath} />
-          </svg>
-          <TextInput
-            type="search"
-            label={t("picker.find")}
-            hideLabel
-            placeholder={t("picker.find")}
-            autoComplete="off"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            onKeyDown={(event) => {
-              // Enter in a search field does nothing: the picker is used from inside a form.
-              if (event.key === "Enter") event.preventDefault();
-              // Escape empties the search first; the dialog hears the next one.
-              if (event.key !== "Escape" || query === "") return;
-              event.preventDefault();
-              event.stopPropagation();
-              setQuery("");
-            }}
-          />
+      <div className={styles.scroll}>
+        <div className={styles.top}>
+          <div className={styles.search}>
+            <svg className={styles.searchIcon} viewBox="0 0 16 16" aria-hidden="true">
+              <path d={searchPath} />
+            </svg>
+            <TextInput
+              type="search"
+              label={t("picker.find")}
+              hideLabel
+              placeholder={t("picker.find")}
+              autoComplete="off"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                // Enter in a search field does nothing: the picker is used from inside a form.
+                if (event.key === "Enter") event.preventDefault();
+                // Escape empties the search first; the dialog hears the next one.
+                if (event.key !== "Escape" || query === "") return;
+                event.preventDefault();
+                event.stopPropagation();
+                setQuery("");
+              }}
+            />
+          </div>
+          {term ? null : (
+            <nav className={styles.path} aria-label={t("places.pathLabel")}>
+              {chain.map((place) => (
+                <span key={place.id} className={styles.step}>
+                  <Button
+                    size="sm"
+                    className={styles.pathKey}
+                    aria-current={place.id === here.id ? "location" : undefined}
+                    data-autofocus={place.id === here.id || undefined}
+                    onClick={() => go(place.id)}
+                  >
+                    {place.name}
+                  </Button>
+                </span>
+              ))}
+            </nav>
+          )}
         </div>
-        {term ? null : (
-          <nav className={styles.path} aria-label={t("places.pathLabel")}>
-            {chain.map((place) => (
-              <span key={place.id} className={styles.step}>
-                <Button
-                  size="sm"
-                  className={styles.pathKey}
-                  aria-current={place.id === here.id ? "location" : undefined}
-                  data-autofocus={place.id === here.id || undefined}
-                  onClick={() => go(place.id)}
-                >
+        <ul className={styles.list}>
+          {found.map((place) => (
+            <li key={place.id}>
+              <Button block className={styles.key} onClick={() => go(place.id)}>
+                <span className={styles.name}>
                   {place.name}
-                </Button>
-              </span>
-            ))}
-          </nav>
-        )}
+                  {term || keyNote?.(place) ? (
+                    <span className={styles.sub}>
+                      {term
+                        ? chainOf(places, place.id)
+                            .map((step) => step.name)
+                            .join(pathSeparator)
+                        : keyNote?.(place)}
+                    </span>
+                  ) : null}
+                </span>
+                {term ? null : <span className={styles.go} aria-hidden="true" />}
+              </Button>
+            </li>
+          ))}
+          {found.length === 0 ? (
+            <li className={styles.none}>{term ? t("picker.noMatch") : t("picker.noneInside", { name: here.name })}</li>
+          ) : null}
+        </ul>
       </div>
-      <ul className={styles.list}>
-        {found.map((place) => (
-          <li key={place.id}>
-            <Button block className={styles.key} onClick={() => go(place.id)}>
-              <span className={styles.name}>
-                {place.name}
-                {term || keyNote?.(place) ? (
-                  <span className={styles.sub}>
-                    {term
-                      ? chainOf(places, place.id)
-                          .map((step) => step.name)
-                          .join(pathSeparator)
-                      : keyNote?.(place)}
-                  </span>
-                ) : null}
-              </span>
-              {term ? null : <span className={styles.go} aria-hidden="true" />}
-            </Button>
-          </li>
-        ))}
-        {found.length === 0 ? (
-          <li className={styles.none}>{term ? t("picker.noMatch") : t("picker.noneInside", { name: here.name })}</li>
-        ) : null}
-      </ul>
       <div className={styles.foot}>
         <p className={styles.chosen}>
           {t("picker.chosen")} <b>{chain.map((place) => place.name).join(pathSeparator)}</b>
         </p>
         <div role="status" aria-live="polite">
-          {note ? <p className={styles.note}>{note}</p> : null}
+          {note ? (
+            <p className={styles.note}>
+              <span className={styles.noteText}>{note}</span>
+            </p>
+          ) : null}
         </div>
         <div className={styles.keys}>
           <Button onClick={onCancel} aria-disabled={busy || undefined}>
