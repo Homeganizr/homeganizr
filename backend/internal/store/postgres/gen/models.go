@@ -87,6 +87,21 @@ type Invite struct {
 	DeliveryFailed bool
 }
 
+type Item struct {
+	ID          uuid.UUID
+	HouseholdID uuid.UUID
+	PlaceID     uuid.UUID
+	Name        string
+	Notes       string
+	Quantity    *int32
+	Minimum     *int32
+	ExpiresOn   pgtype.Date
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	DeletedAt   *time.Time
+	DeletedBy   *uuid.UUID
+}
+
 type Member struct {
 	ID          uuid.UUID
 	HouseholdID uuid.UUID

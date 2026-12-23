@@ -293,7 +293,8 @@ var definerCoverage = map[string]string{
 	"supersede_password_resets": "owner policies: password_resets_owner_read, password_resets_owner_delete",
 	"remove_member":             "owner policies: password_resets_owner_read, password_resets_owner_delete; devices_household (TestDeviceMarkingRelaysOnTheTenantPolicy)",
 	"hold_credential_verifier":  "tenant policies only (credentials_household)",
-	"remove_place":              "tenant policies only",
+	"remove_place":              "tenant policies only (items too): TestDeletingAPlaceMovesItsItemsUp",
+	"remove_item":               "tenant policies only: TestOneHouseholdCannotReachAnothersItems",
 	"withdraw_invite":           "tenant policies only",
 	"claim_invite":              "tenant policies only",
 	// A change of the time zone adds one to its members' versions
