@@ -65,7 +65,7 @@ Rules:
 - Every layer logs: handlers and MCP at the edge, services for decisions and state changes, repositories at debug, jobs and the hub for their own work.
 - An error is logged once, where it is handled, with the wrapped chain; layers below return it without logging.
 - The level is configuration (`log.level`, default `info`). `mise run dev` runs the backend at `debug` unless `HOMEGANIZR_LOG_LEVEL` says otherwise.
-- Keep log fields to identifiers and safe diagnostic values at every level. Task titles, notes, names, emails, tokens, passwords and request bodies belong outside the log. Panic recovery records the Go type of the recovered value (`panic_type`) and the stack, never the value or its message. A panic that reaches net/http unrecovered is logged as a fixed message and the stack. The background jobs, the live hub and the mail worker recover nothing: a panic there stops the process.
+- Keep log fields to identifiers and safe diagnostic values at every level. Task titles, notes, names, emails, tokens, passwords and request bodies belong outside the log. Panic recovery records the Go type of the recovered value (`panic_type`) and the stack, never the value or its message. A panic that reaches net/http unrecovered is logged as a fixed message and the stack. The background jobs, the live hub and the mail worker recover a panic the same way: they log the type and the stack and keep running. Such a recovery is not added to the panic counter, which counts requests.
 - The frontend reports unexpected errors to the browser console in development; shipping them to the server is not planned yet.
 
 How it is done:
