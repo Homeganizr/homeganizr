@@ -58,7 +58,7 @@ func TestAWrongPasswordCreatesNothingAndKeepsTheMemberSignedIn(t *testing.T) {
 	requireRefusal(t, rec, http.StatusUnprocessableEntity, "wrong_password")
 	assert.Zero(t, s.rows(t, "agent_tokens"))
 	assert.Zero(t, s.rows(t, "invites"))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, 2, s.failuresOfTheMarkedDevice(t), "each wrong try is counted on the device")
 	assert.Equal(t, http.StatusOK, s.asBrowser(t, ada, http.MethodGet, "/api/v1/me", "").Code, "still signed in")
 	assert.Equal(t, http.StatusCreated, s.createToken(t, ada, testPassword).Code)

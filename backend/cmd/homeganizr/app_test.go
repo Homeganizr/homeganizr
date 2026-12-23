@@ -103,6 +103,9 @@ type appStack struct {
 	stopHub func()
 	// stopMail stops the mail worker, as a shutdown does, and waits for it.
 	stopMail func()
+	// mailIdle reports that the mail worker has no delivery left to make:
+	// none holds a place in its queue, or it has stopped.
+	mailIdle func() bool
 	// publicWith builds the public handler of this same app with the HTTP
 	// settings given (the request timeout is part of it), so that a test
 	// can set up under normal settings and put the part it tests under
@@ -235,6 +238,14 @@ func newAppStackSending(t *testing.T, cfg config.Config, hashing func(int, int, 
 		passwords:     a.passwords,
 		stopHub:       stopHub,
 		stopMail:      stopMailWorker,
+		mailIdle: func() bool {
+			select {
+			case <-mailDone:
+				return true
+			default:
+				return a.confirmations.Pending() == 0
+			}
+		},
 		publicWith: func(h config.HTTPConfig) http.Handler {
 			return newPublicHandler(apiHandler, srv, m, h, logger, a.clients, nil)
 		},

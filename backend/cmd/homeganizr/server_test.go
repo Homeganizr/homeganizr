@@ -422,6 +422,17 @@ func TestShutdownDrainsInFlightRequests(t *testing.T) {
 
 	<-started
 	cancel() // the signal arrives while the request is being served
+	// The window below starts once the shutdown has closed the listener, not
+	// merely been asked for: a late start cannot pass for a drain.
+	refused := net.Dialer{Timeout: time.Second}
+	require.Eventually(t, func() bool {
+		conn, err := refused.DialContext(t.Context(), "tcp", ln.Addr().String())
+		if err != nil {
+			return true
+		}
+		_ = conn.Close()
+		return false
+	}, 5*time.Second, 5*time.Millisecond, "the shutdown closed the listener")
 	select {
 	case err := <-served:
 		t.Fatalf("shutdown finished before the request did: %v", err)

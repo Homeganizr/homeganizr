@@ -129,7 +129,7 @@ func TestARefusedFirstInviteLooksLikeAHeldOne(t *testing.T) {
 	live := s.open(t, ada.cookie)
 
 	held := ada.invite(t, "Kim", "held@example.com")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	sender.refuse.Store(true)
 	refused := ada.invite(t, "Lee", "refused@example.com")
 	s.failures(t, 1)
@@ -214,7 +214,7 @@ func TestTheDeliveryMarkIsTheSameWhetherOrNotTheAddressHasAnAccount(t *testing.T
 		assert.Equal(t, string(events.TypeInvitesChanged), live.next(t).typ)
 		assert.True(t, ada.failed(t, id))
 	}
-	noMail(t, s.mailbox)
+	s.noMail(t)
 
 	s.clock.Advance(time.Minute)
 	for _, id := range []uuid.UUID{free.Id, taken.Id} {
@@ -268,7 +268,7 @@ func TestAResendNotHandedOverMarksTheInvite(t *testing.T) {
 		assert.False(t, ada.failed(t, lee.Id), "a waiting first invite")
 		assert.Zero(t, s.pendingLinks(t))
 		assert.Empty(t, sender.asked, "nothing is sent while stopping")
-		noMail(t, s.mailbox)
+		s.noMail(t)
 	})
 	t.Run("the account lookup fails", func(t *testing.T) {
 		t.Parallel()

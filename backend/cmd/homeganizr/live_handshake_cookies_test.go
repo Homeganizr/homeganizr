@@ -19,8 +19,8 @@ import (
 // and only with the 101 answer: a handshake refused for any reason, after
 // the member was identified or not, sends neither.
 
-// withLiveFault wraps what the handler reserves live connections
-// with of the app stack it is given to.
+// withLiveFault wraps, for the app stack it is given to, what the handler
+// reserves live connections with.
 func withLiveFault(wrap func(handler.Live) handler.Live) stackOption {
 	return func(w *wiring) { w.wrapLive = wrap }
 }

@@ -370,7 +370,7 @@ func TestSignupAndInvitesRequireAVisibleNameBase(t *testing.T) {
 		})
 	}
 	assert.Empty(t, owner.invites(t))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 
 	const inviteName = "👩\u200d👧"
 	_, joined := s.inviteMember(t, owner, inviteName, "new@example.com")

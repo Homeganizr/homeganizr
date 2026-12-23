@@ -7,9 +7,12 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/homeganizr/homeganizr/backend/internal/events"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 )
 
@@ -104,12 +107,22 @@ func (w *browserWindow) check(t *testing.T) {
 		w.connect(t)
 		return
 	}
-	w.l.stillOpen(t)
+	w.s.stillOpen(t, w.l)
 }
 
-// stillOpen fails when the connection ends or says anything in the next moment.
-func (l *liveClient) stillOpen(t *testing.T) {
+// stillOpen fails when the connection has ended, or ends or says anything in
+// the next moment. It publishes to every household first: only a connection the
+// server still serves is sent the message, so a late close cannot pass unseen.
+func (s liveStack) stillOpen(t *testing.T, l *liveClient) {
 	t.Helper()
+	rows, err := s.superuser.Query(t.Context(), "SELECT id FROM households")
+	require.NoError(t, err)
+	households, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+	require.NoError(t, err)
+	for _, id := range households {
+		s.hub.Publish(t.Context(), events.ToHousehold(id), events.Message{Type: events.TypeRoomsChanged})
+	}
+	require.Equal(t, "rooms.changed", l.next(t).typ, "the connection was not expected to end or speak")
 	select {
 	case e := <-l.events:
 		t.Fatalf("the connection was not expected to end or speak: %v %s", e.err, e.msg.raw)
@@ -160,7 +173,7 @@ func TestLiveCheckClosesAConnectionOnlyAfter24Hours(t *testing.T) {
 
 	s.clock.Advance(24*time.Hour - time.Second)
 	s.checked(t)
-	w.l.stillOpen(t)
+	s.stillOpen(t, w.l)
 	s.clock.Advance(time.Second)
 	s.checked(t)
 	assert.Equal(t, websocket.StatusServiceRestart, w.l.closedWith(t))
@@ -172,7 +185,7 @@ func TestLiveCheckClosesAConnectionOnlyAfter24Hours(t *testing.T) {
 	s.liveChecks.Wait(t, 1)
 	s.clock.Advance(time.Hour)
 	s.checked(t)
-	w.l.stillOpen(t)
+	s.stillOpen(t, w.l)
 }
 
 // The handshake sends the session cookie again, with the life a renewal gives

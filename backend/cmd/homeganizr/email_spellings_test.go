@@ -96,14 +96,14 @@ func TestAnInviteToAnotherSpellingIsAlreadyInvited(t *testing.T) {
 	for _, spelling := range []string{zoeStored, zoeWide, zoePunycode} {
 		requireRefusal(t, ada.tryInvite(t, spelling), http.StatusConflict, "already_invited")
 	}
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Len(t, ada.invites(t), 1)
 
 	// Another household's invite to another spelling: the deployment's
 	// minute for the mailbox is the same one, so no message goes out.
 	other := bea.invite(t, "Zoé", zoePunycode)
 	assert.Equal(t, zoeStored, other.Email)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, 2, s.counterHits(t, "invite_recipient", zoeStored), "one counter for the mailbox, counted twice")
 
 	// A plus tag and a full-width letter: the household's minute for the
@@ -126,7 +126,7 @@ func TestAResetForAnotherSpellingGoesToTheStoredAddress(t *testing.T) {
 	m := s.mailbox.receive(t)
 	assert.Equal(t, zoeStored, m.To)
 	s.askedReset(t, zoeWide, "X-Forwarded-For", "198.51.100.2")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	for _, limit := range []string{"password_reset_recipient_minute", "password_reset_recipient"} {
 		assert.Positive(t, s.counterHits(t, limit, zoeStored), limit)
 		for _, spelling := range []string{zoeWide, zoePunycode} {
@@ -176,7 +176,7 @@ func TestCreatingAHouseholdWithAnotherSpellingOfAMembersEmail(t *testing.T) {
 	// Within the minute, another spelling is the same recipient: nothing is
 	// sent, with the same answer.
 	acceptedSignup(t, ask(zoeDecomposed))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 }
 
 // Two texts that only a compatibility mapping makes alike are two mailboxes:
@@ -199,7 +199,7 @@ func TestAResetForACompatibilitySpellingFindsNoMember(t *testing.T) {
 	assert.Equal(t, thaiComposed, stored, "kept as typed")
 
 	s.askedReset(t, thaiDecomposed, "X-Forwarded-For", "198.51.100.9")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, http.StatusUnauthorized, s.signInFrom(t, "198.51.100.9", thaiDecomposed, testPassword), "no account for that spelling")
 	assert.Equal(t, http.StatusOK, s.signInFrom(t, home, thaiComposed, testPassword), "the member's password still works")
 

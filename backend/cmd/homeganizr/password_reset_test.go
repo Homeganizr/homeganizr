@@ -176,7 +176,7 @@ func TestAskingForAResetLooksTheSameWhateverTheEmail(t *testing.T) {
 
 	m := s.mailbox.receive(t)
 	assert.Equal(t, "ada@example.com", m.To)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, 1, s.rows(t, "password_resets"))
 	var member string
 	require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT member_id::text FROM password_resets`).Scan(&member))
@@ -213,7 +213,7 @@ func TestResetMailIsLimitedPerRecipient(t *testing.T) {
 	s.askedReset(t, "ada@example.com", "X-Forwarded-For", from(1))
 	s.mailbox.receive(t)
 	s.askedReset(t, "ada@example.com", "X-Forwarded-For", from(2))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	for i := 3; i < 7; i++ {
 		s.clock.Advance(time.Minute)
 		s.askedReset(t, "ada@example.com", "X-Forwarded-For", from(i))
@@ -221,7 +221,7 @@ func TestResetMailIsLimitedPerRecipient(t *testing.T) {
 	}
 	s.clock.Advance(time.Minute)
 	s.askedReset(t, "ada@example.com", "X-Forwarded-For", from(7))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	s.clock.Advance(time.Hour)
 	s.askedReset(t, "ada@example.com", "X-Forwarded-For", from(8))
 	s.mailbox.receive(t)
@@ -249,7 +249,7 @@ func TestResetRequestsAreLimitedPerNetwork(t *testing.T) {
 		bodies = append(bodies, rec.Body.String())
 	}
 	assert.Equal(t, bodies[0], bodies[1], "the refusal does not depend on the email")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 
 	for i := range 3 {
 		s.askedReset(t, "nobody@example.com", "X-Forwarded-For", fmt.Sprintf("2001:db8:5:%d::1", i))
@@ -581,7 +581,7 @@ func TestAskingForAResetIsSameOriginAndIgnoresTheSession(t *testing.T) {
 		assert.Empty(t, rec.Header().Values("Set-Cookie"))
 	}
 	assert.Equal(t, counters, s.rows(t, "rate_limits"), "a refused request is not counted")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Zero(t, s.rows(t, "password_resets"))
 
 	session := func() string {

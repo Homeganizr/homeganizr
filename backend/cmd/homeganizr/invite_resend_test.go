@@ -120,7 +120,7 @@ func TestAFailedResendLeavesTheEarlierLinkWorking(t *testing.T) {
 	s.clock.Advance(time.Minute)
 	ada.resend(t, inv.Id)
 	require.Eventually(t, func() bool { return len(s.logs.Find("invite delivery failed")) == 1 }, 5*time.Second, 5*time.Millisecond)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 
 	assert.Equal(t, 1, s.linkRows(t, first), "the link already sent is still the invite's")
 	listed := ada.invites(t)

@@ -151,7 +151,7 @@ func TestAPersonsNameWithAControlCharacterAtAnEdgeIsRefused(t *testing.T) {
 		}
 	}
 	assert.Empty(t, ada.invites(t), "no invite was stored")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 
 	assert.Equal(t, "Kim Lee", ada.invite(t, "\u00a0 Kim Lee\u3000", "kim@example.com").Name)
 }

@@ -306,7 +306,7 @@ func TestAnInviteHeldWhileTheOwnersSessionEndsStoresAndSendsNothing(t *testing.T
 	wg.Wait()
 	requireRefusal(t, sent, http.StatusUnauthorized, "not_signed_in")
 	assert.Zero(t, s.rows(t, "invites"))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 }
 
 // The password check holds the asking device's row while it counts a try, and

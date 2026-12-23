@@ -216,7 +216,7 @@ func TestAResendLooksTheSameToTheOwnerWhetherOrNotTheAddressHasAnAccount(t *test
 		assert.Equal(t, string(events.TypeInvitesChanged), msg.typ)
 		assert.Equal(t, newEnd, endOf(id), "the list's end moved forward")
 		results = append(results, msg.typ)
-		noMail(t, s.mailbox)
+		s.noMail(t)
 	}
 	assert.Equal(t, results[0], results[1], "the same event for both")
 	assert.NotEmpty(t, notes[0].Link)

@@ -104,7 +104,7 @@ func TestARemovalRacingTheResetEmailDeliveryIsSilent(t *testing.T) {
 	m := s.mailbox.receive(t)
 	assert.Equal(t, "ada@example.com", m.To)
 	s.waitForLog(t, "password reset email sent", 1)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 
 	assert.Empty(t, s.logs.AtLevel("ERROR"), "a member removed under the worker is not a failure")
 	assert.Empty(t, s.logs.Find("password reset delivery failed"))

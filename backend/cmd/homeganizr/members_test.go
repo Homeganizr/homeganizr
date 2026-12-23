@@ -123,11 +123,24 @@ func (s appStack) inviteMember(t *testing.T, owner membersAPI, name, email strin
 	return s.join(t, inviteToken(t, s.mailbox.receive(t)), testPassword)
 }
 
-func noMail(t *testing.T, m capturedMail) {
+// noMail fails on any email. It first waits until the delivery worker has
+// finished every delivery handed to it, so that a slow worker cannot hide one.
+func (s appStack) noMail(t *testing.T) {
 	t.Helper()
+	unexpected := func(got mail.Message) { t.Fatalf("unexpected email with subject %q", got.Subject) }
+	deadline := time.After(5 * time.Second)
+	for !s.mailIdle() {
+		select {
+		case got := <-s.mailbox:
+			unexpected(got)
+		case <-deadline:
+			t.Fatal("the delivery worker did not finish")
+		case <-time.After(time.Millisecond):
+		}
+	}
 	select {
-	case got := <-m:
-		t.Fatalf("unexpected email with subject %q", got.Subject)
+	case got := <-s.mailbox:
+		unexpected(got)
 	case <-time.After(200 * time.Millisecond):
 	}
 }
@@ -426,7 +439,7 @@ func TestInviteRefusals(t *testing.T) {
 		s.mailbox.receive(t)
 	}
 	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Six", "six@example.com")), http.StatusConflict, "household_full")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Len(t, ada.invites(t), 4)
 }
 
@@ -468,7 +481,7 @@ func TestTheCeilingHoldsUnderConcurrentInvites(t *testing.T) {
 	for range created {
 		s.mailbox.receive(t)
 	}
-	noMail(t, s.mailbox)
+	s.noMail(t)
 }
 
 // Concurrent joins and invites never pass the ceiling either: a join takes
@@ -515,8 +528,8 @@ func TestJoiningKeepsTheCeiling(t *testing.T) {
 	assert.Len(t, colours, 5, "five distinct colours")
 }
 
+// Not parallel: the acceptance has one second to reach the members lock.
 func TestInviteExpiresWhileAcceptanceWaitsForMembersLock(t *testing.T) {
-	t.Parallel()
 	httpCfg := testHTTPConfig()
 	httpCfg.RequestTimeout = 5 * time.Second
 	s := newInviteAppStack(t, appConfig(httpCfg))
@@ -616,7 +629,7 @@ func TestAJoinDuringTheCountLeavesTheHouseholdFull(t *testing.T) {
 
 	requireRefusal(t, <-answer, http.StatusConflict, "household_full")
 	rollback(busy)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, 2, s.rows(t, "members"))
 	assert.Equal(t, 3, s.rows(t, "invites"))
 }
@@ -635,7 +648,7 @@ func TestInviteMailIsLimited(t *testing.T) {
 	rec := ada.do(t, http.MethodPost, "/api/v1/invites/"+inv.Id.String()+"/resend", "")
 	require.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
 	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 
 	s.clock.Advance(time.Minute)
 	require.Equal(t, http.StatusOK, ada.do(t, http.MethodPost, "/api/v1/invites/"+inv.Id.String()+"/resend", "").Code)
@@ -657,7 +670,7 @@ func TestInviteMailIsLimited(t *testing.T) {
 	s.mailbox.receive(t)
 	cara := membersAPI{s, s.createHousehold(t, "cara@example.com", "en")}
 	cara.invite(t, "Lou", "lou2@example.com")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Len(t, cara.invites(t), 1)
 }
 
@@ -689,7 +702,7 @@ func TestADroppedResendKeepsTheLinkSent(t *testing.T) {
 	s.mailbox.receive(t)
 	s.clock.Advance(5 * time.Second)
 	again := ada.resend(t, inv.Id)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, inv.ExpiresAt, again.ExpiresAt, "nothing was renewed")
 	assert.Equal(t, gen.Invites{inv}, ada.invites(t))
 
@@ -709,7 +722,7 @@ func TestADroppedFirstInviteCanBeSentAgain(t *testing.T) {
 	bea.invite(t, "Kim", "kim@example.com")
 	s.mailbox.receive(t)
 	inv := ada.invite(t, "Kim", "kim@example.com")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, gen.Invites{inv}, ada.invites(t))
 
 	s.clock.Advance(time.Minute)
@@ -745,14 +758,14 @@ func TestARefusedInviteCostsNoMail(t *testing.T) {
 	require.NoError(t, err)
 	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Kim", "kim@example.com")), http.StatusServiceUnavailable, "unavailable")
 	require.NoError(t, tx.Rollback(t.Context()))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 
 	ada.invite(t, "Kim", "kim@example.com")
 	s.mailbox.receive(t)
 	ada.invite(t, "Lou", "lou@example.com")
 	s.mailbox.receive(t)
 	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Max", "max@example.com")), http.StatusTooManyRequests, "too_many_requests")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Len(t, ada.invites(t), 2)
 }
 
@@ -787,7 +800,7 @@ func TestInviteMailAtTheCounterCeiling(t *testing.T) {
 
 	s.clock.Advance(time.Minute)
 	again := ada.resend(t, inv.Id)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, inv.ExpiresAt, again.ExpiresAt)
 
 	// Once the table has room again (joining needs counters of its own),

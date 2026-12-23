@@ -104,7 +104,7 @@ func TestAHouseholdsInviteMailIsLimitedToADay(t *testing.T) {
 	assert.Equal(t, "No more invites can be sent from this household today. Try again tomorrow.", e.Message)
 	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
 	requireRefusal(t, ada.tryResend(t, first.Id), http.StatusTooManyRequests, "invite_daily_limit")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Len(t, ada.invites(t), 3, "nothing was stored")
 	assert.Equal(t, before, ada.caps(t, "nan@example.com"), "nothing stays counted")
 	assert.Equal(t, 3, ada.caps(t, "kim@example.com").day)
@@ -158,7 +158,7 @@ func TestTheWholeDeploymentsInviteMailIsLimitedToAnHour(t *testing.T) {
 	requireRefusal(t, recAda, http.StatusTooManyRequests, "invite_mail_paused")
 	requireRefusal(t, ada.tryResend(t, inv.Id), http.StatusTooManyRequests, "invite_mail_paused")
 	requireSameAnswer(t, recCara, recAda)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Empty(t, cara.invites(t), "nothing was stored")
 	assert.Len(t, ada.invites(t), 2)
 	assert.Equal(t, beforeCara, cara.caps(t, "nan@example.com"), "nothing stays counted")
@@ -211,7 +211,7 @@ func TestARefusedInviteGivesTheDayAndDeploymentCountsBack(t *testing.T) {
 	assert.Equal(t, before.day, after.day)
 	assert.Equal(t, before.deployment, after.deployment)
 	assert.Equal(t, before.hour, after.hour)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 }
 
 // More requests than the deployment's limit, from several households at
@@ -256,7 +256,7 @@ func TestConcurrentHouseholdsNeverSendMoreThanTheDeploymentLimit(t *testing.T) {
 	for range limit {
 		s.mailbox.receive(t)
 	}
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, limit, s.counterHits(t, "invite_deployment", ""))
 }
 
@@ -280,7 +280,7 @@ func TestPlusTaggedSpellingsShareTheMailboxMinute(t *testing.T) {
 	// address in its stored form, and no message goes out.
 	other := bea.invite(t, "Kim", "kim+2@example.com")
 	assert.Equal(t, "kim+2@example.com", other.Email)
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Len(t, bea.invites(t), 1)
 	// The message that was not sent is counted all the same: the household's
 	// hour and day and the deployment's hour, for it is the bound on what
@@ -357,7 +357,7 @@ func TestAMissingDeploymentCounterAtTheCeilingRefusesAsAnyFullFlow(t *testing.T)
 	rec := ada.tryResend(t, inv.Id)
 	requireRefusal(t, rec, http.StatusTooManyRequests, "too_many_requests")
 	assert.NotEmpty(t, rec.Header().Get("Retry-After"))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 	assert.Equal(t, before, ada.caps(t, "kim@example.com"), "nothing stays counted")
 	assert.Equal(t, -1, s.counterHits(t, "invite_deployment", ""), "no row was made")
 }
@@ -396,7 +396,7 @@ func TestInviteMailRefusalsAreTheSameWithOrWithoutAnAccount(t *testing.T) {
 			requireRefusal(t, a, http.StatusTooManyRequests, code)
 			requireSameAnswer(t, a, b)
 			requireSameAnswer(t, ada.tryResend(t, withAccount.Id), ada.tryResend(t, without.Id))
-			noMail(t, s.mailbox)
+			s.noMail(t)
 		})
 	}
 }

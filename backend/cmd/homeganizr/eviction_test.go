@@ -222,7 +222,7 @@ func TestAHouseholdsInviteMailLimitSurvivesATurnover(t *testing.T) {
 	assert.Less(t, s.namespaceUnprotectedRows(t, "invites"), 5, "the flow turned over: five addresses were counted")
 	assert.LessOrEqual(t, s.namespaceRows(t, "invites"), s.protectedNamespaceRows(t, "invites")+1, "the protected counters and the newest address")
 	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Max", "max@example.com")), http.StatusTooManyRequests, "too_many_requests")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 }
 
 // protectedNamespaceRows counts the protected rows of one flow.
@@ -292,7 +292,7 @@ func TestACooldownSurvivesNewAddressTrafficAtTheCeiling(t *testing.T) {
 	require.LessOrEqual(t, s.namespaceUnprotectedRows(t, "request_household_confirmation"), 8+2, "the flow is at its ceiling and turning over")
 
 	acceptedSignup(t, signup("10.20.1.1", "victim@example.com"))
-	noMail(t, s.mailbox)
+	s.noMail(t)
 }
 
 // The same for the deployment-wide minute of an invited address: other
@@ -317,7 +317,7 @@ func TestAnInviteCooldownSurvivesOtherInvitationsAtTheCeiling(t *testing.T) {
 		s.mailbox.receive(t)
 	}
 	owners[3].invite(t, "Kim", "kim@example.com")
-	noMail(t, s.mailbox)
+	s.noMail(t)
 }
 
 // At a flow's ceiling, a password reset request for a member and one for an
