@@ -41,6 +41,7 @@ const vacuum = upcomingEntry(1, "Vacuum the stairs", {
 const recycling = projection(2, "Take out the recycling", {
   assignee: samMember,
   room: kitchen,
+  place: kitchen,
   time_of_day: "18:00",
   schedule: {
     kind: "calendar",
@@ -49,7 +50,7 @@ const recycling = projection(2, "Take out the recycling", {
   },
 });
 const boiler = upcomingEntry(3, "Book the boiler service", { deadline: true, assignee: alex });
-const lights = upcomingEntry(4, "Put up the lights", { room: garage });
+const lights = upcomingEntry(4, "Put up the lights", { room: garage, place: garage });
 const oven = upcomingEntry(5, "Clean the oven", {
   schedule: { kind: "afterCompletion", every: 3, unit: "months", firstDue: "2026-12-19" },
 });
@@ -688,7 +689,12 @@ describe("live", () => {
     state.upcoming = upcoming([{ date: "2026-12-03", entries: [vacuum, upcomingEntry(9, "Sweep the porch")] }]);
     act(() => socket.receive({ type: "tasks.changed" }));
     expect(await screen.findByRole("link", { name: "Sweep the porch" })).toBeVisible();
-    state.upcoming = upcoming([{ date: "2026-12-03", entries: [{ ...vacuum, room: { ...kitchen, name: "Galley" } }] }]);
+    state.upcoming = upcoming([
+      {
+        date: "2026-12-03",
+        entries: [{ ...vacuum, room: { ...kitchen, name: "Galley" }, place: { ...kitchen, name: "Galley" } }],
+      },
+    ]);
     act(() => socket.receive({ type: "places.changed" }));
     expect(await screen.findByText("Galley")).toBeVisible();
   });
@@ -895,4 +901,13 @@ describe("no blame", () => {
     await screen.findByText("Tomorrow");
     expect(document.body.textContent).not.toMatch(/missed|expired|superseded|overdue|\blate\b|\bdiscarded\b|streak/i);
   });
+});
+
+test("a row shows the place's own name, and the Room filter still matches the room around it", async () => {
+  const place = { id: "0198d000-0000-7000-8000-0000000000b9", name: "Top shelf" };
+  const deep = upcoming([{ date: "2026-12-03", entries: [{ ...vacuum, room: garage, place }] }]);
+  await open(deep, {}, sam, `/upcoming?room=${garage.id}`);
+  const shown = within(row(vacuum.title));
+  expect(shown.getByText("Top shelf")).toBeVisible();
+  expect(shown.queryByText("Garage")).toBeNull();
 });

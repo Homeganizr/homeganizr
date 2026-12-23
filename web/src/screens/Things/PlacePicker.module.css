@@ -32,6 +32,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 6px;
+  /* A very deep path scrolls, so that the places and the keys keep their room. */
+  max-height: 30vh;
+  overflow-y: auto;
   padding: 0 var(--depth-sm) var(--depth-sm) 0;
 }
 .step {
@@ -108,6 +111,9 @@
   border-top: 2px solid var(--border-line);
 }
 .chosen {
+  /* A very long path scrolls, so that the keys under it stay in view. */
+  max-height: 4.5em;
+  overflow-y: auto;
   font-size: var(--fs-small);
   color: var(--text-dim);
   overflow-wrap: anywhere;

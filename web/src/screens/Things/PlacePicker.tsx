@@ -4,48 +4,50 @@ import { Button } from "../../components/Button/Button";
 import { TextInput } from "../../components/TextInput/TextInput";
 import { matches } from "../../places/search";
 import type { Place } from "../../places/queries";
-import { chainOf, childrenOf, heightOf, homeOf, pathLimit, sameName } from "../../places/tree";
+import { chainOf, childrenOf, homeOf } from "../../places/tree";
 import { useAnnouncer } from "../House/useAnnouncer";
 import styles from "./PlacePicker.module.css";
 
 type Props = {
   places: Place[];
-  /** The place being moved: it, and what is inside it, cannot be chosen. */
-  moving: Place;
+  /** The level the picker opens at; Home when that place is not there. */
+  start: string | undefined;
+  /** The words of the confirm key for the place being looked at. */
+  confirmLabel: (here: Place) => string;
+  /** Why the place being looked at cannot be chosen: the confirm key is then off, and the words are shown. */
+  refusal?: (here: Place, chain: Place[]) => string | null;
+  /** A line under a place's name in the list, for one that cannot be chosen. */
+  keyNote?: (place: Place) => string | null;
   /** A request is on its way: the keys show it. */
-  busy: boolean;
+  busy?: boolean;
   /** Why the server refused the last choice. */
-  problem: string | null;
-  onChoose: () => void;
+  problem?: string | null;
+  /** The member went to another level: what was said about the last choice goes. */
+  onBrowse?: () => void;
   onCancel: () => void;
   onConfirm: (to: Place) => void;
 };
 
-const separator = " › ";
+export const pathSeparator = " › ";
 const searchPath = "M2 2h8v2H4v6H2zM4 10h6v2H4zM10 4h2v6h-2zM12 12h2v2h-2zM10 10h2v2h-2z";
 
-/** Choosing a place, one level at a time: the path on top, the places of that level, a search to jump. */
-export function PlacePicker({ places, moving, busy, problem, onChoose, onCancel, onConfirm }: Props) {
+/**
+ * Choosing a place, one level at a time: the path on top, the places of that level, a search to jump. It is used to move
+ * a place and to say where a task is. None of its keys submits a form.
+ */
+export function PlacePicker(props: Props) {
+  const { places, start, confirmLabel, refusal, keyNote, busy, problem, onBrowse, onCancel, onConfirm } = props;
   const { t } = useTranslation();
   const home = homeOf(places)!;
   // The level browsed, as the path down to it: if it is removed elsewhere, the nearest place above it takes over.
-  const [trail, setTrail] = useState(() => chainOf(places, moving.parent_id ?? home.id).map((place) => place.id));
+  const [trail, setTrail] = useState(() => chainOf(places, start ?? home.id).map((place) => place.id));
   const [query, setQuery] = useState("");
   const { say, region } = useAnnouncer();
   const here = trail.reduce((found, id) => places.find((place) => place.id === id) ?? found, home);
   const chain = chainOf(places, here.id);
   if (chain.length !== trail.length || chain.some((place, at) => place.id !== trail[at]))
     setTrail(chain.map((place) => place.id));
-  const inside = (id: string) => chainOf(places, id).some((place) => place.id === moving.id);
-
-  function refusal(): string | null {
-    if (inside(here.id)) return t("picker.insideItself");
-    if (chain.length + heightOf(places, moving.id) > pathLimit) return t("places.noteTooDeep");
-    if (childrenOf(places, here.id).some((place) => place.id !== moving.id && sameName(place.name, moving.name)))
-      return t("picker.nameTaken", { parent: here.name, name: moving.name });
-    return null;
-  }
-  const refused = refusal();
+  const refused = refusal?.(here, chain) ?? null;
   const note = refused ?? problem;
 
   // Focus goes to the path's last key once a level was chosen: the pressed key has gone.
@@ -59,12 +61,12 @@ export function PlacePicker({ places, moving, busy, problem, onChoose, onCancel,
     setTrail(chainOf(places, id).map((place) => place.id));
     setQuery("");
     setLevel((n) => n + 1);
-    onChoose();
+    onBrowse?.();
     say(
       t("picker.chosenSaid", {
         path: chainOf(places, id)
           .map((place) => place.name)
-          .join(separator),
+          .join(pathSeparator),
       }),
     );
   }
@@ -88,6 +90,8 @@ export function PlacePicker({ places, moving, busy, problem, onChoose, onCancel,
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
+              // Enter in a search field does nothing: the picker is used from inside a form.
+              if (event.key === "Enter") event.preventDefault();
               // Escape empties the search first; the dialog hears the next one.
               if (event.key !== "Escape" || query === "") return;
               event.preventDefault();
@@ -120,13 +124,13 @@ export function PlacePicker({ places, moving, busy, problem, onChoose, onCancel,
             <Button block className={styles.key} onClick={() => go(place.id)}>
               <span className={styles.name}>
                 {place.name}
-                {term || inside(place.id) ? (
+                {term || keyNote?.(place) ? (
                   <span className={styles.sub}>
                     {term
                       ? chainOf(places, place.id)
                           .map((step) => step.name)
-                          .join(separator)
-                      : t("picker.cannotMoveHere")}
+                          .join(pathSeparator)
+                      : keyNote?.(place)}
                   </span>
                 ) : null}
               </span>
@@ -140,7 +144,7 @@ export function PlacePicker({ places, moving, busy, problem, onChoose, onCancel,
       </ul>
       <div className={styles.foot}>
         <p className={styles.chosen}>
-          {t("picker.chosen")} <b>{chain.map((place) => place.name).join(separator)}</b>
+          {t("picker.chosen")} <b>{chain.map((place) => place.name).join(pathSeparator)}</b>
         </p>
         <div role="status" aria-live="polite">
           {note ? <p className={styles.note}>{note}</p> : null}
@@ -156,7 +160,7 @@ export function PlacePicker({ places, moving, busy, problem, onChoose, onCancel,
               if (refused === null) onConfirm(here);
             }}
           >
-            {t("picker.moveHere")}
+            {confirmLabel(here)}
           </Button>
         </div>
       </div>

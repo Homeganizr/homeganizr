@@ -69,8 +69,8 @@ export type Draft = {
   policyTouched: boolean;
   /** A member's id, or "" for nobody. */
   assigneeId: string;
-  /** A room's id, or "" for no room. */
-  roomId: string;
+  /** A place's id (never Home), or "" for no place. */
+  placeId: string;
 };
 
 export const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value);
@@ -88,7 +88,7 @@ export const defaultPolicyOf = (kind: Kind): MissPolicy => (kind === "calendar" 
 export const isDayOfMonth = (value: string) => /^\d{1,2}$/.test(value) && Number(value) >= 1 && Number(value) <= 31;
 
 /**
- * A new task starts as: nothing typed, one-off, on a day, today (the household's), nobody, no room. Should it be made
+ * A new task starts as: nothing typed, one-off, on a day, today (the household's), nobody, no place. Should it be made
  * to repeat after completion, it starts at every 1 month, first due today, with no end; on the calendar, at every 1
  * week counted from today.
  */
@@ -118,7 +118,7 @@ export const newDraft = (today: string): Draft => ({
   missPolicy: defaultPolicyOf("oneOff"),
   policyTouched: false,
   assigneeId: "",
-  roomId: "",
+  placeId: "",
 });
 
 /** A task opens as itself: its schedule fills the fields of its kind, the other kind's fields start as for a new task. */
@@ -130,7 +130,7 @@ export function draftOf(task: Task, today: string): Draft {
     hasTime: task.time_of_day !== undefined,
     timeOfDay: task.time_of_day ?? "",
     assigneeId: task.assignee_id ?? "",
-    roomId: task.room_id ?? "",
+    placeId: task.place_id ?? "",
     // A task shows the policy it has, and changing its kind does not silently change it.
     missPolicy: task.miss_policy,
     policyTouched: true,
@@ -264,21 +264,21 @@ export function withChange(draft: Draft, patch: Partial<Draft>): Draft {
  */
 const BLANK_NOTES = /^[\p{Zs}\n\r]*$/u;
 
-/** What a save says about the room of a task that exists. Left out of `inputOf` for a task being created. */
-export type RoomEdit = { chosen: boolean };
+/** What a save says about the place of a task that exists. Left out of `inputOf` for a task being created. */
+export type PlaceEdit = { chosen: boolean };
 
-/** The room fields: an edit that says nothing keeps the task's place, so only a room the member chose is sent. */
-function roomOf(roomId: string, edit?: RoomEdit): Pick<TaskInput, "room_id" | "no_room"> {
+/** The place fields: an edit that says nothing keeps the task's place, so only a place the member chose is sent. */
+function placeOf(placeId: string, edit?: PlaceEdit): Pick<TaskInput, "place_id" | "no_place"> {
   if (edit && !edit.chosen) return {};
-  if (roomId) return { room_id: roomId };
-  return edit ? { no_room: true } : {};
+  if (placeId) return { place_id: placeId };
+  return edit ? { no_place: true } : {};
 }
 
 /**
  * The body of the request. A PUT empties what it leaves out, except the policy and the place. Nothing is cut or cleaned
  * here.
  */
-export function inputOf(draft: Draft, today?: string, edit?: RoomEdit): TaskInput | null {
+export function inputOf(draft: Draft, today?: string, edit?: PlaceEdit): TaskInput | null {
   const schedule = scheduleOf(draft, today);
   if (!schedule) return null;
   const time = timeOf(draft);
@@ -289,6 +289,6 @@ export function inputOf(draft: Draft, today?: string, edit?: RoomEdit): TaskInpu
     ...(time ? { time_of_day: time } : {}),
     miss_policy: policyOf(draft),
     ...(draft.assigneeId ? { assignee_id: draft.assigneeId } : {}),
-    ...roomOf(draft.roomId, edit),
+    ...placeOf(draft.placeId, edit),
   };
 }

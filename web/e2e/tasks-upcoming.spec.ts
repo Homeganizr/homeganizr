@@ -732,7 +732,7 @@ signedIn.describe("Upcoming stays current", () => {
           data: {
             title: "Polish the taps",
             schedule: { kind: "oneOff", when: { mode: "scheduledDay", date: day(4) } },
-            room_id: kitchen.id,
+            place_id: kitchen.id,
           },
         });
         expect(created.status(), await created.text()).toBe(201);
@@ -751,7 +751,7 @@ signedIn.describe("Upcoming stays current", () => {
           data: {
             title: "Polish the taps well",
             schedule: { kind: "oneOff", when: { mode: "scheduledDay", date: day(6) } },
-            room_id: kitchen.id,
+            place_id: kitchen.id,
           },
         });
         expect(edited.status(), await edited.text()).toBe(200);

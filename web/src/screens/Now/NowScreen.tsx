@@ -138,12 +138,12 @@ export function NowScreen() {
         linkState={editorLink}
         meta={metaOf(section, entry)}
         chips={
-          entry.assignee || entry.room ? (
+          entry.assignee || entry.place ? (
             <>
               {entry.assignee ? (
                 <Chip variant="person" name={entry.assignee.name} color={entry.assignee.colour} />
               ) : null}
-              {entry.room ? <Chip variant="room" name={entry.room.name} /> : null}
+              {entry.place ? <Chip variant="room" name={entry.place.name} /> : null}
             </>
           ) : undefined
         }

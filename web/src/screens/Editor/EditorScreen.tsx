@@ -21,7 +21,7 @@ const taskIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 
 /**
  * The task editor, for a one-off task: `/tasks/new` and `/tasks/:taskId`. The form is drawn once everything it offers is
- * known (the household's day, its members and rooms, and the task when editing), and starts from that. What is typed
+ * known (the household's day, its members and places, and the task when editing), and starts from that. What is typed
  * after that is the form's own: no later read replaces it.
  */
 export function EditorScreen() {
@@ -106,7 +106,7 @@ export function EditorScreen() {
                   title: task.data.title,
                   paused: task.data.paused,
                   repeats: task.data.schedule.kind !== "oneOff",
-                  roomId: task.data.room_id ?? "",
+                  placeId: task.data.place_id ?? "",
                 }
               : undefined
           }

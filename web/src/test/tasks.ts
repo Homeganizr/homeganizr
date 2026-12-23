@@ -90,6 +90,7 @@ export function upcoming(
         ...(row.time_of_day !== undefined ? { time_of_day: row.time_of_day } : {}),
         ...(row.assignee !== undefined ? { assignee: row.assignee } : {}),
         ...(row.room !== undefined ? { room: row.room } : {}),
+        ...(row.place !== undefined ? { place: row.place } : {}),
       });
     }
   }

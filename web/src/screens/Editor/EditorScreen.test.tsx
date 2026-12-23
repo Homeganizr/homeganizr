@@ -51,6 +51,18 @@ async function openNew(extra: Handlers = {}, from?: string) {
   await screen.findByLabelText("Title");
   return view;
 }
+/** The key of the Place field: its name ends with what it shows. */
+const placeKey = () => screen.getByRole("button", { name: /^Place / });
+/** Opens the picker, goes from Home into each of `names` and confirms; with no name, that is no place. */
+async function choosePlace(user: ReturnType<typeof userEvent.setup>, ...names: string[]) {
+  await user.click(placeKey());
+  const dialog = screen.getByRole("dialog");
+  await user.click(
+    within(within(dialog).getByRole("navigation", { name: "Path" })).getByRole("button", { name: "Home" }),
+  );
+  for (const name of names) await user.click(within(dialog).getByRole("button", { name }));
+  await user.click(within(dialog).getByRole("button", { name: names.length ? "Choose this place" : "No place" }));
+}
 const saved = (n = 1): Task =>
   task(n, "Saved", { schedule: { kind: "oneOff", when: { mode: "scheduledDay", date: today } } });
 
@@ -63,8 +75,7 @@ test("a new task starts empty, on a day, today, with nobody and no room; the pan
   expect(screen.getByRole("radio", { name: "On a day" })).toBeChecked();
   expect(screen.getByLabelText("Scheduled day")).toHaveValue(today);
   expect(screen.getByRole("radio", { name: "Nobody" })).toBeChecked();
-  expect(screen.getByRole("combobox", { name: "Room" })).toHaveValue("");
-  expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("No room");
+  expect(placeKey()).toHaveTextContent(/^No place$/);
   expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
     "What",
     "When",
@@ -79,26 +90,24 @@ test("a new task starts empty, on a day, today, with nobody and no room; the pan
   }
 });
 
-test("Person offers Nobody and each member, Room offers No room and the rooms in order", async () => {
-  await openNew();
+test("Person offers Nobody and each member; the Place picker offers the rooms in order", async () => {
+  const { user } = await openNew();
   const person = screen.getByRole("group", { name: "Person" });
   expect(
     within(person)
       .getAllByRole("radio")
       .map((radio) => (radio.closest("label") as HTMLElement).textContent),
   ).toEqual(["Nobody", "Sam", "Alex"]);
-  expect(
-    within(screen.getByRole("combobox", { name: "Room" }))
-      .getAllByRole("option")
-      .map((option) => option.textContent),
-  ).toEqual(["No room", "Kitchen", "Garage"]);
+  await user.click(placeKey());
+  const rows = within(within(screen.getByRole("dialog")).getByRole("list")).getAllByRole("button");
+  expect(rows.map((row) => row.textContent)).toEqual(["Kitchen", "Garage"]);
 });
 
-test("In plain words shows the server's sentence and the Person and Room facts", async () => {
+test("In plain words shows the server's sentence and the Person and Place facts", async () => {
   const { user } = await openNew();
   expect(await screen.findByText("Once, on Saturday 12 December 2026.")).toBeVisible();
   await user.click(screen.getByRole("radio", { name: "Alex" }));
-  await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "Garage");
+  await choosePlace(user, "Garage");
   const side = screen.getByText("In plain words").closest("aside") as HTMLElement;
   expect(within(side).getByText("Alex")).toBeVisible();
   expect(within(side).getByText("Garage")).toBeVisible();
@@ -118,7 +127,7 @@ test("saving a new task posts every field and returns to Now", async () => {
   await user.type(screen.getByLabelText("Title"), "Take the recycling out");
   await user.type(screen.getByLabelText("Notes (optional)"), "Blue bin{Enter}Before 7");
   await user.click(screen.getByRole("radio", { name: "Sam" }));
-  await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "Kitchen");
+  await choosePlace(user, "Kitchen");
   await user.click(screen.getByRole("button", { name: "Add task" }));
   await screen.findByRole("heading", { level: 1, name: "Now" });
   expect(server.bodies["POST /api/v1/tasks"]).toEqual([
@@ -128,7 +137,7 @@ test("saving a new task posts every field and returns to Now", async () => {
       schedule: { kind: "oneOff", when: { mode: "scheduledDay", date: today } },
       miss_policy: "staysUntilHandled",
       assignee_id: samMember.id,
-      room_id: kitchen.id,
+      place_id: kitchen.id,
     },
   ]);
 });
@@ -185,7 +194,7 @@ test.each([
   expect(screen.getByLabelText("Title")).toHaveValue("Sweep");
 });
 
-test("member_not_found and room_not_found are shown at Person and at Room", async () => {
+test("member_not_found is shown at Person", async () => {
   const { user } = await openNew({
     "POST /api/v1/tasks": () => refusal(422, "member_not_found", "That person is not in the household."),
   });
@@ -196,13 +205,15 @@ test("member_not_found and room_not_found are shown at Person and at Room", asyn
   expect(screen.getByRole("radio", { name: "Sam" })).toHaveFocus();
 });
 
-test("room_not_found is shown at the room", async () => {
-  const { user } = await openNew({ "POST /api/v1/tasks": () => refusal(422, "room_not_found", "That room is gone.") });
+test("place_not_found is shown at the place", async () => {
+  const { user } = await openNew({
+    "POST /api/v1/tasks": () => refusal(422, "place_not_found", "That place is gone."),
+  });
   await user.type(screen.getByLabelText("Title"), "Sweep");
-  await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "Kitchen");
+  await choosePlace(user, "Kitchen");
   await user.click(screen.getByRole("button", { name: "Add task" }));
-  expect(await screen.findByText("That room is gone.")).toBeVisible();
-  expect(screen.getByRole("combobox", { name: "Room" })).toHaveFocus();
+  expect(await screen.findByText("That place is gone.")).toBeVisible();
+  expect(placeKey()).toHaveFocus();
 });
 
 test.each([
@@ -336,17 +347,18 @@ test("while a save is on its way the form is busy: what is typed then changes no
     screen.getByLabelText("Title"),
     screen.getByLabelText("Notes (optional)"),
     screen.getByLabelText("Scheduled day"),
-    screen.getByRole("combobox", { name: "Room" }),
+    placeKey(),
   ]) {
     expect(field).toHaveAttribute("aria-disabled", "true");
   }
   expect(screen.getByRole("radio", { name: "Alex" })).toHaveAttribute("aria-disabled", "true");
   await user.type(screen.getByLabelText("Title"), " the porch");
   await user.click(screen.getByRole("radio", { name: "Alex" }));
-  await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "Kitchen");
+  await user.click(placeKey());
+  expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByLabelText("Title")).toHaveValue("Sweep");
   expect(screen.getByRole("radio", { name: "Nobody" })).toBeChecked();
-  expect(screen.getByRole("combobox", { name: "Room" })).toHaveValue("");
+  expect(placeKey()).toHaveTextContent(/^No place$/);
   answer.release();
   await screen.findByRole("heading", { level: 1, name: "Now" });
   expect(server.bodies["POST /api/v1/tasks"]).toEqual([
@@ -505,7 +517,7 @@ describe("the kind of schedule", () => {
     await user.type(screen.getByLabelText("Title"), "Change AC filter");
     await user.type(screen.getByLabelText("Notes (optional)"), "Blue one");
     await user.click(screen.getByRole("radio", { name: "Alex" }));
-    await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "Garage");
+    await choosePlace(user, "Garage");
     await user.click(screen.getByRole("radio", { name: "By a deadline" }));
     fireEvent.change(screen.getByLabelText("Deadline"), { target: { value: "2026-12-24" } });
 
@@ -513,7 +525,7 @@ describe("the kind of schedule", () => {
     expect(screen.getByLabelText("Title")).toHaveValue("Change AC filter");
     expect(screen.getByLabelText("Notes (optional)")).toHaveValue("Blue one");
     expect(screen.getByRole("radio", { name: "Alex" })).toBeChecked();
-    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+    expect(placeKey()).toHaveTextContent(/Garage$/);
     await user.clear(screen.getByLabelText("Interval"));
     await user.type(screen.getByLabelText("Interval"), "5");
     await user.selectOptions(screen.getByRole("combobox", { name: "Unit" }), "weeks");
@@ -781,7 +793,7 @@ describe("editing", () => {
     notes: "Old paint cans go to the depot.",
     schedule: { kind: "oneOff", when: { mode: "deadline", date: "2026-12-20" } },
     assignee_id: alex.id,
-    room_id: garage.id,
+    place_id: garage.id,
   });
   const path = `/api/v1/tasks/${existing.id}`;
   async function openExisting(extra: Handlers = {}) {
@@ -799,7 +811,7 @@ describe("editing", () => {
     expect(screen.getByRole("radio", { name: "By a deadline" })).toBeChecked();
     expect(screen.getByLabelText("Deadline")).toHaveValue("2026-12-20");
     expect(screen.getByRole("radio", { name: "Alex" })).toBeChecked();
-    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+    expect(placeKey()).toHaveTextContent(/Garage$/);
     expect(screen.getByRole("button", { name: "Save task" })).toBeVisible();
   });
 
@@ -807,7 +819,7 @@ describe("editing", () => {
     const { user } = await openExisting({ [`PUT ${path}`]: () => json(200, existing) });
     await user.clear(screen.getByLabelText("Notes (optional)"));
     await user.click(screen.getByRole("radio", { name: "Nobody" }));
-    await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "No room");
+    await choosePlace(user);
     await user.click(screen.getByRole("button", { name: "Save task" }));
     await screen.findByRole("heading", { level: 1, name: "Now" });
     expect(server.bodies[`PUT ${path}`]).toEqual([
@@ -815,7 +827,7 @@ describe("editing", () => {
         title: "Bulk trash to the curb",
         schedule: { kind: "oneOff", when: { mode: "deadline", date: "2026-12-20" } },
         miss_policy: "staysUntilHandled",
-        no_room: true,
+        no_place: true,
       },
     ]);
   });
@@ -866,14 +878,14 @@ describe("editing", () => {
     const socket = FakeWebSocket.all[0]!;
     act(() => socket.open());
     // Somebody else renames it and gives it another room: the read brings something new.
-    remote = { ...existing, title: "Bulk trash, renamed elsewhere", room_id: kitchen.id };
+    remote = { ...existing, title: "Bulk trash, renamed elsewhere", place_id: kitchen.id };
     act(() => socket.receive({ type: "tasks.changed" }));
     await screen.findByRole("heading", { level: 1, name: "Bulk trash, renamed elsewhere" });
     act(() => socket.receive({ type: "places.changed" }));
     await waitFor(() => expect(count("GET /api/v1/places")).toBeGreaterThan(1));
     expect(screen.getByLabelText("Title")).toHaveValue("Bulk trash to the curb (mine)");
     // The room was not touched, so it is the task's as last read: saving must not take the task off the place it is in.
-    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Kitchen");
+    expect(placeKey()).toHaveTextContent(/Kitchen$/);
   });
 
   test("the page title follows the task's title once it is read", async () => {
@@ -885,42 +897,38 @@ describe("editing", () => {
     await waitFor(() => expect(document.title).toBe("Bulk trash to the curb · Homeganizr"));
   });
 
-  test("a room removed elsewhere while the editor is open falls back, visibly, to No room, and that is what is saved", async () => {
+  test("a room removed elsewhere while the editor is open falls back, visibly, to No place, and that is what is saved", async () => {
     let rooms = [garage];
     const { user } = await openExisting({
       "GET /api/v1/places": () => json(200, placesOf(rooms)),
       [`PUT ${path}`]: () => json(200, existing),
     });
-    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+    expect(placeKey()).toHaveTextContent(/Garage$/);
     rooms = [];
     const socket = FakeWebSocket.all[0]!;
     act(() => socket.open());
     act(() => socket.receive({ type: "places.changed" }));
-    await waitFor(() =>
-      expect(within(screen.getByRole("combobox", { name: "Room" })).getAllByRole("option")).toHaveLength(1),
-    );
-    expect(screen.getByRole("combobox", { name: "Room" })).toHaveValue("");
-    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("No room");
+    await waitFor(() => expect(placeKey()).toHaveTextContent(/^No place$/));
     const side = screen.getByText("In plain words").closest("aside") as HTMLElement;
-    expect(within(side).getByText("No room")).toBeVisible();
+    expect(within(side).getByText("No place")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Save task" }));
     await screen.findByRole("heading", { level: 1, name: "Now" });
     expectPlaceKept(server.bodies[`PUT ${path}`]![0]);
     expect(server.bodies[`PUT ${path}`]![0]).toHaveProperty("assignee_id", alex.id);
   });
 
-  test("a room moved deeper while the editor is open is followed to the room it now sits in", async () => {
+  test("a place moved deeper while the editor is open is followed to where it now is", async () => {
     let places = placesOf([kitchen, garage]);
     const { user } = await openExisting({
       "GET /api/v1/places": () => json(200, places),
       [`PUT ${path}`]: () => json(200, existing),
     });
-    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+    expect(placeKey()).toHaveTextContent(/Garage$/);
     places = places.map((place) => (place.id === garage.id ? { ...place, parent_id: kitchen.id } : place));
     const socket = FakeWebSocket.all[0]!;
     act(() => socket.open());
     act(() => socket.receive({ type: "places.changed" }));
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Kitchen"));
+    await waitFor(() => expect(placeKey()).toHaveTextContent("Home › Kitchen › Garage"));
     expectPlaceKept(await saved(user));
   });
 
@@ -933,8 +941,8 @@ describe("editing", () => {
 
   /** Neither field: the server keeps the task at the place it has at that moment. */
   function expectPlaceKept(body: unknown) {
-    expect(body).not.toHaveProperty("room_id");
-    expect(body).not.toHaveProperty("no_room");
+    expect(body).not.toHaveProperty("place_id");
+    expect(body).not.toHaveProperty("no_place");
   }
 
   /** The editor open on a task in the Garage, then a live change after which the server says the task is in the Kitchen. */
@@ -946,7 +954,7 @@ describe("editing", () => {
     });
     const moveTask = async () => {
       // A place deeper than a room, holding the task, was moved: the rooms are the same, the task's room is not.
-      task = { ...existing, room_id: kitchen.id };
+      task = { ...existing, place_id: kitchen.id };
       const socket = FakeWebSocket.all[0]!;
       act(() => socket.open());
       act(() => socket.receive({ type: "places.changed" }));
@@ -957,9 +965,9 @@ describe("editing", () => {
 
   test("an untouched room follows the task when its place moves elsewhere, and Save keeps it there", async () => {
     const { user, moveTask } = await taskMovedToKitchen();
-    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+    expect(placeKey()).toHaveTextContent(/Garage$/);
     await moveTask();
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Kitchen"));
+    await waitFor(() => expect(placeKey()).toHaveTextContent(/Kitchen$/));
     await user.type(screen.getByLabelText("Title"), "!");
     expectPlaceKept(await saved(user));
   });
@@ -967,44 +975,44 @@ describe("editing", () => {
   test("a save that beats the news of a moved place leaves the task where the server has it", async () => {
     const { user } = await taskMovedToKitchen();
     // The place has moved on the server and no live message has arrived: the form still shows the old room.
-    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+    expect(placeKey()).toHaveTextContent(/Garage$/);
     await user.type(screen.getByLabelText("Title"), "!");
     expectPlaceKept(await saved(user));
   });
 
-  test("choosing No room says so to the server", async () => {
+  test("choosing No place says so to the server", async () => {
     const { user } = await taskMovedToKitchen();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "No room");
+    await choosePlace(user);
     const body = await saved(user);
-    expect(body).toHaveProperty("no_room", true);
-    expect(body).not.toHaveProperty("room_id");
+    expect(body).toHaveProperty("no_place", true);
+    expect(body).not.toHaveProperty("place_id");
   });
 
-  test("a chosen room that is removed before the save is saved as No room, as the form shows it", async () => {
+  test("a chosen room that is removed before the save is saved as No place, as the form shows it", async () => {
     let rooms = [garage, kitchen];
     const { user } = await openExisting({
       "GET /api/v1/places": () => json(200, placesOf(rooms)),
       [`PUT ${path}`]: () => json(200, existing),
     });
-    await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "Kitchen");
+    await choosePlace(user, "Kitchen");
     rooms = [garage];
     const socket = FakeWebSocket.all[0]!;
     act(() => socket.open());
     act(() => socket.receive({ type: "places.changed" }));
-    await waitFor(() => expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("No room"));
-    expect(await saved(user)).toHaveProperty("no_room", true);
+    await waitFor(() => expect(placeKey()).toHaveTextContent(/^No place$/));
+    expect(await saved(user)).toHaveProperty("no_place", true);
   });
 
   test("a room the member chose stays, whatever happens to the task's place", async () => {
     const { user, moveTask } = await taskMovedToKitchen();
-    await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "No room");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "Garage");
+    await choosePlace(user);
+    await choosePlace(user, "Garage");
     await moveTask();
     await act(async () => {});
-    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+    expect(placeKey()).toHaveTextContent(/Garage$/);
     const body = await saved(user);
-    expect(body).toHaveProperty("room_id", garage.id);
-    expect(body).not.toHaveProperty("no_room");
+    expect(body).toHaveProperty("place_id", garage.id);
+    expect(body).not.toHaveProperty("no_place");
   });
 
   test("a person who has left falls back, visibly, to Nobody, and that is what is saved", async () => {
@@ -1114,7 +1122,7 @@ describe("editing a task that repeats after completion", () => {
     notes: "Blue one.",
     schedule: { kind: "afterCompletion", every: 1, unit: "months", firstDue: "2026-11-02" },
     assignee_id: alex.id,
-    room_id: garage.id,
+    place_id: garage.id,
   });
   const path = `/api/v1/tasks/${repeating.id}`;
   async function openRepeatingTask(existing: Task = repeating, extra: Handlers = {}) {
@@ -2247,4 +2255,80 @@ test("editing a task opens its time, sends time-only edits with the same schedul
   await user.click(save);
   await screen.findByRole("heading", { level: 1, name: "Now" });
   expect(server.bodies[put]).toEqual([{ ...body, time_of_day: "00:01" }, body]);
+});
+
+describe("a task at any place", () => {
+  const shelf = { id: id("b", 8), name: "Top shelf", parent_id: id("b", 9) };
+  const cupboard = { id: id("b", 9), name: "Tall cupboard", parent_id: garage.id };
+  const deep = () => [...placesOf([kitchen, garage]), cupboard, shelf];
+
+  async function openDeep(extra: Handlers = {}, places = deep) {
+    const view = await openNew({ "GET /api/v1/places": () => json(200, places()), ...extra });
+    return view;
+  }
+  const dialog = () => screen.getByRole("dialog");
+
+  test("a place three levels deep is saved, and the task reopens showing its path and its own name", async () => {
+    let stored = saved(3);
+    const url = `/api/v1/tasks/${stored.id}`;
+    const { user, navigate } = await openDeep({
+      "POST /api/v1/tasks": async (request) => {
+        const body = (await request.json()) as { place_id: string };
+        stored = { ...stored, place_id: body.place_id, room_id: garage.id };
+        return json(201, stored);
+      },
+      [`GET ${url}`]: () => json(200, stored),
+    });
+    await user.type(screen.getByLabelText("Title"), "Dust");
+    await choosePlace(user, "Garage", "Tall cupboard", "Top shelf");
+    await user.click(screen.getByRole("button", { name: "Add task" }));
+    await screen.findByRole("heading", { level: 1, name: "Now" });
+    expect(server.bodies["POST /api/v1/tasks"]![0]).toHaveProperty("place_id", shelf.id);
+
+    act(() => void navigate(`/tasks/${stored.id}`));
+    await screen.findByLabelText("Title");
+    expect(placeKey()).toHaveTextContent("Home › Garage › Tall cupboard › Top shelf");
+    const side = screen.getByText("In plain words").closest("aside") as HTMLElement;
+    expect(within(side).getByText("Top shelf")).toBeVisible();
+    // The picker opens at the task's place.
+    await user.click(placeKey());
+    expect(within(dialog()).getByRole("button", { name: "Top shelf" })).toHaveAttribute("aria-current", "location");
+  });
+
+  test("the picker never submits the task, and closing it gives focus back to the field", async () => {
+    const { user } = await openDeep();
+    await user.type(screen.getByLabelText("Title"), "Dust");
+    placeKey().focus();
+    await user.keyboard("{Enter}");
+    const search = within(dialog()).getByRole("searchbox", { name: "Find a place" });
+    await user.type(search, "shelf{Enter}");
+    expect(dialog()).toBeVisible();
+    await user.click(within(dialog()).getByRole("button", { name: /Top shelf/ }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(placeKey()).toHaveFocus();
+    expect(placeKey()).toHaveTextContent(/^No place$/);
+    await user.click(placeKey());
+    await user.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+    expect(placeKey()).toHaveFocus();
+    await choosePlace(user, "Garage");
+    expect(placeKey()).toHaveFocus();
+    expect(count("POST /api/v1/tasks")).toBe(0);
+  });
+
+  test("a place deleted while the picker is open on it: the picker climbs, the field says No place", async () => {
+    let places = deep();
+    const { user } = await openDeep({}, () => places);
+    await choosePlace(user, "Garage", "Tall cupboard", "Top shelf");
+    await user.click(placeKey());
+    places = placesOf([kitchen, garage]);
+    const socket = FakeWebSocket.all[0]!;
+    act(() => socket.open());
+    act(() => socket.receive({ type: "places.changed" }));
+    await waitFor(() =>
+      expect(within(dialog()).getByRole("button", { name: "Garage" })).toHaveAttribute("aria-current", "location"),
+    );
+    await user.click(within(dialog()).getByRole("button", { name: "Cancel" }));
+    expect(placeKey()).toHaveTextContent(/^No place$/);
+  });
 });

@@ -8,7 +8,7 @@ import { Heading, Label } from "../../components/Type/Type";
 import { SectionHeader } from "../../components/SectionHeader/SectionHeader";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { refusalOf, useDeletePlace, useMovePlace, usePlaces, type Place } from "../../places/queries";
-import { chainOf, childrenOf, clashOnDelete, pathLimit } from "../../places/tree";
+import { chainOf, childrenOf, clashOnDelete, heightOf, pathLimit, sameName } from "../../places/tree";
 import { useAnnouncer } from "../House/useAnnouncer";
 import { AddPlaceForm } from "./AddPlaceForm";
 import { PlacePicker } from "./PlacePicker";
@@ -163,6 +163,16 @@ function Found({ place, places, readAt, say, hold }: FoundProps) {
     })();
   }
 
+  /** The place being moved, and what is inside it, cannot be chosen. */
+  const insideMoved = (id: string) => chainOf(places, id).some((step) => step.id === place.id);
+  function moveRefusal(here: Place, path: Place[]): string | null {
+    if (insideMoved(here.id)) return t("picker.insideItself");
+    if (path.length + heightOf(places, place.id) > pathLimit) return t("places.noteTooDeep");
+    if (childrenOf(places, here.id).some((other) => other.id !== place.id && sameName(other.name, place.name)))
+      return t("picker.nameTaken", { parent: here.name, name: place.name });
+    return null;
+  }
+
   function closeMove() {
     if (busy.current) return;
     setMoving(false);
@@ -312,10 +322,13 @@ function Found({ place, places, readAt, say, hold }: FoundProps) {
       >
         <PlacePicker
           places={places}
-          moving={place}
+          start={place.parent_id}
+          confirmLabel={() => t("picker.moveHere")}
+          refusal={moveRefusal}
+          keyNote={(other) => (insideMoved(other.id) ? t("picker.cannotMoveHere") : null)}
           busy={pending}
           problem={moveProblem}
-          onChoose={() => setMoveProblem(null)}
+          onBrowse={() => setMoveProblem(null)}
           onCancel={closeMove}
           onConfirm={confirmMove}
         />

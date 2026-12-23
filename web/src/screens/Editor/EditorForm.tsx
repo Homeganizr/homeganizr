@@ -20,7 +20,6 @@ import { useFormat } from "../../i18n/format";
 import { useSingleShot } from "../../lib/useSingleShot";
 import type { HouseholdMember } from "../../members/queries";
 import type { Place } from "../../places/queries";
-import { roomIdOf, roomsOf } from "../../places/tree";
 import { useSchedulePreview } from "../../schedule/queries";
 import { refusalOf, useSaveTask } from "../../tasks/queries";
 import {
@@ -54,6 +53,7 @@ import { Panel } from "../House/Panel";
 import { EditorHistory, type TaskCompletion } from "./EditorHistory";
 import { EditorNote } from "./EditorNote";
 import { LifePanel } from "./LifePanel";
+import { PlaceField } from "./PlaceField";
 import styles from "./EditorScreen.module.css";
 
 type Field =
@@ -69,7 +69,7 @@ type Field =
   | "from"
   | "rule"
   | "person"
-  | "room"
+  | "place"
   | "save";
 type Problems = Partial<Record<Field, string>>;
 
@@ -91,8 +91,8 @@ export type EditorFormProps = {
   completions?: TaskCompletion[];
   /** For a task that exists: what the server says of it now (read again after a live signal, never copied into the form). */
   current?: {
-    /** The task's room as last read ("" for none). */
-    roomId: string;
+    /** The task's place as last read ("" for none). */
+    placeId: string;
     title: string;
     paused: boolean;
     repeats: boolean;
@@ -122,7 +122,7 @@ export function EditorForm({
   const form = useRef<HTMLFormElement>(null);
   const format = useFormat();
   const [typed, setDraft] = useState(initial);
-  const [roomChosen, setRoomChosen] = useState(false);
+  const [placeChosen, setPlaceChosen] = useState(false);
   const [problems, setProblems] = useState<Problems>({});
   const [saving, setSaving] = useState(false);
   const ids = {
@@ -138,9 +138,9 @@ export function EditorForm({
     from: useId(),
     pattern: useId(),
     person: useId(),
-    room: useId(),
+    place: useId(),
     save: useId(),
-    roomField: useId(),
+    placeField: useId(),
   };
   // While a save is on its way the form is busy: the request carries what is on screen, and nothing typed is lost.
   const savingNow = useRef(false);
@@ -182,9 +182,9 @@ export function EditorForm({
         gone.add(field),
       );
     if ("assigneeId" in patch) gone.add("person");
-    if ("roomId" in patch) {
-      gone.add("room");
-      setRoomChosen(true);
+    if ("placeId" in patch) {
+      gone.add("place");
+      setPlaceChosen(true);
     }
     if (gone.size > 0)
       setProblems((was) =>
@@ -199,17 +199,16 @@ export function EditorForm({
     mounted.current = true;
     return () => void (mounted.current = false);
   }, []);
-  // A room the member never touched shows the task's as it was last read, not as the form was filled: the task's place
-  // may have moved to another room since. A save says nothing about it, so the server keeps the place.
-  const askedRoom = roomChosen ? typed.roomId : (current?.roomId ?? typed.roomId);
-  // A person or a room removed elsewhere while the form is open falls back, visibly, to Nobody or No room, and that is
+  // A place the member never chose shows the task's as it was last read, not as the form was filled: it may have moved
+  // up since. A save says nothing about it, so the server keeps the place.
+  const askedPlace = placeChosen ? typed.placeId : (current?.placeId ?? typed.placeId);
+  // A person or a place removed elsewhere while the form is open falls back, visibly, to Nobody or No place, and that is
   // what is saved.
-  const rooms = roomsOf(places);
+  const place = places.find((other) => other.id === askedPlace && other.parent_id !== undefined);
   const draft: Draft = {
     ...typed,
     assigneeId: members.some((member) => member.id === typed.assigneeId) ? typed.assigneeId : "",
-    // A room moved deeper is followed to the room it now sits in; a deleted one falls back to No room.
-    roomId: roomIdOf(places, askedRoom),
+    placeId: place?.id ?? "",
   };
   const missing = problemOf(draft, today);
   const missingTime = hasDay(draft) && draft.hasTime && !draft.timeOfDay;
@@ -243,7 +242,7 @@ export function EditorForm({
       from: () => document.getElementById(ids.from),
       rule: () => document.getElementById(ids.pattern),
       person: () => form.current?.querySelector<HTMLElement>("input[name=person]:checked"),
-      room: () => document.getElementById(ids.roomField),
+      place: () => document.getElementById(ids.placeField),
     }[field]();
     target?.focus();
   };
@@ -252,7 +251,7 @@ export function EditorForm({
     event.preventDefault();
     void once(async () => {
       setProblems({});
-      const body = inputOf(draft, today, taskId ? { chosen: roomChosen } : undefined);
+      const body = inputOf(draft, today, taskId ? { chosen: placeChosen } : undefined);
       if (draft.title.trim() === "") {
         setProblems({ title: t("screens.editor.noteTitle") });
         return focus("title");
@@ -310,8 +309,8 @@ export function EditorForm({
                   ? refusedFieldOf(draft, today, error instanceof ServerMessage ? error.field : undefined)
                   : refusal === "member_not_found"
                     ? "person"
-                    : refusal === "room_not_found"
-                      ? "room"
+                    : refusal === "place_not_found"
+                      ? "place"
                       : "save";
         // The server's words when it gave them, for the refusals it makes on purpose; ours for anything else.
         const text =
@@ -326,7 +325,6 @@ export function EditorForm({
   }
 
   const person = members.find((member) => member.id === draft.assigneeId);
-  const room = rooms.find((other) => other.id === draft.roomId);
   const dateLabel = draft.mode === "deadline" ? t("screens.editor.deadline") : t("screens.editor.scheduledDay");
   const noteIds = {
     title: `${ids.title}-note`,
@@ -342,7 +340,7 @@ export function EditorForm({
     from: `${ids.from}-note`,
     rule: `${ids.pattern}-note`,
     person: `${ids.person}-note`,
-    room: `${ids.room}-note`,
+    place: `${ids.place}-note`,
     save: `${ids.save}-note`,
   };
   /** What a field says about its note: marked invalid, and described by it, while there is one. */
@@ -362,7 +360,6 @@ export function EditorForm({
     day: aboutNote("day"),
     from: aboutNote("from"),
     rule: aboutNote("rule"),
-    room: aboutNote("room"),
   };
   /** What a field says while a save is on its way: read-only, and busy for a reader. */
   const busy = { readOnly: saving, "aria-disabled": saving || undefined };
@@ -495,8 +492,8 @@ export function EditorForm({
         {person ? <Chip variant="person" name={person.name} color={person.colour} /> : <Chip variant="nobody" />}
       </div>
       <div className={styles.fact}>
-        <Label>{t("screens.editor.factRoom")}</Label>
-        {room ? <Chip variant="room" name={room.name} /> : <Chip variant="noRoom" />}
+        <Label>{t("screens.editor.factPlace")}</Label>
+        {place ? <Chip variant="room" name={place.name} /> : <Chip variant="noPlace" />}
       </div>
     </div>
   );
@@ -876,25 +873,15 @@ export function EditorForm({
             <EditorNote id={noteIds.person} text={problems.person} />
           </div>
           <div className={styles.field}>
-            <label className={styles.fieldLabel} htmlFor={ids.roomField}>
-              {t("screens.editor.room")}
-            </label>
-            <Select
-              block
-              id={ids.roomField}
-              value={draft.roomId}
-              aria-disabled={saving || undefined}
-              {...about.room}
-              onChange={(event) => change({ roomId: event.target.value })}
-            >
-              <option value="">{t("chip.noRoom")}</option>
-              {rooms.map((other) => (
-                <option key={other.id} value={other.id}>
-                  {other.name}
-                </option>
-              ))}
-            </Select>
-            <EditorNote id={noteIds.room} text={problems.room} />
+            <PlaceField
+              id={ids.placeField}
+              places={places}
+              value={draft.placeId}
+              busy={saving}
+              describedBy={problems.place ? noteIds.place : undefined}
+              onChange={(placeId) => change({ placeId })}
+            />
+            <EditorNote id={noteIds.place} text={problems.place} />
           </div>
         </div>
       </Panel>
