@@ -1177,6 +1177,57 @@ paths:
           $ref: "#/components/responses/TooManyRequests"
         "503":
           $ref: "#/components/responses/SearchBusy"
+  /api/v1/expiring-items:
+    get:
+      operationId: listExpiringItems
+      summary: List the items expiring soon
+      description: >-
+        Returns the items whose expiry date is in the next 7 days or has
+        passed, the nearest date first (items of the same date by name), each
+        with its path from Home. "Today" is the day in the household's time
+        zone, given as today: an item expires soon when its expires_on is
+        today + 7 days or earlier, however long ago. Items with no expiry date
+        are not on the list. At most 200 items: more is true when there are
+        others. To take an item off the list, edit its expiry date
+        (updateItem) or delete it. Needs a signed-in member; any member may
+        use it.
+      tags: [items]
+      x-mcp-group: things
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The list. Empty when no item belongs on it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExpiringItems"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
+  /api/v1/low-items:
+    get:
+      operationId: listLowItems
+      summary: List the items running low
+      description: >-
+        Returns the items that have fewer than the minimum they are to be kept
+        at (both a quantity and a minimum, and quantity below minimum), by
+        name, each with its path from Home. An item that is not counted or has
+        no minimum is never on the list. At most 200 items: more is true when
+        there are others. To count an item up, use changeItemQuantity. Needs a
+        signed-in member; any member may use it.
+      tags: [items]
+      x-mcp-group: things
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: The list. Empty when no item belongs on it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LowItems"
+        "401":
+          $ref: "#/components/responses/NotSignedIn"
   /api/v1/members:
     get:
       operationId: listMembers
@@ -4102,6 +4153,78 @@ components:
         name:
           type: string
           example: Garage
+    LocatedItem:
+      type: object
+      description: An item on a list of the whole household, with where it is.
+      required: [id, place_id, name, path]
+      properties:
+        id:
+          type: string
+          format: uuid
+        place_id:
+          type: string
+          format: uuid
+          description: The place it is kept in.
+        name:
+          type: string
+          example: Drill
+        quantity:
+          type: integer
+          minimum: 0
+          maximum: 9999
+          description: How many there are. Absent when it is not counted.
+        minimum:
+          type: integer
+          minimum: 0
+          maximum: 9999
+          description: The quantity to keep at least. Absent when there is none.
+        expires_on:
+          type: string
+          format: date
+          description: >-
+            Its expiry date, a day in the household's time zone. It may have
+            passed. Absent when there is none.
+          example: "2027-03-02"
+        path:
+          type: array
+          description: >-
+            The places from Home down, Home first; the last one is the place
+            the item is in.
+          minItems: 1
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/PathPlace"
+    ExpiringItems:
+      type: object
+      required: [today, items, more]
+      properties:
+        today:
+          type: string
+          format: date
+          description: The household's day that the list was made for.
+          example: "2027-03-01"
+        items:
+          type: array
+          description: The nearest expiry date first.
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/LocatedItem"
+        more:
+          type: boolean
+          description: True when more items belong on the list than the 200 returned.
+    LowItems:
+      type: object
+      required: [items, more]
+      properties:
+        items:
+          type: array
+          description: By name.
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/LocatedItem"
+        more:
+          type: boolean
+          description: True when more items belong on the list than the 200 returned.
     HouseholdMember:
       type: object
       description: >-
