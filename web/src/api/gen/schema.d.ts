@@ -189,7 +189,7 @@ export interface paths {
         put?: never;
         /**
          * Add a place
-         * @description Adds a place inside another one (parent_id), last among the places there. To add a room, send the id of Home. A path holds at most 10 places, Home included, and a household at most 2000 places, Home included. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).
+         * @description Adds a place inside another one (parent_id), last among the places there. To add a room, send the id of Home. A path holds at most 10 places, Home included, and a household at most 2000 places, Home included. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).
          */
         post: operations["createPlace"];
         delete?: never;
@@ -213,14 +213,14 @@ export interface paths {
         post?: never;
         /**
          * Delete a place
-         * @description Deletes a place. The places directly inside it move up one level, to the place that held it: they take its spot there, in their order, each with everything inside it. Its own tasks move up too; when the place is a room (directly under Home), they are left without a room. It cannot be undone. Home cannot be deleted. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).
+         * @description Deletes a place. The places directly inside it move up one level, to the place that held it: they take its spot there, in their order, each with everything inside it. The items kept in it move up too, to the place that held it. Its own tasks move up as well; when the place is a room (directly under Home), they are left without a room. It cannot be undone. Home cannot be deleted. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).
          */
         delete: operations["deletePlace"];
         options?: never;
         head?: never;
         /**
          * Rename a place
-         * @description Changes the name of a place, Home included. The same rules as for a new place apply; giving a place its own name in another case ("kitchen" to "Kitchen") is allowed. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).
+         * @description Changes the name of a place, Home included. The same rules as for a new place apply; giving a place its own name in another case ("kitchen" to "Kitchen") is allowed. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).
          */
         patch: operations["renamePlace"];
         trace?: never;
@@ -238,7 +238,7 @@ export interface paths {
         get?: never;
         /**
          * Move a place into another place
-         * @description Moves a place, with everything inside it, into another place (parent_id), last among the places there. To make it a room, send the id of Home. Its tasks stay with it. Sending the parent it already has changes nothing, its spot included, and is not an error. Home cannot be moved. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).
+         * @description Moves a place, with everything inside it, into another place (parent_id), last among the places there. To make it a room, send the id of Home. Its items and tasks stay with it. Sending the parent it already has changes nothing, its spot included, and is not an error. Home cannot be moved. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).
          */
         put: operations["movePlace"];
         post?: never;
@@ -261,9 +261,149 @@ export interface paths {
         get?: never;
         /**
          * Put the places inside a place in a new order
-         * @description Sets the order of the places directly inside a place (placeId; Home to order the rooms). The body holds the id of every place directly inside it, once each, in the wanted order. If the list is not exactly what the place holds now (a place was added, moved or deleted since the client read the list) nothing changes and the answer is 409 with code places_changed: read the list again. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).
+         * @description Sets the order of the places directly inside a place (placeId; Home to order the rooms). The body holds the id of every place directly inside it, once each, in the wanted order. If the list is not exactly what the place holds now (a place was added, moved or deleted since the client read the list) nothing changes and the answer is 409 with code places_changed: read the list again. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (changes to places and items count together).
          */
         put: operations["reorderPlaces"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/{placeId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a place of the household. */
+                placeId: components["parameters"]["PlaceId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the items of a place
+         * @description Returns the items kept directly in a place (placeId; Home for what is somewhere in the house), by name, ignoring case and accents. What is in the places inside it is not included: ask for each of them. An item's notes are left out: read the item with getItem. Needs a signed-in member; any member may use it.
+         */
+        get: operations["listItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an item
+         * @description Adds an item, a thing the household owns, to a place (place_id, from the list of places; Home when it is only somewhere in the house). It can have notes, a quantity, a minimum quantity to keep and an expiry date. Two items may have the same name, even in the same place. A household has at most 20000 items. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).
+         */
+        post: operations["createItem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{itemId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an item of the household. */
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Read an item
+         * @description Returns an item with everything it has, its notes included. A deleted item is not found. Needs a signed-in member; any member may use it.
+         */
+        get: operations["getItem"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete an item
+         * @description Deletes an item. It leaves its place and the search at once, cannot be undone and is not found by any operation from then on. Ask the person before deleting. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).
+         */
+        delete: operations["deleteItem"];
+        options?: never;
+        head?: never;
+        /**
+         * Edit an item
+         * @description Changes only the fields sent; a field left out keeps its stored value. Empty notes remove the notes; no_quantity, no_minimum and no_expiry remove those values. To count up or down from what is stored, use changeItemQuantity instead of sending a quantity. To put the item in another place, use moveItem. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).
+         */
+        patch: operations["updateItem"];
+        trace?: never;
+    };
+    "/api/v1/items/{itemId}/place": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an item of the household. */
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Move an item to another place
+         * @description Puts an item in another place (place_id, from the list of places; Home is one). Nothing else about it changes. Sending the place it already is in changes nothing and is not an error. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).
+         */
+        put: operations["moveItem"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{itemId}/quantity-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an item of the household. */
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Count an item up or down
+         * @description Adds delta to an item's quantity: 1 for one more, -3 for three fewer. The sum is made on the quantity stored at that moment, so changes made at once by several members all count. Several presses may be sent as one change. The item must have a quantity; set a first one with updateItem. Any signed-in member may do it. Every connection of the household receives an items.changed message. Limited per member (changes to places and items count together).
+         */
+        post: operations["changeItemQuantity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find an item or a place
+         * @description Finds the household's items and places by name, the closest first, each with its path from Home. It ignores case and accents, finds a part of a name, and accepts one mistake in a word (a wrong, missing or extra letter, or two swapped) when the word has 4 letters or more. With several words, a name must match each of them, in any order. At most 50 results. Notes are not searched. Needs a signed-in member; any member may use it. Limited per member.
+         */
+        get: operations["searchThings"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -824,7 +964,7 @@ export interface components {
             version: string;
         };
         /** @description A message the server pushes over the live connection (openLive), told apart by its type. The browser never sends one. */
-        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"] | components["schemas"]["WSPlacesChanged"] | components["schemas"]["WSTasksChanged"] | components["schemas"]["WSMembersChanged"] | components["schemas"]["WSInvitesChanged"] | components["schemas"]["WSHouseholdChanged"] | components["schemas"]["WSAgentSettingsChanged"] | components["schemas"]["WSAgentTokensChanged"] | components["schemas"]["WSDevicesChanged"];
+        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"] | components["schemas"]["WSPlacesChanged"] | components["schemas"]["WSItemsChanged"] | components["schemas"]["WSTasksChanged"] | components["schemas"]["WSMembersChanged"] | components["schemas"]["WSInvitesChanged"] | components["schemas"]["WSHouseholdChanged"] | components["schemas"]["WSAgentSettingsChanged"] | components["schemas"]["WSAgentTokensChanged"] | components["schemas"]["WSDevicesChanged"];
         /** @description Sent to the connection that just opened, as its first message. Carries the server's version, so the app can tell whether a new version is out. */
         WSHello: {
             /**
@@ -855,13 +995,21 @@ export interface components {
              */
             type: "session.ended";
         };
-        /** @description Sent to every connection of the household when its places changed (one was added, renamed, moved, put in another order or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads the places again with listPlaces, so the tree it shows always follows the last change. A task's room can change with it, so Now, Upcoming, the list of tasks and an open task are read again too. */
+        /** @description Sent to every connection of the household when its places changed (one was added, renamed, moved, put in another order or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads the places again with listPlaces, so the tree it shows always follows the last change. A task's room can change with it, so Now, Upcoming, the list of tasks and an open task are read again too. An item's path can change, and the items of a deleted place move up, so the items and search results on screen are read again as well. */
         WSPlacesChanged: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
             type: "places.changed";
+        };
+        /** @description Sent to every connection of the household when its items changed (one was added, edited, counted, moved or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads again the items, the open item and the search results it shows. Deleting a place moves items too, and sends only places.changed. */
+        WSItemsChanged: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "items.changed";
         };
         /** @description Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, the list of tasks, and an open task again. Pausing, resuming and deleting a task send it too. */
         WSTasksChanged: {
@@ -1240,6 +1388,145 @@ export interface components {
             /** @description The id of every place directly inside the place, once each, in the wanted order. */
             place_ids: string[];
         };
+        /** @description A thing the household owns, kept in one place. */
+        Item: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The place it is kept in.
+             */
+            place_id: string;
+            /** @example Drill */
+            name: string;
+            /** @description Absent when there are none. */
+            notes?: string;
+            /** @description How many there are. Absent when it is not counted. */
+            quantity?: number;
+            /** @description The quantity to keep at least. Absent when there is none. */
+            minimum?: number;
+            /**
+             * Format: date
+             * @description Its expiry date, a day in the household's time zone. It may have passed. Absent when there is none.
+             * @example 2027-03-02
+             */
+            expires_on?: string;
+        };
+        /** @description An item as a list shows it, without its notes. */
+        ItemRow: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The place it is kept in.
+             */
+            place_id: string;
+            /** @example Drill */
+            name: string;
+            /** @description How many there are. Absent when it is not counted. */
+            quantity?: number;
+            /** @description The quantity to keep at least. Absent when there is none. */
+            minimum?: number;
+            /**
+             * Format: date
+             * @description Its expiry date, a day in the household's time zone. It may have passed. Absent when there is none.
+             * @example 2027-03-02
+             */
+            expires_on?: string;
+        };
+        /** @description The items of a place. */
+        Items: components["schemas"]["ItemRow"][];
+        CreateItemRequest: {
+            /**
+             * Format: uuid
+             * @description The place it is kept in, from the list of places; Home is one.
+             */
+            place_id: string;
+            name: components["schemas"]["ItemName"];
+            notes?: components["schemas"]["ItemNotes"];
+            /** @description How many there are. Leave it out for none. */
+            quantity?: number;
+            /** @description The quantity to keep at least. Leave it out for none. */
+            minimum?: number;
+            /**
+             * Format: date
+             * @description The expiry date, a day in the household's time zone, past days included; not before the year 1900. Leave it out for none.
+             * @example 2027-03-02
+             */
+            expires_on?: string;
+        };
+        /** @description The fields to change. Each one left out keeps its stored value. */
+        UpdateItemRequest: {
+            name?: components["schemas"]["ItemName"];
+            notes?: components["schemas"]["ItemNotes"];
+            /** @description How many there are. Left out, it stays as stored. */
+            quantity?: number;
+            /** @description The quantity to keep at least. Left out, it stays as stored. */
+            minimum?: number;
+            /**
+             * Format: date
+             * @description The expiry date, a day in the household's time zone, past days included; not before the year 1900. Left out, it stays as stored.
+             * @example 2027-03-02
+             */
+            expires_on?: string;
+            /** @description True to remove the quantity; quantity is then ignored. Left out or false, it changes nothing. */
+            no_quantity?: boolean;
+            /** @description True to remove the minimum; minimum is then ignored. Left out or false, it changes nothing. */
+            no_minimum?: boolean;
+            /** @description True to remove the expiry date; expires_on is then ignored. Left out or false, it changes nothing. */
+            no_expiry?: boolean;
+        };
+        MoveItemRequest: {
+            /**
+             * Format: uuid
+             * @description The place to put it in, from the list of places; Home is one.
+             */
+            place_id: string;
+        };
+        ChangeItemQuantityRequest: {
+            /**
+             * @description What to add to the quantity; negative to take away. Not 0.
+             * @example 1
+             */
+            delta: number;
+        };
+        /**
+         * @description The item's name, cleaned and checked like a task's title (see TaskTitle): 1 to 120 characters once spaces are unified and trimmed, with at least one visible one and no control or invisible character. Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 600 characters as sent. Two items may have the same name.
+         * @example Drill
+         */
+        ItemName: string;
+        /**
+         * @description Plain text, cleaned and checked like a task's notes (see TaskNotes): up to 2000 characters, line breaks allowed. Otherwise it is refused with 422 and code invalid_notes. Empty, or only spaces and line breaks, means no notes. At most 4000 characters as sent.
+         * @example The charger is in the same box.
+         */
+        ItemNotes: string;
+        SearchResults: {
+            /** @description The closest first. */
+            results: components["schemas"]["SearchResult"][];
+            /** @description True when more was found than the 50 returned. A longer search text narrows it. */
+            more: boolean;
+        };
+        SearchResult: {
+            kind: components["schemas"]["SearchResultKind"];
+            /**
+             * Format: uuid
+             * @description The id of the item or of the place, as kind says.
+             */
+            id: string;
+            /** @example Drill */
+            name: string;
+            /** @description The places from Home down, Home first. For an item it ends with the place the item is in, for a place with the place itself: the last one is always the place to open. */
+            path: components["schemas"]["PathPlace"][];
+        };
+        /** @enum {string} */
+        SearchResultKind: "item" | "place";
+        /** @description A place of a path. */
+        PathPlace: {
+            /** Format: uuid */
+            id: string;
+            /** @example Garage */
+            name: string;
+        };
         /** @description A member of the household, as others see them: no email, no settings. */
         HouseholdMember: {
             /** Format: uuid */
@@ -1564,7 +1851,7 @@ export interface components {
         /** @description Optional notes. The text is normalised (Unicode NFC), every line ending becomes one line break and every kind of space an ordinary space (runs of spaces are kept). Up to 2000 characters once the surrounding spaces and blank lines are removed, with no control character other than a line break and no invisible character, by the title's rule (see TaskTitle); otherwise refused with 422 and code invalid_notes. Empty, or only spaces and line breaks, means no notes; only invisible characters is refused. At most 4000 characters as sent. */
         TaskNotes: string;
         /**
-         * @description The group a tool is shown in, on the House screen and when creating a token: reading (what only reads, places excepted), tasks, things (the places of the home, reading them included), and you (the member's own settings).
+         * @description The group a tool is shown in, on the House screen and when creating a token: reading (what only reads, things excepted), tasks, things (the places and items of the home, reading and finding them included), and you (the member's own settings).
          * @enum {string}
          */
         AgentToolGroup: "reading" | "tasks" | "things" | "you";
@@ -1758,7 +2045,34 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The household's places are being changed by other requests, or, for a deletion, its tasks are (deleting a place also changes the tasks in it), and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again. */
+        /** @description There is no such item in the household (code item_not_found). A deleted item and an item of another household get the same answer. */
+        ItemNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The request fits the contract but a rule refuses it. Nothing was changed. The code says why: invalid_name (see ItemName), invalid_notes (see ItemNotes), invalid_expiry (a date before the year 1900) or place_not_found (place_id is not a place of the household; a place of another household gets the same answer). The message is translated. The field is named in the log, never its value. */
+        InvalidItem: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The search could not be made in time (code unavailable). Try again. */
+        SearchBusy: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The household's places or items are being changed by other requests, or, for the deletion of a place, its tasks are (deleting a place also changes the tasks in it), and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again. */
         PlacesBusy: {
             headers: {
                 [name: string]: unknown;
@@ -1928,6 +2242,8 @@ export interface components {
     parameters: {
         /** @description The id of a place of the household. */
         PlaceId: string;
+        /** @description The id of an item of the household. */
+        ItemId: string;
         /** @description The id of a task of the household. */
         TaskId: string;
         /** @description The id of an occurrence of the household, as Now gives it (occurrence_id). */
@@ -2650,6 +2966,340 @@ export interface operations {
             };
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["PlacesBusy"];
+        };
+    };
+    listItems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a place of the household. */
+                placeId: components["parameters"]["PlaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The items of the place. Empty when it holds none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Items"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["PlaceNotFound"];
+        };
+    };
+    createItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateItemRequest"];
+            };
+        };
+        responses: {
+            /** @description The item was added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            /** @description Nothing was added: the household already has 20000 items (code too_many_items). The message is translated. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["InvalidItem"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["PlacesBusy"];
+        };
+    };
+    getItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an item of the household. */
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["ItemNotFound"];
+        };
+    };
+    deleteItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an item of the household. */
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item is gone. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["ItemNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["PlacesBusy"];
+        };
+    };
+    updateItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an item of the household. */
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateItemRequest"];
+            };
+        };
+        responses: {
+            /** @description The item, after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["ItemNotFound"];
+            422: components["responses"]["InvalidItem"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["PlacesBusy"];
+        };
+    };
+    moveItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an item of the household. */
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveItemRequest"];
+            };
+        };
+        responses: {
+            /** @description The item, after the move. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["ItemNotFound"];
+            /** @description place_id is not a place of the household (code place_not_found). A place of another household gets the same answer. Nothing was changed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["PlacesBusy"];
+        };
+    };
+    changeItemQuantity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of an item of the household. */
+                itemId: components["parameters"]["ItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeItemQuantityRequest"];
+            };
+        };
+        responses: {
+            /** @description The item, with its new quantity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["ItemNotFound"];
+            /** @description Nothing was changed. The code says why: quantity_out_of_range (the result would be below 0 or above 9999) or no_quantity (the item has no quantity to count from). The message is translated. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description delta is 0 (code invalid_quantity_change). Nothing was changed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["PlacesBusy"];
+        };
+    };
+    searchThings: {
+        parameters: {
+            query: {
+                /**
+                 * @description What to look for, 1 to 120 characters. One with no letter and no digit finds nothing.
+                 * @example drill
+                 */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was found, the closest first. Empty when nothing was. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SearchResults"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["SearchBusy"];
         };
     };
     listMembers: {

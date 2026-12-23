@@ -28,10 +28,17 @@ export const zWsSessionEnded = z.object({
 });
 
 /**
- * Sent to every connection of the household when its places changed (one was added, renamed, moved, put in another order or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads the places again with listPlaces, so the tree it shows always follows the last change. A task's room can change with it, so Now, Upcoming, the list of tasks and an open task are read again too.
+ * Sent to every connection of the household when its places changed (one was added, renamed, moved, put in another order or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads the places again with listPlaces, so the tree it shows always follows the last change. A task's room can change with it, so Now, Upcoming, the list of tasks and an open task are read again too. An item's path can change, and the items of a deleted place move up, so the items and search results on screen are read again as well.
  */
 export const zWsPlacesChanged = z.object({
     type: z.enum(['places.changed'])
+});
+
+/**
+ * Sent to every connection of the household when its items changed (one was added, edited, counted, moved or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads again the items, the open item and the search results it shows. Deleting a place moves items too, and sends only places.changed.
+ */
+export const zWsItemsChanged = z.object({
+    type: z.enum(['items.changed'])
 });
 
 /**
@@ -360,6 +367,7 @@ export const zWsMessage = z.discriminatedUnion('type', [
     z.extend(zWsMeUpdated, { type: z.literal('me.updated') }),
     z.extend(zWsSessionEnded, { type: z.literal('session.ended') }),
     z.extend(zWsPlacesChanged, { type: z.literal('places.changed') }),
+    z.extend(zWsItemsChanged, { type: z.literal('items.changed') }),
     z.extend(zWsTasksChanged, { type: z.literal('tasks.changed') }),
     z.extend(zWsMembersChanged, { type: z.literal('members.changed') }),
     z.extend(zWsInvitesChanged, { type: z.literal('invites.changed') }),
@@ -411,6 +419,99 @@ export const zRenamePlaceRequest = z.object({
 
 export const zReorderPlacesRequest = z.object({
     place_ids: z.array(z.uuid()).check(z.maxLength(2000))
+});
+
+/**
+ * A thing the household owns, kept in one place.
+ */
+export const zItem = z.object({
+    id: z.uuid(),
+    place_id: z.uuid(),
+    name: z.string(),
+    notes: z.optional(z.string()),
+    quantity: z.optional(z.int().check(z.gte(0), z.lte(9999))),
+    minimum: z.optional(z.int().check(z.gte(0), z.lte(9999))),
+    expires_on: z.optional(z.iso.date())
+});
+
+/**
+ * An item as a list shows it, without its notes.
+ */
+export const zItemRow = z.object({
+    id: z.uuid(),
+    place_id: z.uuid(),
+    name: z.string(),
+    quantity: z.optional(z.int().check(z.gte(0), z.lte(9999))),
+    minimum: z.optional(z.int().check(z.gte(0), z.lte(9999))),
+    expires_on: z.optional(z.iso.date())
+});
+
+/**
+ * The items of a place.
+ */
+export const zItems = z.array(zItemRow).check(z.maxLength(20000));
+
+export const zMoveItemRequest = z.object({
+    place_id: z.uuid()
+});
+
+export const zChangeItemQuantityRequest = z.object({
+    delta: z.int().check(z.gte(-9999), z.lte(9999))
+});
+
+/**
+ * The item's name, cleaned and checked like a task's title (see TaskTitle): 1 to 120 characters once spaces are unified and trimmed, with at least one visible one and no control or invisible character. Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 600 characters as sent. Two items may have the same name.
+ */
+export const zItemName = z.string().check(z.minLength(1), z.maxLength(600));
+
+/**
+ * Plain text, cleaned and checked like a task's notes (see TaskNotes): up to 2000 characters, line breaks allowed. Otherwise it is refused with 422 and code invalid_notes. Empty, or only spaces and line breaks, means no notes. At most 4000 characters as sent.
+ */
+export const zItemNotes = z.string().check(z.maxLength(4000));
+
+export const zCreateItemRequest = z.object({
+    place_id: z.uuid(),
+    name: zItemName,
+    notes: z.optional(zItemNotes),
+    quantity: z.optional(z.int().check(z.gte(0), z.lte(9999))),
+    minimum: z.optional(z.int().check(z.gte(0), z.lte(9999))),
+    expires_on: z.optional(z.iso.date())
+});
+
+/**
+ * The fields to change. Each one left out keeps its stored value.
+ */
+export const zUpdateItemRequest = z.object({
+    name: z.optional(zItemName),
+    notes: z.optional(zItemNotes),
+    quantity: z.optional(z.int().check(z.gte(0), z.lte(9999))),
+    minimum: z.optional(z.int().check(z.gte(0), z.lte(9999))),
+    expires_on: z.optional(z.iso.date()),
+    no_quantity: z.optional(z.boolean()),
+    no_minimum: z.optional(z.boolean()),
+    no_expiry: z.optional(z.boolean())
+});
+
+export const zSearchResultKind = z.enum(['item', 'place']);
+
+/**
+ * A place of a path.
+ */
+export const zPathPlace = z.object({
+    id: z.uuid(),
+    name: z.string()
+});
+
+export const zSearchResult = z.object({
+    kind: zSearchResultKind,
+    id: z.uuid(),
+    name: z.string(),
+    path: z.array(zPathPlace).check(z.minLength(1), z.maxLength(10))
+});
+
+export const zSearchResults = z.object({
+    results: z.array(zSearchResult).check(z.maxLength(50)),
+    more: z.boolean()
 });
 
 /**
@@ -646,7 +747,7 @@ export const zTaskInput = z.object({
 });
 
 /**
- * The group a tool is shown in, on the House screen and when creating a token: reading (what only reads, places excepted), tasks, things (the places of the home, reading them included), and you (the member's own settings).
+ * The group a tool is shown in, on the House screen and when creating a token: reading (what only reads, things excepted), tasks, things (the places and items of the home, reading and finding them included), and you (the member's own settings).
  */
 export const zAgentToolGroup = z.enum([
     'reading',
@@ -797,6 +898,11 @@ export const zError = z.object({
 export const zPlaceId = z.uuid();
 
 /**
+ * The id of an item of the household.
+ */
+export const zItemId = z.uuid();
+
+/**
  * The id of a task of the household.
  */
 export const zTaskId = z.uuid();
@@ -935,6 +1041,82 @@ export const zReorderPlacesPath = z.object({
  * The places directly inside the place, in their new order.
  */
 export const zReorderPlacesResponse = zPlaces;
+
+export const zListItemsPath = z.object({
+    placeId: z.uuid()
+});
+
+/**
+ * The items of the place. Empty when it holds none.
+ */
+export const zListItemsResponse = zItems;
+
+export const zCreateItemBody = zCreateItemRequest;
+
+/**
+ * The item was added.
+ */
+export const zCreateItemResponse = zItem;
+
+export const zDeleteItemPath = z.object({
+    itemId: z.uuid()
+});
+
+/**
+ * The item is gone.
+ */
+export const zDeleteItemResponse = z.void();
+
+export const zGetItemPath = z.object({
+    itemId: z.uuid()
+});
+
+/**
+ * The item.
+ */
+export const zGetItemResponse = zItem;
+
+export const zUpdateItemBody = zUpdateItemRequest;
+
+export const zUpdateItemPath = z.object({
+    itemId: z.uuid()
+});
+
+/**
+ * The item, after the change.
+ */
+export const zUpdateItemResponse = zItem;
+
+export const zMoveItemBody = zMoveItemRequest;
+
+export const zMoveItemPath = z.object({
+    itemId: z.uuid()
+});
+
+/**
+ * The item, after the move.
+ */
+export const zMoveItemResponse = zItem;
+
+export const zChangeItemQuantityBody = zChangeItemQuantityRequest;
+
+export const zChangeItemQuantityPath = z.object({
+    itemId: z.uuid()
+});
+
+/**
+ * The item, with its new quantity.
+ */
+export const zChangeItemQuantityResponse = zItem;
+
+export const zSearchThingsQuery = z.object({
+    q: z.string().check(z.minLength(1), z.maxLength(120))
+});
+
+/**
+ * What was found, the closest first. Empty when nothing was.
+ */
+export const zSearchThingsResponse = zSearchResults;
 
 /**
  * The members, the oldest first.
