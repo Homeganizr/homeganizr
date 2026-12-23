@@ -62,13 +62,19 @@ describe("the tree", () => {
     await listed();
     expect(drawn()).toEqual(["Home", "Kitchen", "Garage", "Cupboard", "Shelf", "Attic"]);
     expect(screen.queryByRole("button", { name: "Move Home" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: "Close Garage" }));
+    const fold = screen.getByRole("button", { name: "Places inside Garage" });
+    expect(fold).toHaveAttribute("aria-expanded", "true");
+    await user.click(fold);
     expect(drawn()).toEqual(["Home", "Kitchen", "Garage", "Attic"]);
-    expect(screen.getByRole("button", { name: "Open Garage" })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: "Places inside Garage" })).toBe(fold);
+    expect(fold).toHaveAttribute("aria-expanded", "false");
     await user.click(screen.getByRole("link", { name: "Kitchen" }));
     await screen.findByRole("heading", { level: 1, name: "Kitchen" });
     await user.click(within(screen.getByRole("navigation", { name: "Path" })).getByRole("link", { name: "Things" }));
-    await screen.findByRole("button", { name: "Open Garage" });
+    expect(await screen.findByRole("button", { name: "Places inside Garage" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
   });
 
   test("is reached from the menu, between All tasks and House", async () => {

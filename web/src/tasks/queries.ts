@@ -822,7 +822,7 @@ export function refusalOf(error: unknown): TaskRefusal {
 }
 
 /**
- * Creates the task (no `taskId`) or replaces it (a PUT: every field is sent, a field left out is emptied). Throws a
+ * Creates the task (no `taskId`) or replaces it (a PUT: a field left out is emptied, except the policy and the place). Throws a
  * ServerMessage when the server refuses. Now and the task are read again once it is saved.
  */
 export function useSaveTask(taskId: string | undefined) {

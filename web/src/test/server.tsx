@@ -118,7 +118,16 @@ const optionalBodies: Record<string, readonly string[]> = {
   "POST /api/v1/agent-tokens": ["tools", "lifetime_days"],
 };
 
-const taskInputProperties = ["title", "notes", "schedule", "miss_policy", "assignee_id", "room_id", "time_of_day"];
+const taskInputProperties = [
+  "title",
+  "notes",
+  "schedule",
+  "miss_policy",
+  "assignee_id",
+  "room_id",
+  "no_room",
+  "time_of_day",
+];
 
 /** What is wrong with a request body against the contract, or null. */
 function bodyProblem(key: string, body: unknown): string | null {

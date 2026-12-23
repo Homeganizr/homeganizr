@@ -11,6 +11,22 @@
   padding: 14px 14px 10px;
   border-bottom: 2px solid var(--border-line);
 }
+.search {
+  position: relative;
+}
+.search input {
+  padding-left: 40px;
+}
+.searchIcon {
+  position: absolute;
+  top: 50%;
+  left: 13px;
+  width: 16px;
+  height: 16px;
+  margin-top: -8px;
+  fill: var(--text-faint);
+  pointer-events: none;
+}
 .path {
   display: flex;
   flex-wrap: wrap;

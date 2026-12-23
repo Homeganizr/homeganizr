@@ -2,9 +2,6 @@
 .board {
   max-width: 720px;
 }
-.head {
-  margin-bottom: var(--space-4);
-}
 .rows,
 .tree {
   display: grid;
@@ -98,7 +95,14 @@
   font-size: 1.0625rem;
   font-weight: 700;
   color: var(--text-strong);
+  text-decoration: none;
   overflow-wrap: anywhere;
+}
+@media (hover: hover) {
+  .name:hover {
+    color: var(--state-lit);
+    text-decoration: underline;
+  }
 }
 .row .fold {
   flex: none;
@@ -147,13 +151,20 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 8px;
+  gap: 2px var(--space-2);
   margin-bottom: var(--space-4);
   font-size: var(--fs-small);
   color: var(--text-dim);
 }
+/* The separator is its own item, so it has the same space on both sides. */
+.crumbs span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
 .crumbs span::before {
-  content: "› ";
+  content: "›";
 }
 .crumbs a {
   display: inline-block;

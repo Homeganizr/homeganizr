@@ -5,6 +5,7 @@ import { Button, ButtonLink } from "../../components/Button/Button";
 import { Dialog } from "../../components/Dialog/Dialog";
 import { EmptyState } from "../../components/EmptyState/EmptyState";
 import { Heading, Label } from "../../components/Type/Type";
+import { SectionHeader } from "../../components/SectionHeader/SectionHeader";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { refusalOf, useDeletePlace, useMovePlace, usePlaces, type Place } from "../../places/queries";
 import { chainOf, childrenOf, clashOnDelete, pathLimit } from "../../places/tree";
@@ -263,11 +264,7 @@ function Found({ place, places, readAt, say, hold }: FoundProps) {
       </div>
 
       <section className={styles.board} aria-labelledby={headingId}>
-        <div className={styles.head}>
-          <Heading look="h2" as="h2" id={headingId}>
-            {t("places.insideTitle")}
-          </Heading>
-        </div>
+        <SectionHeader id={headingId} title={t("places.insideTitle")} />
         <p id={helpId} className="sr-only">
           {t("places.handleHelp")}
         </p>

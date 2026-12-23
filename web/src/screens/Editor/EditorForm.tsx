@@ -90,7 +90,13 @@ export type EditorFormProps = {
   onDeleting: (active: boolean) => void;
   completions?: TaskCompletion[];
   /** For a task that exists: what the server says of it now (read again after a live signal, never copied into the form). */
-  current?: { title: string; paused: boolean; repeats: boolean };
+  current?: {
+    /** The task's room as last read ("" for none). */
+    roomId: string;
+    title: string;
+    paused: boolean;
+    repeats: boolean;
+  };
 };
 
 /**
@@ -116,6 +122,7 @@ export function EditorForm({
   const form = useRef<HTMLFormElement>(null);
   const format = useFormat();
   const [typed, setDraft] = useState(initial);
+  const [roomChosen, setRoomChosen] = useState(false);
   const [problems, setProblems] = useState<Problems>({});
   const [saving, setSaving] = useState(false);
   const ids = {
@@ -175,7 +182,10 @@ export function EditorForm({
         gone.add(field),
       );
     if ("assigneeId" in patch) gone.add("person");
-    if ("roomId" in patch) gone.add("room");
+    if ("roomId" in patch) {
+      gone.add("room");
+      setRoomChosen(true);
+    }
     if (gone.size > 0)
       setProblems((was) =>
         Object.keys(was).some((field) => gone.has(field as Field))
@@ -189,6 +199,9 @@ export function EditorForm({
     mounted.current = true;
     return () => void (mounted.current = false);
   }, []);
+  // A room the member never touched shows the task's as it was last read, not as the form was filled: the task's place
+  // may have moved to another room since. A save says nothing about it, so the server keeps the place.
+  const askedRoom = roomChosen ? typed.roomId : (current?.roomId ?? typed.roomId);
   // A person or a room removed elsewhere while the form is open falls back, visibly, to Nobody or No room, and that is
   // what is saved.
   const rooms = roomsOf(places);
@@ -196,7 +209,7 @@ export function EditorForm({
     ...typed,
     assigneeId: members.some((member) => member.id === typed.assigneeId) ? typed.assigneeId : "",
     // A room moved deeper is followed to the room it now sits in; a deleted one falls back to No room.
-    roomId: roomIdOf(places, typed.roomId),
+    roomId: roomIdOf(places, askedRoom),
   };
   const missing = problemOf(draft, today);
   const missingTime = hasDay(draft) && draft.hasTime && !draft.timeOfDay;
@@ -239,7 +252,7 @@ export function EditorForm({
     event.preventDefault();
     void once(async () => {
       setProblems({});
-      const body = inputOf(draft, today);
+      const body = inputOf(draft, today, taskId ? { chosen: roomChosen } : undefined);
       if (draft.title.trim() === "") {
         setProblems({ title: t("screens.editor.noteTitle") });
         return focus("title");

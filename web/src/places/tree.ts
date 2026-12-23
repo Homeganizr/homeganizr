@@ -6,9 +6,32 @@ export type Place = components["schemas"]["Place"];
 /** The most places a path may hold, Home included. */
 export const pathLimit = 10;
 
+/**
+ * The tree's lookups, built once for each list: a list is never changed in place, and near the limit of places a scan
+ * per row or per search result would grow with the square of their number.
+ */
+type Index = { byId: Map<string, Place>; children: Map<string, Place[]> };
+const indexes = new WeakMap<readonly Place[], Index>();
+
+function indexOf(places: readonly Place[]): Index {
+  let index = indexes.get(places);
+  if (!index) {
+    index = { byId: new Map(), children: new Map() };
+    for (const place of places) {
+      index.byId.set(place.id, place);
+      const parent = place.parent_id ?? "";
+      const siblings = index.children.get(parent);
+      if (siblings) siblings.push(place);
+      else index.children.set(parent, [place]);
+    }
+    indexes.set(places, index);
+  }
+  return index;
+}
+
 export const homeOf = (places: readonly Place[]) => places.find((place) => place.parent_id === undefined);
 
-export const childrenOf = (places: readonly Place[], id: string) => places.filter((place) => place.parent_id === id);
+export const childrenOf = (places: readonly Place[], id: string): Place[] => indexOf(places).children.get(id) ?? [];
 
 /** The rooms: the places directly under Home. */
 export function roomsOf(places: readonly Place[]): Place[] {
@@ -18,7 +41,7 @@ export function roomsOf(places: readonly Place[]): Place[] {
 
 /** The path from Home down to `id`, both included; empty when there is no such place. */
 export function chainOf(places: readonly Place[], id: string): Place[] {
-  const byId = new Map(places.map((place) => [place.id, place]));
+  const { byId } = indexOf(places);
   const chain: Place[] = [];
   for (let at = byId.get(id); at && chain.length <= places.length; at = byId.get(at.parent_id ?? "")) chain.unshift(at);
   return chain;
@@ -37,7 +60,7 @@ export const sameName = (a: string, b: string) => cleanName(a).toLowerCase() ===
 
 /** The place inside `id` that would meet its own name one level up, were `id` deleted. */
 export function clashOnDelete(places: readonly Place[], id: string): Place | undefined {
-  const parent = places.find((place) => place.id === id)?.parent_id;
+  const parent = indexOf(places).byId.get(id)?.parent_id;
   if (parent === undefined) return undefined;
   const beside = childrenOf(places, parent).filter((place) => place.id !== id);
   return childrenOf(places, id).find((child) => beside.some((other) => sameName(other.name, child.name)));

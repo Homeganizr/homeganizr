@@ -190,7 +190,26 @@ describe("moving", () => {
     const { user } = await open(cupboard);
     await user.click(moveKey());
     await user.type(within(dialog()).getByLabelText("Find a place"), "kitchne");
-    expect(within(dialog()).getByRole("button", { name: /Home > Kitchen/ })).toBeVisible();
+    expect(within(dialog()).getByRole("button", { name: /Home › Kitchen/ })).toBeVisible();
+  });
+
+  test("Escape in the search clears what was typed first, and closes the picker only when it is empty", async () => {
+    const { user } = await open(cupboard);
+    await user.click(moveKey());
+    const search = within(dialog()).getByLabelText("Find a place");
+    await user.type(search, "kit{Escape}");
+    expect(dialog()).toBeVisible();
+    expect(search).toHaveValue("");
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  test("the path is written with › in the chosen line and the results", async () => {
+    const { user } = await open(cupboard);
+    await user.click(moveKey());
+    expect(within(dialog()).getByText("Home › Garage")).toBeVisible();
+    await user.type(within(dialog()).getByLabelText("Find a place"), "kitchen");
+    expect(within(dialog()).getByRole("button", { name: /Home › Kitchen/ })).toBeVisible();
   });
 
   test("a refusal from the server stays in the dialog as a plain note", async () => {

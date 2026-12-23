@@ -68,6 +68,7 @@ export function AddPlaceForm({ parent, label, placeholder, say, onAdded, formRef
       <div>
         <TextInput
           label={label}
+          pixelLabel
           placeholder={placeholder}
           value={name}
           autoComplete="off"

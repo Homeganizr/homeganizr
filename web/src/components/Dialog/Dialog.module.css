@@ -18,10 +18,15 @@
   box-shadow: var(--depth-lg) var(--depth-lg) 0 0 var(--action-face);
   margin: 0 var(--depth-lg) var(--depth-lg) 0;
 }
+.bar > [aria-hidden] {
+  flex: none;
+  white-space: nowrap;
+}
 .dialog:focus {
   outline: none;
 }
 .bar {
+  gap: var(--space-2);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -60,10 +65,13 @@
 .sheet {
   display: flex;
   flex-direction: column;
-  width: min(560px, calc(100vw - 40px - var(--depth-lg)));
+  width: min(560px, calc(100vw - 16px - var(--depth-lg)));
   height: min(720px, calc(100dvh - 40px - var(--depth-lg)));
   max-height: none;
   overflow: hidden;
+}
+.overlay:has(> .sheet) {
+  padding: var(--space-2);
 }
 .sheet .bar {
   overflow-wrap: anywhere;

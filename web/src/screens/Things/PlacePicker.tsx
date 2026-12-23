@@ -21,7 +21,8 @@ type Props = {
   onConfirm: (to: Place) => void;
 };
 
-const separator = " > ";
+const separator = " › ";
+const searchPath = "M2 2h8v2H4v6H2zM4 10h6v2H4zM10 4h2v6h-2zM12 12h2v2h-2zM10 10h2v2h-2z";
 
 /** Choosing a place, one level at a time: the path on top, the places of that level, a search to jump. */
 export function PlacePicker({ places, moving, busy, problem, onChoose, onCancel, onConfirm }: Props) {
@@ -72,15 +73,27 @@ export function PlacePicker({ places, moving, busy, problem, onChoose, onCancel,
   return (
     <div ref={root} className={styles.picker}>
       <div className={styles.top}>
-        <TextInput
-          type="search"
-          label={t("picker.find")}
-          hideLabel
-          placeholder={t("picker.find")}
-          autoComplete="off"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
+        <div className={styles.search}>
+          <svg className={styles.searchIcon} viewBox="0 0 16 16" aria-hidden="true">
+            <path d={searchPath} />
+          </svg>
+          <TextInput
+            type="search"
+            label={t("picker.find")}
+            hideLabel
+            placeholder={t("picker.find")}
+            autoComplete="off"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              // Escape empties the search first; the dialog hears the next one.
+              if (event.key !== "Escape" || query === "") return;
+              event.preventDefault();
+              event.stopPropagation();
+              setQuery("");
+            }}
+          />
+        </div>
         {term ? null : (
           <nav className={styles.path} aria-label={t("places.pathLabel")}>
             {chain.map((place) => (

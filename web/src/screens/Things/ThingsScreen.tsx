@@ -4,7 +4,7 @@ import { Link } from "react-router";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Button } from "../../components/Button/Button";
 import { EmptyState } from "../../components/EmptyState/EmptyState";
-import { Heading } from "../../components/Type/Type";
+import { SectionHeader } from "../../components/SectionHeader/SectionHeader";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { usePlaces, type Place } from "../../places/queries";
 import { childrenOf, homeOf } from "../../places/tree";
@@ -90,7 +90,7 @@ export function ThingsScreen() {
                   size="sm"
                   className={styles.fold}
                   aria-expanded={open}
-                  aria-label={open ? t("places.close", { name: place.name }) : t("places.open", { name: place.name })}
+                  aria-label={t("places.foldName", { name: place.name })}
                   data-place-key="fold"
                   onClick={() => toggle(place.id)}
                 />
@@ -109,11 +109,7 @@ export function ThingsScreen() {
     <>
       <PageHead eyebrow={t("screens.things.eyebrow")} title={t("screens.things.title")} sub={t("screens.things.sub")} />
       <section className={styles.board} aria-labelledby={headingId}>
-        <div className={styles.head}>
-          <Heading look="h2" as="h2" id={headingId}>
-            {t("places.treeTitle")}
-          </Heading>
-        </div>
+        <SectionHeader id={headingId} title={t("places.treeTitle")} />
         <p id={helpId} className="sr-only">
           {t("places.handleHelp")}
         </p>

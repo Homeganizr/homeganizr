@@ -102,7 +102,12 @@ export function EditorScreen() {
           completions={task.data?.done_before}
           current={
             task.data
-              ? { title: task.data.title, paused: task.data.paused, repeats: task.data.schedule.kind !== "oneOff" }
+              ? {
+                  title: task.data.title,
+                  paused: task.data.paused,
+                  repeats: task.data.schedule.kind !== "oneOff",
+                  roomId: task.data.room_id ?? "",
+                }
               : undefined
           }
         />

@@ -264,8 +264,21 @@ export function withChange(draft: Draft, patch: Partial<Draft>): Draft {
  */
 const BLANK_NOTES = /^[\p{Zs}\n\r]*$/u;
 
-/** The body of the request: every field, since a PUT empties what it leaves out. Nothing is cut or cleaned here. */
-export function inputOf(draft: Draft, today?: string): TaskInput | null {
+/** What a save says about the room of a task that exists. Left out of `inputOf` for a task being created. */
+export type RoomEdit = { chosen: boolean };
+
+/** The room fields: an edit that says nothing keeps the task's place, so only a room the member chose is sent. */
+function roomOf(roomId: string, edit?: RoomEdit): Pick<TaskInput, "room_id" | "no_room"> {
+  if (edit && !edit.chosen) return {};
+  if (roomId) return { room_id: roomId };
+  return edit ? { no_room: true } : {};
+}
+
+/**
+ * The body of the request. A PUT empties what it leaves out, except the policy and the place. Nothing is cut or cleaned
+ * here.
+ */
+export function inputOf(draft: Draft, today?: string, edit?: RoomEdit): TaskInput | null {
   const schedule = scheduleOf(draft, today);
   if (!schedule) return null;
   const time = timeOf(draft);
@@ -276,6 +289,6 @@ export function inputOf(draft: Draft, today?: string): TaskInput | null {
     ...(time ? { time_of_day: time } : {}),
     miss_policy: policyOf(draft),
     ...(draft.assigneeId ? { assignee_id: draft.assigneeId } : {}),
-    ...(draft.roomId ? { room_id: draft.roomId } : {}),
+    ...roomOf(draft.roomId, edit),
   };
 }
