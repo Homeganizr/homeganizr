@@ -189,13 +189,30 @@ describe("a picture on its way at sign-out", () => {
   });
 
   test("a sign-out that fails leaves the member signed in, told on the screen", async () => {
-    await uploading({ [signedOut]: () => json(503, { code: "unavailable", message: "Server words." }) });
+    const { client } = await uploading({
+      [signedOut]: () => json(503, { code: "unavailable", message: "Server words." }),
+    });
     fakeClock();
     act(() => signOut().click());
     await wait(signOutWaitMs);
     expect(await screen.findByText(/We couldn't sign you out/)).toBeVisible();
     expect(screen.getByText("The picture was not saved. Try again in a moment.")).toBeVisible();
-    expect(screen.queryByText(pictureLost)).toBeNull();
+    // Nothing is left for a later sign-in screen to say.
+    expect(client.getQueryData(sessionKeys.pictureNotSaved)).toBeUndefined();
+  });
+
+  test("on an item's own screen is given up too, and sign-in says so", async () => {
+    const put = held(() => json(200, { ...saw, picture: stored }));
+    start(`/things/items/${saw.id}`, { [sawPut]: put.handler });
+    await screen.findByRole("button", { name: "Add a picture" });
+    act(() => void fireEvent.change(fileInput(), { target: { files: [jpeg()] } }));
+    await waitFor(() => expect(count(sawPut)).toBe(1));
+    fakeClock();
+    act(() => signOut().click());
+    await wait(signOutWaitMs);
+    await signInScreen();
+    expect(put.seen.signal!.aborted).toBe(true);
+    expect(await screen.findByText(pictureLost)).toBeVisible();
   });
 });
 
@@ -327,6 +344,18 @@ describe("a session ended from elsewhere with a picture on its way", () => {
     expect(screen.queryByText(pictureLost)).toBeNull();
     expect(screen.queryByText(/was not saved/)).toBeNull();
     expect(asksToLeave()).toBe(false);
+  });
+
+  test("because another member took over, by the live message: given up, and sign-in says nothing", async () => {
+    let member = sam;
+    const { put } = await uploading({ "GET /api/v1/me": () => json(200, member) });
+    member = { ...sam, member: { ...sam.member, id: "0198a000-0000-7000-8000-000000000009", name: "Alex" } };
+    ended();
+    await signInScreen();
+    expect(put.seen.signal!.aborted).toBe(true);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText(pictureLost)).toBeNull();
+    expect(screen.queryByText(countLost)).toBeNull();
   });
 
   test("sign out everywhere else keeps this browser's upload", async () => {
