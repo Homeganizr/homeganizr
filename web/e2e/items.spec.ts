@@ -37,7 +37,7 @@ async function secondWindow(browser: Browser, baseURL: string | undefined, membe
   await signInAs(page, member);
   await open(page, "/things", "Things");
   await live.connected();
-  return { context, page, live };
+  return { context, page };
 }
 
 for (const viewport of [phone, computer]) {
@@ -110,9 +110,14 @@ for (const viewport of [phone, computer]) {
       const item = await createItem(context.request, garage!, { name: "Nails", quantity: 10 });
       const other = await secondWindow(browser, baseURL, member, viewport);
       try {
+        // Both windows listen before either presses: a change made before a window's socket has greeted is not sent to it.
+        const live = observeLive(page);
         await open(page, `/things/${garage}`, "Garage");
+        await live.connected();
+        const otherLive = observeLive(other.page);
         await other.page.goto(`/things/${garage}`);
         await expect(plus(other.page, "Nails")).toBeVisible();
+        await otherLive.connected();
         await Promise.all([plus(page, "Nails").click(), plus(other.page, "Nails").click()]);
         await expect.poll(async () => (await readItem(context.request, item.id)).quantity).toBe(12);
         await expect(count(page, "Nails")).toContainText("12");
@@ -174,9 +179,10 @@ for (const viewport of [phone, computer]) {
         const kitchen = await createRoom(context.request, "Kitchen");
         const other = await secondWindow(browser, baseURL, member, viewport);
         try {
+          const inGarage = observeLive(other.page);
           await other.page.goto(`/things/${garage.id}`);
           await expect(other.page.getByText("Nothing here yet")).toBeVisible();
-          await other.live.connected();
+          await inGarage.connected();
 
           const item = await createItem(context.request, garage.id, { name: "Glue", quantity: 1 });
           await expect(count(other.page, "Glue")).toContainText("1");
@@ -197,9 +203,10 @@ for (const viewport of [phone, computer]) {
           await dialog.getByRole("button", { name: "Kitchen", exact: true }).click();
           await dialog.getByRole("button", { name: "Move here" }).click();
           await expect(other.page.getByText("Nothing here yet")).toBeVisible();
+          const inKitchen = observeLive(other.page);
           await other.page.goto(`/things/${kitchen.id}`);
           await expect(row(other.page, "Wood glue")).toBeVisible();
-          await other.live.connected();
+          await inKitchen.connected();
 
           await page.getByRole("button", { name: "Delete item" }).click();
           await dialog.getByRole("button", { name: "Delete item" }).click();
