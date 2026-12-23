@@ -1,8 +1,10 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { onlineManager } from "@tanstack/react-query";
 import type { components } from "../../api/gen/schema";
 import { countQuietMs, countTimeoutMs } from "../../items/counting";
-import { signOutWaitMs } from "../../session/queries";
+import { countsOnWire } from "../../items/countWire";
+import { sessionKeys, signOutWaitMs } from "../../session/queries";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { json, mockSession, notSignedIn, renderApp, sam, testHome } from "../../test/server";
 
@@ -195,7 +197,8 @@ test("a stalled count does not stop one press from signing out, and sign-in says
   await act(() => vi.advanceTimersByTimeAsync(signOutWaitMs));
   await signInScreen();
   expect(count(signedOut)).toBe(1);
-  expect(screen.getByText(notSaved)).toBeVisible();
+  expect(await screen.findByText(notSaved)).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent(notSaved);
   expect(screen.queryByText(/Bulbs/)).toBeNull();
   await user.type(screen.getByLabelText("Email"), "sam@example.com");
   await user.type(screen.getByLabelText("Password"), "correct horse battery{Enter}");
@@ -209,7 +212,7 @@ test("a refused count does not stop one press from signing out, and sign-in says
   act(() => signOut().click());
   await signInScreen();
   expect(count(signedOut)).toBe(1);
-  expect(screen.getByText(notSaved)).toBeVisible();
+  expect(await screen.findByText(notSaved)).toBeVisible();
 });
 
 test("a count that failed after the member left, with no note seen, is said on sign-in", async () => {
@@ -222,7 +225,7 @@ test("a count that failed after the member left, with no note seen, is said on s
   act(() => signOut().click());
   await signInScreen();
   expect(count(signedOut)).toBe(1);
-  expect(screen.getByText(notSaved)).toBeVisible();
+  expect(await screen.findByText(notSaved)).toBeVisible();
 });
 
 test("a sign-out that fails says only that, and the member stays signed in", async () => {
@@ -386,4 +389,71 @@ test("an answer to Save after the member left does not pull them back", async ()
   act(() => slow.release());
   await pause(100);
   expect(location()).toBe("/now");
+});
+
+test("a window hidden during the wait sends the sign-out at once", async () => {
+  await open({ [counts]: () => new Promise<Response>(() => undefined), [signedOut]: gone });
+  press("Bulbs");
+  act(() => signOut().click());
+  await sent(counts, [{ delta: 1 }]);
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+  act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  await waitFor(() => expect(count(signedOut)).toBe(1), { timeout: 500 });
+});
+
+test("offline, sign-out fails into its note and the key is free again", async () => {
+  await open({ [signedOut]: () => Promise.reject(new TypeError("offline")) });
+  act(() => onlineManager.setOnline(false));
+  try {
+    act(() => signOut().click());
+    expect(await screen.findByText(/We couldn't sign you out/)).toBeVisible();
+    await waitFor(() => expect(signOut()).not.toHaveAttribute("aria-disabled"));
+  } finally {
+    act(() => onlineManager.setOnline(true));
+  }
+});
+
+test("a note about a count is brought into view", async () => {
+  const scrolled: Element[] = [];
+  Element.prototype.scrollIntoView = function (this: Element) {
+    scrolled.push(this);
+  };
+  try {
+    await open({ [counts]: () => error(429, "too_many_requests") });
+    press("Bulbs");
+    const note = await screen.findByText(/may not have been saved/, undefined, { timeout: 2000 });
+    await waitFor(() => expect(scrolled).toContain(note));
+  } finally {
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  }
+});
+
+test("a sign-in seen in another tab's answer drops the line about a count", async () => {
+  const { client } = await open({ [counts]: () => error(429, "too_many_requests"), [signedOut]: gone });
+  press("Bulbs");
+  act(() => signOut().click());
+  expect(await screen.findByText(notSaved)).toBeVisible();
+  await act(() => client.refetchQueries({ queryKey: sessionKeys.me }));
+  expect(client.getQueryData(sessionKeys.countNotSaved)).toBeUndefined();
+});
+
+test("counts wait for a place on the wire, and all of them go when the page does", async () => {
+  const items = Array.from({ length: countsOnWire + 2 }, (_, n) => ({ ...bulbs, id: id(n + 3), name: `Item ${n}` }));
+  const stalled = () => new Promise<Response>(() => undefined);
+  const extra = Object.fromEntries(
+    items.map((item) => [`POST /api/v1/items/${item.id}/quantity-changes`, stalled] as const),
+  );
+  const sentCounts = () => server.requests.filter((key) => key.endsWith("/quantity-changes")).length;
+  server = mockSession(sam, {
+    "GET /api/v1/places": () => json(200, [testHome, garage]),
+    [list]: () => json(200, { items }),
+    ...extra,
+  });
+  renderApp(`/things/${garage.id}`);
+  await screen.findByRole("group", { name: "Quantity of Item 0" });
+  items.forEach((item) => press(item.name));
+  await pause(countQuietMs + 200);
+  expect(sentCounts()).toBe(countsOnWire);
+  act(() => void window.dispatchEvent(new Event("pagehide")));
+  await waitFor(() => expect(sentCounts()).toBe(items.length));
 });

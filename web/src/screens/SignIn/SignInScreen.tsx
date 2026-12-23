@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router";
 import { ServerMessage } from "../../api/serverMessage";
@@ -45,7 +45,13 @@ export function SignInScreen() {
   const signIn = useSignIn();
   const once = useCookieRequest(); // one press, one request; confirmation also uses this slot
   const creationOpen = useHouseholdCreation().data?.open === true;
+  // Put in the status region once that is in the page, so that it is announced.
   const countNotSaved = useCountNotSaved();
+  const [said, setSaid] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSaid(countNotSaved));
+    return () => clearTimeout(timer);
+  }, [countNotSaved]);
 
   // What each field carries when a note is about it (its reason is read with it). Made here: attributes are text to the linter.
   const marks = { email: about("email"), password: about("password") };
@@ -112,11 +118,7 @@ export function SignInScreen() {
       </Heading>
       <p className={styles.intro}>{t("screens.signIn.intro")}</p>
 
-      {countNotSaved ? (
-        <p role="status" className={styles.notice}>
-          {t("screens.signIn.countNotSaved")}
-        </p>
-      ) : null}
+      <div role="status">{said ? <p className={styles.notice}>{t("screens.signIn.countNotSaved")}</p> : null}</div>
 
       <form ref={form} className={styles.form} onSubmit={submit} noValidate>
         <NoteRegion noteKey={noteKey} noteId={noteId}>

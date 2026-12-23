@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { ensureOk } from "../api/request";
 import { ServerMessage } from "../api/serverMessage";
 import { beforeSignOut, sessionEpoch, useSessionEpoch } from "../session/queries";
+import { createCountWire } from "./countWire";
 import { invalidateItems, readNumberOf, readsSoFar } from "./queries";
 
 /**
@@ -95,19 +96,39 @@ function arm(queryClient: QueryClient, store: Counting, itemId: string, entry: E
       }, countQuietMs);
 }
 
-async function post(itemId: string, delta: number) {
+const wires = new WeakMap<QueryClient, ReturnType<typeof createCountWire>>();
+
+function wireOf(queryClient: QueryClient) {
+  const wire = wires.get(queryClient) ?? createCountWire();
+  wires.set(queryClient, wire);
+  return wire;
+}
+
+/**
+ * One change, sent when there is a place on the wire (see countWire.ts) and only in the session it was counted in. Not
+ * answered in `countTimeoutMs`, waiting included, it is given up.
+ */
+async function post(queryClient: QueryClient, store: Counting, itemId: string, delta: number) {
   const limit = new AbortController();
   const timer = setTimeout(() => limit.abort(), countTimeoutMs);
+  const answer = wireOf(queryClient).send(async () => {
+    if (!alive(queryClient, store)) throw new Error("the session of this count has ended");
+    try {
+      return ensureOk(
+        await api.POST("/api/v1/items/{itemId}/quantity-changes", {
+          params: { path: { itemId } },
+          body: { delta },
+          // Sent so that leaving the page does not cancel it.
+          keepalive: true,
+        }),
+      );
+    } finally {
+      // Answered after it was given up: it may have been saved, so the counts are read again.
+      if (limit.signal.aborted && alive(queryClient, store)) void invalidateItems(queryClient);
+    }
+  }, limit.signal);
   try {
-    return ensureOk(
-      await api.POST("/api/v1/items/{itemId}/quantity-changes", {
-        params: { path: { itemId } },
-        body: { delta },
-        // Sent so that leaving the page does not cancel it.
-        keepalive: true,
-        signal: limit.signal,
-      }),
-    );
+    return await answer;
   } finally {
     clearTimeout(timer);
   }
@@ -134,12 +155,11 @@ function dispatch(queryClient: QueryClient, store: Counting, itemId: string, ent
   entry.inflight += delta;
   entry.out += 1;
   entry.pending = 0;
-  if (![...store.items.values()].some((other) => other.pending !== 0)) unwatchWindow(queryClient);
   void (async () => {
     // Only a failure of this request says something: a note raised meanwhile by another item stays.
     let problem: CountProblem | undefined;
     try {
-      const item = await post(itemId, delta);
+      const item = await post(queryClient, store, itemId, delta);
       if (!alive(queryClient, store)) return wake(queryClient);
       entry.inflight -= delta;
       entry.out -= 1;
@@ -161,6 +181,7 @@ function dispatch(queryClient: QueryClient, store: Counting, itemId: string, ent
       entry.timer = undefined;
       problem = { itemId, name: entry.name, reason: reasonOf(error) };
     }
+    if (![...store.items.values()].some((other) => other.pending !== 0 || other.out !== 0)) unwatchWindow(queryClient);
     changed(queryClient, store, problem);
     void invalidateItems(queryClient);
     if (entry.pending !== 0 && (entry.urgent || (!entry.timer && !entry.held))) send(queryClient, store, itemId);
@@ -187,8 +208,8 @@ function flushForGood(queryClient: QueryClient) {
 }
 
 /**
- * The window is listened to while a count is pending, whichever screen is open by then: a run can still be waiting
- * behind a request after the member has left the screen that counted it.
+ * The window is listened to while a count is pending or unanswered, whichever screen is open by then: a run can still be
+ * waiting behind a request, or for a place on the wire, after the member has left the screen that counted it.
  */
 const watchers = new WeakMap<QueryClient, { hidden: () => void; gone: () => void }>();
 
@@ -197,7 +218,11 @@ function watchWindow(queryClient: QueryClient) {
     hidden: () => {
       if (document.visibilityState === "hidden") flushForGood(queryClient);
     },
-    gone: () => flushForGood(queryClient),
+    // Closing for good: what waits for a place on the wire goes too.
+    gone: () => {
+      flushForGood(queryClient);
+      wireOf(queryClient).sendAll();
+    },
   };
   watchers.set(queryClient, watcher);
   // The same function is added once, however often this is called.

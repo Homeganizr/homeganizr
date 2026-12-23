@@ -67,6 +67,9 @@ export const meQuery = () =>
       }
       const answer = res.response.status === 401 ? null : ensureOk(res);
       if (!isCurrent(client, asked)) return client.getQueryData<Me | null>(sessionKeys.me) ?? null;
+      // Somebody is signed in again (from another tab, say): what was left for the sign-in screen is over. Not while a
+      // sign-out of this window is on its way, whose old cookie still answers.
+      if (answer && state.signingOut.size === 0) client.removeQueries({ queryKey: sessionKeys.countNotSaved });
       const shown = client.getQueryData<Me | null>(sessionKeys.me);
       // Somebody else: the cookie changed hands (another tab signed in). That is a new session, not an update of this one.
       if (answer && shown && shown.member.id !== answer.member.id) replaceSession(client);
@@ -794,8 +797,8 @@ export const beforeSignOut = new Set<{
 const sendPending = (queryClient: QueryClient) => [...beforeSignOut].flatMap((work) => work.send(queryClient) ?? []);
 
 /**
- * Waits for what is pending, at most `signOutWaitMs`: true when all of it was confirmed saved. A window closed during
- * the wait cannot wait any longer: `leaving` is called at once.
+ * Waits for what is pending, at most `signOutWaitMs`: true when all of it was confirmed saved. A window closed or hidden
+ * during the wait may not get to wait any longer: `leaving` is called at once.
  */
 async function savedInTime(queryClient: QueryClient, first: Promise<boolean>[], leaving: () => void) {
   let over = false;
@@ -805,11 +808,17 @@ async function savedInTime(queryClient: QueryClient, first: Promise<boolean>[], 
       leaving();
       resolve(false);
     };
+    const hidden = () => {
+      if (document.visibilityState === "hidden") gone();
+    };
     const timer = setTimeout(() => resolve(false), signOutWaitMs);
-    window.addEventListener("pagehide", gone);
+    // Ahead of the counts' own listeners, which send all that waits: the sign-out takes its place on the wire first.
+    window.addEventListener("pagehide", gone, true);
+    document.addEventListener("visibilitychange", hidden, true);
     stop = () => {
       clearTimeout(timer);
-      window.removeEventListener("pagehide", gone);
+      window.removeEventListener("pagehide", gone, true);
+      document.removeEventListener("visibilitychange", hidden, true);
     };
   });
   const all = (async () => {
@@ -852,6 +861,8 @@ export function useResetPassword() {
 export const signOutMutation = (queryClient: QueryClient) =>
   mutationOptions({
     mutationKey: sessionMutationKeys.signOut,
+    // Offline, it is attempted and fails into its note, rather than waiting in the library's queue with the key busy.
+    networkMode: "always",
     mutationFn: async () => {
       const startedIn = stateOf(queryClient).epoch;
       const sameStill = () => stateOf(queryClient).epoch === startedIn;
