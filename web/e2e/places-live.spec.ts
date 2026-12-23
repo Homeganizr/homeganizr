@@ -104,8 +104,10 @@ for (const viewport of [phone, computer]) {
           ]);
 
           // A window that stays on the page of the place that changes.
+          const onPageLive = observeLive(onPage);
           await onPage.goto(page.url());
           await expect(heading(onPage, "Cupboard")).toBeVisible();
+          await onPageLive.connected();
 
           await page.getByRole("button", { name: "Rename", exact: true }).focus();
           await page.keyboard.press("Enter");
