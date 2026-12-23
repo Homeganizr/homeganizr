@@ -15,7 +15,7 @@ export type AgentAccess = components["schemas"]["AgentAccess"];
 export type NewAgentToken = components["schemas"]["CreateAgentTokenRequest"];
 
 /** The groups in the order the screen shows them (the contract's order). */
-export const agentToolGroups: readonly AgentToolGroup[] = ["reading", "tasks", "rooms", "you"];
+export const agentToolGroups: readonly AgentToolGroup[] = ["reading", "tasks", "things", "you"];
 
 export const agentKeys = {
   /** The household's limits and the tool catalogue. Holds no server-made text ("any"). */

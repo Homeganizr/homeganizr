@@ -120,9 +120,9 @@ func (s liveStack) stillOpen(t *testing.T, l *liveClient) {
 	households, err := pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 	require.NoError(t, err)
 	for _, id := range households {
-		s.hub.Publish(t.Context(), events.ToHousehold(id), events.Message{Type: events.TypeRoomsChanged})
+		s.hub.Publish(t.Context(), events.ToHousehold(id), events.Message{Type: events.TypePlacesChanged})
 	}
-	require.Equal(t, "rooms.changed", l.next(t).typ, "the connection was not expected to end or speak")
+	require.Equal(t, "places.changed", l.next(t).typ, "the connection was not expected to end or speak")
 	select {
 	case e := <-l.events:
 		t.Fatalf("the connection was not expected to end or speak: %v %s", e.err, e.msg.raw)

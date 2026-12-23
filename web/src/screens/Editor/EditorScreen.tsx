@@ -7,7 +7,7 @@ import { Button, ButtonLink } from "../../components/Button/Button";
 import { EmptyState } from "../../components/EmptyState/EmptyState";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { useMembers } from "../../members/queries";
-import { useRooms } from "../../rooms/queries";
+import { usePlaces } from "../../places/queries";
 import { useMe } from "../../session/queries";
 import { PageHead } from "../../shell/PageHead";
 import { backTarget, openedFromTasks, openedFromUpcoming } from "../../tasks/backTarget";
@@ -35,15 +35,15 @@ export function EditorScreen() {
   const me = useMe().data;
   const now = useNow({ householdTimeZone: me?.household.time_zone });
   const members = useMembers();
-  const rooms = useRooms();
+  const places = usePlaces();
   const task = useTask(malformed ? undefined : taskId);
 
   // This member's own delete, on its way: the read it brings on may say the task is gone before the delete has answered,
   // and the editor must still return to where it was opened from, not say the task is not here.
   const [deleting, setDeleting] = useState(false);
   const gone = malformed || (!deleting && task.error instanceof ServerMessage && task.error.status === 404);
-  const failed = !gone && (now.isError || members.isError || rooms.isError || task.isError);
-  const ready = now.data && members.data && rooms.data && (taskId === undefined || task.data);
+  const failed = !gone && (now.isError || members.isError || places.isError || task.isError);
+  const ready = now.data && members.data && places.data && (taskId === undefined || task.data);
   // One press, one round of reads: a second press while they are on their way asks nothing more.
   const once = useSingleShot();
   const retry = () =>
@@ -51,7 +51,7 @@ export function EditorScreen() {
       await Promise.all([
         now.isError ? now.refetch() : null,
         members.isError ? members.refetch() : null,
-        rooms.isError ? rooms.refetch() : null,
+        places.isError ? places.refetch() : null,
         task.isError ? task.refetch() : null,
       ]);
     });
@@ -94,7 +94,7 @@ export function EditorScreen() {
           taskId={taskId}
           initial={task.data ? draftOf(task.data, now.data.today) : newDraft(now.data.today)}
           members={members.data}
-          rooms={rooms.data}
+          places={places.data}
           today={now.data.today}
           from={from}
           onDeleting={setDeleting}
@@ -102,7 +102,12 @@ export function EditorScreen() {
           completions={task.data?.done_before}
           current={
             task.data
-              ? { title: task.data.title, paused: task.data.paused, repeats: task.data.schedule.kind !== "oneOff" }
+              ? {
+                  title: task.data.title,
+                  paused: task.data.paused,
+                  repeats: task.data.schedule.kind !== "oneOff",
+                  roomId: task.data.room_id ?? "",
+                }
               : undefined
           }
         />

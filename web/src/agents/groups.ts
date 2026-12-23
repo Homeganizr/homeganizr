@@ -7,7 +7,7 @@ export function useGroupNames(): Record<AgentToolGroup, string> {
   return {
     reading: t("agents.groups.reading"),
     tasks: t("agents.groups.tasks"),
-    rooms: t("agents.groups.rooms"),
+    things: t("agents.groups.things"),
     you: t("agents.groups.you"),
   };
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router";
 import { useAnnouncer } from "../screens/House/useAnnouncer";
 import { useMembers } from "../members/queries";
-import { useRooms } from "../rooms/queries";
+import { useRooms } from "../places/queries";
 import { useMe } from "../session/queries";
 import { filterFrom, isFiltered, matches, noFilter, withFilter, type Filter, type Filterable } from "./filter";
 

@@ -293,7 +293,7 @@ var definerCoverage = map[string]string{
 	"supersede_password_resets": "owner policies: password_resets_owner_read, password_resets_owner_delete",
 	"remove_member":             "owner policies: password_resets_owner_read, password_resets_owner_delete; devices_household (TestDeviceMarkingRelaysOnTheTenantPolicy)",
 	"hold_credential_verifier":  "tenant policies only (credentials_household)",
-	"remove_room":               "tenant policies only",
+	"remove_place":              "tenant policies only",
 	"withdraw_invite":           "tenant policies only",
 	"claim_invite":              "tenant policies only",
 	// A change of the time zone adds one to its members' versions
@@ -487,10 +487,10 @@ func TestPasswordResetFunctionsNeedTheirOwnerPolicies(t *testing.T) {
 		assert.False(t, held, "the tenant policy it does rely on")
 	})
 
-	t.Run("remove_room, withdraw_invite and claim_invite rely on the tenant policies only", func(t *testing.T) {
+	t.Run("remove_place, withdraw_invite and claim_invite rely on the tenant policies only", func(t *testing.T) {
 		f := setup(t)
 		room, withdrawn, claimed := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
-		_, err := f.d.superuser.Exec(t.Context(), `INSERT INTO rooms (id, household_id, name, name_key, position) VALUES ($1, $2, 'Kitchen', 'kitchen', 0)`, room, f.hh)
+		_, err := f.d.superuser.Exec(t.Context(), `INSERT INTO places (id, household_id, parent_id, name, name_key, position) VALUES ($1, $2, (SELECT id FROM places WHERE household_id = $2 AND parent_id IS NULL), 'Kitchen', 'kitchen', 0)`, room, f.hh)
 		require.NoError(t, err)
 		proof := bytes.Repeat([]byte{7}, 32)
 		for id, email := range map[uuid.UUID]string{withdrawn: "w@example.com", claimed: "c@example.com"} {
@@ -501,9 +501,9 @@ func TestPasswordResetFunctionsNeedTheirOwnerPolicies(t *testing.T) {
 		}
 		f.d.dropOwnerPolicies(t, func(string) bool { return false })
 
-		ok, err := call[bool](t, f.d, f.hh, `SELECT public.remove_room($1, $2, $3, now())`, f.hh, room, f.owner)
+		ok, err := call[bool](t, f.d, f.hh, `SELECT public.remove_place($1, $2, $3, now())`, f.hh, room, f.owner)
 		require.NoError(t, err)
-		assert.True(t, ok, "remove_room")
+		assert.True(t, ok, "remove_place")
 		ok, err = call[bool](t, f.d, f.hh, `SELECT public.withdraw_invite($1, $2, $3, now())`, f.hh, withdrawn, f.owner)
 		require.NoError(t, err)
 		assert.True(t, ok, "withdraw_invite")

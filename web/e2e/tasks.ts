@@ -129,8 +129,17 @@ export function addMonths(day: string, months: number): string {
     .slice(0, 10);
 }
 
+/** The places of the signed-in household, as GET /places lists them: Home first. */
+export async function listPlaces(request: APIRequestContext) {
+  const response = await request.get("/api/v1/places");
+  expect(response.status(), await response.text()).toBe(200);
+  return (await response.json()) as { id: string; name: string; parent_id?: string }[];
+}
+
+/** A room: a place directly under Home. */
 export async function createRoom(request: APIRequestContext, name: string): Promise<{ id: string; name: string }> {
-  const response = await request.post("/api/v1/rooms", { data: { name } });
+  const [home] = await listPlaces(request);
+  const response = await request.post("/api/v1/places", { data: { parent_id: home!.id, name } });
   expect(response.status(), await response.text()).toBe(201);
   return (await response.json()) as { id: string; name: string };
 }

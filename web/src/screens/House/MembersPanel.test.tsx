@@ -125,10 +125,9 @@ test("an ordinary member sees Owner on the owner's row and You on their own, and
   expect(rows()[0]!.textContent).toBe("SSamOwner");
 });
 
-test("the panel is the second, before Household and Language", async () => {
+test("the panel is the first, before Household and Language", async () => {
   await open();
   expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-    "Rooms",
     "Members",
     "Household",
     "Language",

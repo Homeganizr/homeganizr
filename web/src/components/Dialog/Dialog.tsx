@@ -15,6 +15,11 @@ export type DialogSurfaceProps = {
   children?: ReactNode;
   /** The keys. Put the safe choice first. */
   actions?: ReactNode;
+  /**
+   * A tall dialog whose content brings its own scrolling area and keys (the place picker): the bar's words are its
+   * title, and there is no heading in the body.
+   */
+  sheet?: boolean;
   /** Static specimen: no dialog role. */
   specimen?: boolean;
   panelRef?: Ref<HTMLDivElement>;
@@ -29,23 +34,33 @@ export function DialogSurface({
   children,
   actions,
   specimen,
+  sheet,
   panelRef,
   panelProps,
 }: DialogSurfaceProps) {
   const { t } = useTranslation();
   const specimenProps = specimen ? { role: "group", "aria-label": t("dialog.specimenLabel", { name: barLabel }) } : {};
   return (
-    <div ref={panelRef} className={styles.dialog} {...specimenProps} {...panelProps}>
+    <div
+      ref={panelRef}
+      className={sheet ? `${styles.dialog} ${styles.sheet}` : styles.dialog}
+      {...specimenProps}
+      {...panelProps}
+    >
       <div className={styles.bar}>
-        <span>{barLabel}</span>
+        <span id={sheet ? titleId : undefined}>{barLabel}</span>
         <span aria-hidden="true">■ ■</span>
       </div>
-      <div className={styles.body}>
-        <Heading look="h2" as="h2" id={titleId}>
-          {title}
-        </Heading>
-        {children}
-      </div>
+      {sheet ? (
+        children
+      ) : (
+        <div className={styles.body}>
+          <Heading look="h2" as="h2" id={titleId}>
+            {title}
+          </Heading>
+          {children}
+        </div>
+      )}
       {actions ? <div className={styles.actions}>{actions}</div> : null}
     </div>
   );

@@ -134,16 +134,7 @@ type PendingHouseholdConfirmation struct {
 	ExpiresAt    time.Time
 }
 
-type RateLimit struct {
-	Key         []byte
-	WindowStart time.Time
-	Hits        int32
-	Namespace   string
-	Protected   bool
-	EndsAt      *time.Time
-}
-
-type Room struct {
+type Place struct {
 	ID           uuid.UUID
 	HouseholdID  uuid.UUID
 	Name         string
@@ -154,6 +145,16 @@ type Room struct {
 	DeletedAt    *time.Time
 	DeletedBy    *uuid.UUID
 	LivePosition *int32
+	ParentID     *uuid.UUID
+}
+
+type RateLimit struct {
+	Key         []byte
+	WindowStart time.Time
+	Hits        int32
+	Namespace   string
+	Protected   bool
+	EndsAt      *time.Time
 }
 
 type Session struct {
@@ -186,7 +187,7 @@ type Task struct {
 	OneOffMode              *string
 	OneOffDate              pgtype.Date
 	AssigneeID              *uuid.UUID
-	RoomID                  *uuid.UUID
+	PlaceID                 *uuid.UUID
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
 	AfterCompletionEvery    *int32

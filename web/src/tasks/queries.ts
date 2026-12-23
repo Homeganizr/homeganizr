@@ -345,7 +345,7 @@ export type Surface = "now" | "upcoming";
 
 /**
  * What this window has asked the server to do with one occurrence, laid over every snapshot of Now while it is newer
- * than the snapshot (the rooms' order follows the same rule, see `web/src/rooms/queries.ts`):
+ * than the snapshot (the rooms' order follows the same rule, see `web/src/places/queries.ts`):
  *
  * - while a complete, a discard or an undo of it is waiting or on its way, the intent wins, whatever snapshot lands;
  * - once the last of them has settled, it still wins over a snapshot read no later than that (`after`, how many reads
@@ -822,7 +822,7 @@ export function refusalOf(error: unknown): TaskRefusal {
 }
 
 /**
- * Creates the task (no `taskId`) or replaces it (a PUT: every field is sent, a field left out is emptied). Throws a
+ * Creates the task (no `taskId`) or replaces it (a PUT: a field left out is emptied, except the policy and the place). Throws a
  * ServerMessage when the server refuses. Now and the task are read again once it is saved.
  */
 export function useSaveTask(taskId: string | undefined) {

@@ -1,4 +1,4 @@
-/* The Members panel. The rows, keys and notes are the Rooms panel's (RoomsPanel.module.css); only what is new is here. */
+/* The Members panel. The rows, keys and notes are the shared list's (ListPanel.module.css); only what is new is here. */
 .mark {
   flex: none;
   display: grid;

@@ -64,7 +64,7 @@ func TestTaskAndOccurrenceRepositories(t *testing.T) {
 	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
 
 	for _, s := range []schedule.Schedule{noDate, onDay, deadline} {
-		task, occ := d.addTask(t, hh, store.TaskFields{Title: "Bins", Notes: "Blue\nGreen", Schedule: s, AssigneeID: &member, RoomID: &room.ID})
+		task, occ := d.addTask(t, hh, store.TaskFields{Title: "Bins", Notes: "Blue\nGreen", Schedule: s, AssigneeID: &member, PlaceID: &room.ID})
 		require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
 			got, err := tasks.Get(ctx, task.ID)
 			require.NoError(t, err)
@@ -96,8 +96,13 @@ func TestTaskAndOccurrenceRepositories(t *testing.T) {
 		locked, err := tasks.GetForUpdate(ctx, task.ID)
 		require.NoError(t, err)
 		assert.Equal(t, task, locked)
-		updated, err := tasks.Update(ctx, task.ID, store.TaskFields{Title: "Renamed", Notes: "n", Schedule: deadline, RoomID: &room.ID}, at.Add(time.Hour))
+		updated, err := tasks.Update(ctx, task.ID, store.TaskFields{Title: "Renamed", Notes: "n", Schedule: deadline, PlaceID: &room.ID}, at.Add(time.Hour))
 		require.NoError(t, err)
+		assert.Equal(t, &room.ID, updated.RoomID)
+		locked, err = tasks.GetForUpdate(ctx, task.ID)
+		require.NoError(t, err)
+		assert.Equal(t, &room.ID, locked.PlaceID)
+		assert.Nil(t, locked.RoomID, "holding a task does not look its room up")
 		assert.Equal(t, "Renamed", updated.Title)
 		assert.Equal(t, deadline, updated.Schedule)
 		assert.True(t, at.Add(time.Hour).Equal(updated.UpdatedAt))
@@ -213,7 +218,7 @@ func TestOneHouseholdCannotReachAnothersTasks(t *testing.T) {
 	a, memberA := d.household(t, "a@example.com")
 	b, memberB := d.household(t, "b@example.com")
 	roomA := d.addRoom(t, a, "Kitchen")
-	taskA, occA := d.addTask(t, a, store.TaskFields{Title: "a's", Schedule: noDate, AssigneeID: &memberA, RoomID: &roomA.ID})
+	taskA, occA := d.addTask(t, a, store.TaskFields{Title: "a's", Schedule: noDate, AssigneeID: &memberA, PlaceID: &roomA.ID})
 	taskB, occB := d.addTask(t, b, store.TaskFields{Title: "b's", Schedule: noDate})
 	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
 
@@ -257,13 +262,13 @@ func TestOneHouseholdCannotReachAnothersTasks(t *testing.T) {
 		assert.ErrorIs(t, err, store.ErrMemberNotFound)
 	}
 	for _, f := range []store.TaskFields{
-		{Title: "t", Schedule: noDate, RoomID: &roomA.ID},
-		{Title: "t", Schedule: noDate, RoomID: &unknown},
+		{Title: "t", Schedule: noDate, PlaceID: &roomA.ID},
+		{Title: "t", Schedule: noDate, PlaceID: &unknown},
 	} {
 		err := d.inHousehold(t, b, func(ctx context.Context) error { _, err := tasks.Create(ctx, newID(), f, at); return err })
-		assert.ErrorIs(t, err, store.ErrRoomNotFound)
+		assert.ErrorIs(t, err, store.ErrTaskPlaceNotFound)
 		err = d.inHousehold(t, b, func(ctx context.Context) error { _, err := tasks.Update(ctx, taskB.ID, f, at); return err })
-		assert.ErrorIs(t, err, store.ErrRoomNotFound)
+		assert.ErrorIs(t, err, store.ErrTaskPlaceNotFound)
 	}
 	// An occurrence of b cannot be opened on a's task, nor closed by a's member.
 	err := d.inHousehold(t, b, func(ctx context.Context) error {
@@ -445,10 +450,10 @@ func TestRemovingARoomLeavesItsTasksWithoutARoom(t *testing.T) {
 	hh, member := d.household(t, "a@example.com")
 	kitchen := d.addRoom(t, hh, "Kitchen")
 	hall := d.addRoom(t, hh, "Hall")
-	inKitchen, _ := d.addTask(t, hh, store.TaskFields{Title: "k", Schedule: noDate, AssigneeID: &member, RoomID: &kitchen.ID})
-	inHall, _ := d.addTask(t, hh, store.TaskFields{Title: "h", Schedule: noDate, RoomID: &hall.ID})
+	inKitchen, _ := d.addTask(t, hh, store.TaskFields{Title: "k", Schedule: noDate, AssigneeID: &member, PlaceID: &kitchen.ID})
+	inHall, _ := d.addTask(t, hh, store.TaskFields{Title: "h", Schedule: noDate, PlaceID: &hall.ID})
 
-	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return NewRoomRepository().Delete(ctx, kitchen.ID, member, at) }))
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error { return NewPlaceRepository().Delete(ctx, kitchen.ID, member, at) }))
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
 		got, err := NewTaskRepository().Get(ctx, inKitchen.ID)
 		require.NoError(t, err)
@@ -463,10 +468,10 @@ func TestRemovingARoomLeavesItsTasksWithoutARoom(t *testing.T) {
 	}))
 	err := d.inHousehold(t, hh, func(ctx context.Context) error {
 		_, err := NewTaskRepository().Update(ctx, inHall.ID,
-			store.TaskFields{Title: "h", Schedule: noDate, RoomID: &kitchen.ID}, at)
+			store.TaskFields{Title: "h", Schedule: noDate, PlaceID: &kitchen.ID}, at)
 		return err
 	})
-	assert.ErrorIs(t, err, store.ErrRoomNotFound, "a retained room cannot be reassigned")
+	assert.ErrorIs(t, err, store.ErrTaskPlaceNotFound, "a retained room cannot be reassigned")
 }
 
 // Removing a member empties their assignments and anonymizes their actions.

@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { memberKeys } from "../members/queries";
 import { FakeWebSocket } from "../test/fakeWebSocket";
-import { json, mockSession, renderApp, sam } from "../test/server";
+import { json, mockSession, renderApp, sam, placesOf } from "../test/server";
 import {
   alex,
   emptyNow,
@@ -43,7 +43,7 @@ type Handlers = NonNullable<Parameters<typeof mockSession>[1]>;
 async function start(path: string, heading: string, handlers: Handlers, state: World = world()) {
   server = mockSession(sam, {
     "GET /api/v1/members": () => json(200, state.members),
-    "GET /api/v1/rooms": () => json(200, state.rooms),
+    "GET /api/v1/places": () => json(200, placesOf(state.rooms)),
     ...handlers,
   });
   const view = renderApp(path);
@@ -205,7 +205,7 @@ describe("Now", () => {
     server = mockSession(sam, {
       "GET /api/v1/now": () => json(200, box.now),
       "GET /api/v1/members": async () => (await wait, json(200, [samMember, alex])),
-      "GET /api/v1/rooms": () => json(200, [kitchen, garage]),
+      "GET /api/v1/places": () => json(200, placesOf([kitchen, garage])),
     });
     const view = renderApp(`/now?who=${missing}`);
     await screen.findByRole("heading", { level: 1, name: "Now" });
@@ -221,7 +221,7 @@ describe("Now", () => {
     server = mockSession(sam, {
       "GET /api/v1/now": () => json(200, box.now),
       "GET /api/v1/members": () => json(500, { code: "internal", message: "Broken." }),
-      "GET /api/v1/rooms": () => json(200, [kitchen, garage]),
+      "GET /api/v1/places": () => json(200, placesOf([kitchen, garage])),
     });
     const view = renderApp(`/now?who=${alex.id}`);
     await screen.findByRole("heading", { level: 1, name: "Now" });
@@ -269,7 +269,7 @@ describe("Now", () => {
     const { location, state } = await openNow(`/now?room=${garage.id}`);
     await screen.findByRole("link", { name: "Clean the gutters" });
     state.rooms = [kitchen];
-    act(() => FakeWebSocket.all[0]!.receive({ type: "rooms.changed" }));
+    act(() => FakeWebSocket.all[0]!.receive({ type: "places.changed" }));
     await waitFor(() => expect(location()).toBe("/now"));
     expect(nowTitles()).toHaveLength(5);
   });
@@ -284,9 +284,9 @@ describe("Now", () => {
       "/now",
       sampleNow,
       {
-        "GET /api/v1/rooms": async () => {
+        "GET /api/v1/places": async () => {
           if (hold) await gate;
-          return json(200, state.rooms);
+          return json(200, placesOf(state.rooms));
         },
       },
       state,
@@ -294,7 +294,7 @@ describe("Now", () => {
     await screen.findByRole("link", { name: "Take the recycling out" });
     hold = true;
     state.rooms = [kitchen, garage, attic];
-    act(() => FakeWebSocket.all[0]!.receive({ type: "rooms.changed" }));
+    act(() => FakeWebSocket.all[0]!.receive({ type: "places.changed" }));
     act(() => navigate(`/now?room=${attic.id}`));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(location()).toBe(`/now?room=${attic.id}`);

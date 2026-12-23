@@ -290,14 +290,14 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			return querymetrics.NewMemberRepository(r, g)
 		},
 		func(r store.MemberRepository) store.MemberRepository { return cache.NewMemberRepository(r) })
-	rooms := wire(c, store.RoomRepository(postgres.NewRoomRepository()),
-		func(r store.RoomRepository, l querylog.QueryLog) store.RoomRepository {
-			return querylog.NewRoomRepository(r, l)
+	places := wire(c, store.PlaceRepository(postgres.NewPlaceRepository()),
+		func(r store.PlaceRepository, l querylog.QueryLog) store.PlaceRepository {
+			return querylog.NewPlaceRepository(r, l)
 		},
-		func(r store.RoomRepository, g prometheus.Registerer) store.RoomRepository {
-			return querymetrics.NewRoomRepository(r, g)
+		func(r store.PlaceRepository, g prometheus.Registerer) store.PlaceRepository {
+			return querymetrics.NewPlaceRepository(r, g)
 		},
-		func(r store.RoomRepository) store.RoomRepository { return cache.NewRoomRepository(r) })
+		func(r store.PlaceRepository) store.PlaceRepository { return cache.NewPlaceRepository(r) })
 	tasks := wire(c, store.TaskRepository(postgres.NewTaskRepository()),
 		func(r store.TaskRepository, l querylog.QueryLog) store.TaskRepository {
 			return querylog.NewTaskRepository(r, l)
@@ -445,7 +445,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		HouseholdTx: householdTx, IdentityTx: postgres.NewIdentityTransactor(pool),
 		Passwords: passwords, Now: now, Events: hub,
 		PendingConfirmations: pending, ConfirmationTx: householdTx, PasswordResets: passwordResets,
-		Devices: devices,
+		Devices: devices, Places: places,
 	}, service.AccountConfig{
 		CreationOpen:         cfg.Households.CreationOpen,
 		CreationLimit:        cfg.Households.CreationLimit,
@@ -459,12 +459,12 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	})
 	schedules := service.NewScheduleService(now, households, householdTx,
 		service.NewMemberLimiter(cfg.Preview.RatePerMinute, cfg.Preview.Burst, now)).WithTasks(tasks, occurrences)
-	roomService := &service.RoomService{
-		Rooms: rooms, Tasks: tasks, Members: members, Tx: householdTx, Now: now, Events: hub,
-		Limiter: service.NewMemberLimiter(cfg.Rooms.WriteRatePerMinute, cfg.Rooms.WriteBurst, now),
+	placeService := &service.PlaceService{
+		Places: places, Tasks: tasks, Members: members, Tx: householdTx, Now: now, Events: hub,
+		Limiter: service.NewMemberLimiter(cfg.Places.WriteRatePerMinute, cfg.Places.WriteBurst, now),
 	}
 	taskService := &service.TaskService{
-		Tasks: tasks, Occurrences: occurrences, Households: households, Members: members, Tx: householdTx, Now: now, Events: hub,
+		Tasks: tasks, Occurrences: occurrences, Households: households, Members: members, Places: places, Tx: householdTx, Now: now, Events: hub,
 		RollForwardLock: postgres.NewRollForwardLock(pool),
 		Limiter:         service.NewMemberLimiter(cfg.Tasks.WriteRatePerMinute, cfg.Tasks.WriteBurst, now),
 		UndoWindow:      cfg.Tasks.UndoWindow,
@@ -495,7 +495,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	}
 	return app{
 		handler: handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).
-			WithLive(live).WithRooms(roomService).WithTasks(taskService).WithMembers(memberService).
+			WithLive(live).WithPlaces(placeService).WithTasks(taskService).WithMembers(memberService).
 			WithConfirmations(confirmations).WithMembership(membership).WithAgents(agents).WithHouseholds(householdService).
 			WithPasswordResets(resets).WithDevices(deviceService),
 		confirmations: confirmations,

@@ -24,7 +24,7 @@ type Handler struct {
 	cookies       SessionCookies
 	live          Live
 	confirmations *service.Confirmations
-	rooms         Rooms
+	places        Places
 	tasks         Tasks
 	members       Members
 	membership    Membership

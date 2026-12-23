@@ -51,7 +51,7 @@ func appConfig(httpCfg config.HTTPConfig) config.Config {
 		Session:    config.SessionConfig{CookieSecure: true},
 		Households: config.HouseholdsConfig{CreationOpen: true, CreationLimit: 50, CreationNetworkLimit: 500, CreationWindow: time.Hour},
 		Preview:    config.PreviewConfig{RatePerMinute: 600, Burst: 100},
-		Rooms:      config.RoomsConfig{WriteRatePerMinute: 6000, WriteBurst: 1000},
+		Places:     config.PlacesConfig{WriteRatePerMinute: 6000, WriteBurst: 1000},
 		Tasks:      config.TasksConfig{WriteRatePerMinute: 6000, WriteBurst: 1000, UndoWindow: service.DefaultUndoWindow, RollForwardInterval: time.Minute},
 		Invites: config.InvitesConfig{
 			Lifetime: 7 * 24 * time.Hour, HouseholdMailLimit: 20,

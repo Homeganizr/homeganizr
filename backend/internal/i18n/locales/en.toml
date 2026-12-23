@@ -638,7 +638,7 @@ description = "Create-household screen: the person running this server has switc
 other = "New households can't be created on this server. Ask the person who runs it."
 
 [error.too_many_requests.wait]
-description = "A request refused for a short while because too many came at once: creating households from one network, the task editor's schedule preview while typing fast, adding, renaming, moving or removing rooms very fast, saving, completing, discarding or undoing tasks very fast, or opening one more live connection (the one that keeps screens up to date) when the member already has many open, for example in many tabs. The app does not show it for the live connection."
+description = "A request refused for a short while because too many came at once: creating households from one network, the task editor's schedule preview while typing fast, adding, renaming, moving, ordering or deleting places very fast, saving, completing, discarding or undoing tasks very fast, or opening one more live connection (the one that keeps screens up to date) when the member already has many open, for example in many tabs. The app does not show it for the live connection."
 other = "That's a lot at once. Wait a moment and try again."
 
 [error.invalid_name.blank]
@@ -653,37 +653,57 @@ other = "This name has invisible characters that can't be used. Type it again."
 description = "Create-household screen and the invitation form: the person's name is longer than 80 characters."
 other = "This name can't be longer than 80 characters."
 
-[error.invalid_name.room_blank]
-description = "House screen: the name given to a new or renamed room is only spaces."
-other = "A room's name can't be only spaces."
+[error.invalid_name.place_blank]
+description = "Things screen: the name given to a new or renamed place (a room, a cupboard, a shelf, a box) is only spaces."
+other = "A place's name can't be only spaces."
 
-[error.invalid_name.room_characters]
-description = "House screen: the name given to a new or renamed room holds invisible control characters (such as a line break), usually pasted by accident."
-other = "That room name has invisible characters that can't be used. Type it again."
+[error.invalid_name.place_characters]
+description = "Things screen: the name given to a new or renamed place holds invisible control characters (such as a line break), usually pasted by accident."
+other = "That place name has invisible characters that can't be used. Type it again."
 
-[error.invalid_name.room_too_long]
-description = "House screen: the name given to a new or renamed room is longer than 40 characters."
-other = "A room's name can't be longer than 40 characters."
+[error.invalid_name.place_too_long]
+description = "Things screen: the name given to a new or renamed place is longer than 40 characters."
+other = "A place's name can't be longer than 40 characters."
 
-[error.unavailable.rooms_busy]
-description = "House screen: adding, removing or moving a room did not go through because other changes to the household's rooms were still being made. Nothing changed; trying again works."
-other = "The rooms are busy right now. Nothing changed. Try again in a moment."
+[error.unavailable.places_busy]
+description = "Things screen: a change to a place did not go through because other changes to the household's places were still being made. Nothing changed; trying again works."
+other = "The places are busy right now. Nothing changed. Try again in a moment."
 
-[error.room_name_taken.taken]
-description = "House screen: a room of the household already has this name (capital letters do not make a difference)."
-other = "You already have a room with that name."
+[error.place_name_taken.taken]
+description = "Things screen: adding, renaming or moving a place where another place inside the same parent already has this name (capital letters do not make a difference)."
+other = "There's already a place with that name there."
 
-[error.too_many_rooms.limit]
-description = "House screen: the household already has the most rooms it can have (100), so a new one can't be added."
-other = "You've reached the limit of 100 rooms. Remove one to add another."
+[error.moved_up_name_taken.clash]
+description = "Things screen: a place cannot be deleted, because one of the places inside it would move up one level, where another place already has its name."
+other = "This place can't be deleted yet. A place inside it would move up next to one with the same name. Rename one of them first."
 
-[error.rooms_changed.stale]
-description = "House screen: the rooms were moved while another member added or removed one, so the new order was not saved. The list on screen is refreshed."
-other = "The rooms just changed, so your order wasn't saved. Have another look and try again."
+[error.place_too_deep.limit]
+description = "Things screen: adding or moving a place would make a path (the places from Home down to a place) longer than 10 places."
+other = "That would make a path longer than 10 places."
 
-[error.room_not_found.missing]
-description = "House screen: the room being renamed or removed no longer exists, for example another member removed it a moment ago."
-other = "That room doesn't exist anymore."
+[error.place_inside_itself.move]
+description = "Things screen: a place was moved into itself, or into a place inside itself."
+other = "A place can't go inside itself."
+
+[error.home_is_fixed.fixed]
+description = "Things screen: someone tried to move or delete Home, the top of the tree of places. The app offers neither; an agent can meet this."
+other = "Home can't be moved or deleted."
+
+[error.too_many_places.limit]
+description = "Things screen: the household already has the most places it can have (2000), so a new one can't be added."
+other = "You've reached the limit of 2000 places. Delete one to add another."
+
+[error.places_changed.stale]
+description = "Things screen: places were put in another order while another member added, moved or deleted one there, so the new order was not saved. The list on screen is refreshed."
+other = "The places just changed, so your order wasn't saved. Have another look and try again."
+
+[error.place_not_found.missing]
+description = "Things screen: the place being changed no longer exists, for example another member deleted it a moment ago."
+other = "That place doesn't exist anymore."
+
+[error.parent_not_found.missing]
+description = "Things screen: the place chosen to hold a new or moved place no longer exists, for example another member deleted it a moment ago."
+other = "The place you chose doesn't exist anymore. Choose another one."
 
 [error.invalid_title.blank]
 description = "Task editor: the task's title is empty or only spaces."

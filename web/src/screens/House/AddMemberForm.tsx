@@ -7,7 +7,7 @@ import { trimSpaces } from "../../lib/trimSpaces";
 import { inviteRefusalOf, useAddInvite, type InviteRefusal } from "../../members/queries";
 import { PasswordAgain, tooLong, type PasswordProblem } from "./PasswordAgain";
 import { keyboardStillIn } from "./keyboardStillIn";
-import rooms from "./RoomsPanel.module.css";
+import shared from "./ListPanel.module.css";
 import styles from "./MembersPanel.module.css";
 
 /** What a note under a field says. "unavailable" and "invalid_name" carry the server's own words. */
@@ -22,7 +22,7 @@ function Note({ id, problem }: { id: string; problem: Problem }) {
   return (
     <div role="status" aria-live="polite">
       {problem ? (
-        <p id={id} className={rooms.fieldNote}>
+        <p id={id} className={shared.fieldNote}>
           {/* The server says which rule a name broke; the form's own words are for the field left empty. */}
           {problem.reason === "invalid_name" ? problem.message || t("members.noteInvalidName") : null}
           {problem.reason === "invalid_email" ? t("members.noteInvalidEmail") : null}
@@ -135,7 +135,7 @@ export function AddMemberForm({
   }
 
   return (
-    <form className={rooms.add} onSubmit={submit} noValidate>
+    <form className={shared.add} onSubmit={submit} noValidate>
       <Label as="p" tint="yellow">
         {t("members.addTitle")}
       </Label>

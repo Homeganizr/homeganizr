@@ -91,9 +91,8 @@ function held(answer: () => Response) {
 
 test("the Devices panel is the last one on House, after Agents", async () => {
   await open();
-  expect(screen.getAllByRole("region")).toHaveLength(7);
+  expect(screen.getAllByRole("region")).toHaveLength(6);
   expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-    "Rooms",
     "Members",
     "Household",
     "Language",

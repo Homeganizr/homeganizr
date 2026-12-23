@@ -58,7 +58,7 @@ func (h *Handler) RemoveDevice(ctx context.Context, req gen.RemoveDeviceRequestO
 	case errors.Is(err, service.ErrCurrentDevice):
 		return gen.RemoveDevice409JSONResponse(refuse(ctx, refusal{status: http.StatusConflict, code: codeCurrentDevice, id: i18n.ErrorCurrentDevice})), nil
 	case errors.As(err, &tooMany):
-		return gen.RemoveDevice429JSONResponse{TooManyRequestsJSONResponse: tooManyRooms(ctx, tooMany)}, nil
+		return gen.RemoveDevice429JSONResponse{TooManyRequestsJSONResponse: tooManyPlaces(ctx, tooMany)}, nil
 	}
 	return nil, err
 }
@@ -74,7 +74,7 @@ func (h *Handler) SignOutOtherDevices(ctx context.Context, _ gen.SignOutOtherDev
 		cookie := h.cookies.IssueFor(out.Token, out.Remaining)
 		return gen.SignOutOtherDevices204Response{Headers: gen.SignOutOtherDevices204ResponseHeaders{SetCookie: &cookie}}, nil
 	case errors.As(err, &tooMany):
-		return gen.SignOutOtherDevices429JSONResponse{TooManyRequestsJSONResponse: tooManyRooms(ctx, tooMany)}, nil
+		return gen.SignOutOtherDevices429JSONResponse{TooManyRequestsJSONResponse: tooManyPlaces(ctx, tooMany)}, nil
 	}
 	return nil, err
 }

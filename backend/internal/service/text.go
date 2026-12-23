@@ -8,7 +8,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// The text members type: room names, task titles, task notes. One rule
+// The text members type: place names, task titles, task notes. One rule
 // decides what may be in them, so that what other members, and their
 // agents, read is what people see: no control characters, no invisible
 // characters, no runs of joiners or selectors. It does not make hiding
@@ -163,7 +163,7 @@ func misplacedJoiner(s string) bool {
 // isJoiner is the zero-width joiner or non-joiner.
 func isJoiner(r rune) bool { return r == '\u200C' || r == '\u200D' }
 
-// unusableInText is stricter than a member's name: room names and task
+// unusableInText is stricter than a member's name: place names and task
 // texts are also read by agents, so text people cannot see must not hide in
 // them, and two rooms must not look the same while being different. Not allowed: what
 // a member's name refuses, every formatting character (soft hyphen,

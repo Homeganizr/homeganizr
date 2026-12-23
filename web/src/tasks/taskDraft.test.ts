@@ -336,3 +336,14 @@ describe("what happens if the day passes", () => {
     expect(inputOf({ ...draft, title: "x", mode: "noDate" })?.miss_policy).toBe("staysUntilHandled");
   });
 });
+
+test("a new task sends a room only when it has one; an edit sends the room only when it was chosen", () => {
+  const draft = { ...newDraft("2026-07-06"), title: "Bins" };
+  const room = "0198d000-0000-7000-8000-0000000000b1";
+  expect(inputOf(draft, "2026-07-06")).not.toHaveProperty("no_room");
+  expect(inputOf({ ...draft, roomId: room }, "2026-07-06")).toHaveProperty("room_id", room);
+  expect(inputOf({ ...draft, roomId: room }, "2026-07-06", { chosen: false })).not.toHaveProperty("room_id");
+  expect(inputOf(draft, "2026-07-06", { chosen: false })).not.toHaveProperty("no_room");
+  expect(inputOf({ ...draft, roomId: room }, "2026-07-06", { chosen: true })).toHaveProperty("room_id", room);
+  expect(inputOf(draft, "2026-07-06", { chosen: true })).toHaveProperty("no_room", true);
+});

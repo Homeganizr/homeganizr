@@ -22,9 +22,9 @@ var ErrTasksBusy = errors.New("the household's tasks are busy")
 // the household does not have (another household's member looks the same).
 var ErrMemberNotFound = errors.New("no such member in the household")
 
-// ErrRoomNotFound is returned when a task names a room the household does
-// not have (another household's room looks the same).
-var ErrRoomNotFound = errors.New("no such room in the household")
+// ErrTaskPlaceNotFound is returned when a task names a place the household does
+// not have (another household's place looks the same).
+var ErrTaskPlaceNotFound = errors.New("no such place in the household")
 
 // ErrOpenOccurrenceExists is returned when an occurrence would be opened, or
 // brought back, for a task that already has an open one.
@@ -51,7 +51,10 @@ type Task struct {
 	TimeOfDay schedule.TimeOfDay
 	// AssigneeID is the member it is given to; nil for nobody.
 	AssigneeID *uuid.UUID
-	// RoomID is its room; nil for none.
+	// PlaceID is the place it is given to; nil for none.
+	PlaceID *uuid.UUID
+	// RoomID is the room PlaceID is in (the same id when it is a room); nil
+	// without a place.
 	RoomID *uuid.UUID
 	// Paused is true while the task is paused: a repeating task with no open
 	// occurrence, never brought up to date until it is resumed.
@@ -78,14 +81,14 @@ type TaskFields struct {
 	Policy     schedule.MissPolicy
 	TimeOfDay  schedule.TimeOfDay // zero for none
 	AssigneeID *uuid.UUID
-	RoomID     *uuid.UUID
+	PlaceID    *uuid.UUID
 }
 
 // TaskRepository stores the tasks of the transaction's household.
 type TaskRepository interface {
 	// Lock holds the household's lock on its tasks until the transaction
 	// ends. Every change that can add an open task (create, edit, undo) and
-	// the removal of a room take it first, before any row: the count of open
+	// the deletion of a place take it first, before any row: the count of open
 	// tasks is still true when the change writes, and the locks are always
 	// taken in one order. It waits a few seconds at most, then returns
 	// ErrTasksBusy.
@@ -96,17 +99,18 @@ type TaskRepository interface {
 	// CountPaused returns how many tasks of the household are paused.
 	CountPaused(ctx context.Context) (int, error)
 	// Create stores a new task. It returns ErrMemberNotFound or
-	// ErrRoomNotFound when the assignee or the room is not the household's.
+	// ErrTaskPlaceNotFound when the assignee or the place is not the household's.
 	Create(ctx context.Context, id uuid.UUID, f TaskFields, at time.Time) (Task, error)
 	// Get returns the task, or ErrNotFound for a task of another household
 	// and for a deleted task: no method returns a deleted task.
 	Get(ctx context.Context, id uuid.UUID) (Task, error)
-	// GetForUpdate returns the task, as Get, and holds its row until the
-	// transaction ends. Every change to a task or to its occurrences takes it
-	// first.
+	// GetForUpdate returns the task, as Get but without its RoomID, and holds
+	// its row until the transaction ends. Every change to a task or to its
+	// occurrences takes it first, for each task of a walk: the room is looked
+	// up only where it is needed (PlaceRepository.RoomOf, or Get).
 	GetForUpdate(ctx context.Context, id uuid.UUID) (Task, error)
 	// Update replaces the task's definition. It returns ErrNotFound,
-	// ErrMemberNotFound or ErrRoomNotFound as Get and Create do.
+	// ErrMemberNotFound or ErrTaskPlaceNotFound as Get and Create do.
 	Update(ctx context.Context, id uuid.UUID, f TaskFields, at time.Time) (Task, error)
 	// Pause marks the task paused since at, and Resume running again. Neither
 	// touches its occurrences. Both return ErrNotFound as Get does.

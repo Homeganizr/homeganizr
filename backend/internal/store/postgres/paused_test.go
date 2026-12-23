@@ -44,7 +44,7 @@ func TestATaskIsPausedAndResumed(t *testing.T) {
 	hh, member := d.household(t, "a@example.com")
 	room := d.addRoom(t, hh, "Kitchen")
 	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
-	task, occ := d.addRepeating(t, hh, store.TaskFields{Title: "Plants", Notes: "n", AssigneeID: &member, RoomID: &room.ID})
+	task, occ := d.addRepeating(t, hh, store.TaskFields{Title: "Plants", Notes: "n", AssigneeID: &member, PlaceID: &room.ID})
 	running, _ := d.addRepeating(t, hh, store.TaskFields{Title: "Bins"})
 
 	require.ErrorIs(t, d.inHousehold(t, hh, func(ctx context.Context) error {

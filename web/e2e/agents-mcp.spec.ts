@@ -26,7 +26,7 @@ const reading = [
   "get_upcoming",
   "list_tasks",
   "get_task",
-  "list_rooms",
+  "list_places",
   "list_members",
   "get_me",
   "preview_schedule",
@@ -40,10 +40,11 @@ const changing = [
   "complete_occurrence",
   "discard_occurrence",
   "undo_occurrence",
-  "create_room",
-  "rename_room",
-  "reorder_rooms",
-  "delete_room",
+  "create_place",
+  "rename_place",
+  "move_place",
+  "reorder_places",
+  "delete_place",
   "update_me",
 ];
 
@@ -98,7 +99,7 @@ test.describe("the agent endpoint and a member's token", () => {
     await createMember(context.request, { name: "Olive", timeZone: calmTimeZone() });
     const made = await makeToken(context.request, { access: "read_write", tools: ["get_now", "create_task"] });
     expect((await toolNames(request, made.secret)).sort()).toEqual(["create_task", "get_health", "get_now"]);
-    expect(await callTool(request, made.secret, "list_rooms")).toMatchObject({
+    expect(await callTool(request, made.secret, "list_places")).toMatchObject({
       isError: true,
       code: "tool_not_on_token",
     });
@@ -209,13 +210,13 @@ test.describe("the owner's limits reach every token at once", () => {
       }
     };
 
-    expect((await callTool(request, made.secret, "list_rooms")).isError).toBe(false);
-    expect((await settings({ switch_off: ["list_rooms", "delete_task"] })).status()).toBe(200);
+    expect((await callTool(request, made.secret, "list_places")).isError).toBe(false);
+    expect((await settings({ switch_off: ["list_places", "delete_task"] })).status()).toBe(200);
     const names = await toolNames(request, made.secret);
-    expect(names).not.toContain("list_rooms");
+    expect(names).not.toContain("list_places");
     expect(names).not.toContain("delete_task");
     expect(names).toContain("create_task");
-    expect(await callTool(request, made.secret, "list_rooms")).toMatchObject({ isError: true, code: "tool_disabled" });
+    expect(await callTool(request, made.secret, "list_places")).toMatchObject({ isError: true, code: "tool_disabled" });
     expect(
       await callTool(request, made.secret, "delete_task", { taskId: "0198e000-0000-7000-8000-000000000009" }),
     ).toMatchObject({ isError: true, code: "tool_disabled" });
@@ -239,9 +240,9 @@ test.describe("the owner's limits reach every token at once", () => {
     expect(await toolNames(request, made.secret)).not.toContain("delete_task");
     expect((await callTool(request, made.secret, "get_now")).isError).toBe(false);
     expect((await callTool(request, made.secret, "create_task", newTaskArgs("After on"))).isError).toBe(false);
-    expect((await settings({ switch_on: ["list_rooms", "delete_task"] })).status()).toBe(200);
+    expect((await settings({ switch_on: ["list_places", "delete_task"] })).status()).toBe(200);
     expect(await toolNames(request, made.secret)).toContain("delete_task");
-    expect(await toolNames(request, made.secret)).toContain("list_rooms");
+    expect(await toolNames(request, made.secret)).toContain("list_places");
   });
 
   test("health stays callable with no token and while agent access is off; the settings answer carries a growing version", async ({
@@ -255,7 +256,7 @@ test.describe("the owner's limits reach every token at once", () => {
     const off = (await first.json()) as { version: number; enabled: boolean; tools: { name: string }[] };
     expect(off.enabled).toBe(false);
     expect(off.tools.map((tool) => tool.name)).not.toContain("get_health");
-    expect(off.tools).toHaveLength(21);
+    expect(off.tools).toHaveLength(22);
     expect((await callTool(request, null, "get_health")).isError).toBe(false);
     expect((await callTool(request, made.secret, "get_health")).isError).toBe(false);
     expect(await toolNames(request, made.secret)).toEqual(["get_health"]);
@@ -316,7 +317,7 @@ test.describe("a token of one household is no key to another", () => {
         false,
       );
       const roomB = await createRoom(other.request, "Bruno's room");
-      expect(JSON.stringify(await callTool(request, tokenA.secret, "list_rooms"))).not.toContain(roomB.id);
+      expect(JSON.stringify(await callTool(request, tokenA.secret, "list_places"))).not.toContain(roomB.id);
     } finally {
       await other.close();
     }

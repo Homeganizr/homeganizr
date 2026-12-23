@@ -719,29 +719,44 @@ other = "Este nombre debe tener al menos un carácter visible."
 [error.invalid_name.too_long]
 other = "Este nombre no puede tener más de 80 caracteres."
 
-[error.invalid_name.room_blank]
-other = "El nombre de una zona no puede ser solo espacios."
+[error.invalid_name.place_blank]
+other = "El nombre de un lugar no puede ser solo espacios."
 
-[error.invalid_name.room_characters]
-other = "Ese nombre de zona tiene caracteres invisibles que no se pueden usar. Vuelve a escribirlo."
+[error.invalid_name.place_characters]
+other = "Ese nombre de lugar tiene caracteres invisibles que no se pueden usar. Vuelve a escribirlo."
 
-[error.invalid_name.room_too_long]
-other = "El nombre de una zona no puede tener más de 40 caracteres."
+[error.invalid_name.place_too_long]
+other = "El nombre de un lugar no puede tener más de 40 caracteres."
 
-[error.unavailable.rooms_busy]
-other = "Las zonas están ocupadas en este momento. No se ha cambiado nada. Inténtalo de nuevo en un momento."
+[error.unavailable.places_busy]
+other = "Los lugares están ocupados en este momento. No se ha cambiado nada. Inténtalo de nuevo en un momento."
 
-[error.room_name_taken.taken]
-other = "Ya tienes una zona con ese nombre."
+[error.place_name_taken.taken]
+other = "Ya hay un lugar con ese nombre ahí."
 
-[error.too_many_rooms.limit]
-other = "Has llegado al límite de 100 zonas. Quita una para añadir otra."
+[error.moved_up_name_taken.clash]
+other = "Este lugar no se puede eliminar todavía. Un lugar de su interior subiría junto a otro con el mismo nombre. Cambia primero el nombre de uno de los dos."
 
-[error.rooms_changed.stale]
-other = "Las zonas acaban de cambiar, así que tu orden no se guardó. Revisa la lista e inténtalo de nuevo."
+[error.place_too_deep.limit]
+other = "Así la ruta tendría más de 10 lugares."
 
-[error.room_not_found.missing]
-other = "Esa zona ya no existe."
+[error.place_inside_itself.move]
+other = "Un lugar no puede ir dentro de sí mismo."
+
+[error.home_is_fixed.fixed]
+other = "La casa no se puede mover ni eliminar."
+
+[error.too_many_places.limit]
+other = "Has llegado al límite de 2000 lugares. Elimina uno para añadir otro."
+
+[error.places_changed.stale]
+other = "Los lugares acaban de cambiar, así que tu orden no se guardó. Revisa la lista e inténtalo de nuevo."
+
+[error.place_not_found.missing]
+other = "Ese lugar ya no existe."
+
+[error.parent_not_found.missing]
+other = "El lugar elegido ya no existe. Elige otro."
 
 [error.invalid_title.blank]
 other = "Ponle un título a la tarea."

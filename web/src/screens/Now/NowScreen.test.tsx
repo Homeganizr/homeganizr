@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { json, mockSession, renderApp, sam } from "../../test/server";
+import { json, mockSession, renderApp, sam, placesOf } from "../../test/server";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { i18n } from "../../i18n";
 import { sessionKeys } from "../../session/queries";
@@ -654,7 +654,7 @@ describe("completing, discarding and undoing", () => {
         return res;
       },
       [`POST /api/v1/occurrences/${wiring.occurrence_id}/discard`]: handled(s, wiring),
-      "GET /api/v1/rooms": () => json(200, []),
+      "GET /api/v1/places": () => json(200, placesOf([])),
     }));
     await screen.findByRole("link", { name: "Take the recycling out" });
     act(() => check("Take the recycling out").click());
@@ -1128,7 +1128,7 @@ test("a live signal reads Now again, and a room signal does too", async () => {
   act(() => socket.receive({ type: "tasks.changed" }));
   expect(await screen.findByRole("link", { name: "Sweep the porch" })).toBeVisible();
   state.now = { ...state.now, due_today: [{ ...wiring, room: { ...kitchen, name: "Galley" } }] };
-  act(() => socket.receive({ type: "rooms.changed" }));
+  act(() => socket.receive({ type: "places.changed" }));
   expect(await screen.findByText("Galley")).toBeVisible();
 });
 

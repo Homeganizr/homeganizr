@@ -195,7 +195,7 @@ func TestAnAgentActsAsTheMemberWithAToken(t *testing.T) {
 	secret := created.Secret
 	require.True(t, strings.HasPrefix(secret, "hgz_"), secret)
 	tok := created.Token
-	assert.Equal(t, "Kitchen assistant", tok.Name, "cleaned like a room name")
+	assert.Equal(t, "Kitchen assistant", tok.Name, "cleaned like a place name")
 	assert.Equal(t, gen.AgentAccess("read_write"), tok.Access)
 	assert.Equal(t, gen.AgentTokenState("active"), tok.State)
 	assert.Equal(t, before.Add(90*24*time.Hour), tok.ExpiresAt.UTC(), "90 days by default, from the server's clock")
@@ -758,7 +758,7 @@ func TestOnlyTheOwnerChangesTheLimits(t *testing.T) {
 		}
 		assert.NotEqual(t, "get_health", tool.Name)
 	}
-	assert.Equal(t, []gen.AgentToolGroup{"reading", "tasks", "rooms", "you"}, groups)
+	assert.Equal(t, []gen.AgentToolGroup{"reading", "tasks", "things", "you"}, groups)
 
 	requireRefusal(t, kim.do(t, http.MethodPatch, agentSettingsPath, `{"enabled":false}`), http.StatusForbidden, "not_household_owner")
 	requireRefusal(t, ada.do(t, http.MethodPatch, agentSettingsPath, `{"switch_off":["get_now","nope"]}`), http.StatusUnprocessableEntity, "unknown_tool")
@@ -861,7 +861,7 @@ func TestAgentAccessChangesAreLive(t *testing.T) {
 	assert.Len(t, s.logs.Find("agent access limits changed"), 2)
 }
 
-func TestSurvivingAgentListsReplacementRoomsAndMembers(t *testing.T) {
+func TestSurvivingAgentListsReplacementPlacesAndMembers(t *testing.T) {
 	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
@@ -869,16 +869,16 @@ func TestSurvivingAgentListsReplacementRoomsAndMembers(t *testing.T) {
 	access := agentsAPI{s, owner.cookie}.create(t, `{"name":"survivor","access":"read"}`)
 	session := agent(t, s.served(t), access.Secret)
 
-	rooms := roomsAPI{s, owner.cookie}
+	rooms := placesAPI{s, owner.cookie}
 	oldRoom := rooms.create(t, "Kitchen")
 	_, oldMember := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	checkLists := func(room, member uuid.UUID) {
 		t.Helper()
-		failed, raw := useTool(t, session, "list_rooms", nil)
+		failed, raw := useTool(t, session, "list_places", nil)
 		require.False(t, failed, raw)
-		var listedRooms gen.Rooms
-		require.NoError(t, json.Unmarshal([]byte(raw), &listedRooms))
-		assert.Equal(t, []uuid.UUID{room}, roomIDs(listedRooms...))
+		var listed gen.Places
+		require.NoError(t, json.Unmarshal([]byte(raw), &listed))
+		assert.Equal(t, []uuid.UUID{room}, placeIDs(inside(listed, homeOf(t, listed))...))
 
 		failed, raw = useTool(t, session, "list_members", nil)
 		require.False(t, failed, raw)
@@ -892,7 +892,7 @@ func TestSurvivingAgentListsReplacementRoomsAndMembers(t *testing.T) {
 	}
 	checkLists(oldRoom.Id, oldMember.Member.Id)
 
-	require.Equal(t, http.StatusNoContent, rooms.do(t, http.MethodDelete, "/api/v1/rooms/"+oldRoom.Id.String(), "").Code)
+	require.Equal(t, http.StatusNoContent, rooms.do(t, http.MethodDelete, "/api/v1/places/"+oldRoom.Id.String(), "").Code)
 	require.Equal(t, http.StatusNoContent, owner.do(t, http.MethodDelete, "/api/v1/members/"+oldMember.Member.Id.String(), "").Code)
 	newRoom := rooms.create(t, oldRoom.Name)
 	s.clock.Advance(time.Minute)

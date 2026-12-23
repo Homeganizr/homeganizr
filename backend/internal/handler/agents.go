@@ -84,7 +84,7 @@ func (h *Handler) UpdateAgentSettings(ctx context.Context, req gen.UpdateAgentSe
 			status: http.StatusUnprocessableEntity, code: codeConflictingSwitches, field: fieldSwitchOn, id: i18n.ErrorConflictingSwitches,
 		})), nil
 	case errors.As(err, &tooMany):
-		return gen.UpdateAgentSettings429JSONResponse{TooManyRequestsJSONResponse: tooManyRooms(ctx, tooMany)}, nil
+		return gen.UpdateAgentSettings429JSONResponse{TooManyRequestsJSONResponse: tooManyPlaces(ctx, tooMany)}, nil
 	}
 	return nil, err
 }
@@ -178,7 +178,7 @@ func (h *Handler) RevokeAgentToken(ctx context.Context, req gen.RevokeAgentToken
 			status: http.StatusNotFound, code: codeAgentTokenNotFound, id: i18n.ErrorAgentTokenNotFound,
 		})), nil
 	case errors.As(err, &tooMany):
-		return gen.RevokeAgentToken429JSONResponse{TooManyRequestsJSONResponse: tooManyRooms(ctx, tooMany)}, nil
+		return gen.RevokeAgentToken429JSONResponse{TooManyRequestsJSONResponse: tooManyPlaces(ctx, tooMany)}, nil
 	}
 	return nil, err
 }

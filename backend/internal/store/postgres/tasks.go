@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -18,7 +20,7 @@ import (
 // Constraints of 00006_tasks.sql the repositories turn into store errors.
 const (
 	tasksAssigneeFkey     = "tasks_assignee_fkey"
-	tasksRoomFkey         = "tasks_room_fkey"
+	tasksPlaceFkey        = "tasks_place_fkey"
 	occurrencesOneOpenKey = "occurrences_one_open_key"
 )
 
@@ -97,12 +99,12 @@ func (r *TaskRepository) Create(ctx context.Context, id uuid.UUID, f store.TaskF
 		AfterCompletionEvery: cols.every, AfterCompletionUnit: cols.unit, AfterCompletionFirstDue: cols.firstDue, ScheduleEnd: cols.end,
 		CalendarPattern: c.pattern, CalendarEvery: c.every, CalendarUnit: c.unit, CalendarWeekdays: c.weekdays,
 		CalendarDayOfMonth: c.dayOfMonth, CalendarOrdinal: c.ordinal, CalendarWeekday: c.weekday, CalendarFrom: c.from,
-		MissPolicy: policy, TimeOfDay: timeOfDayToPG(f.TimeOfDay), AssigneeID: f.AssigneeID, RoomID: f.RoomID, At: at,
+		MissPolicy: policy, TimeOfDay: timeOfDayToPG(f.TimeOfDay), AssigneeID: f.AssigneeID, PlaceID: f.PlaceID, At: at,
 	})
 	if err != nil {
 		return store.Task{}, taskReference(err)
 	}
-	return taskFromRow(row)
+	return withRoom(ctx, q, household, row)
 }
 
 func (r *TaskRepository) Get(ctx context.Context, id uuid.UUID) (store.Task, error) {
@@ -114,7 +116,7 @@ func (r *TaskRepository) Get(ctx context.Context, id uuid.UUID) (store.Task, err
 	if err != nil {
 		return store.Task{}, notFound(err)
 	}
-	return taskFromRow(row)
+	return withRoom(ctx, q, household, row)
 }
 
 func (r *TaskRepository) GetForUpdate(ctx context.Context, id uuid.UUID) (store.Task, error) {
@@ -149,12 +151,12 @@ func (r *TaskRepository) Update(ctx context.Context, id uuid.UUID, f store.TaskF
 		AfterCompletionEvery: cols.every, AfterCompletionUnit: cols.unit, AfterCompletionFirstDue: cols.firstDue, ScheduleEnd: cols.end,
 		CalendarPattern: c.pattern, CalendarEvery: c.every, CalendarUnit: c.unit, CalendarWeekdays: c.weekdays,
 		CalendarDayOfMonth: c.dayOfMonth, CalendarOrdinal: c.ordinal, CalendarWeekday: c.weekday, CalendarFrom: c.from,
-		MissPolicy: policy, TimeOfDay: timeOfDayToPG(f.TimeOfDay), AssigneeID: f.AssigneeID, RoomID: f.RoomID, At: at,
+		MissPolicy: policy, TimeOfDay: timeOfDayToPG(f.TimeOfDay), AssigneeID: f.AssigneeID, PlaceID: f.PlaceID, At: at,
 	})
 	if err != nil {
 		return store.Task{}, notFound(taskReference(err))
 	}
-	return taskFromRow(row)
+	return withRoom(ctx, q, household, row)
 }
 
 func (r *TaskRepository) Pause(ctx context.Context, id uuid.UUID, at time.Time) (store.Task, error) {
@@ -174,7 +176,7 @@ func (r *TaskRepository) setPaused(ctx context.Context, id uuid.UUID, at *time.T
 	if err != nil {
 		return store.Task{}, notFound(err)
 	}
-	return taskFromRow(row)
+	return withRoom(ctx, q, household, row)
 }
 
 func (r *TaskRepository) Delete(ctx context.Context, id, by uuid.UUID, at time.Time) error {
@@ -213,8 +215,8 @@ func (r *TaskRepository) ListPaused(ctx context.Context) ([]store.ListedTask, er
 			CalendarPattern: row.CalendarPattern, CalendarEvery: row.CalendarEvery, CalendarUnit: row.CalendarUnit,
 			CalendarWeekdays: row.CalendarWeekdays, CalendarDayOfMonth: row.CalendarDayOfMonth, CalendarOrdinal: row.CalendarOrdinal,
 			CalendarWeekday: row.CalendarWeekday, CalendarFrom: row.CalendarFrom, MissPolicy: row.MissPolicy, TimeOfDay: row.TimeOfDay,
-			AssigneeID: row.AssigneeID, RoomID: row.RoomID, TaskCreatedAt: row.TaskCreatedAt, TaskUpdatedAt: row.TaskUpdatedAt,
-			AssigneeName: row.AssigneeName, AssigneeColour: row.AssigneeColour, RoomName: row.RoomName,
+			AssigneeID: row.AssigneeID, PlaceID: row.PlaceID, TaskCreatedAt: row.TaskCreatedAt, TaskUpdatedAt: row.TaskUpdatedAt,
+			AssigneeName: row.AssigneeName, AssigneeColour: row.AssigneeColour,
 		})
 		if err != nil {
 			return nil, err
@@ -222,10 +224,81 @@ func (r *TaskRepository) ListPaused(ctx context.Context) ([]store.ListedTask, er
 		l.Task.Paused = true
 		out = append(out, l)
 	}
+	if !slices.ContainsFunc(out, func(l store.ListedTask) bool { return l.Task.PlaceID != nil }) {
+		return out, nil
+	}
+	rooms, err := roomsOf(ctx, q, household)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Task, out[i].Room = inRoom(out[i].Task, rooms)
+	}
 	return out, nil
 }
 
-// taskReference maps a task's reference to a member or room the household
+// withRoom is the task of a row, with the room its place is in.
+func withRoom(ctx context.Context, q *gen.Queries, household uuid.UUID, row gen.Task) (store.Task, error) {
+	t, err := taskFromRow(row)
+	if err != nil || t.PlaceID == nil {
+		return t, err
+	}
+	room, err := q.RoomOfPlace(ctx, gen.RoomOfPlaceParams{HouseholdID: household, ID: *t.PlaceID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		// Read without holding the row: the place was deleted, and the task
+		// moved off it, since. The live signal that follows has it read again.
+		return t, nil
+	}
+	if err != nil {
+		return store.Task{}, fmt.Errorf("the room of a task's place: %w", err)
+	}
+	t.RoomID = &room
+	return t, nil
+}
+
+// roomsOf gives each current place, Home excepted, the room it is in.
+func roomsOf(ctx context.Context, q *gen.Queries, household uuid.UUID) (map[uuid.UUID]*store.Room, error) {
+	places, err := q.PlaceTree(ctx, household)
+	if err != nil {
+		return nil, fmt.Errorf("the places of the listed tasks: %w", err)
+	}
+	inside := make(map[uuid.UUID][]gen.PlaceTreeRow, len(places))
+	var home uuid.UUID
+	for _, p := range places {
+		if p.ParentID == nil {
+			home = p.ID
+			continue
+		}
+		inside[*p.ParentID] = append(inside[*p.ParentID], p)
+	}
+	rooms := make(map[uuid.UUID]*store.Room, len(places))
+	var fill func(places []gen.PlaceTreeRow, room *store.Room)
+	fill = func(places []gen.PlaceTreeRow, room *store.Room) {
+		for _, p := range places {
+			rooms[p.ID] = room
+			fill(inside[p.ID], room)
+		}
+	}
+	for _, p := range inside[home] {
+		fill([]gen.PlaceTreeRow{p}, &store.Room{ID: p.ID, HouseholdID: household, Name: p.Name})
+	}
+	return rooms, nil
+}
+
+// inRoom is the task with the room its place is in. A place that is not
+// there was deleted after the task was read, as in withRoom.
+func inRoom(t store.Task, rooms map[uuid.UUID]*store.Room) (store.Task, *store.Room) {
+	if t.PlaceID == nil {
+		return t, nil
+	}
+	room := rooms[*t.PlaceID]
+	if room != nil {
+		t.RoomID = &room.ID
+	}
+	return t, room
+}
+
+// taskReference maps a task's reference to a member or place the household
 // does not have.
 func taskReference(err error) error {
 	var pgErr *pgconn.PgError
@@ -233,8 +306,8 @@ func taskReference(err error) error {
 		switch pgErr.ConstraintName {
 		case tasksAssigneeFkey:
 			return store.ErrMemberNotFound
-		case tasksRoomFkey:
-			return store.ErrRoomNotFound
+		case tasksPlaceFkey:
+			return store.ErrTaskPlaceNotFound
 		}
 	}
 	return err
@@ -447,13 +520,23 @@ func (r *OccurrenceRepository) ListOpen(ctx context.Context) ([]store.NowOccurre
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, store.NowOccurrence{ID: row.OccurrenceID, Due: due, Task: l.Task, Assignee: l.Assignee, Room: l.Room})
+		out = append(out, store.NowOccurrence{ID: row.OccurrenceID, Due: due, Task: l.Task, Assignee: l.Assignee})
+	}
+	if !slices.ContainsFunc(out, func(o store.NowOccurrence) bool { return o.Task.PlaceID != nil }) {
+		return out, nil
+	}
+	rooms, err := roomsOf(ctx, q, household)
+	if err != nil {
+		return nil, err
+	}
+	for i := range out {
+		out[i].Task, out[i].Room = inRoom(out[i].Task, rooms)
 	}
 	return out, nil
 }
 
 // listedTask is the task of a row that carries a task's columns (without its
-// notes), its member's name and colour and its room's name.
+// notes), with its member's name and colour. inRoom adds its room.
 func listedTask(household uuid.UUID, row gen.ListOpenOccurrencesRow) (store.ListedTask, error) {
 	task, err := taskFromRow(gen.Task{
 		ID: row.TaskID, HouseholdID: household, Title: row.Title,
@@ -463,7 +546,7 @@ func listedTask(household uuid.UUID, row gen.ListOpenOccurrencesRow) (store.List
 		CalendarPattern: row.CalendarPattern, CalendarEvery: row.CalendarEvery, CalendarUnit: row.CalendarUnit,
 		CalendarWeekdays: row.CalendarWeekdays, CalendarDayOfMonth: row.CalendarDayOfMonth, CalendarOrdinal: row.CalendarOrdinal,
 		CalendarWeekday: row.CalendarWeekday, CalendarFrom: row.CalendarFrom, MissPolicy: row.MissPolicy, TimeOfDay: row.TimeOfDay,
-		AssigneeID: row.AssigneeID, RoomID: row.RoomID, CreatedAt: row.TaskCreatedAt, UpdatedAt: row.TaskUpdatedAt,
+		AssigneeID: row.AssigneeID, PlaceID: row.PlaceID, CreatedAt: row.TaskCreatedAt, UpdatedAt: row.TaskUpdatedAt,
 	})
 	if err != nil {
 		return store.ListedTask{}, err
@@ -471,9 +554,6 @@ func listedTask(household uuid.UUID, row gen.ListOpenOccurrencesRow) (store.List
 	l := store.ListedTask{Task: task}
 	if row.AssigneeID != nil && row.AssigneeName != nil && row.AssigneeColour != nil {
 		l.Assignee = &store.Member{ID: *row.AssigneeID, HouseholdID: household, Name: *row.AssigneeName, Colour: *row.AssigneeColour}
-	}
-	if row.RoomID != nil && row.RoomName != nil {
-		l.Room = &store.Room{ID: *row.RoomID, HouseholdID: household, Name: *row.RoomName}
 	}
 	return l, nil
 }
@@ -796,7 +876,7 @@ func taskFromRow(row gen.Task) (store.Task, error) {
 	}
 	t := store.Task{
 		ID: row.ID, HouseholdID: row.HouseholdID, Title: row.Title, Schedule: s, Policy: policy, TimeOfDay: at,
-		AssigneeID: row.AssigneeID, RoomID: row.RoomID, Paused: row.PausedAt != nil, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		AssigneeID: row.AssigneeID, PlaceID: row.PlaceID, Paused: row.PausedAt != nil, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 	if row.Notes != nil {
 		t.Notes = *row.Notes

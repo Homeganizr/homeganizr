@@ -14,8 +14,8 @@ import styles from "./AppShell.module.css";
 /**
  * The app frame. The document order is the tab order: skip link, top bar (logo and, on the phone, House),
  * the page, then the navigation keys, which sit at the bottom of the phone and in the left rail on the computer.
- * Computer (from 1000px): a left rail with Now, Upcoming, All tasks and House;
- * "Add task" sits in each page header. Phone: a bottom bar with Now, Upcoming, All tasks and a magenta Add key;
+ * Computer (from 1000px): a left rail with Now, Upcoming, All tasks, Things and House;
+ * "Add task" sits in each page header. Phone: a bottom bar with Now, Upcoming, All tasks, Things and a magenta Add key;
  * House sits in the top bar.
  */
 export function AppShell() {
@@ -106,6 +106,10 @@ export function AppShell() {
         <NavLink to={carry("/tasks")} end className={styles.item}>
           <Icon name="tasks" />
           {t("shell.nav.tasks")}
+        </NavLink>
+        <NavLink to="/things" className={styles.item}>
+          <Icon name="things" />
+          {t("shell.nav.things")}
         </NavLink>
         <NavLink to="/house" className={[styles.item, styles.houseItem].join(" ")}>
           <Icon name="house" />

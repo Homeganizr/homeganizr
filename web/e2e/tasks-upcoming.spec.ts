@@ -740,7 +740,9 @@ signedIn.describe("Upcoming stays current", () => {
         await expect(up.row(peer, day(4), "Polish the taps")).toContainText("Kitchen");
 
         // a room renamed
-        expect((await request.patch(`/api/v1/rooms/${kitchen.id}`, { data: { name: "Scullery" } })).status()).toBe(200);
+        expect((await request.patch(`/api/v1/places/${kitchen.id}`, { data: { name: "Scullery" } })).status()).toBe(
+          200,
+        );
         await expect(up.row(peer, day(4), "Polish the taps")).toContainText("Scullery");
         await expect(up.row(peer, day(4), "Polish the taps")).not.toContainText("Kitchen");
 

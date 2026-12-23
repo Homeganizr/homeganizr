@@ -28,10 +28,10 @@ export const zWsSessionEnded = z.object({
 });
 
 /**
- * Sent to every connection of the household when its rooms changed (one was added, renamed, moved or removed), the one that caused it included. A signal only, with no list: the browser reads the rooms again with listRooms, so the list it shows always follows the last change.
+ * Sent to every connection of the household when its places changed (one was added, renamed, moved, put in another order or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads the places again with listPlaces, so the tree it shows always follows the last change. A task's room can change with it, so Now, Upcoming, the list of tasks and an open task are read again too.
  */
-export const zWsRoomsChanged = z.object({
-    type: z.enum(['rooms.changed'])
+export const zWsPlacesChanged = z.object({
+    type: z.enum(['places.changed'])
 });
 
 /**
@@ -359,7 +359,7 @@ export const zWsMessage = z.discriminatedUnion('type', [
     z.extend(zWsHello, { type: z.literal('hello') }),
     z.extend(zWsMeUpdated, { type: z.literal('me.updated') }),
     z.extend(zWsSessionEnded, { type: z.literal('session.ended') }),
-    z.extend(zWsRoomsChanged, { type: z.literal('rooms.changed') }),
+    z.extend(zWsPlacesChanged, { type: z.literal('places.changed') }),
     z.extend(zWsTasksChanged, { type: z.literal('tasks.changed') }),
     z.extend(zWsMembersChanged, { type: z.literal('members.changed') }),
     z.extend(zWsInvitesChanged, { type: z.literal('invites.changed') }),
@@ -370,7 +370,7 @@ export const zWsMessage = z.discriminatedUnion('type', [
 ]);
 
 /**
- * A room of the household.
+ * The room a task is in: the place directly under Home that is, or that contains, the task's place.
  */
 export const zRoom = z.object({
     id: z.uuid(),
@@ -378,25 +378,39 @@ export const zRoom = z.object({
 });
 
 /**
- * The rooms of the household, in the household's order.
+ * A named spot in the home that can hold other places: a room, a cupboard, a shelf, a box. Home is the top of the tree.
  */
-export const zRooms = z.array(zRoom).check(z.maxLength(100));
+export const zPlace = z.object({
+    id: z.uuid(),
+    parent_id: z.optional(z.uuid()),
+    name: z.string()
+});
 
 /**
- * The room's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the zero-width joiner and non-joiner emoji and some scripts need are allowed between two visible characters, never two in a row, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken is refused with 409 and code room_name_taken.
+ * Places of the household.
  */
-export const zRoomName = z.string().check(z.minLength(1), z.maxLength(200));
+export const zPlaces = z.array(zPlace).check(z.maxLength(2000));
 
-export const zCreateRoomRequest = z.object({
-    name: zRoomName
+export const zMovePlaceRequest = z.object({
+    parent_id: z.uuid()
 });
 
-export const zRenameRoomRequest = z.object({
-    name: zRoomName
+/**
+ * The place's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the zero-width joiner and non-joiner emoji and some scripts need are allowed between two visible characters, never two in a row, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique among the places inside the same place, ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken there is refused with 409 and code place_name_taken. Places in different parts of the tree may share a name.
+ */
+export const zPlaceName = z.string().check(z.minLength(1), z.maxLength(200));
+
+export const zCreatePlaceRequest = z.object({
+    parent_id: z.uuid(),
+    name: zPlaceName
 });
 
-export const zReorderRoomsRequest = z.object({
-    roomIds: z.array(z.uuid()).check(z.maxLength(100))
+export const zRenamePlaceRequest = z.object({
+    name: zPlaceName
+});
+
+export const zReorderPlacesRequest = z.object({
+    place_ids: z.array(z.uuid()).check(z.maxLength(2000))
 });
 
 /**
@@ -618,7 +632,7 @@ export const zTaskTitle = z.string().check(z.minLength(1), z.maxLength(600));
 export const zTaskNotes = z.string().check(z.maxLength(4000));
 
 /**
- * A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day, assignee_id and room_id left out are empty: no notes, no time, nobody, no room. miss_policy left out is the default of the schedule's kind when creating, and keeps its stored value when editing. Only miss_policy keeps its stored value when an edit leaves it out.
+ * A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day and assignee_id left out are empty: no notes, no time, nobody. miss_policy and room_id left out are, when creating, the default of the schedule's kind and no room; an edit that leaves them out keeps the stored policy and the task's place. no_room takes the task out of its room.
  */
 export const zTaskInput = z.object({
     title: zTaskTitle,
@@ -627,16 +641,17 @@ export const zTaskInput = z.object({
     time_of_day: z.optional(zTimeOfDay),
     miss_policy: z.optional(zMissPolicy),
     assignee_id: z.optional(z.uuid()),
-    room_id: z.optional(z.uuid())
+    room_id: z.optional(z.uuid()),
+    no_room: z.optional(z.boolean())
 });
 
 /**
- * The group a tool is shown in, on the House screen and when creating a token: reading (everything that only reads), tasks, rooms, and you (the member's own settings).
+ * The group a tool is shown in, on the House screen and when creating a token: reading (what only reads, places excepted), tasks, things (the places of the home, reading them included), and you (the member's own settings).
  */
 export const zAgentToolGroup = z.enum([
     'reading',
     'tasks',
-    'rooms',
+    'things',
     'you'
 ]);
 
@@ -689,7 +704,7 @@ export const zAgentTokenState = z.enum([
 ]);
 
 /**
- * The token's name, chosen by the member ("Kitchen assistant"). Cleaned like a room name (see RoomName): normalised, spaces unified and trimmed, then 1 to 60 characters with at least one visible one and no control, separator or invisible character, otherwise refused with 422 and code invalid_name. At most 300 characters as sent. Two tokens may share a name.
+ * The token's name, chosen by the member ("Kitchen assistant"). Cleaned like a place name (see PlaceName): normalised, spaces unified and trimmed, then 1 to 60 characters with at least one visible one and no control, separator or invisible character, otherwise refused with 422 and code invalid_name. At most 300 characters as sent. Two tokens may share a name.
  */
 export const zAgentTokenName = z.string().check(z.minLength(1), z.maxLength(300));
 
@@ -777,9 +792,9 @@ export const zError = z.object({
 });
 
 /**
- * The id of a room of the household.
+ * The id of a place of the household.
  */
-export const zRoomId = z.uuid();
+export const zPlaceId = z.uuid();
 
 /**
  * The id of a task of the household.
@@ -868,43 +883,58 @@ export const zPreviewScheduleQuery = z.object({
 export const zPreviewScheduleResponse = zSchedulePreview;
 
 /**
- * The rooms, in order. Empty when there are none.
+ * The places, Home first. Never empty.
  */
-export const zListRoomsResponse = zRooms;
+export const zListPlacesResponse = zPlaces;
 
-export const zCreateRoomBody = zCreateRoomRequest;
+export const zCreatePlaceBody = zCreatePlaceRequest;
 
 /**
- * The room was added, last.
+ * The place was added, last inside its parent.
  */
-export const zCreateRoomResponse = zRoom;
+export const zCreatePlaceResponse = zPlace;
 
-export const zDeleteRoomPath = z.object({
-    roomId: z.uuid()
+export const zDeletePlacePath = z.object({
+    placeId: z.uuid()
 });
 
 /**
- * The room is gone.
+ * The place is gone.
  */
-export const zDeleteRoomResponse = z.void();
+export const zDeletePlaceResponse = z.void();
 
-export const zRenameRoomBody = zRenameRoomRequest;
+export const zRenamePlaceBody = zRenamePlaceRequest;
 
-export const zRenameRoomPath = z.object({
-    roomId: z.uuid()
+export const zRenamePlacePath = z.object({
+    placeId: z.uuid()
 });
 
 /**
- * The room, after the change.
+ * The place, after the change.
  */
-export const zRenameRoomResponse = zRoom;
+export const zRenamePlaceResponse = zPlace;
 
-export const zReorderRoomsBody = zReorderRoomsRequest;
+export const zMovePlaceBody = zMovePlaceRequest;
+
+export const zMovePlacePath = z.object({
+    placeId: z.uuid()
+});
 
 /**
- * The rooms, in their new order.
+ * The place, after the move.
  */
-export const zReorderRoomsResponse = zRooms;
+export const zMovePlaceResponse = zPlace;
+
+export const zReorderPlacesBody = zReorderPlacesRequest;
+
+export const zReorderPlacesPath = z.object({
+    placeId: z.uuid()
+});
+
+/**
+ * The places directly inside the place, in their new order.
+ */
+export const zReorderPlacesResponse = zPlaces;
 
 /**
  * The members, the oldest first.

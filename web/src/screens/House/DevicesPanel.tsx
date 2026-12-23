@@ -14,7 +14,7 @@ import { RetryKey, useRecoveredFocus } from "./AgentLimits";
 import { AgentNote } from "./AgentNote";
 import styles from "./AgentsPanel.module.css";
 import members from "./MembersPanel.module.css";
-import rooms from "./RoomsPanel.module.css";
+import shared from "./ListPanel.module.css";
 import { Panel } from "./Panel";
 import { useAnnouncer } from "./useAnnouncer";
 import { useDayLabel } from "./useDayLabel";
@@ -198,13 +198,13 @@ export function DevicesPanel() {
         ) : null}
 
         {list && list.length > 0 ? (
-          <ul className={rooms.rows}>
+          <ul className={shared.rows}>
             {list.map((device) => {
               const name = deviceName(t, device);
               return (
-                <li key={device.id} className={rooms.row} data-row={`device:${device.id}`}>
-                  <span className={`${rooms.main} ${styles.tokenMain}`}>
-                    <span className={rooms.name}>{name}</span>
+                <li key={device.id} className={shared.row} data-row={`device:${device.id}`}>
+                  <span className={`${shared.main} ${styles.tokenMain}`}>
+                    <span className={shared.name}>{name}</span>
                     {device.current ? (
                       <span className={`${members.tag} ${members.role}`}>{t("devices.thisDevice")}</span>
                     ) : null}
@@ -214,7 +214,7 @@ export function DevicesPanel() {
                     <span className={members.sub}>{lastUsed(device.last_used_at)}</span>
                   </span>
                   {device.current ? null : (
-                    <span className={rooms.keys}>
+                    <span className={shared.keys}>
                       <Button
                         variant="discard"
                         size="sm"

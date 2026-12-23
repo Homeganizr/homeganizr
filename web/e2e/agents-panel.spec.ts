@@ -139,7 +139,7 @@ for (const viewport of [phone, computer]) {
         await expect(bens.tool("create_task")).toBeDisabled();
         await expect(bens.root.getByText(words("en", "agents.form.needsWrite")).first()).toBeVisible();
         await expect(bens.tool("get_now")).toBeEnabled();
-        await press(bens.tool("list_rooms")); // leaves one reading tool out
+        await press(bens.tool("list_places")); // leaves one reading tool out
         await expect(bens.root).toContainText(words("en", "agents.form.toolsChosen_other").replace("{{count}}", "7"));
         await bens.nameField.fill("Kitchen assistant");
         await bens.passwordField.fill(ben.member.password);
@@ -187,7 +187,7 @@ for (const viewport of [phone, computer]) {
         // The agent can use it: reading tools only (health too), the one left out missing, and nothing that changes. Then the list says it was used.
         const names = await toolNames(request, secret);
         expect(names).toContain("get_now");
-        expect(names).not.toContain("list_rooms");
+        expect(names).not.toContain("list_places");
         expect(names).not.toContain("create_task");
 
         await ben.page.reload();
@@ -446,13 +446,13 @@ for (const viewport of [phone, computer]) {
       // a tool switch
       await panel.chooseLimits.click();
       const toolHold = await holdRequests(page, "**/api/v1/agent-settings", "PATCH");
-      const label = panel.tool("list_rooms").locator("xpath=ancestor::label");
+      const label = panel.tool("list_places").locator("xpath=ancestor::label");
       await label.dblclick();
       await toolHold.caught;
       expect(await settled(page)).toBe(200);
       expect(toolHold.held()).toBe(1);
       toolHold.release();
-      await expect(panel.tool("list_rooms")).not.toBeChecked();
+      await expect(panel.tool("list_places")).not.toBeChecked();
       expect(sent.calls).toEqual([settingsWrite]);
       await page.unroute("**/api/v1/agent-settings");
       sent.clear();

@@ -174,7 +174,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/rooms": {
+    "/api/v1/places": {
         parameters: {
             query?: never;
             header?: never;
@@ -182,29 +182,29 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List the rooms
-         * @description Returns every room of the household, in the household's order (the order members see on the House screen). Needs a signed-in member; any member may use it.
+         * List the places of the home
+         * @description Returns every place of the household as a flat list that describes a tree: Home first, then each place followed by everything inside it, the places of one parent in the household's order. A place names the place that holds it in parent_id; only Home has none. The places directly under Home are the rooms. Needs a signed-in member; any member may use it.
          */
-        get: operations["listRooms"];
+        get: operations["listPlaces"];
         put?: never;
         /**
-         * Add a room
-         * @description Adds a room to the household, placed last. Any signed-in member may do it. A household holds at most 100 rooms. Every connection of the household receives a rooms.changed message. Limited per member (writes to rooms of any kind count together).
+         * Add a place
+         * @description Adds a place inside another one (parent_id), last among the places there. To add a room, send the id of Home. A path holds at most 10 places, Home included, and a household at most 2000 places, Home included. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).
          */
-        post: operations["createRoom"];
+        post: operations["createPlace"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/rooms/{roomId}": {
+    "/api/v1/places/{placeId}": {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description The id of a room of the household. */
-                roomId: components["parameters"]["RoomId"];
+                /** @description The id of a place of the household. */
+                placeId: components["parameters"]["PlaceId"];
             };
             cookie?: never;
         };
@@ -212,32 +212,58 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Remove a room
-         * @description Removes a room. Its tasks keep going, without a room. It cannot be undone; adding a room with the same name again does not put the tasks back. Any signed-in member may do it. Every connection of the household receives a rooms.changed message. Limited per member (writes to rooms of any kind count together).
+         * Delete a place
+         * @description Deletes a place. The places directly inside it move up one level, to the place that held it: they take its spot there, in their order, each with everything inside it. Its own tasks move up too; when the place is a room (directly under Home), they are left without a room. It cannot be undone. Home cannot be deleted. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).
          */
-        delete: operations["deleteRoom"];
+        delete: operations["deletePlace"];
         options?: never;
         head?: never;
         /**
-         * Rename a room
-         * @description Changes the name of a room. The same rules as for a new room apply; giving a room its own name in another case ("kitchen" to "Kitchen") is allowed. Any signed-in member may do it. Every connection of the household receives a rooms.changed message. Limited per member (writes to rooms of any kind count together).
+         * Rename a place
+         * @description Changes the name of a place, Home included. The same rules as for a new place apply; giving a place its own name in another case ("kitchen" to "Kitchen") is allowed. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).
          */
-        patch: operations["renameRoom"];
+        patch: operations["renamePlace"];
         trace?: never;
     };
-    "/api/v1/room-order": {
+    "/api/v1/places/{placeId}/parent": {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description The id of a place of the household. */
+                placeId: components["parameters"]["PlaceId"];
+            };
             cookie?: never;
         };
         get?: never;
         /**
-         * Put the rooms in a new order
-         * @description Sets the order of the household's rooms. The body holds the id of every room, once each, in the wanted order. If the list is not exactly the household's current set of rooms (a room was added or removed since the client read the list) nothing changes and the answer is 409 with code rooms_changed: read the list again. Any signed-in member may do it. Every connection of the household receives a rooms.changed message. Limited per member (writes to rooms of any kind count together).
+         * Move a place into another place
+         * @description Moves a place, with everything inside it, into another place (parent_id), last among the places there. To make it a room, send the id of Home. Its tasks stay with it. Sending the parent it already has changes nothing, its spot included, and is not an error. Home cannot be moved. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).
          */
-        put: operations["reorderRooms"];
+        put: operations["movePlace"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/places/{placeId}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a place of the household. */
+                placeId: components["parameters"]["PlaceId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put the places inside a place in a new order
+         * @description Sets the order of the places directly inside a place (placeId; Home to order the rooms). The body holds the id of every place directly inside it, once each, in the wanted order. If the list is not exactly what the place holds now (a place was added, moved or deleted since the client read the list) nothing changes and the answer is 409 with code places_changed: read the list again. Any signed-in member may do it. Every connection of the household receives a places.changed message. Limited per member (writes to places of any kind count together).
+         */
+        put: operations["reorderPlaces"];
         post?: never;
         delete?: never;
         options?: never;
@@ -627,7 +653,7 @@ export interface paths {
         put?: never;
         /**
          * Create a task
-         * @description Creates a task: a title, optional notes, when it happens and, optionally, the member it is given to (assignee_id, from the list of members) and its room (room_id, from the list of rooms). A task is one-off (on a day, by a deadline, or with no date), repeats after completion (every N days, weeks, months or years after the day it was last done or discarded, first due on firstDue, until an optional end date, inclusive), or repeats on the calendar (the dates of a rule counted from a date, until an optional end date, inclusive; see CalendarSchedule). A one-off date and a first due date must be today or later, in the household's time zone. For an after-completion schedule, lastDone may replace firstDue. It must be before today. The first due date is one interval after lastDone and must still be today or later. An end date must not be before the first due date or the counted-from date. miss_policy says what happens when an occurrence's day passes; left out, it is the default of the schedule's kind. time_of_day is an optional time within the day (HH:MM, in the household's time zone) for any task that has a date; it only orders the task among those of its day on Now and changes nothing else. A one-off task is on Now at once when it has no date, a deadline or today's date; a task on a later day, including a repeating task first due later, shows on Now on that day. Any signed-in member may do it. A household has at most 1000 tasks with something still to do (an open occurrence): creating one more is refused with 409 and code too_many_tasks until one is done or discarded. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together: creating, editing, completing, discarding, undoing).
+         * @description Creates a task: a title, optional notes, when it happens and, optionally, the member it is given to (assignee_id, from the list of members) and its room (room_id, a place directly under Home, from the list of places). A task is one-off (on a day, by a deadline, or with no date), repeats after completion (every N days, weeks, months or years after the day it was last done or discarded, first due on firstDue, until an optional end date, inclusive), or repeats on the calendar (the dates of a rule counted from a date, until an optional end date, inclusive; see CalendarSchedule). A one-off date and a first due date must be today or later, in the household's time zone. For an after-completion schedule, lastDone may replace firstDue. It must be before today. The first due date is one interval after lastDone and must still be today or later. An end date must not be before the first due date or the counted-from date. miss_policy says what happens when an occurrence's day passes; left out, it is the default of the schedule's kind. time_of_day is an optional time within the day (HH:MM, in the household's time zone) for any task that has a date; it only orders the task among those of its day on Now and changes nothing else. A one-off task is on Now at once when it has no date, a deadline or today's date; a task on a later day, including a repeating task first due later, shows on Now on that day. Any signed-in member may do it. A household has at most 1000 tasks with something still to do (an open occurrence): creating one more is refused with 409 and code too_many_tasks until one is done or discarded. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together: creating, editing, completing, discarding, undoing).
          */
         post: operations["createTask"];
         delete?: never;
@@ -653,7 +679,7 @@ export interface paths {
         get: operations["getTask"];
         /**
          * Edit a task
-         * @description Replaces a task's definition with the one sent. The fields listed in TaskInput describe what to send. An after-completion schedule uses firstDue when editing (lastDone is refused). Leaving out notes, time_of_day, assignee_id or room_id removes that value. Only miss_policy keeps its stored value when left out. The last save wins. Changing only the title, notes, time of day, member or room leaves the task where it is on Now. A new time only moves it within its day's order. Any time of day is accepted, regardless of the current hour. Changing the miss policy applies at once to the occurrence on Now: it keeps its date, and from then on follows the new policy. Changing when it happens (including from one-off to repeating or back) replaces what is on Now and starts the schedule anew as for a new task, so its date must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. One exception: changing only the interval or the end date of a task that repeats after completion keeps what is on Now as it is (its first due date is not checked again), and the new interval counts from the next completion or discard; a changed end date must be today or later. Giving a new date to a task that was already done, or a later end date to a repeating task that had ended, brings it back, within the ceiling of 1000 tasks with something still to do. A paused task stays paused whatever is changed, and nothing is put on Now for it; a new schedule is still checked as for a new task, and it must stay a repeating one (a paused task cannot become one-off: 422 invalid_schedule). Pausing and resuming are their own operations, not part of an edit. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
+         * @description Replaces a task's definition with the one sent. The fields listed in TaskInput describe what to send. An after-completion schedule uses firstDue when editing (lastDone is refused). Leaving out notes, time_of_day or assignee_id removes that value. miss_policy and the task's place keep their stored value when left out: send room_id only to move the task to another room, and no_room only to take it out of its room. The last save wins. Changing only the title, notes, time of day, member or room leaves the task where it is on Now. A new time only moves it within its day's order. Any time of day is accepted, regardless of the current hour. Changing the miss policy applies at once to the occurrence on Now: it keeps its date, and from then on follows the new policy. Changing when it happens (including from one-off to repeating or back) replaces what is on Now and starts the schedule anew as for a new task, so its date must be today or later; a schedule sent unchanged is not checked again, so a task from an earlier day can still be renamed. One exception: changing only the interval or the end date of a task that repeats after completion keeps what is on Now as it is (its first due date is not checked again), and the new interval counts from the next completion or discard; a changed end date must be today or later. Giving a new date to a task that was already done, or a later end date to a repeating task that had ended, brings it back, within the ceiling of 1000 tasks with something still to do. A paused task stays paused whatever is changed, and nothing is put on Now for it; a new schedule is still checked as for a new task, and it must stay a repeating one (a paused task cannot become one-off: 422 invalid_schedule). Pausing and resuming are their own operations, not part of an edit. Any signed-in member may do it. Every connection of the household receives a tasks.changed message. Limited per member (every change to tasks counts together).
          */
         put: operations["updateTask"];
         post?: never;
@@ -798,7 +824,7 @@ export interface components {
             version: string;
         };
         /** @description A message the server pushes over the live connection (openLive), told apart by its type. The browser never sends one. */
-        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"] | components["schemas"]["WSRoomsChanged"] | components["schemas"]["WSTasksChanged"] | components["schemas"]["WSMembersChanged"] | components["schemas"]["WSInvitesChanged"] | components["schemas"]["WSHouseholdChanged"] | components["schemas"]["WSAgentSettingsChanged"] | components["schemas"]["WSAgentTokensChanged"] | components["schemas"]["WSDevicesChanged"];
+        WSMessage: components["schemas"]["WSHello"] | components["schemas"]["WSMeUpdated"] | components["schemas"]["WSSessionEnded"] | components["schemas"]["WSPlacesChanged"] | components["schemas"]["WSTasksChanged"] | components["schemas"]["WSMembersChanged"] | components["schemas"]["WSInvitesChanged"] | components["schemas"]["WSHouseholdChanged"] | components["schemas"]["WSAgentSettingsChanged"] | components["schemas"]["WSAgentTokensChanged"] | components["schemas"]["WSDevicesChanged"];
         /** @description Sent to the connection that just opened, as its first message. Carries the server's version, so the app can tell whether a new version is out. */
         WSHello: {
             /**
@@ -829,13 +855,13 @@ export interface components {
              */
             type: "session.ended";
         };
-        /** @description Sent to every connection of the household when its rooms changed (one was added, renamed, moved or removed), the one that caused it included. A signal only, with no list: the browser reads the rooms again with listRooms, so the list it shows always follows the last change. */
-        WSRoomsChanged: {
+        /** @description Sent to every connection of the household when its places changed (one was added, renamed, moved, put in another order or deleted), the one that caused it included. A signal only, carrying nothing: the browser reads the places again with listPlaces, so the tree it shows always follows the last change. A task's room can change with it, so Now, Upcoming, the list of tasks and an open task are read again too. */
+        WSPlacesChanged: {
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            type: "rooms.changed";
+            type: "places.changed";
         };
         /** @description Sent to every connection of the household when its tasks or what is on Now or Upcoming changed (a task was created or edited, an occurrence was marked done, discarded or brought back, tasks were brought up to date), the one that caused it included. A signal only, carrying nothing: the browser reads Now and Upcoming again, the list of tasks, and an open task again. Pausing, resuming and deleting a task send it too. */
         WSTasksChanged: {
@@ -1166,29 +1192,53 @@ export interface components {
              */
             time_zone: string;
         };
-        /** @description A room of the household. */
+        /** @description The room a task is in: the place directly under Home that is, or that contains, the task's place. */
         Room: {
             /** Format: uuid */
             id: string;
             /** @example Kitchen */
             name: string;
         };
-        /** @description The rooms of the household, in the household's order. */
-        Rooms: components["schemas"]["Room"][];
-        CreateRoomRequest: {
-            name: components["schemas"]["RoomName"];
+        /** @description A named spot in the home that can hold other places: a room, a cupboard, a shelf, a box. Home is the top of the tree. */
+        Place: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: uuid
+             * @description The place that holds it. Absent for Home, and only for Home.
+             */
+            parent_id?: string;
+            /** @example Left cupboard */
+            name: string;
         };
-        RenameRoomRequest: {
-            name: components["schemas"]["RoomName"];
+        /** @description Places of the household. */
+        Places: components["schemas"]["Place"][];
+        CreatePlaceRequest: {
+            /**
+             * Format: uuid
+             * @description The place to add it to, from the list of places; Home to add a room.
+             */
+            parent_id: string;
+            name: components["schemas"]["PlaceName"];
+        };
+        RenamePlaceRequest: {
+            name: components["schemas"]["PlaceName"];
+        };
+        MovePlaceRequest: {
+            /**
+             * Format: uuid
+             * @description The place to move it into, from the list of places; Home to make it a room.
+             */
+            parent_id: string;
         };
         /**
-         * @description The room's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the zero-width joiner and non-joiner emoji and some scripts need are allowed between two visible characters, never two in a row, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique within the household ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken is refused with 409 and code room_name_taken.
+         * @description The place's name. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the name is then 1 to 40 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character (the zero-width joiner and non-joiner emoji and some scripts need are allowed between two visible characters, never two in a row, and one U+FE0E or U+FE0F right after a character). Otherwise it is refused with 422 and code invalid_name, the message telling which rule. At most 200 characters as sent, so that spaces around a valid name never make a request invalid. Unique among the places inside the same place, ignoring case, letter-form differences (Unicode case folding) and any invisible joiner or selector left in the name: a name already taken there is refused with 409 and code place_name_taken. Places in different parts of the tree may share a name.
          * @example Kitchen
          */
-        RoomName: string;
-        ReorderRoomsRequest: {
-            /** @description The id of every room of the household, once each, in the wanted order. */
-            roomIds: string[];
+        PlaceName: string;
+        ReorderPlacesRequest: {
+            /** @description The id of every place directly inside the place, once each, in the wanted order. */
+            place_ids: string[];
         };
         /** @description A member of the household, as others see them: no email, no settings. */
         HouseholdMember: {
@@ -1455,7 +1505,7 @@ export interface components {
             assignee_id?: string;
             /**
              * Format: uuid
-             * @description Its room. Absent when none.
+             * @description The room it is in: a place directly under Home. When the task is at a place deeper than that, the room containing the place. Absent when none.
              */
             room_id?: string;
         };
@@ -1484,7 +1534,7 @@ export interface components {
              */
             shows_on_now_from?: string;
         };
-        /** @description A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day, assignee_id and room_id left out are empty: no notes, no time, nobody, no room. miss_policy left out is the default of the schedule's kind when creating, and keeps its stored value when editing. Only miss_policy keeps its stored value when an edit leaves it out. */
+        /** @description A task's definition, to create a task or to replace one. Of the fields below, notes, time_of_day and assignee_id left out are empty: no notes, no time, nobody. miss_policy and room_id left out are, when creating, the default of the schedule's kind and no room; an edit that leaves them out keeps the stored policy and the task's place. no_room takes the task out of its room. */
         TaskInput: {
             title: components["schemas"]["TaskTitle"];
             notes?: components["schemas"]["TaskNotes"];
@@ -1500,9 +1550,11 @@ export interface components {
             assignee_id?: string;
             /**
              * Format: uuid
-             * @description Its room, from the list of rooms. Leave it out for no room. One that is not a room of the household is refused with 422 and code room_not_found.
+             * @description The room to put it in: a place directly under Home, from the list of places. Any other id, Home or a deeper place included, is refused with 422 and code room_not_found. Left out when creating, the task has no room. Left out when editing, the task stays at the place it has at that moment, wherever that place was moved: leave it out unless the room is to change. When editing a task that is at a place inside this room, the task keeps that place.
              */
             room_id?: string;
+            /** @description True to take the task out of its room when editing; room_id is then ignored. Left out or false, it changes nothing. When creating, true is the same as leaving out room_id. */
+            no_room?: boolean;
         };
         /**
          * @description The task's title. The text is normalised (Unicode NFC), every kind of space becomes an ordinary space, runs of spaces become one and surrounding spaces are removed; the title is then 1 to 120 characters, with at least one visible one, and holds no control character, line or paragraph separator or invisible character. Two exceptions, which emoji and some scripts need: a zero-width joiner or non-joiner between two visible characters (never two in a row), and one U+FE0E or U+FE0F right after a visible character. Otherwise it is refused with 422 and code invalid_title, the message telling which rule. The title is stored and returned as cleaned. At most 600 characters as sent, so that spaces around a valid title never make a request invalid. Two tasks may have the same title.
@@ -1512,10 +1564,10 @@ export interface components {
         /** @description Optional notes. The text is normalised (Unicode NFC), every line ending becomes one line break and every kind of space an ordinary space (runs of spaces are kept). Up to 2000 characters once the surrounding spaces and blank lines are removed, with no control character other than a line break and no invisible character, by the title's rule (see TaskTitle); otherwise refused with 422 and code invalid_notes. Empty, or only spaces and line breaks, means no notes; only invisible characters is refused. At most 4000 characters as sent. */
         TaskNotes: string;
         /**
-         * @description The group a tool is shown in, on the House screen and when creating a token: reading (everything that only reads), tasks, rooms, and you (the member's own settings).
+         * @description The group a tool is shown in, on the House screen and when creating a token: reading (what only reads, places excepted), tasks, things (the places of the home, reading them included), and you (the member's own settings).
          * @enum {string}
          */
-        AgentToolGroup: "reading" | "tasks" | "rooms" | "you";
+        AgentToolGroup: "reading" | "tasks" | "things" | "you";
         /** @description A tool an agent can be given, as the catalogue lists it. Its name is the MCP tool's name; the screen shows a plain name of its own for it. */
         AgentTool: {
             /** @example complete_occurrence */
@@ -1566,7 +1618,7 @@ export interface components {
          */
         AgentTokenState: "active" | "expired" | "revoked";
         /**
-         * @description The token's name, chosen by the member ("Kitchen assistant"). Cleaned like a room name (see RoomName): normalised, spaces unified and trimmed, then 1 to 60 characters with at least one visible one and no control, separator or invisible character, otherwise refused with 422 and code invalid_name. At most 300 characters as sent. Two tokens may share a name.
+         * @description The token's name, chosen by the member ("Kitchen assistant"). Cleaned like a place name (see PlaceName): normalised, spaces unified and trimmed, then 1 to 60 characters with at least one visible one and no control, separator or invisible character, otherwise refused with 422 and code invalid_name. At most 300 characters as sent. Two tokens may share a name.
          * @example Kitchen assistant
          */
         AgentTokenName: string;
@@ -1679,8 +1731,8 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description There is no such room in the household (code room_not_found). A room of another household gets the same answer. */
-        RoomNotFound: {
+        /** @description There is no such place in the household (code place_not_found). A place of another household gets the same answer. */
+        PlaceNotFound: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1688,8 +1740,8 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Another room of the household already has this name, ignoring case (code room_name_taken), or the household already holds 100 rooms (code too_many_rooms). The message is translated. */
-        RoomConflict: {
+        /** @description parent_id is not a place of the household (code parent_not_found). A place of another household gets the same answer. Nothing was changed. */
+        ParentNotFound: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1698,7 +1750,7 @@ export interface components {
             };
         };
         /** @description The request fits the contract but the name cannot be used (code invalid_name): after the surrounding spaces are removed it is empty, shows no visible character, is longer than 40 characters, or holds a control character, a line or paragraph separator, or an invisible character (a formatting character, a Hangul filler, the combining grapheme joiner, the blank Braille pattern, a variation selector other than one U+FE0E or U+FE0F right after a character) other than the joiners emoji and some scripts need. The message says which, in the request's language. The field is named in the log, never its value. */
-        InvalidRoomName: {
+        InvalidPlaceName: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1706,8 +1758,8 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The household's rooms are being changed by other requests, or, for a room removal, its tasks are (removing a room also changes the tasks in it), and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again. */
-        RoomsBusy: {
+        /** @description The household's places are being changed by other requests, or, for a deletion, its tasks are (deleting a place also changes the tasks in it), and this one could not take its turn within a few seconds (code unavailable). Nothing was changed: try again. */
+        PlacesBusy: {
             headers: {
                 [name: string]: unknown;
             };
@@ -1769,7 +1821,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description The request fits the contract but a task rule refuses it. The code says which: invalid_title (after the surrounding spaces are removed the title is empty, shows no visible character, is longer than 120 characters, or holds a control, separator or invisible character, see TaskTitle), invalid_notes (longer than 2000 characters, holding a control character other than a line break or an invisible character, or only invisible characters, see TaskNotes), invalid_schedule (a date before today, in the household's time zone, an end date before the first due date or the counted-from date, or a calendar rule with no date between today and its end date), invalid_time_of_day (time_of_day is not a time written HH:MM from 00:00 to 23:59, or is given to a one-off task with no date), member_not_found (assignee_id is not a member of the household) or room_not_found (room_id is not a room of the household). A member or room of another household gets the same answer as an unknown one. The message says why, in the request's language. The field is named in the log, never its value. */
+        /** @description The request fits the contract but a task rule refuses it. The code says which: invalid_title (after the surrounding spaces are removed the title is empty, shows no visible character, is longer than 120 characters, or holds a control, separator or invisible character, see TaskTitle), invalid_notes (longer than 2000 characters, holding a control character other than a line break or an invisible character, or only invisible characters, see TaskNotes), invalid_schedule (a date before today, in the household's time zone, an end date before the first due date or the counted-from date, or a calendar rule with no date between today and its end date), invalid_time_of_day (time_of_day is not a time written HH:MM from 00:00 to 23:59, or is given to a one-off task with no date), member_not_found (assignee_id is not a member of the household) or room_not_found (room_id is not a room, a place directly under Home, of the household). A member or room of another household gets the same answer as an unknown one. The message says why, in the request's language. The field is named in the log, never its value. */
         InvalidTask: {
             headers: {
                 [name: string]: unknown;
@@ -1874,8 +1926,8 @@ export interface components {
         };
     };
     parameters: {
-        /** @description The id of a room of the household. */
-        RoomId: string;
+        /** @description The id of a place of the household. */
+        PlaceId: string;
         /** @description The id of a task of the household. */
         TaskId: string;
         /** @description The id of an occurrence of the household, as Now gives it (occurrence_id). */
@@ -2333,7 +2385,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
-    listRooms: {
+    listPlaces: {
         parameters: {
             query?: never;
             header?: never;
@@ -2342,19 +2394,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The rooms, in order. Empty when there are none. */
+            /** @description The places, Home first. Never empty. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Rooms"];
+                    "application/json": components["schemas"]["Places"];
                 };
             };
             401: components["responses"]["NotSignedIn"];
         };
     };
-    createRoom: {
+    createPlace: {
         parameters: {
             query?: never;
             header?: never;
@@ -2363,17 +2415,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CreateRoomRequest"];
+                "application/json": components["schemas"]["CreatePlaceRequest"];
             };
         };
         responses: {
-            /** @description The room was added, last. */
+            /** @description The place was added, last inside its parent. */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Room"];
+                    "application/json": components["schemas"]["Place"];
                 };
             };
             /** @description The request does not match the contract. */
@@ -2386,25 +2438,41 @@ export interface operations {
                 };
             };
             401: components["responses"]["NotSignedIn"];
-            409: components["responses"]["RoomConflict"];
-            422: components["responses"]["InvalidRoomName"];
+            /** @description Nothing was added. The code says why: place_name_taken (the parent already holds a place with this name, ignoring case), place_too_deep (the path would be longer than 10 places) or too_many_places (the household already has 2000 places). The message is translated. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The name cannot be used (code invalid_name, see PlaceName), or parent_id is not a place of the household (code parent_not_found; a place of another household gets the same answer). The message is translated. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
-            503: components["responses"]["RoomsBusy"];
+            503: components["responses"]["PlacesBusy"];
         };
     };
-    deleteRoom: {
+    deletePlace: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description The id of a room of the household. */
-                roomId: components["parameters"]["RoomId"];
+                /** @description The id of a place of the household. */
+                placeId: components["parameters"]["PlaceId"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The room is gone. */
+            /** @description The place is gone. */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -2421,34 +2489,43 @@ export interface operations {
                 };
             };
             401: components["responses"]["NotSignedIn"];
-            404: components["responses"]["RoomNotFound"];
+            404: components["responses"]["PlaceNotFound"];
+            /** @description Nothing was changed. The code says why: home_is_fixed (the place is Home) or moved_up_name_taken (a place directly inside this one has the same name, ignoring case, as another place one level up, where it would move: rename one of them first; the name of the deleted place itself does not count). The message is translated. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             429: components["responses"]["TooManyRequests"];
-            503: components["responses"]["RoomsBusy"];
+            503: components["responses"]["PlacesBusy"];
         };
     };
-    renameRoom: {
+    renamePlace: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                /** @description The id of a room of the household. */
-                roomId: components["parameters"]["RoomId"];
+                /** @description The id of a place of the household. */
+                placeId: components["parameters"]["PlaceId"];
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RenameRoomRequest"];
+                "application/json": components["schemas"]["RenamePlaceRequest"];
             };
         };
         responses: {
-            /** @description The room, after the change. */
+            /** @description The place, after the change. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Room"];
+                    "application/json": components["schemas"]["Place"];
                 };
             };
             /** @description The request does not match the contract. */
@@ -2461,8 +2538,8 @@ export interface operations {
                 };
             };
             401: components["responses"]["NotSignedIn"];
-            404: components["responses"]["RoomNotFound"];
-            /** @description Another room of the household already has this name, ignoring case (code room_name_taken). The message is translated. */
+            404: components["responses"]["PlaceNotFound"];
+            /** @description Another place inside the same parent already has this name, ignoring case (code place_name_taken). The message is translated. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2471,30 +2548,34 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            422: components["responses"]["InvalidRoomName"];
+            422: components["responses"]["InvalidPlaceName"];
             429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["PlacesBusy"];
         };
     };
-    reorderRooms: {
+    movePlace: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                /** @description The id of a place of the household. */
+                placeId: components["parameters"]["PlaceId"];
+            };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ReorderRoomsRequest"];
+                "application/json": components["schemas"]["MovePlaceRequest"];
             };
         };
         responses: {
-            /** @description The rooms, in their new order. */
+            /** @description The place, after the move. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Rooms"];
+                    "application/json": components["schemas"]["Place"];
                 };
             };
             /** @description The request does not match the contract. */
@@ -2507,7 +2588,58 @@ export interface operations {
                 };
             };
             401: components["responses"]["NotSignedIn"];
-            /** @description The list is not exactly the household's current rooms (code rooms_changed). Nothing was changed. */
+            404: components["responses"]["PlaceNotFound"];
+            /** @description Nothing was moved. The code says why: home_is_fixed (the place is Home), place_inside_itself (parent_id is the place itself or a place inside it), place_too_deep (a path would be longer than 10 places, counting what is inside the place) or place_name_taken (the new parent already holds a place with this name, ignoring case). The message is translated. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            422: components["responses"]["ParentNotFound"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["PlacesBusy"];
+        };
+    };
+    reorderPlaces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The id of a place of the household. */
+                placeId: components["parameters"]["PlaceId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReorderPlacesRequest"];
+            };
+        };
+        responses: {
+            /** @description The places directly inside the place, in their new order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Places"];
+                };
+            };
+            /** @description The request does not match the contract. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["NotSignedIn"];
+            404: components["responses"]["PlaceNotFound"];
+            /** @description The list is not exactly the places directly inside this one (code places_changed). Nothing was changed. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -2517,7 +2649,7 @@ export interface operations {
                 };
             };
             429: components["responses"]["TooManyRequests"];
-            503: components["responses"]["RoomsBusy"];
+            503: components["responses"]["PlacesBusy"];
         };
     };
     listMembers: {

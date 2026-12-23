@@ -1,0 +1,347 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Link, useNavigate, useParams } from "react-router";
+import { Button, ButtonLink } from "../../components/Button/Button";
+import { Dialog } from "../../components/Dialog/Dialog";
+import { EmptyState } from "../../components/EmptyState/EmptyState";
+import { Heading, Label } from "../../components/Type/Type";
+import { SectionHeader } from "../../components/SectionHeader/SectionHeader";
+import { useSingleShot } from "../../lib/useSingleShot";
+import { refusalOf, useDeletePlace, useMovePlace, usePlaces, type Place } from "../../places/queries";
+import { chainOf, childrenOf, clashOnDelete, pathLimit } from "../../places/tree";
+import { useAnnouncer } from "../House/useAnnouncer";
+import { AddPlaceForm } from "./AddPlaceForm";
+import { PlacePicker } from "./PlacePicker";
+import { RenameForm } from "./RenameForm";
+import { SortableList } from "./SortableList";
+import { useKeptFocus } from "./useKeptFocus";
+import { useSiblingOrder } from "./useSiblingOrder";
+import styles from "./Things.module.css";
+
+/** One place: its path, its keys and the places inside it. */
+export function PlaceScreen() {
+  const { placeId = "" } = useParams();
+  // The announcer stays while the screen goes from one place to another (a delete goes up a level).
+  const { say, region } = useAnnouncer();
+  return (
+    <>
+      <PlacePage key={placeId} placeId={placeId} say={say} />
+      {region}
+    </>
+  );
+}
+
+function PlacePage({ placeId, say }: { placeId: string; say: (text: string) => void }) {
+  const { t } = useTranslation();
+  const places = usePlaces();
+  const once = useSingleShot();
+  // This member's own delete, on its way: the live signal may take the place away before the answer, and the page
+  // keeps showing what it asked about until the answer moves the member up.
+  const [held, setHeld] = useState<Place[] | null>(null);
+  const list = held ?? places.data;
+  const place = list?.find((other) => other.id === placeId);
+
+  if (!place) {
+    if (places.isPending || places.isFetching) return <p className={styles.dim}>{t("places.loading")}</p>;
+    if (!list)
+      return (
+        <EmptyState
+          title={t("places.loadFailed")}
+          action={
+            <Button size="sm" onClick={() => void once(async () => void (await places.refetch()))}>
+              {t("places.retry")}
+            </Button>
+          }
+        />
+      );
+    return <Gone />;
+  }
+  return <Found place={place} places={list!} readAt={places.dataUpdatedAt} say={say} hold={setHeld} />;
+}
+
+function Gone() {
+  const { t } = useTranslation();
+  const heading = useRef<HTMLDivElement>(null);
+  // Deleted elsewhere while the member was on it: focus would be left on the page.
+  useEffect(() => {
+    if (document.activeElement === document.body) heading.current?.querySelector("a")?.focus();
+  }, []);
+  return (
+    <div ref={heading}>
+      <Heading look="h1">{t("places.gone")}</Heading>
+      <div className={styles.placeKeys}>
+        <ButtonLink to="/things" variant="primary" size="sm">
+          {t("places.goneAction")}
+        </ButtonLink>
+      </div>
+    </div>
+  );
+}
+
+type FoundProps = {
+  place: Place;
+  places: Place[];
+  readAt: number;
+  say: (text: string) => void;
+  hold: (places: Place[] | null) => void;
+};
+
+function Found({ place, places, readAt, say, hold }: FoundProps) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const chain = chainOf(places, place.id);
+  const parent = chain.at(-2);
+  const isRoom = chain.length === 2;
+  const children = childrenOf(places, place.id);
+  const order = useSiblingOrder(places, readAt, say);
+  const headingId = useId();
+  const helpId = useId();
+  const addForm = useRef<HTMLFormElement>(null);
+  const renameKey = useRef<HTMLButtonElement>(null);
+  const focus = useKeptFocus(
+    children.map((child) => child.id),
+    () => addForm.current?.querySelector("input")?.focus(),
+  );
+
+  // Rename: back to its key once the form has gone.
+  const [renaming, setRenaming] = useState(false);
+  const backToRename = useRef(false);
+  useEffect(() => {
+    if (renaming || !backToRename.current) return;
+    backToRename.current = false;
+    renameKey.current?.focus();
+  }, [renaming]);
+
+  const movePlace = useMovePlace();
+  const deletePlace = useDeletePlace();
+  const busy = useRef(false);
+  const [pending, setPending] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [moveProblem, setMoveProblem] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [deleteProblem, setDeleteProblem] = useState(false);
+  /** Why the delete cannot happen, shown on the page: the name that would meet itself one level up, if known. */
+  const [blocked, setBlocked] = useState<{ child?: string } | null>(null);
+
+  const clash = clashOnDelete(places, place.id);
+
+  function askDelete() {
+    setDeleteProblem(false);
+    if (clash) return setBlocked({ child: clash.name });
+    setBlocked(null);
+    setConfirming(true);
+  }
+
+  function closeDelete() {
+    if (busy.current) return;
+    setConfirming(false);
+    setDeleteProblem(false);
+  }
+
+  function confirmDelete() {
+    if (busy.current || !parent) return;
+    busy.current = true;
+    setPending(true);
+    setDeleteProblem(false);
+    hold(places);
+    void (async () => {
+      try {
+        await deletePlace(place.id);
+      } catch (error) {
+        const reason = refusalOf(error);
+        if (reason !== "place_not_found") {
+          busy.current = false;
+          setPending(false);
+          hold(null);
+          if (reason !== "moved_up_name_taken") return setDeleteProblem(true);
+          setConfirming(false);
+          return setBlocked({});
+        }
+      }
+      say(t("places.deleted", { name: place.name }));
+      void navigate(`/things/${parent.id}`, { replace: true });
+    })();
+  }
+
+  function closeMove() {
+    if (busy.current) return;
+    setMoving(false);
+    setMoveProblem(null);
+  }
+
+  function confirmMove(to: Place) {
+    if (busy.current) return;
+    if (to.id === place.parent_id) return closeMove();
+    busy.current = true;
+    setPending(true);
+    setMoveProblem(null);
+    void (async () => {
+      let problem: string | null = null;
+      try {
+        await movePlace({ placeId: place.id, parent: to.id });
+        say(t("places.moved", { name: place.name, parent: to.name }));
+      } catch (error) {
+        const reason = refusalOf(error);
+        const notes: Partial<Record<typeof reason, string>> = {
+          place_inside_itself: t("picker.insideItself"),
+          place_too_deep: t("places.noteTooDeep"),
+          place_name_taken: t("picker.nameTaken", { parent: to.name, name: place.name }),
+          parent_not_found: t("picker.parentGone"),
+        };
+        // Deleted elsewhere: the page follows the list.
+        problem = reason === "place_not_found" ? null : (notes[reason] ?? t("places.noteFailed"));
+      }
+      busy.current = false;
+      setPending(false);
+      if (problem) return setMoveProblem(problem);
+      setMoving(false);
+    })();
+  }
+
+  // What the dialog says happens to what the place holds.
+  const where = { parent: parent?.name ?? "" };
+  const deleteText = isRoom
+    ? children.length > 0
+      ? t("places.deleteRoomFull", where)
+      : t("places.deleteRoom")
+    : children.length > 0
+      ? t("places.deletePlaceFull", where)
+      : t("places.deletePlace", where);
+
+  return (
+    <>
+      <nav className={styles.crumbs} aria-label={t("places.pathLabel")}>
+        <Link to="/things">{t("screens.things.title")}</Link>
+        {chain.slice(0, -1).map((step) => (
+          <span key={step.id}>
+            <Link to={`/things/${step.id}`}>{step.name}</Link>
+          </span>
+        ))}
+      </nav>
+      <div className={styles.placeHead}>
+        <Label as="p" tint="yellow" className={styles.kind}>
+          {parent ? (isRoom ? t("places.kindRoom") : t("places.kindPlace")) : t("places.kindHome")}
+        </Label>
+        <div hidden={renaming}>
+          <Heading look="h1">{place.name}</Heading>
+        </div>
+        {renaming ? (
+          <RenameForm
+            place={place}
+            parentName={parent?.name ?? ""}
+            say={say}
+            onClose={() => {
+              backToRename.current = true;
+              setRenaming(false);
+            }}
+          />
+        ) : (
+          <div className={styles.placeKeys}>
+            <Button ref={renameKey} size="sm" onClick={() => setRenaming(true)}>
+              {t("places.renameKey")}
+            </Button>
+            {parent ? (
+              <>
+                <Button size="sm" onClick={() => setMoving(true)}>
+                  {t("places.moveKey")}
+                </Button>
+                <Button variant="discard" size="sm" onClick={askDelete}>
+                  {t("places.deleteKey")}
+                </Button>
+              </>
+            ) : null}
+          </div>
+        )}
+        <div role="status" aria-live="polite">
+          {blocked && parent ? (
+            <p className={`${styles.note} ${styles.listNote}`}>
+              {blocked.child
+                ? t("places.deleteBlocked", { name: place.name, parent: parent.name, child: blocked.child })
+                : t("places.deleteBlockedUnknown", { name: place.name, parent: parent.name })}
+            </p>
+          ) : null}
+        </div>
+      </div>
+
+      <section className={styles.board} aria-labelledby={headingId}>
+        <SectionHeader id={headingId} title={t("places.insideTitle")} />
+        <p id={helpId} className="sr-only">
+          {t("places.handleHelp")}
+        </p>
+        <div {...focus}>
+          <SortableList
+            parent={place.id}
+            places={children}
+            order={order}
+            helpId={helpId}
+            row={(child) => (
+              <Link to={`/things/${child.id}`} className={styles.name} data-place-key="name">
+                {child.name}
+              </Link>
+            )}
+          />
+        </div>
+        {children.length === 0 ? <p className={styles.dim}>{t("places.noneInside")}</p> : null}
+        <div role="status" aria-live="polite">
+          {order.note ? (
+            <p className={`${styles.note} ${styles.listNote}`}>
+              {order.note === "places_changed" ? t("places.reorderChanged") : t("places.reorderFailed")}
+            </p>
+          ) : null}
+        </div>
+        {chain.length >= pathLimit ? (
+          <p className={`${styles.note} ${styles.listNote}`}>{t("places.full")}</p>
+        ) : (
+          <AddPlaceForm
+            formRef={addForm}
+            parent={place}
+            label={parent ? t("places.addInsideLabel") : t("places.addRoomLabel")}
+            placeholder={parent ? t("places.addInsidePlaceholder") : t("places.addRoomPlaceholder")}
+            say={say}
+            onAdded={order.clearNote}
+          />
+        )}
+      </section>
+
+      <Dialog
+        sheet
+        open={moving}
+        onClose={closeMove}
+        barLabel={t("picker.moveTitle", { name: place.name })}
+        title={t("picker.moveTitle", { name: place.name })}
+      >
+        <PlacePicker
+          places={places}
+          moving={place}
+          busy={pending}
+          problem={moveProblem}
+          onChoose={() => setMoveProblem(null)}
+          onCancel={closeMove}
+          onConfirm={confirmMove}
+        />
+      </Dialog>
+
+      <Dialog
+        open={confirming}
+        onClose={closeDelete}
+        barLabel={t("places.deleteBar")}
+        title={t("places.deleteTitle", { name: place.name })}
+        actions={
+          <>
+            <Button data-autofocus onClick={closeDelete} aria-disabled={pending || undefined}>
+              {t("places.keepKey")}
+            </Button>
+            <Button variant="discard" onClick={confirmDelete} aria-disabled={pending || undefined}>
+              {t("places.deleteKey")}
+            </Button>
+          </>
+        }
+      >
+        <p>{deleteText}</p>
+        <div role="status" aria-live="polite">
+          {deleteProblem ? <p className={styles.note}>{t("places.noteFailed")}</p> : null}
+        </div>
+      </Dialog>
+    </>
+  );
+}

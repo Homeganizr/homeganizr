@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { json, mockSession, renderApp, sam } from "../../test/server";
+import { json, mockSession, renderApp, sam, placesOf } from "../../test/server";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { memberKeys } from "../../members/queries";
 import { taskKeys } from "../../tasks/queries";
@@ -38,7 +38,7 @@ async function open(
   server = mockSession(sam, {
     "GET /api/v1/now": () => json(200, now),
     "GET /api/v1/members": () => json(200, [samMember, alex]),
-    "GET /api/v1/rooms": () => json(200, [kitchen, garage]),
+    "GET /api/v1/places": () => json(200, placesOf([kitchen, garage])),
     "POST /api/v1/schedule/preview": preview,
     ...extra,
   });
@@ -815,6 +815,7 @@ describe("editing", () => {
         title: "Bulk trash to the curb",
         schedule: { kind: "oneOff", when: { mode: "deadline", date: "2026-12-20" } },
         miss_policy: "staysUntilHandled",
+        no_room: true,
       },
     ]);
   });
@@ -868,10 +869,11 @@ describe("editing", () => {
     remote = { ...existing, title: "Bulk trash, renamed elsewhere", room_id: kitchen.id };
     act(() => socket.receive({ type: "tasks.changed" }));
     await screen.findByRole("heading", { level: 1, name: "Bulk trash, renamed elsewhere" });
-    act(() => socket.receive({ type: "rooms.changed" }));
-    await waitFor(() => expect(count("GET /api/v1/rooms")).toBeGreaterThan(1));
+    act(() => socket.receive({ type: "places.changed" }));
+    await waitFor(() => expect(count("GET /api/v1/places")).toBeGreaterThan(1));
     expect(screen.getByLabelText("Title")).toHaveValue("Bulk trash to the curb (mine)");
-    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+    // The room was not touched, so it is the task's as last read: saving must not take the task off the place it is in.
+    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Kitchen");
   });
 
   test("the page title follows the task's title once it is read", async () => {
@@ -886,14 +888,14 @@ describe("editing", () => {
   test("a room removed elsewhere while the editor is open falls back, visibly, to No room, and that is what is saved", async () => {
     let rooms = [garage];
     const { user } = await openExisting({
-      "GET /api/v1/rooms": () => json(200, rooms),
+      "GET /api/v1/places": () => json(200, placesOf(rooms)),
       [`PUT ${path}`]: () => json(200, existing),
     });
     expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
     rooms = [];
     const socket = FakeWebSocket.all[0]!;
     act(() => socket.open());
-    act(() => socket.receive({ type: "rooms.changed" }));
+    act(() => socket.receive({ type: "places.changed" }));
     await waitFor(() =>
       expect(within(screen.getByRole("combobox", { name: "Room" })).getAllByRole("option")).toHaveLength(1),
     );
@@ -903,8 +905,106 @@ describe("editing", () => {
     expect(within(side).getByText("No room")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Save task" }));
     await screen.findByRole("heading", { level: 1, name: "Now" });
-    expect(server.bodies[`PUT ${path}`]![0]).not.toHaveProperty("room_id");
+    expectPlaceKept(server.bodies[`PUT ${path}`]![0]);
     expect(server.bodies[`PUT ${path}`]![0]).toHaveProperty("assignee_id", alex.id);
+  });
+
+  test("a room moved deeper while the editor is open is followed to the room it now sits in", async () => {
+    let places = placesOf([kitchen, garage]);
+    const { user } = await openExisting({
+      "GET /api/v1/places": () => json(200, places),
+      [`PUT ${path}`]: () => json(200, existing),
+    });
+    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+    places = places.map((place) => (place.id === garage.id ? { ...place, parent_id: kitchen.id } : place));
+    const socket = FakeWebSocket.all[0]!;
+    act(() => socket.open());
+    act(() => socket.receive({ type: "places.changed" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Kitchen"));
+    expectPlaceKept(await saved(user));
+  });
+
+  /** Saves the task and returns what was sent. */
+  async function saved(user: Awaited<ReturnType<typeof openExisting>>["user"]) {
+    await user.click(screen.getByRole("button", { name: "Save task" }));
+    await screen.findByRole("heading", { level: 1, name: "Now" });
+    return server.bodies[`PUT ${path}`]![0];
+  }
+
+  /** Neither field: the server keeps the task at the place it has at that moment. */
+  function expectPlaceKept(body: unknown) {
+    expect(body).not.toHaveProperty("room_id");
+    expect(body).not.toHaveProperty("no_room");
+  }
+
+  /** The editor open on a task in the Garage, then a live change after which the server says the task is in the Kitchen. */
+  async function taskMovedToKitchen() {
+    let task = existing;
+    const opened = await openExisting({
+      [`GET ${path}`]: () => json(200, task),
+      [`PUT ${path}`]: () => json(200, task),
+    });
+    const moveTask = async () => {
+      // A place deeper than a room, holding the task, was moved: the rooms are the same, the task's room is not.
+      task = { ...existing, room_id: kitchen.id };
+      const socket = FakeWebSocket.all[0]!;
+      act(() => socket.open());
+      act(() => socket.receive({ type: "places.changed" }));
+      await waitFor(() => expect(count(`GET ${path}`)).toBeGreaterThan(1));
+    };
+    return { ...opened, moveTask };
+  }
+
+  test("an untouched room follows the task when its place moves elsewhere, and Save keeps it there", async () => {
+    const { user, moveTask } = await taskMovedToKitchen();
+    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+    await moveTask();
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Kitchen"));
+    await user.type(screen.getByLabelText("Title"), "!");
+    expectPlaceKept(await saved(user));
+  });
+
+  test("a save that beats the news of a moved place leaves the task where the server has it", async () => {
+    const { user } = await taskMovedToKitchen();
+    // The place has moved on the server and no live message has arrived: the form still shows the old room.
+    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+    await user.type(screen.getByLabelText("Title"), "!");
+    expectPlaceKept(await saved(user));
+  });
+
+  test("choosing No room says so to the server", async () => {
+    const { user } = await taskMovedToKitchen();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "No room");
+    const body = await saved(user);
+    expect(body).toHaveProperty("no_room", true);
+    expect(body).not.toHaveProperty("room_id");
+  });
+
+  test("a chosen room that is removed before the save is saved as No room, as the form shows it", async () => {
+    let rooms = [garage, kitchen];
+    const { user } = await openExisting({
+      "GET /api/v1/places": () => json(200, placesOf(rooms)),
+      [`PUT ${path}`]: () => json(200, existing),
+    });
+    await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "Kitchen");
+    rooms = [garage];
+    const socket = FakeWebSocket.all[0]!;
+    act(() => socket.open());
+    act(() => socket.receive({ type: "places.changed" }));
+    await waitFor(() => expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("No room"));
+    expect(await saved(user)).toHaveProperty("no_room", true);
+  });
+
+  test("a room the member chose stays, whatever happens to the task's place", async () => {
+    const { user, moveTask } = await taskMovedToKitchen();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "No room");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Room" }), "Garage");
+    await moveTask();
+    await act(async () => {});
+    expect(screen.getByRole("combobox", { name: "Room" })).toHaveDisplayValue("Garage");
+    const body = await saved(user);
+    expect(body).toHaveProperty("room_id", garage.id);
+    expect(body).not.toHaveProperty("no_room");
   });
 
   test("a person who has left falls back, visibly, to Nobody, and that is what is saved", async () => {
@@ -963,15 +1063,15 @@ describe("editing", () => {
   test("Try again, with a list that is kept but whose last read failed: two presses send one read of it", async () => {
     // The rooms were read, then a live signal's read of them failed; the task itself could not be read.
     let roomReads = 0;
-    const rooms = held(() => json(200, [kitchen, garage]));
+    const rooms = held(() => json(200, placesOf([kitchen, garage])));
     let failTask = true;
     await open(`/tasks/${existing.id}`, {
       [`GET ${path}`]: () =>
         failTask ? json(429, { code: "too_many_requests", message: "Wait." }) : json(200, existing),
-      "GET /api/v1/rooms": () => {
+      "GET /api/v1/places": () => {
         roomReads += 1;
         return roomReads === 1
-          ? json(200, [kitchen, garage])
+          ? json(200, placesOf([kitchen, garage]))
           : roomReads === 2
             ? json(503, { code: "unavailable", message: "Busy." })
             : rooms.handler();
@@ -980,14 +1080,14 @@ describe("editing", () => {
     expect(await screen.findByText("The task could not be loaded.")).toBeVisible();
     const socket = FakeWebSocket.all[0]!;
     act(() => socket.open());
-    act(() => socket.receive({ type: "rooms.changed" }));
+    act(() => socket.receive({ type: "places.changed" }));
     await waitFor(() => expect(roomReads).toBe(2));
     await new Promise((resolve) => setTimeout(resolve, 20));
     failTask = false;
     pressTwice(screen.getByRole("button", { name: "Try again" }));
     rooms.release();
     expect(await screen.findByLabelText("Title")).toHaveValue("Bulk trash to the curb");
-    expect(count("GET /api/v1/rooms")).toBe(3);
+    expect(count("GET /api/v1/places")).toBe(3);
   });
 
   test("an address that is not a task's id is a task that is not here, and nothing is asked", async () => {
@@ -1076,7 +1176,6 @@ describe("editing a task that repeats after completion", () => {
         schedule: { kind: "afterCompletion", every: 1, unit: "months", firstDue: "2026-11-02" },
         miss_policy: "staysUntilHandled",
         assignee_id: alex.id,
-        room_id: garage.id,
       },
     ]);
     expect(screen.queryByText(/Saved\. It will show/)).toBeNull();
@@ -1150,7 +1249,6 @@ describe("editing a task that repeats after completion", () => {
         schedule: { kind: "oneOff", when: { mode: "noDate" } },
         miss_policy: "staysUntilHandled",
         assignee_id: alex.id,
-        room_id: garage.id,
       },
     ]);
   });

@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { json, mockSession, renderApp, sam } from "../../test/server";
+import { json, mockSession, renderApp, sam, placesOf } from "../../test/server";
 import { FakeWebSocket } from "../../test/fakeWebSocket";
 import { alex, emptyNow, garage, kitchen, samMember, task, taskList, type Task } from "../../test/tasks";
 
@@ -33,7 +33,7 @@ async function open(stored: Task, extra: Handlers = {}, from?: string) {
   server = mockSession(sam, {
     "GET /api/v1/now": () => json(200, emptyNow("2026-12-02")),
     "GET /api/v1/members": () => json(200, [samMember, alex]),
-    "GET /api/v1/rooms": () => json(200, [kitchen, garage]),
+    "GET /api/v1/places": () => json(200, placesOf([kitchen, garage])),
     "POST /api/v1/schedule/preview": () =>
       json(200, { sentence: "Every 2 weeks.", note: "", nextDates: ["2026-12-16"] }),
     [`GET ${url(stored)}`]: () => json(200, stored),

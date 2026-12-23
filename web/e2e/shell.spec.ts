@@ -50,7 +50,7 @@ test.describe("keyboard and screen readers at 375px", () => {
     // the Who keys are mounted after the page has read the household: tab only once they are there
     await expect(page.getByRole("radio", { name: "Everyone", exact: true })).toBeChecked();
     const seen: { name: string; y: number }[] = [];
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 8; i++) {
       await page.keyboard.press("Tab");
       seen.push(
         await page.evaluate(() => {
@@ -70,7 +70,7 @@ test.describe("keyboard and screen readers at 375px", () => {
     expect(names[1]).toContain("Homeganizr");
     expect(names[2]).toBe("House");
     // the page's filter keys are one stop (Who: one tab stop for the group; this household has no rooms)
-    expect(names.slice(3)).toEqual(["filter key", "Now", "Upcoming", "All tasks"]);
+    expect(names.slice(3)).toEqual(["filter key", "Now", "Upcoming", "All tasks", "Things"]);
     expect(seen[2].y).toBeLessThan(60); // House is in the top bar
     expect(seen[4].y).toBeGreaterThan(phone.height - 120); // the bar is last
   });
@@ -109,7 +109,7 @@ test.describe("keyboard and screen readers at 375px", () => {
 test.describe("navigation at 1280px", () => {
   test.use({ viewport: computer });
 
-  test("left rail with four keys, Add task in the page header", async ({ page }) => {
+  test("left rail with five keys, Add task in the page header", async ({ page }) => {
     await page.goto("/");
     await heading(page, "Now");
     const rail = page.getByRole("navigation", { name: "Main" });
@@ -119,7 +119,7 @@ test.describe("navigation at 1280px", () => {
     // no bottom bar Add key on the computer
     await expect(rail.getByRole("link", { name: "Add task" })).toBeHidden();
 
-    for (const name of ["Upcoming", "All tasks", "House", "Now"]) {
+    for (const name of ["Upcoming", "All tasks", "Things", "House", "Now"]) {
       await rail.getByRole("link", { name }).click();
       await heading(page, name);
       await expect(rail.getByRole("link", { name })).toHaveAttribute("aria-current", "page");
@@ -191,7 +191,7 @@ test.describe("dialog", () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Keep it" })).toBeFocused();
 
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 8; i++) {
       await page.keyboard.press("Tab");
       expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
     }

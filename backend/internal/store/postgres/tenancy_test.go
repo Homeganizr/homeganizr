@@ -84,6 +84,9 @@ func (d tenancyDB) household(t *testing.T, email string) (uuid.UUID, uuid.UUID) 
 		if _, err := tx.Exec(ctx, `INSERT INTO members (id, household_id, name, colour, language, owner) VALUES ($1, $2, 'Sam', 'magenta', 'en', true)`, member, hh); err != nil {
 			return err
 		}
+		if _, err := NewPlaceRepository().CreateHome(ctx, uuid.Must(uuid.NewV7()), "Home", "home", at); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, `INSERT INTO credentials (member_id, household_id, email, password_hash) VALUES ($1, $2, $3, '$argon2id$x')`, member, hh, email)
 		return err
 	})

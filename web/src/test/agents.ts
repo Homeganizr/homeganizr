@@ -17,7 +17,7 @@ export const catalogue: Tool[] = [
     "get_task",
     "get_upcoming",
     "list_members",
-    "list_rooms",
+    "list_places",
     "list_tasks",
     "preview_schedule",
   ),
@@ -33,7 +33,7 @@ export const catalogue: Tool[] = [
     "undo_occurrence",
     "update_task",
   ),
-  ...tool("rooms", true, "create_room", "delete_room", "rename_room", "reorder_rooms"),
+  ...tool("things", true, "create_place", "delete_place", "move_place", "rename_place", "reorder_places"),
   ...tool("you", true, "update_me"),
 ];
 

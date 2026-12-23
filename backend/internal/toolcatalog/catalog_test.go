@@ -13,7 +13,7 @@ import (
 // The groups the catalogue uses are exactly the contract's AgentToolGroup,
 // in the order the screen shows them.
 func TestGroupsAreTheContractsEnum(t *testing.T) {
-	assert.Equal(t, []toolcatalog.Group{"reading", "tasks", "rooms", "you"}, toolcatalog.Groups())
+	assert.Equal(t, []toolcatalog.Group{"reading", "tasks", "things", "you"}, toolcatalog.Groups())
 	for _, g := range toolcatalog.Groups() {
 		assert.True(t, gen.AgentToolGroup(g).Valid(), "group %s is in the contract's AgentToolGroup", g)
 	}
@@ -23,12 +23,15 @@ func TestGroupsAreTheContractsEnum(t *testing.T) {
 }
 
 // What the classification decides, on the real contract: every read is in
-// "reading" (previewSchedule too, a POST marked as a read), every change is
-// elsewhere, deleting a task is a change, and the health check is public.
+// "reading" (previewSchedule too, a POST marked as a read) but the list of
+// places, which is with the other place tools, every change is elsewhere, deleting a task is a change, and the health check is public.
 func TestTheContractsClassification(t *testing.T) {
 	for _, tool := range toolcatalog.All() {
-		assert.Equal(t, tool.ReadOnly, tool.Group == "reading", "%s: only reads are in the reading group", tool.Name)
+		assert.Equal(t, tool.ReadOnly && tool.Name != "list_places", tool.Group == "reading", "%s: only reads are in the reading group", tool.Name)
 	}
+	places, ok := toolcatalog.Lookup("list_places")
+	require.True(t, ok)
+	assert.Equal(t, toolcatalog.Tool{Name: "list_places", Group: "things", ReadOnly: true}, places)
 	preview, ok := toolcatalog.Lookup("preview_schedule")
 	require.True(t, ok)
 	assert.True(t, preview.ReadOnly)
@@ -48,8 +51,8 @@ func TestTheContractsClassification(t *testing.T) {
 }
 
 func TestOrder(t *testing.T) {
-	assert.Equal(t, []string{"get_now", "delete_task", "rename_room"},
-		toolcatalog.Order([]string{"rename_room", "no_such_tool", "delete_task", "get_now", "delete_task"}))
+	assert.Equal(t, []string{"get_now", "delete_task", "rename_place"},
+		toolcatalog.Order([]string{"rename_place", "no_such_tool", "delete_task", "get_now", "delete_task"}))
 	assert.Empty(t, toolcatalog.Order(nil))
 }
 

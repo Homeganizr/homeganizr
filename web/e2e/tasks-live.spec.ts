@@ -53,7 +53,7 @@ for (const viewport of [phone, computer]) {
           await live.received("tasks.changed", 1);
 
           // a room renamed shows on the task of the other window's Now
-          const renamed = await context.request.patch(`/api/v1/rooms/${kitchen.id}`, { data: { name: "Scullery" } });
+          const renamed = await context.request.patch(`/api/v1/places/${kitchen.id}`, { data: { name: "Scullery" } });
           expect(renamed.status()).toBe(200);
           await expect(now.row(peer, "Polish the taps")).toContainText("Scullery");
           await expect(now.row(peer, "Polish the taps")).not.toContainText("Kitchen");
@@ -93,14 +93,14 @@ for (const viewport of [phone, computer]) {
           await expect(now.section(peer, "Today")).toContainText("Nothing planned for today");
           await expect(now.row(peer, "Polish the taps and sink")).toContainText("Scullery");
 
-          // the room removed: the same row there loses its room at once, and House there shows it gone
-          const removed = await context.request.delete(`/api/v1/rooms/${kitchen.id}`);
+          // the room removed: the same row there loses its room at once, and Things there shows it gone
+          const removed = await context.request.delete(`/api/v1/places/${kitchen.id}`);
           expect(removed.status()).toBe(204);
           await expect(now.row(peer, "Polish the taps and sink")).not.toContainText("Scullery");
           await expect(now.row(peer, "Polish the taps and sink")).toHaveCount(1);
 
-          await peer.getByRole("link", { name: "House", exact: true }).first().click();
-          await expect(peer.getByRole("heading", { level: 1, name: "House" })).toBeVisible();
+          await peer.getByRole("link", { name: "Things", exact: true }).click();
+          await expect(peer.getByRole("heading", { level: 1, name: "Things" })).toBeVisible();
           await expect(peer.getByText("No rooms yet")).toBeVisible();
           await createRoom(context.request, "Attic");
           await expect(peer.getByRole("button", { name: "Move Attic", exact: true })).toBeVisible();

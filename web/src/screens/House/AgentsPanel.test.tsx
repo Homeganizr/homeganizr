@@ -123,7 +123,7 @@ describe("the household's limits", () => {
       Array.from(limits().querySelectorAll("legend"))
         .map((legend) => legend.textContent)
         .slice(0, 4),
-    ).toEqual(["Reading", "Tasks", "Rooms", "You"]);
+    ).toEqual(["Reading", "Tasks", "Things", "You"]);
     expect(toolSwitch("Complete a task")).toBeChecked();
     expect(toolSwitch("Read Now")).toBeChecked();
     expect(within(limits()).queryByText("get_now")).toBeNull();
@@ -132,7 +132,7 @@ describe("the household's limits", () => {
 
   test("a member who is not the owner reads the same facts in plain words, with no switch to press", async () => {
     const { user } = await open(
-      { settings: { ...openSettings, disabled_tools: ["delete_task", "delete_room"] } },
+      { settings: { ...openSettings, disabled_tools: ["delete_task", "delete_place"] } },
       {},
       notOwner,
     );
@@ -229,9 +229,9 @@ describe("the household's limits", () => {
     const { user } = await open({}, { [patch]: wait.handler });
     await user.click(disclosure(0));
     await user.click(toolSwitch("Delete a task"));
-    await user.click(toolSwitch("Remove a room"));
+    await user.click(toolSwitch("Delete a place"));
     await waitFor(() => expect(count(patch)).toBe(2));
-    expect(server.bodies[patch]).toEqual([{ switch_off: ["delete_task"] }, { switch_off: ["delete_room"] }]);
+    expect(server.bodies[patch]).toEqual([{ switch_off: ["delete_task"] }, { switch_off: ["delete_place"] }]);
     act(() => wait.release());
   });
 
@@ -354,7 +354,7 @@ describe("the member's tokens", () => {
       ],
     });
     const row = rowOf("Kitchen assistant");
-    expect(within(row).getByText(/^Read and write · 21 tools$/)).toBeVisible();
+    expect(within(row).getByText(/^Read and write · 22 tools$/)).toBeVisible();
     expect(within(row).getByText(/^Good until .*1 Mar/)).toBeVisible();
     expect(within(row).getByText("Not used yet")).toBeVisible();
     expect(within(row).getByRole("button", { name: "Revoke Kitchen assistant" })).toHaveTextContent("Revoke");
@@ -474,7 +474,7 @@ describe("a new token", () => {
     await user.click(accessKey("Read and write"));
     expect(formSwitch("Complete a task")).toBeChecked();
     expect(formSwitch("Complete a task")).toBeEnabled();
-    expect(within(panel()).getByText("21 tools chosen")).toBeVisible();
+    expect(within(panel()).getByText("22 tools chosen")).toBeVisible();
     await user.click(accessKey("Read-only"));
     expect(formSwitch("Complete a task")).toBeDisabled();
   });
@@ -487,7 +487,7 @@ describe("a new token", () => {
     expect(locked).toBeDisabled();
     expect(locked).not.toBeChecked();
     expect(locked).toHaveAccessibleDescription("Switched off by the owner");
-    expect(within(panel()).getByText("20 tools chosen")).toBeVisible();
+    expect(within(panel()).getByText("21 tools chosen")).toBeVisible();
   });
 
   test("create sends the chosen tools, lifetime and access, then shows the secret once and the address, and moves focus to it", async () => {
@@ -517,7 +517,7 @@ describe("a new token", () => {
       "get_task",
       "get_upcoming",
       "list_members",
-      "list_rooms",
+      "list_places",
       "list_tasks",
       "preview_schedule",
     ]);
@@ -636,7 +636,7 @@ describe("a new token", () => {
       "Read one task",
       "Read Upcoming",
       "Read the members",
-      "Read the rooms",
+      "Read the places",
       "Read all tasks",
       "Preview a schedule",
     ]) {

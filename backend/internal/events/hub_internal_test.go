@@ -434,8 +434,8 @@ func TestTerminalEventRevokesPendingHandshake(t *testing.T) {
 			pending := startPending(t, h, revoked, f)
 			checkCtx := <-checking
 
-			h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypeRoomsChanged})
-			assert.Equal(t, TypeRoomsChanged, stays.next(t).Type)
+			h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypePlacesChanged})
+			assert.Equal(t, TypePlacesChanged, stays.next(t).Type)
 			h.Publish(h.ctx, to, Message{Type: TypeSessionEnded})
 			require.ErrorIs(t, checkCtx.Err(), context.Canceled)
 
@@ -531,7 +531,7 @@ func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 			}
 			selected := h.matching(to, false)
 			require.Len(t, selected, 1)
-			h.Publish(h.ctx, to, Message{Type: TypeRoomsChanged})
+			h.Publish(h.ctx, to, Message{Type: TypePlacesChanged})
 			survivor := h.open(t, identity(hh, uuid.New(), "other member"))
 
 			type paused struct {
@@ -604,15 +604,15 @@ func TestMemberRemovalGatesSelectedQueuedAndNewConnections(t *testing.T) {
 					assert.Empty(t, closed.written)
 				}
 				assert.Empty(t, selected[0].send)
-				h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypeRoomsChanged})
-				assert.Equal(t, TypeRoomsChanged, survivor.next(t).Type)
+				h.Publish(h.ctx, ToHousehold(hh), Message{Type: TypePlacesChanged})
+				assert.Equal(t, TypePlacesChanged, survivor.next(t).Type)
 				replacement := h.open(t, id)
 				h.Publish(h.ctx, to, Message{Type: TypeTasksChanged})
 				assert.Equal(t, TypeTasksChanged, replacement.next(t).Type)
 			case "rollback":
 				pause.resume(false)
 				finished = true
-				assert.Equal(t, TypeRoomsChanged, f.next(t).Type)
+				assert.Equal(t, TypePlacesChanged, f.next(t).Type)
 				assert.Equal(t, TypeTasksChanged, f.next(t).Type)
 				assert.Equal(t, TypeHello, newcomer.next(t).Type)
 				<-pending
