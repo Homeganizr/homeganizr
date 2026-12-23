@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -74,24 +75,26 @@ func TestTheItemsExpiringSoon(t *testing.T) {
 		"path":[{"id":"`+home.String()+`","name":"Home"}]}`, string(item))
 }
 
-// The same moment is another day east and west: it is 23:00 on the 5th on
-// Kiritimati and 23:00 on the 4th in Honolulu.
+// At 11:00 UTC on the 5th it is the 6th on Kiritimati (UTC+14) and still the
+// 4th twelve hours west of Greenwich: neither household's day is UTC's.
 func TestExpiringSoonCountsFromTheHouseholdsDay(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
+	s.clock.Advance(2 * time.Hour)
 	east := placesAPI(s.householdIn(t, "east@example.com", "Pacific/Kiritimati"))
-	west := placesAPI(s.householdIn(t, "west@example.com", "Pacific/Honolulu"))
+	west := placesAPI(s.householdIn(t, "west@example.com", "Etc/GMT+12"))
 	for _, api := range []placesAPI{east, west} {
 		home := api.home(t)
-		api.addItem(t, home, "Eggs", `,"expires_on":"2026-12-11"`)
-		api.addItem(t, home, "Jam", `,"expires_on":"2026-12-12"`)
+		for _, day := range []string{"11", "12", "13", "14"} {
+			api.addItem(t, home, "Day "+day, `,"expires_on":"2026-12-`+day+`"`)
+		}
 	}
 	got := east.expiring(t)
-	assert.Equal(t, "2026-12-05", got.Today.String())
-	assert.Equal(t, []string{"Home : Eggs", "Home : Jam"}, located(got.Items))
+	assert.Equal(t, "2026-12-06", got.Today.String())
+	assert.Equal(t, []string{"Home : Day 11", "Home : Day 12", "Home : Day 13"}, located(got.Items))
 	got = west.expiring(t)
 	assert.Equal(t, "2026-12-04", got.Today.String())
-	assert.Equal(t, []string{"Home : Eggs"}, located(got.Items))
+	assert.Equal(t, []string{"Home : Day 11"}, located(got.Items))
 }
 
 func TestTheItemsRunningLow(t *testing.T) {
