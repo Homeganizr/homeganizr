@@ -376,7 +376,7 @@ for (const viewport of [phone, computer]) {
           await expect(now.title(page, "Count jars")).toHaveCount(0);
 
           // the room goes: Any room, the member filter stays, the address loses the room
-          expect((await context.request.delete(`/api/v1/rooms/${attic.id}`)).status()).toBe(204);
+          expect((await context.request.delete(`/api/v1/places/${attic.id}`)).status()).toBe(204);
           await expect(key(page, "Any room")).toBeChecked();
           await expect(key(page, "Ben")).toBeChecked();
           await expect(page).not.toHaveURL(/room=/);

@@ -186,7 +186,7 @@ for (const viewport of [phone, computer]) {
         await page.goto("/tasks/new");
         await editor.room(page).selectOption({ label: "Cellar" });
         await editor.title(page).fill("Sort the cellar");
-        const gone = await context.request.delete(`/api/v1/rooms/${cellar.id}`);
+        const gone = await context.request.delete(`/api/v1/places/${cellar.id}`);
         expect(gone.status()).toBe(204);
         await expect(editor.room(page)).toHaveValue("");
         await expect(page.locator("aside")).toContainText("No room");

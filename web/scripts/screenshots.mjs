@@ -41,6 +41,7 @@ const memberRoutes = {
   now: "/now",
   upcoming: "/upcoming",
   tasks: "/tasks",
+  things: "/things", // shot below, once the places exist, with a place page and its dialogs
   house: "/house",
   editor: "/tasks/new", // skipped in the loop: shot below as editor-new and editor-edit
 };
@@ -155,7 +156,7 @@ try {
       await page.getByRole("button", { name: confirmation.submit, exact: true }).click();
       await page.waitForURL(base + "/now");
     }
-    // Something to look at: rooms and one-off tasks of each kind, made through the API of the signed-in member.
+    // Something to look at: places and one-off tasks of each kind, made through the API of the signed-in member.
     // (A task "still open" needs a day in the past, which the API refuses, so that section is not shown here.)
     const api = context.request;
     const post = async (path, data) => {
@@ -170,8 +171,12 @@ try {
       day.setUTCDate(day.getUTCDate() + days);
       return day.toISOString().slice(0, 10);
     };
-    const kitchen = await post("/api/v1/rooms", { name: "Kitchen" });
-    const garage = await post("/api/v1/rooms", { name: "Garage" });
+    const [home] = await (await api.get(base + "/api/v1/places")).json();
+    const place = (name, parent) => post("/api/v1/places", { parent_id: parent.id, name });
+    const kitchen = await place("Kitchen", home);
+    const garage = await place("Garage", home);
+    const cupboard = await place("Left cupboard", garage);
+    await place("Top shelf", cupboard);
     const oneOff = (title, when, more = {}) =>
       post("/api/v1/tasks", { title, schedule: { kind: "oneOff", when }, ...more });
     const recycling = await oneOff(
@@ -186,6 +191,13 @@ try {
       if (name === "editor") continue;
       await shoot(name, path);
     }
+    await shoot("place", `/things/${cupboard.id}`);
+    await page.getByRole("button", { name: en.places.moveKey, exact: true }).click();
+    await shoot("place-move");
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: en.places.deleteKey, exact: true }).click();
+    await shoot("place-delete");
+    await page.keyboard.press("Escape");
     // Now, with one row inside its undo window
     await page.goto(base + "/now");
     await page

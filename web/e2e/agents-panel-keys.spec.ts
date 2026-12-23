@@ -98,7 +98,7 @@ for (const viewport of [phone, computer]) {
       expect(busy).toMatchObject({ aria: "true", cursor: "not-allowed" });
       expect(busy.colour).not.toBe(normal.colour);
       // another switch is not held by it
-      expect((await look(panel.tool("list_rooms"))).aria).toBeNull();
+      expect((await look(panel.tool("list_places"))).aria).toBeNull();
       hold.release();
       await expect(panel.tool("get_now")).not.toBeChecked();
       await page.unroute("**/api/v1/agent-settings");
@@ -106,17 +106,17 @@ for (const viewport of [phone, computer]) {
       // agent access off: the words of every tool switch read as not in effect, and the switch still takes a press
       await press(panel.master);
       await expect(panel.offLine).toBeVisible();
-      await expect.poll(async () => (await look(panel.tool("list_rooms"))).colour).not.toBe(normal.colour);
-      const dimmed = await look(panel.tool("list_rooms"));
+      await expect.poll(async () => (await look(panel.tool("list_places"))).colour).not.toBe(normal.colour);
+      const dimmed = await look(panel.tool("list_places"));
       expect(dimmed).toMatchObject({ aria: null });
       expect(dimmed.cursor).not.toBe("not-allowed");
-      await expect(panel.tool("list_rooms")).toBeEnabled();
-      await press(panel.tool("list_rooms"));
-      await expect(panel.tool("list_rooms")).not.toBeChecked();
+      await expect(panel.tool("list_places")).toBeEnabled();
+      await press(panel.tool("list_places"));
+      await expect(panel.tool("list_places")).not.toBeChecked();
       // on again: they read normally
       await press(panel.master);
       await expect(panel.offLine).toHaveCount(0);
-      await expect.poll(async () => (await look(panel.tool("list_rooms"))).colour).toBe(normal.colour);
+      await expect.poll(async () => (await look(panel.tool("list_places"))).colour).toBe(normal.colour);
     });
 
     test("Try again on the limits and Try again on the tokens each read once on a double click, and stay focused when the read fails again", async ({
