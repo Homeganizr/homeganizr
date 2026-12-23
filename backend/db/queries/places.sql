@@ -81,13 +81,17 @@ WHERE places.household_id = @household_id::uuid AND places.parent_id = @parent_i
 -- name: RoomOfPlace :one
 -- The room a place is in: itself, or the place above it that is directly
 -- under Home. No row for Home, and for a place that is not the household's
--- or is deleted.
+-- or is deleted. Each step up is a lookup of its own (OFFSET 0 keeps it
+-- one): joined, PostgreSQL may read all the household's places per level.
 WITH RECURSIVE above AS (
     SELECT p.id, p.parent_id FROM places p
     WHERE p.household_id = @household_id AND p.id = @id AND p.deleted_at IS NULL
     UNION
-    SELECT p.id, p.parent_id FROM places p JOIN above a ON p.id = a.parent_id
-    WHERE p.household_id = @household_id AND p.deleted_at IS NULL
+    SELECT p.id, p.parent_id FROM above a CROSS JOIN LATERAL (
+        SELECT q.id, q.parent_id FROM places q
+        WHERE q.household_id = @household_id AND q.id = a.parent_id AND q.deleted_at IS NULL
+        OFFSET 0
+    ) p
 )
 SELECT a.id FROM above a JOIN places h ON h.household_id = @household_id AND h.id = a.parent_id
 WHERE h.parent_id IS NULL;

@@ -100,7 +100,12 @@ ALTER TABLE public.places
     ADD CONSTRAINT places_parent_position_key UNIQUE (household_id, parent_id, live_position)
         DEFERRABLE INITIALLY DEFERRED;
 CREATE UNIQUE INDEX places_one_home_key ON public.places (household_id) WHERE parent_id IS NULL;
-CREATE UNIQUE INDEX places_parent_name_key ON public.places (household_id, parent_id, name_key) WHERE deleted_at IS NULL;
+-- By the parent alone: an id is unique in the whole table, and
+-- places_parent_fkey keeps a parent in the household. With the household in
+-- front, a table without statistics yet would make this index look as good
+-- for finding a place by its id as the one on ids, and each such lookup would
+-- read all the household's places.
+CREATE UNIQUE INDEX places_parent_name_key ON public.places (parent_id, name_key) WHERE deleted_at IS NULL;
 
 ALTER TABLE public.agent_tokens FORCE ROW LEVEL SECURITY;
 ALTER TABLE public.places FORCE ROW LEVEL SECURITY;
@@ -155,12 +160,19 @@ BEGIN
     END LOOP;
 
     IF TG_OP = 'UPDATE' THEN
+        -- Each level is a lookup of its own (OFFSET 0 keeps it one): joined,
+        -- PostgreSQL may read all the household's places for it, and
+        -- remove_place runs this for each place that moves up.
         WITH RECURSIVE inside AS (
             SELECT p.id, 1 AS level FROM public.places p
             WHERE p.household_id = NEW.household_id AND p.parent_id = NEW.id AND p.deleted_at IS NULL
             UNION ALL
-            SELECT p.id, i.level + 1 FROM public.places p JOIN inside i ON p.parent_id = i.id
-            WHERE p.household_id = NEW.household_id AND p.deleted_at IS NULL AND i.level < 10
+            SELECT p.id, i.level + 1 FROM inside i CROSS JOIN LATERAL (
+                SELECT q.id FROM public.places q
+                WHERE q.household_id = NEW.household_id AND q.parent_id = i.id AND q.deleted_at IS NULL
+                OFFSET 0
+            ) p
+            WHERE i.level < 10
         )
         SELECT coalesce(max(level), 0) INTO height FROM inside;
         IF depth + height > 10 THEN
@@ -176,7 +188,9 @@ REVOKE ALL ON FUNCTION public.places_hold_the_tree() FROM PUBLIC;
 CREATE TRIGGER places_tree BEFORE INSERT OR UPDATE OF parent_id ON public.places
     FOR EACH ROW EXECUTE FUNCTION public.places_hold_the_tree();
 
--- 00013's check of a reference, for a task's place instead of its room.
+-- 00013's check of a reference, for a task's place instead of its room. Home
+-- is refused: a task there has no place. (Home stays Home, so what holds when
+-- the task is written stays true.)
 -- +goose StatementBegin
 CREATE OR REPLACE FUNCTION public.require_live_reference() RETURNS trigger
     LANGUAGE plpgsql
@@ -199,7 +213,7 @@ BEGIN
     END IF;
     IF column_name = 'place_id' THEN
         PERFORM 1 FROM public.places
-        WHERE household_id = NEW.household_id AND id = target_id AND deleted_at IS NULL FOR KEY SHARE;
+        WHERE household_id = NEW.household_id AND id = target_id AND parent_id IS NOT NULL AND deleted_at IS NULL FOR KEY SHARE;
     ELSE
         PERFORM 1 FROM public.members
         WHERE household_id = NEW.household_id AND id = target_id AND deleted_at IS NULL FOR KEY SHARE;
