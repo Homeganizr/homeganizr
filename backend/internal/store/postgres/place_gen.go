@@ -6,4 +6,4 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/store"
 )
 
-var _ store.RoomRepository = (*RoomRepository)(nil)
+var _ store.PlaceRepository = (*PlaceRepository)(nil)

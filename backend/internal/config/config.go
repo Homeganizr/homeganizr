@@ -45,7 +45,7 @@ type Config struct {
 	Session         SessionConfig        `mapstructure:"session"`
 	Households      HouseholdsConfig     `mapstructure:"households"`
 	Preview         PreviewConfig        `mapstructure:"preview"`
-	Rooms           RoomsConfig          `mapstructure:"rooms"`
+	Places          PlacesConfig         `mapstructure:"places"`
 	Tasks           TasksConfig          `mapstructure:"tasks"`
 	Invites         InvitesConfig        `mapstructure:"invites"`
 	PasswordResets  PasswordResetsConfig `mapstructure:"password-resets"`
@@ -137,9 +137,9 @@ type PreviewConfig struct {
 	Burst         int `mapstructure:"burst"`
 }
 
-// RoomsConfig limits the changes to rooms (add, rename, move, remove), per
+// PlacesConfig limits the changes to places (add, rename, move, remove), per
 // member.
-type RoomsConfig struct {
+type PlacesConfig struct {
 	// WriteRatePerMinute changes a minute, after a WriteBurst at once.
 	WriteRatePerMinute int `mapstructure:"write-rate-per-minute"`
 	WriteBurst         int `mapstructure:"write-burst"`
@@ -389,8 +389,8 @@ func (c Config) Validate() error {
 		"households.creation-network-limit":     c.Households.CreationNetworkLimit,
 		"preview.rate-per-minute":               c.Preview.RatePerMinute,
 		"preview.burst":                         c.Preview.Burst,
-		"rooms.write-rate-per-minute":           c.Rooms.WriteRatePerMinute,
-		"rooms.write-burst":                     c.Rooms.WriteBurst,
+		"places.write-rate-per-minute":          c.Places.WriteRatePerMinute,
+		"places.write-burst":                    c.Places.WriteBurst,
 		"tasks.write-rate-per-minute":           c.Tasks.WriteRatePerMinute,
 		"tasks.write-burst":                     c.Tasks.WriteBurst,
 		"invites.household-mail-limit":          c.Invites.HouseholdMailLimit,
@@ -491,8 +491,8 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Duration("households.creation-window", time.Hour, "the window of households.creation-limit")
 	fs.Int("preview.rate-per-minute", 120, "schedule previews a member may ask for per minute, after a burst")
 	fs.Int("preview.burst", 20, "schedule previews a member may ask for at once")
-	fs.Int("rooms.write-rate-per-minute", 60, "changes to rooms (add, rename, move, remove) a member may make per minute, after a burst")
-	fs.Int("rooms.write-burst", 20, "changes to rooms a member may make at once")
+	fs.Int("places.write-rate-per-minute", 60, "changes to places (add, rename, move, order, delete) a member may make per minute, after a burst")
+	fs.Int("places.write-burst", 20, "changes to places a member may make at once")
 	fs.Int("tasks.write-rate-per-minute", 60, "changes to tasks (create, edit, complete, discard, undo) a member may make per minute, after a burst")
 	fs.Int("tasks.write-burst", 20, "changes to tasks a member may make at once")
 	fs.Duration("tasks.undo-window", 10*time.Second, "how long after a task was marked done or discarded it can be brought back with Undo")

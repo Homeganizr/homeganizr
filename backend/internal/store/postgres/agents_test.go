@@ -457,16 +457,16 @@ func TestTheHouseholdsLimitsOnAgents(t *testing.T) {
 		assert.True(t, changed)
 		assert.Equal(t, store.AgentSettings{Enabled: false, DisabledTools: []string{}, Version: 1}, st)
 
-		st, changed, err = households.UpdateAgentSettings(ctx, store.AgentSettingsChange{SwitchOff: []string{"delete_task", "create_room"}})
+		st, changed, err = households.UpdateAgentSettings(ctx, store.AgentSettingsChange{SwitchOff: []string{"delete_task", "create_place"}})
 		require.NoError(t, err)
 		assert.True(t, changed)
-		assert.Equal(t, store.AgentSettings{Enabled: false, DisabledTools: []string{"create_room", "delete_task"}, Version: 2}, st,
+		assert.Equal(t, store.AgentSettings{Enabled: false, DisabledTools: []string{"create_place", "delete_task"}, Version: 2}, st,
 			"a change keeps what it leaves out")
 
 		st, changed, err = households.UpdateAgentSettings(ctx, store.AgentSettingsChange{SwitchOff: []string{"get_now"}, SwitchOn: []string{"delete_task", "list_tasks"}})
 		require.NoError(t, err)
 		assert.True(t, changed)
-		assert.Equal(t, []string{"create_room", "get_now"}, st.DisabledTools, "only the tools named change")
+		assert.Equal(t, []string{"create_place", "get_now"}, st.DisabledTools, "only the tools named change")
 		assert.Equal(t, int64(3), st.Version)
 
 		// Nothing to change: no row is written, the version stays.
@@ -475,7 +475,7 @@ func TestTheHouseholdsLimitsOnAgents(t *testing.T) {
 		})
 		require.NoError(t, err)
 		assert.False(t, changed)
-		assert.Equal(t, store.AgentSettings{Enabled: false, DisabledTools: []string{"create_room", "get_now"}, Version: 3}, st)
+		assert.Equal(t, store.AgentSettings{Enabled: false, DisabledTools: []string{"create_place", "get_now"}, Version: 3}, st)
 		st, changed, err = households.UpdateAgentSettings(ctx, store.AgentSettingsChange{})
 		require.NoError(t, err)
 		assert.False(t, changed, "an empty change changes nothing")
@@ -513,7 +513,7 @@ func TestChangesToTheLimitsAtOnceDoNotUndoEachOther(t *testing.T) {
 	secondErr := make(chan error, 1)
 	go func() {
 		secondErr <- d.inHousehold(t, hh, func(ctx context.Context) error {
-			st, _, err := households.UpdateAgentSettings(ctx, store.AgentSettingsChange{SwitchOff: []string{"create_room"}, SwitchOn: []string{"get_now"}})
+			st, _, err := households.UpdateAgentSettings(ctx, store.AgentSettingsChange{SwitchOff: []string{"create_place"}, SwitchOn: []string{"get_now"}})
 			second <- st
 			return err
 		})
@@ -523,6 +523,6 @@ func TestChangesToTheLimitsAtOnceDoNotUndoEachOther(t *testing.T) {
 	require.NoError(t, <-first)
 	require.NoError(t, <-secondErr)
 	st := <-second
-	assert.Equal(t, []string{"create_room", "delete_task"}, st.DisabledTools, "both tools are off")
+	assert.Equal(t, []string{"create_place", "delete_task"}, st.DisabledTools, "both tools are off")
 	assert.Equal(t, int64(2), st.Version)
 }

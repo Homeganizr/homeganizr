@@ -51,10 +51,10 @@ var (
 
 // Which limit refused a request (TooManyError.Limit).
 const (
-	LimitSignIn     = "sign_in"     // too many wrong sign-in tries
-	LimitPreview    = "preview"     // too many schedule previews from one member
-	LimitRoomWrites = "room_writes" // too many changes to rooms from one member
-	LimitTaskWrites = "task_writes" // too many changes to tasks from one member
+	LimitSignIn      = "sign_in"      // too many wrong sign-in tries
+	LimitPreview     = "preview"      // too many schedule previews from one member
+	LimitPlaceWrites = "place_writes" // too many changes to places from one member
+	LimitTaskWrites  = "task_writes"  // too many changes to tasks from one member
 )
 
 // TooManyError refuses a request for a while: too many tries or requests.
@@ -193,7 +193,9 @@ type AccountDeps struct {
 	Throttles            store.ThrottleRepository
 	RateLimits           store.RateLimitRepository
 	PendingConfirmations store.PendingConfirmationRepository
-	ConfirmationTx       ConfirmationTransactor
+	// Places gives a new household its Home.
+	Places         store.PlaceRepository
+	ConfirmationTx ConfirmationTransactor
 	// PasswordResets is swept with the rest; nil sweeps none.
 	PasswordResets store.PasswordResetRepository
 	// Devices remembers the browsers that signed in (devices.go); nil
@@ -356,6 +358,10 @@ func (s *AccountService) completeHousehold(ctx context.Context, hash []byte, det
 	if err != nil {
 		return SignedIn{}, fmt.Errorf("member id: %w", err)
 	}
+	homeID, err := uuid.NewV7()
+	if err != nil {
+		return SignedIn{}, fmt.Errorf("home id: %w", err)
+	}
 	var (
 		me    Me
 		grant deviceGrant
@@ -372,6 +378,10 @@ func (s *AccountService) completeHousehold(ctx context.Context, hash []byte, det
 			ID: memberID, Name: details.Name, Colour: MemberColours[0], Language: details.Language, Owner: true, CreatedAt: now,
 		})
 		if err != nil {
+			return err
+		}
+		// Every household has a Home from the start: the top of its places.
+		if _, err := s.Places.CreateHome(ctx, homeID, homeName, homeNameKey, now); err != nil {
 			return err
 		}
 		if err := s.Credentials.Create(ctx, store.Credential{MemberID: memberID, Email: details.Email, PasswordHash: details.PasswordHash}, now); err != nil {

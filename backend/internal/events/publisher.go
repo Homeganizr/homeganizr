@@ -21,9 +21,9 @@ const (
 	// TypeSessionEnded goes to one session when it was signed out or ran
 	// out; it has no payload, and the connection is closed after it.
 	TypeSessionEnded MessageType = "session.ended"
-	// TypeRoomsChanged goes to the whole household when its rooms changed;
-	// it has no payload: a screen reads the list again.
-	TypeRoomsChanged MessageType = "rooms.changed"
+	// TypePlacesChanged goes to the whole household when its places changed;
+	// it has no payload: a screen reads the tree again.
+	TypePlacesChanged MessageType = "places.changed"
 	// TypeTasksChanged goes to the whole household when its tasks or what is
 	// on Now changed; it has no payload: a screen reads Now (and an open
 	// task) again.
@@ -54,7 +54,7 @@ const (
 
 // messageTypes is every MessageType, for the metric's labels.
 var messageTypes = []MessageType{
-	TypeHello, TypeMeUpdated, TypeSessionEnded, TypeRoomsChanged, TypeTasksChanged, TypeMembersChanged, TypeInvitesChanged,
+	TypeHello, TypeMeUpdated, TypeSessionEnded, TypePlacesChanged, TypeTasksChanged, TypeMembersChanged, TypeInvitesChanged,
 	TypeHouseholdChanged, TypeAgentSettingsChanged, TypeAgentTokensChanged, TypeDevicesChanged,
 }
 

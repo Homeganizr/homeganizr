@@ -55,10 +55,10 @@ func (s appStack) holdMembersLock(t *testing.T, email string) (release func()) {
 	return s.hold(t, `SELECT pg_advisory_xact_lock(hashtextextended('homeganizr.members:' || household_id::text, 0)) FROM credentials WHERE email = $1`, email)
 }
 
-// holdRooms keeps every read of the household's rooms waiting.
-func (s appStack) holdRooms(t *testing.T) (release func()) {
+// holdPlaces keeps every read of the household's places waiting.
+func (s appStack) holdPlaces(t *testing.T) (release func()) {
 	t.Helper()
-	return s.hold(t, `LOCK TABLE rooms IN ACCESS EXCLUSIVE MODE`)
+	return s.hold(t, `LOCK TABLE places IN ACCESS EXCLUSIVE MODE`)
 }
 
 func (s appStack) hold(t *testing.T, sql string, args ...any) (release func()) {
@@ -106,10 +106,10 @@ func guardedRequests() []guardedRequest {
 			untouched: func(t *testing.T, s appStack) { assert.Zero(t, s.rows(t, "tasks"), "no task was created") },
 		},
 		{
-			name: "reading the rooms",
-			hold: func(t *testing.T, s appStack) func() { return s.holdRooms(t) },
+			name: "reading the places",
+			hold: func(t *testing.T, s appStack) func() { return s.holdPlaces(t) },
 			send: func(t *testing.T, s appStack, b *browser) *httptest.ResponseRecorder {
-				return s.asBrowser(t, b, http.MethodGet, "/api/v1/rooms", "")
+				return s.asBrowser(t, b, http.MethodGet, "/api/v1/places", "")
 			},
 			untouched: func(t *testing.T, s appStack) {},
 		},
@@ -212,7 +212,7 @@ func TestARemovalAskedDuringATokenCreationWaitsForIt(t *testing.T) {
 // commits.
 func TestARequestHeldWhileTheMemberSignsOutEverywhereElseChangesNothing(t *testing.T) {
 	for _, req := range guardedRequests() {
-		if req.name == "reading the rooms" {
+		if req.name == "reading the places" {
 			// A read runs on one snapshot taken when its work begins, which here
 			// is before the operation commits: it is ordered before it and
 			// answers 200, which is correct. The first test covers the read.

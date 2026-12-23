@@ -454,7 +454,7 @@ func grantedTools(asked []string, readWrite bool, disabled []string) ([]string, 
 	return tools, nil
 }
 
-// cleanTokenName is a token's name as it is stored, cleaned like a room
+// cleanTokenName is a token's name as it is stored, cleaned like a place
 // name (cleanLine), 1 to 60 characters.
 func cleanTokenName(name string) (string, error) {
 	name, problem := cleanLine(name, maxAgentTokenNameChars)

@@ -139,13 +139,14 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 		noRowNamesKim(t, r)
 	})
 
-	t.Run("the removed member creating a room", func(t *testing.T) {
+	t.Run("the removed member creating a place", func(t *testing.T) {
 		r := setUp(t)
+		home := placesAPI{r.s, r.ada.cookie}.home(t)
 		rec := r.s.removeDuring(t, r.household, r.kimID, func() *httptest.ResponseRecorder {
-			return r.kim.do(t, http.MethodPost, "/api/v1/rooms", `{"name":"Hall"}`)
+			return r.kim.do(t, http.MethodPost, "/api/v1/places", withParent(home, `{"name":"Hall"}`))
 		})
 		requireRefusal(t, rec, http.StatusUnauthorized, "not_signed_in")
-		assert.Zero(t, r.s.rows(t, "rooms"))
+		assert.Equal(t, 1, r.s.rows(t, "places"), "only Home")
 	})
 
 	t.Run("the removed member changing their language", func(t *testing.T) {

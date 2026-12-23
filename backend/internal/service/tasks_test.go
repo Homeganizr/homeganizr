@@ -125,8 +125,8 @@ func (m *memTasks) check(f store.TaskFields) error {
 	if f.AssigneeID != nil && !m.members[*f.AssigneeID] {
 		return store.ErrMemberNotFound
 	}
-	if f.RoomID != nil && !m.rooms[*f.RoomID] {
-		return store.ErrRoomNotFound
+	if f.PlaceID != nil && !m.rooms[*f.PlaceID] {
+		return store.ErrTaskPlaceNotFound
 	}
 	return nil
 }
@@ -137,7 +137,7 @@ func (m *memTasks) Create(_ context.Context, id uuid.UUID, f store.TaskFields, a
 	}
 	t := store.Task{
 		ID: id, Title: f.Title, Notes: f.Notes, Schedule: f.Schedule, Policy: f.Policy, TimeOfDay: f.TimeOfDay,
-		AssigneeID: f.AssigneeID, RoomID: f.RoomID, CreatedAt: at, UpdatedAt: at,
+		AssigneeID: f.AssigneeID, PlaceID: f.PlaceID, RoomID: f.PlaceID, CreatedAt: at, UpdatedAt: at,
 	}
 	m.tasks[id] = t
 	return t, nil
@@ -166,10 +166,18 @@ func (m *memTasks) Update(_ context.Context, id uuid.UUID, f store.TaskFields, a
 	if err := m.check(f); err != nil {
 		return store.Task{}, err
 	}
-	t.Title, t.Notes, t.Schedule, t.Policy, t.AssigneeID, t.RoomID, t.UpdatedAt = f.Title, f.Notes, f.Schedule, f.Policy, f.AssigneeID, f.RoomID, at
+	t.Title, t.Notes, t.Schedule, t.Policy, t.AssigneeID, t.PlaceID, t.RoomID, t.UpdatedAt = f.Title, f.Notes, f.Schedule, f.Policy, f.AssigneeID, f.PlaceID, f.PlaceID, at
 	t.TimeOfDay = f.TimeOfDay
 	m.tasks[id] = t
 	return t, nil
+}
+
+// RoomOf answers for memTasks' places (service.PlaceRooms): rooms only.
+func (m *memTasks) RoomOf(_ context.Context, id uuid.UUID) (uuid.UUID, error) {
+	if !m.rooms[id] {
+		return uuid.Nil, store.ErrNotFound
+	}
+	return id, nil
 }
 
 // memMembers holds the members of memTasks (service.MemberHold).
@@ -365,6 +373,7 @@ func newTasksFixture(t *testing.T) (tasksFixture, context.Context) {
 	clock := &settableClock{t: fixedClock()}
 	return tasksFixture{
 		svc: &service.TaskService{
+			Places: repo,
 			Tasks: repo, Occurrences: memOccurrences{repo}, Households: oneHousehold{timeZone: "Pacific/Auckland"},
 			Members: memMembers{repo}, Tx: lockedTx{&repo.mu}, Now: clock.Now, Events: pub, UndoWindow: service.DefaultUndoWindow,
 			// The roll-forward lock: nothing to hold across instances in one
@@ -1091,4 +1100,43 @@ func TestTaskOperationsNeedASignedInMember(t *testing.T) {
 	require.Error(t, f.svc.Undo(ctx, uuid.New()))
 	_, err = (&service.MemberService{}).List(ctx)
 	require.Error(t, err)
+}
+
+// placesOf answers RoomOf for places and the room each is in.
+type placesOf map[uuid.UUID]uuid.UUID
+
+func (p placesOf) RoomOf(_ context.Context, id uuid.UUID) (uuid.UUID, error) {
+	room, ok := p[id]
+	if !ok {
+		return uuid.Nil, store.ErrNotFound
+	}
+	return room, nil
+}
+
+// The editor offers rooms only. Saving a task that is on a shelf, with the
+// room the shelf is in, leaves it on the shelf; another room moves it there.
+func TestAnEditKeepsATasksDeeperPlaceWhenTheRoomIsTheSame(t *testing.T) {
+	f, ctx := newTasksFixture(t)
+	garage, shelf, kitchen := uuid.New(), uuid.New(), uuid.New()
+	f.repo.rooms = map[uuid.UUID]bool{garage: true, shelf: true, kitchen: true}
+	f.svc.Places = placesOf{garage: garage, shelf: garage, kitchen: kitchen}
+
+	_, err := f.svc.Create(ctx, service.TaskInput{Title: "Oil the drill", Schedule: noDate(), RoomID: &shelf})
+	assert.ErrorIs(t, err, service.ErrTaskRoomNotFound, "a deeper place is not a room")
+	task, err := f.svc.Create(ctx, service.TaskInput{Title: "Oil the drill", Schedule: noDate(), RoomID: &garage})
+	require.NoError(t, err)
+
+	stored := f.repo.tasks[task.ID]
+	stored.PlaceID, stored.RoomID = &shelf, &garage // it moved with its place
+	f.repo.tasks[task.ID] = stored
+	saved, err := f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Oil it", Schedule: noDate(), RoomID: &garage})
+	require.NoError(t, err)
+	assert.Equal(t, &shelf, saved.PlaceID)
+	f.repo.tasks[task.ID] = stored
+	saved, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Oil it", Schedule: noDate(), RoomID: &kitchen})
+	require.NoError(t, err)
+	assert.Equal(t, &kitchen, saved.PlaceID)
+	saved, err = f.svc.Update(ctx, task.ID, service.TaskInput{Title: "Oil it", Schedule: noDate()})
+	require.NoError(t, err)
+	assert.Nil(t, saved.PlaceID)
 }

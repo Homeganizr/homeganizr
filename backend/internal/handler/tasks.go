@@ -41,9 +41,10 @@ func (h *Handler) WithTasks(tasks Tasks) *Handler {
 	return h
 }
 
-// Error codes of the task operations (see the contract). room_not_found,
+// Error codes of the task operations (see the contract).
 // unavailable and invalid_schedule are shared with other operations.
 const (
+	codeRoomNotFound       = "room_not_found"
 	codeInvalidTitle       = "invalid_title"
 	codeInvalidNotes       = "invalid_notes"
 	codeMemberNotFound     = "member_not_found"

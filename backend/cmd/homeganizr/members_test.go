@@ -946,8 +946,8 @@ func TestMemberRemovalCommitOutcomes(t *testing.T) {
 			defer cancel()
 			fault := &removalTxs{Beginner: s.pool,
 				commit: func(ctx context.Context, tx pgx.Tx) error {
-					s.hub.Publish(ctx, events.ToHousehold(adaMe.Household.Id), events.Message{Type: events.TypeRoomsChanged})
-					assert.Equal(t, "rooms.changed", adaLive.next(t).typ)
+					s.hub.Publish(ctx, events.ToHousehold(adaMe.Household.Id), events.Message{Type: events.TypePlacesChanged})
+					assert.Equal(t, "places.changed", adaLive.next(t).typ)
 					switch {
 					case tc.commits:
 						require.NoError(t, tx.Commit(ctx))
@@ -995,7 +995,7 @@ func TestMemberRemovalCommitOutcomes(t *testing.T) {
 				} else {
 					require.ErrorIs(t, err, store.ErrCommitOutcomeUnknown)
 				}
-				assert.Equal(t, "rooms.changed", kimLive.next(t).typ)
+				assert.Equal(t, "places.changed", kimLive.next(t).typ)
 				assert.Equal(t, http.StatusOK, kim.do(t, http.MethodGet, "/api/v1/me", "").Code)
 			}
 			if tc.explicitRollback {
@@ -1003,8 +1003,8 @@ func TestMemberRemovalCommitOutcomes(t *testing.T) {
 			} else {
 				assert.Equal(t, 2, fault.begins)
 			}
-			s.hub.Publish(t.Context(), events.ToMember(adaMe.Household.Id, adaMe.Member.Id), events.Message{Type: events.TypeRoomsChanged})
-			assert.Equal(t, "rooms.changed", adaLive.next(t).typ, "the owner connection stays open")
+			s.hub.Publish(t.Context(), events.ToMember(adaMe.Household.Id, adaMe.Member.Id), events.Message{Type: events.TypePlacesChanged})
+			assert.Equal(t, "places.changed", adaLive.next(t).typ, "the owner connection stays open")
 		})
 	}
 }

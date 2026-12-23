@@ -37,13 +37,13 @@ var defaultIgnorable = &unicode.RangeTable{
 func isDefaultIgnorable(r rune) bool { return unicode.Is(defaultIgnorable, r) }
 
 // isVariationSelector reports whether r is a variation selector that the
-// room names refuse, or may allow at the right place (U+FE0E and U+FE0F).
+// place names refuse, or may allow at the right place (U+FE0E and U+FE0F).
 func isVariationSelector(r rune) bool {
 	return r >= 0xFE00 && r <= 0xFE0F || r >= 0xE0100 && r <= 0xE01EF
 }
 
 // isEmojiSelector reports whether r is the text (U+FE0E) or emoji (U+FE0F)
-// presentation selector, the only variation selectors a room name accepts.
+// presentation selector, the only variation selectors a place name accepts.
 func isEmojiSelector(r rune) bool { return r == 0xFE0E || r == 0xFE0F }
 
 // stripIgnorable returns s without its default-ignorable code points.

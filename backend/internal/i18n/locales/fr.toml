@@ -717,29 +717,44 @@ other = "Ce nom doit contenir au moins un caractère visible."
 [error.invalid_name.too_long]
 other = "Ce nom ne peut pas dépasser 80 caractères."
 
-[error.invalid_name.room_blank]
-other = "Le nom d'une pièce ne peut pas être composé uniquement d'espaces."
+[error.invalid_name.place_blank]
+other = "Le nom d'un endroit ne peut pas être composé uniquement d'espaces."
 
-[error.invalid_name.room_characters]
-other = "Ce nom de pièce contient des caractères invisibles qu'on ne peut pas utiliser. Retape-le."
+[error.invalid_name.place_characters]
+other = "Ce nom d'endroit contient des caractères invisibles qu'on ne peut pas utiliser. Retape-le."
 
-[error.invalid_name.room_too_long]
-other = "Le nom d'une pièce ne peut pas dépasser 40 caractères."
+[error.invalid_name.place_too_long]
+other = "Le nom d'un endroit ne peut pas dépasser 40 caractères."
 
-[error.unavailable.rooms_busy]
-other = "Les pièces sont occupées pour le moment. Rien n'a changé. Réessaie dans un instant."
+[error.unavailable.places_busy]
+other = "Les endroits sont occupés pour le moment. Rien n'a changé. Réessaie dans un instant."
 
-[error.room_name_taken.taken]
-other = "Tu as déjà une pièce avec ce nom."
+[error.place_name_taken.taken]
+other = "Il y a déjà un endroit avec ce nom ici."
 
-[error.too_many_rooms.limit]
-other = "Tu as atteint la limite de 100 pièces. Retire-en une pour en ajouter une autre."
+[error.moved_up_name_taken.clash]
+other = "Cet endroit ne peut pas encore être supprimé. Un endroit à l'intérieur remonterait à côté d'un autre du même nom. Renomme d'abord l'un des deux."
 
-[error.rooms_changed.stale]
-other = "Les pièces viennent de changer, donc ton nouvel ordre n'a pas été enregistré. Vérifie la liste et réessaie."
+[error.place_too_deep.limit]
+other = "Le chemin compterait alors plus de 10 endroits."
 
-[error.room_not_found.missing]
-other = "Cette pièce n'existe plus."
+[error.place_inside_itself.move]
+other = "Un endroit ne peut pas aller à l'intérieur de lui-même."
+
+[error.home_is_fixed.fixed]
+other = "La maison ne peut être ni déplacée ni supprimée."
+
+[error.too_many_places.limit]
+other = "Tu as atteint la limite de 2 000 endroits. Supprimes-en un pour en ajouter un autre."
+
+[error.places_changed.stale]
+other = "Les endroits viennent de changer, donc ton nouvel ordre n'a pas été enregistré. Vérifie la liste et réessaie."
+
+[error.place_not_found.missing]
+other = "Cet endroit n'existe plus."
+
+[error.parent_not_found.missing]
+other = "L'endroit choisi n'existe plus. Choisis-en un autre."
 
 [error.invalid_title.blank]
 other = "Donne un titre à la tâche."

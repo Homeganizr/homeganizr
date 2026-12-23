@@ -36,13 +36,13 @@ func NewMemberRepository(next store.MemberRepository) *MemberRepository {
 	return &MemberRepository{next: next}
 }
 
-// RoomRepository wraps a store.RoomRepository.
-type RoomRepository struct {
-	next store.RoomRepository
+// PlaceRepository wraps a store.PlaceRepository.
+type PlaceRepository struct {
+	next store.PlaceRepository
 }
 
-func NewRoomRepository(next store.RoomRepository) *RoomRepository {
-	return &RoomRepository{next: next}
+func NewPlaceRepository(next store.PlaceRepository) *PlaceRepository {
+	return &PlaceRepository{next: next}
 }
 
 // TaskRepository wraps a store.TaskRepository.

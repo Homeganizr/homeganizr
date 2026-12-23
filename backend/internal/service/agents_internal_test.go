@@ -119,7 +119,7 @@ func TestTokenTools(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, reads, "preview_schedule")
 	assert.NotContains(t, reads, "create_task", "a read-only token is given reads only")
-	everyRead := []string{"get_me", "get_now", "get_task", "get_upcoming", "list_members", "list_rooms", "list_tasks", "preview_schedule"}
+	everyRead := []string{"get_me", "get_now", "get_task", "get_upcoming", "list_members", "list_places", "list_tasks", "preview_schedule"}
 	_, err = grantedTools(nil, false, everyRead)
 	require.ErrorIs(t, err, ErrToolSwitchedOff, "nothing left to give")
 }

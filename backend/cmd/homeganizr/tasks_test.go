@@ -128,7 +128,7 @@ func TestTasksFromCreationToUndo(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.JSONEq(t, fmt.Sprintf(`[{"id":%q,"name":"Ada","colour":%q,"owner":true}]`, me.Member.Id, me.Member.Colour), rec.Body.String())
 
-	room := roomsAPI{s, api.cookie}.create(t, "Kitchen")
+	room := placesAPI{s, api.cookie}.create(t, "Kitchen")
 	bins := api.create(t, taskBody(t, "  Take the bins out ", "scheduledDay", "2026-12-05", map[string]any{
 		"notes": "Blue lid\r\nfirst", "assignee_id": me.Member.Id, "room_id": room.Id,
 	}))
@@ -228,7 +228,7 @@ func TestTasksStayInTheirHousehold(t *testing.T) {
 	ada := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	bea := tasksAPI{s, s.createHousehold(t, "bea@example.com", "en")}
 	adaMe := decodeMe(t, ada.do(t, http.MethodGet, "/api/v1/me", ""))
-	adaRoom := roomsAPI{s, ada.cookie}.create(t, "Kitchen")
+	adaRoom := placesAPI{s, ada.cookie}.create(t, "Kitchen")
 	task := ada.create(t, taskBody(t, "Ada's", "noDate", "", nil))
 	occ := ada.now(t).AnyTime[0].OccurrenceID
 
@@ -268,9 +268,9 @@ func TestTasksStayInTheirHousehold(t *testing.T) {
 func TestRemovingARoomKeepsItsTasks(t *testing.T) {
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	api := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	room := roomsAPI{s, api.cookie}.create(t, "Kitchen")
+	room := placesAPI{s, api.cookie}.create(t, "Kitchen")
 	task := api.create(t, taskBody(t, "Mop", "noDate", "", map[string]any{"room_id": room.Id}))
-	require.Equal(t, http.StatusNoContent, api.do(t, http.MethodDelete, "/api/v1/rooms/"+room.Id.String(), "").Code)
+	require.Equal(t, http.StatusNoContent, api.do(t, http.MethodDelete, "/api/v1/places/"+room.Id.String(), "").Code)
 	rec := api.do(t, http.MethodGet, "/api/v1/tasks/"+task.ID, "")
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.NotContains(t, rec.Body.String(), "room_id")

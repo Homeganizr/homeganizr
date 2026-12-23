@@ -35,14 +35,14 @@ func addRoom(ctx context.Context, name string) error {
 		return err
 	}
 	household, _ := tenant.From(ctx)
-	_, err = tx.Exec(ctx, `INSERT INTO rooms (id, household_id, name, name_key, position, created_at, updated_at) VALUES ($1, $2, $3, lower($3), 0, now(), now())`,
+	_, err = tx.Exec(ctx, `INSERT INTO places (id, household_id, parent_id, name, name_key, position, created_at, updated_at) VALUES ($1, $2, (SELECT id FROM places WHERE household_id = $2 AND parent_id IS NULL), $3, lower($3), 0, now(), now())`,
 		uuid.Must(uuid.NewV7()), household, name)
 	return err
 }
 
 func (d tenancyDB) rooms(t *testing.T) int {
 	t.Helper()
-	return count(t, t.Context(), d.superuser, `SELECT count(*) FROM rooms`)
+	return count(t, t.Context(), d.superuser, `SELECT count(*) FROM places WHERE parent_id IS NOT NULL`)
 }
 
 func (d tenancyDB) endSession(ctx context.Context, t *testing.T, key []byte) {
@@ -120,7 +120,7 @@ func TestTheCheckHoldsTheSessionAgainstItsDeletionButNotItsRenewal(t *testing.T)
 		_, err = tx.Exec(t.Context(), setHousehold, hh.String())
 		require.NoError(t, err)
 		if write {
-			_, err = tx.Exec(t.Context(), `INSERT INTO rooms (id, household_id, name, name_key, position, created_at, updated_at) VALUES ($1, $2, 'Hall', 'hall', 0, now(), now())`,
+			_, err = tx.Exec(t.Context(), `INSERT INTO places (id, household_id, parent_id, name, name_key, position, created_at, updated_at) VALUES ($1, $2, (SELECT id FROM places WHERE household_id = $2 AND parent_id IS NULL), 'Hall', 'hall', 0, now(), now())`,
 				uuid.Must(uuid.NewV7()), hh)
 			require.NoError(t, err)
 		}
