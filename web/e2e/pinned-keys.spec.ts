@@ -5,6 +5,7 @@
 import type { APIRequestContext, Page } from "@playwright/test";
 import { expect } from "./support";
 import { createPath } from "./places";
+import { plainPicture, red } from "./pictures";
 import { createRepeating, createRoom, signedIn } from "./tasks";
 
 const sizes = [
@@ -105,6 +106,31 @@ async function createItem(request: APIRequestContext, placeId: string) {
 for (const viewport of sizes) {
   signedIn.describe(`pinned keys at ${viewport.width}px`, () => {
     signedIn.use({ viewport, hasTouch: true });
+
+    signedIn("the picture key and its note stay in view once a file is chosen", async ({ page }) => {
+      await page.goto("/things/items/new");
+      const key = page.getByRole("button", { name: /^Choose a file/ });
+      const choose = async (file: { name: string; mimeType: string; buffer: Buffer }) => {
+        const chooser = page.waitForEvent("filechooser");
+        await key.press("Enter");
+        await (await chooser).setFiles(file);
+      };
+      await expect(key).toBeVisible();
+
+      await choose({ name: "flour.png", mimeType: "image/png", buffer: await plainPicture(page, red) });
+      await expect(page.getByRole("img")).toBeVisible();
+      await expect(key).toBeFocused();
+      await expect.poll(() => hidden(page)).toBeNull();
+
+      await choose({ name: "flour.txt", mimeType: "text/plain", buffer: Buffer.from("flour") });
+      const note = page.getByText("A picture has to be a JPEG, PNG or WebP");
+      await expect(note).toBeVisible();
+      await expect.poll(() => hidden(page)).toBeNull();
+      const keysTop = (await page.getByRole("button", { name: "Save", exact: true }).boundingBox())!.y;
+      await expect
+        .poll(async () => (await note.boundingBox())!.y + (await note.boundingBox())!.height)
+        .toBeLessThan(keysTop);
+    });
 
     for (const language of languages) {
       signedIn(`every control that takes focus is in view, in ${language}`, async ({ page, context }) => {

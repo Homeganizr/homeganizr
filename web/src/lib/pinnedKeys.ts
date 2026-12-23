@@ -26,7 +26,8 @@ export function pinnedKeys(keys: HTMLElement | null) {
   };
 }
 
-function reveal(control: EventTarget) {
+/** Scrolls a control, or a line about one, clear of the keys. Nothing moves where no keys are pinned. */
+export function reveal(control: EventTarget) {
   if (!(control instanceof HTMLElement) || !document.documentElement.style.getPropertyValue(height)) return;
   // A radio or a checkbox may be drawn by its label.
   const toggle = control instanceof HTMLInputElement && (control.type === "radio" || control.type === "checkbox");
