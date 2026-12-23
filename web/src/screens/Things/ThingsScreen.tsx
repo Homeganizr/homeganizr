@@ -14,6 +14,7 @@ import { useAnnouncer } from "../House/useAnnouncer";
 import { AddPlaceForm } from "./AddPlaceForm";
 import { Find } from "./Find";
 import { ItemsSection } from "./ItemsSection";
+import { PlacePicture } from "./PlacePicture";
 import { SortableList } from "./SortableList";
 import { useKeptFocus } from "./useKeptFocus";
 import { useSiblingOrder } from "./useSiblingOrder";
@@ -174,15 +175,18 @@ export function ThingsScreen() {
             ) : null}
           </section>
           {home ? (
-            <ItemsSection
-              placeId={home.id}
-              title={t("items.homeTitle", { name: home.name })}
-              note={t("items.homeNote")}
-              empty={{ title: t("items.homeEmptyTitle"), text: t("items.homeEmptyText") }}
-              mark={mark}
-              say={say}
-              addOnPhoneOnly
-            />
+            <div className={styles.board}>
+              <ItemsSection
+                placeId={home.id}
+                title={t("items.homeTitle", { name: home.name })}
+                note={t("items.homeNote")}
+                empty={{ title: t("items.homeEmptyTitle"), text: t("items.homeEmptyText") }}
+                mark={mark}
+                say={say}
+                addOnPhoneOnly
+              />
+              <PlacePicture place={home} title={t("picture.of", { name: home.name })} say={say} />
+            </div>
           ) : null}
         </div>
       </Find>

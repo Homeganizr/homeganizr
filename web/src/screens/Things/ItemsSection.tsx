@@ -12,6 +12,7 @@ import { itemsQuery, wantedOf, type ItemRow } from "../../items/queries";
 import { useSingleShot } from "../../lib/useSingleShot";
 import { useMe } from "../../session/queries";
 import { iconPaths } from "../../shell/icons";
+import { Thumb } from "./Thumb";
 import { useKeptFocus } from "./useKeptFocus";
 import styles from "./Items.module.css";
 
@@ -189,6 +190,7 @@ export function ItemsSection({ placeId, title, note, empty, mark, say, addOnPhon
                 className={item.id === mark ? `${styles.row} ${styles.marked}` : styles.row}
                 data-place-id={item.id}
               >
+                <Thumb picture={item.picture} />
                 <span className={styles.main}>
                   <Link
                     ref={item.id === mark ? marked : undefined}

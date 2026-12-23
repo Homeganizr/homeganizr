@@ -852,7 +852,11 @@
       "undo_occurrence": "Undo a completed or discarded task",
       "update_item": "Change an item",
       "update_me": "Change your language and time format",
-      "update_task": "Change a task"
+      "update_task": "Change a task",
+      "set_place_picture": "Give a place a picture",
+      "remove_place_picture": "Remove the picture of a place",
+      "set_item_picture": "Give an item a picture",
+      "remove_item_picture": "Remove the picture of an item"
     },
     "limits": {
       "title": "What agents may do",
@@ -1089,5 +1093,29 @@
     "text": "Scan the code with a phone to open this place here.",
     "code": "QR code that opens this place",
     "print": "Print"
+  },
+  "picture": {
+    "title": "Picture",
+    "of": "Picture of {{name}}",
+    "add": "Add a picture",
+    "takePhoto": "Take a photo",
+    "chooseFile": "Choose a file",
+    "replace": "Replace",
+    "replaceName": "Replace the picture",
+    "remove": "Remove",
+    "removeName": "Remove the picture",
+    "hint": "Take a photo or choose a file.",
+    "sending": "Sending the picture…",
+    "saved": "Picture saved.",
+    "removed": "Picture removed.",
+    "removeBar": "Remove picture",
+    "removeTitle": "Remove this picture?",
+    "removeText": "The picture of {{name}} is erased. You can add another one.",
+    "wrongType": "A picture has to be a JPEG, PNG or WebP file.",
+    "tooLarge": "That picture is larger than 10 MB. Choose a smaller one.",
+    "failed": "The picture was not saved. Try again in a moment.",
+    "removeFailed": "The picture could not be removed. Try again in a moment.",
+    "thisItem": "this item",
+    "chosen": "The picture will be sent when you save."
   }
 }

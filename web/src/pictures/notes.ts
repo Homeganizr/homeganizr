@@ -1,0 +1,24 @@
+import type { TFunction } from "i18next";
+import { ServerMessage } from "../api/serverMessage";
+
+/** The refusals whose words, the server's, say what is wrong with the file or why it cannot be taken now. */
+const spoken = new Set([
+  "unsupported_media_type",
+  "unsupported_picture",
+  "unreadable_picture",
+  "picture_too_many_pixels",
+  "payload_too_large",
+  "too_many_pictures",
+  "too_many_requests",
+  "upload_interrupted",
+  "unavailable",
+]);
+
+/**
+ * What to say when a picture was not saved. A refusal during a large upload can reach the browser as a network error,
+ * so anything else gets a plain general line.
+ */
+export function sendNote(t: TFunction, error: unknown): string {
+  if (error instanceof ServerMessage && error.code && spoken.has(error.code)) return error.message;
+  return t("picture.failed");
+}

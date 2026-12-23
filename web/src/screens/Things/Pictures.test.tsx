@@ -1,0 +1,285 @@
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { components } from "../../api/gen/schema";
+import { FakeWebSocket } from "../../test/fakeWebSocket";
+import { json, mockSession, renderApp, sam, testHome } from "../../test/server";
+
+type Place = components["schemas"]["Place"];
+type Item = components["schemas"]["Item"];
+
+const id = (n: number) => `0198b000-0000-7000-8000-00000000000${n}`;
+const picture = (n: number) => ({ id: `0198c000-0000-7000-8000-00000000000${n}`, width: 800, height: 600 });
+const garage: Place = { id: id(2), name: "Garage", parent_id: testHome.id };
+const drill: Item = { id: id(6), place_id: garage.id, name: "Drill" };
+
+const placePut = `PUT /api/v1/places/${garage.id}/picture`;
+const placeDelete = `DELETE /api/v1/places/${garage.id}/picture`;
+const itemPut = `PUT /api/v1/items/${drill.id}/picture`;
+const place = `/things/${garage.id}`;
+const jpeg = () => new File(["jpeg bytes"], "shed.jpg", { type: "image/jpeg" });
+
+let server: ReturnType<typeof mockSession>;
+beforeEach(() => FakeWebSocket.all.splice(0));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  server.restore();
+});
+
+const count = (key: string) => server.requests.filter((request) => request === key).length;
+const error = (status: number, code: string) => json(status, { code, message: "Server words." });
+const noContent = () => new Response(null, { status: 204 });
+
+type State = { garage: Place; drill: Item };
+type Handlers = NonNullable<Parameters<typeof mockSession>[1]>;
+function open(path: string, start: Partial<State> = {}, extra: (state: State) => Handlers = () => ({})) {
+  const state: State = { garage, drill, ...start };
+  server = mockSession(sam, {
+    "GET /api/v1/places": () => json(200, [testHome, state.garage]),
+    [`GET /api/v1/places/${garage.id}/items`]: () => json(200, { items: [state.drill] }),
+    [`GET /api/v1/items/${drill.id}`]: () => json(200, state.drill),
+    ...extra(state),
+  });
+  const user = userEvent.setup();
+  renderApp(path);
+  return { user, state };
+}
+const fileInput = (kind = "file") => document.querySelector<HTMLInputElement>(`input[data-picture="${kind}"]`)!;
+const image = (name: string) => screen.queryByRole("img", { name: `Picture of ${name}` });
+const key = (name: string) => screen.getByRole("button", { name });
+const stored = (state: State, value: Place["picture"]) => {
+  state.garage = { ...garage, picture: value };
+  return json(200, state.garage);
+};
+
+describe("a place's picture", () => {
+  test("is added by sending the file itself, then shown", async () => {
+    const { user } = open(place, {}, (state) => ({ [placePut]: () => stored(state, picture(1)) }));
+    expect(await screen.findByText("Take a photo or choose a file.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Take a photo" })).toBeNull();
+    await user.upload(fileInput(), jpeg());
+    await waitFor(() => expect(image("Garage")).not.toBeNull());
+    expect(image("Garage")).toHaveAttribute("src", `/api/v1/pictures/${picture(1).id}?size=large`);
+    expect(server.bodies[placePut]).toEqual(["jpeg bytes"]);
+    await waitFor(() => expect(key("Replace the picture")).toHaveFocus());
+  });
+
+  test("on a touch screen the camera and the files have a key each", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(pointer: coarse)",
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const { user } = open(place);
+    await screen.findByRole("button", { name: "Take a photo" });
+    expect(fileInput("camera")).toHaveAttribute("capture", "environment");
+    expect(fileInput("file")).not.toHaveAttribute("capture");
+    const opened: string[] = [];
+    for (const input of [fileInput("camera"), fileInput("file")])
+      input.addEventListener("click", () => opened.push(input.dataset.picture!));
+    await user.click(key("Take a photo"));
+    await user.click(key("Choose a file"));
+    expect(opened).toEqual(["camera", "file"]);
+  });
+
+  test("two choices while the first is on its way are one request", async () => {
+    let release: () => void = () => undefined;
+    const wait = new Promise<void>((resolve) => (release = resolve));
+    const { user } = open(place, {}, (state) => ({
+      [placePut]: async () => (await wait, stored(state, picture(1))),
+    }));
+    await screen.findByRole("button", { name: "Add a picture" });
+    await user.upload(fileInput(), jpeg());
+    await user.upload(fileInput(), jpeg());
+    expect(screen.getByText("Sending the picture…")).toBeVisible();
+    expect(count(placePut)).toBe(1);
+    act(() => release());
+    await waitFor(() => expect(image("Garage")).not.toBeNull());
+  });
+
+  test("is replaced", async () => {
+    const { user } = open(place, { garage: { ...garage, picture: picture(1) } }, (state) => ({
+      [placePut]: () => stored(state, picture(2)),
+    }));
+    await screen.findByRole("img", { name: "Picture of Garage" });
+    await user.upload(fileInput(), jpeg());
+    await waitFor(() => expect(image("Garage")).toHaveAttribute("src", `/api/v1/pictures/${picture(2).id}?size=large`));
+  });
+
+  test("is removed only after a confirmation, once", async () => {
+    const { user } = open(place, { garage: { ...garage, picture: picture(1) } }, (state) => ({
+      [placeDelete]: () => {
+        state.garage = garage;
+        return noContent();
+      },
+    }));
+    await screen.findByRole("img", { name: "Picture of Garage" });
+    await user.click(key("Remove the picture"));
+    const dialog = screen.getByRole("dialog", { name: "Remove this picture?" });
+    expect(dialog).toHaveTextContent("The picture of Garage is erased.");
+    await user.click(within(dialog).getByRole("button", { name: "Keep it" }));
+    expect(count(placeDelete)).toBe(0);
+    await user.click(key("Remove the picture"));
+    const confirm = within(screen.getByRole("dialog")).getByRole("button", { name: "Remove picture" });
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
+    await waitFor(() => expect(image("Garage")).toBeNull());
+    expect(count(placeDelete)).toBe(1);
+    await waitFor(() => expect(key("Add a picture")).toHaveFocus());
+  });
+
+  test("a failed removal is said in the dialog", async () => {
+    const { user } = open(place, { garage: { ...garage, picture: picture(1) } }, () => ({
+      [placeDelete]: () => error(503, "unavailable"),
+    }));
+    await screen.findByRole("img", { name: "Picture of Garage" });
+    await user.click(key("Remove the picture"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove picture" }));
+    expect(await screen.findByText(/could not be removed/)).toBeVisible();
+    expect(image("Garage")).not.toBeNull();
+  });
+
+  test.each([
+    [400, "upload_interrupted"],
+    [409, "too_many_pictures"],
+    [413, "payload_too_large"],
+    [415, "unsupported_media_type"],
+    [422, "unsupported_picture"],
+    [422, "unreadable_picture"],
+    [422, "picture_too_many_pixels"],
+    [429, "too_many_requests"],
+    [503, "unavailable"],
+  ])("a %i %s refusal is said in the server's words", async (status, code) => {
+    const { user } = open(place, {}, () => ({ [placePut]: () => error(status, code) }));
+    await screen.findByRole("button", { name: "Add a picture" });
+    await user.upload(fileInput(), jpeg());
+    expect(await screen.findByText("Server words.")).toBeVisible();
+    expect(image("Garage")).toBeNull();
+  });
+
+  test.each([
+    ["a network error", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ["a request the server cannot name", () => Promise.resolve(error(400, "invalid_request"))],
+  ])("%s gets a general line", async (_, answer) => {
+    const { user } = open(place, {}, () => ({ [placePut]: answer }));
+    await screen.findByRole("button", { name: "Add a picture" });
+    await user.upload(fileInput(), jpeg());
+    expect(await screen.findByText("The picture was not saved. Try again in a moment.")).toBeVisible();
+  });
+
+  test("a file of another kind or over 10 MB is refused before anything is sent", async () => {
+    open(place);
+    await screen.findByRole("button", { name: "Add a picture" });
+    const choose = (file: File) => fireEvent.change(fileInput(), { target: { files: [file] } });
+    choose(new File(["x"], "a.gif", { type: "image/gif" }));
+    expect(screen.getByText("A picture has to be a JPEG, PNG or WebP file.")).toBeVisible();
+    const big = jpeg();
+    Object.defineProperty(big, "size", { value: 10_000_001 });
+    choose(big);
+    expect(screen.getByText(/larger than 10 MB/)).toBeVisible();
+    expect(count(placePut)).toBe(0);
+  });
+
+  test("a picture that does not load leaves the place without one", async () => {
+    open(place, { garage: { ...garage, picture: picture(1) } });
+    fireEvent.error(await screen.findByRole("img", { name: "Picture of Garage" }));
+    expect(image("Garage")).toBeNull();
+    expect(key("Add a picture")).toBeVisible();
+  });
+
+  test("changed in another window, it follows", async () => {
+    const { state } = open(place, { garage: { ...garage, picture: picture(1) } });
+    await screen.findByRole("img", { name: "Picture of Garage" });
+    state.garage = { ...garage, picture: picture(3) };
+    const socket = FakeWebSocket.all[0]!;
+    act(() => socket.open());
+    act(() => socket.receive({ type: "places.changed" }));
+    await waitFor(() => expect(image("Garage")).toHaveAttribute("src", `/api/v1/pictures/${picture(3).id}?size=large`));
+  });
+
+  test("Home's picture is on the Things screen", async () => {
+    server = mockSession(sam, {
+      "GET /api/v1/places": () => json(200, [{ ...testHome, picture: picture(4) }]),
+    });
+    renderApp("/things");
+    expect(await screen.findByRole("img", { name: "Picture of Home" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Picture of Home" })).toBeVisible();
+  });
+});
+
+describe("item rows", () => {
+  test("show the small picture, loaded lazily, with no text of its own", async () => {
+    open(place, { drill: { ...drill, picture: picture(5) } });
+    const link = await screen.findByRole("link", { name: "Drill" });
+    const img = link.closest("li")!.querySelector("img")!;
+    expect(img).toHaveAttribute("src", `/api/v1/pictures/${picture(5).id}?size=small`);
+    expect(img).toHaveAttribute("loading", "lazy");
+    expect(img).toHaveAttribute("alt", "");
+    fireEvent.error(img);
+    expect(link.closest("li")!.querySelector("img")).toBeNull();
+  });
+});
+
+describe("the item form", () => {
+  test("adding and removing a picture keeps what was typed", async () => {
+    const { user } = open(`/things/items/${drill.id}`, {}, (state) => ({
+      [itemPut]: () => {
+        state.drill = { ...drill, picture: picture(1) };
+        return json(200, state.drill);
+      },
+      [`DELETE /api/v1/items/${drill.id}/picture`]: () => {
+        state.drill = drill;
+        return noContent();
+      },
+    }));
+    const name = await screen.findByRole("textbox", { name: "Name" });
+    await user.clear(name);
+    await user.type(name, "Big drill");
+    await user.upload(fileInput(), jpeg());
+    await screen.findByRole("img", { name: "Picture of Drill" });
+    await user.click(key("Remove the picture"));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Remove picture" }));
+    await waitFor(() => expect(image("Drill")).toBeNull());
+    expect(name).toHaveValue("Big drill");
+  });
+
+  const saw: Item = { id: id(7), place_id: garage.id, name: "Saw" };
+  const sawPut = `PUT /api/v1/items/${saw.id}/picture`;
+  async function newSaw(answer: () => Response) {
+    URL.createObjectURL = () => "blob:chosen";
+    URL.revokeObjectURL = () => undefined;
+    const opened = open(`/things/items/new?place=${garage.id}`, {}, () => ({
+      "POST /api/v1/items": () => json(201, saw),
+      [`GET /api/v1/items/${saw.id}`]: () => json(200, saw),
+      [sawPut]: answer,
+    }));
+    await opened.user.type(await screen.findByRole("textbox", { name: "Name" }), "Saw");
+    await opened.user.upload(fileInput(), jpeg());
+    expect(image("Saw")).toHaveAttribute("src", "blob:chosen");
+    expect(count(sawPut)).toBe(0);
+    return opened;
+  }
+
+  test("a new item's picture is sent once, after the item is saved", async () => {
+    const { user } = await newSaw(() => json(200, { ...saw, picture: picture(1) }));
+    await user.dblClick(key("Save"));
+    await waitFor(() => expect(count(sawPut)).toBe(1));
+    expect(count("POST /api/v1/items")).toBe(1);
+  });
+
+  test("when a new item's picture is refused, the saved item says why", async () => {
+    const { user } = await newSaw(() => error(422, "unreadable_picture"));
+    await user.click(key("Save"));
+    expect(await screen.findByRole("heading", { name: "Edit item" })).toBeVisible();
+    expect(screen.getByText("Server words.")).toBeVisible();
+    expect(count("POST /api/v1/items")).toBe(1);
+  });
+
+  test("a chosen picture can be taken back before saving, without a dialog", async () => {
+    const { user } = await newSaw(() => noContent());
+    await user.click(key("Remove the picture"));
+    await waitFor(() => expect(image("Saw")).toBeNull());
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});

@@ -13,6 +13,7 @@ import { useAnnouncer } from "../House/useAnnouncer";
 import { AddPlaceForm } from "./AddPlaceForm";
 import { ItemsSection } from "./ItemsSection";
 import { PlacePicker } from "./PlacePicker";
+import { PlacePicture } from "./PlacePicture";
 import { RenameForm } from "./RenameForm";
 import { SortableList } from "./SortableList";
 import { useKeptFocus } from "./useKeptFocus";
@@ -305,45 +306,48 @@ function Found({ place, places, readAt, say, hold }: FoundProps) {
           mark={mark}
           say={say}
         />
-        <section className={styles.board} aria-labelledby={headingId}>
-          <SectionHeader id={headingId} title={t("places.insideTitle")} />
-          <p id={helpId} className="sr-only">
-            {t("places.handleHelp")}
-          </p>
-          <div {...focus}>
-            <SortableList
-              parent={place.id}
-              places={children}
-              order={order}
-              helpId={helpId}
-              row={(child) => (
-                <Link to={`/things/${child.id}`} className={styles.name} data-place-key="name">
-                  {child.name}
-                </Link>
-              )}
-            />
-          </div>
-          {children.length === 0 ? <p className={styles.dim}>{t("places.noneInside")}</p> : null}
-          <div role="status" aria-live="polite">
-            {order.note ? (
-              <p className={`${styles.note} ${styles.listNote}`}>
-                {order.note === "places_changed" ? t("places.reorderChanged") : t("places.reorderFailed")}
-              </p>
-            ) : null}
-          </div>
-          {chain.length >= pathLimit ? (
-            <p className={`${styles.note} ${styles.listNote}`}>{t("places.full")}</p>
-          ) : (
-            <AddPlaceForm
-              formRef={addForm}
-              parent={place}
-              label={parent ? t("places.addInsideLabel") : t("places.addRoomLabel")}
-              placeholder={parent ? t("places.addInsidePlaceholder") : t("places.addRoomPlaceholder")}
-              say={say}
-              onAdded={order.clearNote}
-            />
-          )}
-        </section>
+        <div className={styles.board}>
+          <section aria-labelledby={headingId}>
+            <SectionHeader id={headingId} title={t("places.insideTitle")} />
+            <p id={helpId} className="sr-only">
+              {t("places.handleHelp")}
+            </p>
+            <div {...focus}>
+              <SortableList
+                parent={place.id}
+                places={children}
+                order={order}
+                helpId={helpId}
+                row={(child) => (
+                  <Link to={`/things/${child.id}`} className={styles.name} data-place-key="name">
+                    {child.name}
+                  </Link>
+                )}
+              />
+            </div>
+            {children.length === 0 ? <p className={styles.dim}>{t("places.noneInside")}</p> : null}
+            <div role="status" aria-live="polite">
+              {order.note ? (
+                <p className={`${styles.note} ${styles.listNote}`}>
+                  {order.note === "places_changed" ? t("places.reorderChanged") : t("places.reorderFailed")}
+                </p>
+              ) : null}
+            </div>
+            {chain.length >= pathLimit ? (
+              <p className={`${styles.note} ${styles.listNote}`}>{t("places.full")}</p>
+            ) : (
+              <AddPlaceForm
+                formRef={addForm}
+                parent={place}
+                label={parent ? t("places.addInsideLabel") : t("places.addRoomLabel")}
+                placeholder={parent ? t("places.addInsidePlaceholder") : t("places.addRoomPlaceholder")}
+                say={say}
+                onAdded={order.clearNote}
+              />
+            )}
+          </section>
+          <PlacePicture place={place} say={say} />
+        </div>
       </div>
 
       <Dialog

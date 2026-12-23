@@ -875,7 +875,11 @@
       "undo_occurrence": "Annuler une tâche terminée ou écartée",
       "update_item": "Modifier un objet",
       "update_me": "Changer ta langue et ton format de l'heure",
-      "update_task": "Modifier une tâche"
+      "update_task": "Modifier une tâche",
+      "set_place_picture": "Ajouter une photo à un lieu",
+      "remove_place_picture": "Retirer la photo d’un lieu",
+      "set_item_picture": "Ajouter une photo à un objet",
+      "remove_item_picture": "Retirer la photo d’un objet"
     },
     "limits": {
       "title": "Ce que les agents peuvent faire",
@@ -1115,5 +1119,29 @@
     "text": "Scanne le code avec un téléphone pour ouvrir cet endroit ici.",
     "code": "Code QR qui ouvre cet endroit",
     "print": "Imprimer"
+  },
+  "picture": {
+    "title": "Photo",
+    "of": "Photo : {{name}}",
+    "add": "Ajouter une photo",
+    "takePhoto": "Prendre une photo",
+    "chooseFile": "Choisir un fichier",
+    "replace": "Remplacer",
+    "replaceName": "Remplacer la photo",
+    "remove": "Retirer",
+    "removeName": "Retirer la photo",
+    "hint": "Prenez une photo ou choisissez un fichier.",
+    "sending": "Envoi de la photo…",
+    "saved": "Photo enregistrée.",
+    "removed": "Photo retirée.",
+    "removeBar": "Retirer la photo",
+    "removeTitle": "Retirer cette photo ?",
+    "removeText": "La photo ({{name}}) est effacée. Vous pourrez en ajouter une autre.",
+    "wrongType": "Une photo doit être un fichier JPEG, PNG ou WebP.",
+    "tooLarge": "Cette photo dépasse 10 Mo. Choisissez-en une plus petite.",
+    "failed": "La photo n’a pas été enregistrée. Réessayez dans un instant.",
+    "removeFailed": "La photo n’a pas pu être retirée. Réessayez dans un instant.",
+    "thisItem": "cet objet",
+    "chosen": "La photo sera envoyée à l’enregistrement."
   }
 }

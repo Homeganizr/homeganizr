@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FocusEvent, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ServerMessage } from "../../api/serverMessage";
 import { Button, ButtonLink } from "../../components/Button/Button";
@@ -9,6 +9,8 @@ import { EmptyState } from "../../components/EmptyState/EmptyState";
 import { TextInput } from "../../components/TextInput/TextInput";
 import { Heading, Label } from "../../components/Type/Type";
 import { useCounting } from "../../items/counting";
+import { sendNote } from "../../pictures/notes";
+import { useItemPicture } from "../../pictures/queries";
 import {
   itemKeys,
   itemQuery,
@@ -24,6 +26,7 @@ import { chainOf, homeOf } from "../../places/tree";
 import type { components } from "../../api/gen/schema";
 import { Panel } from "../House/Panel";
 import { useAnnouncer } from "../House/useAnnouncer";
+import { ItemPicture } from "./ItemPicture";
 import { PlacePicker } from "./PlacePicker";
 import styles from "./Item.module.css";
 
@@ -118,6 +121,11 @@ function Form({ stored, places, setDeleting, onGone }: FormProps) {
   const update = useUpdateItem();
   const move = useMoveItem();
   const remove = useDeleteItem();
+  const picture = useItemPicture();
+  // A new item's picture, held until the item has an id.
+  const [photo, setPhoto] = useState<File | null>(null);
+  const location = useLocation();
+  const unsent = (location.state as { pictureNote?: string } | null)?.pictureNote;
   const home = homeOf(places)!;
 
   // What the member typed. A field not typed in follows the server, so a live change shows there.
@@ -262,6 +270,19 @@ function Form({ stored, places, setDeleting, onGone }: FormProps) {
               ...(value("minimum").trim() ? { minimum: Number(value("minimum")) } : {}),
               ...(value("expires_on") ? { expires_on: value("expires_on") } : {}),
             });
+        if (!stored && photo) {
+          try {
+            await picture.set({ itemId: saved.id, file: photo });
+          } catch (error) {
+            // The item is saved: its own page says why the picture is not, so that saving again adds no second item.
+            if (here.current)
+              void navigate(`/things/items/${saved.id}`, {
+                replace: true,
+                state: { pictureNote: sendNote(t, error) },
+              });
+            return;
+          }
+        }
         if (here.current) void navigate(`/things/${saved.place_id}?mark=${saved.id}`, { replace: true });
       } catch (error) {
         stop();
@@ -387,6 +408,18 @@ function Form({ stored, places, setDeleting, onGone }: FormProps) {
             </div>
             <p className={styles.hint}>{t("item.optional")}</p>
             <TextInput type="date" look="date" label={t("item.expiry")} {...fields.expiry} />
+          </div>
+        </Panel>
+        <Panel id="item-picture" title={t("picture.title")}>
+          <div className={styles.fields}>
+            <ItemPicture
+              stored={stored}
+              name={value("name")}
+              chosen={photo}
+              onChoose={setPhoto}
+              say={say}
+              firstNote={unsent}
+            />
           </div>
         </Panel>
         <div className={problem ? undefined : "sr-only"} role="status" aria-live="polite">
