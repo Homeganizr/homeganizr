@@ -138,14 +138,16 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 | `type.dart`, `section_header.dart`, `page_head.dart`, `panel.dart` | `Heading`, `SmallLabel`, `Logo`, `SectionHeader`, `PageHead`, `Panel` |
 | `note.dart`, `loading.dart`, `empty_state.dart` | `Note`, `NoteRegion`, `NewVersionNote`, `LoadingLine`, `EmptyState` |
 | `dialog.dart` | `showConfirmation`, `showArcadeDialog`, `ArcadeDialog` |
-| `nav_key.dart`, `page_grid.dart` | `NavKey`, and `PageGrid`: the surface of a page, whose text can be selected |
+| `page_scroll.dart` | `PageScroll`: the scrolling page of a screen. Every screen puts its content in one, in a `Scaffold` |
+| `nav_key.dart`, `page_grid.dart` | `NavKey`, and `PageGrid`: the surface of a page, whose text can be selected (`PageScroll` has it) |
 
 ### Behaviour
 
 - `base/pressable.dart` is the behaviour of everything that can be pressed: pointer, Space, Enter, hover, focus ring, busy. Do not use `InkWell`, `GestureDetector` or a Material button for a control.
 - **Disabled and busy differ.** `onPressed: null` is disabled and takes no focus. `busy: true` is a request on its way: the control keeps the focus and does nothing.
 - **One press, one request.** Two presses can come before the next frame, when nothing shows busy yet. Send through `OnceGuard` (`once_guard.dart`), and give its `busy` to the control. `showConfirmation` does this by itself.
-- A note that comes and goes stands in a `NoteRegion` that is always there, so that a screen reader hears it.
+- `PageScroll` holds the focus while no control has it. So Page Down, Space, Home and End scroll from the start, a tap beside a field closes a phone's keyboard, and the page takes the focus of a control that goes away.
+- A note that comes and goes stands in a `NoteRegion` that is always there, so that a screen reader hears it. Its `gap` is the room above the note: do not put the region in a column with a `spacing`, which counts while it is empty too.
 - A symbol is a shape in `icons.dart`, not a letter: a letter that no font has shows as an empty box.
 - `base/web_press_web.dart` works round Flutter's web engine, which holds back a press for up to 200 ms while the semantics tree is on. Read its comment before a change of Flutter version, and try a quick click on the sheet after it.
 
@@ -172,7 +174,7 @@ In Playwright: `page.locator('[flt-semantics-identifier="button.save"]')`. In a 
 
 1. Make one file in `design/widgets/` and export it from `design.dart`. Draw boxes with `Face` (`base/face.dart`): it draws the slab, the bevel, the glow, the dashed edge and the focus ring as the CSS does, and it animates them.
 2. Wrap what can be pressed in `Pressable`. Give it an identifier, a label and a role.
-3. Let it grow: no fixed height around a text. Try it with text twice as large in a narrow window.
+3. Let it grow: no fixed height around a text. Add it with long French words to `test/design/wrapping_test.dart`, which tries it from 260px and with text twice as large.
 4. Show it on the component sheet, in each of its states (`features/components_sheet/`).
 5. Write its test in `test/design/widgets/`. `test/design/support.dart` has the helpers.
 

@@ -22,6 +22,7 @@ export 'widgets/note.dart';
 export 'widgets/option_cards.dart';
 export 'widgets/page_grid.dart';
 export 'widgets/page_head.dart';
+export 'widgets/page_scroll.dart';
 export 'widgets/panel.dart';
 export 'widgets/schedule_plain.dart';
 export 'widgets/section_header.dart';

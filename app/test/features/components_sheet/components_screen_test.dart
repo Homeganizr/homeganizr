@@ -25,18 +25,20 @@ Future<void> _pump(WidgetTester tester, Size size, {double textScale = 1, EdgeIn
 void main() {
   setUpAll(loadFonts);
 
-  for (final (size, textScale) in const [
-    (Size(320, 700), 1.0),
-    (Size(375, 812), 1.0),
-    (Size(375, 812), 2.0),
-    (Size(768, 1024), 1.0),
-    (Size(1280, 800), 1.0),
-    (Size(1280, 800), 2.0),
+  for (final (width, height) in const [
+    (260.0, 640.0),
+    (320.0, 700.0),
+    (375.0, 812.0),
+    (768.0, 1024.0),
+    (1280.0, 800.0),
   ]) {
-    testWidgets('everything fits in ${size.width}x${size.height} with text x$textScale', (tester) async {
-      await _pump(tester, size, textScale: textScale);
-      expect(tester.takeException(), isNull);
-    });
+    for (final textScale in const [1.0, 1.3, 2.0]) {
+      testWidgets('every word has its room in ${width}x$height with text x$textScale', (tester) async {
+        await _pump(tester, Size(width, height), textScale: textScale);
+        expect(tester.takeException(), isNull);
+        expectWordsApart(tester);
+      });
+    }
   }
 
   testWidgets('it has the groups of the React sheet, in the same order, then its own', (tester) async {
@@ -113,5 +115,26 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(byId('dialog.delete'), findsNothing);
+  });
+
+  testWidgets('the task to try folds away after its time, and comes back', (tester) async {
+    await _pump(tester, const Size(375, 812));
+    final check = byId('checkbox.done.live');
+    final row = byId('row.live');
+    await tester.ensureVisible(check);
+    final height = tester.getSize(row).height;
+    await tester.tap(check);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 5900));
+    expect(byId('button.undo.live'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 130));
+    expect(tester.getSize(row).height, inExclusiveRange(1, height));
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(tester.getSize(row).height, 0);
+    await tester.pump(const Duration(milliseconds: 1600));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(row).height, height);
+    expect(byId('button.undo.live'), findsNothing);
   });
 }

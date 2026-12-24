@@ -155,6 +155,9 @@ class ArcadeColors extends ThemeExtension<ArcadeColors> {
   /// No colour at all (CSS `transparent`).
   Color get none => const Color(0x00000000);
 
+  /// Behind a text that is selected: Chromium's own colour on a dark page. tokens.css sets none.
+  Color get textSelection => const Color(0xCC3E628A);
+
   /// The roles by the names of `tokens.css`, without `--`.
   Map<String, Color> get byCssName => {
     'surface-page': surfacePage,

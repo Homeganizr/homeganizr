@@ -22,6 +22,7 @@ class ArcadeDialog extends StatelessWidget {
     required this.barLabel,
     required this.title,
     this.children = const [],
+    this.note,
     this.actions = const [],
   }) : sheet = null;
 
@@ -31,6 +32,7 @@ class ArcadeDialog extends StatelessWidget {
     : barLabel = title,
       title = title, // ignore: prefer_initializing_formals
       children = const [],
+      note = null,
       actions = const [];
 
   /// Its name for tests: `dialog.<id>`.
@@ -40,6 +42,9 @@ class ArcadeDialog extends StatelessWidget {
   final String barLabel;
   final String title;
   final List<Widget> children;
+
+  /// Where a problem is said, under the [children]. It takes no room while it is empty.
+  final NoteRegion? note;
 
   /// The keys. Put the safe choice first: it gets the focus.
   final List<Widget> actions;
@@ -78,10 +83,17 @@ class ArcadeDialog extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 10,
             children: [
-              Heading(title, look: HeadingLook.h2),
-              ...children,
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 10,
+                children: [
+                  Heading(title, look: HeadingLook.h2),
+                  ...children,
+                ],
+              ),
+              ?note,
             ],
           ),
         ),
@@ -295,13 +307,12 @@ Future<bool> showConfirmation(
               ),
             ),
           ],
-          children: [
-            DialogText(text, strong: strong),
-            NoteRegion(
-              id: 'dialog.$id',
-              child: problem == null ? null : Note(problem!, look: NoteLook.field),
-            ),
-          ],
+          note: NoteRegion(
+            id: 'dialog.$id',
+            gap: 10,
+            child: problem == null ? null : Note(problem!, look: NoteLook.field),
+          ),
+          children: [DialogText(text, strong: strong)],
         ),
       ),
     ),

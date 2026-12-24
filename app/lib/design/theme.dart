@@ -32,7 +32,7 @@ ThemeData arcadeTheme([ArcadeColors colors = const ArcadeColors()]) {
     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     textSelectionTheme: TextSelectionThemeData(
       cursorColor: colors.textStrong,
-      selectionColor: colors.stateGlow,
+      selectionColor: colors.textSelection,
       selectionHandleColor: colors.stateLit,
     ),
     extensions: [colors],

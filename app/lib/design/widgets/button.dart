@@ -152,6 +152,7 @@ class ArcadeButton extends StatelessWidget {
           // The line height shows only when a label wraps: one line is centred in the key.
           style: context.type.display(_fontSize, height: 1.3, spacing: 0.03, color: ink),
           textAlign: TextAlign.center,
+          centred: true,
         );
         final parts = [
           if (plus)

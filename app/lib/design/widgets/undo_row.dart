@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../base/arcade_text.dart';
 import '../base/face.dart';
+import '../base/flex_wrap.dart';
 import '../theme.dart';
 import '../tokens.dart';
 import 'button.dart';
@@ -51,10 +52,14 @@ class UndoRow extends StatelessWidget {
       children: [
         const DashedRule(),
         const SizedBox(height: 12),
-        Row(
-          spacing: 14,
+        FlexWrap(
+          columnGap: 14,
+          rowGap: 10,
           children: [
-            Expanded(
+            // A long word for Undo, or large letters, take the key to a line of its own.
+            FlexItem(
+              basis: MediaQuery.textScalerOf(context).scale(80),
+              grow: true,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -66,16 +71,19 @@ class UndoRow extends StatelessWidget {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.only(right: ArcadeDepth.sm, bottom: ArcadeDepth.sm),
-              child: ArcadeButton(
-                id: 'undo.$id',
-                label: undoLabel,
-                semanticLabel: semanticLabel,
-                variant: ButtonVariant.secondary,
-                size: ButtonSize.sm,
-                ignoreSecondClick: true,
-                onPressed: onUndo,
+            FlexItem(
+              pushToEnd: true,
+              child: Padding(
+                padding: const EdgeInsets.only(right: ArcadeDepth.sm, bottom: ArcadeDepth.sm),
+                child: ArcadeButton(
+                  id: 'undo.$id',
+                  label: undoLabel,
+                  semanticLabel: semanticLabel,
+                  variant: ButtonVariant.secondary,
+                  size: ButtonSize.sm,
+                  ignoreSecondClick: true,
+                  onPressed: onUndo,
+                ),
               ),
             ),
           ],

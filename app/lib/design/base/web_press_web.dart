@@ -16,7 +16,25 @@ extension type _Element._(JSObject _) implements JSObject {
   @JS('closest')
   external _Element? find(String selector);
   external void removeAttribute(String name);
+  external void focus(_FocusOptions options);
 }
+
+extension type _FocusOptions._(JSObject _) implements JSObject {
+  external factory _FocusOptions({bool preventScroll});
+}
+
+@JS('document.querySelector')
+external _Element? _find(String selector);
+
+@JS('CSS.escape')
+external String _escape(String text);
+
+/// Moves the browser's own focus to the control with this [identifier].
+///
+/// The web engine does so by itself, but not for a control that is disabled, and a busy control says that it is. The
+/// focus would stay on the control before it, and a screen reader would say nothing.
+void focusInBrowser(String identifier) =>
+    _find('[flt-semantics-identifier="${_escape(identifier)}"]')?.focus(_FocusOptions(preventScroll: true));
 
 bool _done = false;
 

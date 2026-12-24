@@ -1,9 +1,11 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../base/arcade_text.dart';
 import '../base/face.dart';
+import '../base/page_text.dart';
 import '../base/pressable.dart';
 import '../icons.dart';
 import '../theme.dart';
@@ -118,6 +120,15 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
     super.dispose();
   }
 
+  /// Flutter's own field waits for the release. A browser's mouse gives the focus as its button goes down; a finger may
+  /// still be on its way to scroll.
+  void _onDown(PointerDownEvent event) {
+    final isMouse = event.kind == PointerDeviceKind.mouse && event.buttons == kPrimaryButton;
+    if (!isMouse || !widget.enabled || widget.preview != null) return;
+    PageTextFocus.hold(event);
+    _node.requestFocus();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -144,86 +155,94 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
     Widget well = MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: Face(
-        look: FaceLook(
-          face: colors.surfaceWell,
-          edge: off
-              ? colors.borderLine
-              : focused
-              ? colors.stateLit
-              : _hovered || widget.preview == PreviewState.hover
-              ? colors.textFaint
-              : colors.borderKey,
-          shadows: [if (!off) CssShadow(const Offset(3, 3), colors.wellShadow, inset: true)],
-        ),
-        ringed: focused,
-        minHeight: widget.multiline ? 96 : 44,
-        child: Stack(
-          children: [
-            // One node with the name and the text: apart, a screen reader would find a field without a name.
-            MergeSemantics(
-              child: Semantics(
-                identifier: 'field.${widget.id}',
-                label: widget.label,
-                hint: [?widget.hint, ?widget.error].join(' '),
-                enabled: !off,
-                validationResult: widget.error == null
-                    ? SemanticsValidationResult.none
-                    : SemanticsValidationResult.invalid,
-                child: TextField(
-                  controller: _controller,
-                  focusNode: _node,
-                  autofocus: widget.autofocus,
-                  enabled: widget.enabled,
-                  readOnly: widget.busy,
-                  canRequestFocus: widget.enabled && widget.preview == null,
-                  onChanged: widget.onChanged,
-                  onSubmitted: widget.onSubmitted,
-                  obscureText: widget.password,
-                  minLines: widget.multiline ? 3 : 1,
-                  maxLines: widget.multiline ? 8 : 1,
-                  style: text.copyWith(color: off ? colors.textOff : null),
-                  strutStyle: StrutStyle.disabled,
-                  textAlign: widget.look == TextInputLook.number ? TextAlign.center : TextAlign.start,
-                  keyboardType: widget.keyboardType ?? (widget.multiline ? TextInputType.multiline : null),
-                  textInputAction: widget.textInputAction,
-                  textCapitalization: widget.textCapitalization,
-                  autofillHints: widget.autofillHints,
-                  inputFormatters: widget.inputFormatters,
-                  autocorrect: widget.autocorrect && !widget.password,
-                  enableSuggestions: !widget.password,
-                  cursorWidth: 1,
-                  cursorColor: colors.textStrong,
-                  mouseCursor: off ? SystemMouseCursors.forbidden : null,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.fromLTRB(widget.prefix == null ? 12 : 38, 9, 12, 9),
-                    // An example, not a part of the name.
-                    hint: widget.placeholder == null
-                        ? null
-                        : ExcludeSemantics(
-                            child: Text(
-                              widget.placeholder!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: text.copyWith(color: colors.textFaint),
+      child: Listener(
+        onPointerDown: _onDown,
+        onPointerUp: PageTextFocus.release,
+        onPointerCancel: PageTextFocus.release,
+        child: Face(
+          look: FaceLook(
+            face: colors.surfaceWell,
+            edge: off
+                ? colors.borderLine
+                : focused
+                ? colors.stateLit
+                : _hovered || widget.preview == PreviewState.hover
+                ? colors.textFaint
+                : colors.borderKey,
+            shadows: [if (!off) CssShadow(const Offset(3, 3), colors.wellShadow, inset: true)],
+          ),
+          ringed: focused,
+          minHeight: widget.multiline ? 96 : 44,
+          child: Stack(
+            children: [
+              // One node with the name and the text: apart, a screen reader would find a field without a name.
+              MergeSemantics(
+                child: Semantics(
+                  identifier: 'field.${widget.id}',
+                  label: widget.label,
+                  hint: [?widget.hint, ?widget.error].join(' '),
+                  enabled: !off,
+                  validationResult: widget.error == null
+                      ? SemanticsValidationResult.none
+                      : SemanticsValidationResult.invalid,
+                  child: TextField(
+                    controller: _controller,
+                    focusNode: _node,
+                    autofocus: widget.autofocus,
+                    enabled: widget.enabled,
+                    readOnly: widget.busy,
+                    canRequestFocus: widget.enabled && widget.preview == null,
+                    onChanged: widget.onChanged,
+                    onSubmitted: widget.onSubmitted,
+                    obscureText: widget.password,
+                    minLines: widget.multiline ? 3 : 1,
+                    maxLines: widget.multiline ? 8 : 1,
+                    style: text.copyWith(color: off ? colors.textOff : null),
+                    strutStyle: StrutStyle.disabled,
+                    textAlign: widget.look == TextInputLook.number ? TextAlign.center : TextAlign.start,
+                    keyboardType: widget.keyboardType ?? (widget.multiline ? TextInputType.multiline : null),
+                    textInputAction: widget.textInputAction,
+                    textCapitalization: widget.textCapitalization,
+                    autofillHints: widget.autofillHints,
+                    inputFormatters: widget.inputFormatters,
+                    autocorrect: widget.autocorrect && !widget.password,
+                    enableSuggestions: !widget.password,
+                    cursorWidth: 1,
+                    // Above a phone's keyboard the whole field shows, with its label and its ring, not the caret only.
+                    scrollPadding: EdgeInsets.fromLTRB(20, 48, 20, widget.multiline ? 84 : 28),
+                    cursorHeight: FontHeight.of(text, MediaQuery.textScalerOf(context)).total,
+                    cursorColor: colors.textStrong,
+                    mouseCursor: off ? SystemMouseCursors.forbidden : null,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.fromLTRB(widget.prefix == null ? 12 : 38, 9, 12, 9),
+                      // An example, not a part of the name.
+                      hint: widget.placeholder == null
+                          ? null
+                          : ExcludeSemantics(
+                              child: Text(
+                                widget.placeholder!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.copyWith(color: colors.textFaint),
+                              ),
                             ),
-                          ),
+                    ),
                   ),
                 ),
               ),
-            ),
-            if (widget.prefix case final prefix?)
-              Positioned(
-                left: 11,
-                top: 0,
-                bottom: 0,
-                child: IgnorePointer(
-                  child: Center(child: ArcadeIcon(prefix, size: 16, color: colors.textFaint)),
+              if (widget.prefix case final prefix?)
+                Positioned(
+                  left: 11,
+                  top: 0,
+                  bottom: 0,
+                  child: IgnorePointer(
+                    child: Center(child: ArcadeIcon(prefix, size: 16, color: colors.textFaint)),
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -267,12 +286,8 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
         // It is there before its first error, so that a screen reader hears the error arrive.
         NoteRegion(
           id: 'field.${widget.id}',
-          child: widget.error == null
-              ? null
-              : Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Note(widget.error!, look: NoteLook.field),
-                ),
+          gap: 6,
+          child: widget.error == null ? null : Note(widget.error!, look: NoteLook.field),
         ),
       ],
     );

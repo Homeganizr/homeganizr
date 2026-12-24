@@ -104,4 +104,58 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(tester.getSize(find.byType(Face)).height, greaterThan(60));
   });
+
+  testWidgets('a mouse gives it the focus as the button goes down, and holding keeps it', (tester) async {
+    await pumpDesign(
+      tester,
+      const SizedBox(
+        width: 300,
+        child: ArcadeTextInput(id: 'title', label: 'Title'),
+      ),
+    );
+    final at = tester.getCenter(find.byType(TextField));
+    final mouse = await mouseAt(tester, at);
+    await mouse.down(at);
+    await tester.pump();
+    expect(hasRing(tester, input), isTrue);
+    // The selection of the page's text would take the focus after 100 ms.
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(hasRing(tester, input), isTrue);
+    expect(lookOf(tester, input).edge, colors.stateLit);
+    await mouse.up();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(hasRing(tester, input), isTrue);
+  });
+
+  testWidgets('a finger that scrolls the page over it gives it no focus', (tester) async {
+    await pumpDesign(
+      tester,
+      const Column(
+        children: [
+          ArcadeTextInput(id: 'title', label: 'Title'),
+          SizedBox(height: 2000),
+        ],
+      ),
+      scrolls: true,
+    );
+    await tester.drag(find.byType(TextField), const Offset(0, -20));
+    await tester.pumpAndSettle();
+    expect(hasRing(tester, input), isFalse);
+  });
+
+  testWidgets('its caret is as high as the letters of a browser', (tester) async {
+    for (final (look, scale, height) in [
+      (TextInputLook.plain, 1.0, 20.0),
+      (TextInputLook.title, 1.0, 22.0),
+      (TextInputLook.plain, 2.0, 39.0),
+    ]) {
+      await pumpDesign(
+        tester,
+        ArcadeTextInput(id: 'title', label: 'Title', look: look),
+        textScale: scale,
+      );
+      expect(tester.widget<TextField>(find.byType(TextField)).cursorHeight, height);
+    }
+  });
 }

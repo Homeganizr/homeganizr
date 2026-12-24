@@ -145,13 +145,16 @@ class _NotePainter extends CustomPainter {
 /// Where a note appears. It is always in the page, empty at first, so that a screen reader is already listening when
 /// it fills.
 class NoteRegion extends StatelessWidget {
-  const NoteRegion({super.key, required this.id, this.alert = false, this.child});
+  const NoteRegion({super.key, required this.id, this.alert = false, this.gap = 0, this.child});
 
   /// Its name for tests: `note.<id>`.
   final String id;
 
   /// Read at once, over what is being read: only for the refusals of the screens before sign-in.
   final bool alert;
+
+  /// The room above the note. An empty region takes none: do not put it in a column with a spacing of its own.
+  final double gap;
   final Widget? child;
 
   @override
@@ -161,7 +164,12 @@ class NoteRegion extends StatelessWidget {
     identifier: 'note.$id',
     // A browser announces the change of a status or an alert by itself. A phone needs the live region.
     role: alert ? SemanticsRole.alert : SemanticsRole.status,
-    child: child == null ? const SizedBox.shrink() : Semantics(liveRegion: !kIsWeb, container: true, child: child),
+    child: child == null
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: EdgeInsets.only(top: gap),
+            child: Semantics(liveRegion: !kIsWeb, container: true, child: child),
+          ),
   );
 }
 

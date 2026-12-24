@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'input_modality.dart';
+import 'page_text.dart';
 import 'web_press.dart';
 
 /// Forces the look of a state. Only the component sheet uses it, to show the states side by side.
@@ -101,6 +102,7 @@ class _PressableState extends State<Pressable> {
   FocusNode? _ownNode;
   FocusNode get _node => widget.focusNode ?? (_ownNode ??= FocusNode());
 
+  FocusNode? _page;
   bool _hovered = false;
   bool _focused = false;
   int? _pointer;
@@ -121,9 +123,28 @@ class _PressableState extends State<Pressable> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _page = PageFocus.of(context);
+  }
+
+  @override
   void didUpdateWidget(Pressable old) {
     super.didUpdateWidget(old);
     if (!_active) _release();
+    if (widget.onPressed == null && _node.hasPrimaryFocus) _page?.requestFocus();
+  }
+
+  @override
+  void deactivate() {
+    if (_node.hasPrimaryFocus) {
+      final page = _page;
+      // It may only move to another place in the tree. Then it keeps the focus.
+      scheduleMicrotask(() {
+        if (!mounted && (page?.context?.mounted ?? false)) page!.requestFocus();
+      });
+    }
+    super.deactivate();
   }
 
   @override
@@ -251,6 +272,10 @@ class _PressableState extends State<Pressable> {
       _focused = focused;
       if (!focused) _keyHeld = false;
     });
+    if (focused && widget.busy) {
+      final name = widget.semantics(null).identifier;
+      if (name != null) WidgetsBinding.instance.addPostFrameCallback((_) => focusInBrowser(name));
+    }
     widget.onFocusChange?.call(focused);
   }
 

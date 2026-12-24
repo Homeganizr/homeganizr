@@ -59,45 +59,39 @@ class _ComponentsScreenState extends State<ComponentsScreen> {
     );
 
     return Scaffold(
-      body: PageGrid(
-        child: PrimaryScrollController(
-          controller: _scroll,
-          child: SingleChildScrollView(
-            primary: true,
-            child: Center(
-              child: Container(
-                key: _bodyKey,
-                constraints: const BoxConstraints(maxWidth: 1180),
-                padding:
-                    (wide ? const EdgeInsets.fromLTRB(32, 32, 32, 96) : const EdgeInsets.fromLTRB(16, 24, 16, 80)) +
-                    safe,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const _Top(),
-                    if (context.isComputer)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 56,
-                        children: [
-                          SizedBox(
-                            width: 200,
-                            child: _Sticky(
-                              controller: _scroll,
-                              top: 28,
-                              child: FocusTraversalGroup(
-                                child: _Contents(specs: specs, onGo: _goTo),
-                              ),
-                            ),
+      body: PageScroll(
+        controller: _scroll,
+        child: Center(
+          child: Container(
+            key: _bodyKey,
+            constraints: const BoxConstraints(maxWidth: 1180),
+            padding:
+                (wide ? const EdgeInsets.fromLTRB(32, 32, 32, 96) : const EdgeInsets.fromLTRB(16, 24, 16, 80)) + safe,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const _Top(),
+                if (context.isComputer)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 56,
+                    children: [
+                      SizedBox(
+                        width: 200,
+                        child: _Sticky(
+                          controller: _scroll,
+                          top: 28,
+                          child: FocusTraversalGroup(
+                            child: _Contents(specs: specs, onGo: _goTo),
                           ),
-                          Expanded(child: FocusTraversalGroup(child: list)),
-                        ],
-                      )
-                    else
-                      list,
-                  ],
-                ),
-              ),
+                        ),
+                      ),
+                      Expanded(child: FocusTraversalGroup(child: list)),
+                    ],
+                  )
+                else
+                  list,
+              ],
             ),
           ),
         ),
@@ -122,10 +116,7 @@ class _Top extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // The React page sets the logo in a line of its body text, which is taller.
-            SizedBox(
-              height: 24,
-              child: Align(alignment: Alignment(0, 0.4), widthFactor: 1, child: Logo()),
-            ),
+            Padding(padding: EdgeInsets.only(bottom: 4), child: Logo()),
             SizedBox(height: 10),
             SmallLabel('Component sheet · direction arcade', tint: Tint.yellow, headingLevel: 1),
           ],

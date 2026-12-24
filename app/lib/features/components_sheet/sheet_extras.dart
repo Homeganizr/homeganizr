@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../../design/design.dart';
@@ -410,9 +412,29 @@ class _LiveTask extends StatefulWidget {
 }
 
 class _LiveTaskState extends State<_LiveTask> {
-  TaskCardStatus _status = TaskCardStatus.open;
+  static const _away = Duration(milliseconds: 1500);
 
-  void _set(TaskCardStatus status) => setState(() => _status = status);
+  TaskCardStatus _status = TaskCardStatus.open;
+  bool _leaving = false;
+  Timer? _next;
+
+  void _set(TaskCardStatus status) {
+    _next?.cancel();
+    setState(() {
+      _status = status;
+      _leaving = false;
+    });
+    if (status == TaskCardStatus.open) return;
+    _next = Timer(ArcadeMotion.undo, () => setState(() => _leaving = true));
+  }
+
+  void _comeBack() => _next = Timer(_away, () => _set(TaskCardStatus.open));
+
+  @override
+  void dispose() {
+    _next?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -428,6 +450,8 @@ class _LiveTaskState extends State<_LiveTask> {
         ArcadeChip.place('Kitchen'),
       ],
       status: _status,
+      leaving: _leaving,
+      onGone: _comeBack,
       onOpen: _nothing,
       onCheckedChange: (_) => _set(TaskCardStatus.donePending),
       discardLabel: 'Discard',

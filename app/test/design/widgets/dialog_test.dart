@@ -98,4 +98,45 @@ void main() {
     await open(tester);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a note without words takes no room, and stands 10px under the text when it has some', (tester) async {
+    Widget dialog(NoteRegion? note) => Builder(
+      builder: (context) => ArcadeDialog(
+        id: 'delete',
+        barLabel: 'Delete task',
+        title: 'Delete this task?',
+        note: note,
+        children: const [DialogText('This cannot be undone.')],
+      ),
+    );
+    await pumpDesign(tester, dialog(null));
+    final height = tester.getSize(find.byType(ArcadeDialog)).height;
+    await pumpDesign(tester, dialog(const NoteRegion(id: 'a', gap: 10)));
+    expect(tester.getSize(find.byType(ArcadeDialog)).height, height);
+    await pumpDesign(tester, dialog(const NoteRegion(id: 'a', gap: 10, child: Note('It could not be deleted.'))));
+    final text = tester.getBottomLeft(find.byType(DialogText)).dy;
+    expect(tester.getTopLeft(find.byType(Note)).dy, text + 10);
+  });
+
+  testWidgets('an open confirmation is as high as the same dialog in the page', (tester) async {
+    await pumpDesign(tester, opener(() async {}));
+    await open(tester);
+    final height = tester.getSize(find.byType(ArcadeDialog)).height;
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await pumpDesign(
+      tester,
+      ArcadeDialog(
+        id: 'sample',
+        barLabel: 'Delete task',
+        title: 'Delete this task?',
+        actions: [
+          ArcadeButton(id: 'a', label: 'Keep it', onPressed: () {}),
+          ArcadeButton(id: 'b', label: 'Delete task', onPressed: () {}),
+        ],
+        children: const [DialogText('This cannot be undone.')],
+      ),
+    );
+    expect(tester.getSize(find.byType(ArcadeDialog)).height, height);
+  });
 }
