@@ -43,3 +43,34 @@ Map<String, Object?> now({
   List<Object?> stillOpen = const [],
   List<Object?> anyTime = const [],
 }) => {'today': today, 'due_today': dueToday, 'still_open': stillOpen, 'any_time': anyTime};
+
+/// A task as the editor reads it. Its id is `t-<title>`, unless the test needs a real one.
+Map<String, Object?> task(
+  String title, {
+  String? id,
+  String? notes,
+  Map<String, Object?> schedule = oneOff,
+  String? time,
+  String policy = 'staysUntilHandled',
+  bool paused = false,
+  String? assignee,
+  String? place,
+  List<Object?> doneBefore = const [],
+}) => {
+  'id': id ?? 't-$title',
+  'title': title,
+  'notes': ?notes,
+  'schedule': schedule,
+  'time_of_day': ?time,
+  'miss_policy': policy,
+  'paused': paused,
+  'assignee_id': ?assignee,
+  'place_id': ?place,
+  'done_before': doneBefore,
+};
+
+Map<String, Object?> preview(String sentence, {String? note, List<String> dates = const ['2026-12-12']}) => {
+  'sentence': sentence,
+  'note': ?note,
+  'nextDates': dates,
+};

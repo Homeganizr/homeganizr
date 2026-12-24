@@ -1,0 +1,311 @@
+import 'package:freezed_annotation/freezed_annotation.dart';
+
+import '../../../core/api/gen/homeganizr_api.dart';
+
+part 'task_draft.freezed.dart';
+
+/// The week as the contract lists it and the editor shows it: Monday first.
+const weekdays = <Weekday>[
+  Weekday.monday,
+  Weekday.tuesday,
+  Weekday.wednesday,
+  Weekday.thursday,
+  Weekday.friday,
+  Weekday.saturday,
+  Weekday.sunday,
+];
+const ordinals = <NthWeekdayRuleOrdinal>[
+  NthWeekdayRuleOrdinal.first,
+  NthWeekdayRuleOrdinal.second,
+  NthWeekdayRuleOrdinal.third,
+  NthWeekdayRuleOrdinal.fourth,
+  NthWeekdayRuleOrdinal.last,
+];
+const units = <IntervalUnit>[IntervalUnit.days, IntervalUnit.weeks, IntervalUnit.months, IntervalUnit.years];
+
+/// The kinds of schedule that the editor offers.
+enum Kind { oneOff, afterCompletion, calendar }
+
+enum DateMode { scheduledDay, deadline, noDate }
+
+/// What a task that repeats after completion is counted from, when it is new.
+enum AfterStart { firstDue, lastDone }
+
+enum Pattern { interval, weekdays, dayOfMonth, nthWeekday }
+
+/// What "every N" may be, as the contract says.
+const everyMin = 1;
+const everyMax = 999;
+const dayMin = 1;
+const dayMax = 31;
+
+bool isDay(String value) => RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value);
+bool isEvery(String value) => _isWhole(value, everyMin, everyMax);
+bool isDayOfMonth(String value) => _isWhole(value, dayMin, dayMax);
+
+bool _isWhole(String value, int min, int max) {
+  if (!RegExp(r'^\d{1,3}$').hasMatch(value) || value.length > '$max'.length) return false;
+  final number = int.parse(value);
+  return number >= min && number <= max;
+}
+
+/// What a task of this kind does when its day passes, until the member says otherwise.
+MissPolicy defaultPolicyOf(Kind kind) => kind == Kind.calendar ? MissPolicy.autoDiscard : MissPolicy.staysUntilHandled;
+
+/// The part of a schedule that is missing or cannot be used.
+enum ScheduleProblem { date, every, firstDue, lastDone, end, weekdays, day, from }
+
+/// What the server's refusal of a schedule is about.
+enum RefusedPart { date, firstDue, lastDone, end, rule }
+
+/// What the form of the editor holds while it is open: texts, as typed. It belongs to the form until it is saved. The
+/// fields of a kind that is not chosen are kept, so that choosing it again finds what was typed there.
+@freezed
+abstract class Draft with _$Draft {
+  const factory Draft({
+    @Default('') String title,
+    @Default('') String notes,
+    @Default(Kind.oneOff) Kind kind,
+    @Default(DateMode.scheduledDay) DateMode mode,
+
+    /// One-off: "2026-12-12". Kept while "No date" is chosen.
+    required String date,
+    @Default(false) bool hasTime,
+
+    /// "20:30", or empty.
+    @Default('') String timeOfDay,
+
+    /// Repeats after completion: the N of "every N".
+    @Default('1') String every,
+    @Default(IntervalUnit.months) IntervalUnit unit,
+    required String firstDue,
+    @Default(AfterStart.firstDue) AfterStart afterStart,
+    @Default('') String lastDone,
+
+    /// "Ends on a date", for both kinds that repeat.
+    @Default(false) bool hasEnd,
+
+    /// Kept while the switch is off.
+    @Default('') String endDate,
+
+    /// Repeats on the calendar.
+    @Default(Pattern.interval) Pattern pattern,
+
+    /// The N of every pattern: weeks for the weekdays, months for the last two.
+    @Default('1') String calEvery,
+    @Default(IntervalUnit.weeks) IntervalUnit calUnit,
+    @Default(<Weekday>{}) Set<Weekday> chosenDays,
+    @Default('1') String day,
+    @Default(NthWeekdayRuleOrdinal.first) NthWeekdayRuleOrdinal ordinal,
+    @Default(Weekday.monday) Weekday weekday,
+
+    /// The date that the rule is counted from. It may be in the past.
+    required String calFrom,
+
+    /// Used only while it is shown: see [hasDay].
+    @Default(MissPolicy.staysUntilHandled) MissPolicy missPolicy,
+
+    /// The member has chosen it. Until then it follows the kind.
+    @Default(false) bool policyTouched,
+
+    /// A member's id, or empty for nobody.
+    @Default('') String assigneeId,
+
+    /// A place's id (never Home), or empty for no place.
+    @Default('') String placeId,
+  }) = _Draft;
+
+  const Draft._();
+
+  /// A new task: one-off, on [today], the household's day.
+  factory Draft.blank(String today) => Draft(date: today, firstDue: today, calFrom: today);
+
+  /// A task as it is. The fields of the other kinds start as for a new task.
+  factory Draft.of(TaskDetail task, String today) {
+    final base = Draft.blank(today).copyWith(
+      title: task.title,
+      notes: task.notes ?? '',
+      hasTime: task.timeOfDay != null,
+      timeOfDay: task.timeOfDay?.value ?? '',
+      assigneeId: task.assigneeId ?? '',
+      placeId: task.placeId ?? '',
+      // Another kind does not change, without a word, the policy that the task has.
+      missPolicy: task.missPolicy,
+      policyTouched: true,
+    );
+    switch (task.schedule) {
+      case OneOffSchedule(:final when2):
+        return switch (when2) {
+          OneOffOnDay(:final date) => base.copyWith(date: date),
+          OneOffByDeadline(:final date) => base.copyWith(mode: DateMode.deadline, date: date),
+          _ => base.copyWith(mode: DateMode.noDate),
+        };
+      case AfterCompletionSchedule(:final every, :final unit, :final firstDue, :final end):
+        return base.copyWith(
+          kind: Kind.afterCompletion,
+          every: '${every.value}',
+          unit: unit,
+          firstDue: firstDue,
+          hasEnd: end != null,
+          endDate: end ?? '',
+        );
+      case CalendarSchedule(:final from, :final end, :final rule):
+        final calendar = base.copyWith(kind: Kind.calendar, calFrom: from, hasEnd: end != null, endDate: end ?? '');
+        return switch (rule) {
+          IntervalRule(:final every, :final unit) => calendar.copyWith(calEvery: '${every.value}', calUnit: unit),
+          WeekdaysRule(:final every, :final weekdays) => calendar.copyWith(
+            pattern: Pattern.weekdays,
+            calEvery: '${every.value}',
+            chosenDays: weekdays.toSet(),
+          ),
+          DayOfMonthRule(:final every, :final day) => calendar.copyWith(
+            pattern: Pattern.dayOfMonth,
+            calEvery: '${every.value}',
+            day: '$day',
+          ),
+          NthWeekdayRule(:final every, :final ordinal, :final weekday) => calendar.copyWith(
+            pattern: Pattern.nthWeekday,
+            calEvery: '${every.value}',
+            ordinal: ordinal,
+            weekday: weekday,
+          ),
+          CalendarRuleUnknown() => calendar,
+        };
+      case TaskScheduleUnknown():
+        return base;
+    }
+  }
+
+  /// This draft after a change of [before]: what follows from another field is put right.
+  Draft after(Draft before) {
+    var next = this;
+    if (!hasDay) next = next.copyWith(hasTime: false, timeOfDay: '');
+    if (missPolicy != before.missPolicy) return next.copyWith(policyTouched: true);
+    if (kind != before.kind && !policyTouched) return next.copyWith(missPolicy: defaultPolicyOf(kind));
+    return next;
+  }
+
+  /// A one-off task with no date has neither a time nor a miss policy.
+  bool get hasDay => kind != Kind.oneOff || mode != DateMode.noDate;
+
+  bool get usesLastDone => kind == Kind.afterCompletion && afterStart == AfterStart.lastDone;
+
+  /// "Last done" is today or later. It is said as soon as the day is picked.
+  bool isLastDoneLate(String today) => usesLastDone && isDay(lastDone) && lastDone.compareTo(today) >= 0;
+
+  bool get missesTime => hasDay && hasTime && timeOfDay.isEmpty;
+
+  String? get time => hasDay && hasTime && timeOfDay.isNotEmpty ? timeOfDay : null;
+
+  /// What the task is saved with: the chosen policy while it is shown.
+  MissPolicy get policy => hasDay ? missPolicy : MissPolicy.staysUntilHandled;
+
+  /// The first thing that the schedule needs, in the order in which the form reads. Null when it can be sent.
+  ScheduleProblem? problem(String today) {
+    final end = hasEnd && !isDay(endDate) ? ScheduleProblem.end : null;
+    switch (kind) {
+      case Kind.oneOff:
+        return mode != DateMode.noDate && !isDay(date) ? ScheduleProblem.date : null;
+      case Kind.afterCompletion:
+        if (!isEvery(every)) return ScheduleProblem.every;
+        if (usesLastDone) {
+          if (!isDay(lastDone) || isLastDoneLate(today)) return ScheduleProblem.lastDone;
+        } else if (!isDay(firstDue)) {
+          return ScheduleProblem.firstDue;
+        }
+        return end;
+      case Kind.calendar:
+        if (pattern == Pattern.weekdays && chosenDays.isEmpty) return ScheduleProblem.weekdays;
+        if (pattern == Pattern.dayOfMonth && !isDayOfMonth(day)) return ScheduleProblem.day;
+        if (!isEvery(calEvery)) return ScheduleProblem.every;
+        if (!isDay(calFrom)) return ScheduleProblem.from;
+        return end;
+    }
+  }
+
+  /// The schedule in the contract's words, or null while something is missing: see [problem].
+  Schedule? schedule(String today) {
+    if (problem(today) != null) return null;
+    final end = hasEnd ? endDate : null;
+    switch (kind) {
+      case Kind.oneOff:
+        return OneOffSchedule(
+          when2: switch (mode) {
+            DateMode.scheduledDay => OneOffOnDay(date: date),
+            DateMode.deadline => OneOffByDeadline(date: date),
+            DateMode.noDate => const OneOffNoDate(),
+          },
+        );
+      case Kind.afterCompletion:
+        return AfterCompletionInput(
+          every: Every(int.parse(every)),
+          unit: unit,
+          firstDue: usesLastDone ? null : firstDue,
+          lastDone: usesLastDone ? lastDone : null,
+          end: end,
+        );
+      case Kind.calendar:
+        final every = Every(int.parse(calEvery));
+        return CalendarSchedule(
+          from: calFrom,
+          end: end,
+          rule: switch (pattern) {
+            Pattern.interval => IntervalRule(every: every, unit: calUnit),
+            Pattern.weekdays => WeekdaysRule(
+              every: every,
+              weekdays: [
+                for (final day in weekdays)
+                  if (chosenDays.contains(day)) day,
+              ],
+            ),
+            Pattern.dayOfMonth => DayOfMonthRule(every: every, day: int.parse(day)),
+            Pattern.nthWeekday => NthWeekdayRule(every: every, ordinal: ordinal, weekday: weekday),
+          },
+        );
+    }
+  }
+
+  /// The body of the request, or null while the schedule is not complete. Nothing is cut or cleaned here.
+  ///
+  /// An edit says what the member did with the place in [placeChosen]: a place that they did not touch is not sent, so
+  /// that the server keeps the one it has. For a new task leave it out.
+  TaskInput? input(String today, {bool? placeChosen}) {
+    final schedule = this.schedule(today);
+    if (schedule == null) return null;
+    final sendsPlace = placeChosen ?? true;
+    return TaskInput(
+      title: TaskTitle(title),
+      notes: _blankNotes.hasMatch(notes) ? null : TaskNotes(notes),
+      schedule: schedule,
+      timeOfDay: switch (time) {
+        final time? => TimeOfDay(time),
+        null => null,
+      },
+      missPolicy: policy,
+      assigneeId: assigneeId.isEmpty ? null : assigneeId,
+      placeId: sendsPlace && placeId.isNotEmpty ? placeId : null,
+      noPlace: (placeChosen ?? false) && placeId.isEmpty ? true : null,
+    );
+  }
+
+  /// Which part of the form the server's refusal of the schedule is about. [field] is the path in the refusal; an answer
+  /// without one is placed by the dates in the form.
+  RefusedPart refusedPart(String today, String? field) {
+    switch (kind) {
+      case Kind.oneOff:
+        return RefusedPart.date;
+      case Kind.calendar:
+        return hasEnd ? RefusedPart.end : RefusedPart.rule;
+      case Kind.afterCompletion:
+        if (hasEnd && field == 'afterCompletion.end') return RefusedPart.end;
+        if (usesLastDone) return RefusedPart.lastDone;
+        if (field == 'afterCompletion.firstDue' || field == 'afterCompletion.lastDone') return RefusedPart.firstDue;
+        final endTooEarly = endDate.compareTo(firstDue) < 0 || endDate.compareTo(today) < 0;
+        return hasEnd && isDay(endDate) && endTooEarly ? RefusedPart.end : RefusedPart.firstDue;
+    }
+  }
+}
+
+/// Notes that hold nothing: only spaces and line breaks. A tab or another control character is not blank here: the server
+/// refuses such notes, so they must be sent.
+final _blankNotes = RegExp(r'^[\p{Zs}\n\r]*$', unicode: true);
