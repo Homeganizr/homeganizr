@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../core/routing/return_path.dart';
 import '../core/session/session_epoch.dart';
 import 'places.dart';
 
@@ -16,8 +17,21 @@ part 'way_back.g.dart';
 class EditorOrigin {
   const EditorOrigin(this.from, {this.upcoming = false, this.tasks = false});
 
-  /// The origin that the editor's own address carries. An address opened by hand has none: Now.
-  factory EditorOrigin.of(GoRouterState state) => EditorOrigin.read(state.extra);
+  /// The origin that the route carries: in its `extra`, or after a sign-in in its address. An address opened by hand has
+  /// none: Now.
+  factory EditorOrigin.of(GoRouterState state) => switch (state.uri.queryParameters[wayBackParameter]) {
+    final back? when state.extra == null => EditorOrigin._inAddress(returnPath(back)),
+    _ => EditorOrigin.read(state.extra),
+  };
+
+  factory EditorOrigin._inAddress(String back) {
+    final path = Uri.parse(back).path;
+    return EditorOrigin.read({
+      'from': back,
+      'upcoming': path == ShellPlace.upcoming.path,
+      'tasks': path == ShellPlace.tasks.path,
+    });
+  }
 
   /// Anything that is not a way back that this app wrote is Now.
   @visibleForTesting

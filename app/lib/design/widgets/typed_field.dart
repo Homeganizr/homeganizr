@@ -1,12 +1,16 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../base/arcade_text.dart';
 import '../icons.dart';
-import 'button.dart';
+import '../theme.dart';
 import 'text_input.dart';
+import 'well_sign.dart';
 
 /// What the date field and the time field share: a value that is typed in the person's way of writing, or picked in a
-/// dialog that the key beside the field opens.
+/// dialog that the sign inside the field opens.
 class TypedField extends StatefulWidget {
   const TypedField({
     super.key,
@@ -31,7 +35,8 @@ class TypedField extends StatefulWidget {
     this.focusNode,
     this.keyboardType,
     this.inputFormatters,
-    this.wellWidth,
+    this.fits,
+    this.minWidth = 0,
   });
 
   final String id;
@@ -61,7 +66,10 @@ class TypedField extends StatefulWidget {
   final FocusNode? focusNode;
   final TextInputType? keyboardType;
   final List<TextInputFormatter>? inputFormatters;
-  final double? wellWidth;
+
+  /// A value that has room, when the field is bold and as wide as its value. Null: it fills its place.
+  final String? fits;
+  final double minWidth;
 
   @override
   State<TypedField> createState() => _TypedFieldState();
@@ -163,14 +171,19 @@ class _TypedFieldState extends State<TypedField> {
       keyboardType: widget.keyboardType,
       inputFormatters: widget.inputFormatters,
       autocorrect: false,
-      wellWidth: widget.wellWidth,
-      action: ArcadeButton(
+      look: widget.fits == null ? TextInputLook.plain : TextInputLook.bold,
+      wellWidth: switch (widget.fits) {
+        // Both edges, the room before the text, the sign and the caret.
+        final fits? => math.max(
+          widget.minWidth,
+          naturalWidth(context, fits, context.type.bodyStrong) + 4 + 12 + 46 + 2,
+        ),
+        null => null,
+      },
+      sign: WellSign(
         id: '${widget.id}.pick',
-        label: widget.pickLabel,
-        semanticLabel: '${widget.pickLabel}: ${widget.label}',
+        label: '${widget.pickLabel}: ${widget.label}',
         icon: widget.pickIcon,
-        square: true,
-        size: ButtonSize.sm,
         busy: widget.busy,
         onPressed: widget.enabled ? _pick : null,
       ),

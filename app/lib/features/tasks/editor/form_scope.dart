@@ -41,7 +41,7 @@ class FormScope extends InheritedWidget {
 
   /// Enter in a field. Flutter takes the focus away at that key; a browser does not.
   void sendFrom(EditorField field) {
-    node(field).requestFocus();
+    form.problem.focus(field);
     send();
   }
 

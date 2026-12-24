@@ -8,9 +8,9 @@ import '../../core/query/write.dart';
 import '../../core/session/session.dart';
 import 'devices_query.dart';
 
-part 'devices_writes.g.dart';
+part 'device_writes.g.dart';
 
-@riverpod
+@Riverpod(keepAlive: true)
 DeviceWrites deviceWrites(Ref ref) => DeviceWrites(ref);
 
 /// What a member does to their own devices.
@@ -19,12 +19,13 @@ class DeviceWrites {
   final Ref _ref;
 
   Future<Outcome<void>> remove(String id) =>
-      writeDelete(_ref, (api) => api.session.removeDevice(deviceId: id), after: _reread);
+      writeDelete(_ref, (api) => api.session.removeDevice(deviceId: id), after: _reread, busyWords: true);
 
   Future<Outcome<void>> signOutOthers() => write(
     _ref,
     (api) => _ref.read(sessionProvider.notifier).signOutOthers(() => _signOutOthers(api)),
     after: (_) => _reread(),
+    busyWords: true,
   );
 
   void _reread() => _ref.read(myDevicesProvider.notifier).reread();

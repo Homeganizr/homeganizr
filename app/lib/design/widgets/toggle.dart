@@ -33,7 +33,8 @@ class ArcadeToggle extends StatelessWidget {
   /// Its request is on its way: it does not press and its words dim; the state stays lit.
   final bool busy;
 
-  /// It has no effect now, because something above it is off. It keeps its state and still presses, but does not light.
+  /// It has no effect now, because something above it is off. Its frame does not light; its thumb keeps
+  /// its colour, so that on and off can be told apart, and it still presses.
   final bool dimmed;
 
   /// Read after the label: why it cannot be pressed, or what went wrong with it.
@@ -94,7 +95,7 @@ class ArcadeToggle extends StatelessWidget {
                       padding: const EdgeInsets.all(2),
                       child: Face(
                         look: FaceLook(
-                          face: disabled || (value && dimmed)
+                          face: disabled
                               ? colors.borderLine
                               : value
                               ? colors.actionFace
@@ -102,9 +103,7 @@ class ArcadeToggle extends StatelessWidget {
                           edge: colors.none,
                           edgeWidth: 0,
                           shift: Offset((value ? _travel : 0) + down, down),
-                          shadows: disabled || (value && dimmed)
-                              ? const []
-                              : [CssShadow.slab(ArcadeDepth.sm - down, slab)],
+                          shadows: disabled ? const [] : [CssShadow.slab(ArcadeDepth.sm - down, slab)],
                         ),
                         motion: const FaceMotion(shift: ArcadeMotion.thumb, colors: ArcadeMotion.press),
                         child: const SizedBox(width: 24, height: 20),

@@ -10,6 +10,7 @@ import 'package:homeganizr/core/household/places.dart';
 import 'package:homeganizr/core/query/confirm_write.dart';
 import 'package:homeganizr/core/query/paged_query.dart';
 import 'package:homeganizr/core/query/write.dart';
+import 'package:homeganizr/core/session/session.dart';
 import 'package:homeganizr/design/design.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -55,7 +56,10 @@ final placeChangesProvider = NotifierProvider<PlaceChanges, List<LaidChange<Plac
 
 class PlaceChanges extends Notifier<List<LaidChange<PlaceTree>>> with Changes<PlaceTree> {
   @override
-  List<LaidChange<PlaceTree>> build() => const [];
+  List<LaidChange<PlaceTree>> build() {
+    ref.watch(sessionNumberProvider);
+    return const [];
+  }
 }
 
 // 3. A form, 4. and a dialog that sends.
@@ -93,7 +97,7 @@ class _PlaceFormState extends ConsumerState<PlaceForm> {
   void _save() => unawaited(
     _saving.run(() async {
       _problem.clear();
-      final name = _name.text.trim();
+      final name = cleanPlaceName(_name.text);
       if (name.isEmpty) return _problem.show('Give it a name.', _Field.name);
       final outcome = await ref.read(placeWritesProvider).rename(widget.place.id, name);
       if (!mounted) return;

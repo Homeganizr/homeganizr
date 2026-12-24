@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/semantics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -10,7 +9,6 @@ import '../../core/device/device.dart';
 import '../../core/format/format.dart';
 import '../../core/household/place_tree.dart';
 import '../../core/l10n/l10n.dart';
-import '../../core/l10n/language.dart';
 import '../../core/query/query.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
@@ -236,37 +234,22 @@ class _HomeListState extends ConsumerState<_HomeList> {
   Widget build(BuildContext context) {
     final texts = context.l10n;
     final items = widget.items;
-    final error = errorView(widget.answer, ref.watch(currentLanguageProvider));
-    final problem = error == null ? null : error.words ?? texts.itemsLoadFailed;
-    final tryAgain = ArcadeButton(
-      id: 'list.retry',
-      label: texts.itemsRetry,
-      size: ButtonSize.sm,
-      busy: widget.answer.reading,
-      onPressed: widget.onTryAgain,
-    );
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      identifier: 'section.list',
-      role: SemanticsRole.region,
+    return PageSection(
+      id: 'list',
       label: widget.title,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          NoteRegion(
-            id: 'list',
-            child: problem == null || items == null
-                ? null
-                : Padding(
-                    padding: const EdgeInsets.only(bottom: ArcadeSpace.s4),
-                    child: Note(problem, look: NoteLook.field, action: tryAgain),
-                  ),
-          ),
+          ReadFailedNote(id: 'list', answer: widget.answer, failed: texts.itemsLoadFailed, tryAgain: widget.onTryAgain),
           if (items == null)
-            problem == null
-                ? LoadingLine(texts.itemsLoading, id: 'list')
-                : EmptyState(problem, icon: ArcadeIcons.things, action: tryAgain)
+            NotRead(
+              id: 'list',
+              answer: widget.answer,
+              loading: texts.itemsLoading,
+              failed: texts.itemsLoadFailed,
+              tryAgain: widget.onTryAgain,
+              icon: ArcadeIcons.things,
+            )
           else
             RowFocus(
               rows: [for (final item in items) item.id],

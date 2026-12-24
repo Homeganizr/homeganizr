@@ -7,7 +7,8 @@ import '../../core/format/format.dart';
 import '../../core/l10n/gen/app_localizations.dart';
 import '../../core/l10n/language.dart';
 import '../../core/query/write.dart';
-import '../../design/tokens.dart';
+import '../../core/session/session.dart';
+import '../../design/design.dart';
 import 'now_query.dart';
 import 'task_actions.dart';
 import 'task_row.dart';
@@ -39,7 +40,7 @@ class UndoWindow extends _$UndoWindow {
   @override
   UndoWindowState build(TaskSurface surface) {
     ref
-      ..watch(openSession)
+      ..watch(sessionNumberProvider)
       ..onDispose(ref.watch(taskActionsProvider.notifier).onRefused(_refused))
       ..onDispose(() {
         _saidAbout = null;
@@ -138,7 +139,7 @@ class UndoWindow extends _$UndoWindow {
 
   AppLocalizations get _texts => lookupAppLocalizations(ref.read(currentLanguageProvider));
 
-  TaskLists? get _lists {
+  RowGroups? get _lists {
     final asked = ref.read(taskActionsProvider);
     return switch (surface) {
       TaskSurface.now => asked.overNow(ref.read(nowTasksProvider)),
@@ -169,7 +170,7 @@ final class UndoWindowState {
 
   /// What the screen shows by group: [lists], with the rows that wait where they stood. A filter hides an open row and
   /// never one that waits, so that its Undo stays until the end.
-  Map<String, List<TaskItem>> over(TaskLists lists) {
+  Map<String, List<TaskItem>> over(RowGroups lists) {
     final groups = {
       for (final MapEntry(key: group, value: rows) in lists.groups.entries)
         group: [

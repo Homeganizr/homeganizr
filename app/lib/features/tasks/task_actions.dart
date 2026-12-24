@@ -1,11 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderListenableSelect;
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../core/api/gen/homeganizr_api.dart';
-import '../../core/api/server_message.dart';
 import '../../core/query/query.dart';
 import '../../core/query/query_hub.dart';
 import '../../core/query/write.dart';
@@ -18,11 +16,6 @@ import 'upcoming_query.dart';
 part 'task_actions.g.dart';
 
 enum TaskAction { complete, discard }
-
-/// The session that is open, or null. Watch it in `build` for a state that may not reach the next session.
-final ProviderListenable<int?> openSession = sessionProvider.select(
-  (session) => session is SignedIn ? session.epoch : null,
-);
 
 /// What this window asked the server to do with occurrences: done, discard, undo. It belongs to the session, not to a
 /// screen: a write goes on after its screen is left, and its task is busy on every screen meanwhile.
@@ -48,7 +41,7 @@ class TaskActions extends _$TaskActions {
 
   @override
   AskedTasks build() {
-    ref.watch(openSession);
+    ref.watch(sessionNumberProvider);
     _last.clear();
     return const AskedTasks._({});
   }
@@ -126,7 +119,9 @@ class TaskActions extends _$TaskActions {
     final carriedOut = Completer<bool>();
     _last[id] = carriedOut.future;
     // The lists are read again below, when it is known what a refusal means.
-    final outcome = before == null || await before || !onlyAfterSuccess ? await _write((api) => send(api.now)) : null;
+    final outcome = before == null || await before || !onlyAfterSuccess
+        ? await write(ref, (api) => send(api.now), after: (_) {}, busyWords: true)
+        : null;
     // Nothing of a session that ended reaches the next one.
     if (!sameSession() || outcome is Dropped) return null;
 
@@ -152,27 +147,6 @@ class TaskActions extends _$TaskActions {
       }
     }
     return next;
-  }
-
-  /// [write], which keeps the server's words only for a 4xx. Here a server that is busy for a moment (503) says so too.
-  Future<Outcome<String?>> _write(Future<String?> Function(HomeganizrApi api) send) async {
-    String? busy;
-    final outcome = await write<String?>(ref, (api) async {
-      try {
-        return await send(api);
-      } on ServerMessage catch (error) {
-        if (error.code == 'unavailable') busy = error.text;
-        rethrow;
-      }
-    }, after: (_) {});
-    return switch (outcome) {
-      Refused(words: null, :final status, :final code) when busy != null => Refused(
-        words: busy,
-        status: status,
-        code: code,
-      ),
-      _ => outcome,
-    };
   }
 
   void _set(String id, _Asked asked) => state = AskedTasks._({...state._asked, id: asked});
@@ -271,8 +245,8 @@ final class AskedTasks {
   bool isBusy(String? occurrenceId) => (_asked[occurrenceId]?.onTheirWay ?? 0) > 0;
 
   /// The lists of Now as the member is to see them, or null before the first answer.
-  TaskLists? overNow(Answer<Now> answer) => switch (answer.data) {
-    final now? => _over(TaskLists.ofNow(now), TaskSurface.now, answer.readNumber),
+  RowGroups? overNow(Answer<Now> answer) => switch (answer.data) {
+    final now? => _over(RowGroups.ofNow(now), TaskSurface.now, answer.readNumber),
     null => null,
   };
 
@@ -281,12 +255,12 @@ final class AskedTasks {
   /// The nearest occurrence of a task has an `occurrenceId`, and the later dates of a calendar task have none. After
   /// "done early" the next answer gives the following date its occurrence. While an undo counts, that date is a plain
   /// row again; for a task that repeats after completion it leaves, because it came from that completion.
-  TaskLists? overUpcoming(Answer<Upcoming> answer) => switch (answer.data) {
-    final upcoming? => _over(TaskLists.ofUpcoming(upcoming), TaskSurface.upcoming, answer.readNumber),
+  RowGroups? overUpcoming(Answer<Upcoming> answer) => switch (answer.data) {
+    final upcoming? => _over(RowGroups.ofUpcoming(upcoming), TaskSurface.upcoming, answer.readNumber),
     null => null,
   };
 
-  TaskLists _over(TaskLists lists, TaskSurface surface, int readNumber) {
+  RowGroups _over(RowGroups lists, TaskSurface surface, int readNumber) {
     final counting = {
       for (final MapEntry(key: id, value: asked) in _asked.entries)
         if (asked.countsOver(readNumber)) id: asked,
@@ -337,6 +311,6 @@ final class AskedTasks {
           if (asked.group == group) (key: id, item: asked.row, order: asked.order),
       ]);
     }
-    return TaskLists(today: lists.today, groups: surface == TaskSurface.now ? groups : sortedDates(groups));
+    return RowGroups(today: lists.today, groups: surface == TaskSurface.now ? groups : sortedDates(groups));
   }
 }

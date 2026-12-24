@@ -204,10 +204,6 @@
   "@screensNowLoadFailed": {
     "description": "screens.now.loadFailed"
   },
-  "screensNowRetry": "Try again",
-  "@screensNowRetry": {
-    "description": "screens.now.retry"
-  },
   "screensNowSavedLater": "Saved. It will show on Now on {date}.",
   "@screensNowSavedLater": {
     "description": "screens.now.savedLater",

@@ -19,6 +19,8 @@ final _mow = sent.task(
   ],
 );
 
+final _mowOnNow = {...sent.entry('Mow'), 'task_id': taskId};
+
 void main() {
   setUpAll(loadFonts);
 
@@ -204,13 +206,34 @@ void main() {
       expect(core.server.count(putTask), 0);
     });
 
-    screenTest('a refusal puts the switch back and says why', size: tall, (core) async {
-      core.server.handlers[pause] = (_) => refusal(409, 'other');
+    screenTest('its answer stands over a read that came while it was on its way', size: tall, (core) async {
+      final answer = Held();
+      core.server.handlers[pause] = answer.call;
       await core.openEditor(task: _mow);
       await core.press('toggle.paused');
-      expect(core.chosen('toggle.paused'), isFalse);
-      expect(core.words('note.paused', 'Server words.'), findsOneWidget);
+      // The server read the task before it paused it.
+      core.socket.say('tasks.changed');
+      await core.settle();
+      expect(core.server.count(readTask), 2);
+      final read = Held();
+      core.server.handlers[readTask] = read.call;
+      answer.answer(json(200, saved(paused: true)));
+      await core.settle();
+      expect(core.chosen('toggle.paused'), isTrue, reason: 'before the next read has landed');
+      read.answer(json(200, {..._mow, 'paused': true}));
+      await core.settle();
+      expect(core.chosen('toggle.paused'), isTrue);
     });
+
+    for (final (status, code) in [(409, 'other'), (503, 'unavailable')]) {
+      screenTest('a refusal ($code) puts the switch back and says why', size: tall, (core) async {
+        core.server.handlers[pause] = (_) => refusal(status, code);
+        await core.openEditor(task: _mow);
+        await core.press('toggle.paused');
+        expect(core.chosen('toggle.paused'), isFalse);
+        expect(core.words('note.paused', 'Server words.'), findsOneWidget);
+      });
+    }
 
     screenTest('a pause from elsewhere shows', size: tall, (core) async {
       await core.openEditor(task: _mow);
@@ -225,6 +248,40 @@ void main() {
       expect(byId('toggle.paused'), findsNothing);
       expect(byId('button.delete'), findsOneWidget);
     });
+  });
+
+  screenTest('a schedule that this build does not know is not shown, and goes back as it came', size: tall, (
+    core,
+  ) async {
+    const schedule = {'kind': 'moonPhase', 'phase': 'full'};
+    core.server.handlers[putTask] = (_) => json(200, saved());
+    await core.openEditor(
+      task: sent.task('Mow', id: taskId, schedule: schedule, time: '08:00', policy: 'autoDiscard'),
+    );
+    expect(byId('section.when'), findsNothing);
+    expect(
+      core.words('section.policy', 'These tasks start on "stays until handled". Change it whenever you like.'),
+      findsNothing,
+    );
+    expect(core.body(previewPlain), schedule);
+    expect(find.text('In plain words.'), findsOneWidget);
+    await core.type('title', 'Mow the lawn');
+    await core.press('button.save');
+    expect(core.body(putTask), {
+      'title': 'Mow the lawn',
+      'schedule': schedule,
+      'time_of_day': '08:00',
+      'miss_policy': 'autoDiscard',
+    });
+  });
+
+  screenTest('a refusal of a schedule that is not shown stands by the Save key', size: tall, (core) async {
+    core.server.handlers[putTask] = (_) => refusal(422, 'invalid_schedule');
+    await core.openEditor(
+      task: sent.task('Mow', id: taskId, schedule: const {'kind': 'moonPhase'}),
+    );
+    await core.press('button.save');
+    expect(core.words('note.save', 'Server words.'), findsOneWidget);
   });
 
   group('delete', () {
@@ -244,6 +301,71 @@ void main() {
       expect(core.server.count(deleteTask), 1);
       expect(addressOf(router), '/house');
     });
+
+    screenTest('All tasks shows the task no more, before it is read again', size: tall, (core) async {
+      Map<String, Object?> listed(String id, String title) => {
+        'id': id,
+        'title': title,
+        'schedule': sent.oneOff,
+        'next': 'any_time',
+      };
+      const readAll = 'GET /api/v1/tasks';
+      final both = {
+        'today': today,
+        'running': [listed(taskId, 'Mow'), listed('5a0e5f1e-0000-4000-8000-000000000002', 'Sweep')],
+        'paused': const <Object?>[],
+      };
+      core.server.handlers[readAll] = (_) => json(200, both);
+      core.server.handlers[deleteTask] = (_) => noContent();
+      final router = await core.openEditor(task: _mow, from: '/tasks');
+      final read = Held();
+      core.server.handlers[readAll] = read.call;
+      await core.press('button.delete');
+      await core.press('button.delete.confirm');
+      await core.wait(const Duration(seconds: 1));
+      expect(addressOf(router), '/tasks');
+      expect(find.text('Sweep'), findsOneWidget);
+      expect(byId('row.$taskId'), findsNothing);
+      // The server has the last word.
+      read.answer(json(200, both));
+      await core.settle();
+      expect(byId('row.$taskId'), findsOneWidget);
+    });
+
+    for (final (address, request, row, body) in [
+      ('/now', readNow, 'row.o-Mow', () => sent.now(anyTime: [_mowOnNow, sent.entry('Sweep')])),
+      (
+        '/upcoming',
+        'GET /api/v1/upcoming',
+        'row.2026-12-12/$taskId',
+        () => sent.upcoming({
+          '2026-12-12': [
+            {
+              'task': {'id': taskId, 'title': 'Mow', 'schedule': sent.oneOff},
+              'entry': {'task_id': taskId, 'occurrence_id': 'o-Mow', 'actionable': true, 'deadline': false},
+            },
+          ],
+        }),
+      ),
+    ]) {
+      screenTest('$address shows the task no more, before it is read again', size: tall, (core) async {
+        core.server.handlers[request] = (_) => json(200, body());
+        core.server.handlers[deleteTask] = (_) => noContent();
+        final router = await core.openEditor(task: _mow, from: address);
+        final read = Held();
+        core.server.handlers[request] = read.call;
+        await core.press('button.delete');
+        await core.press('button.delete.confirm');
+        await core.wait(const Duration(seconds: 1));
+        expect(addressOf(router), address);
+        expect(byId(row), findsNothing);
+        if (address == '/now') expect(find.text('Sweep'), findsOneWidget);
+        // The server has the last word.
+        read.answer(json(200, body()));
+        await core.settle();
+        expect(byId(row), findsOneWidget);
+      });
+    }
 
     screenTest('a refusal stays in the dialog, and "not found" is done', size: tall, (core) async {
       core.server.handlers[deleteTask] = (_) => refusal(500, 'internal');

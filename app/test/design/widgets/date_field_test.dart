@@ -171,4 +171,42 @@ void main() {
     expect(tester.getSemantics(byId('field.due')).getSemanticsData().hint, contains('Choose a day.'));
     expect(tester.getSemantics(byId('field.due')).getSemanticsData().hint, contains('jj/mm/aaaa'));
   });
+
+  testWidgets('its sign stands inside the field, which takes the full width', (tester) async {
+    await pump(tester, value: '2026-12-05');
+    final field = tester.getRect(byId('field.due'));
+    final sign = tester.getRect(byId('button.due.pick'));
+    expect(field.contains(sign.center), isTrue);
+    expect(tester.getSize(find.byType(Face).first).width, 375);
+    expect(sign.right, 373);
+    expect(sign.size, const Size(46, 42));
+    expect(tester.getSemantics(byId('button.due.pick')), isSemantics(label: 'Choisir une date: Date', isButton: true));
+    await tab(tester);
+    expect(hasRing(tester, find.byType(ArcadeTextInput)), isTrue);
+    await tab(tester);
+    expect(hasRing(tester, byId('button.due.pick')), isTrue);
+    expect(tester.widget<Face>(find.byType(Face).first).ringed, isFalse);
+  });
+
+  testWidgets('in a line of words it is as wide as a date', (tester) async {
+    await pumpDesign(
+      tester,
+      Wrap(
+        children: [
+          const SizedBox(width: 60, height: 44),
+          ArcadeDateField(
+            id: 'end',
+            label: 'End',
+            hideLabel: true,
+            words: frenchDate,
+            value: '2026-12-30',
+            onChanged: (_) {},
+          ),
+        ],
+      ),
+      size: const Size(375, 700),
+    );
+    expect(tester.getSize(find.byType(ArcadeDateField)).width, 172);
+    expect(tester.getTopLeft(find.byType(ArcadeDateField)) - tester.getTopLeft(find.byType(Wrap)), const Offset(60, 0));
+  });
 }

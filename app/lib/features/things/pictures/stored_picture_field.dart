@@ -8,6 +8,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/query/confirm_write.dart';
 import '../../../core/query/write.dart';
 import '../../../design/design.dart';
+import '../../../shell/shell.dart';
 import 'picture_field.dart';
 import 'pictures.dart';
 import 'unsent.dart';
@@ -89,12 +90,7 @@ class _StoredPictureFieldState extends ConsumerState<StoredPictureField> {
     if (!removed || !mounted) return;
     announce(texts.pictureRemoved);
     // "Remove" went with the picture. The dialog first gives the focus back to it, and then the page takes it.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => scheduleMicrotask(() {
-        if (mounted) _fileKey.requestFocus();
-      }),
-    );
-    WidgetsBinding.instance.scheduleFrame();
+    moveKeyboard(_fileKey, scope: _fileKey);
   }
 
   @override

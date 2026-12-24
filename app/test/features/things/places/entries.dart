@@ -1,11 +1,7 @@
 /// The places of a household as the server writes them. The id of a place is its name in small letters.
 library;
 
-import 'dart:convert';
-import 'dart:ui' show Tristate;
-
 import 'package:dio/dio.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -65,38 +61,8 @@ List<Object?> bodiesOf(Core core, String request) => [
     if ('${options.method} ${options.path}' == request) bodyOf(options),
 ];
 
-Object? bodyOf(RequestOptions options) => switch (options.data) {
-  final String text => jsonDecode(text),
-  final body => jsonDecode(jsonEncode(body)),
-};
-
 List<String> idsIn(RequestOptions options) =>
     ((bodyOf(options)! as Map<String, Object?>)['place_ids']! as List<Object?>).cast();
-
-/// What a screen reader was told from now on.
-List<String> listenToWords(WidgetTester tester) {
-  final said = <String>[];
-  final messenger = tester.binding.defaultBinaryMessenger;
-  messenger.setMockDecodedMessageHandler<Object?>(SystemChannels.accessibility, (message) async {
-    final map = message! as Map<Object?, Object?>;
-    if (map['type'] == 'announce') said.add('${(map['data']! as Map<Object?, Object?>)['message']}');
-    return null;
-  });
-  addTearDown(() => messenger.setMockDecodedMessageHandler<Object?>(SystemChannels.accessibility, null));
-  return said;
-}
-
-bool isFocused(WidgetTester tester, String id) =>
-    tester.getSemantics(byId(id)).getSemanticsData().flagsCollection.isFocused == Tristate.isTrue;
-
-/// Goes to a control with the Tab key.
-Future<void> tabTo(WidgetTester tester, String id) async {
-  for (var i = 0; i < 80; i++) {
-    if (isFocused(tester, id)) return;
-    await tab(tester);
-  }
-  fail('$id never took the focus');
-}
 
 EditableText _editable(WidgetTester tester, String field) =>
     tester.widget(find.descendant(of: byId('field.$field'), matching: find.byType(EditableText)));

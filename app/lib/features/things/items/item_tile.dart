@@ -71,7 +71,7 @@ class ItemTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 2,
                   children: [
-                    _name(context),
+                    SizedBox(width: double.infinity, child: _name(context)),
                     if (strong case final strong?) ArcadeText(strong, style: type.text(ArcadeType.fsSmall, bold: true)),
                     for (final line in lines) ArcadeText(line, style: type.small),
                   ],
@@ -85,6 +85,7 @@ class ItemTile extends StatelessWidget {
     );
   }
 
+  /// All of the room up to the count opens the item, and has the ring.
   Widget _name(BuildContext context) {
     final colors = context.colors;
     return Pressable(

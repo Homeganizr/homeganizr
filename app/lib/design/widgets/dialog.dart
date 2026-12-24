@@ -142,7 +142,14 @@ class ArcadeDialog extends StatelessWidget {
       scopesRoute: isOpen ? true : null,
       namesRoute: isOpen ? true : null,
       label: title,
-      child: surface,
+      // In a narrow window the box itself stands in the middle, as in the CSS: the room of its slab, which the frame of the
+      // dialog leaves at the right, is at the left too.
+      child: isOpen && sheet == null && window.width < 440 + 40 + ArcadeDepth.lg
+          ? Padding(
+              padding: const EdgeInsets.only(left: ArcadeDepth.lg),
+              child: surface,
+            )
+          : surface,
     );
   }
 }
@@ -174,8 +181,16 @@ class DialogText extends StatelessWidget {
 ///
 /// The dialog also closes when the widget of [context] has left the page, because what it asks about is gone. Open it
 /// from the context of that thing: the row, or the form. While [canClose] answers false, it waits.
-Future<T?> showArcadeDialog<T>(BuildContext context, {required WidgetBuilder builder, bool Function()? canClose}) {
-  return Navigator.of(context, rootNavigator: true).push(
+///
+/// Two presses can come before the next frame. The second one opens nothing and is answered null at once.
+Future<T?> showArcadeDialog<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  bool Function()? canClose,
+}) async {
+  final navigator = Navigator.of(context, rootNavigator: true);
+  if (_isCovered(context, navigator)) return null;
+  return navigator.push(
     RawDialogRoute<T>(
       barrierDismissible: false,
       barrierColor: context.colors.surfaceBackdrop,
@@ -185,6 +200,28 @@ Future<T?> showArcadeDialog<T>(BuildContext context, {required WidgetBuilder bui
       pageBuilder: (_, animation, secondary) => _DialogFrame(opener: context, canClose: canClose, builder: builder),
     ),
   );
+}
+
+/// Whether something stands over the page or the dialog of [context]. The route of [context] cannot say it: the screens
+/// of a member have a navigator of their own, and a dialog is in the one above.
+bool _isCovered(BuildContext context, NavigatorState navigator) {
+  Route<Object?>? top;
+  // It stops at the first one, so it closes nothing.
+  navigator.popUntil((route) {
+    top = route;
+    return true;
+  });
+  // Null before the first frame of the route.
+  final content = switch (top) {
+    final ModalRoute<Object?> route => route.subtreeContext,
+    _ => null,
+  };
+  var isInside = false;
+  context.visitAncestorElements((element) {
+    isInside = element == content;
+    return !isInside;
+  });
+  return !isInside;
 }
 
 class _DialogFrame extends StatefulWidget {
@@ -283,6 +320,8 @@ class _OpenDialog extends InheritedWidget {
 /// [onConfirm] does the work. Both keys are busy while it runs, and one press runs it once. The dialog closes when it
 /// ends well. When it throws, the dialog stays and says [errorText].
 ///
+/// Each line of [text] is a paragraph. [strong] begins the first one.
+///
 /// [confirmLook] is for a change that takes nothing away.
 ///
 /// Answers true when the person confirmed and the work is done.
@@ -342,7 +381,9 @@ Future<bool> showConfirmation(
             gap: 10,
             child: problem == null ? null : Note(problem!, look: NoteLook.field),
           ),
-          children: [DialogText(text, strong: strong)],
+          children: [
+            for (final (at, line) in text.split('\n').indexed) DialogText(line, strong: at == 0 ? strong : null),
+          ],
         ),
       ),
     ),

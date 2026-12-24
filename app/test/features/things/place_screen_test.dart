@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import '../support.dart';
-import 'places/house.dart';
+import 'places/entries.dart';
 
 void main() {
   setUpAll(loadFonts);
@@ -96,7 +96,7 @@ void main() {
   screenTest('a first read that failed offers to try again', (core) async {
     core.server.handlers[listPlaces] = (_) => refusal(403, 'no');
     await openApp(core, '/things/cupboard', me: member());
-    expect(find.text('The places could not be loaded.'), findsOneWidget);
+    expect(find.text('Server words.'), findsOneWidget);
     core.server.handlers[listPlaces] = (_) => json(200, house);
     await core.tester.tap(byId('button.places.retry'));
     await core.wait();
@@ -174,7 +174,7 @@ void main() {
       final held = Held();
       core.server.handlers[patch] = held.call;
       await openForm(core);
-      final said = listenToWords(core.tester);
+      saidIn(core.tester);
       expect(isFocused(core.tester, 'field.place.name'), isTrue);
       final field = core.tester.widget<EditableText>(
         find.descendant(of: byId('field.place.name'), matching: find.byType(EditableText)),
@@ -199,7 +199,7 @@ void main() {
       held.answer(json(200, {...place('Cupboard', 'garage'), 'name': 'Locker'}));
       await core.wait();
       expect(heading(core), 'Locker');
-      expect(said, ['Renamed to Locker.']);
+      expect(saidIn(core.tester), ['Renamed to Locker.']);
       expect(isFocused(core.tester, 'button.rename'), isTrue);
     });
 
@@ -280,7 +280,7 @@ void main() {
       final held = Held();
       core.server.handlers[put] = held.call;
       await chooseKitchen(core);
-      final said = listenToWords(core.tester);
+      saidIn(core.tester);
       await core.tester.tap(find.text('Move here').last);
       await core.tester.tap(find.text('Move here').last);
       await core.wait();
@@ -290,7 +290,7 @@ void main() {
       expect(bodiesOf(core, put), [
         {'parent_id': 'kitchen'},
       ]);
-      expect(said, contains('Cupboard moved to Kitchen.'));
+      expect(saidIn(core.tester), contains('Cupboard moved to Kitchen.'));
       expect(byId('dialog.picker'), findsNothing);
       expect(linksIn(core.tester, byId('section.path')), ['Things', 'Home', 'Kitchen']);
     });
@@ -350,7 +350,7 @@ void main() {
       final held = Held();
       core.server.handlers[del] = held.call;
       final router = await ask(core);
-      final said = listenToWords(core.tester);
+      saidIn(core.tester);
       await core.tester.tap(byId('button.delete.confirm'));
       await core.tester.tap(byId('button.delete.confirm'));
       server.all = [
@@ -368,7 +368,7 @@ void main() {
       expect(gone, findsNothing);
       expect(addressOf(router), '/things/garage');
       expect(heading(core), 'Garage');
-      expect(said, ['Cupboard deleted.']);
+      expect(saidIn(core.tester), ['Cupboard deleted.']);
       expect(core.server.count(del), 1);
     });
 

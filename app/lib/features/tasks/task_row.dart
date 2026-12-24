@@ -5,7 +5,7 @@ import '../../core/api/gen/homeganizr_api.dart';
 /// The two screens whose rows can be done, discarded and undone.
 enum TaskSurface { now, upcoming }
 
-/// The groups of Now, in the order of the screen. Their `name` is the key in [TaskLists.groups]. The groups of Upcoming
+/// The groups of Now, in the order of the screen. Their `name` is the key in [RowGroups.groups]. The groups of Upcoming
 /// are its dates.
 enum NowSection { today, stillOpen, anyTime }
 
@@ -68,10 +68,10 @@ final class TaskRow {
 
 /// The rows of a screen by group, in the server's order.
 @immutable
-final class TaskLists {
-  const TaskLists({required this.today, required this.groups});
+final class RowGroups {
+  const RowGroups({required this.today, required this.groups});
 
-  factory TaskLists.ofNow(Now now) => TaskLists(
+  factory RowGroups.ofNow(Now now) => RowGroups(
     today: now.today,
     groups: {
       NowSection.today.name: now.dueToday.map(_nowRow).toList(),
@@ -81,9 +81,9 @@ final class TaskLists {
   );
 
   /// Joins each entry to its task. The dates come in their order.
-  factory TaskLists.ofUpcoming(Upcoming upcoming) {
+  factory RowGroups.ofUpcoming(Upcoming upcoming) {
     final tasks = {for (final task in upcoming.tasks) task.id: task};
-    return TaskLists(
+    return RowGroups(
       today: upcoming.today,
       groups: sortedDates({
         for (final day in upcoming.days)

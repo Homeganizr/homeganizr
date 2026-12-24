@@ -2,6 +2,22 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
+/// Gives the focus back to the field [node], which has lost it at Enter. Never after an answer: that is
+/// [focusWhenAnswered].
+///
+/// One turn of the event loop later. A browser takes the focus from a field that it has just left on such a turn, also
+/// when the field has it back by then: after a quick press on Save, nothing could be typed in it.
+void focusAtEnter(FocusNode node) => Timer.run(node.requestFocus);
+
+/// Moves the focus to the field [node] after an answer, at the end of a frame. While a form sends, its fields are
+/// read-only, and in a browser a field that has the focus before it is built again stays read-only.
+///
+/// A form that has gone meanwhile is left alone: the node of a field that is not on the page takes no focus.
+void focusWhenAnswered(FocusNode node) => Timer.run(() async {
+  await WidgetsBinding.instance.endOfFrame;
+  node.requestFocus();
+});
+
 /// The one thing that is wrong in a form now, and a focus node for each of its fields.
 ///
 /// ```dart
@@ -16,7 +32,6 @@ class FormProblem<F extends Enum> extends ChangeNotifier {
   final Map<F, FocusNode> _nodes;
   F? _field;
   String? _words;
-  bool _disposed = false;
 
   FocusNode node(F field) => _nodes[field]!;
 
@@ -48,21 +63,14 @@ class FormProblem<F extends Enum> extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// One turn of the event loop later. A browser takes the focus from a field that it has just left on such a turn, also
-  /// when the field has it back by then: after a quick press on Save, nothing could be typed in it.
-  void focus(F field) => Timer.run(() => _disposed ? null : node(field).requestFocus());
+  /// At Enter in [field]: see [focusAtEnter]. Never after an answer.
+  void focus(F field) => focusAtEnter(node(field));
 
-  /// [focus] after an answer, at the end of a frame. While a form sends, its fields are read-only, and in a browser a
-  /// field that has the focus before it is built again stays read-only.
-  void focusAfterAnswer(F field) => Timer.run(() async {
-    if (_disposed) return;
-    await WidgetsBinding.instance.endOfFrame;
-    if (!_disposed) node(field).requestFocus();
-  });
+  /// After an answer: see [focusWhenAnswered].
+  void focusAfterAnswer(F field) => focusWhenAnswered(node(field));
 
   @override
   void dispose() {
-    _disposed = true;
     for (final node in _nodes.values) {
       node.dispose();
     }

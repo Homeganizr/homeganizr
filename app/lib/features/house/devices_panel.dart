@@ -9,10 +9,10 @@ import '../../core/query/confirm_write.dart';
 import '../../core/query/query.dart';
 import '../../core/query/write.dart';
 import '../../design/design.dart';
+import '../../shell/shell.dart';
+import 'device_writes.dart';
 import 'devices_query.dart';
-import 'devices_writes.dart';
 import 'parts/day_label.dart';
-import 'parts/keep_focus.dart';
 import 'parts/list_read.dart';
 
 /// What a device is called: "Firefox on Mac". When only one half is known it is that half ("Firefox", "A browser on
@@ -84,11 +84,8 @@ class _DevicesPanelState extends ConsumerState<DevicesPanel> {
 
   /// The key after that of [id], or else before it. The panel when there is none.
   FocusNode _nextTo(String id, List<String> was, List<String> now) {
-    final at = was.indexOf(id);
-    for (final other in [...was.skip(at + 1), ...was.take(at).toList().reversed]) {
-      if (now.contains(other)) return _node(other);
-    }
-    return _place;
+    final next = neighboursOf(was, id).where(now.contains).firstOrNull;
+    return next == null ? _place : _node(next);
   }
 
   void _onDevices(Answer<List<Device>>? before, Answer<List<Device>> after) {
@@ -100,11 +97,7 @@ class _DevicesPanelState extends ConsumerState<DevicesPanel> {
     for (final id in was) {
       if (now.contains(id)) continue;
       final node = _node(id);
-      if (node.hasPrimaryFocus) {
-        _nextTo(id, was, now).requestFocus();
-      } else if (id == _removing) {
-        moveKeyboard(_nextTo(id, was, now), scope: node);
-      }
+      if (node.hasPrimaryFocus || id == _removing) moveKeyboard(_nextTo(id, was, now), scope: node);
     }
   }
 
@@ -113,7 +106,7 @@ class _DevicesPanelState extends ConsumerState<DevicesPanel> {
     final texts = context.l10n;
     setState(() => _note = null);
     final was = _others(ref.read(myDevicesProvider).data);
-    await confirmWrite(
+    final removed = await confirmWrite(
       row,
       id: 'remove-device',
       barLabel: texts.devicesRemoveBar,
@@ -127,19 +120,16 @@ class _DevicesPanelState extends ConsumerState<DevicesPanel> {
         setState(() => _othersSignedOut = false);
         final outcome = await ref.read(deviceWritesProvider).remove(device.id);
         if (!mounted) return outcome;
-        switch (outcome) {
-          case Done():
-            announce(texts.devicesRemovedSaid(name: name));
-          case Refused(code: 'current_device', :final words):
-            // There is nothing more to ask: the list is read again and has no such key.
-            setState(() => _note = words ?? texts.devicesNoteFailed);
-            return const Dropped<void>();
-          case Refused() || Dropped():
+        if (outcome case Refused(code: 'current_device', :final words)) {
+          // There is nothing more to ask: the list is read again and has no such key.
+          setState(() => _note = words ?? texts.devicesNoteFailed);
+          return const Dropped<void>();
         }
         return outcome;
       },
     );
     if (!mounted) return;
+    if (removed) announce(texts.devicesRemovedSaid(name: name));
     final now = _others(ref.read(myDevicesProvider).data);
     if (!now.contains(device.id)) moveKeyboard(_nextTo(device.id, was, now), scope: _node(device.id));
   }

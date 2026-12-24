@@ -12,6 +12,9 @@ abstract interface class LabelPrinter {
   Future<void> print(Uint8List pdf, {required String fileName});
 
   void save(Uint8List pdf, {required String fileName});
+
+  /// Takes the last label out of the page. The screen of the label calls it as it goes.
+  void forget();
 }
 
 @Riverpod(keepAlive: true)

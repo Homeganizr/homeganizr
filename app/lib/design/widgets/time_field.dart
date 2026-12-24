@@ -28,7 +28,7 @@ class TimeWords {
   /// How to write a time: "hh:mm".
   final String placeholder;
 
-  /// The key that opens the dialog, and the bar of the dialog.
+  /// The sign that opens the dialog, and the bar of the dialog.
   final String choose;
   final String hour;
   final String minute;
@@ -66,7 +66,7 @@ class ArcadeTimeField extends StatelessWidget {
     this.focusNode,
   });
 
-  /// Its name for tests: `field.<id>`, and `button.<id>.pick` for the key beside it.
+  /// Its name for tests: `field.<id>`, and `button.<id>.pick` for the sign in it.
   final String id;
   final String label;
   final TimeWords words;
@@ -98,7 +98,7 @@ class ArcadeTimeField extends StatelessWidget {
     onUnreadable: onUnreadable,
     onSubmitted: onSubmitted,
     read: readTime,
-    show: words.show,
+    show: _show,
     pick: () => _pick(context),
     pickLabel: words.choose,
     pickIcon: ArcadeIcons.time,
@@ -112,8 +112,15 @@ class ArcadeTimeField extends StatelessWidget {
     focusNode: focusNode,
     // Number keys have no letters for AM and PM.
     keyboardType: words.is12Hour ? TextInputType.datetime : TextInputType.number,
-    wellWidth: 50 + MediaQuery.textScalerOf(context).scale(100),
+    fits: _show('20:30'),
+    minWidth: 151,
   );
+
+  /// The hour has two digits in the field, as in a browser's.
+  String _show(String time) {
+    final shown = words.show(time);
+    return RegExp(r'^\d\D').hasMatch(shown) ? '0$shown' : shown;
+  }
 
   Future<String?> _pick(BuildContext context) {
     var [hour, minute] = (value ?? '12:00').split(':');

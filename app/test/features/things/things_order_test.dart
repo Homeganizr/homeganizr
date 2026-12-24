@@ -9,7 +9,7 @@ import 'package:homeganizr/core/session/session.dart';
 import 'package:homeganizr/features/things/places/place_orders.dart';
 
 import '../support.dart';
-import 'places/house.dart';
+import 'places/entries.dart';
 
 /// The order of the places: what this window asked for against what the server says.
 void main() {
@@ -47,13 +47,13 @@ void main() {
     core,
   ) async {
     await open(core);
-    final said = listenToWords(core.tester);
+    saidIn(core.tester);
     await press(core, up);
     await core.wait(quiet);
     expect(core.server.count(put), 0);
     await press(core, LogicalKeyboardKey.end);
     expect(names(core), ['Garage', 'Attic', 'Garden', 'Kitchen']);
-    expect(said, ['Kitchen, position 4 of 4']);
+    expect(saidIn(core.tester), ['Kitchen, position 4 of 4']);
     expect(core.server.count(put), 0);
     await core.wait(quiet);
     expect(core.server.count(put), 1);
@@ -339,7 +339,7 @@ void main() {
     final held = Held();
     core.server.handlers[add] = held.call;
     await open(core);
-    final said = listenToWords(core.tester);
+    saidIn(core.tester);
     await typeIn(core.tester, 'place.new', '  Pool ');
     await core.tester.testTextInput.receiveAction(TextInputAction.done);
     await core.tester.tap(byId('button.place.add'));
@@ -352,7 +352,7 @@ void main() {
     core.server.handlers[listPlaces] = Held().call;
     held.answer(json(201, pool));
     await core.wait();
-    expect(said, ['Pool added.']);
+    expect(saidIn(core.tester), ['Pool added.']);
     expect(valueOf(core.tester, 'place.new'), '');
     expect(isFocused(core.tester, 'field.place.new'), isTrue);
     expect(core.tester.getSemantics(byId('button.place.add')), isSemantics(isEnabled: true));
@@ -376,6 +376,27 @@ void main() {
       expect(isFocused(core.tester, 'field.place.new'), isTrue);
       await typeIn(core.tester, 'place.new', 'kitchens');
       expect(find.text(words), findsNothing);
+    });
+  }
+
+  for (final (what, answer) in [
+    ('the new place', () => json(201, pool)),
+    ('a refusal', () => refusal(409, 'place_name_taken')),
+  ]) {
+    orderTest('adding: $what that comes late leaves the focus on the control that the member has gone on to', (
+      core,
+    ) async {
+      final held = Held();
+      core.server.handlers[add] = held.call;
+      await open(core);
+      await typeIn(core.tester, 'place.new', 'Pool');
+      await core.tester.testTextInput.receiveAction(TextInputAction.done);
+      await core.wait();
+      await tabTo(core.tester, 'handle.kitchen');
+      held.answer(answer());
+      await core.wait();
+      expect(isReadOnly(core.tester, 'place.new'), isFalse);
+      expect(isFocused(core.tester, 'handle.kitchen'), isTrue);
     });
   }
 

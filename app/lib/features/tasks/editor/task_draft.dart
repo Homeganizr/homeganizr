@@ -1,27 +1,9 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import '../../../core/api/gen/homeganizr_api.dart';
+import '../schedule_words.dart';
 
 part 'task_draft.freezed.dart';
-
-/// The week as the contract lists it and the editor shows it: Monday first.
-const weekdays = <Weekday>[
-  Weekday.monday,
-  Weekday.tuesday,
-  Weekday.wednesday,
-  Weekday.thursday,
-  Weekday.friday,
-  Weekday.saturday,
-  Weekday.sunday,
-];
-const ordinals = <NthWeekdayRuleOrdinal>[
-  NthWeekdayRuleOrdinal.first,
-  NthWeekdayRuleOrdinal.second,
-  NthWeekdayRuleOrdinal.third,
-  NthWeekdayRuleOrdinal.fourth,
-  NthWeekdayRuleOrdinal.last,
-];
-const units = <IntervalUnit>[IntervalUnit.days, IntervalUnit.weeks, IntervalUnit.months, IntervalUnit.years];
 
 /// The kinds of schedule that the editor offers.
 enum Kind { oneOff, afterCompletion, calendar }
@@ -102,6 +84,9 @@ abstract class Draft with _$Draft {
     /// The date that the rule is counted from. It may be in the past.
     required String calFrom,
 
+    /// The schedule of a task that this build does not know. It is not shown, and goes back to the server as it came.
+    Schedule? kept,
+
     /// Used only while it is shown: see [hasDay].
     @Default(MissPolicy.staysUntilHandled) MissPolicy missPolicy,
 
@@ -133,6 +118,7 @@ abstract class Draft with _$Draft {
       missPolicy: task.missPolicy,
       policyTouched: true,
     );
+    if (!_isKnown(task.schedule)) return base.copyWith(kept: ScheduleUnknown(task.schedule.toJson()));
     switch (task.schedule) {
       case OneOffSchedule(:final when2):
         return switch (when2) {
@@ -186,7 +172,7 @@ abstract class Draft with _$Draft {
   }
 
   /// A one-off task with no date has neither a time nor a miss policy.
-  bool get hasDay => kind != Kind.oneOff || mode != DateMode.noDate;
+  bool get hasDay => kept != null || kind != Kind.oneOff || mode != DateMode.noDate;
 
   bool get usesLastDone => kind == Kind.afterCompletion && afterStart == AfterStart.lastDone;
 
@@ -202,6 +188,7 @@ abstract class Draft with _$Draft {
 
   /// The first thing that the schedule needs, in the order in which the form reads. Null when it can be sent.
   ScheduleProblem? problem(String today) {
+    if (kept != null) return null;
     final end = hasEnd && !isDay(endDate) ? ScheduleProblem.end : null;
     switch (kind) {
       case Kind.oneOff:
@@ -225,6 +212,7 @@ abstract class Draft with _$Draft {
 
   /// The schedule in the contract's words, or null while something is missing: see [problem].
   Schedule? schedule(String today) {
+    if (kept != null) return kept;
     if (problem(today) != null) return null;
     final end = hasEnd ? endDate : null;
     switch (kind) {
@@ -288,9 +276,10 @@ abstract class Draft with _$Draft {
     );
   }
 
-  /// Which part of the form the server's refusal of the schedule is about. [field] is the path in the refusal; an answer
-  /// without one is placed by the dates in the form.
-  RefusedPart refusedPart(String today, String? field) {
+  /// Which part of the form the server's refusal of the schedule is about, or null when the form shows none. [field] is
+  /// the path in the refusal; an answer without one is placed by the dates in the form.
+  RefusedPart? refusedPart(String today, String? field) {
+    if (kept != null) return null;
     switch (kind) {
       case Kind.oneOff:
         return RefusedPart.date;
@@ -305,6 +294,21 @@ abstract class Draft with _$Draft {
     }
   }
 }
+
+/// Whether the form can show all of [schedule]. A newer server can have a kind, a rule or a word that this build lacks.
+bool _isKnown(TaskSchedule schedule) => switch (schedule) {
+  OneOffSchedule(when2: OneOffWhenUnknown()) => false,
+  AfterCompletionSchedule(unit: IntervalUnitUnknown()) => false,
+  CalendarSchedule(:final rule) => switch (rule) {
+    IntervalRule(unit: IntervalUnitUnknown()) => false,
+    WeekdaysRule(weekdays: final chosen) => chosen.every(weekdays.contains),
+    NthWeekdayRule(ordinal: NthWeekdayRuleOrdinalUnknown()) || NthWeekdayRule(weekday: WeekdayUnknown()) => false,
+    CalendarRuleUnknown() => false,
+    _ => true,
+  },
+  TaskScheduleUnknown() => false,
+  _ => true,
+};
 
 /// Notes that hold nothing: only spaces and line breaks. A tab or another control character is not blank here: the server
 /// refuses such notes, so they must be sent.

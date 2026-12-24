@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../../../shell/shell.dart';
+import 'route_change.dart';
 
 /// Whether the keyboard is still in [scope] (a row, a form), or nowhere because its control went away. An answer that
 /// comes late moves the focus only then: never from a field that the person has gone on to use.
@@ -45,6 +45,13 @@ void moveKeyboard(FocusNode target, {required FocusNode scope}) {
       );
     })
     ..ensureVisualUpdate();
+}
+
+/// The [rows] after [id], then those before it, the nearest first: where the keyboard goes when the row [id] leaves its
+/// list. [rows] is the list as it was, so take the first one that is still there. Empty when [id] was not in it.
+List<T> neighboursOf<T>(List<T> rows, T id) {
+  final at = rows.indexOf(id);
+  return at < 0 ? const [] : [...rows.skip(at + 1), ...rows.take(at).toList().reversed];
 }
 
 /// A part of the page (a panel, a list, a form) that can hold the keyboard when the control in it went away, and that is

@@ -68,3 +68,61 @@ abstract class _$NowTasks extends $Notifier<Answer<Now>> {
     return element.handleCreate(ref, build);
   }
 }
+
+/// What this window changed in [NowTasks] outside `TaskActions` and no read has brought back yet: the deleted tasks.
+
+@ProviderFor(NowChanges)
+final nowChangesProvider = NowChangesProvider._();
+
+/// What this window changed in [NowTasks] outside `TaskActions` and no read has brought back yet: the deleted tasks.
+final class NowChangesProvider
+    extends $NotifierProvider<NowChanges, List<LaidChange<Now>>> {
+  /// What this window changed in [NowTasks] outside `TaskActions` and no read has brought back yet: the deleted tasks.
+  NowChangesProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'nowChangesProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$nowChangesHash();
+
+  @$internal
+  @override
+  NowChanges create() => NowChanges();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(List<LaidChange<Now>> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<List<LaidChange<Now>>>(value),
+    );
+  }
+}
+
+String _$nowChangesHash() => r'cb32db5e86690a022cfef5fe9b978a3e1066741d';
+
+/// What this window changed in [NowTasks] outside `TaskActions` and no read has brought back yet: the deleted tasks.
+
+abstract class _$NowChanges extends $Notifier<List<LaidChange<Now>>> {
+  List<LaidChange<Now>> build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<List<LaidChange<Now>>, List<LaidChange<Now>>>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<List<LaidChange<Now>>, List<LaidChange<Now>>>,
+              List<LaidChange<Now>>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}

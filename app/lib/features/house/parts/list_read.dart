@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../core/query/query.dart';
 import '../../../design/design.dart';
-import 'keep_focus.dart';
+import '../../../shell/shell.dart';
 
 /// What a list in a panel shows before it is there: a loading line, then, after a failed read, a line with "Try again".
 /// With data it shows [builder], also when a later read failed.

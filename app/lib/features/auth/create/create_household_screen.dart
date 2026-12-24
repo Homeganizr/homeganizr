@@ -7,6 +7,7 @@ import '../../../core/routing/placeholder.dart';
 import '../../../design/design.dart';
 import '../auth_layout.dart';
 import '../household_creation.dart';
+import '../leave_at_once.dart';
 import 'create_form.dart';
 
 /// "Set up your household": the form, and then "Check your inbox". Creation is closed on this server: sign-in.
@@ -28,7 +29,7 @@ class _CreateHouseholdScreenState extends ConsumerState<CreateHouseholdScreen> {
     // "Send a new link" makes a new form: nothing of the first one stays, and so no password.
     if (_accepted) return _CheckInbox(onRestart: () => setState(() => _accepted = false));
     if (!asked) return PlaceholderPage(context.l10n.sessionChecking);
-    if (closed) return const _ToSignIn();
+    if (closed) return LeaveAtOnce((context) => Router.neglect(context, () => context.go('/signin')));
     return CreateForm(onAccepted: () => setState(() => _accepted = true));
   }
 }
@@ -60,25 +61,4 @@ class _CheckInbox extends StatelessWidget {
       ),
     ],
   );
-}
-
-/// Opens sign-in in the place of this address: "Back" does not return to a closed screen.
-class _ToSignIn extends StatefulWidget {
-  const _ToSignIn();
-
-  @override
-  State<_ToSignIn> createState() => _ToSignInState();
-}
-
-class _ToSignInState extends State<_ToSignIn> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) Router.neglect(context, () => context.go('/signin'));
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
 }

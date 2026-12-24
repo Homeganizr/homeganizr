@@ -5,12 +5,19 @@ import '../theme.dart';
 import '../tokens.dart';
 
 /// The keys at the end of a form: [main] saves it, [others] leave it. Below 1000px they stand side by side, and [main]
-/// takes the room that is left. On a computer they stand under each other, as wide as their place.
+/// takes the room that is left; with [equal], all share the line equally. On a computer they stand under each other, as
+/// wide as their place.
 class FormKeys extends StatelessWidget {
-  const FormKeys({super.key, required this.main, this.others = const []});
+  const FormKeys({super.key, required this.main, this.others = const [], this.equal = false});
 
   final Widget main;
   final List<Widget> others;
+
+  /// Below 1000px: no key is wider than another.
+  final bool equal;
+
+  /// The keys go to lines of their own when they would be narrower than this.
+  static const double _equalBasis = 120;
 
   @override
   Widget build(BuildContext context) => context.isComputer
@@ -27,8 +34,8 @@ class FormKeys extends StatelessWidget {
           columnGap: 12,
           rowGap: 12,
           children: [
-            FlexItem(grow: true, child: main),
-            for (final other in others) FlexItem(child: other),
+            FlexItem(basis: equal ? _equalBasis : null, grow: true, child: main),
+            for (final other in others) FlexItem(basis: equal ? _equalBasis : null, grow: equal, child: other),
           ],
         );
 }

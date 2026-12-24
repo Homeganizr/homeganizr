@@ -6,10 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/api/gen/homeganizr_api.dart';
 import '../../core/format/days.dart';
 import '../../core/format/format.dart';
-import '../../core/household/member_color.dart';
 import '../../core/l10n/l10n.dart';
-import '../../core/l10n/language.dart';
-import '../../core/query/query.dart';
 import '../../design/design.dart';
 import '../../shell/places.dart';
 import '../../shell/shell.dart';
@@ -20,6 +17,7 @@ import 'sticky.dart';
 import 'task_actions.dart';
 import 'task_filters.dart';
 import 'task_row.dart';
+import 'task_row_card.dart';
 import 'undo_window.dart';
 import 'upcoming_calendar.dart';
 import 'upcoming_query.dart';
@@ -40,7 +38,7 @@ class UpcomingScreen extends ConsumerStatefulWidget {
 typedef _Named = ({String name, TaskItem item});
 
 class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
-  final _focus = RowFocus();
+  final _focus = TaskRowFocus();
   final _dates = <String, GlobalKey<_DateState>>{};
 
   /// The names of the rows as they were last drawn.
@@ -80,15 +78,8 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
     final format = ref.watch(formatProvider);
     final upcoming = answer.data;
     final lists = ref.watch(taskActionsProvider).overUpcoming(answer);
-    final error = errorView(answer, ref.watch(currentLanguageProvider));
-    final problem = error == null ? null : error.words ?? texts.screensUpcomingLoadFailed;
-    final tryAgain = ArcadeButton(
-      id: 'upcoming.retry',
-      label: texts.screensNowRetry,
-      size: ButtonSize.sm,
-      busy: answer.reading,
-      onPressed: () => ref.read(upcomingTasksProvider.notifier).tryAgain(),
-    );
+    void tryAgain() => ref.read(upcomingTasksProvider.notifier).tryAgain();
+    final note = window.note?.words(texts, format);
 
     final all = lists == null ? const <String, List<_Named>>{} : _named(window.over(lists));
 
@@ -120,31 +111,37 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
                 eyebrow: upcoming == null ? null : texts.screensUpcomingEyebrow(date: format.longDay(upcoming.from)),
                 sub: texts.screensUpcomingSub,
               ),
-              _region('actions', window.note?.words(texts, format)),
-              // A later read failed: the list stays, and the reason stands above it.
-              _region('upcoming', upcoming == null ? null : problem, action: tryAgain),
+              NoteRegion(
+                id: 'actions',
+                child: note == null
+                    ? null
+                    : Padding(
+                        padding: const EdgeInsets.only(bottom: ArcadeSpace.s4),
+                        child: Note(note, look: NoteLook.field),
+                      ),
+              ),
+              ReadFailedNote(
+                id: 'upcoming',
+                answer: answer,
+                failed: texts.screensUpcomingLoadFailed,
+                tryAgain: tryAgain,
+              ),
               if (upcoming != null)
                 _weeks(context, upcoming, dates, filters, format, filteredOut: all.isNotEmpty && filters.filter.active)
-              else if (problem != null)
-                EmptyState(problem, action: tryAgain)
               else
-                LoadingLine(texts.screensUpcomingLoading, id: 'upcoming'),
+                NotRead(
+                  id: 'upcoming',
+                  answer: answer,
+                  loading: texts.screensUpcomingLoading,
+                  failed: texts.screensUpcomingLoadFailed,
+                  tryAgain: tryAgain,
+                ),
             ],
           ),
         );
       },
     );
   }
-
-  Widget _region(String id, String? words, {Widget? action}) => NoteRegion(
-    id: id,
-    child: words == null
-        ? null
-        : Padding(
-            padding: const EdgeInsets.only(bottom: ArcadeSpace.s4),
-            child: Note(words, look: NoteLook.field, action: action),
-          ),
-  );
 
   /// The filter and the dates, and on the computer the calendar. [filteredOut]: only the filter can leave no date.
   Widget _weeks(
@@ -173,7 +170,18 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
                 heading: _focus.heading(date),
                 rows: [
                   for (final (:name, :item) in rows)
-                    _TaskRow(item, key: ValueKey(name), name: name, date: date, today: today, focus: _focus),
+                    TaskRowCard(
+                      item,
+                      key: ValueKey(name),
+                      surface: TaskSurface.upcoming,
+                      name: name,
+                      group: date,
+                      today: today,
+                      compact: true,
+                      checkLabel: texts.screensUpcomingDoneEarly(title: item.row.title),
+                      meta: _line(item.row, texts, format),
+                      focus: _focus,
+                    ),
                 ],
               ),
             ),
@@ -325,11 +333,8 @@ class _DateState extends ConsumerState<_Date> {
       ),
     );
 
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      identifier: 'section.$date',
-      role: SemanticsRole.region,
+    return PageSection(
+      id: date,
       label: '$title $sub',
       child: StickyPart(
         head: Padding(
@@ -396,96 +401,13 @@ class _DateState extends ConsumerState<_Date> {
   };
 }
 
-class _TaskRow extends ConsumerWidget {
-  const _TaskRow(
-    this.item, {
-    super.key,
-    required this.name,
-    required this.date,
-    required this.today,
-    required this.focus,
-  });
-
-  final TaskItem item;
-
-  /// Its name on the screen: a task is on several dates.
-  final String name;
-  final String date;
-
-  /// The household's day.
-  final String today;
-  final RowFocus focus;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final texts = context.l10n;
-    final format = ref.watch(formatProvider);
-    final TaskItem(:row, :waiting) = item;
-    final TaskRow(:title, :address, occurrenceId: id) = row;
-    final busy = ref.watch(taskActionsProvider.select((asked) => asked.isBusy(id)));
-    UndoWindow window() => ref.read(_window.notifier);
-    return TaskCard(
-      id: name,
-      compact: true,
-      title: title,
-      checkLabel: texts.screensUpcomingDoneEarly(title: title),
-      plain: id == null,
-      status: switch (waiting?.action) {
-        TaskAction.complete => TaskCardStatus.donePending,
-        TaskAction.discard => TaskCardStatus.discardedPending,
-        null => TaskCardStatus.open,
-      },
-      // Back after Undo while its writes are on their way. In its undo time the row has its own guards.
-      busy: waiting == null && busy,
-      leaving: waiting?.leaving ?? false,
-      onGone: id == null ? null : () => window().gone(id),
-      // The check only completes. Undo takes that back.
-      onCheckedChange: (checked) => checked ? window().done(row, date) : null,
-      discardLabel: id == null ? null : texts.taskCardDiscard,
-      discardSemanticLabel: id == null ? null : texts.taskCardDiscardLabel(title: title),
-      onDiscard: id == null ? null : () => window().discard(row, date),
-      undo: waiting == null || id == null
-          ? null
-          : UndoRow(
-              id: name,
-              text: waiting.action == TaskAction.complete ? texts.undoDone : texts.undoDiscarded,
-              leaves: texts.undoLeaves,
-              undoLabel: texts.undoUndo,
-              semanticLabel: waiting.action == TaskAction.complete
-                  ? texts.undoNameDone(title: title)
-                  : texts.undoNameDiscarded(title: title),
-              next: switch (waiting.next) {
-                final next? => nextOneWords(texts, format, next, today: today),
-                null => null,
-              },
-              focusNode: focus.of(name, RowPart.undo),
-              onUndo: () => window().undo(id),
-            ),
-      checkFocusNode: focus.of(name, RowPart.check),
-      titleFocusNode: focus.of(name, RowPart.title),
-      discardFocusNode: focus.of(name, RowPart.discard),
-      url: address,
-      onOpen: () => openEditor(context, address),
-      time: switch (row.timeOfDay) {
-        final time? => TimePlate(format.time(time.value), semanticLabel: '${texts.timeAt} ${format.time(time.value)}'),
-        null => null,
-      },
-      meta: _line(texts, format),
-      chips: [
-        if (row.assignee case final member?) ArcadeChip.person(member.name, color: member.colour.mark),
-        if (row.place case final place?) ArcadeChip.place(place.name),
-      ],
-    );
-  }
-
-  /// The line under the title. It never says "Since" or "By": the date is in the heading.
-  String? _line(AppLocalizations texts, Format format) {
-    final words = ScheduleWords(texts, format);
-    return switch (item.row.schedule) {
-      final CalendarSchedule schedule => words.calendar(schedule),
-      final AfterCompletionSchedule schedule => words.afterCompletion(schedule),
-      OneOffSchedule() => item.row.deadline ? texts.screensUpcomingMetaDeadline : texts.screensUpcomingMetaOneOff,
-      _ => null,
-    };
-  }
+/// The line under the title. It never says "Since" or "By": the date is in the heading.
+String? _line(TaskRow row, AppLocalizations texts, Format format) {
+  final words = ScheduleWords(texts, format);
+  return switch (row.schedule) {
+    final CalendarSchedule schedule => words.calendar(schedule),
+    final AfterCompletionSchedule schedule => words.afterCompletion(schedule),
+    OneOffSchedule() => row.deadline ? texts.screensUpcomingMetaDeadline : texts.screensUpcomingMetaOneOff,
+    _ => null,
+  };
 }

@@ -2,7 +2,6 @@
 library;
 
 import 'package:dio/dio.dart' show ResponseBody;
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -78,19 +77,6 @@ void itemsTest(
     }),
   ],
 );
-
-bool isFocused(Core core, String id) =>
-    core.tester.getSemantics(byId(id)).flagsCollection.isFocused.toBoolOrNull() ?? false;
-
-/// Goes to the control [id] with the Tab key.
-Future<void> tabTo(Core core, String id) async {
-  for (var stops = 0; stops < 40; stops++) {
-    if (isFocused(core, id)) return;
-    await core.tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await core.wait();
-  }
-  fail('the Tab key does not reach $id');
-}
 
 extension AnswerAll on Held {
   /// Answers every request that waits: the first live connection makes a screen read once more.

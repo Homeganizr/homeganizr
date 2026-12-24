@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/api/api.dart';
 import 'package:homeganizr/core/device/tabs.dart';
@@ -143,15 +144,70 @@ void main() {
     expect(core.server.count(_me), 1);
   });
 
-  tabTest('a sign-out during the wait ends the session, and the late question is not asked', (core) async {
-    tabs.say(started);
-    core.server.handlers['DELETE /api/v1/session'] = (_) => noContent();
-    core.socket.say('session.ended');
-    await core.done(core.session.signOut());
-    tabs.say(settled);
-    await core.wait();
-    expect(core.state, isA<SignedOut>().having((s) => s.onPurpose, 'onPurpose', isTrue));
-    expect(core.server.count(_me), 0);
+  group('a sign-out', () {
+    const signOut = 'DELETE /api/v1/session';
+
+    tabTest('waits for the answer to another tab, whose new cookie would sign the browser in again', (core) async {
+      tabs.say(started);
+      core.server.handlers[signOut] = (_) => noContent();
+      final both = [core.session.signOut(), core.session.signOut()];
+      await core.wait(second);
+      expect(core.server.count(signOut), 0);
+      expect(core.state, isA<SignedIn>());
+      tabs.say(settled);
+      await core.done(Future.wait(both));
+      expect(core.server.count(signOut), 1);
+      expect(core.state, isA<SignedOut>().having((s) => s.onPurpose, 'onPurpose', isTrue));
+    });
+
+    tabTest('waits for the answer to this window', (core) async {
+      final answer = Completer<void>();
+      final sent = core.session.signOutOthers(() => answer.future);
+      core.server.handlers[signOut] = (_) => noContent();
+      final leaving = core.session.signOut();
+      await core.wait(second);
+      expect(core.server.count(signOut), 0);
+      answer.complete();
+      await core.done(sent);
+      await core.done(leaving);
+      expect(core.server.count(signOut), 1);
+      expect(core.state, isA<SignedOut>());
+    });
+
+    tabTest('goes after 10 seconds behind a tab that says nothing more', (core) async {
+      tabs.say(started);
+      core.server.handlers[signOut] = (_) => noContent();
+      final leaving = core.session.signOut();
+      await core.wait(const Duration(milliseconds: 9900));
+      expect(core.server.count(signOut), 0);
+      await core.wait(const Duration(milliseconds: 100));
+      await core.done(leaving);
+      expect(core.server.count(signOut), 1);
+      expect(core.state, isA<SignedOut>());
+    });
+
+    tabTest('goes at once, and once, when the window closes meanwhile', (core) async {
+      tabs.say(started);
+      core.server.handlers[signOut] = (_) => noContent();
+      final leaving = core.session.signOut();
+      await core.wait(second);
+      final binding = core.tester.binding;
+      binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      addTearDown(
+        () => binding
+          ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+          ..handleAppLifecycleStateChanged(AppLifecycleState.resumed),
+      );
+      // No pump and no await between: a page that closes runs no timer any more.
+      expect(core.server.count(signOut), 1);
+      await core.done(leaving);
+      tabs.say(settled);
+      await core.wait();
+      expect(core.server.count(signOut), 1);
+      expect(core.state, isA<SignedOut>());
+    });
   });
 
   final early = _Tabs();

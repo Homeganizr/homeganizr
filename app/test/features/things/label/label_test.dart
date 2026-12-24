@@ -35,6 +35,11 @@ class _Printer implements LabelPrinter {
 
   @override
   void save(Uint8List pdf, {required String fileName}) => saved.add(fileName);
+
+  int forgotten = 0;
+
+  @override
+  void forget() => forgotten += 1;
 }
 
 /// Draws the code as a camera would see it, and reads it.
@@ -160,6 +165,16 @@ void main() {
       await core.wait();
     }
   }
+
+  labelTest('the printed label leaves the page when the session ends', (core) async {
+    await openApp(core, '/things/cupboard/label', me: member());
+    expect(printer.forgotten, 0);
+    core.server.handlers['GET /api/v1/places'] = (_) => notSignedIn();
+    core.socket.say('places.changed');
+    await core.wait();
+    expect(byId('heading.label'), findsNothing);
+    expect(printer.forgotten, 1);
+  });
 
   labelTest('shows the name, the path and the code of the place', (core) async {
     await openApp(core, '/things/cupboard/label', me: member());

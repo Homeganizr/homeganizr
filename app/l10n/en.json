@@ -57,7 +57,6 @@
       "metaWhenever": "Whenever · one-off",
       "loading": "Loading what is on Now…",
       "loadFailed": "Now could not be loaded.",
-      "retry": "Try again",
       "savedLater": "Saved. It will show on Now on {{date}}.",
       "tooLate": "It is too late to undo that now.",
       "noteFailed": "That did not work. Try again in a moment.",

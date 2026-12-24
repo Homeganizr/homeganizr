@@ -20,7 +20,7 @@ import 'package:homeganizr/features/things/pictures/uploads.dart';
 import 'package:homeganizr/shell/sign_out.dart';
 
 import '../../support.dart';
-import '../places/house.dart' as places;
+import '../places/entries.dart' as places;
 import 'support.dart';
 
 const _put = 'PUT /api/v1/places/garage/picture';

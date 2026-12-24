@@ -55,7 +55,6 @@
       "metaWhenever": "Quand on veut · une fois",
       "loading": "Chargement des tâches…",
       "loadFailed": "Impossible de charger l'écran À faire.",
-      "retry": "Réessayer",
       "savedLater": "Enregistrée. Elle apparaîtra dans À faire le {{date}}.",
       "tooLate": "Ça ne peut plus être annulé.",
       "noteFailed": "Ça n'a pas marché. Réessaie dans un instant.",

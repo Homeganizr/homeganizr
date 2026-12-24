@@ -15,11 +15,11 @@ import '../../core/query/query.dart';
 import '../../core/query/write.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
+import '../../shell/shell.dart';
 import 'add_member_form.dart';
 import 'invites_query.dart';
-import 'members_writes.dart';
+import 'member_writes.dart';
 import 'parts/day_label.dart';
-import 'parts/keep_focus.dart';
 import 'parts/list_read.dart';
 
 /// The keys of the rows. Their nodes are kept by row and key.
@@ -43,9 +43,6 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
   /// For the keys of the invites.
   final _note = SharedNote();
 
-  /// So that two quick presses open one dialog.
-  final _removing = OnceGuard();
-
   /// One for each key of each row.
   final _nodes = <(String, _Key), FocusNode>{};
 
@@ -63,7 +60,6 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
     _minute.cancel();
     _form.dispose();
     _note.dispose();
-    _removing.dispose();
     for (final node in [_place, ..._nodes.values]) {
       node.dispose();
     }
@@ -77,10 +73,9 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
   /// The [key] of the row after [id], or else before it, among those of [now]. The name of a new member when there is
   /// none.
   FocusNode _nextTo(String id, _Key key, {required List<String> was, required List<String> now}) {
-    final at = was.indexOf(id);
-    for (final other in [...was.skip(at + 1), ...was.take(at).toList().reversed]) {
+    for (final other in neighboursOf(was, id).where(now.contains)) {
       final node = _node(other, key);
-      if (other != id && now.contains(other) && node.context != null) return node;
+      if (node.context != null) return node;
     }
     return _name;
   }
@@ -90,7 +85,12 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
     for (final id in was) {
       if (now.contains(id)) continue;
       for (final key in _Key.values) {
-        if (_nodes[(id, key)]?.hasPrimaryFocus ?? false) _nextTo(id, key, was: was, now: now).requestFocus();
+        final node = _nodes[(id, key)];
+        if (node == null || !node.hasPrimaryFocus) continue;
+        moveKeyboard(
+          _nextTo(id, key, was: was, now: now),
+          scope: node,
+        );
       }
     }
   }
@@ -121,7 +121,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
 
   Future<void> _sendAgain(Invite invite) async {
     final note = _note.start();
-    final outcome = await ref.read(membersWritesProvider).sendAgain(invite.id);
+    final outcome = await ref.read(memberWritesProvider).sendAgain(invite.id);
     if (!mounted) return;
     switch (outcome) {
       case Done():
@@ -136,18 +136,21 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
   Future<void> _withdraw(Invite invite) async {
     final note = _note.start();
     final was = _invitesOf(ref.read(waitingInvitesProvider).data);
-    final outcome = await ref.read(membersWritesProvider).withdraw(invite.id);
+    final outcome = await ref.read(memberWritesProvider).withdraw(invite.id);
     if (!mounted) return;
     switch (outcome) {
       case Done():
         announce(context.l10n.membersWithdrawn(name: invite.name));
-        if (!keyboardStillIn(_node(invite.id, _Key.withdraw)) && !_node(invite.id, _Key.resend).hasFocus) return;
-        final now = _invitesOf(ref.read(waitingInvitesProvider).data);
-        _nextTo(invite.id, _Key.resend, was: was, now: now).requestFocus();
       case Refused():
         note(inviteRefusal(context.l10n, outcome));
+        if (outcome.code != 'invite_not_found') return;
       case Dropped():
+        return;
     }
+    // Withdrawn, or gone already. Now, while the keyboard is still on the row: when the row goes, there is nothing to move.
+    if (!keyboardStillIn(_node(invite.id, _Key.withdraw)) && !_node(invite.id, _Key.resend).hasFocus) return;
+    final now = _invitesOf(ref.read(waitingInvitesProvider).data);
+    _nextTo(invite.id, _Key.resend, was: was, now: now).requestFocus();
   }
 
   /// [row] is the context of the member's row: the dialog closes by itself when the member is removed elsewhere.
@@ -163,15 +166,19 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
       keepLabel: texts.membersKeepKey,
       confirmLabel: texts.membersRemoveConfirmKey,
       failedText: texts.membersNoteFailed,
-      send: () => ref.read(membersWritesProvider).remove(member.id),
+      send: () => ref.read(memberWritesProvider).remove(member.id),
     );
     if (!mounted) return;
     final now = _membersOf(ref.read(householdMembersProvider).data);
+    final key = _node(member.id, _Key.remove);
     if (removed) {
       announce(texts.membersRemoved(name: member.name));
-      _nextTo(member.id, _Key.remove, was: was, now: now).requestFocus();
+      moveKeyboard(
+        _nextTo(member.id, _Key.remove, was: was, now: now),
+        scope: key,
+      );
     } else if (!now.contains(member.id)) {
-      _name.requestFocus();
+      moveKeyboard(_name, scope: key);
     }
   }
 
@@ -276,7 +283,7 @@ class _MembersPanelState extends ConsumerState<MembersPanel> {
               variant: ButtonVariant.discard,
               size: ButtonSize.sm,
               focusNode: _node(member.id, _Key.remove),
-              onPressed: () => unawaited(_removing.run(() => _remove(row, member))),
+              onPressed: () => unawaited(_remove(row, member)),
             ),
           ),
       ],

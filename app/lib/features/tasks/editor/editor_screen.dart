@@ -12,6 +12,7 @@ import '../../../core/query/write.dart';
 import '../../../design/design.dart';
 import '../../../shell/places.dart';
 import '../../../shell/shell.dart';
+import '../filter.dart';
 import '../now_query.dart';
 import 'editor_form.dart';
 import 'open_task_query.dart';
@@ -35,8 +36,6 @@ class EditorScreen extends ConsumerStatefulWidget {
 }
 
 class _EditorScreenState extends ConsumerState<EditorScreen> {
-  static final _id = RegExp(r'^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', caseSensitive: false);
-
   TaskForm? _form;
   final _saveNote = GlobalKey();
 
@@ -116,6 +115,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
       RefusedPart.lastDone => EditorField.lastDone,
       RefusedPart.end => EditorField.end,
       RefusedPart.rule => EditorField.rule,
+      null => null,
     },
     _ => null,
   };
@@ -125,7 +125,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
     final texts = context.l10n;
     final EditorScreen(:taskId, :origin) = widget;
     // An address that cannot name a task is a task that is not here. Nothing is asked.
-    final malformed = taskId != null && !_id.hasMatch(taskId);
+    final malformed = taskId != null && !isId(taskId);
     final now = ref.watch(nowTasksProvider);
     final members = ref.watch(householdMembersProvider);
     final places = ref.watch(householdPlacesProvider);
@@ -197,7 +197,7 @@ class _EditorScreenState extends ConsumerState<EditorScreen> {
                   child: ArcadeButton.link(
                     id: 'back',
                     label: texts.screensEditorBack,
-                    icon: ArcadeIcons.previous,
+                    icon: ArcadeIcons.back,
                     size: ButtonSize.sm,
                     url: origin.from,
                     onPressed: () => returnFromEditor(context, origin),

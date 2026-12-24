@@ -1,6 +1,6 @@
 // GENERATED CODE - DO NOT MODIFY BY HAND
 
-part of 'devices_writes.dart';
+part of 'device_writes.dart';
 
 // **************************************************************************
 // RiverpodGenerator
@@ -21,7 +21,7 @@ final class DeviceWritesProvider
         argument: null,
         retry: null,
         name: r'deviceWritesProvider',
-        isAutoDispose: true,
+        isAutoDispose: false,
         dependencies: null,
         $allTransitiveDependencies: null,
       );
@@ -48,4 +48,4 @@ final class DeviceWritesProvider
   }
 }
 
-String _$deviceWritesHash() => r'af3bd838eb5ca33e1e96e473350353a68b3869e8';
+String _$deviceWritesHash() => r'aa18c2ee2b15be33d4bb6064b8fead1f1b058692';

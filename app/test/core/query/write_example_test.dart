@@ -94,6 +94,27 @@ void main() {
       }
     });
 
+    coreTest('a server that is busy speaks for itself only when the write asks for its words', (core) async {
+      await open(core);
+      core.server.handlers[_delete] = (_) => refusal(503, 'unavailable');
+      Future<String?> words({required bool busyWords}) async {
+        final write = Provider<Future<Outcome<void>>>(
+          (ref) => writeDelete(
+            ref,
+            (api) => api.places.deletePlace(placeId: 'a'),
+            after: () {},
+            busyWords: busyWords,
+          ),
+        );
+        return (await core.done(core.container.read(write)) as Refused<void>).words;
+      }
+
+      expect(await words(busyWords: false), isNull);
+      expect(await words(busyWords: true), 'Server words.');
+      core.server.handlers[_delete] = (_) => refusal(500, 'internal');
+      expect(await words(busyWords: true), isNull);
+    });
+
     coreTest('a failure of the server or of the connection has no words', (core) async {
       final writes = await open(core);
       core.server.handlers[_rename] = (_) => refusal(500, 'internal');

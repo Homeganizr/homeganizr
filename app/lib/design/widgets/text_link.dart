@@ -53,7 +53,7 @@ class TextLink extends StatelessWidget {
         child: ArcadeText(
           text,
           style: style,
-          rule: TextRule(color, fromBaseline: 3 / style.fontSize!),
+          rule: TextRule(color, fromBaseline: 3 / style.fontSize!, width: 1),
         ),
       ),
     );

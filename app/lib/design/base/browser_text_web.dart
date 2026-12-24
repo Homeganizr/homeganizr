@@ -1,6 +1,28 @@
+import 'dart:async';
 import 'dart:js_interop';
 
 import 'package:flutter/widgets.dart';
+
+@JS('window.addEventListener')
+external void _listen(String type, JSFunction listener, bool capture);
+
+@JS('document.activeElement')
+external _Element? get _active;
+
+extension type _Event._(JSObject _) implements JSObject {
+  external JSObject? get target;
+  external _Element? get relatedTarget;
+  external void stopImmediatePropagation();
+}
+
+extension type _Element._(JSObject _) implements JSObject {
+  external String? get tagName;
+  external void focus(_FocusOptions options);
+}
+
+extension type _FocusOptions._(JSObject _) implements JSObject {
+  external factory _FocusOptions({bool preventScroll});
+}
 
 @JS('document.querySelectorAll')
 external _Inputs _findAll(String selector);
@@ -27,7 +49,7 @@ extension type _Inputs._(JSObject _) implements JSObject {
   external _Input item(int index);
 }
 
-extension type _Input._(JSObject _) implements JSObject {
+extension type _Input._(JSObject _) implements _Element {
   external bool get isConnected;
   external String get value;
   external set value(String text);
@@ -37,6 +59,8 @@ extension type _Input._(JSObject _) implements JSObject {
 
 /// Tells the browser's own `<input>` of a text field what a screen reader has to know. Flutter's web engine tells it only
 /// while the field has the focus: at any other time the input is empty, and it is read-only or not as it was then.
+///
+/// It also keeps the browser's focus in the field that has the app's. See [_keepFocus].
 class BrowserText {
   BrowserText({
     required this.id,
@@ -45,6 +69,7 @@ class BrowserText {
     required this.writes,
     required this._readOnly,
   }) {
+    _start();
     _all.add(this);
     controller.addListener(_sync);
     node.addListener(_sync);
@@ -98,6 +123,46 @@ class BrowserText {
     if (input.readOnly != _readOnly) input.readOnly = _readOnly;
     // The engine writes to the field that has the focus.
     if (writes && !node.hasFocus && input.value != controller.text) input.value = controller.text;
+  }
+
+  static bool _listening = false;
+
+  /// A pointer goes down just now. It may take the focus from a field.
+  static bool _pressing = false;
+
+  static void _start() {
+    if (_listening) return;
+    _listening = true;
+    _listen(
+      'mousedown',
+      ((JSObject _) {
+        _pressing = true;
+        Timer.run(() => _pressing = false);
+      }).toJS,
+      true,
+    );
+    // After a quick tap this comes first: the timer waits until the next frame is drawn.
+    _listen('mouseup', ((JSObject _) => _pressing = false).toJS, true);
+    _listen('blur', _keepFocus.toJS, true);
+  }
+
+  /// When a field closes its text connection, the web engine gives the browser's focus to the page, one turn later. It
+  /// does not look whether the field has opened a new connection meanwhile, as when it lost the focus and got it back:
+  /// the ring would stand around the field, and what is typed would go nowhere. The engine does not hear of that loss,
+  /// so its connection stays open, and the field gets the browser's focus back.
+  static void _keepFocus(_Event event) {
+    if (_pressing || event.relatedTarget?.tagName != 'FLUTTER-VIEW') return;
+    for (final field in _all) {
+      final input = field._own;
+      if (input != event.target || !field.node.hasFocus) continue;
+      event.stopImmediatePropagation();
+      scheduleMicrotask(() {
+        if (_active?.tagName == 'FLUTTER-VIEW' && field.node.hasFocus && input!.isConnected) {
+          input.focus(_FocusOptions(preventScroll: true));
+        }
+      });
+      return;
+    }
   }
 
   void dispose() {

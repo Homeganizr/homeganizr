@@ -13,4 +13,7 @@ class _OtherPrinter implements LabelPrinter {
 
   @override
   void save(Uint8List pdf, {required String fileName}) => throw UnsupportedError('no files');
+
+  @override
+  void forget() {}
 }

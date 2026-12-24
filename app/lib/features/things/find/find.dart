@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +11,7 @@ import '../../../core/household/place_tree.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/query/query.dart';
 import '../../../design/design.dart';
+import '../../../shell/shell.dart';
 import '../pictures/thumb.dart';
 import 'search_query.dart';
 
@@ -106,7 +106,8 @@ class _FindState extends ConsumerState<Find> {
   void _clearByKey() {
     _text.clear();
     _typed('');
-    WidgetsBinding.instance.addPostFrameCallback((_) => scheduleMicrotask(() => mounted ? _node.requestFocus() : null));
+    // Whatever has the focus: the member has just asked for an empty field.
+    moveKeyboard(_node, scope: FocusManager.instance.rootScope);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -181,11 +182,8 @@ class _FindState extends ConsumerState<Find> {
     final current = _term == asked && failure == null && answer.data != null;
     if (current) _sayCount(asked, found!.results.length);
 
-    return Semantics(
-      container: true,
-      explicitChildNodes: true,
-      identifier: 'section.found',
-      role: SemanticsRole.region,
+    return PageSection(
+      id: 'found',
       label: texts.findHeading,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -225,7 +223,7 @@ class _FindState extends ConsumerState<Find> {
               text: texts.findEmptyText,
               icon: ArcadeIcons.things,
               action: ArcadeButton(
-                id: 'find.clear',
+                id: 'found.clear',
                 label: texts.findClear,
                 size: ButtonSize.sm,
                 onPressed: _clearByKey,

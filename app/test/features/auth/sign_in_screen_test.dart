@@ -118,6 +118,42 @@ void main() {
     await core.wait();
   });
 
+  screenTest('what is typed after Enter, while the request is on its way, is kept', (core) async {
+    final held = Held();
+    core.server.handlers[_signIn] = held.call;
+    await openApp(core, '/signin');
+    await fill(core);
+    await core.tester.testTextInput.receiveAction(TextInputAction.go);
+    await core.wait();
+    expect(core.tester.getSemantics(password), isSemantics(isFocused: true, isReadOnly: false));
+    core.tester.testTextInput.enterText('correct horse battery');
+    await core.tester.testTextInput.receiveAction(TextInputAction.go);
+    await core.wait();
+    expect(core.server.count(_signIn), 1);
+    held.answer(refusal(401, 'wrong_credentials'));
+    await core.wait();
+    expect(fieldIn(core.tester, password).controller.text, 'correct horse battery');
+  });
+
+  screenTest('the app opens here without the focus on the heading; from another screen the heading has it', (
+    core,
+  ) async {
+    final router = await openApp(core, '/signin');
+    final heading = byId('heading.page');
+    expect(core.tester.getSemantics(heading), isSemantics(label: 'Welcome home', isFocused: false));
+    expect(core.tester.widget<Title>(find.byType(Title).last).title, 'Sign in · Homeganizr');
+    router.go('/forgot-password');
+    await core.wait();
+    router.go('/signin');
+    await core.wait();
+    expect(core.tester.getSemantics(heading), isSemantics(isFocused: true));
+  });
+
+  screenTest('nor when the app opens at an address that asks for a sign-in', (core) async {
+    await openApp(core, '/house');
+    expect(core.tester.getSemantics(byId('heading.page')), isSemantics(label: 'Welcome home', isFocused: false));
+  });
+
   for (final (what, answer, said) in <(String, Handler, String)>[
     ('a wrong password', (_) => refusal(401, 'wrong_credentials'), 'Server words.'),
     ('an address that cannot be one', (_) => refusal(422, 'invalid_email'), 'Server words.'),

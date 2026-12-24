@@ -4,6 +4,8 @@ import '../../../core/api/gen/homeganizr_api.dart';
 import '../../../core/live/live_event.dart';
 import '../../../core/query/query_hub.dart';
 import '../../../core/query/write.dart';
+import '../now_query.dart';
+import '../task_lists_query.dart';
 import 'open_task_query.dart';
 
 part 'task_writes.g.dart';
@@ -20,32 +22,54 @@ class TaskWrites {
     _ref,
     (api) => taskId == null ? api.tasks.createTask(body: input) : api.tasks.updateTask(taskId: taskId, body: input),
     after: (_) => _changed(),
+    busyWords: true,
   );
 
   /// Pauses or resumes a task, whatever is typed in the form.
-  Future<Outcome<SavedTask>> setPaused(String taskId, {required bool paused}) {
-    final open = openTaskProvider(taskId);
-    final lastRead = _ref.read(queryHubProvider).lastRead;
-    return write(
-      _ref,
-      (api) => paused ? api.tasks.pauseTask(taskId: taskId) : api.tasks.resumeTask(taskId: taskId),
-      after: (saved) {
-        // A read that started after this request can be newer than its answer: then the read stands.
-        // The getter that Riverpod names in its place does not exist yet.
-        // ignore: deprecated_member_use
-        if (saved != null && _ref.exists(open)) {
-          final shown = _ref.read(open);
-          if (shown.data case final task? when shown.readNumber <= lastRead) {
-            _ref.read(open.notifier).put(task.copyWith(paused: saved.paused), then: false);
-          }
+  Future<Outcome<SavedTask>> setPaused(String taskId, {required bool paused}) => write(
+    _ref,
+    (api) => paused ? api.tasks.pauseTask(taskId: taskId) : api.tasks.resumeTask(taskId: taskId),
+    after: (saved) {
+      final open = openTaskProvider(taskId);
+      // Also over a read that started after the request: nobody knows which of the two the server handled first, and
+      // the task is read again right after.
+      // The getter that Riverpod names in its place does not exist yet.
+      // ignore: deprecated_member_use
+      if (saved != null && _ref.exists(open)) {
+        if (_ref.read(open).data case final task?) {
+          _ref.read(open.notifier).put(task.copyWith(paused: saved.paused), then: false);
         }
-        _changed();
-      },
-    );
-  }
+      }
+      _changed();
+    },
+    busyWords: true,
+  );
 
-  Future<Outcome<void>> delete(String taskId) =>
-      writeDelete(_ref, (api) => api.tasks.deleteTask(taskId: taskId), after: _changed);
+  /// The task leaves All tasks and Now at once. Upcoming keeps no answer to show it from.
+  Future<Outcome<void>> delete(String taskId) => writeDelete(
+    _ref,
+    (api) => api.tasks.deleteTask(taskId: taskId),
+    after: _changed,
+    shown: [
+      _ref
+          .read(taskListChangesProvider.notifier)
+          .lay(
+            taskId,
+            (lists) => lists.copyWith(
+              running: lists.running.where((task) => task.id != taskId).toList(),
+              paused: lists.paused.where((task) => task.id != taskId).toList(),
+            ),
+          ),
+      _ref.read(nowChangesProvider.notifier).lay(taskId, (now) {
+        List<NowEntry> others(List<NowEntry> entries) => entries.where((entry) => entry.taskId != taskId).toList();
+        return now.copyWith(
+          dueToday: others(now.dueToday),
+          stillOpen: others(now.stillOpen),
+          anyTime: others(now.anyTime),
+        );
+      }),
+    ],
+  );
 
   void _changed() => _ref.read(queryHubProvider).event(LiveEvent.tasks);
 }

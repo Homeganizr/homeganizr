@@ -111,13 +111,13 @@ void main() {
   itemsTest('a row that leaves running low is announced, and the focus goes to the next name', (core) async {
     serve(core);
     await openApp(core, _lowUrl, me: member());
-    await tabTo(core, 'link.bulbs');
+    await tabTo(core.tester, 'link.bulbs');
     heard(core);
     core.server.handlers[_low] = (_) => json(200, sent.low([_fuses]));
     core.socket.say('items.changed');
     await core.wait();
     expect(heard(core), ['Bulbs is no longer on the list.']);
-    expect(isFocused(core, 'link.fuses'), isTrue);
+    expect(isFocused(core.tester, 'link.fuses'), isTrue);
   });
 
   /// Counting "Bulbs" up takes it off the list: 2 of 3.
@@ -132,7 +132,7 @@ void main() {
   itemsTest('"+" shows the new count, and the row leaves once the server has answered', (core) async {
     serveCounts(core);
     await openApp(core, _lowUrl, me: member());
-    await tabTo(core, 'button.more.bulbs');
+    await tabTo(core.tester, 'button.more.bulbs');
     heard(core);
     await core.tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await core.wait();
@@ -141,7 +141,7 @@ void main() {
     expect(byId('row.bulbs'), findsNothing);
     expect(heard(core), ['Bulbs: 3', 'Bulbs is no longer on the list.']);
     // The name, not the key: one more press must not count another item.
-    expect(isFocused(core, 'link.fuses'), isTrue);
+    expect(isFocused(core.tester, 'link.fuses'), isTrue);
   });
 
   itemsTest('a second tap just after a row left does not count the row that moved up', (core) async {
@@ -162,7 +162,7 @@ void main() {
   itemsTest('a key held on a row that leaves is released, so its presses are still sent', (core) async {
     serveCounts(core);
     await openApp(core, _lowUrl, me: member());
-    await tabTo(core, 'button.more.bulbs');
+    await tabTo(core.tester, 'button.more.bulbs');
     await core.tester.sendKeyDownEvent(LogicalKeyboardKey.enter);
     await core.tester.sendKeyRepeatEvent(LogicalKeyboardKey.enter);
     await core.wait();
