@@ -6,11 +6,12 @@ import '../../shell/shell.dart';
 import 'all_tasks_screen.dart';
 import 'editor/editor_screen.dart';
 import 'now_screen.dart';
+import 'upcoming_screen.dart';
 
 /// Now, Upcoming, All tasks and the editor. Only a member sees them. `/tasks/new` stands before `/tasks/:taskId`.
 List<RouteBase> get tasksRoutes => [
   screenRoute('/now', (context, state) => const NowScreen()),
-  screenRoute('/upcoming', (context, state) => ComingScreen(title: (texts) => texts.screensUpcomingTitle)),
+  screenRoute('/upcoming', (context, state) => const UpcomingScreen()),
   screenRoute('/tasks', (context, state) => const AllTasksScreen()),
   screenRoute(
     '/tasks/new',

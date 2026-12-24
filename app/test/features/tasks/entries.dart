@@ -109,12 +109,24 @@ Map<String, Object?> upcomingEntry(
   Map<String, Object?> schedule = oneOff,
   String? occurrence,
   bool plain = false,
+  bool deadline = false,
+  String? time,
+  Map<String, Object?>? assignee,
+  Map<String, Object?>? place,
 }) => {
-  'task': {'id': 't-$title', 'title': title, 'schedule': schedule},
+  'task': {
+    'id': 't-$title',
+    'title': title,
+    'schedule': schedule,
+    'time_of_day': ?time,
+    'assignee': ?assignee,
+    'place': ?place,
+    'room': ?place,
+  },
   'entry': {
     'task_id': 't-$title',
     if (!plain) 'occurrence_id': occurrence ?? 'o-$title',
     'actionable': !plain,
-    'deadline': false,
+    'deadline': deadline,
   },
 };
