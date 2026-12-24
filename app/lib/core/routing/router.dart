@@ -10,6 +10,7 @@ import '../../features/tasks/routes.dart';
 import '../../features/things/routes.dart';
 import '../../shell/not_found_screen.dart';
 import '../build_flags.dart';
+import '../device/device.dart';
 import '../session/session.dart';
 import 'gates.dart';
 
@@ -20,6 +21,7 @@ part 'router.g.dart';
 GoRouter router(Ref ref) {
   final router = GoRouter(
     initialLocation: opensOnComponentSheet ? componentsPath : '/',
+    initialExtra: ref.read(openedWithProvider),
     routes: [
       GoRoute(path: '/', redirect: (context, state) => opensOnComponentSheet ? componentsPath : '/now'),
       if (hasComponentSheet) ...componentsSheetRoutes,
