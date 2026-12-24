@@ -970,6 +970,8 @@
   "pictureUnremoved": "La photo de « {name} » n'a peut-être pas été retirée.",
   "pictureDismiss": "Fermer",
   "pictureRetry": "Réessaie dans un instant.",
+  "labelDownload": "Télécharger",
+  "labelFailed": "L'étiquette n'a pas pu être créée. Réessaie dans un instant.",
   "comingText": "Cet écran n'est pas encore dans l'application.",
   "notFoundTitle": "Il n'y a pas de page ici",
   "notFoundText": "Cette adresse ne mène à aucune page de Homeganizr.",

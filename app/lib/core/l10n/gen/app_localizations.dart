@@ -5915,6 +5915,18 @@ abstract class AppLocalizations {
   /// **'Try again in a moment.'**
   String get pictureRetry;
 
+  /// label.download
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get labelDownload;
+
+  /// label.failed
+  ///
+  /// In en, this message translates to:
+  /// **'The label could not be made. Try again in a moment.'**
+  String get labelFailed;
+
   /// coming.text
   ///
   /// In en, this message translates to:

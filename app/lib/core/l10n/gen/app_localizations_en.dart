@@ -3377,6 +3377,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pictureRetry => 'Try again in a moment.';
 
   @override
+  String get labelDownload => 'Download';
+
+  @override
+  String get labelFailed => 'The label could not be made. Try again in a moment.';
+
+  @override
   String get comingText => 'This screen is not in the app yet.';
 
   @override

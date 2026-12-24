@@ -57,7 +57,7 @@ final class DioProvider extends $FunctionalProvider<Dio, Dio, Dio>
   }
 }
 
-String _$dioHash() => r'6c99112a6cd6c6863b4f6e21535be940b811276e';
+String _$dioHash() => r'26ad6bfce9aeab4bf70d833b5bb53e2a5d9795cc';
 
 /// The client made from api/openapi.yaml. A call throws a [RequestFailure].
 

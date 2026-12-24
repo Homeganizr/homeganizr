@@ -3403,6 +3403,12 @@ class AppLocalizationsFr extends AppLocalizations {
   String get pictureRetry => 'Réessaie dans un instant.';
 
   @override
+  String get labelDownload => 'Télécharger';
+
+  @override
+  String get labelFailed => 'L\'étiquette n\'a pas pu être créée. Réessaie dans un instant.';
+
+  @override
   String get comingText => 'Cet écran n\'est pas encore dans l\'application.';
 
   @override

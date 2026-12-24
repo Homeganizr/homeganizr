@@ -10,6 +10,9 @@ enum ArcadeIcons {
   grip('M3 1h3v3H3zM10 1h3v3h-3zM3 6h3v3H3zM10 6h3v3h-3zM3 11h3v3H3zM10 11h3v3h-3z'),
   time('M1 1h14v14H1zM3 3v10h10V3zM7 4h2v4h3v2H7z', evenOdd: true),
   add('M6 1h4v5h5v4h-5v5H6v-5H1V6h5z'),
+
+  /// The arrow of a key that leads back ("◄" in the React app).
+  back('M12 2v12L3 8z'),
   search('M2 2h8v2H4v6H2zM4 10h6v2H4zM10 4h2v6h-2zM12 12h2v2h-2zM10 10h2v2h-2z');
 
   const ArcadeIcons(this.d, {this.evenOdd = false});

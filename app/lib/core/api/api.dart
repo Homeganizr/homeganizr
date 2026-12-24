@@ -6,6 +6,7 @@ import '../device/server_clock.dart';
 import '../l10n/language.dart';
 import '../session/session_epoch.dart';
 import 'gen/homeganizr_api.dart';
+import 'keepalive.dart';
 import 'server_message.dart';
 
 part 'api.g.dart';
@@ -22,6 +23,7 @@ const _sentIn = 'homeganizr.session';
 @Riverpod(keepAlive: true)
 Dio dio(Ref ref) {
   final dio = Dio(BaseOptions(baseUrl: apiOrigin));
+  dio.httpClientAdapter = withKeepalive(dio.httpClientAdapter);
   dio.interceptors.add(
     InterceptorsWrapper(
       onRequest: (options, handler) {
