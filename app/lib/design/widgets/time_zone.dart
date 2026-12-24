@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../base/arcade_text.dart';
 import '../base/bleed.dart';
+import '../base/input_modality.dart';
 import '../theme.dart';
 import 'button.dart';
 import 'select.dart';
@@ -47,7 +48,7 @@ class TimeZoneRow extends StatelessWidget {
 }
 
 /// The choice of a time zone: a label over a select of full zone names, and the keys under it.
-class TimeZonePicker extends StatelessWidget {
+class TimeZonePicker extends StatefulWidget {
   const TimeZonePicker({
     super.key,
     this.id = 'time-zone',
@@ -83,24 +84,39 @@ class TimeZonePicker extends StatelessWidget {
   final List<Widget> children;
 
   @override
+  State<TimeZonePicker> createState() => _TimeZonePickerState();
+}
+
+class _TimeZonePickerState extends State<TimeZonePicker> {
+  @override
+  void initState() {
+    super.initState();
+    // It opens in the place of the key that was pressed and takes its focus: the ring shows where that went, after a
+    // click too, as in a browser.
+    if (widget.focusNode != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => InputModality.instance.keyboard.value = true);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     spacing: 6,
     children: [
-      ExcludeSemantics(child: ArcadeText(label, style: context.type.fieldLabel)),
+      ExcludeSemantics(child: ArcadeText(widget.label, style: context.type.fieldLabel)),
       ArcadeSelect(
-        id: id,
-        label: label,
+        id: widget.id,
+        label: widget.label,
         block: true,
-        busy: busy,
-        focusNode: focusNode,
-        invalidBecause: invalidBecause,
-        options: [?alternate, for (final zone in zones) SelectOption(zone)],
-        value: value,
-        onChanged: onChanged,
+        busy: widget.busy,
+        focusNode: widget.focusNode,
+        invalidBecause: widget.invalidBecause,
+        options: [?widget.alternate, for (final zone in widget.zones) SelectOption(zone)],
+        value: widget.value,
+        onChanged: widget.onChanged,
       ),
-      ...children,
+      ...widget.children,
     ],
   );
 }

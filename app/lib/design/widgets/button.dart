@@ -113,20 +113,21 @@ class ArcadeButton extends StatelessWidget {
   final bool tallTarget;
 
   /// For one sign in place of a word, as the "−" and "+" beside a quantity: 40px wide, with a larger sign. Give it a
-  /// [semanticLabel], and [ButtonSize.sm]. With an [icon], that is the sign, and the [label] is read but not drawn.
+  /// [semanticLabel], and [ButtonSize.sm]. One with [expanded] is narrower, with a smaller sign. With an [icon], that is the sign, and the [label] is read but not drawn.
   final bool square;
   final String? linkUrl;
 
   double get _depth => size == ButtonSize.sm ? ArcadeDepth.sm : ArcadeDepth.md;
+  double get _squareWidth => expanded == null ? 40 : 36;
   double get _fontSize => switch (size) {
-    _ when square => 18,
+    _ when square && expanded == null => 18,
     ButtonSize.sm => 12,
     ButtonSize.md => 14,
     ButtonSize.lg => 16,
   };
   double get _padding => switch (size) {
     _ when square => 0,
-    ButtonSize.sm => icon == null ? 12 : 10,
+    ButtonSize.sm => icon == null || icon == ArcadeIcons.back ? 12 : 10,
     ButtonSize.md => 18,
     ButtonSize.lg => 24,
   };
@@ -176,8 +177,8 @@ class ArcadeButton extends StatelessWidget {
         final key = Face(
           look: face,
           ringed: state.focused,
-          minWidth: square ? 40 : 0,
-          maxWidth: square ? 40 : double.infinity,
+          minWidth: square ? _squareWidth : 0,
+          maxWidth: square ? _squareWidth : double.infinity,
           minHeight: _height,
           padding: EdgeInsets.symmetric(horizontal: _padding),
           child: Align(

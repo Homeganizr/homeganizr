@@ -1,3 +1,7 @@
+/// In the editor's address after a sign-in: where the editor returns to. Anybody can write one, so read it through
+/// [returnPath].
+const wayBackParameter = 'back';
+
 /// The address to open after a sign-in: [from], only when it is an address of this app, or else Now.
 ///
 /// It can come from a link that somebody made up. So it has to start with one slash and hold no character that a

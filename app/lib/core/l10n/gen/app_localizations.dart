@@ -5927,12 +5927,6 @@ abstract class AppLocalizations {
   /// **'The label could not be made. Try again in a moment.'**
   String get labelFailed;
 
-  /// coming.text
-  ///
-  /// In en, this message translates to:
-  /// **'This screen is not in the app yet.'**
-  String get comingText;
-
   /// notFound.title
   ///
   /// In en, this message translates to:

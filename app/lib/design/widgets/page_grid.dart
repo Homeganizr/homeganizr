@@ -10,8 +10,10 @@ import '../theme.dart';
 ///
 /// It also lets the texts of the page be selected, as a browser does. Put one around the content of a screen.
 class PageGrid extends StatefulWidget {
-  const PageGrid({super.key, required this.child});
+  const PageGrid({super.key, this.selectable = true, required this.child});
 
+  /// False where no overlay stands above it: the menu of a selection needs one.
+  final bool selectable;
   final Widget child;
 
   @override
@@ -28,7 +30,7 @@ class _PageGridState extends State<PageGrid> {
   @override
   void initState() {
     super.initState();
-    if (kIsWeb) _looking = Timer.periodic(const Duration(milliseconds: 50), _dropNamelessStop);
+    if (kIsWeb && widget.selectable) _looking = Timer.periodic(const Duration(milliseconds: 50), _dropNamelessStop);
   }
 
   /// In a browser, [SelectionArea] lays an element of the browser under the page, for the menu of the right button. It
@@ -63,7 +65,7 @@ class _PageGridState extends State<PageGrid> {
         }
         return false;
       },
-      child: SelectionArea(focusNode: _text, child: widget.child),
+      child: widget.selectable ? SelectionArea(focusNode: _text, child: widget.child) : widget.child,
     ),
   );
 }

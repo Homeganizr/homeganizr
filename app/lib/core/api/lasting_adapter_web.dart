@@ -17,8 +17,9 @@ class _LastingAdapter implements HttpClientAdapter {
 
   @override
   Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) {
-    if (options.extra[lastsBeyondPage] != true) return _other.fetch(options, requestStream, cancelFuture);
-    return _fetchLasting(options, cancelFuture);
+    if (options.extra[lastsBeyondPage] == true) return _fetchLasting(options, cancelFuture);
+    if (requestStream != null) return fetchWithBody(_other, options, requestStream, cancelFuture);
+    return _other.fetch(options, requestStream, cancelFuture);
   }
 
   @override

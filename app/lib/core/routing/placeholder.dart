@@ -1,6 +1,10 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show Scaffold;
 
-/// Stands in for a screen that is not built yet: a line of text, without any design. Delete it with its last use.
+import '../../design/design.dart';
+
+/// Stands in the place of a screen while the app asks who is signed in, and, with an [action], when it could not find
+/// out.
 class PlaceholderPage extends StatelessWidget {
   const PlaceholderPage(this.text, {super.key, this.action, this.onAction});
 
@@ -10,13 +14,30 @@ class PlaceholderPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    body: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(text),
-          if (action case final action?) TextButton(onPressed: onAction, child: Text(action)),
-        ],
+    body: PageScroll(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: ArcadeSpace.s7) + MediaQuery.paddingOf(context),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: 480,
+            child: action == null
+                ? LoadingLine(text, id: 'session')
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: ArcadeSpace.s4,
+                    children: [
+                      ArcadeText(text, style: context.type.bodyDim),
+                      ArcadeButton(
+                        id: 'session.retry',
+                        label: action!,
+                        variant: ButtonVariant.primary,
+                        onPressed: onAction,
+                      ),
+                    ],
+                  ),
+          ),
+        ),
       ),
     ),
   );

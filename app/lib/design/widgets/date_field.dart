@@ -35,7 +35,7 @@ class DateWords {
   /// How to write a date: "dd/mm/yyyy".
   final String placeholder;
 
-  /// The key that opens the calendar, and the bar of the calendar.
+  /// The sign that opens the calendar, and the bar of the calendar.
   final String choose;
   final String previousMonth;
   final String nextMonth;
@@ -79,7 +79,7 @@ class ArcadeDateField extends StatelessWidget {
     this.focusNode,
   });
 
-  /// Its name for tests: `field.<id>`, and `button.<id>.pick` for the key beside it.
+  /// Its name for tests: `field.<id>`, and `button.<id>.pick` for the sign in it.
   final String id;
   final String label;
   final DateWords words;
@@ -101,6 +101,9 @@ class ArcadeDateField extends StatelessWidget {
   final String? hint;
   final String? error;
   final String? invalidBecause;
+
+  /// The label is read but not drawn: the field stands in a line of bold words that say what it is. It is bold too, and
+  /// only as wide as a date.
   final bool hideLabel;
   final bool enabled;
   final bool busy;
@@ -129,6 +132,8 @@ class ArcadeDateField extends StatelessWidget {
     focusNode: focusNode,
     keyboardType: TextInputType.number,
     inputFormatters: const [_Slashes()],
+    fits: hideLabel ? '30/12/2026' : null,
+    minWidth: 172,
   );
 
   Future<String?> _pick(BuildContext context) => showArcadeDialog<String>(

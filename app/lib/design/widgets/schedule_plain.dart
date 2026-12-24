@@ -203,7 +203,7 @@ class SchedulePlain extends StatelessWidget {
                   TextSpan(text: date.date),
                   if (date.today case final word?)
                     TextSpan(
-                      text: '   · $word',
+                      text: '  · $word',
                       style: TextStyle(fontSize: 14, color: colors.stateSoft),
                     ),
                 ],

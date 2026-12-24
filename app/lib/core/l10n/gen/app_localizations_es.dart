@@ -3409,9 +3409,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get labelFailed => 'No se pudo crear la etiqueta. Inténtalo de nuevo en un momento.';
 
   @override
-  String get comingText => 'Esta pantalla todavía no está en la aplicación.';
-
-  @override
   String get notFoundTitle => 'Aquí no hay ninguna página';
 
   @override

@@ -8,7 +8,11 @@ import 'package:material_ui/material_ui.dart';
 import '../support.dart';
 
 void main() {
-  Widget opener(Future<void> Function() onConfirm, [void Function(bool)? onAnswer]) => Builder(
+  Widget opener(
+    Future<void> Function() onConfirm, [
+    void Function(bool)? onAnswer,
+    String text = 'This cannot be undone.',
+  ]) => Builder(
     builder: (context) => ArcadeButton(
       id: 'open',
       label: 'Open',
@@ -18,7 +22,7 @@ void main() {
           id: 'delete',
           barLabel: 'Delete task',
           title: 'Delete this task?',
-          text: 'This cannot be undone.',
+          text: text,
           keepLabel: 'Keep it',
           confirmLabel: 'Delete task',
           onConfirm: onConfirm,
@@ -75,6 +79,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(byId('dialog.delete'), findsNothing);
     expect(answered, isTrue);
+  });
+
+  testWidgets('two presses before the next frame open one dialog, also from a navigator inside the page', (
+    tester,
+  ) async {
+    for (final nested in [false, true]) {
+      final answers = <bool>[];
+      final key = opener(() async {}, answers.add);
+      await pumpDesign(
+        tester,
+        nested
+            ? Navigator(
+                key: const ValueKey('inner'),
+                onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (_, _, _) => Center(child: key)),
+              )
+            : key,
+      );
+      // With the keyboard: Flutter itself drops a second tap.
+      await tab(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(byId('dialog.delete'), findsOneWidget);
+      expect(answers, [false]);
+      await tester.tap(byId('button.delete.confirm'));
+      await tester.pumpAndSettle();
+      expect(byId('dialog.delete'), findsNothing);
+      expect(answers, [false, true]);
+      // It opens again.
+      await open(tester);
+      expect(byId('dialog.delete'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('on a phone it stands 20px from both sides, its slab beside it', (tester) async {
+    Rect box() => tester.getRect(find.descendant(of: byId('dialog.delete'), matching: find.byType(Face)).first);
+    await pumpDesign(tester, opener(() async {}), size: const Size(375, 812));
+    await open(tester);
+    expect((box().left, box().right), (20, 355));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await pumpDesign(tester, opener(() async {}), size: const Size(1280, 800));
+    await open(tester);
+    expect((box().left, box().right), (416, 856));
+  });
+
+  testWidgets('each line of its text is a paragraph, 10px from the one before', (tester) async {
+    await pumpDesign(tester, opener(() async {}, null, 'It is gone then.\nThis cannot be undone.'));
+    await open(tester);
+    Rect at(String text) => tester.getRect(find.widgetWithText(DialogText, text));
+    expect(at('This cannot be undone.').top - at('It is gone then.').bottom, 10);
   });
 
   testWidgets('when it fails the dialog stays and says so', (tester) async {

@@ -20,6 +20,7 @@ extension type _Element._(JSObject _) implements JSObject {
   @JS('closest')
   external _Element? find(String selector);
   external void removeAttribute(String name);
+  external String? getAttribute(String name);
   external void focus(_FocusOptions options);
   external bool get isConnected;
 }
@@ -46,6 +47,19 @@ external String _escape(String text);
 /// focus would stay on the control before it, and a screen reader would say nothing.
 void focusInBrowser(String identifier) =>
     _find('[flt-semantics-identifier="${_escape(identifier)}"]')?.focus(_FocusOptions(preventScroll: true));
+
+/// The names of the controls that leave the browser's focus where it is when a pointer presses them.
+final browserFocusKeepers = <String>{};
+
+/// The one of [browserFocusKeepers] that a pointer went down on.
+String? _keeperDown;
+
+String? _keeperAt(_Event event) {
+  final target = event.target;
+  if (browserFocusKeepers.isEmpty || target?.closest == null) return null;
+  final name = target!.find('[flt-semantics-identifier]')?.getAttribute('flt-semantics-identifier');
+  return browserFocusKeepers.contains(name) ? name : null;
+}
 
 bool _done = false;
 
@@ -78,6 +92,24 @@ void preparePresses() {
       final target = event.target;
       if (target?.closest == null || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (target!.find('flt-semantics-host a[href], a[href][id^="flt-semantic-node"]') != null) event.preventDefault();
+    }).toJS,
+    true,
+  );
+  _listen(
+    'mousedown',
+    ((_Event event) {
+      _keeperDown = _keeperAt(event);
+      if (_keeperDown != null) event.preventDefault();
+    }).toJS,
+    true,
+  );
+  // The web engine gives the focus to what is clicked. The app has seen the pointer already; a click without one, from a
+  // screen reader, goes through.
+  _listen(
+    'click',
+    ((_Event event) {
+      if (_keeperDown != null && _keeperAt(event) == _keeperDown) event.stopPropagation();
+      _keeperDown = null;
     }).toJS,
     true,
   );

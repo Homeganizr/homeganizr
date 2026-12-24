@@ -78,7 +78,12 @@ class ArcadeText extends StatelessWidget {
       baseline: (centred ? lead : lead.floorToDouble()) + font.ascent,
       pixel: 1 / MediaQuery.devicePixelRatioOf(context),
       rule: switch (link) {
-        (final link, final range) => TextRule(link.style!.color!, fromBaseline: 3 / style.fontSize!, range: range),
+        (final link, final range) => TextRule(
+          link.style!.color!,
+          fromBaseline: 3 / style.fontSize!,
+          width: 1,
+          range: range,
+        ),
         null => rule,
       },
       fontSize: size,

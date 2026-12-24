@@ -141,42 +141,45 @@ class _CrashScreenState extends ConsumerState<CrashScreen> {
       color: colors.surfacePage,
       child: Scaffold(
         backgroundColor: colors.surfacePage,
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(ArcadeSpace.s5),
-              child: Semantics(
-                container: true,
-                explicitChildNodes: true,
-                role: SemanticsRole.main,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 512),
-                  child: Face(
-                    look: FaceLook(
-                      face: colors.surfaceCard,
-                      edge: colors.borderKey,
-                      radius: ArcadeRadius.md,
-                      shadows: [CssShadow.slab(ArcadeDepth.lg, colors.surfaceWell)],
-                    ),
-                    padding: const EdgeInsets.all(ArcadeSpace.s5),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        FocusTarget(
-                          node: _heading,
-                          child: Heading(texts.crashFallbackTitle, look: HeadingLook.h1, level: 1, id: 'page'),
-                        ),
-                        const SizedBox(height: ArcadeSpace.s5),
-                        if (narrow)
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            spacing: ArcadeSpace.s4,
-                            children: keys,
-                          )
-                        else
-                          Wrap(spacing: ArcadeSpace.s4, runSpacing: ArcadeSpace.s4, children: keys),
-                      ],
+        body: PageGrid(
+          selectable: false,
+          child: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(ArcadeSpace.s5),
+                child: Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  role: SemanticsRole.main,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 512),
+                    child: Face(
+                      look: FaceLook(
+                        face: colors.surfaceCard,
+                        edge: colors.borderKey,
+                        radius: ArcadeRadius.md,
+                        shadows: [CssShadow.slab(ArcadeDepth.lg, colors.surfaceWell)],
+                      ),
+                      padding: const EdgeInsets.all(ArcadeSpace.s5),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          FocusTarget(
+                            node: _heading,
+                            child: Heading(texts.crashFallbackTitle, look: HeadingLook.h1, level: 1, id: 'page'),
+                          ),
+                          const SizedBox(height: ArcadeSpace.s5),
+                          if (narrow)
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              spacing: ArcadeSpace.s4,
+                              children: keys,
+                            )
+                          else
+                            Wrap(spacing: ArcadeSpace.s4, runSpacing: ArcadeSpace.s4, children: keys),
+                        ],
+                      ),
                     ),
                   ),
                 ),

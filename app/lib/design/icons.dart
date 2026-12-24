@@ -14,7 +14,10 @@ enum ArcadeIcons {
   add('M6 1h4v5h5v4h-5v5H6v-5H1V6h5z'),
 
   /// The arrow of a key that leads back ("◄" in the React app).
-  back('M12 2v12L3 8z'),
+  back('M12.6 3v10L2 8z'),
+
+  /// Empties a search field.
+  clear('M3.6 1L8 5.4L12.4 1L15 3.6L10.6 8L15 12.4L12.4 15L8 10.6L3.6 15L1 12.4L5.4 8L1 3.6z'),
   search('M2 2h8v2H4v6H2zM4 10h6v2H4zM10 4h2v6h-2zM12 12h2v2h-2zM10 10h2v2h-2z');
 
   const ArcadeIcons(this.d, {this.evenOdd = false});

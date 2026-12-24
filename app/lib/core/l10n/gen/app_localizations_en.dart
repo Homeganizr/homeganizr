@@ -3383,9 +3383,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get labelFailed => 'The label could not be made. Try again in a moment.';
 
   @override
-  String get comingText => 'This screen is not in the app yet.';
-
-  @override
   String get notFoundTitle => 'There is no page here';
 
   @override

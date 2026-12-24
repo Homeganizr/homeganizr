@@ -4725,10 +4725,6 @@
   "@labelFailed": {
     "description": "label.failed"
   },
-  "comingText": "This screen is not in the app yet.",
-  "@comingText": {
-    "description": "coming.text"
-  },
   "notFoundTitle": "There is no page here",
   "@notFoundTitle": {
     "description": "notFound.title"

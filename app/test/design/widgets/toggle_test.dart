@@ -40,7 +40,7 @@ void main() {
     expect(lookOf(tester, toggle).edge, colors.actionFace);
   });
 
-  testWidgets('one without effect keeps its state and presses, but does not light', (tester) async {
+  testWidgets('one without effect keeps its state and presses, but its frame does not light', (tester) async {
     final asked = <bool>[];
     await pumpDesign(
       tester,
@@ -48,6 +48,9 @@ void main() {
     );
     expect(thumb(tester).shift, const Offset(29, 0));
     expect(lookOf(tester, toggle).edge, colors.borderLine);
+    // On and off can still be told apart.
+    expect(thumb(tester).face, colors.actionFace);
+    expect(thumb(tester).shadows, isNotEmpty);
     expect(tester.getSemantics(byId('toggle.a')), isSemantics(isToggled: true, isEnabled: true, hint: 'Off'));
     await tester.tap(toggle);
     expect(asked, [false]);

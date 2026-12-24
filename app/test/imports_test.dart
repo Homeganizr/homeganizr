@@ -16,15 +16,14 @@ const _allowed = {
   // core/, so they stand here.
   'lib/core/query/confirm_write.dart -> lib/design/design.dart',
   'lib/core/household/member_color.dart -> lib/design/design.dart',
+  // The page of the gate, before any screen: who is signed in is not known yet.
+  'lib/core/routing/placeholder.dart -> lib/design/design.dart',
   // The frame moves the focus and has to know whether the keyboard was used. No screen needs these parts.
   'lib/shell/route_change.dart -> lib/design/base/input_modality.dart',
   'lib/shell/route_change.dart -> lib/design/base/page_text.dart',
   // A picture that was not sent is said on every screen, wherever the person has gone since.
   'lib/shell/notes/picture_slot.dart -> lib/features/things/pictures/pictures.dart',
   'lib/shell/notes/picture_slot.dart -> lib/features/things/pictures/unsent.dart',
-  // Two files of plain logic that need one class of design/ each.
-  'lib/features/tasks/undo_window.dart -> lib/design/tokens.dart',
-  'lib/features/tasks/editor/task_form.dart -> lib/design/once_guard.dart',
   // The place choice serves every feature.
   'lib/features/tasks/editor/place_field.dart -> lib/features/things/place_picker/place_picker.dart',
   // The rules for a password are the same at sign-in and in House.

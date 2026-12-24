@@ -30,6 +30,9 @@ class _RouteChangeState extends State<RouteChange> {
   String? _path;
   String? _title;
 
+  /// Whether a first heading was shown. Before that the app is still opening, also when the gate leads to sign-in.
+  bool _opened = false;
+
   /// A new screen is open, and its heading has not had the focus yet.
   bool _wanted = false;
 
@@ -83,7 +86,7 @@ class _RouteChangeState extends State<RouteChange> {
   void _onRoute() {
     final path = widget.router.routerDelegate.currentConfiguration.uri.path;
     if (path == _path) return;
-    _wanted = _path != null;
+    _wanted = _opened;
     _path = path;
     _before = FocusManager.instance.primaryFocus;
     WidgetsBinding.instance.ensureVisualUpdate();
@@ -97,6 +100,7 @@ class _RouteChangeState extends State<RouteChange> {
   void _follow() {
     if (!mounted) return;
     final heading = _headings.where((heading) => heading.isOnTop).lastOrNull;
+    _opened = _opened || heading != null;
     if (heading?.widget.title != _title) setState(() => _title = heading?.widget.title);
     if (!_wanted || heading == null) return;
     _wanted = false;

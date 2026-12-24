@@ -26,19 +26,25 @@ final class Done<T> extends Outcome<T> {
 final class Refused<T> extends Outcome<T> implements Exception {
   const Refused({this.words, this.status, this.code, this.field});
 
-  factory Refused._of(Object error) => switch (error) {
+  factory Refused._of(Object error, {required bool busyWords}) => switch (error) {
     ServerMessage(isExpectedRefusal: true, :final text, :final status, :final code, :final field) => Refused(
       words: text,
       status: status,
       code: code,
       field: field,
     ),
+    ServerMessage(:final text, :final status, code: 'unavailable') when busyWords => Refused(
+      words: text,
+      status: status,
+      code: 'unavailable',
+    ),
     ServerMessage(:final status, :final code) => Refused(status: status, code: code),
     UnexpectedAnswer(:final status) => Refused(status: status),
     _ => const Refused(),
   };
 
-  /// The server's own words for a refusal made on purpose. Null for any other failure: show the screen's general line.
+  /// The server's own words for a refusal made on purpose, and with `busyWords` of [write] also for a server that is
+  /// busy. Null for any other failure: show the screen's general line.
   final String? words;
 
   final int? status;
@@ -66,11 +72,15 @@ final class Dropped<T> extends Outcome<T> {
 ///
 /// [shown] holds the changes on screen for this write ([Changes.lay]). They wait for their turn, stay until the queries
 /// have caught up, and go when the write is refused.
+///
+/// With [busyWords], a server that is busy for a moment (`unavailable`) speaks for itself too: `Refused.words` has its
+/// words. The tasks, the members and the invites do this, as in the React app.
 Future<Outcome<T>> write<T>(
   Ref ref,
   Future<T> Function(HomeganizrApi api) send, {
   required void Function(T? data) after,
   List<LaidChange<Object>> shown = const [],
+  bool busyWords = false,
 }) async {
   // The provider may have no listener: it stays until the answer.
   final link = ref.keepAlive();
@@ -97,7 +107,7 @@ Future<Outcome<T>> write<T>(
         laid.takeBack();
       }
       after(null);
-      return Refused<T>._of(error);
+      return Refused<T>._of(error, busyWords: busyWords);
     }
     if (isDropped()) return Dropped<T>();
     // Before `after`: what it puts in or reads is newer than this answer.
@@ -121,6 +131,7 @@ Future<Outcome<void>> writeDelete(
   Future<void> Function(HomeganizrApi api) send, {
   required void Function() after,
   List<LaidChange<Object>> shown = const [],
+  bool busyWords = false,
 }) => write<void>(
   ref,
   (api) async {
@@ -132,4 +143,5 @@ Future<Outcome<void>> writeDelete(
   },
   after: (_) => after(),
   shown: shown,
+  busyWords: busyWords,
 );

@@ -265,6 +265,19 @@ void main() {
       expect(title, 'Maison · Homeganizr');
     });
 
+    screenTest('the focus stays when the app opens on an address of a member and the gate leads to sign-in', (
+      core,
+    ) async {
+      bool onHeading() =>
+          FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<ScreenHeading>() != null;
+      final router = await openApp(core, '/now');
+      expect(addressOf(router), '/signin');
+      expect(onHeading(), isFalse);
+      router.go('/forgot-password');
+      await core.wait();
+      expect(onHeading(), isTrue);
+    });
+
     screenTest('the focus moves to the new heading, but not on the first screen', (core) async {
       final router = await openApp(core, '/things', me: member());
       expect(focused(core.tester), isNot('heading.page'));
