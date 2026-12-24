@@ -7,12 +7,24 @@ import 'editor.dart';
 
 const _line = 'Saved. It will show on Now on Saturday 12 December 2026.';
 
-/// A household with one task, Mow, on Now and in All tasks. It is gone from both once it is deleted.
+const _onUpcoming = 'link.task.2026-12-12/$taskId';
+
+/// A household with one task, Mow, on Now, in Upcoming and in All tasks. It is gone from them once it is deleted.
 Future<GoRouter> _open(Core core, String address) async {
   var isThere = true;
   final now = {...sent.entry('Mow'), 'task_id': taskId};
   final listed = {'id': taskId, 'title': 'Mow', 'schedule': sent.oneOff, 'next': 'any_time'};
+  final onDay = {
+    'task': {'id': taskId, 'title': 'Mow', 'schedule': sent.oneOff},
+    'entry': {'task_id': taskId, 'occurrence_id': 'o-Mow', 'actionable': true, 'deadline': false},
+  };
   core.server.handlers.addAll({
+    'GET /api/v1/upcoming': (_) => json(
+      200,
+      sent.upcoming({
+        if (isThere) '2026-12-12': [onDay],
+      }),
+    ),
     readNow: (_) => json(200, sent.now(anyTime: [if (isThere) now])),
     'GET /api/v1/tasks': (_) => json(200, {
       'today': today,
@@ -41,6 +53,7 @@ void main() {
   for (final (address, link) in [
     ('/now', 'link.task.o-Mow'),
     ('/now?who=none', 'link.task.o-Mow'),
+    ('/upcoming?who=none', _onUpcoming),
     ('/tasks?q=mow&sort=az&who=none', 'link.task.$taskId'),
   ]) {
     group('from $address', () {
@@ -107,14 +120,25 @@ void main() {
     expect(find.text(_line), findsNothing);
   });
 
-  screenTest('from All tasks it returns there, and Now says nothing later', size: tall, (core) async {
-    final router = await _open(core, '/tasks?sort=az');
-    core.server.handlers[putTask] = (_) => json(200, saved(showsFrom: '2026-12-12'));
-    await core.press('link.task.$taskId');
-    await core.press('button.save');
-    expect(addressOf(router), '/tasks?sort=az');
-    router.go('/now');
-    await core.settle();
-    expect(find.text(_line), findsNothing);
-  });
+  for (final (address, link) in [('/upcoming?who=none', _onUpcoming), ('/tasks?sort=az', 'link.task.$taskId')]) {
+    screenTest('saved for a later day from $address it returns there, and Now says nothing', size: tall, (core) async {
+      final router = await _open(core, address);
+      core.server.handlers[putTask] = (_) => json(200, saved(showsFrom: '2026-12-12'));
+      core.server.handlers[postTask] = (_) => json(201, saved(showsFrom: '2026-12-12'));
+      await core.press(link);
+      await core.press('button.save');
+      expect(core.server.count(putTask), 1);
+      expect(addressOf(router), address);
+      expect(byId(link), findsOneWidget);
+      await core.press('link.add-task');
+      await core.type('title', 'Sweep');
+      await core.press('button.save');
+      expect(core.server.count(postTask), 1);
+      expect(addressOf(router), address);
+      router.go('/now');
+      await core.settle();
+      expect(byId('link.task.o-Mow'), findsOneWidget);
+      expect(find.text(_line), findsNothing);
+    });
+  }
 }
