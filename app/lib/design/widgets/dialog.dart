@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart' show Material, MaterialType;
 
 import '../base/arcade_text.dart';
 import '../base/face.dart';
@@ -199,6 +200,19 @@ class _DialogFrame extends StatefulWidget {
 
 class _DialogFrameState extends State<_DialogFrame> {
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // On the scope of the dialog, which holds the focus when no control does: after a press beside a text field.
+    FocusScope.of(context).onKeyEvent = _onKey;
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+    if (event is KeyDownEvent) _close();
+    return KeyEventResult.handled;
+  }
+
+  @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -224,6 +238,8 @@ class _DialogFrameState extends State<_DialogFrame> {
   }
 
   void _close() {
+    // A second press can come while it closes: it must not close the screen below.
+    if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
     if (widget.canClose?.call() ?? true) Navigator.of(context).pop();
   }
 
@@ -233,22 +249,16 @@ class _DialogFrameState extends State<_DialogFrame> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) => didPop ? null : _close(),
-      child: Focus(
-        canRequestFocus: false,
-        skipTraversal: true,
-        onKeyEvent: (node, event) {
-          if (event.logicalKey != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
-          if (event is KeyDownEvent) _close();
-          return KeyEventResult.handled;
-        },
-        child: Padding(
-          padding: MediaQuery.viewInsetsOf(context),
-          child: SafeArea(
-            minimum: const EdgeInsets.all(8),
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.only(right: ArcadeDepth.lg, bottom: ArcadeDepth.lg),
-                child: _OpenDialog(child: dialog),
+      child: Padding(
+        padding: MediaQuery.viewInsetsOf(context),
+        child: SafeArea(
+          minimum: const EdgeInsets.all(8),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.only(right: ArcadeDepth.lg, bottom: ArcadeDepth.lg),
+              child: _OpenDialog(
+                // A text field asks for one above it. It draws nothing.
+                child: Material(type: MaterialType.transparency, child: dialog),
               ),
             ),
           ),
