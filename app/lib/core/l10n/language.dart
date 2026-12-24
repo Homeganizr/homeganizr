@@ -12,6 +12,10 @@ const supportedLanguages = [Locale('en'), Locale('fr'), Locale('es')];
 /// Where the device keeps the choice.
 const languageKey = 'homeganizr.language';
 
+/// The language that the app starts in: the [remembered] one, or else the first of the [device]'s list that the app has.
+Locale startLanguage(String? remembered, List<Locale> device) =>
+    _supported([if (remembered != null) Locale(remembered)]) ?? _supported(device) ?? supportedLanguages.first;
+
 /// The language of every text on screen, and of what the server is asked for.
 ///
 /// It is the choice that the device remembers, or else the first language of the device that the app has. When somebody
@@ -28,10 +32,7 @@ class CurrentLanguage extends _$CurrentLanguage {
         if (chosen != null && chosen != state) state = chosen;
       }),
     );
-    final remembered = storage.read(languageKey);
-    return _supported([if (remembered != null) Locale(remembered)]) ??
-        _supported(PlatformDispatcher.instance.locales) ??
-        supportedLanguages.first;
+    return startLanguage(storage.read(languageKey), PlatformDispatcher.instance.locales);
   }
 
   /// Changes the language at once and remembers it on this device. A code that the app does not have changes nothing.
