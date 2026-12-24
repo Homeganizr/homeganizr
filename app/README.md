@@ -38,7 +38,7 @@ Run everything through `mise`, from any folder of the repository. Flutter and Da
 ```
 lib/
   main.dart, app.dart
-  core/        api, session, live, query, routing, household, format, device, l10n. No screen code.
+  core/        api, session, live, query, form, routing, household, format, device, l10n. No screen code.
   design/      tokens, theme and shared widgets, one file for each. Imports nothing from core/ or features/.
   shell/       the frame, the menu, the not-found screen
   features/<area>/   auth, tasks, things, house, you, components_sheet
@@ -263,9 +263,154 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 6. **Semantics.** A part with a heading is a `Semantics` region with the heading's words as its label and `section.<id>` as its identifier. `SectionHeader` makes the heading, `RowList` the list, and each row gets a `ValueKey` with the id of its data.
 7. **Navigation** is `context.go(address)`. Give the same address to the widget's `url`, so that the browser has a real link.
 
-**A form** follows `lib/features/auth/sign_in_screen.dart`. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store.
+**A form** is described in the next section. Sign-in (`lib/features/auth/sign_in_screen.dart`) is the short kind. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store.
 
 **Browser password managers** see a field only with `autofillHints`, inside an `AutofillGroup`. Call `TextInput.finishAutofillContext()` when the password was right, not before: it makes the browser offer to keep it. A manager that fills the page as it opens fills the browser's own fields; the app shows and sends the values from the moment the email field has the focus.
+
+## How a write and a form are built
+
+The helpers are in `core/query/` and `core/form/`. The examples are parts of `test/core/query/write_example.dart`, which is compiled and tested: copy from there. In a feature, `@riverpod` makes the providers and the words come from `context.l10n`.
+
+### A write
+
+`features/<area>/<thing>_writes.dart` holds one small class behind a provider, with one method for each write, named by its verb.
+
+```dart
+class PlaceWrites {
+  PlaceWrites(this._ref);
+  final Ref _ref;
+
+  Future<Outcome<Place>> move(String id, String parentId) => write(
+    _ref,
+    (api) => api.places.movePlace(placeId: id, body: MovePlaceRequest(parentId: parentId)),
+    after: (_) => _reread(),
+  );
+
+  Future<Outcome<void>> delete(String id) =>
+      writeDelete(_ref, (api) => api.places.deletePlace(placeId: id), after: _reread);
+
+  void _reread() => _ref.read(householdPlacesProvider.notifier).reread();
+}
+```
+
+| Outcome | What the screen does |
+|---|---|
+| `Done(data)` | Goes on |
+| `Refused(words, code, field, status)` | Shows `words`, or its own general line when they are null |
+| `Dropped()` | Nothing: the session changed |
+
+- `write` never throws for what the server or the connection does, and it reports what nobody expected. `writeDelete` counts a 404 as done.
+- `after` brings the queries up to date, also after a refusal (its data is then null): `put(data)` when the answer holds the query's new content, `reread()` otherwise. To reread two lists whatever the outcome, reread both in it. When several lists follow the same event, `ref.read(queryHubProvider).event(LiveEvent.items)` rereads them all. Do not wait for the live event of this window's own write. Do not reread the query of the thing that you deleted: its answer is a 404.
+- **Busy** is an `OnceGuard` in the state of the widget that has the key. Only when a write must stay busy after its screen is left, keep the busy ids in a `keepAlive` provider that watches the session's epoch, as `shell/sign_out.dart` does.
+- **A refusal** shows in the `NoteRegion` nearest to the control: the section, the row when only the row is concerned, the dialog when it is open. It goes at the next action.
+- **Several rows or switches that save at the same time** each have their own `OnceGuard`, in the state of the row. They share one `SharedNote` (`core/form/shared_note.dart`) in the state of the panel: `start()` at each press gives back what sets the words, and only the latest request can set them.
+
+### A change shown before the answer
+
+A `Changes` provider holds the changes, and the screen lays them over the query's data. The query's own data is never edited.
+
+```dart
+@Riverpod(keepAlive: true)
+class PlaceChanges extends _$PlaceChanges with Changes<PlaceTree> {
+  @override
+  List<LaidChange<PlaceTree>> build() => const [];
+}
+
+// In the write:
+shown: [_ref.read(placeChangesProvider.notifier).lay(id, (tree) => renamed(tree, id, name))],
+
+// In the screen:
+final places = ref.watch(householdPlacesProvider).withChanges(ref.watch(placeChangesProvider));
+```
+
+- A change stays while its request is on its way, and then until a read that started after the answer has landed. A failed read removes nothing. A refusal takes the change away at once. Another session never sees it.
+- The key names what is changed. A new change with the same key takes the place of the earlier one, so it must say the whole result ("the quantity is 4", not "one more"). Its request waits until the earlier one is answered.
+- When one write shows in several queries, give `shown` one change for each.
+- Done, discard and undo of tasks have their own richer layer in `features/tasks/`, with the same rule.
+
+### A create or edit form
+
+A `ConsumerStatefulWidget` that is built once what it starts from has been read. Controllers, `FormProblem` and an `OnceGuard` live in its state, never in a provider. A later read never replaces what was typed.
+
+```dart
+enum _Field { name }
+
+final _problem = FormProblem(_Field.values);
+final _saving = OnceGuard();
+
+_Field? _fieldOf(Refused<Object?> refused) => switch (refused.code) {
+  'invalid_name' || 'place_name_taken' => _Field.name,
+  _ => null,
+};
+
+void _save() => unawaited(
+  _saving.run(() async {
+    _problem.clear();
+    final name = _name.text.trim();
+    if (name.isEmpty) return _problem.show('Give it a name.', _Field.name);
+    final outcome = await ref.read(placeWritesProvider).rename(widget.place.id, name);
+    if (!mounted) return;
+    switch (outcome) {
+      case Done():
+        widget.onSaved();
+      case Refused():
+        _problem.show(outcome.words ?? 'It was not saved.', _fieldOf(outcome));
+      case Dropped():
+    }
+  }),
+);
+```
+
+- **One problem at a time.** `show(words, field)` puts the words at the field and moves the focus there; `changed(field)` in `onChanged` takes them away. Give the field `error: _problem.at(field)` and `focusNode: _problem.node(field)`. One function maps the server's `code` or `field` to a field. What maps to nothing is `_problem.general`: show it in a `NoteRegion` by the Save key, or above the fields when the form is short, as sign-in does.
+- **While the save is on its way**, each field and key gets `busy: _saving.busy`: the form is read-only and keeps the focus. Enter in a field takes the focus away, so `onSubmitted` calls `_problem.focus(field)` before it saves.
+- **Save and Cancel** are one `FormKeys`. Give it to `ShellPage(menuOnPhone: false, formKeys: …)`, which pins it on a phone, and put the same widget in the page on a computer.
+- **After a save** the screen goes where it was opened from. `Done` and `mounted` are the only checks: with another session the outcome is `Dropped`. A small form in a page (add a place) empties itself instead, puts the focus on its first field and announces the result.
+- **Leaving with unsaved text asks nothing**, as in the React app: neither its task editor nor its item screen asks. It asks before the page closes only while a picture is on its way.
+
+### A dialog that sends
+
+`confirmWrite` is `showConfirmation` for a write. The dialog stays open while the request is on its way and when it is refused, with the note inside, and closes when the write is done or dropped. It answers true only for done.
+
+```dart
+final deleted = await confirmWrite(
+  context,
+  id: 'delete',
+  barLabel: 'Delete place',
+  title: 'Delete this place?',
+  text: 'This cannot be undone.',
+  keepLabel: 'Keep it',
+  confirmLabel: 'Delete place',
+  failedText: 'It was not deleted.',
+  send: () => ref.read(placeWritesProvider).delete(widget.place.id),
+);
+if (deleted && mounted) widget.onDeleted();
+```
+
+Every dialog also closes when the widget whose `context` opened it leaves the page, but not before an answer that it waits for. So open it from the context of the thing that it is about: the row or the form. A screen that shows "this is gone" must not do so while its own delete is on its way: that takes the form, and what follows the delete, away.
+
+### A list that loads more
+
+```dart
+@riverpod
+class PlaceItems extends _$PlaceItems with Query<Pages<ItemRow>>, PagedQuery<ItemRow> {
+  @override
+  Answer<Pages<ItemRow>> build(String placeId) => query(rereadOn: {LiveEvent.items});
+
+  @override
+  Future<OnePage<ItemRow>> readPage(HomeganizrApi api, String? cursor, CancelToken cancel) async {
+    final page = await api.items.listItems(placeId: placeId, cursor: cursor, cancelToken: cancel);
+    return (rows: page.items, next: page.nextCursor);
+  }
+
+  @override
+  Object idOf(ItemRow row) => row.id;
+}
+```
+
+- The answer's data is `Pages`: the `rows` of all the pages read, and `hasMore`. The "Show more" key calls `more()` on the notifier and is busy while `answer.moreBusy`.
+- Every read starts from the first page and brings as many pages as are shown, as in the React app: a live change never shortens the list. `more()` is the same read with one page more.
+- When `answer.moreFailed`, show the failure beside the key, not above the list. The key tries again.
+- A change laid over the list uses `pages.withRows(...)`.
 
 ## Session and live connection
 
@@ -277,7 +422,7 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 | `enter(send)` | Any other request whose answer sets the session cookie: joining, confirming a household. |
 | `updated(me)` | A save brought back the member. An older version, or another member, is ignored. |
 
-- A session has a number (`SessionEpoch`). Everything that belongs to the last session is dropped when the number changes, and a late answer to it changes nothing. A write that acts after its answer checks this first: `final same = ref.read(sessionEpochProvider).mark();` before the request, `if (!same()) return;` after it.
+- A session has a number (`SessionEpoch`). Everything that belongs to the last session is dropped when the number changes, and a late answer to it changes nothing. `write` does this for every write. A request sent without it checks this first: `final same = ref.read(sessionEpochProvider).mark();` before the request, `if (!same()) return;` after it.
 - A 401 with the code `not_signed_in` ends the session, unless the request belongs to an earlier one. No screen handles it.
 - `liveUpdatesProvider` keeps one WebSocket open while somebody is signed in, and tells the queries what changed. A message never carries the new content, except the member's own `me.updated`. The rules are in `docs/live-updates.md`.
 
@@ -328,7 +473,7 @@ class TaskLists extends _$TaskLists with Query<TaskList> {
 - The options of `query` are documented on it: `staleAfter`, `followsLanguage` for sentences that the server made, `dayOf` for an answer that depends on today, `needsSession: false` for a public read.
 - After a write, call `reread()`, or `put(data)` when the write brought the new content back. Do not use `ref.invalidate`: it drops the answer on screen, and the screen goes empty.
 - Name a provider after what it holds (`TaskLists`), not after the screen. Riverpod adds `Provider`.
-- A write is a plain method that calls `apiProvider`. Riverpod tries nothing again by itself (`main.dart`).
+- A write goes through `write` (see "How a write and a form are built"). Riverpod tries nothing again by itself (`main.dart`).
 
 ### Shared data and helpers
 
