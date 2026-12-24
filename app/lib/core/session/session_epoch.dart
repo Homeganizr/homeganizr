@@ -1,0 +1,33 @@
+import 'package:riverpod_annotation/riverpod_annotation.dart';
+
+part 'session_epoch.g.dart';
+
+/// The number of the session that is open now. It goes up each time somebody signs in and each time a session ends, so
+/// that an answer that belongs to an ended session can be told apart.
+class SessionEpoch {
+  int _number = 0;
+
+  int get number => _number;
+
+  /// Only the session calls this.
+  void next() => _number += 1;
+
+  /// Told when a request is answered "not signed in", with the epoch in which it was sent. The session sets it.
+  void Function(int sentIn)? onNotSignedIn;
+
+  /// For a write: call this before you send, and ask the function that it returns before you use the answer. It says
+  /// whether the session is still the same.
+  ///
+  /// ```dart
+  /// final sameSession = ref.read(sessionEpochProvider).mark();
+  /// final saved = await api.tasks.createTask(body: task);
+  /// if (!sameSession()) return;
+  /// ```
+  bool Function() mark() {
+    final sentIn = _number;
+    return () => _number == sentIn;
+  }
+}
+
+@Riverpod(keepAlive: true)
+SessionEpoch sessionEpoch(Ref ref) => SessionEpoch();
