@@ -4,7 +4,7 @@
 
 An app for running a house: household tasks with flexible scheduling, and no blame. It is written in Flutter: it runs in a browser, and on phones and tablets.
 
-Members can create or join a household, manage members, schedule and act on tasks, and say where things are kept in a tree of places from Now and Upcoming. Tasks can be one-off or repeat after completion or on a calendar. The full screen inventory and planned features are in the [product specification](docs/product.md#screens-in-v1).
+Members can create or join a household, manage members, schedule tasks and act on them from Now and Upcoming, and say where things are kept in a tree of places. Tasks can be one-off or repeat after completion or on a calendar. The full screen inventory and planned features are in the [product specification](docs/product.md#screens-in-v1).
 
 ## Getting started
 
@@ -19,7 +19,7 @@ mise run migrate
 mise run dev
 ```
 
-`mise run db:up` starts PostgreSQL, Valkey and Mailpit. In the main checkout, open the app at <http://localhost:5180> and the Mailpit inbox at <http://localhost:8025>. The backend listens on port 8080. In a linked worktree, use the URLs printed by setup. That task writes the worktree's Compose project and port settings to `.env`, so copy the example first and keep the generated file afterward.
+`mise run db:up` starts PostgreSQL, Valkey, Mailpit and the tests' object store. In the main checkout, open the app at <http://localhost:5180> and the Mailpit inbox at <http://localhost:8025>. The backend listens on port 8080. In a linked worktree, use the URLs printed by setup. That task writes the worktree's Compose project and port settings to `.env`, so copy the example first and keep the generated file afterward.
 
 ### Common tasks
 

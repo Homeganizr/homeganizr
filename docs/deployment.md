@@ -184,6 +184,7 @@ The stack expects a reverse proxy that you run yourself, in Docker on the same h
 - Forward to `http`, host `homeganizr`, port 8080, and serve the public address over HTTPS only. The sign-in cookie is Secure, and the app refuses a public address that is not `https`.
 - Forward the WebSocket upgrade on `/api/v1/live` and keep an idle connection open for longer than 30 seconds (some proxies have a switch for WebSocket support). See "Proxy and live updates" in [[#Other requirements]].
 - Pass `Host` and `Origin` through unchanged, and add the visitor's address to `X-Forwarded-For`.
+- For the app on a phone or a tablet, use a certificate that the phone trusts; one from a public certificate authority is the simple way. An iPhone also accepts an authority of your own once it is installed and fully trusted in Settings. An Android phone does not.
 - Pass `/mcp` with its `Authorization` header. Do not put the proxy's own password protection on this address: it would take that header over.
 - Make sure the proxy sees each visitor's real address. If it sees one gateway address for everyone, the app's limits count every visitor as one.
 - Turn on gzip or Brotli compression: the app sends its files uncompressed, and the first visit is about 3.9 MB compressed and far more without. Include `text/javascript`, `application/wasm`, `application/json` and `font/ttf` in the compressed types; many proxies leave some of them out.
@@ -280,6 +281,8 @@ The database operator sets `log_parameter_max_length` for the application role o
 A removed member's name and email and a withdrawn invite's name and email stay in the database under the [[product#Principles|deletion rule]]. They disappear from the app and are unavailable to agents. Removing a member clears their password verifier from the live database. How to erase a person's retained data on request is an open question for a real deployment. See [[tenancy#Members and invites]].
 
 Drain application readers and writers before applying or rolling back the migration that adds soft deletion to rooms, members and invites. Adding the stored room-position key rewrites the rooms table (named `places` since the tree of places) under an exclusive lock. Allow time and disk space for the rewrite in the maintenance window. Rollback works while the affected tables contain only current rows. Once there is a retained deletion record, retired credential or token for a removed member, the migration refuses the downgrade and leaves the data and schema in place. The older schema cannot represent those records.
+
+The migration that lets a device be the phone app has a down step that forgets only the word for the app: such a device then reads "A browser on iOS" or "A browser on Android"; it stays signed in and remembered. Stop the new version before you run that down step.
 
 Stop the app before the migration that turns rooms into [[places|places]], too: it renames the table and the agent tools. Its down step refuses while any place, a deleted one included, is deeper than a room, with the message "places rollback would lose places deeper than a room". The down step of the items migration drops the `items` table, so every item is lost.
 

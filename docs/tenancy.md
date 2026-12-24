@@ -6,7 +6,7 @@ tags:
 
 # Household data and tenancy
 
-Status: Household isolation, sign-in, remembered devices, email confirmation, password reset, places, items, members, invites and agent tokens are implemented.
+Status: Household isolation, sign-in, the session of the phone app, remembered devices, email confirmation, password reset, places, items, members, invites and agent tokens are implemented.
 
 Part of [[architecture]]. See [[deployment#Database users]] for operator setup and [[product#People and rooms]] for member behaviour.
 
@@ -107,6 +107,18 @@ flowchart LR
 
 A session is a random 32-byte value; only its SHA-256 is stored. It lasts 30 days after its last use (`last_used_at` is written at most about once an hour), and never more than 90 days after it started: see [[#How long a session lasts, and how many]]. Signing in or confirming a new household issues a new one. Signing out deletes that one. The web cookie is `__Host-homeganizr_session` with HttpOnly, SameSite=Lax, Path=/ and Secure. When `session.cookie-secure` is turned off, which only the development tasks do, it is `homeganizr_session` without Secure. The reader accepts only the name that matches the setting. The cookie reader ignores the cookie on a state-changing request from another site, so a request that needs a session receives 401 `not_signed_in`. Sign-in, signup, confirmation, sign-out and the WebSocket handshake refuse cross-origin requests with 403 `cross_origin`. Expired sessions and stale counters are swept on a timer (`sweep.interval`, default 1h), at start-up and then at each interval, each table in its own transactions. Both counter tables are deleted in batches of 1000 that skip rows a sign-in or a creation holds, so the sweep never waits on them. Expired sessions are deleted in one statement that skips, in the same way, the sessions another transaction holds; those go at a later sweep. A Warn is logged at start-up when the cookie is insecure.
 
+### Sessions on a phone or a tablet
+
+The app on a phone or a tablet has no browser to keep a cookie. It keeps the same two cookies itself, the session cookie and the devices cookie, and sends them in the `Cookie` header. The server has no second way in for it: sign-in, sign-out, renewal, the live connection and [[#Signing out everywhere else]] follow the rules above, unchanged. The member-facing rules are in [[product#The app on a phone or a tablet]].
+
+- **Where they are kept.** In the Keychain on iOS and in Android's secure storage, never in the app's ordinary preferences.
+- **One server.** What is stored belongs to one server address. The app follows no redirect, so a server cannot send the cookies elsewhere. A change of the server address erases them, and nothing typed for one server is sent to another, also when a request was waiting during the change.
+- **When they go.** Signing out erases the session. A Keychain item left by an earlier install is erased at the first launch.
+- **Backups.** Android puts nothing of the app in a backup or on another device. The Keychain item stays on its device.
+- **No `Origin`.** The app sends neither `Origin` nor `Sec-Fetch-Site`. The checks against requests from other sites exist because a browser sends cookies by itself; a request with neither header is not from a browser, passes them, and still needs the session cookie ("Origin" in [[live-updates#Real-time events]]).
+- **A release build accepts only an `https` server.**
+- **Rejected alternative:** a session token in the answer body, kept by the app. It would put a session within reach of a script in a browser, and it would need a second path through every rule above.
+
 ### How long a session lasts, and how many
 
 The member-facing rules are in [[product#Joining and signing in]] ("Staying signed in") and [[product#Devices]]. Orchestrator's decisions, 2026-12-13, taken while the owner was away, for the owner to confirm.
@@ -163,7 +175,7 @@ flowchart TD
 
 - **Read before the household is known** by one more policy, like sessions, invites and agent tokens: an identity transaction that presents marker hashes can read, and update the try count of, the rows with those hashes and nothing else. A restrictive policy hides the devices of removed members, and removed devices, from the application role. Row-level security cannot limit columns per policy, so a trigger refuses any change outside the try-count columns when no household is set.
 - **Never listed across members.** The list and the removal run in the member's household transaction and name the acting member; another member's device id gets the same 404 as an unknown one. Nothing lists devices across households.
-- **The label is two closed lists**, a browser family and a system family, worked out by the server from the `User-Agent` at each sign-in. The header itself is not stored, no network address is stored, and the app writes the words ("Firefox on Mac") in the member's language.
+- **The label is two closed lists**, a browser family and a system family, worked out by the server from the `User-Agent` at each sign-in. The phone app sends `Homeganizr/<version>` with `iPhone`, `iPad` or `Android`, and its browser family is `app` (migration `00031_app_devices.sql`); the word is a label and gives no rights. The header itself is not stored, no network address is stored, and the app writes the words ("Firefox on Mac") in the member's language.
 - **A session belongs to a device** (`sessions.device_id`). A device has at most one session: signing in again on it replaces the earlier one. Signing out deletes the session and leaves the device.
 - **Removing goes through an owner-run function**, `remove_device`, called in the member's household transaction: once a row is marked the restrictive policy hides it from the application role, which PostgreSQL also applies to the row an UPDATE leaves, so the application role could not write the mark itself and has no UPDATE right on those columns. The function, `remove_member` and `reset_member_password` reach the rows through the household policy, which binds the owner like any role.
 - **At most 10 current devices per member**, counted in the transaction that creates the session, under the member's row lock (`FOR NO KEY UPDATE`) and once the member's devices are locked too, so a removal under way is never counted. A session start that finds more deletes the ones used longest ago, with their sessions, until 10 remain, never the device signing in. A member can be over 10 only through the two cases under "Existing sessions" below, until their next sign-in; the list shows every current device meanwhile.
@@ -401,7 +413,7 @@ What remains, stated plainly:
 
 ### Identity carriers
 
-The web app carries its session in a cookie. The [[mcp#Member access|MCP carrier]] is a personal access token in a header, read at `/mcp` only ([[#Agent tokens]]). Native apps can later add a carrier of their own. One step, the authenticator, turns a request into "this member of this household" and places it in the context; each carrier (the session cookie, the agent token's header; a header for apps later) is a small reader in front of it. Nothing below that step knows or asks how the member was identified. A session is a record of a signed-in device, not a cookie: nothing about it depends on the browser. Protections that exist only because of cookies, such as those against cross-site requests, belong to the cookie reader and are not required of other carriers.
+The app carries its session in a cookie, in a browser and on a phone or a tablet alike ([[#Sessions on a phone or a tablet]]). The [[mcp#Member access|MCP carrier]] is a personal access token in a header, read at `/mcp` only ([[#Agent tokens]]). One step, the authenticator, turns a request into "this member of this household" and places it in the context; each carrier (the session cookie, the agent token's header) is a small reader in front of it. Nothing below that step knows or asks how the member was identified. A session is a record of a signed-in device, not a cookie: nothing about it depends on the browser. Protections that exist only because of cookies, such as those against cross-site requests, belong to the cookie reader and are not required of other carriers.
 
 ### Agent tokens
 
