@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.password,_this.name,_this.access,const DeepCollectionEquality().hash(_this.tools),_this.lifetimeDays);
 }
 
-@override
-String toString() {
-  final _this = this as CreateAgentTokenRequest;
-  return 'CreateAgentTokenRequest(password: ${_this.password}, name: ${_this.name}, access: ${_this.access}, tools: ${_this.tools}, lifetimeDays: ${_this.lifetimeDays})';
-}
 
 
 }

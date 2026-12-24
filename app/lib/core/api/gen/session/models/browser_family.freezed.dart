@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.value);
 }
 
-@override
-String toString() {
-  final _this = this as BrowserFamilyKnown;
-  return 'BrowserFamilyKnown(value: ${_this.value})';
-}
 
 
 }
@@ -227,11 +222,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.rawValue);
 }
 
-@override
-String toString() {
-  final _this = this as BrowserFamilyUnknown;
-  return 'BrowserFamilyUnknown(rawValue: ${_this.rawValue})';
-}
 
 
 }

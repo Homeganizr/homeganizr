@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.enabled,const DeepCollectionEquality().hash(_this.switchOff),const DeepCollectionEquality().hash(_this.switchOn));
 }
 
-@override
-String toString() {
-  final _this = this as UpdateAgentSettingsRequest;
-  return 'UpdateAgentSettingsRequest(enabled: ${_this.enabled}, switchOff: ${_this.switchOff}, switchOn: ${_this.switchOn})';
-}
 
 
 }

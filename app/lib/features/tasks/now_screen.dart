@@ -32,7 +32,7 @@ class NowScreen extends ConsumerStatefulWidget {
 }
 
 class _NowScreenState extends ConsumerState<NowScreen> {
-  late final _focus = RowFocus(toPageHeading: () => ScreenHeading.focusOn(context));
+  final _focus = RowFocus();
 
   @override
   void initState() {
@@ -58,7 +58,7 @@ class _NowScreenState extends ConsumerState<NowScreen> {
     final answer = ref.watch(nowTasksProvider);
     final window = ref.watch(_window);
     ref.listen(_window.select((window) => window.said), (_, said) {
-      if (said != null) announce(context, said.words);
+      if (said != null) announce(said.words);
     });
     final format = ref.watch(formatProvider);
     final lists = ref.watch(taskActionsProvider).overNow(answer);
@@ -69,7 +69,6 @@ class _NowScreenState extends ConsumerState<NowScreen> {
       label: texts.screensNowRetry,
       size: ButtonSize.sm,
       busy: answer.reading,
-      focusNode: _focus.key('retry'),
       onPressed: () => ref.read(nowTasksProvider.notifier).tryAgain(),
     );
 

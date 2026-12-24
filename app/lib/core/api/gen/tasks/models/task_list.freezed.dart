@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.today,const DeepCollectionEquality().hash(_this.running),const DeepCollectionEquality().hash(_this.paused),const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as TaskList;
-  return 'TaskList(today: ${_this.today}, running: ${_this.running}, paused: ${_this.paused}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

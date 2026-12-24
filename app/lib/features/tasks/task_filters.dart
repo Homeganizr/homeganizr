@@ -12,7 +12,6 @@ import '../../core/l10n/l10n.dart';
 import '../../core/query/query.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
-import '../../shell/shell.dart';
 import 'filter.dart';
 
 /// Gives a list of tasks its Who and Room filter. The address holds it, so Back, a reload and a shared link keep it.
@@ -71,7 +70,7 @@ class TaskFiltersState extends ConsumerState<TaskFilters> {
   void cleared() {
     final everyone = _who.nodeOf(TaskFilter.all)..requestFocus();
     everyone.context?.findRenderObject()?.showOnScreen();
-    announce(context, context.l10n.filtersCleared);
+    announce(context.l10n.filtersCleared);
   }
 
   @override

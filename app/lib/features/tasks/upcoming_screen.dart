@@ -40,7 +40,7 @@ class UpcomingScreen extends ConsumerStatefulWidget {
 typedef _Named = ({String name, TaskItem item});
 
 class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
-  late final _focus = RowFocus(toPageHeading: () => ScreenHeading.focusOn(context));
+  final _focus = RowFocus();
   final _dates = <String, GlobalKey<_DateState>>{};
 
   /// The names of the rows as they were last drawn.
@@ -75,7 +75,7 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
     final answer = ref.watch(upcomingTasksProvider);
     final window = ref.watch(_window);
     ref.listen(_window.select((window) => window.said), (_, said) {
-      if (said != null) announce(context, said.words);
+      if (said != null) announce(said.words);
     });
     final format = ref.watch(formatProvider);
     final upcoming = answer.data;
@@ -87,7 +87,6 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
       label: texts.screensNowRetry,
       size: ButtonSize.sm,
       busy: answer.reading,
-      focusNode: _focus.key('retry'),
       onPressed: () => ref.read(upcomingTasksProvider.notifier).tryAgain(),
     );
 
@@ -203,7 +202,9 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
 
     final computer = context.isComputer;
     final panel = FilterPanel(filters, label: texts.filtersLabelUpcoming, stacked: true);
-    if (!computer) return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [panel, list]);
+    if (!computer) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, spacing: ArcadeSpace.s5, children: [panel, list]);
+    }
     // Each side is a whole for the Tab key and for a reader: by their places, the keys of the left side would come
     // between the rows once it has moved with the page.
     Widget side(double order, Widget child, {String? label}) => FocusTraversalOrder(

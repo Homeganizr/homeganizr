@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.id,_this.name,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as TaskPlace;
-  return 'TaskPlace(id: ${_this.id}, name: ${_this.name}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.status,_this.version,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as Health;
-  return 'Health(status: ${_this.status}, version: ${_this.version}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

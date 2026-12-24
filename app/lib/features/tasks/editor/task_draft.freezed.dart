@@ -49,11 +49,6 @@ int get hashCode {
   return Object.hashAll([runtimeType,_this.title,_this.notes,_this.kind,_this.mode,_this.date,_this.hasTime,_this.timeOfDay,_this.every,_this.unit,_this.firstDue,_this.afterStart,_this.lastDone,_this.hasEnd,_this.endDate,_this.pattern,_this.calEvery,_this.calUnit,const DeepCollectionEquality().hash(_this.chosenDays),_this.day,_this.ordinal,_this.weekday,_this.calFrom,_this.missPolicy,_this.policyTouched,_this.assigneeId,_this.placeId]);
 }
 
-@override
-String toString() {
-  final _this = this as Draft;
-  return 'Draft(title: ${_this.title}, notes: ${_this.notes}, kind: ${_this.kind}, mode: ${_this.mode}, date: ${_this.date}, hasTime: ${_this.hasTime}, timeOfDay: ${_this.timeOfDay}, every: ${_this.every}, unit: ${_this.unit}, firstDue: ${_this.firstDue}, afterStart: ${_this.afterStart}, lastDone: ${_this.lastDone}, hasEnd: ${_this.hasEnd}, endDate: ${_this.endDate}, pattern: ${_this.pattern}, calEvery: ${_this.calEvery}, calUnit: ${_this.calUnit}, chosenDays: ${_this.chosenDays}, day: ${_this.day}, ordinal: ${_this.ordinal}, weekday: ${_this.weekday}, calFrom: ${_this.calFrom}, missPolicy: ${_this.missPolicy}, policyTouched: ${_this.policyTouched}, assigneeId: ${_this.assigneeId}, placeId: ${_this.placeId})';
-}
 
 
 }
@@ -316,10 +311,6 @@ int get hashCode {
     return Object.hashAll([runtimeType,title,notes,kind,mode,date,hasTime,timeOfDay,every,unit,firstDue,afterStart,lastDone,hasEnd,endDate,pattern,calEvery,calUnit,const DeepCollectionEquality().hash(_chosenDays),day,ordinal,weekday,calFrom,missPolicy,policyTouched,assigneeId,placeId]);
 }
 
-@override
-String toString() {
-    return 'Draft(title: $title, notes: $notes, kind: $kind, mode: $mode, date: $date, hasTime: $hasTime, timeOfDay: $timeOfDay, every: $every, unit: $unit, firstDue: $firstDue, afterStart: $afterStart, lastDone: $lastDone, hasEnd: $hasEnd, endDate: $endDate, pattern: $pattern, calEvery: $calEvery, calUnit: $calUnit, chosenDays: $chosenDays, day: $day, ordinal: $ordinal, weekday: $weekday, calFrom: $calFrom, missPolicy: $missPolicy, policyTouched: $policyTouched, assigneeId: $assigneeId, placeId: $placeId)';
-}
 
 
 }

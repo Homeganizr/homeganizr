@@ -131,7 +131,7 @@ void main() {
       expect(house.count('o-Lights', action), 1);
       expect(find.text(word), findsOneWidget);
       expect(linksIn(core.tester, byId('section.2026-12-05')), ['Lights', 'Oven']);
-      expectFocus(core, undo(_lights));
+      expectFocus(core, action == 'complete' ? check(_lights) : undo(_lights));
       expect(find.textContaining('Next one on'), findsNothing);
       await waitItOut(core);
       expect(linksIn(core.tester, byId('section.2026-12-05')), ['Oven']);
@@ -235,27 +235,27 @@ void main() {
       ..[_upcoming] = ((_) => json(
         200,
         sent.upcoming({
-          '2026-12-05': [for (var i = 0; i < 9; i++) sent.upcomingEntry('Task $i')],
+          '2026-12-05': [for (var i = 0; i < 9; i++) sent.upcomingEntry('Task$i')],
         }),
       ))
-      ..[_post('o-Task 8', 'complete')] = (_) {
+      ..[_post('o-Task8', 'complete')] = (_) {
         core.server.handlers[_upcoming] = (_) => json(
           200,
           sent.upcoming({
-            '2026-12-05': [for (var i = 0; i < 8; i++) sent.upcomingEntry('Task $i')],
+            '2026-12-05': [for (var i = 0; i < 8; i++) sent.upcomingEntry('Task$i')],
           }),
         );
         return json(200, <String, Object?>{});
       };
     await home.openList(core, '/upcoming', me: member());
-    await press(core, check('2026-12-05/t-Task 8'));
+    await press(core, check('2026-12-05/t-Task8'));
     final scroll = core.tester.state<ScrollableState>(find.byType(Scrollable).first).position;
     // The row before it is under the heading.
-    scroll.jumpTo(scroll.pixels + core.tester.getTopLeft(check('2026-12-05/t-Task 7')).dy - 10);
+    scroll.jumpTo(scroll.pixels + core.tester.getTopLeft(check('2026-12-05/t-Task7')).dy - 10);
     await waitItOut(core);
-    expectFocus(core, check('2026-12-05/t-Task 7'));
+    expectFocus(core, check('2026-12-05/t-Task7'));
     expect(
-      core.tester.getTopLeft(check('2026-12-05/t-Task 7')).dy,
+      core.tester.getTopLeft(check('2026-12-05/t-Task7')).dy,
       greaterThan(core.tester.getBottomLeft(find.textContaining('5 DECEMBER').first).dy),
     );
   });

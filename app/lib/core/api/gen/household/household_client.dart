@@ -2,23 +2,20 @@
 
 import 'dart:convert' as convert;
 
-import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken, RequestOptions;
-import 'package:retrofit/retrofit.dart' show RestApi, Extras, CancelRequest, PATCH, ParseErrorLogger, Body, Headers;
+import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
-import '../session/models/household.dart' show Household;
-import 'models/update_household_request.dart' show UpdateHouseholdRequest;
+import '../session/models/household.dart' as models show Household;
+import 'models/update_household_request.dart' as models show UpdateHouseholdRequest;
 
-part 'household_client.g.dart';
-
-@RestApi(headers: {'Accept': 'application/json'})
-abstract class HouseholdClient {
-  HouseholdClient._(this._transport);
-
-  factory HouseholdClient(Dio dio) => _HouseholdClientWithOptions(dio);
+class HouseholdClient {
+  HouseholdClient(this._transport);
 
   final Dio _transport;
 
-  Future<Household> _updateHouseholdWithOptions({
+  /// Change the household's time zone
+  ///
+  /// Changes the household's time zone. Owner only. Dates and times stay as written: nothing on a task or an occurrence is converted. Today is worked out again in the new zone before the answer: when the new zone is already on a later day, the household is brought up to date at once exactly as at the end of a day; when it is still on the previous day, nothing that left a list comes back and nothing that was done changes. Choosing the zone the household already has changes nothing and sends nothing. The answer is the household as the signed-in member sees it (the same as in Me). When the zone changed, every connection of the household receives a household.changed message and a tasks.changed message. A name the server cannot load is refused (422, code invalid_time_zone), as when a household is created. Limited per member (the same limit as changes to tasks).
+  Future<models.Household> updateHousehold({
     Map<String, Object?> extra = const {
       "openapi.servers": [
         {"url": "/"},
@@ -37,7 +34,7 @@ abstract class HouseholdClient {
     },
     CancelToken? cancelToken,
     Options? options,
-    required UpdateHouseholdRequest body,
+    required models.UpdateHouseholdRequest body,
   }) async {
     final _options = (options ?? Options()).copyWith(
       method: "PATCH",
@@ -49,6 +46,7 @@ abstract class HouseholdClient {
           if (entry.key.toLowerCase() != 'content-type') entry.key: entry.value,
         'Accept': "application/json",
       },
+      validateStatus: (status) => status != null && (status == 200),
     );
     final response = await _transport.request<dynamic>(
       "/api/v1/household",
@@ -56,65 +54,6 @@ abstract class HouseholdClient {
       data: convert.jsonEncode(body),
       cancelToken: cancelToken,
     );
-    return Household.fromJson(response.data as Map<String, Object?>);
-  }
-
-  /// Change the household's time zone
-  ///
-  /// Changes the household's time zone. Owner only. Dates and times stay as written: nothing on a task or an occurrence is converted. Today is worked out again in the new zone before the answer: when the new zone is already on a later day, the household is brought up to date at once exactly as at the end of a day; when it is still on the previous day, nothing that left a list comes back and nothing that was done changes. Choosing the zone the household already has changes nothing and sends nothing. The answer is the household as the signed-in member sees it (the same as in Me). When the zone changed, every connection of the household receives a household.changed message and a tasks.changed message. A name the server cannot load is refused (422, code invalid_time_zone), as when a household is created. Limited per member (the same limit as changes to tasks).
-  @PATCH('/api/v1/household')
-  @Headers({'Content-Type': 'application/json'})
-  Future<Household> updateHousehold({
-    @Extras()
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    @CancelRequest() CancelToken? cancelToken,
-    Options? options,
-    @Body() required UpdateHouseholdRequest body,
-  });
-}
-
-class _HouseholdClientWithOptions extends _HouseholdClient {
-  _HouseholdClientWithOptions(Dio dio) : super._(dio, dio);
-
-  @override
-  Future<Household> updateHousehold({
-    Map<String, Object?> extra = const {
-      "openapi.servers": [
-        {"url": "/"},
-      ],
-      "openapi.security": [
-        {"sessionCookie": []},
-      ],
-      "openapi.securitySchemes": {
-        "sessionCookie": {
-          "type": "apiKey",
-          "name": "__Host-homeganizr_session",
-          "in": "cookie",
-          "description": "The session cookie set by confirmHousehold and signIn. It is HttpOnly and is renewed on use. A request without a valid one is answered 401 with code not_signed_in. Its name is __Host-homeganizr_session, a name browsers accept only with Secure, path / and no Domain, so a sibling subdomain cannot set it. On a deployment that turns the Secure attribute off (session.cookie-secure, plain-HTTP development only) it is homeganizr_session instead. The server reads only the name that matches its setting.",
-        },
-      },
-    },
-    CancelToken? cancelToken,
-    Options? options,
-    required UpdateHouseholdRequest body,
-  }) {
-    return options == null
-        ? super.updateHousehold(extra: extra, cancelToken: cancelToken, options: options, body: body)
-        : _updateHouseholdWithOptions(extra: extra, cancelToken: cancelToken, options: options, body: body);
+    return models.Household.fromJson(response.data as Map<String, Object?>);
   }
 }

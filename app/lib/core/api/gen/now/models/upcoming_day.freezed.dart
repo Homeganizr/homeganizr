@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.date,const DeepCollectionEquality().hash(_this.entries),const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as UpcomingDay;
-  return 'UpcomingDay(date: ${_this.date}, entries: ${_this.entries}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

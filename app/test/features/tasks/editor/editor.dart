@@ -128,4 +128,4 @@ extension Editor on Core {
   Map<String, Object?> body(String request) => bodyOf(server.sent.lastWhere((r) => '${r.method} ${r.path}' == request));
 }
 
-Map<String, Object?> bodyOf(RequestOptions request) => jsonDecode(jsonEncode(request.data)) as Map<String, Object?>;
+Map<String, Object?> bodyOf(RequestOptions request) => jsonDecode(request.data as String) as Map<String, Object?>;

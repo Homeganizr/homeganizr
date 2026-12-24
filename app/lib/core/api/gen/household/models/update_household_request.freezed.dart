@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.timeZone);
 }
 
-@override
-String toString() {
-  final _this = this as UpdateHouseholdRequest;
-  return 'UpdateHouseholdRequest(timeZone: ${_this.timeZone})';
-}
 
 
 }

@@ -50,13 +50,28 @@ GoRouter router(Ref ref) {
   // sheet asks no server, so it has no session either.
   if (!opensOnComponentSheet) {
     ref.listen(sessionProvider.select((session) => (session.runtimeType, session is SignedIn ? session.epoch : null)), (
-      _,
+      before,
       _,
     ) {
+      if (before?.$2 != null) _closeDialogs(router.routerDelegate.navigatorKey.currentState);
       final context = router.routerDelegate.navigatorKey.currentContext;
       if (context == null) return router.refresh();
       Router.neglect(context, router.refresh);
     });
   }
   return router;
+}
+
+/// A dialog of the last member stands above the pages, so it does not go with them.
+void _closeDialogs(NavigatorState? navigator) {
+  while (navigator != null) {
+    Route<Object?>? top;
+    navigator.popUntil((route) {
+      top = route;
+      return true;
+    });
+    final dialog = top;
+    if (dialog == null || dialog.settings is Page) return;
+    navigator.removeRoute(dialog);
+  }
 }

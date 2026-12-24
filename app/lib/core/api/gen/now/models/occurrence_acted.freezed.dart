@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.nextDate,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as OccurrenceActed;
-  return 'OccurrenceActed(nextDate: ${_this.nextDate}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }

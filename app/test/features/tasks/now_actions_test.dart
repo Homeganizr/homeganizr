@@ -94,7 +94,8 @@ void main() {
       expect(find.text(word), findsOneWidget);
       expect(core.tester.getSemantics(undo('B')).label, name);
       expect(linksIn(core.tester, byId('section.open')), ['A', 'B', 'C']);
-      expectFocus(core, undo('B'));
+      // The check stays. The Discard key is gone, and Undo takes its place.
+      expectFocus(core, action == 'complete' ? check('B') : undo('B'));
       expect(discard('B'), findsNothing);
 
       await core.wait(const Duration(milliseconds: 5900));
@@ -145,6 +146,10 @@ void main() {
     await core.tester.sendKeyEvent(LogicalKeyboardKey.space);
     await core.wait();
     expect(house.count('A', 'complete'), 1);
+    expectFocus(core, check('A'));
+    // Over the title.
+    await tab(core.tester);
+    await tab(core.tester);
     expectFocus(core, undo('A'));
     await core.tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await core.wait();

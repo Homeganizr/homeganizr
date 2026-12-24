@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.name,_this.email,_this.password,_this.timeZone);
 }
 
-@override
-String toString() {
-  final _this = this as HouseholdSignup;
-  return 'HouseholdSignup(name: ${_this.name}, email: ${_this.email}, password: ${_this.password}, timeZone: ${_this.timeZone})';
-}
 
 
 }

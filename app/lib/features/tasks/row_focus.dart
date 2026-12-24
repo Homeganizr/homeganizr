@@ -16,24 +16,26 @@ typedef DrawnGroup = ({String id, List<DrawnRow> rows});
 /// Keeps the focus on a screen of rows. The state of the screen owns one:
 ///
 /// ```dart
-/// late final _focus = RowFocus(toPageHeading: () => ScreenHeading.focusOn(context));
+/// final _focus = RowFocus();
 /// _focus.drawn(groups); // in each build
 /// checkFocusNode: _focus.of(name, RowPart.check), // and the other parts of the row
 /// ```
 ///
-/// - After done or discard the focus goes to the Undo key of the row, and after Undo back to the same control.
+/// - The check keeps the focus when it is pressed. After Discard the focus goes to the Undo key, and after Undo back to
+///   the control that was pressed.
 /// - When a control that had the focus goes, the focus goes to the same control where the row stands now, else to the
-///   next row, the one before it, the heading of the group, the heading of the page.
+///   next row, the one before it, the heading of the group.
 /// - A focus that is somewhere else stays there.
+///
+/// It adds to `RouteChange`, which gives the focus of any control that goes to the heading of the page. That is also the
+/// last place here: when no row and no heading of a group is left, this class does nothing. What `RouteChange` cannot
+/// know is which row stood beside the one that left.
 ///
 /// The name of a row is the screen's own, used once on the screen: the occurrence on Now, `<date>/<name>` on Upcoming.
 class RowFocus {
-  RowFocus({required this.toPageHeading}) {
+  RowFocus() {
     FocusManager.instance.addListener(_moved);
   }
-
-  /// Moves the focus to the heading of the page.
-  final VoidCallback toPageHeading;
 
   final _nodes = <_Spot, FocusNode>{};
   List<DrawnGroup> _groups = const [];
@@ -50,9 +52,6 @@ class RowFocus {
   /// The node for the `FocusTarget` around the heading of the group [id].
   FocusNode heading(String id) => _node((row: null, what: 'heading.$id'), skipTraversal: true);
 
-  /// The node of a key that stands outside the rows and can go, such as "Try again". The heading of the page follows it.
-  FocusNode key(String id) => _node((row: null, what: id), skipTraversal: false);
-
   FocusNode _node(_Spot spot, {required bool skipTraversal}) =>
       _nodes[spot] ??= FocusNode(debugLabel: '$spot', skipTraversal: skipTraversal);
 
@@ -61,7 +60,7 @@ class RowFocus {
     _next = groups;
     if (_checking) return;
     _checking = true;
-    // After the frame, and after a control that went has given the focus to the page (`Pressable`).
+    // After the frame, and after `RouteChange` has given the focus of a control that went to the heading of the page.
     WidgetsBinding.instance.addPostFrameCallback((_) => scheduleMicrotask(_check));
   }
 
@@ -91,11 +90,9 @@ class RowFocus {
     final place = _place;
     if (place != null) {
       final now = _placeOf(place.spot);
-      // It stands elsewhere in the tree: in another section, or in a row that has begun to fold away. The page has taken
-      // its focus meanwhile.
+      // It stands elsewhere in the tree, in another section. The page has taken its focus meanwhile.
       final moved = now.at != place.at;
-      final acted = place.spot.what == RowPart.check && place.waiting == null && now.waiting != null;
-      if (_canFocus(place.spot) && !moved && !acted) {
+      if (_canFocus(place.spot) && !moved) {
         _place = now;
       } else {
         _rescue(place);
@@ -116,8 +113,9 @@ class RowFocus {
     final (:row, :what) = place.spot;
     final spot = row == null ? null : _inRow(row, what, place.waiting) ?? _beside(place) ?? _headingOf(place.group);
     if (spot == null) {
+      // The heading of the page has it.
       _place = null;
-      return toPageHeading();
+      return;
     }
     final node = _nodes[spot]!..requestFocus();
     // The smallest move that shows it, with room for its focus ring. The page ends above the bar of a phone.
@@ -130,7 +128,7 @@ class RowFocus {
   _Spot? _inRow(String name, Object part, TaskAction? before) {
     final row = _find(name);
     if (row == null) return null;
-    if (row.waiting != null) return _first(name, [if (part != RowPart.check) part, RowPart.undo]);
+    if (row.waiting != null) return _first(name, [part, RowPart.undo]);
     return _first(name, [
       part,
       if (part == RowPart.undo && before == TaskAction.discard) RowPart.discard,
@@ -183,7 +181,7 @@ class RowFocus {
   }
 }
 
-/// A control: [what] is a [RowPart] of [row], or the name of something outside the rows.
+/// A control: [what] is a [RowPart] of [row], or the heading of a group.
 typedef _Spot = ({String? row, Object what});
 
 /// [at]: where its widget stood in the tree. [neighbours]: the open rows after it, then those before it, the nearest

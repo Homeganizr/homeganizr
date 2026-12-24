@@ -61,6 +61,7 @@ final now = await ref.watch(apiProvider).now.getNow();
 
 - **The session** is an HttpOnly cookie that the browser keeps and sends. Dart code never sees it. Do not store a token.
 - **Language.** Each request names `currentLanguageProvider` in `Accept-Language`.
+- **No secrets in a text.** The generated types have no `toString` of their own (`build.yaml`), because a request can hold a password. Path parameters are encoded by the client: give them as they are.
 - **Failures** are a `RequestFailure` (`server_message.dart`): `ServerMessage` for a refusal, with `text` already in the person's language, `status`, `code` and `field`; `UnexpectedAnswer` for an answer without the contract's error shape; `NoAnswer` for a lost connection. None of them holds a body. Do not log a request or an answer.
 - **Unknown values.** An enum of the contract is a sealed class. A value that this build does not know is an `…Unknown`, so a `switch` needs a case for it. Compare with the constants: `member.language == Language.fr`.
 - **Dates** (`2026-12-05`) are strings. They are calendar days: a `DateTime` in the device's time zone could show the day before.
@@ -158,6 +159,7 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
   - Their words come from `dateWords(context, format)` and `timeWords(context, format)` in `shell/shell.dart`, with `ref.watch(formatProvider)`. `clearable: true` adds a key that empties the field to the dialog; `today` marks the household's day.
 - `FocusTarget` (`base/focus_target.dart`) is for a text that the app moves the focus to. It is no stop for the Tab key.
 - A symbol is a shape in `icons.dart`, not a letter: a letter that no font has shows as an empty box.
+- `announce('…')` says a sentence to a screen reader for a change that no note shows. `alert: true` interrupts. The same sentence asked for twice is said twice.
 - `base/web_press_web.dart` works round Flutter's web engine, which holds back a press for up to 200 ms while the semantics tree is on. Read its comment before a change of Flutter version, and try a quick click on the sheet after it.
 
 ### Names for tests
@@ -231,10 +233,11 @@ return ShellPage(
 Below 1000px the page pins them to the foot of the window, above the on-screen keyboard and the safe area. The page ends above them, so nothing lies behind them. A control that takes the focus, or that was pressed while half hidden, scrolls into view by the smallest move. To bring something else into view, such as a note, call `showOnScreen()` on its render object.
 
 - **Title and focus.** On each change of screen, the title of the document follows the heading, and the focus moves to the heading (`route_change.dart`). A control of the new screen with `autofocus` keeps the focus. A change of filter in the same address moves nothing.
+- **A control that goes away** with the focus, or is disabled, leaves it to the heading of the screen. A list that knows a better place, such as the next row, asks for the focus itself after the frame.
+- **A crash.** `CrashBoundary` (`crash.dart`) shows an apology in the place of the app when a widget fails to build. Errors go to `reportError` (`core/report_error.dart`): the kind only, in development only.
 - **The menu** is the list in `places.dart`. Now, Upcoming and All tasks carry the filters `who` and `room` to each other. Every "Add task" key calls `goToNewTask`, also there.
 - **The way back.** Every link to the editor of a task calls `openEditor(context, address)` (`way_back.dart`), which tells it the address to return to. The editor reads it with `EditorOrigin.of(state)` and leaves with `returnFromEditor(context, origin)`. It holds after a reload and with the browser's Back, because it is in the `extra` of the route. Put only plain JSON in an `extra`.
 - **An app-wide note** has one file in `shell/notes/`, whose region is in every page from the start. `new_version_slot.dart` and `picture_slot.dart` are empty: the work that knows when to speak fills its own file, and changes no other. Give a note 16px below it, as `sign_out_slot.dart` does.
-- **`announce(context, text)`** (`announce.dart`) says something to a screen reader that shows nowhere. It is a stand-in for the shared announcer: keep every such call behind it.
 - **"Sign out"** keys share `signOutProvider`: one request, one note on a failure.
 - An address that no route has shows `NotFoundScreen`: in the frame for a member, alone for anybody else.
 - In a test, `openApp` (`test/features/support.dart`) opens the whole app at an address, with the frame. `FakeBrowser` (`test/features/browser.dart`) is the browser's history: what an action added to it, and Back.
@@ -351,7 +354,7 @@ Now and Upcoming share this. A screen does four things, as `now_screen.dart` sho
 
 2. It filters the items after that, and only the open ones: `item.waiting != null || matches(item.row)`, so a filter never hides a row in its undo time.
 3. The keys of a row call `done(row, group)`, `discard(row, group)` and `undo(occurrenceId)` on `undoWindowProvider(...).notifier`. One press, one request is theirs to keep. `TaskCard.onGone` calls `gone(occurrenceId)`. A row is busy when it does not wait and `taskActionsProvider` says `isBusy(occurrenceId)`.
-4. It owns a `RowFocus`, tells it in each build what it draws, and gives its nodes to the row, to the heading of each group and to "Try again". A row's name there is the screen's own: `<date>/<name>` on Upcoming.
+4. It owns a `RowFocus`, tells it in each build what it draws, and gives its nodes to the row and to the heading of each group. A row's name there is the screen's own: `<date>/<name>` on Upcoming.
 
 `window.note` is the line above the list. The screen listens to `window.said`, and gives each new one to `announce`.
 
@@ -459,7 +462,22 @@ class PlaceItems extends _$PlaceItems with Query<Pages<ItemRow>>, PagedQuery<Ite
 Answer<TaskList> build() => query(rereadOn: {LiveEvent.tasks, LiveEvent.places});
 ```
 
-The sign-in work still adds: a language choice that waits for its save, the notice between tabs before "Sign out everywhere else", and the jobs before a sign-out (`Session.signOut` marks the place).
+### Before sign-out
+
+Work that must reach the server before the session ends is a `BeforeSignOut` job (`core/session/before_sign_out.dart`). A kept provider of the feature registers it once: `ref.onDispose(ref.read(signOutJobsProvider).add(job))`.
+
+- `send()` sends what waits at once and gives a future: false when something was not saved. It gives null when nothing is on its way. It is asked again until then, so work added during the wait counts too. All jobs together get 3 seconds.
+- `stop()` gives up what is still on its way, right before the request, and also when the session ends by another road. `lost` tells of an earlier loss that the member has not seen.
+- `kind` is what the sign-in screen says was possibly not saved (`notSavedProvider`).
+- While `Session.isSigningOut` is true, start nothing new. Add the kind to `notSavedProvider` instead.
+
+`sendAtOnce` (`core/api/api.dart`) is for a request that must survive a closing page: the generated client sends from a timer, which a closing page does not run. `watchWindowProvider` tells when the window is hidden or closed.
+
+### Another member
+
+When another member takes over, or the session ends, these go by themselves: the screens with their forms and scroll, the dialogs, the answers of queries, and the pictures in memory. **A kept provider of your own does not.** Watch `sessionNumberProvider` in its `build`, and it starts empty in each session.
+
+The sign-in work still adds: a language choice that waits for its save, and the notice between tabs before "Sign out everywhere else".
 
 On phones, storage lasts only while the app runs, and the device does not know the household's time zone (`core/device/device_other.dart`). The work on the phone apps replaces both.
 

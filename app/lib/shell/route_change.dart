@@ -4,10 +4,15 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/l10n/l10n.dart';
+import '../design/base/input_modality.dart';
+import '../design/base/page_text.dart';
 import '../design/design.dart';
 
 /// On every change of screen, the title of the document follows the heading of the page and the focus moves to it, so
 /// that a keyboard and a screen reader know that the screen changed. The first screen leaves the focus where it is.
+///
+/// It also puts the focus back on the heading when the control that had it goes away or is disabled, and nothing else
+/// took it. A screen that knows a better place (the next row of a list) asks for the focus itself, after the frame.
 ///
 /// It stands once around the whole app. A page tells it its heading with [ScreenHeading].
 class RouteChange extends StatefulWidget {
@@ -31,9 +36,13 @@ class _RouteChangeState extends State<RouteChange> {
   /// What had the focus when the screen changed.
   FocusNode? _before;
 
+  /// What has the focus now.
+  FocusNode? _held;
+
   @override
   void initState() {
     super.initState();
+    FocusManager.instance.addListener(_onFocus);
     widget.router.routerDelegate.addListener(_onRoute);
   }
 
@@ -47,8 +56,27 @@ class _RouteChangeState extends State<RouteChange> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_onFocus);
     widget.router.routerDelegate.removeListener(_onRoute);
     super.dispose();
+  }
+
+  /// The page itself has the focus when a control loses it (`PageScroll`). A screen reader finds nothing there.
+  void _onFocus() {
+    final before = _held;
+    final now = _held = FocusManager.instance.primaryFocus;
+    if (before == null || before is FocusScopeNode || before == now) return;
+    // The focus left on purpose, as after a tap beside a field.
+    if ((before.context?.mounted ?? false) && before.canRequestFocus) return;
+    final heading = _headings.where((heading) => heading.isOnTop).lastOrNull;
+    if (_wanted || heading == null || PageFocus.of(heading.context) != now) return;
+    heading.takeFocus(scroll: false);
+    // With a mouse, the page stays where it is.
+    if (!InputModality.instance.keyboard.value) return;
+    // A list that knows a better place takes the focus after this frame. The page must not jump to the top before that.
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => scheduleMicrotask(heading.showIfFocused))
+      ..ensureVisualUpdate();
   }
 
   /// Another part of the same address (a filter) is the same screen.
@@ -131,9 +159,13 @@ class _ScreenHeadingState extends State<ScreenHeading> {
 
   bool get isOnTop => _route?.isCurrent ?? true;
 
-  void takeFocus() {
+  void takeFocus({bool scroll = true}) {
     _node.requestFocus();
-    context.findRenderObject()?.showOnScreen();
+    if (scroll) context.findRenderObject()?.showOnScreen();
+  }
+
+  void showIfFocused() {
+    if (mounted && _node.hasPrimaryFocus) context.findRenderObject()?.showOnScreen();
   }
 
   @override

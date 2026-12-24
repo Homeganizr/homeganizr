@@ -37,11 +37,6 @@ int get hashCode {
   return Object.hash(runtimeType,_this.token,_this.secret,const DeepCollectionEquality().hash(_this.additionalProperties));
 }
 
-@override
-String toString() {
-  final _this = this as CreatedAgentToken;
-  return 'CreatedAgentToken(token: ${_this.token}, secret: ${_this.secret}, additionalProperties: ${_this.additionalProperties})';
-}
 
 
 }
