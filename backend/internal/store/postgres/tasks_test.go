@@ -211,86 +211,35 @@ func TestATaskHasAtMostOneOpenOccurrence(t *testing.T) {
 	assert.NotEqual(t, occ.ID, second.ID)
 }
 
-// Another household's task, occurrence, member and room answer exactly as
-// unknown ids do.
-func TestOneHouseholdCannotReachAnothersTasks(t *testing.T) {
+// A task names only a member and a place that exist, and an occurrence only a
+// task and a member that do: the database refuses any other id.
+func TestATaskNamesOnlyWhatExists(t *testing.T) {
 	d := newTenancyDB(t)
-	a, memberA := d.household(t, "a@example.com")
-	b, memberB := d.household(t, "b@example.com")
-	roomA := d.addRoom(t, a, "Kitchen")
-	taskA, occA := d.addTask(t, a, store.TaskFields{Title: "a's", Schedule: noDate, AssigneeID: &memberA, PlaceID: &roomA.ID})
-	taskB, occB := d.addTask(t, b, store.TaskFields{Title: "b's", Schedule: noDate})
+	hh, _ := d.household(t, "a@example.com")
+	task, occ := d.addTask(t, hh, store.TaskFields{Title: "t", Schedule: noDate})
 	tasks, occurrences := NewTaskRepository(), NewOccurrenceRepository()
-
 	unknown := newID()
-	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
-		for _, id := range []uuid.UUID{taskA.ID, unknown} {
-			_, err := tasks.Get(ctx, id)
-			assert.ErrorIs(t, err, store.ErrNotFound)
-			_, err = tasks.GetForUpdate(ctx, id)
-			assert.ErrorIs(t, err, store.ErrNotFound)
-			_, err = tasks.Update(ctx, id, store.TaskFields{Title: "stolen", Schedule: noDate}, at)
-			assert.ErrorIs(t, err, store.ErrNotFound)
-			_, err = occurrences.GetOpen(ctx, id)
-			assert.ErrorIs(t, err, store.ErrNotFound)
-		}
-		for _, id := range []uuid.UUID{occA.ID, unknown} {
-			_, err := occurrences.Get(ctx, id)
-			assert.ErrorIs(t, err, store.ErrNotFound)
-			assert.ErrorIs(t, occurrences.Close(ctx, id, store.Action{State: schedule.Done, On: tomorrow, By: &memberB, At: at}), store.ErrOccurrenceNotOpen)
-			assert.ErrorIs(t, occurrences.Reopen(ctx, id), store.ErrOccurrenceNotOpen)
-		}
-		list, err := occurrences.ListOpen(ctx)
-		require.NoError(t, err)
-		require.Len(t, list, 1)
-		assert.Equal(t, occB.ID, list[0].ID)
-		n, err := tasks.CountOpen(ctx)
-		require.NoError(t, err)
-		assert.Equal(t, 1, n)
-		return nil
-	}))
-
-	// A's member and room, named by b, are unknown to b: the database refuses
-	// them as it refuses an id nobody has.
-	for _, f := range []store.TaskFields{
-		{Title: "t", Schedule: noDate, AssigneeID: &memberA},
-		{Title: "t", Schedule: noDate, AssigneeID: &unknown},
+	for _, c := range []struct {
+		fields store.TaskFields
+		want   error
+	}{
+		{store.TaskFields{Title: "t", Schedule: noDate, AssigneeID: &unknown}, store.ErrMemberNotFound},
+		{store.TaskFields{Title: "t", Schedule: noDate, PlaceID: &unknown}, store.ErrTaskPlaceNotFound},
 	} {
-		err := d.inHousehold(t, b, func(ctx context.Context) error { _, err := tasks.Create(ctx, newID(), f, at); return err })
-		assert.ErrorIs(t, err, store.ErrMemberNotFound)
-		err = d.inHousehold(t, b, func(ctx context.Context) error { _, err := tasks.Update(ctx, taskB.ID, f, at); return err })
-		assert.ErrorIs(t, err, store.ErrMemberNotFound)
+		err := d.inHousehold(t, hh, func(ctx context.Context) error { _, err := tasks.Create(ctx, newID(), c.fields, at); return err })
+		assert.ErrorIs(t, err, c.want)
+		err = d.inHousehold(t, hh, func(ctx context.Context) error { _, err := tasks.Update(ctx, task.ID, c.fields, at); return err })
+		assert.ErrorIs(t, err, c.want)
 	}
-	for _, f := range []store.TaskFields{
-		{Title: "t", Schedule: noDate, PlaceID: &roomA.ID},
-		{Title: "t", Schedule: noDate, PlaceID: &unknown},
-	} {
-		err := d.inHousehold(t, b, func(ctx context.Context) error { _, err := tasks.Create(ctx, newID(), f, at); return err })
-		assert.ErrorIs(t, err, store.ErrTaskPlaceNotFound)
-		err = d.inHousehold(t, b, func(ctx context.Context) error { _, err := tasks.Update(ctx, taskB.ID, f, at); return err })
-		assert.ErrorIs(t, err, store.ErrTaskPlaceNotFound)
-	}
-	// An occurrence of b cannot be opened on a's task, nor closed by a's member.
-	err := d.inHousehold(t, b, func(ctx context.Context) error {
-		_, err := occurrences.Open(ctx, newID(), taskA.ID, schedule.Date{}, at)
+	err := d.inHousehold(t, hh, func(ctx context.Context) error {
+		_, err := occurrences.Open(ctx, newID(), unknown, schedule.Date{}, at)
 		return err
 	})
-	assert.Equal(t, "23503", pgCode(err), "the task is not b's")
-	err = d.inHousehold(t, b, func(ctx context.Context) error {
-		return occurrences.Close(ctx, occB.ID, store.Action{State: schedule.Done, On: tomorrow, By: &memberA, At: at})
+	assert.Equal(t, "23503", pgCode(err), "no such task")
+	err = d.inHousehold(t, hh, func(ctx context.Context) error {
+		return occurrences.Close(ctx, occ.ID, store.Action{State: schedule.Done, On: tomorrow, By: &unknown, At: at})
 	})
-	assert.Equal(t, "23503", pgCode(err), "the member is not b's")
-
-	// a's rows are untouched.
-	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
-		got, err := tasks.Get(ctx, taskA.ID)
-		require.NoError(t, err)
-		assert.Equal(t, "a's", got.Title)
-		o, err := occurrences.Get(ctx, occA.ID)
-		require.NoError(t, err)
-		assert.Equal(t, schedule.Open, o.State)
-		return nil
-	}))
+	assert.Equal(t, "23503", pgCode(err), "no such member")
 }
 
 func TestTasksAreHiddenWithoutATenant(t *testing.T) {
@@ -334,14 +283,12 @@ func TestTasksAreHiddenWithoutATenant(t *testing.T) {
 }
 
 // The application role deletes an occurrence only when it is open and
-// follows another (an undone next occurrence), and only in its household.
+// follows another (an undone next occurrence).
 func TestOnlyAnOpenNextOccurrenceCanBeDeleted(t *testing.T) {
 	d := newTenancyDB(t)
 	a, member := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
 	task, first := d.addTask(t, a, store.TaskFields{Title: "t", Schedule: noDate})
-	otherTask, otherFirst := d.addTask(t, b, store.TaskFields{Title: "t", Schedule: noDate})
-	insert := func(hh, task, follows uuid.UUID, state string) uuid.UUID {
+	insert := func(follows uuid.UUID, state string) uuid.UUID {
 		t.Helper()
 		id := newID()
 		var actedOn, actedAt any
@@ -349,17 +296,14 @@ func TestOnlyAnOpenNextOccurrenceCanBeDeleted(t *testing.T) {
 			actedOn, actedAt = "2026-12-06", at
 		}
 		_, err := d.superuser.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, follows_id, acted_on, acted_at) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			id, hh, task, state, follows, actedOn, actedAt)
+			id, a, task.ID, state, follows, actedOn, actedAt)
 		require.NoError(t, err)
 		return id
 	}
 	_, err := d.superuser.Exec(t.Context(), `UPDATE occurrences SET state = 'done', acted_on = '2026-12-06', acted_at = $2, acted_by = $3 WHERE id = $1`, first.ID, at, member)
 	require.NoError(t, err)
-	doneNext := insert(a, task.ID, first.ID, "done")
-	openNext := insert(a, task.ID, doneNext, "open")
-	_, err = d.superuser.Exec(t.Context(), `UPDATE occurrences SET state = 'done', acted_on = '2026-12-06', acted_at = $2 WHERE id = $1`, otherFirst.ID, at)
-	require.NoError(t, err)
-	otherNext := insert(b, otherTask.ID, otherFirst.ID, "open")
+	doneNext := insert(first.ID, "done")
+	openNext := insert(doneNext, "open")
 
 	deleted := func(id uuid.UUID) int64 {
 		t.Helper()
@@ -375,7 +319,6 @@ func TestOnlyAnOpenNextOccurrenceCanBeDeleted(t *testing.T) {
 	}
 	assert.Zero(t, deleted(first.ID), "a task's first occurrence is kept")
 	assert.Zero(t, deleted(doneNext), "a next occurrence once done is kept")
-	assert.Zero(t, deleted(otherNext), "another household's is out of reach")
 	assert.EqualValues(t, 1, deleted(openNext), "an open next occurrence is taken back")
 }
 
@@ -506,13 +449,11 @@ func TestRemovingAMemberLeavesTheirTasksUnassigned(t *testing.T) {
 func TestMembersAreListedOldestFirst(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, owner := d.household(t, "a@example.com")
-	other, _ := d.household(t, "b@example.com")
 	kim := d.addMember(t, hh, "Kim", "lime")
-	d.addMember(t, other, "Lee", "sky")
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
 		members, err := NewMemberRepository().List(ctx)
 		require.NoError(t, err)
-		require.Len(t, members, 2, "only the household's own")
+		require.Len(t, members, 2)
 		assert.Equal(t, owner, members[0].ID)
 		assert.Equal(t, kim, members[1].ID)
 		assert.Equal(t, "Kim", members[1].Name)
@@ -600,20 +541,18 @@ func TestRepeatingTaskTableRules(t *testing.T) {
 	assert.Equal(t, "23514", pgCode(insertTask("one_off", "no_date", nil, 1, "months", "2026-12-06", nil)), "no rule on a one-off task")
 	assert.Equal(t, "23514", pgCode(insertTask("one_off", "no_date", nil, nil, nil, nil, "2026-12-06")), "no end date on a one-off task")
 
-	// An occurrence follows another of its own household, never itself, and
+	// An occurrence follows another that exists, never itself, and
 	// an action sets at most one.
 	self := newID()
 	_, err := d.superuser.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, follows_id, acted_on, acted_at) VALUES ($1, $2, $3, 'done', $1, '2026-12-06', $4)`,
 		self, hh, task.ID, at)
 	assert.Equal(t, "23514", pgCode(err), "an occurrence does not follow itself")
-	other, _ := d.household(t, "b@example.com")
-	_, otherOcc := d.addTask(t, other, store.TaskFields{Title: "t", Schedule: noDate})
 	insertNext := func(follows uuid.UUID) error {
 		_, err := d.superuser.Exec(t.Context(), `INSERT INTO occurrences (id, household_id, task_id, state, follows_id, acted_on, acted_at) VALUES ($1, $2, $3, 'done', $4, '2026-12-06', $5)`,
 			newID(), hh, task.ID, follows, at)
 		return err
 	}
-	assert.Equal(t, "23503", pgCode(insertNext(otherOcc.ID)), "the occurrence followed is of the same household")
+	assert.Equal(t, "23503", pgCode(insertNext(newID())), "the occurrence followed exists")
 	require.NoError(t, insertNext(first.ID))
 	assert.Equal(t, codeUniqueViolation, pgCode(insertNext(first.ID)), "an action sets one next occurrence")
 }
@@ -656,7 +595,7 @@ func TestRacingClosesChangeTheOccurrenceOnce(t *testing.T) {
 func TestTheTaskLockIsBoundedAndPerHousehold(t *testing.T) {
 	d := newTenancyDB(t)
 	a, _ := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
+	b := newID() // another household than the one there is
 	held := make(chan struct{})
 	release := make(chan struct{})
 	done := make(chan error, 1)
@@ -770,7 +709,7 @@ func TestRepeatingTasksAreStored(t *testing.T) {
 func TestTheNextOccurrenceIsFoundAndTakenBack(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, member := d.household(t, "a@example.com")
-	other, _ := d.household(t, "b@example.com")
+	other := newID() // another household than the one there is
 	task, first := d.addTask(t, hh, store.TaskFields{Title: "t", Schedule: noDate})
 	occurrences := NewOccurrenceRepository()
 	next := schedule.Date{Year: 2026, Month: time.December, Day: 13}
@@ -829,5 +768,5 @@ func TestTheNextOccurrenceIsFoundAndTakenBack(t *testing.T) {
 		_, err := occurrences.OpenNext(ctx, newID(), task.ID, first.ID, next, at)
 		return err
 	})
-	assert.Equal(t, "23503", pgCode(err), "neither the task nor the occurrence is b's")
+	assert.Equal(t, "23503", pgCode(err), "neither the task nor the occurrence is the other's")
 }

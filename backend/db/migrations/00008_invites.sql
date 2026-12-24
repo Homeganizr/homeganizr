@@ -9,8 +9,7 @@
 -- Row-level security, enabled and forced, lets a household transaction see
 -- and write only the invites of the household named by app.household_id.
 -- One question is asked before any household is known: which invite does
--- this link's token belong to. Like a pending household confirmation (00005),
--- it is answered in an identity transaction (no household set) that presents
+-- this link's token belong to. It is answered in an identity transaction (no household set) that presents
 -- the token's hash in app.invite_token_hash, and sees that one row and
 -- nothing else. No setting, no row: no code path can list invites or their
 -- addresses across households.

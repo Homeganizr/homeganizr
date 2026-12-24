@@ -10,11 +10,23 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/store/postgres/gen"
 )
 
+// householdsOnlyOneKey is the unique constraint that holds the server to one
+// household.
+const householdsOnlyOneKey = "households_only_one_key"
+
 // HouseholdRepository stores households. It takes its queries from the
 // household transaction in the context (Transactor.Do).
 type HouseholdRepository struct{}
 
 func NewHouseholdRepository() *HouseholdRepository { return &HouseholdRepository{} }
+
+func (r *HouseholdRepository) Exists(ctx context.Context) (bool, error) {
+	q, err := identityQueries(ctx)
+	if err != nil {
+		return false, err
+	}
+	return q.HouseholdExists(ctx)
+}
 
 func (r *HouseholdRepository) Create(ctx context.Context, timeZone string, createdAt time.Time) (store.Household, error) {
 	q, id, err := householdQueries(ctx)
@@ -22,6 +34,9 @@ func (r *HouseholdRepository) Create(ctx context.Context, timeZone string, creat
 		return store.Household{}, err
 	}
 	if err := q.CreateHousehold(ctx, gen.CreateHouseholdParams{ID: id, TimeZone: timeZone, CreatedAt: createdAt}); err != nil {
+		if uniqueViolation(err, householdsOnlyOneKey) {
+			return store.Household{}, store.ErrHouseholdExists
+		}
 		return store.Household{}, err
 	}
 	return store.Household{ID: id, TimeZone: timeZone, CreatedAt: createdAt}, nil

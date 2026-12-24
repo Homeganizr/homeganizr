@@ -454,7 +454,7 @@ func TestADeadMarkerDoesNotPushOutALiveOne(t *testing.T) {
 	owner := membersAPI{s, ada.session()}
 	owner.invite(t, "Sam", "sam@example.com")
 	sam := newBrowser()
-	rec := s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, inviteToken(t, s.mailbox.receive(t)), testPassword))
+	rec := s.call(t, http.MethodPost, acceptInvitePath, linkBody(t, inviteToken(t, s.mailbox.receive(t)), testPassword))
 	require.Equal(t, http.StatusCreated, rec.Code)
 	sam.learn(rec)
 	samMarker := sam.markers(t)[0]
@@ -482,26 +482,6 @@ func TestADeadMarkerDoesNotPushOutALiveOne(t *testing.T) {
 	few.cookies[api.DevicesCookieName] = &http.Cookie{Name: api.DevicesCookieName, Value: device.Format(dead[:2])}
 	require.Equal(t, http.StatusOK, s.signInAs(t, few, "198.51.100.44", "ada@example.com", testPassword).Code)
 	assert.Equal(t, append(dead[:2:2], few.markers(t)[2]), few.markers(t))
-}
-
-// The limit of that rule: a live marker of another household is not seen from
-// here, and counts as belonging to nothing.
-func TestAMarkerOfAnotherHouseholdCountsAsDeadWhenTheCookieIsFull(t *testing.T) {
-	t.Parallel()
-	s := newAppStack(t, proxiedConfig())
-	s.newMember(t, "ada@example.com")
-	bea := s.newMember(t, "bea@example.com")
-	beaMarker := bea.markers(t)[0]
-	dead := make([]string, 4)
-	for i := range dead {
-		m, _, err := device.NewMarker()
-		require.NoError(t, err)
-		dead[i] = m
-	}
-	shared := newBrowser()
-	shared.cookies[api.DevicesCookieName] = &http.Cookie{Name: api.DevicesCookieName, Value: device.Format(append([]string{beaMarker}, dead...))}
-	require.Equal(t, http.StatusOK, s.signInAs(t, shared, home, "ada@example.com", testPassword).Code)
-	assert.NotContains(t, shared.markers(t), beaMarker, "it is the first that cannot be told from a dead one")
 }
 
 // A try at a device's password is turned away, and given back, while another
@@ -591,7 +571,7 @@ func TestARightPasswordThatDoesNotSignInIsSettled(t *testing.T) {
 		ada := s.newMember(t, "ada@example.com")
 		membersAPI{s, ada.session()}.invite(t, "Sam", "sam@example.com")
 		sam := newBrowser()
-		rec := s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, inviteToken(t, s.mailbox.receive(t)), testPassword))
+		rec := s.call(t, http.MethodPost, acceptInvitePath, linkBody(t, inviteToken(t, s.mailbox.receive(t)), testPassword))
 		require.Equal(t, http.StatusCreated, rec.Code)
 		sam.learn(rec)
 		hooks.afterSaveTries = func() {
@@ -655,7 +635,7 @@ func TestTheDevicesCookieFollowsTheSecureSetting(t *testing.T) {
 	cfg.Session.CookieSecure = false
 	cfg.SignIn.EmailLimit = 8
 	s := newAppStack(t, cfg)
-	rec := s.completeSignup(t, "Ada", "ada@example.com", testPassword, "Europe/Paris", "en")
+	rec := s.setUp(t, "Ada", "ada@example.com", testPassword, "Europe/Paris", "en")
 	var found *http.Cookie
 	for _, c := range rec.Result().Cookies() { //nolint:bodyclose // a recorder's body needs no closing
 		assert.NotEqual(t, api.DevicesCookieName, c.Name)

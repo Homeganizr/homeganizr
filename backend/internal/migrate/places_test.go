@@ -16,17 +16,16 @@ import (
 )
 
 const (
-	roomsHousehold   = "00000000-0000-0000-0000-000000000001"
-	noRoomsHousehold = "00000000-0000-0000-0000-000000000002"
-	roomsOwner       = "00000000-0000-0000-0000-000000000003"
-	roomA            = "00000000-0000-0000-0000-00000000000a"
-	roomB            = "00000000-0000-0000-0000-00000000000b"
-	roomC            = "00000000-0000-0000-0000-00000000000c"
-	removedRoom      = "00000000-0000-0000-0000-00000000000d"
+	roomsHousehold = "00000000-0000-0000-0000-000000000001"
+	roomsOwner     = "00000000-0000-0000-0000-000000000003"
+	roomA          = "00000000-0000-0000-0000-00000000000a"
+	roomB          = "00000000-0000-0000-0000-00000000000b"
+	roomC          = "00000000-0000-0000-0000-00000000000c"
+	removedRoom    = "00000000-0000-0000-0000-00000000000d"
 )
 
 // roomsDB is a database as it was before the places, with the rooms, tasks
-// and agent tools of two households, read and written past row-level
+// and agent tools of a household, read and written past row-level
 // security.
 func roomsDB(t *testing.T) (string, *sql.DB) {
 	t.Helper()
@@ -39,7 +38,7 @@ func roomsDB(t *testing.T) (string, *sql.DB) {
 	t.Cleanup(func() { _ = db.Close() })
 	for _, statement := range []string{
 		`INSERT INTO households (id, time_zone, agent_disabled_tools) VALUES
-			('` + roomsHousehold + `', 'UTC', '{delete_task,reorder_rooms,list_rooms}'), ('` + noRoomsHousehold + `', 'UTC', '{delete_task}')`,
+			('` + roomsHousehold + `', 'UTC', '{delete_task,reorder_rooms,list_rooms}')`,
 		`INSERT INTO members (household_id, id, name, colour, language, owner) VALUES ('` + roomsHousehold + `', '` + roomsOwner + `', 'Owner', 'magenta', 'en', true)`,
 		`INSERT INTO credentials (household_id, member_id, email, password_hash) VALUES ('` + roomsHousehold + `', '` + roomsOwner + `', 'a@example.com', '$argon2id$x')`,
 		`INSERT INTO rooms (household_id, id, name, name_key, position) VALUES
@@ -91,15 +90,13 @@ func TestRoomsBecomePlacesAndBack(t *testing.T) {
 	tree := `SELECT coalesce(string_agg(p.name, ' ' ORDER BY p.position), '') FROM places p JOIN places home ON home.id = p.parent_id
 		WHERE home.household_id = $1 AND home.parent_id IS NULL AND home.name = 'Home' AND home.name_key = 'home' AND p.deleted_at IS NULL`
 	assert.Equal(t, "A B C", text(t, db, tree, roomsHousehold), "the rooms are inside Home, in their order")
-	assert.Empty(t, text(t, db, tree, noRoomsHousehold))
-	assert.Equal(t, "2", text(t, db, `SELECT count(*) FROM places WHERE parent_id IS NULL`), "one Home each, a household without rooms too")
+	assert.Equal(t, "1", text(t, db, `SELECT count(*) FROM places WHERE parent_id IS NULL`), "one Home")
 	assert.Equal(t, "7", text(t, db, `SELECT min(substr(id::text, 15, 1)) FROM places WHERE parent_id IS NULL`), "a version 7 id")
 	assert.Equal(t, "true", text(t, db, `SELECT bool_and(abs(extract(epoch FROM now()) * 1000 - ('x' || lpad(replace(left(id::text, 13), '-', ''), 16, '0'))::bit(64)::bigint) < 600000
 		AND substr(id::text, 20, 1) IN ('8', '9', 'a', 'b')) FROM places WHERE parent_id IS NULL`), "made now")
 	assert.Equal(t, "B", text(t, db, `SELECT p.name FROM tasks t JOIN places p ON p.id = t.place_id WHERE t.title = 'in B'`), "a task keeps its place")
 	assert.Equal(t, "1", text(t, db, `SELECT count(*) FROM tasks WHERE place_id IS NULL`))
 	assert.Equal(t, "{delete_task,reorder_places,list_places,move_place}", text(t, db, `SELECT agent_disabled_tools::text FROM households WHERE id = $1`, roomsHousehold), "what was off stays off")
-	assert.Equal(t, "{delete_task}", text(t, db, `SELECT agent_disabled_tools::text FROM households WHERE id = $1`, noRoomsHousehold))
 	assert.Equal(t, "{list_places,create_place,reorder_places,get_now}", text(t, db, `SELECT tools::text FROM agent_tokens`), "a token gains no tool")
 	assert.Equal(t, "true", text(t, db, `SELECT bool_and(relrowsecurity AND relforcerowsecurity) FROM pg_class
 		WHERE oid IN ('places'::regclass, 'households'::regclass, 'agent_tokens'::regclass)`), "row-level security is forced again")
@@ -141,7 +138,7 @@ func TestPlacesRollbackRefusesToLoseDeeperPlaces(t *testing.T) {
 			assert.Equal(t, "places rollback would lose places deeper than a room", pgErr.Message)
 			assert.Equal(t, before, text(t, db, all))
 			assert.Equal(t, schemaBefore, text(t, db, schema))
-			assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), 4, "it is still applied: only what came after it comes back")
+			assert.Len(t, run(t, url, migrate.Up).Find("migration applied"), 5, "it is still applied: only what came after it comes back")
 		})
 	}
 }

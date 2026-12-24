@@ -112,7 +112,7 @@ func TestASessionWithoutADeviceIsAdoptedThroughTheTenantPolicies(t *testing.T) {
 	setup := func(t *testing.T) (d tenancyDB, hh, other, member uuid.UUID, token []byte) {
 		d = newTenancyDB(t)
 		hh, member = d.household(t, "a@example.com")
-		other, _ = d.household(t, "b@example.com")
+		other = newID() // another household than the one there is
 		token = d.session(t, hh, member, "an old session")
 		return
 	}

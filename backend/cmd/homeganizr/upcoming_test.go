@@ -181,17 +181,8 @@ func TestUpcomingOfACalendarTaskOnNow(t *testing.T) {
 	}
 }
 
-func TestUpcomingStaysInTheHousehold(t *testing.T) {
+func TestUpcomingNeedsASession(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
-	ada := tasksAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	bea := tasksAPI{s, s.createHousehold(t, "bea@example.com", "en")}
-	ada.create(t, taskBody(t, "Ada's", "scheduledDay", "2026-12-08", nil))
-	ada.create(t, thursdayBody(t, "Ada's weekly", nil))
-	assert.Empty(t, bea.upcoming(t).Days, "another household's tasks never appear")
-	assert.NotEmpty(t, ada.upcoming(t).Days)
-	bea.create(t, taskBody(t, "Bea's", "scheduledDay", "2026-12-09", nil))
-	assert.Equal(t, map[string][]string{"2026-12-09": {"Bea's"}}, bea.upcoming(t).rows())
-
 	requireRefusal(t, s.call(t, http.MethodGet, "/api/v1/upcoming", ""), http.StatusUnauthorized, "not_signed_in")
 }

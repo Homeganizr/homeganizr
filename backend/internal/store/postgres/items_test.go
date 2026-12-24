@@ -85,80 +85,6 @@ func TestItemRepository(t *testing.T) {
 	assert.ErrorIs(t, err, ErrNoTransaction)
 }
 
-func TestOneHouseholdCannotReachAnothersItems(t *testing.T) {
-	d := newTenancyDB(t)
-	a, actorA := d.household(t, "a@example.com")
-	b, actorB := d.household(t, "b@example.com")
-	kitchen := d.addRoom(t, a, "Kitchen")
-	drill := d.addItem(t, a, kitchen.ID, "Drill")
-	mine := d.addItem(t, b, d.home(t, b), "Mine")
-	items := NewItemRepository()
-
-	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
-		names, err := items.Names(ctx)
-		require.NoError(t, err)
-		assert.Equal(t, []store.ItemName{{ID: mine.ID, PlaceID: mine.PlaceID, Name: "Mine"}}, names)
-		listed, err := items.ListIn(ctx, kitchen.ID, store.ItemPosition{}, 10)
-		require.NoError(t, err)
-		assert.Empty(t, listed)
-		_, err = items.Get(ctx, drill.ID)
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		_, err = items.Update(ctx, drill, at)
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		_, err = items.ChangeQuantity(ctx, drill.ID, 1, at)
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		_, err = items.Move(ctx, drill.ID, mine.PlaceID, at)
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		assert.ErrorIs(t, items.Delete(ctx, drill.ID, actorB, at), store.ErrNotFound)
-		return nil
-	}))
-	for name, write := range map[string]func(ctx context.Context) error{
-		"create": func(ctx context.Context) error {
-			_, err := items.Create(ctx, store.Item{ID: newID(), PlaceID: kitchen.ID, Name: "Sneaky"}, at)
-			return err
-		},
-		"move": func(ctx context.Context) error {
-			_, err := items.Move(ctx, mine.ID, kitchen.ID, at)
-			return err
-		},
-	} {
-		assert.ErrorIs(t, d.inHousehold(t, b, write), store.ErrItemPlaceNotFound, "%s into a's kitchen", name)
-	}
-
-	// The same without any household in the statements: only the policies
-	// stand between the two households, and between the application and a
-	// deleted item.
-	d.asHousehold(t, b, func(ctx context.Context, tx pgx.Tx) {
-		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM items`))
-		tag, err := tx.Exec(ctx, `UPDATE items SET name = 'Stolen'`)
-		require.NoError(t, err)
-		assert.EqualValues(t, 1, tag.RowsAffected())
-		assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM items WHERE id = $1`, drill.ID))
-		// Nor through the function that deletes, named for either household.
-		var removed bool
-		require.NoError(t, tx.QueryRow(ctx, `SELECT remove_item($1, $2, $3, now())`, a, drill.ID, actorA).Scan(&removed))
-		assert.False(t, removed)
-		require.NoError(t, tx.QueryRow(ctx, `SELECT remove_item($1, $2, $3, now())`, b, drill.ID, actorB).Scan(&removed))
-		assert.False(t, removed)
-	})
-	for _, sql := range []string{
-		`INSERT INTO items (id, household_id, place_id, name, name_key, created_at, updated_at) SELECT gen_random_uuid(), '` + a.String() + `', '` + kitchen.ID.String() + `', 'Sneaky', 'sneaky', now(), now()`,
-		`UPDATE items SET household_id = '` + a.String() + `'`,
-		`UPDATE items SET deleted_at = now(), deleted_by = '` + actorB.String() + `'`,
-		`DELETE FROM items`,
-	} {
-		d.asHousehold(t, b, func(ctx context.Context, tx pgx.Tx) {
-			_, err := tx.Exec(ctx, sql)
-			assert.Contains(t, []string{insufficientPrivilege, "23503"}, pgCode(err), sql)
-		})
-	}
-
-	// No household named: nothing.
-	assert.Zero(t, count(t, t.Context(), d.app, `SELECT count(*) FROM items`))
-	assert.Equal(t, 1, count(t, t.Context(), d.superuser, `SELECT count(*) FROM items WHERE household_id = $1 AND name = 'Drill' AND deleted_at IS NULL`, a), "a's item is untouched")
-	assert.Equal(t, 1, count(t, t.Context(), d.superuser, `SELECT count(*) FROM pg_class WHERE relname = 'items' AND relrowsecurity AND relforcerowsecurity`))
-}
-
 // asHousehold runs fn in a transaction of the application role that names
 // the household, and rolls it back.
 func (d tenancyDB) asHousehold(t *testing.T, hh uuid.UUID, fn func(ctx context.Context, tx pgx.Tx)) {
@@ -374,28 +300,24 @@ func TestQuantityChangesAtOnceBothCount(t *testing.T) {
 	assert.Zero(t, stored())
 }
 
-// The lists of the whole household's items hold nothing of another
-// household's and nothing deleted.
-func TestTheItemListsHoldOnlyTheHouseholdsItems(t *testing.T) {
+// The lists of the whole household's items hold nothing deleted.
+func TestTheItemListsHoldNothingDeleted(t *testing.T) {
 	d := newTenancyDB(t)
-	a, actorA := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
+	hh, actor := d.household(t, "a@example.com")
 	items := NewItemRepository()
 	day := schedule.Date{Year: 2026, Month: 12, Day: 5}
-	for _, hh := range []uuid.UUID{a, b} {
-		home := d.home(t, hh)
-		require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
-			for _, name := range []string{"kept", "gone"} {
-				item, err := items.Create(ctx, store.Item{ID: newID(), PlaceID: home, Name: name, NameKey: name, Quantity: number(0), Minimum: number(1), ExpiresOn: day}, at)
-				require.NoError(t, err)
-				if name == "gone" && hh == a {
-					require.NoError(t, items.Delete(ctx, item.ID, actorA, at))
-				}
+	home := d.home(t, hh)
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+		for _, name := range []string{"kept", "gone"} {
+			item, err := items.Create(ctx, store.Item{ID: newID(), PlaceID: home, Name: name, NameKey: name, Quantity: number(0), Minimum: number(1), ExpiresOn: day}, at)
+			require.NoError(t, err)
+			if name == "gone" {
+				require.NoError(t, items.Delete(ctx, item.ID, actor, at))
 			}
-			return nil
-		}))
-	}
-	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
+		}
+		return nil
+	}))
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
 		expiring, err := items.ListExpiring(ctx, day, 10)
 		require.NoError(t, err)
 		low, err := items.ListLow(ctx, 10)
@@ -409,8 +331,8 @@ func TestTheItemListsHoldOnlyTheHouseholdsItems(t *testing.T) {
 		assert.Empty(t, before)
 		return nil
 	}))
-	// Without the household in the statements, the policies alone.
-	d.asHousehold(t, a, func(ctx context.Context, tx pgx.Tx) {
+	// Without a word about deletion in the statements, the policies alone.
+	d.asHousehold(t, hh, func(ctx context.Context, tx pgx.Tx) {
 		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM items WHERE expires_on <= '2026-12-12'`))
 		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM items WHERE quantity < minimum`))
 	})

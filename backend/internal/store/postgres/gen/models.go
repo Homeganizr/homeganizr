@@ -139,17 +139,6 @@ type PasswordReset struct {
 	ExpiresAt   time.Time
 }
 
-type PendingHouseholdConfirmation struct {
-	TokenHash    []byte
-	Email        string
-	Name         string
-	PasswordHash string
-	Language     string
-	TimeZone     string
-	CreatedAt    time.Time
-	ExpiresAt    time.Time
-}
-
 type Picture struct {
 	ID          uuid.UUID
 	HouseholdID uuid.UUID

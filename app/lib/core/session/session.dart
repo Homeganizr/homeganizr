@@ -40,6 +40,11 @@ final class SessionUnknown extends SessionState {
   final bool failed;
 }
 
+/// The server has no household yet: it waits for its first run.
+final class NotSetUp extends SessionState {
+  const NotSetUp();
+}
+
 final class SignedOut extends SessionState {
   const SignedOut({this.onPurpose = false});
 
@@ -104,6 +109,9 @@ class Session extends _$Session {
   SessionClient get _server => ref.read(apiProvider).session;
   ServerRecord get _record => ref.read(serverRecordProvider);
 
+  /// Whether the app still has to find out if anybody can be signed in here.
+  bool get _isOpen => state is SessionUnknown || state is NotSetUp;
+
   @override
   SessionState build() {
     // Another server is another session, and nobody is known there yet.
@@ -120,7 +128,7 @@ class Session extends _$Session {
     _jobs.stop();
     final epoch = _epoch;
     epoch.onNotSignedIn = (sentIn, {required replaced}) {
-      if (sentIn == epoch.number && state is! SignedOut) _notSignedIn(replaced: replaced);
+      if (sentIn == epoch.number && state is SignedIn) _notSignedIn(replaced: replaced);
     };
     final others = _others = SigningOutOthers(ref.read(tabLineProvider));
     ref.onDispose(() {
@@ -142,19 +150,22 @@ class Session extends _$Session {
     if (state case SessionUnknown(failed: true)) state = const SessionUnknown();
     bool isCurrent() => ref.mounted && reading == _reading && sameSession();
     var (:me, :nobody) = await _ask(reading);
-    if (nobody && isCurrent() && state is SessionUnknown) {
+    if (nobody && isCurrent() && _isOpen && _others.onItsWay) {
       // That was perhaps only the old cookie: see [SigningOutOthers].
       await _others.settled();
       if (!isCurrent()) return;
       (:me, :nobody) = await _ask(reading);
-      if (nobody && isCurrent()) return _end();
     }
-    // "Not signed in" has ended the session already. Any other failure leaves a member where they are.
+    final setUp = nobody && isCurrent() && _isOpen ? await _askIfSetUp(reading) : null;
+    // "Not signed in" has ended the session of a member already. Any other failure leaves them where they are.
     if (!isCurrent()) return;
+    if (setUp == true) return _end();
     _reading = null;
     if (me != null) {
       _readAt = _elapsed;
       _found(me);
+    } else if (setUp == false) {
+      state = const NotSetUp();
     } else if (state is SessionUnknown) {
       state = const SessionUnknown(failed: true);
     }
@@ -178,13 +189,23 @@ class Session extends _$Session {
     }
   }
 
+  /// Asks the server whether it has its household. Without an answer: null.
+  Future<bool?> _askIfSetUp(CancelToken cancel) async {
+    try {
+      await _server.getSetup(cancelToken: cancel);
+      return false;
+    } on ServerMessage catch (refusal) {
+      return refusal.code == 'not_found' ? true : null;
+    } on Object {
+      return null;
+    }
+  }
+
   /// A request of this session was answered "not signed in". That ends the session at once, unless "Sign out everywhere
   /// else" is replacing it, or has just done so: then the request may only have carried the old cookie, and the server is
   /// asked again.
   void _notSignedIn({required bool replaced}) {
     if (!_others.onItsWay && !replaced) return _end();
-    // The first read asks again by itself.
-    if (state is SessionUnknown) return;
     unawaited(
       ended().then((goesOn) {
         if (goesOn && ref.mounted) _queries.connected(first: false);
@@ -239,7 +260,7 @@ class Session extends _$Session {
   /// The window came back to the front. Another tab may have signed in or out meanwhile.
   void windowShown() {
     if (_reading != null || _entering != null || _signingOut != null || _signOutRequest != null) return;
-    if (state is SessionUnknown || _elapsed - _readAt >= _staleAfter) unawaited(refresh());
+    if (_isOpen || _elapsed - _readAt >= _staleAfter) unawaited(refresh());
   }
 
   /// Signs in with an email and a password. See [enter] for what it answers and throws.
@@ -249,7 +270,20 @@ class Session extends _$Session {
     ),
   );
 
-  /// Starts a session with the answer to [send]: a sign-in, a confirmed household, an accepted invite, a new password.
+  /// Sets up the household of a new server, and signs its owner in. See [enter] for what it answers and throws. When
+  /// somebody else was faster it answers false, and the server is one like any other: nobody is signed in.
+  Future<bool> setUp(SetupRequest request) async {
+    final sameServer = _epoch.mark();
+    try {
+      return await enter(() => _server.setUpHousehold(body: request));
+    } on ServerMessage catch (refusal) {
+      if (refusal.code != 'not_found') rethrow;
+      if (sameServer()) _end();
+      return false;
+    }
+  }
+
+  /// Starts a session with the answer to [send]: a sign-in, a first run, an accepted invite, a new password.
   /// These requests all set the session cookie, so they share one slot. While one is on its way, this answers false and
   /// sends nothing. A failure of [send] goes to the caller. When [send] gives null, no session starts.
   ///

@@ -48,7 +48,7 @@ class const TaskInput({
   /// The member it is given to, from the list of members. Leave it out for nobody. One that is not a member of the household is refused with 422 and code member_not_found.
   @JsonKey(name: "assignee_id", disallowNullValue: true, includeIfNull: false) final String? assigneeId,
 
-  /// The place to put it at: any current place of the household except Home, at any depth, from the list of places (the list_places tool, which gives each place's id and the place that holds it). Home, a place of another household, a deleted or an unknown id is refused with 422 and code place_not_found. Left out when creating, the task is at no place. Left out when editing, the task stays at the place it has at that moment, wherever that place was moved: leave it out unless the place is to change.
+  /// The place to put it at: any current place of the household except Home, at any depth, from the list of places (the list_places tool, which gives each place's id and the place that holds it). Home, a deleted or an unknown id is refused with 422 and code place_not_found. Left out when creating, the task is at no place. Left out when editing, the task stays at the place it has at that moment, wherever that place was moved: leave it out unless the place is to change.
   @JsonKey(name: "place_id", disallowNullValue: true, includeIfNull: false) final String? placeId,
 
   /// True to take the task away from its place when editing; place_id is then ignored. Left out or false, it changes nothing. When creating, true is the same as leaving out place_id.

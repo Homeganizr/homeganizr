@@ -55,28 +55,29 @@ func newSweepFixture(t *testing.T) sweepFixture {
 	t.Helper()
 	d := newTenancyDB(t)
 	a, sam := d.household(t, "a@example.com")
-	b, bOwner := d.household(t, "b@example.com")
+	b := newID() // another household than the one there is
 	kim := d.addMember(t, a, "Kim", "yellow")
 	f := sweepFixture{d: d, a: a, b: b, sam: sam, kim: kim, kimExpired: sessionHash("kim expired")}
-	insert := func(hash []byte, hh, member uuid.UUID, expires string) {
+	lou := d.addMember(t, a, "Lou", "lime")
+	insert := func(hash []byte, member uuid.UUID, expires string) {
 		t.Helper()
 		_, err := d.superuser.Exec(t.Context(), `INSERT INTO sessions (token_hash, member_id, household_id, expires_at)
-			VALUES ($1, $2, $3, now() + $4::interval)`, hash, member, hh, expires)
+			VALUES ($1, $2, $3, now() + $4::interval)`, hash, member, a, expires)
 		require.NoError(t, err)
 	}
-	insert(f.kimExpired, a, kim, "-1 hour")
-	samExpired, bExpired := sessionHash("sam expired"), sessionHash("b expired")
-	insert(samExpired, a, sam, "-2 hours")
-	insert(bExpired, b, bOwner, "-1 second")
-	f.expired = [][]byte{f.kimExpired, samExpired, bExpired}
-	f.expiredNotKims = [][]byte{samExpired, bExpired}
+	insert(f.kimExpired, kim, "-1 hour")
+	samExpired, louExpired := sessionHash("sam expired"), sessionHash("lou expired")
+	insert(samExpired, sam, "-2 hours")
+	insert(louExpired, lou, "-1 second")
+	f.expired = [][]byte{f.kimExpired, samExpired, louExpired}
+	f.expiredNotKims = [][]byte{samExpired, louExpired}
 	for _, s := range []struct {
-		label      string
-		hh, member uuid.UUID
-		expires    string
-	}{{"kim live", a, kim, "1 day"}, {"sam live", a, sam, "1 minute"}, {"b live", b, bOwner, "30 days"}} {
+		label   string
+		member  uuid.UUID
+		expires string
+	}{{"kim live", kim, "1 day"}, {"sam live", sam, "1 minute"}, {"lou live", lou, "30 days"}} {
 		h := sessionHash(s.label)
-		insert(h, s.hh, s.member, s.expires)
+		insert(h, s.member, s.expires)
 		f.live = append(f.live, h)
 	}
 	return f
@@ -96,8 +97,8 @@ func (f sweepFixture) requireLiveKept(t *testing.T) {
 	}
 }
 
-// With nothing held, one sweep deletes every expired session of every
-// household and no live one. This is what the owner's lock policy on
+// With nothing held, one sweep deletes every expired session and
+// no live one. This is what the owner's lock policy on
 // sessions (sessions_sweep_lock) makes possible: without it the owner can
 // see the expired sessions but lock none, and the sweep deletes nothing.
 func TestTheSessionSweepDeletesEveryExpiredSession(t *testing.T) {
@@ -105,7 +106,7 @@ func TestTheSessionSweepDeletesEveryExpiredSession(t *testing.T) {
 		f := newSweepFixture(t)
 		n, err := f.d.sweepSessions(t)
 		require.NoError(t, err)
-		assert.Equal(t, int64(len(f.expired)), n, "every expired session, of both households")
+		assert.Equal(t, int64(len(f.expired)), n, "every expired session")
 		for _, h := range f.expired {
 			assert.False(t, f.present(t, h))
 		}
@@ -118,12 +119,12 @@ func TestTheSessionSweepDeletesEveryExpiredSession(t *testing.T) {
 	})
 
 	// The caller's transaction settings do not change what the sweep
-	// deletes: scoped to household b, it still deletes a's expired sessions.
+	// deletes: scoped to another household, it still deletes them.
 	t.Run("called in a household transaction", func(t *testing.T) {
 		f := newSweepFixture(t)
 		n, err := call[int64](t, f.d, f.b, `SELECT public.sweep_expired_sessions()`)
 		require.NoError(t, err)
-		assert.Equal(t, int64(len(f.expired)), n, "not only household b's")
+		assert.Equal(t, int64(len(f.expired)), n, "whatever the household")
 		f.requireLiveKept(t)
 	})
 }

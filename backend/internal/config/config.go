@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
@@ -44,7 +45,7 @@ type Config struct {
 	Database        DatabaseConfig       `mapstructure:"database"`
 	Repository      RepositoryConfig     `mapstructure:"repository"`
 	Session         SessionConfig        `mapstructure:"session"`
-	Households      HouseholdsConfig     `mapstructure:"households"`
+	Setup           SetupConfig          `mapstructure:"setup"`
 	Preview         PreviewConfig        `mapstructure:"preview"`
 	Places          PlacesConfig         `mapstructure:"places"`
 	Pictures        PicturesConfig       `mapstructure:"pictures"`
@@ -73,17 +74,16 @@ type LiveConfig struct {
 	// MaxConnectionsPerMember is how many connections one member may hold
 	// at once; one more is refused with 429.
 	MaxConnectionsPerMember int `mapstructure:"max-connections-per-member"`
-	// MaxConnections is how many connections the instance holds at once,
-	// all households together; one more is refused with 503.
+	// MaxConnections is how many connections the instance holds at once;
+	// one more is refused with 503.
 	MaxConnections int `mapstructure:"max-connections"`
 }
 
-// CountersConfig bounds the tables that count wrong sign-in tries and
-// household creations.
+// CountersConfig bounds the tables that count wrong tries and requests.
 type CountersConfig struct {
 	// MaxRows is the ceiling on rows. It applies to sign_in_throttles as a
-	// whole and to each flow of rate_limits on its own (seven flows, so that
-	// table can hold up to seven times the value). Counters
+	// whole and to each flow of rate_limits on its own (five flows, so that
+	// table can hold up to five times the value). Counters
 	// that name a member, a household or a live link count against it like any
 	// other but are never evicted. At the ceiling a request that needs a new row makes room by evicting old
 	// unprotected rows, and is refused with the usual wait answer only when
@@ -119,17 +119,12 @@ type SessionConfig struct {
 	CookieSecure bool `mapstructure:"cookie-secure"`
 }
 
-// HouseholdsConfig is who may create a household, and how often.
-type HouseholdsConfig struct {
-	// CreationOpen lets anyone who reaches the app create a household. When
-	// off, the sign-in screen does not offer it and the server refuses it.
-	CreationOpen bool `mapstructure:"creation-open"`
-	// CreationLimit bounds confirmation requests from one network address
-	// (an IPv6 /64) per CreationWindow. CreationNetworkLimit applies to an
-	// IPv6 /48.
-	CreationLimit        int           `mapstructure:"creation-limit"`
-	CreationNetworkLimit int           `mapstructure:"creation-network-limit"`
-	CreationWindow       time.Duration `mapstructure:"creation-window"`
+// SetupConfig is the server's first run.
+type SetupConfig struct {
+	// Code is the setup code the first run asks for. Empty: the server makes
+	// one at each start and writes it in its log. It has no effect once the
+	// household exists.
+	Code MaskedString `mapstructure:"code"`
 }
 
 // PreviewConfig limits the schedule preview, per member.
@@ -180,20 +175,17 @@ type AgentTokensConfig struct {
 }
 
 // InvitesConfig is how long an invite link lasts and how many invite emails
-// a household may send.
+// the household may send.
 type InvitesConfig struct {
 	// Lifetime is how long an invite's link works after it was sent (or sent
 	// again).
 	Lifetime time.Duration `mapstructure:"lifetime"`
-	// HouseholdMailLimit invite emails (new invites and sending again) one
+	// HouseholdMailLimit invite emails (new invites and sending again) the
 	// household may send per hour.
 	HouseholdMailLimit int `mapstructure:"household-mail-limit"`
-	// HouseholdDailyMailLimit invite emails one household may send in the 24
+	// HouseholdDailyMailLimit invite emails the household may send in the 24
 	// hours that start at its first message.
 	HouseholdDailyMailLimit int `mapstructure:"household-daily-mail-limit"`
-	// DeploymentMailLimit invite emails all households together may send in
-	// the hour that starts at the first message.
-	DeploymentMailLimit int `mapstructure:"deployment-mail-limit"`
 }
 
 // PasswordResetsConfig is how long a password reset link lasts and how
@@ -219,7 +211,7 @@ type PasswordsConfig struct {
 	MaxConcurrent int `mapstructure:"max-concurrent"`
 	// MaxWaiting requests may wait for their turn beyond MaxConcurrent, and
 	// one network address may have MaxPerAddress hashing or waiting at once.
-	// Beyond either, a sign-in or a household creation is refused at once
+	// Beyond either, a sign-in is refused at once
 	// with the usual wait answer.
 	MaxWaiting    int `mapstructure:"max-waiting"`
 	MaxPerAddress int `mapstructure:"max-per-address"`
@@ -309,6 +301,11 @@ type Switch struct {
 
 // Bounds Validate holds some settings to.
 const (
+	// MinSetupCodeChars is the shortest setup.code, spaces around it aside:
+	// the first run may be open to the internet. MaxSetupCodeChars is the
+	// longest the contract accepts.
+	MinSetupCodeChars = 12
+	MaxSetupCodeChars = 256
 	// MinSweepInterval is the shortest sweep.interval: each sweep runs
 	// several transactions, and most counters only go stale after an hour (a
 	// household's invite day counter after 24).
@@ -394,7 +391,6 @@ func (c Config) Validate() error {
 		"database.statement-timeout":           c.Database.StatementTimeout,
 		"database.idle-in-transaction-timeout": c.Database.IdleInTransactionTimeout,
 		"database.slow-query-threshold":        c.Database.SlowQueryThreshold,
-		"households.creation-window":           c.Households.CreationWindow,
 		"sign-in.email-window":                 c.SignIn.EmailWindow,
 		"sweep.interval":                       c.Sweep.Interval,
 		"live.ping-interval":                   c.Live.PingInterval,
@@ -406,6 +402,11 @@ func (c Config) Validate() error {
 	} {
 		if d <= 0 {
 			errs = append(errs, settingError{name, "must be positive"})
+		}
+	}
+	if c.Setup.Code != "" {
+		if n := utf8.RuneCountInString(strings.TrimSpace(string(c.Setup.Code))); n < MinSetupCodeChars || n > MaxSetupCodeChars {
+			errs = append(errs, settingError{"setup.code", "must have 12 to 256 characters: leave it empty and the server makes one"})
 		}
 	}
 	if c.Sweep.Interval > 0 && c.Sweep.Interval < MinSweepInterval {
@@ -435,8 +436,6 @@ func (c Config) Validate() error {
 		errs = append(errs, settingError{"database.max-conns", "must be positive"})
 	}
 	for name, n := range map[string]int{
-		"households.creation-limit":             c.Households.CreationLimit,
-		"households.creation-network-limit":     c.Households.CreationNetworkLimit,
 		"preview.rate-per-minute":               c.Preview.RatePerMinute,
 		"preview.burst":                         c.Preview.Burst,
 		"places.write-rate-per-minute":          c.Places.WriteRatePerMinute,
@@ -448,7 +447,6 @@ func (c Config) Validate() error {
 		"tasks.write-burst":                     c.Tasks.WriteBurst,
 		"invites.household-mail-limit":          c.Invites.HouseholdMailLimit,
 		"invites.household-daily-mail-limit":    c.Invites.HouseholdDailyMailLimit,
-		"invites.deployment-mail-limit":         c.Invites.DeploymentMailLimit,
 		"password-resets.request-limit":         c.PasswordResets.RequestLimit,
 		"password-resets.request-network-limit": c.PasswordResets.RequestNetworkLimit,
 		"password-resets.recipient-limit":       c.PasswordResets.RecipientLimit,
@@ -489,7 +487,7 @@ func (c Config) ValidateServe() error {
 	if c.DatabaseURL == "" {
 		errs = append(errs, errors.New("database-url is required (flag --database-url or HOMEGANIZR_DATABASE_URL): the application role's connection"))
 	}
-	_, originErr := c.ConfirmationOrigin()
+	_, originErr := c.PublicOrigin()
 	_, smtpErr := c.SMTP.Sender()
 	return errors.Join(append(errs, originErr, smtpErr, c.Pictures.validate())...)
 }
@@ -529,19 +527,16 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.String("migrate.database-url", "", "PostgreSQL connection URL of the migration role (the tables' owner), used by migrate")
 	fs.String("migrate.app-role", "homeganizr_app", "name of the application role that migrations grant their rights to")
 	fs.String("valkey-url", "", "Valkey connection URL (unused for now)")
-	fs.String("public-web-origin", "", "public origin of the web app, used in confirmation emails")
+	fs.String("public-web-origin", "", "public origin of the web app, used in the links of emails")
 	fs.String("smtp.addr", "", "SMTP server address (host:port)")
 	fs.String("smtp.mode", "starttls", "SMTP security mode: starttls, tls or local mailpit")
-	fs.String("smtp.from", "", "bare sender address for confirmation emails")
+	fs.String("smtp.from", "", "bare sender address of the emails")
 	fs.String("smtp.username", "", "SMTP username (optional with password)")
 	fs.String("smtp.password", "", "SMTP password (optional with username)")
-	fs.Duration("smtp.timeout", 10*time.Second, "deadline for one confirmation email delivery")
+	fs.Duration("smtp.timeout", 10*time.Second, "deadline for one email delivery (at most 1m)")
 	fs.String("http.trusted-proxies", "", "comma-separated addresses or CIDR prefixes of reverse proxies whose X-Forwarded-For is believed (default: none)")
 	fs.Bool("session.cookie-secure", true, "send the session cookie over HTTPS only (turn off for plain-HTTP development)")
-	fs.Bool("households.creation-open", true, "let anyone who reaches the app create a household")
-	fs.Int("households.creation-limit", 5, "confirmation requests allowed from one network address (an IPv6 /64) per households.creation-window")
-	fs.Int("households.creation-network-limit", 50, "confirmation requests allowed from one IPv6 /48, whatever the /64, per households.creation-window")
-	fs.Duration("households.creation-window", time.Hour, "the window of households.creation-limit")
+	fs.String("setup.code", "", "the setup code the first run asks for, 12 to 256 characters (empty: the server makes one at each start and writes it in its log); no effect once the household exists")
 	fs.Int("preview.rate-per-minute", 120, "schedule previews a member may ask for per minute, after a burst")
 	fs.Int("preview.burst", 20, "schedule previews a member may ask for at once")
 	fs.Int("places.write-rate-per-minute", 60, "changes to places and items (add, rename, count, move, order, delete) a member may make per minute, after a burst")
@@ -552,9 +547,8 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Duration("tasks.undo-window", 10*time.Second, "how long after a task was marked done or discarded it can be brought back with Undo")
 	fs.Duration("tasks.roll-forward-interval", time.Minute, "how often to bring up to date the tasks of households whose day has turned (also done at start-up)")
 	fs.Duration("invites.lifetime", 7*24*time.Hour, "how long an invite link works after it was sent or sent again")
-	fs.Int("invites.household-mail-limit", 20, "invite emails (new invites and sending again) one household may send per hour")
-	fs.Int("invites.household-daily-mail-limit", 30, "invite emails (new invites and sending again) one household may send in the 24 hours that start at its first message")
-	fs.Int("invites.deployment-mail-limit", 100, "invite emails all households together may send in the hour that starts at the first message; past it nobody's invite mail is sent until the hour is over")
+	fs.Int("invites.household-mail-limit", 20, "invite emails (new invites and sending again) the household may send per hour")
+	fs.Int("invites.household-daily-mail-limit", 30, "invite emails (new invites and sending again) the household may send in the 24 hours that start at its first message")
 	fs.Duration("password-resets.lifetime", time.Hour, "how long a password reset link works after it was sent (whole minutes, 5m to 24h)")
 	fs.Int("password-resets.request-limit", 5, "password reset links that may be asked for from one network address (an IPv6 /64) per hour")
 	fs.Int("password-resets.request-network-limit", 50, "password reset links that may be asked for from one IPv6 /48, whatever the /64, per hour")
@@ -565,17 +559,17 @@ func AddFlags(fs *pflag.FlagSet) {
 	fs.Int("agent-tokens.write-burst", 5, "changes to agent access a member may make at once")
 	fs.Int("agent-tokens.creation-limit", 50, "access tokens a member may create within 30 days, revoked ones included")
 	fs.Int("passwords.max-concurrent", 4, "password hashes computed at once (19 MiB each); others wait")
-	fs.Int("passwords.max-waiting", 64, "sign-ins and household creations that may wait to hash beyond passwords.max-concurrent; more are refused at once")
-	fs.Int("passwords.max-per-address", 3, "sign-ins and household creations one network address may have hashing or waiting at once; more are refused at once")
+	fs.Int("passwords.max-waiting", 64, "sign-ins and other password checks that may wait to hash beyond passwords.max-concurrent; more are refused at once")
+	fs.Int("passwords.max-per-address", 3, "sign-ins and other password checks one network address may have hashing or waiting at once; more are refused at once")
 	fs.Int("sign-in.email-limit", 50, "wrong sign-in tries for one email, from all network addresses together, within sign-in.email-window that pause that email")
 	fs.Duration("sign-in.email-window", time.Hour, "the window of sign-in.email-limit")
 	fs.Int("sign-in.network-limit", 200, "wrong sign-in tries from one IPv6 /48, whatever the emails, within an hour that pause that /48")
-	fs.Int("counters.max-rows", 1000000, "most rows sign_in_throttles may hold as a whole and each flow of rate_limits may hold on its own (seven flows, so up to seven times this in rate_limits); at the ceiling, a request that needs a new row makes room by evicting old rows of that table or flow, never one that names a member, a household or a live link, which count against it but are not evicted; it is refused only when no room can be made")
-	fs.Duration("sweep.interval", time.Hour, "how often expired sessions and stale sign-in and creation counters are deleted (also once at start-up)")
+	fs.Int("counters.max-rows", 1000000, "most rows sign_in_throttles may hold as a whole and each flow of rate_limits may hold on its own (five flows, so up to five times this in rate_limits); at the ceiling, a request that needs a new row makes room by evicting old rows of that table or flow, never one that names a member, a household or a live link, which count against it but are not evicted; it is refused only when no room can be made")
+	fs.Duration("sweep.interval", time.Hour, "how often expired sessions and stale counters are deleted (also once at start-up)")
 	fs.Duration("live.ping-interval", 30*time.Second, "how often the server pings each live connection; one that does not answer within it is dropped")
 	fs.Duration("live.session-check-interval", time.Minute, "how often each live connection checks that its session is still on, and renews it as a request does")
 	fs.Int("live.max-connections-per-member", 10, "live connections one member may hold at once; one more is refused with 429")
-	fs.Int("live.max-connections", 10000, "live connections this instance holds at once, all households together; one more is refused with 503")
+	fs.Int("live.max-connections", 10000, "live connections this instance holds at once; one more is refused with 503")
 	fs.Bool("repository.cache.enabled", true, "wrap repositories with the cache layer")
 	fs.Bool("repository.metrics.enabled", true, "record repository call metrics")
 }

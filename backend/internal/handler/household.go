@@ -29,11 +29,11 @@ func (h *Handler) UpdateHousehold(ctx context.Context, req gen.UpdateHouseholdRe
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
-		return gen.UpdateHousehold200JSONResponse(gen.Household{Id: hh.ID, TimeZone: hh.TimeZone}), nil
+		return gen.UpdateHousehold200JSONResponse(gen.Household{TimeZone: hh.TimeZone}), nil
 	case errors.Is(err, service.ErrNotOwner):
 		return gen.UpdateHousehold403JSONResponse{NotHouseholdOwnerJSONResponse: notOwner(ctx)}, nil
 	case errors.Is(err, service.ErrInvalidTimeZone):
-		r, _ := signupRefusal(err)
+		r, _ := identityRefusal(err)
 		return gen.UpdateHousehold422JSONResponse(refuse(ctx, r)), nil
 	case errors.As(err, &tooMany):
 		return gen.UpdateHousehold429JSONResponse{TooManyRequestsJSONResponse: tooManyTaskWrites(ctx, tooMany)}, nil

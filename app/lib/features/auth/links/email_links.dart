@@ -8,30 +8,16 @@ import 'address_other.dart' if (dart.library.js_interop) 'address_web.dart' as a
 part 'email_links.g.dart';
 
 /// The pages that a link in an email opens, with a secret token after "#".
-const confirmPath = '/confirm';
 const joinPath = '/join';
 const resetPasswordPath = '/reset-password';
-const _paths = {confirmPath, joinPath, resetPasswordPath};
-
-/// What became of the token of a link.
-enum LinkState {
-  /// The token is here, and nobody used it yet.
-  ready,
-
-  /// The server said that the link cannot be used. The token is gone.
-  refused,
-
-  /// There was no token to use, it was used, or the page was loaded again since.
-  absent,
-}
+const _paths = {joinPath, resetPasswordPath};
 
 /// The links from emails that this page holds, in memory only.
 ///
 /// Each link belongs to one entry of the browser's history. That entry carries only a random id, so "Back" finds the
 /// earlier link again. Nothing here prints a token.
 class EmailLinks extends ChangeNotifier {
-  /// Null for a link that the server refused.
-  final _tokens = <String, String?>{};
+  final _tokens = <String, String>{};
   String? _path;
   String? _entry;
 
@@ -60,24 +46,16 @@ class EmailLinks extends ChangeNotifier {
     notifyListeners();
   }
 
-  LinkState stateOf(String? entry) => !_tokens.containsKey(entry)
-      ? LinkState.absent
-      : _tokens[entry] == null
-      ? LinkState.refused
-      : LinkState.ready;
+  /// Whether the link of [entry] can still be tried. Not when it had no token, when it was used or refused, or when the
+  /// page was loaded again since.
+  bool holds(String? entry) => _tokens.containsKey(entry);
 
   /// For the body of the request, and for nothing else.
   String? tokenOf(String entry) => _tokens[entry];
 
-  /// The link was used.
+  /// The link was used, or the server cannot use it.
   void forget(String entry) {
     _tokens.remove(entry);
-    notifyListeners();
-  }
-
-  /// The server cannot use the link.
-  void refuse(String entry) {
-    _tokens[entry] = null;
     notifyListeners();
   }
 }

@@ -318,8 +318,8 @@ func TestMailboxKeyOfTheStoredForm(t *testing.T) {
 // sign in. Do not edit this table to make the test pass: a change needs a new
 // migration that rewrites the stored rows into the new form.
 func TestStoredFormsArePinned(t *testing.T) {
-	const why = "the stored form changed: write a new migration that rewrites the stored rows (credentials, invites, " +
-		"pending_household_confirmations) into the new form before changing this table"
+	const why = "the stored form changed: write a new migration that rewrites the stored rows (credentials, invites) " +
+		"into the new form before changing this table"
 	for raw, want := range map[string]string{
 		"  Ada@Example.COM\t":            "ada@example.com",
 		"ＫＩＭ@ＥＸＡＭＰＬＥ．ＣＯＭ":                "kim@example.com",

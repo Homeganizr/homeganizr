@@ -288,7 +288,7 @@ type DeleteStaleRateLimitsParams struct {
 // head of rate_limits_evict_idx (namespace, ends_at) and stops after
 // max_rows: without the order it chooses a scan of the whole table whenever
 // many rows are over, and reads all of it when none is. At most max_rows at
-// a time, passing over any row a household creation holds (SKIP LOCKED), as
+// a time, passing over any row a request holds (SKIP LOCKED), as
 // for the throttles.
 func (q *Queries) DeleteStaleRateLimits(ctx context.Context, arg DeleteStaleRateLimitsParams) (int64, error) {
 	result, err := q.db.Exec(ctx, deleteStaleRateLimits, arg.Namespace, arg.Now, arg.MaxRows)

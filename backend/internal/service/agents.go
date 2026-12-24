@@ -594,7 +594,7 @@ func (s *AgentService) AuthenticateToken(ctx context.Context, token, address, ne
 // use refused with the wait answer (*TooManyError). Other flows' rows do not
 // count against that ceiling and are never evicted for it. Rows the transaction created count
 // towards the ceiling only once it committed.
-func (s *AgentService) countFailure(ctx context.Context, limits []confirmationLimit, now time.Time) (time.Duration, error) {
+func (s *AgentService) countFailure(ctx context.Context, limits []windowLimit, now time.Time) (time.Duration, error) {
 	a := s.accounts
 	full, err := a.roomFor(ctx, LimitAgentTokens, now, limits)
 	if err != nil {

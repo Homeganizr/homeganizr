@@ -10,7 +10,6 @@ import 'package:homeganizr/core/query/query_hub.dart';
 import '../support.dart';
 
 const _now = 'GET /api/v1/now';
-const _creation = 'GET /api/v1/household-creation';
 
 // A feature writes `@riverpod` in place of these providers. A test has no generated code.
 
@@ -30,16 +29,6 @@ class Sentences extends Notifier<Answer<Now>> with Query<Now> {
   Answer<Now> build() => query(followsLanguage: true);
   @override
   Future<Now> read(HomeganizrApi api, CancelToken cancel) => api.now.getNow(cancelToken: cancel);
-}
-
-final publicProvider = NotifierProvider<Public, Answer<HouseholdCreation>>(Public.new);
-
-class Public extends Notifier<Answer<HouseholdCreation>> with Query<HouseholdCreation> {
-  @override
-  Answer<HouseholdCreation> build() => query(needsSession: false);
-  @override
-  Future<HouseholdCreation> read(HomeganizrApi api, CancelToken cancel) =>
-      api.session.getHouseholdCreation(cancelToken: cancel);
 }
 
 final turningProvider = NotifierProvider<Turning, Answer<Now>>(Turning.new);
@@ -225,18 +214,6 @@ void main() {
       held.answer(now('2026-12-02'));
       await core.wait();
       expect(kept.read().data!.today, '2026-12-02');
-    });
-
-    coreTest('is not needed for what anybody may read, and does not take it away', (core) async {
-      core.server.handlers[_creation] = (_) => json(200, {'open': true});
-      core.server.handlers['POST /api/v1/session'] = (_) => json(200, member());
-      await core.open();
-      final public = core.show(publicProvider);
-      await core.wait();
-      expect(public.read().data, isNotNull);
-      await core.done(core.session.signIn(email: 'a', password: 'b'));
-      expect(public.read().data, isNotNull);
-      expect(core.server.count(_creation), 1);
     });
   });
 
@@ -426,17 +403,14 @@ void main() {
     });
   });
 
-  coreTest('put stores nothing when nobody is signed in, except for what anybody may read', (core) async {
+  coreTest('put stores nothing when nobody is signed in', (core) async {
     core.server.handlers['DELETE /api/v1/session'] = (_) => noContent();
     await open(core);
     final kept = core.show(keptProvider);
-    final public = core.show(publicProvider);
     await core.done(core.session.signOut());
     core.container
         .read(keptProvider.notifier)
         .put(const Now(today: '2026-12-05', dueToday: [], stillOpen: [], anyTime: []));
-    core.container.read(publicProvider.notifier).put(const HouseholdCreation(open: true), then: false);
     expect(kept.read().data, isNull);
-    expect(public.read().data?.open, isTrue);
   });
 }

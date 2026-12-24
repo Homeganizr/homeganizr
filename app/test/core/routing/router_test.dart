@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart' show ResponseBody;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,8 +29,7 @@ const _member = {
   '/things/p1/label': 'Print label',
   '/house': 'House',
 };
-const _signedOut = ['/signin', '/create'];
-const _links = ['/confirm', '/join', '/forgot-password', '/reset-password'];
+const _signedOut = ['/signin', '/join', '/forgot-password', '/reset-password'];
 
 void main() {
   /// The app at [path], with [me] signed in or with nobody.
@@ -81,13 +81,13 @@ void main() {
     expect(at(await openApp(core, '/', me: member())), '/now');
   });
 
-  for (final path in [..._signedOut, '/confirm', '/join', '/forgot-password']) {
+  for (final path in ['/signin', '/setup', '/join', '/forgot-password']) {
     screenTest('a member who opens $path without a link goes to Now', (core) async {
       expect(at(await openApp(core, path, me: member())), '/now');
     });
   }
 
-  for (final path in [..._signedOut, ..._links]) {
+  for (final path in _signedOut) {
     screenTest('$path needs no session', (core) async {
       expect(at(await openApp(core, path)), path);
       expect(find.byType(ShellPage), findsNothing);
@@ -104,6 +104,67 @@ void main() {
       expect(at(router), '$path?who=me');
     });
   }
+
+  group('a server without a household', () {
+    const ask = 'GET /api/v1/setup';
+    ResponseBody waits(Object _) => noContent();
+
+    for (final path in ['/', '/now', '/tasks', '/setup', ..._signedOut, '/no/such/page']) {
+      screenTest('$path leads to its first run', (core) async {
+        core.server.handlers[ask] = waits;
+        final router = await openApp(core, path);
+        expect(at(router), '/setup');
+        expect(heading('Set up your household'), findsOneWidget);
+        expect(find.byType(ShellPage), findsNothing);
+      });
+    }
+
+    screenTest('an address opened later leads there too, but not the one of the server', (core) async {
+      core.server.handlers[ask] = waits;
+      final router = await openApp(core, '/setup');
+      for (final (path, leadsTo) in [('/signin', '/setup'), ('/house?x=1', '/setup'), ('/server', '/server')]) {
+        router.go(path);
+        await core.wait();
+        expect(at(router), leadsTo);
+      }
+    });
+
+    screenTest('a member is not made to wait for the question', (core) async {
+      await openApp(core, '/now', me: member());
+      expect(core.server.count(ask), 0);
+    });
+
+    screenTest('once there is a household, /setup leads to sign-in', (core) async {
+      expect(at(await openApp(core, '/setup')), '/signin');
+      expect(core.server.count(ask), 1);
+    });
+
+    screenTest('without an answer to the question nobody knows, and "Try again" asks again', (core) async {
+      core.server.handlers[ask] = (_) => refusal(503, 'unavailable');
+      final router = await openApp(core, '/house');
+      expect(at(router), '/house');
+      core.server.handlers[ask] = waits;
+      await core.tester.tap(byId('button.session.retry'));
+      await core.wait();
+      expect(at(router), '/setup');
+    });
+
+    screenTest('somebody sets it up elsewhere: the window finds out when it comes back to the front', (core) async {
+      core.server.handlers[ask] = waits;
+      final router = await openApp(core, '/setup');
+      core.session.windowShown();
+      await core.wait();
+      expect(at(router), '/setup');
+      core.server.handlers[ask] = (_) => json(500, null);
+      core.session.windowShown();
+      await core.wait();
+      expect(at(router), '/setup');
+      core.server.handlers[ask] = (_) => refusal(404, 'not_found');
+      core.session.windowShown();
+      await core.wait();
+      expect(at(router), '/signin');
+    });
+  });
 
   screenTest('nobody signed in: Now leads to sign-in alone, because a sign-in opens Now anyway', (core) async {
     expect(at(await openApp(core, '/now')), '/signin');
@@ -252,7 +313,7 @@ void main() {
     });
   }
 
-  for (final path in ['/confirm', '/join', '/reset-password']) {
+  for (final path in ['/join', '/reset-password']) {
     screenTest('the secret of $path leaves the address', (core) async {
       final router = await openApp(core, '$path#token=secret');
       expect(at(router), path);

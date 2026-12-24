@@ -215,8 +215,8 @@ func TestAgentTokensStartNoSession(t *testing.T) {
 	assert.Equal(t, before, s.rows(t, "devices"), "and no device")
 }
 
-// Signing out everywhere else, as the member's other devices, the other
-// members of the household and the other households see it.
+// Signing out everywhere else, as the member's other devices and the other
+// members of the household see it.
 func TestSigningOutEverywhereElseEndsEveryOtherDeviceAndNothingElse(t *testing.T) {
 	t.Parallel()
 	s := newLiveStack(t, liveConfig())
@@ -226,20 +226,18 @@ func TestSigningOutEverywhereElseEndsEveryOtherDeviceAndNothingElse(t *testing.T
 	require.Equal(t, http.StatusOK, s.signInAs(t, phone, "198.51.100.20", "ada@example.com", testPassword).Code)
 	require.Equal(t, http.StatusOK, s.signInAs(t, tablet, "198.51.100.21", "ada@example.com", testPassword).Code)
 	patCookie, _ := s.inviteMember(t, membersAPI{s.appStack, laptop.session()}, "Pat", "pat@example.com")
-	beaCookie := s.createHousehold(t, "bea@example.com", "en")
 
 	laptopLive := s.open(t, laptop.session())
 	phoneLive := s.open(t, phone.session())
 	tabletLive := s.open(t, tablet.session())
 	patLive := s.open(t, patCookie)
-	beaLive := s.open(t, beaCookie)
-	patSessions, beaSessions := s.sessionsOf(t, "pat@example.com"), s.sessionsOf(t, "bea@example.com")
+	patSessions := s.sessionsOf(t, "pat@example.com")
 	devicesBefore := func(email string) int {
 		var n int
 		require.NoError(t, s.superuser.QueryRow(t.Context(), `SELECT count(*) FROM devices d JOIN credentials c ON c.member_id = d.member_id WHERE c.email = $1 AND d.removed_at IS NULL`, email).Scan(&n))
 		return n
 	}
-	patDevices, beaDevices := devicesBefore("pat@example.com"), devicesBefore("bea@example.com")
+	patDevices := devicesBefore("pat@example.com")
 	oldLaptop := laptop.copyOf()
 	askingDevice := s.deviceIDOf(t, laptop)
 
@@ -259,12 +257,10 @@ func TestSigningOutEverywhereElseEndsEveryOtherDeviceAndNothingElse(t *testing.T
 		assert.Equal(t, websocket.StatusNormalClosure, l.closedWith(t), name)
 	}
 	// Nobody else is told anything.
-	for name, l := range map[string]*liveClient{"another member": patLive, "another household": beaLive} {
-		select {
-		case e := <-l.events:
-			t.Fatalf("%s heard something: %s %v", name, e.msg.raw, e.err)
-		case <-time.After(300 * time.Millisecond):
-		}
+	select {
+	case e := <-patLive.events:
+		t.Fatalf("another member heard something: %s %v", e.msg.raw, e.err)
+	case <-time.After(300 * time.Millisecond):
 	}
 
 	// The other devices are signed out at once.
@@ -287,13 +283,10 @@ func TestSigningOutEverywhereElseEndsEveryOtherDeviceAndNothingElse(t *testing.T
 		WHERE c.email = 'ada@example.com' AND d.removed_at IS NOT NULL AND d.removed_by = d.member_id AND d.marker_hash IS NULL`).Scan(&marked))
 	assert.Equal(t, 2, marked, "the phone and the tablet are marked removed, by the member, their markers erased")
 
-	// Another member of the household and another household are untouched.
+	// Another member of the household is untouched.
 	assert.Equal(t, patSessions, s.sessionsOf(t, "pat@example.com"))
-	assert.Equal(t, beaSessions, s.sessionsOf(t, "bea@example.com"))
 	assert.Equal(t, patDevices, devicesBefore("pat@example.com"))
-	assert.Equal(t, beaDevices, devicesBefore("bea@example.com"))
 	assert.Equal(t, http.StatusOK, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(patCookie)).Code)
-	assert.Equal(t, http.StatusOK, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(beaCookie)).Code)
 
 	// The member's screens are told to read their devices again, once every
 	// ended session was told (every window of the member was on one of them,

@@ -16,7 +16,6 @@ import (
 
 // Accounts is what the handler needs from the account service.
 type Accounts interface {
-	CreationOpen() bool
 	SignIn(ctx context.Context, email, password string, client service.Client) (service.SignedIn, error)
 	SignOut(ctx context.Context) error
 	Me(ctx context.Context) (service.Me, error)
@@ -36,15 +35,14 @@ type SessionCookies interface {
 
 // Error codes of the account operations (see the contract).
 const (
-	codeHouseholdCreationClosed = "household_creation_closed"
-	codePasswordTooShort        = "password_too_short"
-	codeInvalidName             = "invalid_name"
-	codeInvalidEmail            = "invalid_email"
-	codeInvalidTimeZone         = "invalid_time_zone"
-	codeInvalidCredentials      = "invalid_credentials"
-	codeTooManyAttempts         = "too_many_attempts"
-	codeWrongPassword           = "wrong_password"
-	codeTooManyRequests         = "too_many_requests"
+	codePasswordTooShort   = "password_too_short"
+	codeInvalidName        = "invalid_name"
+	codeInvalidEmail       = "invalid_email"
+	codeInvalidTimeZone    = "invalid_time_zone"
+	codeInvalidCredentials = "invalid_credentials"
+	codeTooManyAttempts    = "too_many_attempts"
+	codeWrongPassword      = "wrong_password"
+	codeTooManyRequests    = "too_many_requests"
 )
 
 // refusal is an answer to a request a rule refuses: its status, code,
@@ -64,16 +62,42 @@ func refuse(ctx context.Context, r refusal) gen.Error {
 	return gen.Error{Code: r.code, Message: i18n.RenderContext(ctx, r.id, r.data)}
 }
 
+// clientFrom is the network the request comes from.
+func clientFrom(ctx context.Context) service.Client {
+	addr := clientaddr.From(ctx)
+	return service.Client{Address: clientaddr.Key(addr), Network: clientaddr.NetworkKey(addr)}
+}
+
+// identityRefusal is the answer to a name, an email, a password or a time zone
+// that a rule refuses.
+func identityRefusal(err error) (refusal, bool) {
+	switch {
+	case errors.Is(err, service.ErrInvalidName):
+		return refusal{status: http.StatusUnprocessableEntity, code: codeInvalidName, field: "/name", id: i18n.ErrorInvalidNameBlank}, true
+	case errors.Is(err, service.ErrNameTooLong):
+		return refusal{status: http.StatusUnprocessableEntity, code: codeInvalidName, field: "/name", id: i18n.ErrorInvalidNameTooLong}, true
+	case errors.Is(err, service.ErrNameUnusable):
+		return refusal{status: http.StatusUnprocessableEntity, code: codeInvalidName, field: "/name", id: i18n.ErrorInvalidNameCharacters}, true
+	case errors.Is(err, service.ErrInvalidEmail):
+		return refusal{status: http.StatusUnprocessableEntity, code: codeInvalidEmail, field: "/email", id: i18n.ErrorInvalidEmailShape}, true
+	case errors.Is(err, service.ErrPasswordTooLong):
+		return refusal{
+			status: http.StatusBadRequest, code: codeInvalidRequest, field: "/password",
+			id: i18n.ErrorContractBodyFieldUnsatisfied, data: i18n.Data{"Field": "/password", "Keyword": "maxLength"},
+		}, true
+	case errors.Is(err, service.ErrPasswordTooShort):
+		return refusal{status: http.StatusUnprocessableEntity, code: codePasswordTooShort, field: "/password", id: i18n.ErrorPasswordTooShort}, true
+	case errors.Is(err, service.ErrInvalidTimeZone):
+		return refusal{status: http.StatusUnprocessableEntity, code: codeInvalidTimeZone, field: "/time_zone", id: i18n.ErrorInvalidTimeZone}, true
+	default:
+		return refusal{}, false
+	}
+}
+
 // retryAfter is a wait in whole seconds, rounded up, at least one.
 func retryAfter(d time.Duration) *int {
 	s := max(1, int(math.Ceil(d.Seconds())))
 	return &s
-}
-
-// GetHouseholdCreation tells the sign-in screen whether to offer creating a
-// household.
-func (h *Handler) GetHouseholdCreation(_ context.Context, _ gen.GetHouseholdCreationRequestObject) (gen.GetHouseholdCreationResponseObject, error) {
-	return gen.GetHouseholdCreation200JSONResponse{Open: h.accounts.CreationOpen()}, nil
 }
 
 // SignIn signs a member in with their email and password.
@@ -82,8 +106,7 @@ func (h *Handler) SignIn(ctx context.Context, req gen.SignInRequestObject) (gen.
 	if req.Body != nil {
 		body = *req.Body
 	}
-	addr := clientaddr.From(ctx)
-	signedIn, err := h.accounts.SignIn(ctx, body.Email, body.Password, service.Client{Address: clientaddr.Key(addr), Network: clientaddr.NetworkKey(addr)})
+	signedIn, err := h.accounts.SignIn(ctx, body.Email, body.Password, clientFrom(ctx))
 	var tooMany *service.TooManyError
 	switch {
 	case err == nil:
@@ -159,7 +182,7 @@ func meToAPI(me service.Me) gen.Me {
 			TimeFormat: gen.TimeFormat(service.EffectiveTimeFormat(me.Member)),
 			Owner:      me.Member.Owner,
 		},
-		Household: gen.Household{Id: me.Household.ID, TimeZone: me.Household.TimeZone},
+		Household: gen.Household{TimeZone: me.Household.TimeZone},
 	}
 	if me.Member.TimeFormat != "" {
 		chosen := gen.TimeFormat(me.Member.TimeFormat)

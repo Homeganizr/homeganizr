@@ -121,11 +121,10 @@ func (s appStack) signIn(t *testing.T, email string) tasksAPI {
 	return tasksAPI{s, c}
 }
 
-// householdIn creates a household in the time zone and returns its first
-// member's API.
+// householdIn sets the server up in the time zone and returns the owner's API.
 func (s appStack) householdIn(t *testing.T, email, zone string) tasksAPI {
 	t.Helper()
-	c := sessionCookie(s.completeSignup(t, "Ada", email, testPassword, zone, "en"))
+	c := sessionCookie(s.setUp(t, "Ada", email, testPassword, zone, "en"))
 	require.NotNil(t, c)
 	return tasksAPI{s, c}
 }
@@ -210,7 +209,7 @@ func countState(rows []occRow, state string) int {
 // householdID is the household of the API's member.
 func (a tasksAPI) householdID(t *testing.T) string {
 	t.Helper()
-	return decodeMe(t, a.do(t, http.MethodGet, "/api/v1/me", "")).Household.Id.String()
+	return a.s.householdID(t).String()
 }
 
 // rollForwardAt is when the household is next to be brought up to date.
@@ -288,69 +287,52 @@ func (h dailyHousehold) check(t *testing.T, s appStack, msg string) {
 	assert.True(t, next.Equal(s.rollForwardAt(t, h.household)), "%s: %s next visit %s, want %s", msg, h.loc, s.rollForwardAt(t, h.household), next)
 }
 
-// At one instant, households in different zones are on different days, and
-// each turns at its own midnight: just before it nothing changes, just after
-// it yesterday's occurrence has expired and today's is open. The job visits
-// a household only when its day has turned.
-func TestTheDayTurnsAtEachHouseholdsMidnight(t *testing.T) {
+// The day turns at the household's own midnight, wherever it is: just before
+// it nothing changes, just after it yesterday's occurrence has expired and
+// today's is open. The job does something only when the day has turned.
+func TestTheDayTurnsAtTheHouseholdsMidnight(t *testing.T) {
 	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
-	// The clock: 09:00 UTC on the first day it is still ahead of the
-	// database's clock, so that only the households whose day has turned by
-	// the app's clock are due. In Kiritimati (UTC+14) it is then 23:00 on
-	// that day, in Pago Pago (UTC-11) 22:00 on the day before.
-	db := s.databaseNow(t).UTC()
-	start := time.Date(db.Year(), db.Month(), db.Day(), 9, 0, 0, 0, time.UTC)
-	if !start.After(db) {
-		start = start.AddDate(0, 0, 1)
-	}
-	s.clock.set(start)
-	var hs []dailyHousehold
-	for i, zone := range []string{"Pacific/Kiritimati", "Pacific/Pago_Pago", "Asia/Kathmandu", "Asia/Kolkata", "Europe/Paris"} {
-		hs = append(hs, s.dailyHousehold(t, fmt.Sprintf("h%d@example.com", i), zone))
-	}
-	var turns []time.Time
-	for _, h := range hs {
-		d, err := time.Parse(time.DateOnly, h.day0)
-		require.NoError(t, err)
-		turns = append(turns, time.Date(d.Year(), d.Month(), d.Day()+1, 0, 0, 0, 0, h.loc))
-	}
-	// The same instant on both sides of midnight: 10:30 UTC the next day is
-	// 00:30 two days on in Kiritimati and 23:30 the day before in Pago Pago.
-	same := start.Add(25*time.Hour + 30*time.Minute)
-	turns = append(turns, same, start.Add(26*time.Hour))
-	slices.SortFunc(turns, func(a, b time.Time) int { return a.Compare(b) })
-
-	s.rollForward(t)
-	assert.InDelta(t, len(hs), s.lastRun(t).Attrs["households"], 0, "each new household is visited once")
-	for _, h := range hs {
-		h.check(t, s, "at creation")
-	}
-	prev := start
-	for _, turn := range turns {
-		for _, at := range []time.Time{turn.Add(-time.Second), turn} {
-			s.clock.set(at)
+	for _, zone := range []string{"Pacific/Kiritimati", "Pacific/Pago_Pago", "Asia/Kathmandu", "Asia/Kolkata", "Europe/Paris"} {
+		t.Run(zone, func(t *testing.T) {
+			t.Parallel()
+			s := newAppStack(t, appConfig(testHTTPConfig()))
+			// The clock: 09:00 UTC on the first day it is still ahead of the
+			// database's clock, so that the household is due only once its day
+			// has turned by the app's clock.
+			db := s.databaseNow(t).UTC()
+			start := time.Date(db.Year(), db.Month(), db.Day(), 9, 0, 0, 0, time.UTC)
+			if !start.After(db) {
+				start = start.AddDate(0, 0, 1)
+			}
+			s.clock.set(start)
+			h := s.dailyHousehold(t, "ada@example.com", zone)
 			s.rollForward(t)
-			turned := 0
-			for _, h := range hs {
-				h.check(t, s, "after the job")
-				if localDate(at, h.loc) != localDate(prev, h.loc) {
-					turned++
+			assert.InDelta(t, 1, s.lastRun(t).Attrs["households"], 0, "a new household is visited once")
+			h.check(t, s, "at creation")
+
+			d, err := time.Parse(time.DateOnly, h.day0)
+			require.NoError(t, err)
+			for n := 1; n <= 2; n++ {
+				midnight := time.Date(d.Year(), d.Month(), d.Day()+n, 0, 0, 0, 0, h.loc)
+				for _, at := range []struct {
+					when    time.Time
+					visited int
+				}{{midnight.Add(-time.Second), 0}, {midnight, 1}, {midnight.Add(time.Hour), 0}} {
+					s.clock.set(at.when)
+					s.rollForward(t)
+					h.check(t, s, "after the job")
+					assert.InDelta(t, at.visited, s.lastRun(t).Attrs["households"], 0, "at %s", at.when)
 				}
 			}
-			assert.InDelta(t, turned, s.lastRun(t).Attrs["households"], 0, "at %s only the households whose day turned are visited", at)
-			prev = at
-		}
-	}
-	assert.Equal(t, start.AddDate(0, 0, 2).Format(time.DateOnly), localDate(same, hs[0].loc))
-	assert.Equal(t, start.Format(time.DateOnly), localDate(same, hs[1].loc))
 
-	assert.NotContains(t, s.logs.Text(), "Feed the cat", "no title in the log")
-	last := s.lastRun(t)
-	assert.Contains(t, last.Attrs, "duration_ms")
-	assert.Contains(t, last.Attrs, "households")
-	assert.Contains(t, last.Attrs, "tasks")
-	assert.Empty(t, s.logs.Find("bringing a household's tasks up to date failed"))
+			assert.NotContains(t, s.logs.Text(), "Feed the cat", "no title in the log")
+			last := s.lastRun(t)
+			assert.Contains(t, last.Attrs, "duration_ms")
+			assert.Contains(t, last.Attrs, "households")
+			assert.Contains(t, last.Attrs, "tasks")
+			assert.Empty(t, s.logs.Find("bringing a household's tasks up to date failed"))
+		})
+	}
 }
 
 // Across both changes of daylight-saving time, and in zones whose clocks
@@ -358,64 +340,52 @@ func TestTheDayTurnsAtEachHouseholdsMidnight(t *testing.T) {
 // each day turns exactly once, at its first moment.
 func TestTheDayTurnsOnceAcrossDaylightSavingChanges(t *testing.T) {
 	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
-	windows := []struct {
+	for _, w := range []struct {
 		start string // the day before the change, at noon in the zone
-		zones []string
+		zone  string
 	}{
-		{"2026-03-07", []string{"America/New_York", "America/Havana"}}, // spring; Havana skips midnight
-		{"2026-03-28", []string{"Europe/Paris"}},
-		{"2026-04-23", []string{"Africa/Cairo"}}, // spring; Cairo skips midnight
-		{"2026-10-24", []string{"Europe/Paris"}},
-		{"2026-10-29", []string{"Africa/Cairo"}},                       // autumn; 23:00 to midnight twice
-		{"2026-10-31", []string{"America/New_York", "America/Havana"}}, // autumn; Havana has midnight twice
-	}
-	n := 0
-	for _, w := range windows {
-		// Earlier windows' households are left out of the job from here on.
-		_, err := s.superuser.Exec(t.Context(), `UPDATE households SET roll_forward_at = now() + interval '100 years'`)
-		require.NoError(t, err)
-		var hs []dailyHousehold
-		var turns []time.Time
-		for _, zone := range w.zones {
-			loc, err := time.LoadLocation(zone)
-			require.NoError(t, err)
+		{"2026-03-07", "America/New_York"}, // spring
+		{"2026-03-07", "America/Havana"},   // spring; skips midnight
+		{"2026-03-28", "Europe/Paris"},     // spring
+		{"2026-04-23", "Africa/Cairo"},     // spring; skips midnight
+		{"2026-10-24", "Europe/Paris"},     // autumn
+		{"2026-10-29", "Africa/Cairo"},     // autumn; 23:00 to midnight twice
+		{"2026-10-31", "America/New_York"}, // autumn
+		{"2026-10-31", "America/Havana"},   // autumn; has midnight twice
+	} {
+		t.Run(w.zone+" "+w.start, func(t *testing.T) {
+			t.Parallel()
+			s := newAppStack(t, appConfig(testHTTPConfig()))
+			loc := mustZone(t, w.zone)
 			d, err := time.Parse(time.DateOnly, w.start)
 			require.NoError(t, err)
 			s.clock.set(time.Date(d.Year(), d.Month(), d.Day(), 12, 0, 0, 0, loc))
-			n++
-			hs = append(hs, s.dailyHousehold(t, fmt.Sprintf("dst%d@example.com", n), zone))
+			h := s.dailyHousehold(t, "ada@example.com", w.zone)
+
+			var turns []time.Time
 			for i := 1; i <= 2; i++ {
 				turns = append(turns, firstMomentOf(t, d.AddDate(0, 0, i).Format(time.DateOnly), loc))
 			}
-		}
-		slices.SortFunc(turns, func(a, b time.Time) int { return a.Compare(b) })
-		start := turns[0].Add(-2 * time.Hour)
-		var moments []time.Time
-		for m := start; m.Before(turns[len(turns)-1].Add(2 * time.Hour)); m = m.Add(30 * time.Minute) {
-			moments = append(moments, m)
-		}
-		for _, turn := range turns {
-			moments = append(moments, turn.Add(-time.Second), turn, turn.Add(time.Second))
-		}
-		slices.SortFunc(moments, func(a, b time.Time) int { return a.Compare(b) })
-		for _, m := range moments {
-			s.clock.set(m)
-			s.rollForward(t)
-			for _, h := range hs {
+			var moments []time.Time
+			for m := turns[0].Add(-2 * time.Hour); m.Before(turns[1].Add(2 * time.Hour)); m = m.Add(30 * time.Minute) {
+				moments = append(moments, m)
+			}
+			for _, turn := range turns {
+				moments = append(moments, turn.Add(-time.Second), turn, turn.Add(time.Second))
+			}
+			slices.SortFunc(moments, func(a, b time.Time) int { return a.Compare(b) })
+			for _, m := range moments {
+				s.clock.set(m)
+				s.rollForward(t)
 				h.check(t, s, "walking through "+w.start)
 			}
-		}
+		})
 	}
 	// The moments the days started, as stored, for the zones whose clocks
 	// jump at midnight: Havana's 8 March 2026 starts at 01:00 CDT (05:00
 	// UTC), Cairo's 24 April 2026 at 01:00 EEST (22:00 UTC the day before).
-	havana, err := time.LoadLocation("America/Havana")
-	require.NoError(t, err)
-	assert.Equal(t, time.Date(2026, 3, 8, 5, 0, 0, 0, time.UTC), firstMomentOf(t, "2026-03-08", havana).UTC())
-	cairo, err := time.LoadLocation("Africa/Cairo")
-	require.NoError(t, err)
-	assert.Equal(t, time.Date(2026, 4, 23, 22, 0, 0, 0, time.UTC), firstMomentOf(t, "2026-04-24", cairo).UTC())
+	assert.Equal(t, time.Date(2026, 3, 8, 5, 0, 0, 0, time.UTC), firstMomentOf(t, "2026-03-08", mustZone(t, "America/Havana")).UTC())
+	assert.Equal(t, time.Date(2026, 4, 23, 22, 0, 0, 0, time.UTC), firstMomentOf(t, "2026-04-24", mustZone(t, "Africa/Cairo")).UTC())
 }
 
 // After a long absence each task is brought up to date in one step,
@@ -771,31 +741,26 @@ func TestCalendarTasksFromCreationToUndo(t *testing.T) {
 	assert.Empty(t, now.DueToday)
 }
 
-// However small the pool, households walking at once all finish: a walk
-// holds one connection at a time, so walks of different households never
-// wait on each other for a second one. Members of many households open Now
-// together just after their day turned, while the job runs.
+// However small the pool, walks of the household's tasks started at once all
+// finish: a walk holds one connection at a time, so none waits on another for
+// a second one. Members open Now together just after their day turned, while
+// the job runs.
 //
 // Not parallel: requests queue on one or two database connections under the
 // 2 s request timeout, which a machine busy with other tests can exceed.
-func TestManyHouseholdsWalkAtOnceWhateverThePoolSize(t *testing.T) {
+func TestWalksAtOnceFinishWhateverThePoolSize(t *testing.T) {
 	for _, conns := range []int{1, 2} {
 		t.Run(fmt.Sprintf("%d connections", conns), func(t *testing.T) {
 			cfg := appConfig(testHTTPConfig())
 			cfg.Database.MaxConns = conns
 			s := newAppStack(t, cfg)
-			var hs []dailyHousehold
-			for i := range 6 {
-				hs = append(hs, s.dailyHousehold(t, fmt.Sprintf("p%d@example.com", i), "Europe/Paris"))
-			}
+			h := s.dailyHousehold(t, "ada@example.com", "Europe/Paris")
 			s.clock.set(s.clock.Now().Add(24 * time.Hour))
 			s.markDue(t)
-			codes := make([][2]int, len(hs))
+			codes := make([]int, 12)
 			var wg sync.WaitGroup
-			for i, h := range hs {
-				for j := range 2 {
-					wg.Go(func() { codes[i][j] = h.api.do(t, http.MethodGet, "/api/v1/now", "").Code })
-				}
+			for i := range codes {
+				wg.Go(func() { codes[i] = h.api.do(t, http.MethodGet, "/api/v1/now", "").Code })
 			}
 			wg.Go(func() { s.rollForwarder.RunOnce(observability.WithLogger(t.Context(), s.logger)) })
 			done := make(chan struct{})
@@ -805,13 +770,13 @@ func TestManyHouseholdsWalkAtOnceWhateverThePoolSize(t *testing.T) {
 			case <-time.After(30 * time.Second):
 				t.Fatal("the walks did not finish")
 			}
-			// A household the job found being walked by Now was passed over:
-			// the next run moves it to its next day.
+			// Had the job found the household being walked by Now, it passed
+			// it over: the next run moves it to its next day.
 			s.rollForward(t)
-			for i, h := range hs {
-				assert.Equal(t, [2]int{http.StatusOK, http.StatusOK}, codes[i], "household %d", i)
-				h.check(t, s, "after Now and the job")
+			for i, code := range codes {
+				assert.Equal(t, http.StatusOK, code, "request %d", i)
 			}
+			h.check(t, s, "after Now and the job")
 			assert.Empty(t, s.logs.Find("handler failed"))
 			assert.Empty(t, s.logs.Find("bringing a household's tasks up to date failed"))
 		})

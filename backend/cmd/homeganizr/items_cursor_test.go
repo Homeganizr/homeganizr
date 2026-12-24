@@ -116,37 +116,25 @@ func TestItemPagesHoldWhileTheListChanges(t *testing.T) {
 	}
 }
 
-// An id that is not a current item of the household is passed over, whoever it
-// belongs to: nothing tells another household's apart from a made-up one.
-func TestAForgedOrForeignItemCursorStartsAgain(t *testing.T) {
+// A cursor whose item is not a current one of the household is passed over: the
+// list starts again.
+func TestAForgedItemCursorStartsAgain(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	ada := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	bea := placesAPI{s, s.createHousehold(t, "bea@example.com", "en")}
-	ada.addItem(t, ada.home(t), "Passport", "")
-	ada.addItem(t, ada.home(t), "Spare keys", "")
-	theirs := ada.itemPage(t, ada.home(t), "?limit=1")
-	require.NotNil(t, theirs.NextCursor)
-	home := bea.home(t)
+	home := ada.home(t)
 	for _, name := range []string{"Apple", "Zest"} {
-		bea.addItem(t, home, name, "")
+		ada.addItem(t, home, name, "")
 	}
 	highest := uuid.UUID{}
 	for i := range highest {
 		highest[i] = 0xff
 	}
 	for name, cursor := range map[string]string{
-		"another household's": *theirs.NextCursor,
-		"made up":             rawCursor(uuid.New(), uuid.New()),
-		"all zeros":           rawCursor(uuid.Nil, uuid.Nil),
-		"all ones":            rawCursor(highest, highest),
+		"made up":   rawCursor(uuid.New(), uuid.New()),
+		"all zeros": rawCursor(uuid.Nil, uuid.Nil),
+		"all ones":  rawCursor(highest, highest),
 	} {
-		assert.Equal(t, []string{"Apple", "Zest"}, itemNames(bea.itemPage(t, home, "?cursor="+cursor)), name)
+		assert.Equal(t, []string{"Apple", "Zest"}, itemNames(ada.itemPage(t, home, "?cursor="+cursor)), name)
 	}
-	// Their ids do not move a position in this household's list.
-	mine := bea.itemPage(t, home, "?limit=1")
-	assert.Equal(t, []string{"Zest"}, itemNames(bea.itemPage(t, home, "?cursor="+*mine.NextCursor)))
-	// Nor does their cursor open their place.
-	requireRefusal(t, bea.do(t, http.MethodGet, "/api/v1/places/"+ada.home(t).String()+"/items?cursor="+*theirs.NextCursor, ""),
-		http.StatusNotFound, "place_not_found")
 }

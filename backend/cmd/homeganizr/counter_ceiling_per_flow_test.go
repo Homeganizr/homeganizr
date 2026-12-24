@@ -58,45 +58,34 @@ func (s appStack) keysOutside(t *testing.T, namespace string) map[string]bool {
 
 // requireOtherFlowsWork checks that, from addresses nothing has counted yet,
 // every flow except skip still counts and answers as usual, and that mail is
-// still sent: a household creation request, joining and choosing a password
-// with a link that does not exist, a household confirmation with one, a
-// password reset request for a member, and a failed agent token.
+// still sent: joining and choosing a password with a link that does not
+// exist, a password reset request for a member, and a failed agent token.
 func requireOtherFlowsWork(t *testing.T, s appStack, skip string) {
 	t.Helper()
 	unknown := base64.RawURLEncoding.EncodeToString(make([]byte, 32))
 	from := func(i int) []string { return []string{"X-Forwarded-For", fmt.Sprintf("192.0.2.%d", 100+i)} }
-	if skip != "request_household_confirmation" {
-		rec := s.call(t, http.MethodPost, requestConfirmationPath,
-			householdBody(t, "Bea", "bea@example.com", testPassword, "Europe/Paris"), from(1)...)
-		acceptedSignup(t, rec)
-		confirmationToken(t, s.mailbox.receive(t))
-	}
-	if skip != "confirm_household" {
-		requireRefusal(t, s.call(t, http.MethodPost, confirmHouseholdPath, confirmBody(t, unknown, testPassword), from(2)...),
-			http.StatusGone, "confirmation_link_unusable")
-	}
 	if skip != "accept_invite" {
-		requireRefusal(t, s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, unknown, testPassword), from(3)...),
+		requireRefusal(t, s.call(t, http.MethodPost, acceptInvitePath, linkBody(t, unknown, testPassword), from(1)...),
 			http.StatusGone, "invite_link_unusable")
 	}
 	if skip != "password_reset_request" {
-		s.askedReset(t, "ada@example.com", from(4)...)
+		s.askedReset(t, "ada@example.com", from(2)...)
 		resetToken(t, s.mailbox.receive(t))
 	}
 	if skip != "password_reset" {
-		requireRefusal(t, s.resetPassword(t, unknown, newPassword, from(5)...), http.StatusGone, "password_reset_link_unusable")
+		requireRefusal(t, s.resetPassword(t, unknown, newPassword, from(3)...), http.StatusGone, "password_reset_link_unusable")
 	}
 	if skip != "agent_tokens" {
 		wrong := "Bearer hgz_" + base64.RawURLEncoding.EncodeToString(make([]byte, 32))
-		assert.Equal(t, http.StatusUnauthorized, s.rawMCP(t, append(from(6), "Authorization", wrong)...).Code)
+		assert.Equal(t, http.StatusUnauthorized, s.rawMCP(t, append(from(4), "Authorization", wrong)...).Code)
 	}
 }
 
 // Failed agent tokens from many addresses fill their own ceiling of the
 // counter table and no more: at it, a failed use from a new address is still
 // counted (room is made by evicting the flow's oldest counters, and only
-// them), and household creation, joining by invite, choosing a password and
-// asking for a reset go on, counted, with their rows untouched and the reset
+// them), and joining by invite, choosing a password and asking for a reset go
+// on, counted, with their rows untouched and the reset
 // mail still sent.
 func TestFailedAgentTokensCannotHoldUpOtherEndpoints(t *testing.T) {
 	t.Parallel()
@@ -130,7 +119,7 @@ func TestFailedAgentTokensCannotHoldUpOtherEndpoints(t *testing.T) {
 }
 
 // And the other way: password reset requests fill their own ceiling, and
-// the failed agent tokens and household creation go on, as does the reset
+// the failed agent tokens and joining by invite go on, as does the reset
 // request of a new address.
 func TestResetRequestsCannotHoldUpOtherEndpoints(t *testing.T) {
 	t.Parallel()

@@ -29,7 +29,7 @@ func roomStack(t *testing.T, others int) (*AccountService, *memThrottles, time.T
 		k[0], k[1] = 0xee, byte(i)
 		th.rows[string(k)] = store.Throttle{Key: k, Failures: 1}
 	}
-	pass := confirmationLookupFunc(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) })
+	pass := passTx{}
 	now := time.Date(2026, 12, 8, 9, 0, 0, 0, time.UTC)
 	s := NewAccountService(AccountDeps{
 		Households: signInHouseholds{}, Members: signInMembers{f: f}, Credentials: signInCredentials{f: f}, Sessions: signInSessions{f: f}, Throttles: th,

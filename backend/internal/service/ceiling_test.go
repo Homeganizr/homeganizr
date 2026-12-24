@@ -81,7 +81,7 @@ func TestTheCounterCeilingIsPerNamespace(t *testing.T) {
 	full, err := c.reached(ctx, tableRateLimits, LimitAgentTokens, at, count)
 	require.NoError(t, err)
 	assert.True(t, full, "over the ceiling")
-	for _, ns := range []string{LimitPasswordResetRequest, limitRequestConfirmation, LimitAcceptInvite} {
+	for _, ns := range []string{LimitPasswordResetRequest, LimitAcceptInvite} {
 		full, err = c.reached(ctx, tableRateLimits, ns, at, count)
 		require.NoError(t, err)
 		assert.False(t, full, ns+": another flow's rows, and old rows without one, do not count")

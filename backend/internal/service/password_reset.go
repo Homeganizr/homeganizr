@@ -76,21 +76,22 @@ type PasswordResetTransactor interface {
 }
 
 // PasswordResetService lets a member who no longer knows their password get
-// back in by email (docs/product.md, "Forgotten password"). Its emails go
-// through the same bounded delivery queue and worker as the household
-// confirmation and invite emails.
+// back in by email (docs/product.md, "Forgotten password"). Its emails have
+// a delivery queue of their own.
 type PasswordResetService struct {
 	accounts *AccountService
-	mail     *Confirmations
+	mail     *MailQueue
+	origin   string
 	resets   store.PasswordResetRepository
 	resetTx  PasswordResetTransactor
 	cfg      PasswordResetConfig
 }
 
-// NewPasswordResetService returns the service. mail is the delivery queue the
-// confirmation emails use.
-func NewPasswordResetService(accounts *AccountService, mail *Confirmations, resets store.PasswordResetRepository, resetTx PasswordResetTransactor, cfg PasswordResetConfig) *PasswordResetService {
-	return &PasswordResetService{accounts: accounts, mail: mail, resets: resets, resetTx: resetTx, cfg: cfg}
+// NewPasswordResetService returns the service. mail is the reset
+// emails' own delivery queue, and origin the public web address their links
+// open.
+func NewPasswordResetService(accounts *AccountService, mail *MailQueue, origin string, resets store.PasswordResetRepository, resetTx PasswordResetTransactor, cfg PasswordResetConfig) *PasswordResetService {
+	return &PasswordResetService{accounts: accounts, mail: mail, origin: origin, resets: resets, resetTx: resetTx, cfg: cfg}
 }
 
 // passwordResetDelivery is one reset email to send: the address in its
@@ -122,9 +123,9 @@ func (s *PasswordResetService) Request(ctx context.Context, email string, client
 		return err
 	}
 	// Reserve delivery capacity before the recipient's counters are read or
-	// written, as signup does: while the queue is full, every request gets
+	// written: while the queue is full, every request gets
 	// the same answer.
-	slot, err := s.mail.reserveMail()
+	slot, err := s.mail.reserve()
 	if err != nil {
 		return ErrPasswordResetUnavailable
 	}
@@ -151,10 +152,10 @@ func (s *PasswordResetService) Request(ctx context.Context, email string, client
 // counters are keyed by the address alone, so members and other addresses are
 // counted, made room for and evicted alike (a member's are not protected:
 // nothing here may tell a member from another address).
-func (s *PasswordResetService) recipientLimits(ctx context.Context, email string, own []confirmationLimit) (bool, error) {
+func (s *PasswordResetService) recipientLimits(ctx context.Context, email string, own []windowLimit) (bool, error) {
 	a := s.accounts
 	now := a.now()
-	limits := []confirmationLimit{
+	limits := []windowLimit{
 		{key: rateLimitKey(limitPasswordResetRecipientMinute, email), max: 1, window: passwordResetRecipientCooldown},
 		{key: rateLimitKey(limitPasswordResetRecipient, email), max: s.cfg.RecipientLimit, window: passwordResetWindow},
 	}
@@ -167,7 +168,7 @@ func (s *PasswordResetService) recipientLimits(ctx context.Context, email string
 	err = a.IdentityTx.Do(ctx, func(ctx context.Context) error {
 		deliver, created = false, 0
 		for _, l := range limits {
-			wait, err := a.hitConfirmationLimit(ctx, LimitPasswordResetRequest, l, now, full, &created)
+			wait, _, err := a.hitLimit(ctx, LimitPasswordResetRequest, l, now, full, &created)
 			var ceiling *TooManyError
 			if errors.As(err, &ceiling) {
 				// At the counters' ceiling, without a row for the address:
@@ -205,8 +206,7 @@ func (s *PasswordResetService) deliver(ctx context.Context, job passwordResetDel
 		return
 	}
 	if err == nil {
-		// The SMTP sender applies its configured timeout from this point.
-		if err = s.mail.sender.Send(ctx, s.message(job, lang)); err != nil {
+		if err = s.mail.deliver(ctx, s.message(job, lang)); err != nil {
 			s.discard(ctx, reset, job.hash)
 		}
 	}
@@ -237,9 +237,8 @@ func resetAttrs(reset store.PasswordReset) []slog.Attr {
 // then stores the link for them and reads their language, in one household
 // transaction that holds the member's row: a removal under way is waited
 // for, and then no link is stored. store.ErrNotFound when no current member
-// has the address. It has its own bounded budget, like the lookups of the
-// other emails: the SMTP send that follows gets its configured timeout from
-// a fresh start.
+// has the address. It has its own bounded budget, so the send that follows
+// has the whole of its own.
 func (s *PasswordResetService) issue(ctx context.Context, job passwordResetDelivery) (store.PasswordReset, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, mailLookupTimeout)
 	defer cancel()
@@ -312,7 +311,7 @@ func (s *PasswordResetService) message(job passwordResetDelivery, language strin
 	if s.cfg.Lifetime%time.Hour == 0 {
 		body, count = i18n.MailPasswordResetBodyHours, int(s.cfg.Lifetime/time.Hour)
 	}
-	link := s.mail.origin + "/reset-password#token=" + job.token
+	link := s.origin + "/reset-password#token=" + job.token
 	label, line := linkLine(lang, i18n.MailPasswordResetLink, link)
 	return mail.Message{
 		To:       job.email,
@@ -339,7 +338,7 @@ func (s *PasswordResetService) Reset(ctx context.Context, token, password string
 		return SignedIn{}, ErrPasswordResetSignedIn
 	}
 	a := s.accounts
-	limits := networkLimits(LimitPasswordReset, client, confirmationAddressTries, confirmationNetworkTries, confirmationAttemptWindow)
+	limits := networkLimits(LimitPasswordReset, client, linkAddressTries, linkNetworkTries, linkAttemptWindow)
 	if err := a.checkLimits(ctx, LimitPasswordReset, limits); err != nil {
 		return SignedIn{}, err
 	}
@@ -361,8 +360,8 @@ func (s *PasswordResetService) Reset(ctx context.Context, token, password string
 	}
 	// Only a known, live link can add a counter. The canonical decoded hash
 	// is the key, so other encodings of a token cannot start a new one.
-	perToken := confirmationLimit{key: rateLimitKey(limitPasswordResetToken, string(hash)), max: confirmationTokenAttempts, window: confirmationAttemptWindow, protected: true}
-	if err := a.checkLimits(ctx, LimitPasswordReset, []confirmationLimit{perToken}); err != nil {
+	perToken := windowLimit{key: rateLimitKey(limitPasswordResetToken, string(hash)), max: linkTokenAttempts, window: linkAttemptWindow, protected: true}
+	if err := a.checkLimits(ctx, LimitPasswordReset, []windowLimit{perToken}); err != nil {
 		return SignedIn{}, err
 	}
 	if err := checkNewPassword(password); err != nil {

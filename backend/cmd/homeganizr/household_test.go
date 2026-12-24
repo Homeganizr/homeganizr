@@ -47,8 +47,7 @@ func autoDiscard() map[string]any       { return map[string]any{"miss_policy": "
 func staysUntilHandled() map[string]any { return map[string]any{"miss_policy": "staysUntilHandled"} }
 
 // Only the owner changes it; a refusal changes nothing; an unknown zone is
-// refused as at creation; the zone the household has changes nothing; another
-// household is out of reach.
+// refused as at the first run; the zone the household has changes nothing.
 func TestOnlyTheOwnerChangesTheTimeZone(t *testing.T) {
 	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
@@ -56,7 +55,6 @@ func TestOnlyTheOwnerChangesTheTimeZone(t *testing.T) {
 	ada := tasksAPI{s, adaCookie}
 	kimCookie, _ := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
 	kim := tasksAPI{s, kimCookie}
-	bea := tasksAPI{s, s.createHousehold(t, "bea@example.com", "en")}
 	before := s.rollForwardAt(t, ada.householdID(t))
 
 	requireRefusal(t, kim.do(t, http.MethodPatch, householdPath, zoneBody("Asia/Tokyo")), http.StatusForbidden, "not_household_owner")
@@ -76,10 +74,9 @@ func TestOnlyTheOwnerChangesTheTimeZone(t *testing.T) {
 	assert.True(t, before.Equal(s.rollForwardAt(t, ada.householdID(t))))
 	assert.Empty(t, s.logs.Find("household time zone changed"))
 
-	// Another household's owner changes only their own.
-	assert.Equal(t, "Asia/Tokyo", bea.changeZone(t, "Asia/Tokyo").TimeZone)
-	assert.Equal(t, "Europe/Paris", ada.household(t).TimeZone)
-	assert.Equal(t, "Asia/Tokyo", bea.household(t).TimeZone)
+	// The owner changes it.
+	assert.Equal(t, "Asia/Tokyo", ada.changeZone(t, "Asia/Tokyo").TimeZone)
+	assert.Equal(t, "Asia/Tokyo", kim.household(t).TimeZone)
 
 	// Not signed in.
 	requireRefusal(t, s.call(t, http.MethodPatch, householdPath, zoneBody("Asia/Tokyo")), http.StatusUnauthorized, "not_signed_in")

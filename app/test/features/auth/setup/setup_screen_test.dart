@@ -4,7 +4,9 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:homeganizr/core/device/time_zones.dart';
+import 'package:homeganizr/core/session/session.dart';
 import 'package:homeganizr/design/design.dart';
 import 'package:homeganizr/features/auth/press_start.dart';
 import 'package:material_ui/material_ui.dart' show TextField;
@@ -12,20 +14,22 @@ import 'package:material_ui/material_ui.dart' show TextField;
 import '../../../core/device/device_zones.dart';
 import '../../support.dart';
 
-const _create = 'POST /api/v1/household-confirmations';
-const _creation = 'GET /api/v1/household-creation';
+const _setUp = 'POST /api/v1/setup';
 
 void main() {
   setUpAll(loadFonts);
 
+  late final code = byId('field.code');
   late final name = byId('field.name');
   late final email = byId('field.email');
   late final password = byId('field.password');
-  late final key = byId('button.create');
+  late final key = byId('button.setup');
   late final zoneKey = byId('button.zone');
   late final zones = byId('select.time-zone');
   late final languageKey = byId('button.language');
-  late final note = byId('note.create');
+  late final note = byId('note.setup');
+
+  late GoRouter router;
 
   Finder inputOf(Finder field) => find.descendant(of: field, matching: find.byType(TextField));
 
@@ -33,13 +37,15 @@ void main() {
 
   Future<void> fill(
     Core core, {
+    String code = 'the-setup-code',
     String name = 'Sam',
     String email = 'sam@example.test',
     String password = 'correct horse',
   }) async {
-    await core.tester.enterText(find.byType(TextField).at(0), name);
-    await core.tester.enterText(find.byType(TextField).at(1), email);
-    await core.tester.enterText(find.byType(TextField).at(2), password);
+    await core.tester.enterText(find.byType(TextField).at(0), code);
+    await core.tester.enterText(find.byType(TextField).at(1), name);
+    await core.tester.enterText(find.byType(TextField).at(2), email);
+    await core.tester.enterText(find.byType(TextField).at(3), password);
   }
 
   Future<void> press(Core core, Finder what) async {
@@ -50,7 +56,7 @@ void main() {
 
   List<Object?> bodies(Core core) => [
     for (final request in core.server.sent)
-      if ('${request.method} ${request.path}' == _create) jsonDecode(request.data as String),
+      if ('${request.method} ${request.path}' == _setUp) jsonDecode(request.data as String),
   ];
 
   void expectAtField(Core core, String field, Matcher reason) {
@@ -60,7 +66,7 @@ void main() {
     expect(node.getSemanticsData().hint, reason);
   }
 
-  void createTest(
+  void setupTest(
     String what,
     Future<void> Function(Core core) body, {
     String zone = 'Europe/Paris',
@@ -73,9 +79,9 @@ void main() {
         ..physicalSize = size
         ..devicePixelRatio = 1;
       addTearDown(core.tester.view.reset);
-      core.server.handlers[_creation] = (_) => json(200, {'open': true});
-      core.server.handlers[_create] = (_) => json(202, null);
-      await openApp(core, '/create');
+      core.server.handlers['GET /api/v1/setup'] = (_) => noContent();
+      core.server.handlers[_setUp] = (_) => json(201, member());
+      router = await openApp(core, '/setup');
       await body(core);
       await core.tester.pumpWidget(const SizedBox());
       await core.wait();
@@ -87,7 +93,7 @@ void main() {
   // The windows are high, so that every part is in view.
   for (final width in [320.0, 375.0, 800.0, 1280.0]) {
     for (final language in ['en', 'fr', 'es']) {
-      createTest(
+      setupTest(
         'the words stand apart at $width in $language, with a note and both choices open',
         size: Size(width, 1600),
         language: language,
@@ -110,60 +116,77 @@ void main() {
   }
 
   for (final size in [phone, computer]) {
-    createTest('the whole form fits the first screen at ${size.width}', size: size, (core) async {
+    setupTest('the whole form fits the first screen at ${size.width}', size: size, (core) async {
       expect(core.tester.getBottomLeft(key).dy, lessThanOrEqualTo(size.height));
     });
   }
 
-  for (final address in ['new@example.test', 'taken@example.test']) {
-    createTest('"Check your inbox" for $address, and nothing more', (core) async {
-      await fill(core, name: '  Sam ', email: ' $address ');
-      await press(core, key);
-      expect(find.text('Check your inbox'), findsOneWidget);
-      expect(find.text('Open the email for the next step.'), findsOneWidget);
-      expect(find.textContaining(address), findsNothing);
-      expect(bodies(core), [
-        {'name': 'Sam', 'email': address, 'password': 'correct horse', 'time_zone': 'Europe/Paris'},
-      ]);
-    });
-  }
-
-  createTest('"Send a new link" opens the form with an empty password', (core) async {
-    await fill(core);
+  setupTest('the right code signs the owner in and opens Now, and the first run is over', (core) async {
+    expect(core.tester.getSemantics(byId('heading.page')), isSemantics(isFocused: true));
+    await fill(core, code: ' the-setup-code ', name: '  Sam ', email: ' sam@example.test ');
     await press(core, key);
-    await press(core, byId('button.new-link'));
-    expect(find.text('Set up your household'), findsOneWidget);
-    expect(valueOf(core.tester, password), isEmpty);
-    await fill(core, password: '');
-    await press(core, key);
-    expect(core.server.count(_create), 1);
-    await fill(core, password: 'another correct horse');
-    await press(core, key);
-    expect(find.text('Check your inbox'), findsOneWidget);
-    expect(core.server.count(_create), 2);
+    expect(bodies(core), [
+      {
+        'code': 'the-setup-code',
+        'name': 'Sam',
+        'email': 'sam@example.test',
+        'password': 'correct horse',
+        'time_zone': 'Europe/Paris',
+        'language': 'en',
+      },
+    ]);
+    expect(core.state, isA<SignedIn>());
+    expect(addressOf(router), '/now');
+    router.go('/setup');
+    await core.wait();
+    expect(addressOf(router), '/now');
   });
 
-  createTest('one press, one request: two presses, and Enter then a press', (core) async {
+  setupTest('somebody else was faster: sign-in', (core) async {
+    core.server.handlers[_setUp] = (_) => refusal(404, 'not_found');
+    await fill(core);
+    await press(core, key);
+    await core.wait();
+    expect(addressOf(router), '/signin');
+    expect(find.text('Server words.'), findsNothing);
+  });
+
+  setupTest('a pause after too many tries: the words of the server, and what was typed stays', (core) async {
+    core.server.handlers[_setUp] = (_) => refusal(429, 'too_many_attempts');
+    await fill(core);
+    await press(core, key);
+    expect(find.descendant(of: note, matching: find.text('Server words.')), findsOneWidget);
+    expect(valueOf(core.tester, code), 'the-setup-code');
+  });
+
+  setupTest('one press, one request: two presses, and Enter then a press', (core) async {
     final held = Held();
-    core.server.handlers[_create] = held.call;
+    core.server.handlers[_setUp] = held.call;
     await fill(core);
     await core.tester.ensureVisible(key);
     // No frame between the two.
     await core.tester.tap(key);
     await core.tester.tap(key);
     await core.wait();
-    expect(core.server.count(_create), 1);
-    held.answer(refusal(429, 'too_many_requests'));
+    expect(core.server.count(_setUp), 1);
+    held.answer(refusal(429, 'too_many_attempts'));
     await core.wait();
     await core.tester.showKeyboard(inputOf(password));
     await core.tester.testTextInput.receiveAction(TextInputAction.go);
     await core.tester.tap(key);
     await core.tester.testTextInput.receiveAction(TextInputAction.go);
     await core.wait();
-    expect(core.server.count(_create), 2);
-    held.answer(json(202, null));
+    expect(core.server.count(_setUp), 2);
+    held.answer(json(201, member()));
     await core.wait();
-    expect(find.text('Check your inbox'), findsOneWidget);
+    expect(addressOf(router), '/now');
+  });
+
+  setupTest('without a code nothing is sent', (core) async {
+    await fill(core, code: '  ');
+    await press(core, key);
+    expectAtField(core, 'field.code', contains('Type the setup code first.'));
+    expect(core.server.count(_setUp), 0);
   });
 
   const missing = 'What should we call you? Add your name to start.';
@@ -184,17 +207,17 @@ void main() {
       'field.password',
     ),
   ]) {
-    createTest('$what: nothing is sent, and the note is at the field', (core) async {
+    setupTest('$what: nothing is sent, and the note is at the field', (core) async {
       await fill(core, name: typedName, email: typedEmail, password: typedPassword);
       await press(core, key);
       expect(find.descendant(of: note, matching: find.text(said)), findsOneWidget);
       expect(core.tester.getSemantics(note).getSemanticsData().role, SemanticsRole.alert);
       expectAtField(core, field, contains(said));
-      expect(core.server.count(_create), 0);
+      expect(core.server.count(_setUp), 0);
     });
   }
 
-  createTest('a name of 80 characters and a password of 10 emoji are sent as they are', (core) async {
+  setupTest('a name of 80 characters and a password of 10 emoji are sent as they are', (core) async {
     await fill(core, name: 'n' * 80, password: '😀' * 10);
     await press(core, key);
     expect(bodies(core).single, containsPair('name', 'n' * 80));
@@ -202,19 +225,20 @@ void main() {
   });
 
   for (final (code, field) in [
+    ('wrong_setup_code', 'field.code'),
     ('invalid_name', 'field.name'),
     ('invalid_email', 'field.email'),
     ('password_too_short', 'field.password'),
   ]) {
-    createTest('$code: the words of the server at $field, until the form is sent again', (core) async {
-      core.server.handlers[_create] = (_) => refusal(422, code);
+    setupTest('$code: the words of the server at $field, until the form is sent again', (core) async {
+      core.server.handlers[_setUp] = (_) => refusal(422, code);
       await fill(core, name: 'n' * 81);
       await press(core, key);
       expect(bodies(core).single, containsPair('name', 'n' * 81));
       expect(find.descendant(of: note, matching: find.text('Server words.')), findsOneWidget);
       expectAtField(core, field, contains('Server words.'));
       final held = Held();
-      core.server.handlers[_create] = held.call;
+      core.server.handlers[_setUp] = held.call;
       await press(core, key);
       expect(find.text('Server words.'), findsNothing);
       held.answer(refusal(422, code));
@@ -222,11 +246,11 @@ void main() {
     });
   }
 
-  createTest('a fault of the server: a plain line, and what was typed stays', (core) async {
-    core.server.handlers[_create] = (_) => refusal(500, 'internal');
+  setupTest('a fault of the server: a plain line, and what was typed stays', (core) async {
+    core.server.handlers[_setUp] = (_) => refusal(500, 'internal');
     await fill(core);
     await press(core, key);
-    expect(find.text('Creating a household is not available right now. Try again in a moment.'), findsOneWidget);
+    expect(find.text('The household can’t be set up right now. Try again in a moment.'), findsOneWidget);
     expect(
       [
         for (final field in [name, email, password]) valueOf(core.tester, field),
@@ -235,7 +259,7 @@ void main() {
     );
   });
 
-  createTest('"Change" opens the time zones with the focus in them, "Done" gives it back', (core) async {
+  setupTest('"Change" opens the time zones with the focus in them, "Done" gives it back', (core) async {
     expect(find.textContaining('Paris', findRichText: true), findsOneWidget);
     expect(zones, findsNothing);
     await press(core, zoneKey);
@@ -251,10 +275,10 @@ void main() {
     expect(bodies(core).single, containsPair('time_zone', 'Asia/Tokyo'));
   });
 
-  createTest('a refused zone opens the picker, which also offers the name of the device', zone: 'Europe/Kiev', (
+  setupTest('a refused zone opens the picker, which also offers the name of the device', zone: 'Europe/Kiev', (
     core,
   ) async {
-    core.server.handlers[_create] = (_) => refusal(422, 'invalid_time_zone');
+    core.server.handlers[_setUp] = (_) => refusal(422, 'invalid_time_zone');
     await fill(core);
     await press(core, key);
     expect(find.text('Server words.'), findsOneWidget);
@@ -267,18 +291,18 @@ void main() {
         validationResult: SemanticsValidationResult.invalid,
       ),
     );
-    expect(core.server.count(_create), 1);
+    expect(core.server.count(_setUp), 1);
     await press(core, zones);
     await press(core, byId('select.time-zone.Europe/Kiev'));
     expect(core.tester.getSemantics(zones), isSemantics(value: 'Browser time zone (Europe/Kiev)'));
     expect(find.textContaining('Your days follow Kyiv', findRichText: true), findsOneWidget);
-    core.server.handlers[_create] = (_) => json(202, null);
+    core.server.handlers[_setUp] = (_) => json(201, member());
     await press(core, key);
     expect([for (final body in bodies(core)) (body! as Map)['time_zone']], ['Europe/Kyiv', 'Europe/Kiev']);
   });
 
-  createTest('a language choice changes the app at once, stays on the device and keeps what was typed', (core) async {
-    core.server.handlers[_create] = (_) => refusal(429, 'too_many_requests');
+  setupTest('a language choice changes the app at once, stays on the device and keeps what was typed', (core) async {
+    core.server.handlers[_setUp] = (_) => refusal(429, 'too_many_attempts');
     await fill(core);
     await press(core, key);
     await press(core, languageKey);
@@ -290,34 +314,21 @@ void main() {
     expect(valueOf(core.tester, password), 'correct horse');
     await press(core, languageKey);
     expect(core.tester.getSemantics(languageKey), isSemantics(isFocused: true));
-  });
-
-  screenTest('creation is closed: sign-in', (core) async {
-    core.server.handlers[_creation] = (_) => json(200, {'open': false});
-    final router = await openApp(core, '/create');
-    await core.wait();
-    expect(addressOf(router), '/signin');
-  });
-
-  createTest('creation closes while the form is open: sign-in', (core) async {
-    core.server.handlers[_creation] = (_) => json(200, {'open': false});
-    core.server.handlers[_create] = (_) => refusal(403, 'household_creation_closed');
-    await fill(core);
     await press(core, key);
-    await core.wait();
-    expect(byId('button.signin'), findsOneWidget);
+    expect(bodies(core).last, containsPair('language', 'fr'));
   });
 
-  createTest('the fields say what they are to a password manager', (core) async {
+  setupTest('the fields say what they are to a password manager', (core) async {
     List<String> hints(Finder field) => core.tester.widget<TextField>(inputOf(field)).autofillHints!.toList();
+    expect(core.tester.widget<TextField>(inputOf(code)).autofillHints, isNull);
     expect(hints(name), [AutofillHints.name]);
     expect(hints(email).first, AutofillHints.username);
     expect(hints(password), [AutofillHints.newPassword]);
   });
 
-  createTest('the password reaches no store', (core) async {
+  setupTest('neither the code nor the password reaches a store', (core) async {
     await fill(core);
     await press(core, key);
-    expect('${core.storage.values} ${core.state}', isNot(contains('correct horse')));
+    expect('${core.storage.values} ${core.state}', isNot(anyOf(contains('correct horse'), contains('the-setup-code'))));
   });
 }

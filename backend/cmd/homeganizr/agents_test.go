@@ -644,7 +644,7 @@ func TestRevokingRacesTheRemovalOfItsMember(t *testing.T) {
 			WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`).Scan(&waiting)
 		return err == nil && waiting > 0
 	}, 5*time.Second, 5*time.Millisecond, "the revocation waits for the member's row")
-	household := kimMe.Household.Id
+	household := s.householdID(t)
 	_, err = tx.Exec(ctx, `SELECT set_config('app.household_id', $1, true)`, household.String())
 	require.NoError(t, err)
 	var removed bool
@@ -793,38 +793,17 @@ func TestOnlyTheOwnerChangesTheLimits(t *testing.T) {
 	assert.NotEmpty(t, lines[0].Str(observability.KeyHouseholdID))
 }
 
-// Tokens and their tools stay in their household and with their member.
+// Tokens stay with their member.
 func TestTokensStayWithTheirMember(t *testing.T) {
 	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	owner := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	kimCookie, _ := s.inviteMember(t, owner, "Kim", "kim@example.com")
 	ada, kim := agentsAPI{s, owner.cookie}, agentsAPI{s, kimCookie}
-	bob := agentsAPI{s, s.createHousehold(t, "bob@example.com", "en")}
 
 	adas := ada.create(t, `{"name":"ada's","access":"read_write"}`)
 	assert.Empty(t, kim.list(t), "a member sees their own tokens only")
-	assert.Empty(t, bob.list(t))
 	requireRefusal(t, kim.revoke(t, adas.Token.Id), http.StatusNotFound, "agent_token_not_found")
-	requireRefusal(t, bob.revoke(t, adas.Token.Id), http.StatusNotFound, "agent_token_not_found")
-
-	// Bob's task is out of reach of ada's agent.
-	rec := tasksAPI{s, bob.cookie}.do(t, http.MethodPost, "/api/v1/tasks", `{"title":"Bob's","schedule":{"kind":"oneOff","when":{"mode":"noDate"}}}`)
-	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
-	var task struct {
-		ID string `json:"id"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &task))
-	session := agent(t, s.served(t), adas.Secret)
-	assert.Equal(t, "task_not_found", toolCode(t, session, "get_task", map[string]any{"taskId": task.ID}))
-	assert.Equal(t, "task_not_found", toolCode(t, session, "delete_task", map[string]any{"taskId": task.ID}))
-	isError, text := useTool(t, session, "list_tasks", nil)
-	require.False(t, isError, text)
-	assert.NotContains(t, text, task.ID)
-	// Bob's limits do not reach ada's household.
-	bob.changeSettings(t, `{"enabled":false}`)
-	isError, text = useTool(t, session, "get_now", nil)
-	assert.False(t, isError, text)
 }
 
 // Changes to the limits reach every screen of the household; changes to a

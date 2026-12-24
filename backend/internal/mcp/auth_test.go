@@ -123,10 +123,8 @@ func TestToolsActAsTheAuthenticatedMember(t *testing.T) {
 	raw, err := json.Marshal(call.StructuredContent)
 	require.NoError(t, err)
 	var me struct {
-		Member    struct{ ID string }
-		Household struct{ ID string }
+		Member struct{ ID string }
 	}
 	require.NoError(t, json.Unmarshal(raw, &me))
 	assert.Equal(t, id.MemberID.String(), me.Member.ID)
-	assert.Equal(t, id.HouseholdID.String(), me.Household.ID)
 }

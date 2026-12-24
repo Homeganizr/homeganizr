@@ -21,7 +21,12 @@ type Household struct {
 
 // HouseholdRepository stores households.
 type HouseholdRepository interface {
-	// Create stores the transaction's household, with its id.
+	// Exists reports whether the server has its household. It runs in an
+	// identity transaction, before any household is named.
+	Exists(ctx context.Context) (bool, error)
+	// Create stores the transaction's household, with its id. It returns
+	// ErrHouseholdExists when the server has one already; of two at once, the
+	// second waits for the first.
 	Create(ctx context.Context, timeZone string, createdAt time.Time) (Household, error)
 	// Get returns the transaction's household.
 	Get(ctx context.Context) (Household, error)

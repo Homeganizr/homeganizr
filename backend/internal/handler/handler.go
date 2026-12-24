@@ -18,21 +18,21 @@ type HealthChecker interface {
 }
 
 type Handler struct {
-	health        HealthChecker
-	schedules     SchedulePreviewer
-	accounts      Accounts
-	cookies       SessionCookies
-	live          Live
-	confirmations *service.Confirmations
-	places        Places
-	items         Items
-	pictures      Pictures
-	tasks         Tasks
-	members       Members
-	membership    Membership
-	devices       Devices
-	agents        Agents
-	households    Households
+	health     HealthChecker
+	schedules  SchedulePreviewer
+	accounts   Accounts
+	cookies    SessionCookies
+	live       Live
+	setup      Setup
+	places     Places
+	items      Items
+	pictures   Pictures
+	tasks      Tasks
+	members    Members
+	membership Membership
+	devices    Devices
+	agents     Agents
+	households Households
 	// passwordResets is the forgotten password flow; nil answers 503.
 	passwordResets PasswordResets
 }

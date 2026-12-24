@@ -1317,14 +1317,6 @@
   "@screensSignInHelp": {
     "description": "screens.signIn.help"
   },
-  "screensSignInStartPrompt": "Starting a household of your own?",
-  "@screensSignInStartPrompt": {
-    "description": "screens.signIn.startPrompt"
-  },
-  "screensSignInStartLink": "Start a new household",
-  "@screensSignInStartLink": {
-    "description": "screens.signIn.startLink"
-  },
   "screensSignInForgot": "Forgot your password?",
   "@screensSignInForgot": {
     "description": "screens.signIn.forgot"
@@ -1333,169 +1325,125 @@
   "@screensSignInPausedWayOut": {
     "description": "screens.signIn.pausedWayOut"
   },
-  "screensCreateKicker": "New game",
-  "@screensCreateKicker": {
-    "description": "screens.create.kicker"
+  "screensSetupKicker": "New game",
+  "@screensSetupKicker": {
+    "description": "screens.setup.kicker"
   },
-  "screensCreateTitle": "Set up your household",
-  "@screensCreateTitle": {
-    "description": "screens.create.title"
+  "screensSetupTitle": "Set up your household",
+  "@screensSetupTitle": {
+    "description": "screens.setup.title"
   },
-  "screensCreateIntro": "This starts a brand-new household, with you as its first player.",
-  "@screensCreateIntro": {
-    "description": "screens.create.intro"
+  "screensSetupIntro": "A new server, with you as its first player.",
+  "@screensSetupIntro": {
+    "description": "screens.setup.intro"
   },
-  "screensCreateJoinTitle": "Joining an existing household?",
-  "@screensCreateJoinTitle": {
-    "description": "screens.create.joinTitle"
+  "screensSetupCode": "Setup code",
+  "@screensSetupCode": {
+    "description": "screens.setup.code"
   },
-  "screensCreateJoinText": "Wrong screen: ask someone there to add you.",
-  "@screensCreateJoinText": {
-    "description": "screens.create.joinText"
+  "screensSetupCodeHint": "The server writes it in its log when it starts, unless you chose one in its settings.",
+  "@screensSetupCodeHint": {
+    "description": "screens.setup.codeHint"
   },
-  "screensCreateName": "Your name",
-  "@screensCreateName": {
-    "description": "screens.create.name"
+  "screensSetupName": "Your name",
+  "@screensSetupName": {
+    "description": "screens.setup.name"
   },
-  "screensCreateNamePlaceholder": "Sam",
-  "@screensCreateNamePlaceholder": {
-    "description": "screens.create.namePlaceholder"
+  "screensSetupNamePlaceholder": "Sam",
+  "@screensSetupNamePlaceholder": {
+    "description": "screens.setup.namePlaceholder"
   },
-  "screensCreatePasswordHint": "Use 10 to 256 characters. Spaces and words are fine.",
-  "@screensCreatePasswordHint": {
-    "description": "screens.create.passwordHint"
+  "screensSetupPasswordHint": "Use 10 to 256 characters. Spaces and words are fine.",
+  "@screensSetupPasswordHint": {
+    "description": "screens.setup.passwordHint"
   },
-  "screensCreateZoneLine": "Your days follow b{zone}b",
-  "@screensCreateZoneLine": {
-    "description": "screens.create.zoneLine",
+  "screensSetupZoneLine": "Your days follow b{zone}b",
+  "@screensSetupZoneLine": {
+    "description": "screens.setup.zoneLine",
     "placeholders": {
       "zone": {
         "type": "String"
       }
     }
   },
-  "screensCreateZoneChange": "Change",
-  "@screensCreateZoneChange": {
-    "description": "screens.create.zoneChange"
+  "screensSetupZoneChange": "Change",
+  "@screensSetupZoneChange": {
+    "description": "screens.setup.zoneChange"
   },
-  "screensCreateZoneDone": "Done",
-  "@screensCreateZoneDone": {
-    "description": "screens.create.zoneDone"
+  "screensSetupZoneDone": "Done",
+  "@screensSetupZoneDone": {
+    "description": "screens.setup.zoneDone"
   },
-  "screensCreateZoneChangeName": "Change time zone",
-  "@screensCreateZoneChangeName": {
-    "description": "screens.create.zoneChangeName"
+  "screensSetupZoneChangeName": "Change time zone",
+  "@screensSetupZoneChangeName": {
+    "description": "screens.setup.zoneChangeName"
   },
-  "screensCreateZoneDoneName": "Done with time zone",
-  "@screensCreateZoneDoneName": {
-    "description": "screens.create.zoneDoneName"
+  "screensSetupZoneDoneName": "Done with time zone",
+  "@screensSetupZoneDoneName": {
+    "description": "screens.setup.zoneDoneName"
   },
-  "screensCreateLanguageChangeName": "Change language",
-  "@screensCreateLanguageChangeName": {
-    "description": "screens.create.languageChangeName"
+  "screensSetupLanguageChangeName": "Change language",
+  "@screensSetupLanguageChangeName": {
+    "description": "screens.setup.languageChangeName"
   },
-  "screensCreateLanguageDoneName": "Done with language",
-  "@screensCreateLanguageDoneName": {
-    "description": "screens.create.languageDoneName"
+  "screensSetupLanguageDoneName": "Done with language",
+  "@screensSetupLanguageDoneName": {
+    "description": "screens.setup.languageDoneName"
   },
-  "screensCreateZoneLabel": "Time zone",
-  "@screensCreateZoneLabel": {
-    "description": "screens.create.zoneLabel"
+  "screensSetupZoneLabel": "Time zone",
+  "@screensSetupZoneLabel": {
+    "description": "screens.setup.zoneLabel"
   },
-  "screensCreateBrowserZone": "Browser time zone ({zone})",
-  "@screensCreateBrowserZone": {
-    "description": "screens.create.browserZone",
+  "screensSetupBrowserZone": "Browser time zone ({zone})",
+  "@screensSetupBrowserZone": {
+    "description": "screens.setup.browserZone",
     "placeholders": {
       "zone": {
         "type": "String"
       }
     }
   },
-  "screensCreateLanguageLine": "Language: b{language}b",
-  "@screensCreateLanguageLine": {
-    "description": "screens.create.languageLine",
+  "screensSetupLanguageLine": "Language: b{language}b",
+  "@screensSetupLanguageLine": {
+    "description": "screens.setup.languageLine",
     "placeholders": {
       "language": {
         "type": "String"
       }
     }
   },
-  "screensCreateSubmit": "Create household",
-  "@screensCreateSubmit": {
-    "description": "screens.create.submit"
+  "screensSetupSubmit": "Create household",
+  "@screensSetupSubmit": {
+    "description": "screens.setup.submit"
   },
-  "screensCreateHaveAccount": "Already have an account? signinSign insignin",
-  "@screensCreateHaveAccount": {
-    "description": "screens.create.haveAccount"
+  "screensSetupCodeMissing": "Type the setup code first. The server’s log or its settings have it.",
+  "@screensSetupCodeMissing": {
+    "description": "screens.setup.codeMissing"
   },
-  "screensCreateNameMissing": "What should we call you? Add your name to start.",
-  "@screensCreateNameMissing": {
-    "description": "screens.create.nameMissing"
+  "screensSetupNameMissing": "What should we call you? Add your name to start.",
+  "@screensSetupNameMissing": {
+    "description": "screens.setup.nameMissing"
   },
-  "screensCreateEmailInvalid": "That email doesn't look quite right. Check it and try again.",
-  "@screensCreateEmailInvalid": {
-    "description": "screens.create.emailInvalid"
+  "screensSetupEmailInvalid": "That email doesn't look quite right. Check it and try again.",
+  "@screensSetupEmailInvalid": {
+    "description": "screens.setup.emailInvalid"
   },
-  "screensCreatePasswordShort": "That password is a bit short. Use at least 10 characters.",
-  "@screensCreatePasswordShort": {
-    "description": "screens.create.passwordShort"
+  "screensSetupPasswordShort": "That password is a bit short. Use at least 10 characters.",
+  "@screensSetupPasswordShort": {
+    "description": "screens.setup.passwordShort"
   },
-  "screensCreatePasswordLong": "That password is too long. Use at most {max} characters.",
-  "@screensCreatePasswordLong": {
-    "description": "screens.create.passwordLong",
+  "screensSetupPasswordLong": "That password is too long. Use at most {max} characters.",
+  "@screensSetupPasswordLong": {
+    "description": "screens.setup.passwordLong",
     "placeholders": {
       "max": {
         "type": "String"
       }
     }
   },
-  "screensCreateUnavailable": "Creating a household is not available right now. Try again in a moment.",
-  "@screensCreateUnavailable": {
-    "description": "screens.create.unavailable"
-  },
-  "screensConfirmationInboxTitle": "Check your inbox",
-  "@screensConfirmationInboxTitle": {
-    "description": "screens.confirmation.inboxTitle"
-  },
-  "screensConfirmationInboxIntro": "Open the email for the next step.",
-  "@screensConfirmationInboxIntro": {
-    "description": "screens.confirmation.inboxIntro"
-  },
-  "screensConfirmationTitle": "Confirm your email",
-  "@screensConfirmationTitle": {
-    "description": "screens.confirmation.title"
-  },
-  "screensConfirmationPasswordHint": "Enter the password you chose when you filled out the household form.",
-  "@screensConfirmationPasswordHint": {
-    "description": "screens.confirmation.passwordHint"
-  },
-  "screensConfirmationSubmit": "Confirm email",
-  "@screensConfirmationSubmit": {
-    "description": "screens.confirmation.submit"
-  },
-  "screensConfirmationAlreadySignedIn": "You're already signed in. Sign out and reopen the same link to confirm your email.",
-  "@screensConfirmationAlreadySignedIn": {
-    "description": "screens.confirmation.alreadySignedIn"
-  },
-  "screensConfirmationOpenAccount": "Open signed-in account",
-  "@screensConfirmationOpenAccount": {
-    "description": "screens.confirmation.openAccount"
-  },
-  "screensConfirmationUnusableTitle": "This link can’t be used",
-  "@screensConfirmationUnusableTitle": {
-    "description": "screens.confirmation.unusableTitle"
-  },
-  "screensConfirmationUnusableIntro": "Fill out the household form again to get a new link.",
-  "@screensConfirmationUnusableIntro": {
-    "description": "screens.confirmation.unusableIntro"
-  },
-  "screensConfirmationNewLink": "Send a new link",
-  "@screensConfirmationNewLink": {
-    "description": "screens.confirmation.newLink"
-  },
-  "screensConfirmationUnavailable": "We couldn’t confirm your email right now. Try again in a moment.",
-  "@screensConfirmationUnavailable": {
-    "description": "screens.confirmation.unavailable"
+  "screensSetupUnavailable": "The household can’t be set up right now. Try again in a moment.",
+  "@screensSetupUnavailable": {
+    "description": "screens.setup.unavailable"
   },
   "screensJoinTitle": "Join your household",
   "@screensJoinTitle": {
@@ -2360,10 +2308,6 @@
   "membersNoteDayLimit": "No more invites can be sent from this household today. Try again tomorrow.",
   "@membersNoteDayLimit": {
     "description": "members.noteDayLimit"
-  },
-  "membersNoteMailPaused": "Invite emails are paused for a little while. Try again in an hour.",
-  "@membersNoteMailPaused": {
-    "description": "members.noteMailPaused"
   },
   "membersNoteGone": "That invite isn't waiting anymore.",
   "@membersNoteGone": {

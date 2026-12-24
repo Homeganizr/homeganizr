@@ -55,9 +55,9 @@ func (d tenancyDB) asApp(t *testing.T, ctx context.Context, fn func(tx pgx.Tx)) 
 func TestTheSweepFunctionDeletesOnlyEndedSessions(t *testing.T) {
 	d := newTenancyDB(t)
 	a, memberA := d.household(t, "a@example.com")
-	b, memberB := d.household(t, "b@example.com")
+	memberB := d.addMember(t, a, "Kim", "lime")
 	d.session(t, a, memberA, "live a")
-	d.session(t, b, memberB, "live b")
+	d.session(t, a, memberB, "live b")
 	ended := sha256.Sum256([]byte("ended"))
 	_, err := d.superuser.Exec(t.Context(), `INSERT INTO sessions (token_hash, member_id, household_id, expires_at) VALUES ($1, $2, $3, now() - interval '1 second')`, ended[:], memberA, a)
 	require.NoError(t, err)
@@ -74,15 +74,17 @@ func TestTheSweepFunctionDeletesOnlyEndedSessions(t *testing.T) {
 	assert.Equal(t, int64(1), swept, "only the ended session")
 	require.NoError(t, d.app.QueryRow(t.Context(), `SELECT public.sweep_expired_sessions()`).Scan(&swept))
 	assert.Zero(t, swept, "however often it is called")
-	assert.Equal(t, 2, count(t, t.Context(), d.superuser, `SELECT count(*) FROM sessions`), "every live session of every household is kept")
+	assert.Equal(t, 2, count(t, t.Context(), d.superuser, `SELECT count(*) FROM sessions`), "every live session is kept")
 }
 
 func TestIdentityTablesShowOnlyWhatIsPresented(t *testing.T) {
 	d := newTenancyDB(t)
 	a, memberA := d.household(t, "a@example.com")
-	b, memberB := d.household(t, "b@example.com")
+	b, memberB := newID(), newID() // another household than the one there is, and its member
+	kim := d.addMember(t, a, "Kim", "lime")
+	d.addCredential(t, a, kim, "kim@example.com")
 	hashA := d.session(t, a, memberA, "token a")
-	hashB := d.session(t, b, memberB, "token b")
+	hashB := d.session(t, a, kim, "token b")
 	ctx := t.Context()
 
 	t.Run("nothing presented: no email, no hash, no session", func(t *testing.T) {
@@ -111,7 +113,6 @@ func TestIdentityTablesShowOnlyWhatIsPresented(t *testing.T) {
 			}
 			require.NoError(t, rows.Err())
 			assert.Equal(t, []string{"a@example.com"}, emails)
-			assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM credentials WHERE household_id = $1`, b))
 			assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM sessions`), "an email shows no session")
 			return nil
 		}))
@@ -147,16 +148,13 @@ func TestIdentityTablesShowOnlyWhatIsPresented(t *testing.T) {
 		})
 	})
 
-	t.Run("a household reaches its own rows only", func(t *testing.T) {
-		require.NoError(t, NewTransactor(d.app).Do(tenant.With(ctx, a), func(ctx context.Context) error {
+	t.Run("a transaction for another household reaches none of it", func(t *testing.T) {
+		require.NoError(t, NewTransactor(d.app).Do(tenant.With(ctx, b), func(ctx context.Context) error {
 			tx, err := householdTx(ctx)
 			require.NoError(t, err)
-			assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM credentials`))
-			assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(DISTINCT household_id) FROM credentials`))
-			assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM credentials WHERE member_id = $1 OR household_id = $2`, memberB, b))
-			assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM sessions`))
-			assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM sessions WHERE token_hash = $1`, hashB))
-			tag, err := tx.Exec(ctx, `DELETE FROM sessions WHERE token_hash = $1`, hashB)
+			assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM credentials`))
+			assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM sessions`))
+			tag, err := tx.Exec(ctx, `DELETE FROM sessions WHERE token_hash = $1`, hashA)
 			require.NoError(t, err)
 			assert.Zero(t, tag.RowsAffected(), "another household's session cannot be ended")
 			return nil

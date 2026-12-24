@@ -117,12 +117,10 @@ func TestInviteRepository(t *testing.T) {
 }
 
 // Headcount counts the household's members and invites, expired ones
-// included, and nothing of another household.
+// included.
 func TestTheHeadcount(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, _ := d.household(t, "owner@example.com")
-	other, _ := d.household(t, "other@example.com")
-	d.addInvite(t, other, "lee@example.com", inviteHash("other lee"))
 	headcount := func(email string) store.Headcount {
 		t.Helper()
 		var c store.Headcount
@@ -155,7 +153,7 @@ func TestTheHeadcount(t *testing.T) {
 func TestAnInviteIsClaimedOnceWhileItLasts(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, _ := d.household(t, "owner@example.com")
-	other, _ := d.household(t, "other@example.com")
+	other := newID() // another household than the one there is
 	invites := NewInviteRepository()
 	inv := d.addInvite(t, hh, "kim@example.com", inviteHash("kim"))
 	claim := func(household uuid.UUID, proof []byte) error {
@@ -190,17 +188,16 @@ func TestAnInviteIsClaimedOnceWhileItLasts(t *testing.T) {
 func TestInvitesStayInTheirHousehold(t *testing.T) {
 	d := newTenancyDB(t)
 	a, _ := d.household(t, "a@example.com")
-	b, ownerB := d.household(t, "b@example.com")
+	b, ownerB := newID(), newID() // another household than the one there is, and its owner
 	invA := d.addInvite(t, a, "kim@example.com", inviteHash("a"))
-	d.addInvite(t, b, "kim@example.com", inviteHash("b"))
+	d.addInvite(t, a, "lee@example.com", inviteHash("b"))
 	ctx := t.Context()
 	invites := NewInviteRepository()
 
 	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
 		list, err := invites.List(ctx)
 		require.NoError(t, err)
-		require.Len(t, list, 1, "only its own, the same address in another household included")
-		assert.NotEqual(t, invA.ID, list[0].ID)
+		assert.Empty(t, list)
 		_, err = invites.Get(ctx, invA.ID)
 		assert.ErrorIs(t, err, store.ErrNotFound)
 		assert.ErrorIs(t, invites.Delete(ctx, invA.ID, ownerB, at), store.ErrNotFound)
@@ -208,7 +205,7 @@ func TestInvitesStayInTheirHousehold(t *testing.T) {
 		assert.ErrorIs(t, err, store.ErrNotFound)
 		tx, err := householdTx(ctx)
 		require.NoError(t, err)
-		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM invites`))
+		assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM invites`))
 		// Writing a row for another household is refused by the policy (in
 		// a savepoint, so the transaction goes on).
 		_, err = tx.Exec(ctx, "SAVEPOINT s")
@@ -227,7 +224,7 @@ func TestInvitesStayInTheirHousehold(t *testing.T) {
 		require.NoError(t, err)
 		_, err = tx.Exec(ctx, `SELECT set_config('app.invite_token_hash', encode($1::bytea, 'hex'), true)`, inviteHash("a"))
 		require.NoError(t, err)
-		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM invites`), "still only its own")
+		assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM invites`), "still only its own")
 		_, err = invites.FindByToken(ctx, inviteHash("a"))
 		assert.ErrorIs(t, err, ErrNotIdentityTransaction)
 		return nil
@@ -287,9 +284,8 @@ func TestInviteTableRules(t *testing.T) {
 		VALUES ($1, $2, $3, 'kim@example.com', 'Kim', $4, $5, $6)`, newID(), hh, inviteHash("5"), at, at.Add(-time.Second), at.Add(time.Hour))
 	assert.Equal(t, "23514", pgCode(err), "sent before it was created")
 	d.addInvite(t, hh, "kim@example.com", inviteHash("same"))
-	other, _ := d.household(t, "b@example.com")
-	_, err = d.superuser.Exec(ctx, insert, newID(), other, inviteHash("same"), "lee@example.com", "Lee", at, at.Add(time.Hour))
-	assert.Equal(t, codeUniqueViolation, pgCode(err), "a token hash is unique across the deployment")
+	_, err = d.superuser.Exec(ctx, insert, newID(), hh, inviteHash("same"), "lee@example.com", "Lee", at, at.Add(time.Hour))
+	assert.Equal(t, codeUniqueViolation, pgCode(err), "a token hash is unique")
 
 	// The application role changes only what sending again changes.
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
@@ -322,7 +318,7 @@ func TestInviteTableRules(t *testing.T) {
 func TestRemovingAMemberThroughTheRepository(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, owner := d.household(t, "a@example.com")
-	other, otherOwner := d.household(t, "b@example.com")
+	other, otherOwner := newID(), newID() // another household than the one there is, and its owner
 	kim := d.addMember(t, hh, "Kim", "lime")
 	kimHash := d.session(t, hh, kim, "kim-session")
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
@@ -377,7 +373,6 @@ func TestRemovingAMemberThroughTheRepository(t *testing.T) {
 		assert.ErrorIs(t, members.Delete(ctx, kim, owner, at), store.ErrNotFound)
 		return nil
 	}))
-	assert.Equal(t, 1, count(t, t.Context(), d.superuser, `SELECT count(*) FROM members WHERE id = $1`, otherOwner))
 }
 
 // While a member completes a task given to them, removing that member waits
@@ -439,7 +434,7 @@ func lockWaiters(t *testing.T, d tenancyDB) int {
 func TestHoldingAMember(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, owner := d.household(t, "a@example.com")
-	other, _ := d.household(t, "b@example.com")
+	other := newID() // another household than the one there is
 	members := NewMemberRepository()
 	hold := func(hh, id uuid.UUID) error {
 		return d.inHousehold(t, hh, func(ctx context.Context) error { return members.Hold(ctx, id) })
@@ -507,7 +502,7 @@ func TestHoldingAMember(t *testing.T) {
 func TestTheMembersLockIsBoundedAndPerHousehold(t *testing.T) {
 	d := newTenancyDB(t)
 	a, _ := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
+	b := newID() // another household than the one there is
 	held := make(chan struct{})
 	release := make(chan struct{})
 	done := make(chan error, 1)
@@ -665,7 +660,7 @@ func TestAnInviteHasAPendingLinkBesideTheOneInUse(t *testing.T) {
 	d := newTenancyDB(t)
 	ctx := t.Context()
 	hh, _ := d.household(t, "owner@example.com")
-	other, _ := d.household(t, "other@example.com")
+	other := newID() // another household than the one there is
 	invites := NewInviteRepository()
 	inv := d.addInvite(t, hh, "kim@example.com", inviteHash("old"))
 	later := at.Add(time.Hour)

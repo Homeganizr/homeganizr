@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -55,7 +56,7 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	if err != nil {
 		return err
 	}
-	origin, err := cfg.ConfirmationOrigin()
+	origin, err := cfg.PublicOrigin()
 	if err != nil {
 		return err
 	}
@@ -94,8 +95,6 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 		log.LogAttrs(ctx, slog.LevelWarn, "session cookie is not secure: serve the app over HTTPS and keep session.cookie-secure on outside development")
 	}
 
-	warnInviteMailLimits(ctx, cfg.Invites)
-
 	pictures, err := openPictures(ctx, cfg.Pictures)
 	if err != nil {
 		return err
@@ -108,10 +107,13 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	app, err := wireApp(mailCtx, wiring{
 		pool: pool, health: postgres.NewHealthRepository(pool), pictures: pictures, cfg: cfg,
 		reg: metrics.Registerer(), version: version, now: time.Now,
-		hashing: service.DefaultPasswordConfig, confirmationSender: sender, publicOrigin: origin,
+		hashing: service.DefaultPasswordConfig, mailSender: sender, publicOrigin: origin,
 	})
 	if err != nil {
 		return err
+	}
+	if err := app.setup.Announce(ctx); err != nil {
+		return fmt.Errorf("look for the household: %w", err)
 	}
 	apiHandler, mcpServer, err := newAPI(app.handler, metrics, cfg.HTTP, log, version, app.auth)
 	if err != nil {
@@ -181,7 +183,7 @@ func serve(ctx context.Context, cfg config.Config, version string) error {
 	mailDone := make(chan struct{})
 	go func() {
 		defer close(mailDone)
-		observability.Guard(mailCtx, func() { app.confirmations.Run(mailCtx) })
+		observability.Guard(mailCtx, func() { app.runMail(mailCtx) })
 	}()
 	err = runServers(ctx, cfg.HTTP.ShutdownTimeout,
 		boundServer{name: serverAPI, srv: newServer(ctx, public, cfg.HTTP), ln: publicLn},
@@ -262,12 +264,26 @@ type app struct {
 	// must run beside the servers.
 	pictureEraser service.PictureEraser
 	// uploads bounds the pictures received at once.
-	uploads       *service.UploadGate
-	confirmations *service.Confirmations
+	uploads *service.UploadGate
+	// setup is the first run, which serve announces in the log.
+	setup *service.Setup
+	// resetMail and inviteMail are the delivery queues of the emails
+	// (runMail).
+	resetMail, inviteMail *service.MailQueue
 	// passwords is the hasher and its queue.
 	passwords *service.Passwords
 	// hub holds the live connections; its Run must run beside the servers.
 	hub *events.Hub
+}
+
+// runMail delivers the queued emails until ctx is cancelled, and returns once
+// both queues are empty.
+func (a app) runMail(ctx context.Context) {
+	var queues sync.WaitGroup
+	for _, q := range []*service.MailQueue{a.resetMail, a.inviteMail} {
+		queues.Go(func() { observability.Guard(ctx, func() { q.Run(ctx) }) })
+	}
+	queues.Wait()
 }
 
 // wiring is what wireApp builds from.
@@ -288,9 +304,9 @@ type wiring struct {
 	liveChecks events.TickerFunc
 	// livePings starts the tickers of the live connections' pings: nil
 	// (real time) in serve; tests tick them themselves.
-	livePings          events.TickerFunc
-	confirmationSender service.ConfirmationSender
-	publicOrigin       string
+	livePings    events.TickerFunc
+	mailSender   service.MailSender
+	publicOrigin string
 	// wrapDevices wraps the devices' storage: nil in serve; a test puts a
 	// fault or a pause between two of the service's statements.
 	wrapDevices func(store.DeviceRepository) store.DeviceRepository
@@ -466,16 +482,6 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	if w.wrapInvites != nil {
 		invites = w.wrapInvites(invites)
 	}
-	pending := wire(c, store.PendingConfirmationRepository(postgres.NewPendingConfirmationRepository()),
-		func(r store.PendingConfirmationRepository, l querylog.QueryLog) store.PendingConfirmationRepository {
-			return querylog.NewPendingConfirmationRepository(r, l)
-		},
-		func(r store.PendingConfirmationRepository, g prometheus.Registerer) store.PendingConfirmationRepository {
-			return querymetrics.NewPendingConfirmationRepository(r, g)
-		},
-		func(r store.PendingConfirmationRepository) store.PendingConfirmationRepository {
-			return cache.NewPendingConfirmationRepository(r)
-		})
 	passwordResets := wire(c, store.PasswordResetRepository(postgres.NewPasswordResetRepository()),
 		func(r store.PasswordResetRepository, l querylog.QueryLog) store.PasswordResetRepository {
 			return querylog.NewPasswordResetRepository(r, l)
@@ -520,18 +526,13 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 		Sessions: sessions, Throttles: throttles, RateLimits: rateLimits,
 		HouseholdTx: householdTx, IdentityTx: postgres.NewIdentityTransactor(pool),
 		Passwords: passwords, Now: now, Events: hub,
-		PendingConfirmations: pending, ConfirmationTx: householdTx, PasswordResets: passwordResets,
-		Devices: devices, Places: places,
+		PasswordResets: passwordResets, Devices: devices, Places: places,
 	}, service.AccountConfig{
-		CreationOpen:         cfg.Households.CreationOpen,
-		CreationLimit:        cfg.Households.CreationLimit,
-		CreationNetworkLimit: cfg.Households.CreationNetworkLimit,
-		CreationWindow:       cfg.Households.CreationWindow,
-		EmailLimit:           cfg.SignIn.EmailLimit,
-		EmailWindow:          cfg.SignIn.EmailWindow,
-		NetworkLimit:         cfg.SignIn.NetworkLimit,
-		MaxCounterRows:       int64(cfg.Counters.MaxRows),
-		SweepInterval:        cfg.Sweep.Interval,
+		EmailLimit:     cfg.SignIn.EmailLimit,
+		EmailWindow:    cfg.SignIn.EmailWindow,
+		NetworkLimit:   cfg.SignIn.NetworkLimit,
+		MaxCounterRows: int64(cfg.Counters.MaxRows),
+		SweepInterval:  cfg.Sweep.Interval,
 	})
 	schedules := service.NewScheduleService(now, households, householdTx,
 		service.NewMemberLimiter(cfg.Preview.RatePerMinute, cfg.Preview.Burst, now)).WithTasks(tasks, occurrences)
@@ -564,12 +565,12 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	householdService := &service.HouseholdService{Tasks: taskService, Members: members}
 	memberService := &service.MemberService{Members: members, Tx: householdTx}
 	cookie := api.NewSessionCookie(cfg.Session.CookieSecure, service.SessionLifetime)
-	confirmations := service.NewConfirmations(ctx, accounts, w.confirmationSender, w.publicOrigin)
-	membership := service.NewMembershipService(accounts, confirmations, invites, tasks, householdTx, hub, service.MembershipConfig{
+	resetMail, inviteMail := service.NewMailQueue(ctx, w.mailSender), service.NewMailQueue(ctx, w.mailSender)
+	membership := service.NewMembershipService(accounts, inviteMail, w.publicOrigin, invites, tasks, householdTx, hub, service.MembershipConfig{
 		InviteLifetime: cfg.Invites.Lifetime, HouseholdMailLimit: cfg.Invites.HouseholdMailLimit,
-		HouseholdDailyMailLimit: cfg.Invites.HouseholdDailyMailLimit, DeploymentMailLimit: cfg.Invites.DeploymentMailLimit,
+		HouseholdDailyMailLimit: cfg.Invites.HouseholdDailyMailLimit,
 	})
-	resets := service.NewPasswordResetService(accounts, confirmations, passwordResets, householdTx, service.PasswordResetConfig{
+	resets := service.NewPasswordResetService(accounts, resetMail, w.publicOrigin, passwordResets, householdTx, service.PasswordResetConfig{
 		Lifetime: cfg.PasswordResets.Lifetime, RequestLimit: cfg.PasswordResets.RequestLimit,
 		RequestNetworkLimit: cfg.PasswordResets.RequestNetworkLimit, RecipientLimit: cfg.PasswordResets.RecipientLimit,
 	})
@@ -580,6 +581,7 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 			FailureLimit: cfg.AgentTokens.FailureLimit, FailureNetworkLimit: cfg.AgentTokens.FailureNetworkLimit,
 			CreationLimit: cfg.AgentTokens.CreationLimit,
 		})
+	setup := service.NewSetup(accounts, string(cfg.Setup.Code))
 	var live handler.Live = hub
 	if w.wrapLive != nil {
 		live = w.wrapLive(live)
@@ -587,9 +589,9 @@ func wireApp(ctx context.Context, w wiring) (app, error) {
 	return app{
 		handler: handler.New(service.NewHealthService(health, w.version), schedules, accounts, cookie).
 			WithLive(live).WithPlaces(placeService).WithItems(itemService).WithPictures(pictureService).WithTasks(taskService).WithMembers(memberService).
-			WithConfirmations(confirmations).WithMembership(membership).WithAgents(agents).WithHouseholds(householdService).
+			WithSetup(setup).WithMembership(membership).WithAgents(agents).WithHouseholds(householdService).
 			WithPasswordResets(resets).WithDevices(deviceService),
-		confirmations: confirmations,
+		setup: setup, resetMail: resetMail, inviteMail: inviteMail,
 		auth: apiAuth{
 			authenticator: service.Authenticator{Sessions: accounts, Tokens: agents},
 			// The cookie on the app's requests; an access token only on a
@@ -684,29 +686,4 @@ func waitForRollForward(ctx context.Context, log *slog.Logger, done <-chan struc
 		log.LogAttrs(ctx, slog.LevelError, "the roll-forward job did not stop in time: shutting down without it",
 			observability.Millis(observability.KeyTimeoutMS, bound))
 	}
-}
-
-// Keys of the invite mail limits' start-up line: the settings' values.
-const (
-	keyHouseholdMailLimit      = "household_mail_limit"
-	keyHouseholdDailyMailLimit = "household_daily_mail_limit"
-	keyDeploymentMailLimit     = "deployment_mail_limit"
-)
-
-// warnInviteMailLimits writes one Warn when a household's invite mail limit
-// is not below the deployment's: a household is capped by the lower of its
-// hour's and its day's limit, so when both reach the deployment's, that
-// household's own limit never refuses before the deployment's does, and one
-// household can use up the deployment's hour and pause invite mail for every
-// other. It does not refuse to start, so that an existing deployment gains no
-// required setting.
-func warnInviteMailLimits(ctx context.Context, c config.InvitesConfig) {
-	if min(c.HouseholdMailLimit, c.HouseholdDailyMailLimit) < c.DeploymentMailLimit {
-		return
-	}
-	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn,
-		"invite mail limits: a household's limit is not below the deployment's, so one household can pause invite mail for all",
-		slog.Int(keyHouseholdMailLimit, c.HouseholdMailLimit),
-		slog.Int(keyHouseholdDailyMailLimit, c.HouseholdDailyMailLimit),
-		slog.Int(keyDeploymentMailLimit, c.DeploymentMailLimit))
 }

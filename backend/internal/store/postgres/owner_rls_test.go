@@ -116,25 +116,6 @@ func TestEveryOwnerSweepNeedsItsOwnerPolicies(t *testing.T) {
 			policies: []string{"sessions_sweep_read ON sessions", "sessions_sweep_lock ON sessions", "sessions_sweep_delete ON sessions"},
 		},
 		{
-			name: "expired pending confirmations",
-			seed: func(t *testing.T, d tenancyDB) {
-				_, err := d.superuser.Exec(t.Context(), `INSERT INTO pending_household_confirmations
-					(token_hash, email, name, password_hash, language, time_zone, created_at, expires_at)
-					VALUES (sha256('expired'::bytea), 'e@example.com', 'Expired', '$argon2id$fixture', 'en', 'UTC',
-						now() - interval '25 hours', now() - interval '1 hour')`)
-				require.NoError(t, err)
-			},
-			run: called(`SELECT public.sweep_expired_household_confirmations()`),
-			left: func(t *testing.T, d tenancyDB) int {
-				return count(t, t.Context(), d.superuser, `SELECT count(*) FROM pending_household_confirmations`)
-			},
-			policies: []string{
-				"pending_confirmations_sweep_read ON pending_household_confirmations",
-				"pending_confirmations_sweep_lock ON pending_household_confirmations",
-				"pending_confirmations_sweep_delete ON pending_household_confirmations",
-			},
-		},
-		{
 			name: "expired password resets",
 			seed: func(t *testing.T, d tenancyDB) {
 				hh, member := seeded(t, d)
@@ -193,7 +174,16 @@ func TestEveryOwnerSweepNeedsItsOwnerPolicies(t *testing.T) {
 			left: func(t *testing.T, d tenancyDB) int {
 				return count(t, t.Context(), d.superuser, `SELECT count(*) FROM households WHERE roll_forward_at <= now()`)
 			},
-			policies: []string{"households_roll_forward_read ON households"},
+			policies: []string{"households_roll_forward_read ON households", "households_exists_read ON households"},
+		},
+		{
+			name: "whether the household exists",
+			seed: func(t *testing.T, d tenancyDB) { seeded(t, d) },
+			run:  called(`SELECT public.household_exists()::int`),
+			left: func(t *testing.T, d tenancyDB) int {
+				return count(t, t.Context(), d.superuser, `SELECT count(*) FROM households`)
+			},
+			policies: []string{"households_roll_forward_read ON households", "households_exists_read ON households"},
 		},
 	}
 	for _, s := range sweeps {
@@ -224,7 +214,7 @@ func TestEveryOwnerSweepNeedsItsOwnerPolicies(t *testing.T) {
 func TestTheSessionSweepLockPolicyIsNeededAndTheOwnersAlone(t *testing.T) {
 	seed := func(t *testing.T, d tenancyDB) (a, b uuid.UUID) {
 		t.Helper()
-		a, _ = d.household(t, "a@example.com")
+		a = newID() // another household than the one there is
 		b, memberB := d.household(t, "b@example.com")
 		d.session(t, b, memberB, "live b")
 		_, err := d.superuser.Exec(t.Context(), `INSERT INTO sessions (token_hash, member_id, household_id, expires_at)
@@ -279,14 +269,14 @@ func TestTheSessionSweepLockPolicyIsNeededAndTheOwnersAlone(t *testing.T) {
 // with the test that covers it.
 var definerCoverage = map[string]string{
 	// Sweeps: TestEveryOwnerSweepNeedsItsOwnerPolicies.
-	"sweep_expired_sessions":                "sweep: sessions_sweep_*",
-	"sweep_expired_household_confirmations": "sweep: pending_confirmations_sweep_*",
-	"sweep_expired_password_resets":         "sweep: password_resets_sweep_*",
-	"households_to_roll_forward":            "sweep: households_roll_forward_read",
-	"sweep_stale_devices":                   "sweep: devices_sweep_*",
-	"remove_device":                         "tenant policies only (devices_household)",
-	"sign_out_other_devices":                "tenant policies only (devices_household): TestSigningOutOtherDevicesMarksThemInOneStatement",
-	"adopt_session_device":                  "tenant policies only (sessions_household, devices_household): TestASessionWithoutADeviceIsAdoptedThroughTheTenantPolicies",
+	"sweep_expired_sessions":        "sweep: sessions_sweep_*",
+	"household_exists":              "sweep: households_exists_read",
+	"sweep_expired_password_resets": "sweep: password_resets_sweep_*",
+	"households_to_roll_forward":    "sweep: households_roll_forward_read",
+	"sweep_stale_devices":           "sweep: devices_sweep_*",
+	"remove_device":                 "tenant policies only (devices_household)",
+	"sign_out_other_devices":        "tenant policies only (devices_household): TestSigningOutOtherDevicesMarksThemInOneStatement",
+	"adopt_session_device":          "tenant policies only (sessions_household, devices_household): TestASessionWithoutADeviceIsAdoptedThroughTheTenantPolicies",
 	// TestPasswordResetFunctionsNeedTheirOwnerPolicies.
 	"issue_password_reset":      "owner policies: password_resets_owner_insert, password_resets_owner_read (RETURNING reads the new row)",
 	"reset_member_password":     "owner policies: password_resets_owner_read, password_resets_owner_delete, devices_household (TestDeviceMarkingRelaysOnTheTenantPolicy)",
@@ -294,7 +284,7 @@ var definerCoverage = map[string]string{
 	"remove_member":             "owner policies: password_resets_owner_read, password_resets_owner_delete; devices_household (TestDeviceMarkingRelaysOnTheTenantPolicy)",
 	"hold_credential_verifier":  "tenant policies only (credentials_household)",
 	"remove_place":              "tenant policies only (items too): TestDeletingAPlaceMovesItsItemsUp",
-	"remove_item":               "tenant policies only: TestOneHouseholdCannotReachAnothersItems",
+	"remove_item":               "tenant policies only: TestItemRepository",
 	"withdraw_invite":           "tenant policies only",
 	"claim_invite":              "tenant policies only",
 	// TestPictureFunctionsNeedTheirOwnerPolicies.
@@ -307,7 +297,7 @@ var definerCoverage = map[string]string{
 	"picture_erased":              "owner policies: picture_erasures_owner",
 	// A change of the time zone adds one to its members' versions
 	// (tenant policy members_tenant): TestEveryChangeThatMeShowsRaisesItsVersion.
-	"household_zone_moves_members": "tenant policies only (members_tenant): TestAZoneChangeLeavesTheVersionsOfAnotherHouseholdAsTheyWere",
+	"household_zone_moves_members": "tenant policies only (members_tenant): TestEveryChangeThatMeShowsRaisesItsVersion",
 }
 
 func TestEverySecurityDefinerFunctionHasDeclaredCoverage(t *testing.T) {

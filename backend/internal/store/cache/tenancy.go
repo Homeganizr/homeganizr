@@ -126,15 +126,6 @@ func NewRateLimitRepository(next store.RateLimitRepository) *RateLimitRepository
 	return &RateLimitRepository{next: next}
 }
 
-// PendingConfirmationRepository wraps a store.PendingConfirmationRepository.
-type PendingConfirmationRepository struct {
-	next store.PendingConfirmationRepository
-}
-
-func NewPendingConfirmationRepository(next store.PendingConfirmationRepository) *PendingConfirmationRepository {
-	return &PendingConfirmationRepository{next: next}
-}
-
 // PasswordResetRepository wraps a store.PasswordResetRepository.
 type PasswordResetRepository struct {
 	next store.PasswordResetRepository

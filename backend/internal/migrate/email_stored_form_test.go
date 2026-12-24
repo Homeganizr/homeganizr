@@ -67,10 +67,10 @@ func emailOf(t *testing.T, db *sql.DB, query, id string) string {
 }
 
 // The rows that exist get the form new rows get: credentials (retired ones
-// too), invites (withdrawn ones too) and pending household confirmations.
+// too) and invites (withdrawn ones too).
 // Of two waiting invites that are now one address, the one sent last stays
 // and the other is withdrawn by the owner. A row with no stored form: a
-// waiting invite is withdrawn, a pending confirmation deleted, and a retired
+// waiting invite is withdrawn, and a retired
 // credential or a withdrawn invite keeps its email. Down and up again changes
 // nothing more.
 func TestEmailsAreRewrittenInTheirStoredForm(t *testing.T) {
@@ -94,17 +94,12 @@ func TestEmailsAreRewrittenInTheirStoredForm(t *testing.T) {
 			('`+inviteHidden+`', '`+emailHousehold+`', sha256('h'::bytea), 'ne`+"\u034f"+`d@example.com', 'Ned', now(), now(), now() + interval '1 day')`,
 		`INSERT INTO invites (id, household_id, token_hash, email, name, created_at, sent_at, expires_at, deleted_at, deleted_by) VALUES
 			('`+inviteOld+`', '`+emailHousehold+`', sha256('w'::bytea), 'zoe`+"\u0301"+`@example.com', 'Zoe', now() - interval '5 hours', now() - interval '5 hours', now() + interval '1 day', now() - interval '4 hours', '`+emailOwner+`')`,
-		`INSERT INTO pending_household_confirmations (token_hash, email, name, password_hash, language, time_zone) VALUES
-			(sha256('p1'::bytea), 'ｍａｘ@example.com', 'Max', '$argon2id$x', 'en', 'Europe/Paris'),
-			(sha256('p2'::bytea), 'max@example.com', 'Max', '$argon2id$x', 'en', 'Europe/Paris'),
-			(sha256('p3'::bytea), 'ma`+"\u3164"+`x@example.com', 'Max', '$argon2id$x', 'en', 'Europe/Paris')`,
 	)
 
 	rec := run(t, url, migrate.Up)
 	line := rec.One("emails put in their stored form")
-	assert.InDelta(t, 7, line.Attrs["emails_rewritten"], 0, "3 credentials, 3 invites, 1 confirmation")
+	assert.InDelta(t, 6, line.Attrs["emails_rewritten"], 0, "3 credentials, 3 invites")
 	assert.InDelta(t, 2, line.Attrs["invites_withdrawn"], 0)
-	assert.InDelta(t, 1, line.Attrs["confirmations_deleted"], 0)
 
 	check := func() {
 		t.Helper()
@@ -135,23 +130,11 @@ func TestEmailsAreRewrittenInTheirStoredForm(t *testing.T) {
 		require.NoError(t, db.QueryRowContext(t.Context(), `SELECT deleted_by::text FROM invites WHERE id = $1`, inviteEarlier).Scan(&by))
 		assert.Equal(t, emailOwner, by, "withdrawn by the owner, as the owner withdraws one")
 
-		var pending []string
-		rows, err = db.QueryContext(t.Context(), `SELECT email FROM pending_household_confirmations ORDER BY email`)
-		require.NoError(t, err)
-		for rows.Next() {
-			var e string
-			require.NoError(t, rows.Scan(&e))
-			pending = append(pending, e)
-		}
-		require.NoError(t, rows.Err())
-		assert.Equal(t, []string{"max@example.com", "max@example.com"}, pending, "both kept: confirmations may share an email; the refused one is gone")
-
 		var forced int
 		require.NoError(t, db.QueryRowContext(t.Context(), `
 			SELECT count(*) FROM pg_class WHERE relforcerowsecurity
-			AND oid IN ('public.credentials'::regclass, 'public.invites'::regclass,
-			            'public.pending_household_confirmations'::regclass, 'public.members'::regclass)`).Scan(&forced))
-		assert.Equal(t, 4, forced, "row-level security is forced again")
+			AND oid IN ('public.credentials'::regclass, 'public.invites'::regclass, 'public.members'::regclass)`).Scan(&forced))
+		assert.Equal(t, 3, forced, "row-level security is forced again")
 	}
 	check()
 
@@ -176,7 +159,6 @@ func keptLines(t *testing.T, rec *logtest.Recorder) map[string][2]string {
 
 const (
 	emailFifth = "0193a000-0000-7000-8000-0000000000b5"
-	emailSixth = "0193a000-0000-7000-8000-0000000000b6"
 	// An ASCII address main accepts, at a domain whose mail its person may
 	// well receive (a wildcard MX), that has no stored form.
 	attackerEmail = "me@xn--zz.attacker.example"
@@ -194,19 +176,11 @@ func withKeptCredentials(t *testing.T) (string, *sql.DB) {
 			('`+emailGone+`', '`+emailHousehold+`', 'Gus', 'violet', 'en', false),
 			('`+emailFifth+`', '`+emailHousehold+`', 'Ivy', 'sky', 'en', false)`,
 		`INSERT INTO credentials (member_id, household_id, email, password_hash, created_at) VALUES
-			('`+emailOwner+`', '`+emailHousehold+`', 'ada@example.com', '$argon2id$x', now() - interval '9 days'),
+			('`+emailOwner+`', '`+emailHousehold+`', 'i`+"\u0301"+`vy@example.com', '$argon2id$x', now() - interval '2 days'),
 			('`+emailMember+`', '`+emailHousehold+`', 'zoe`+"\u0301"+`@example.com', '$argon2id$x', now() - interval '8 days'),
 			('`+emailFormer+`', '`+emailHousehold+`', 'zo`+"\u00e9"+`@example.com', '$argon2id$x', now() - interval '1 day'),
 			('`+emailGone+`', '`+emailHousehold+`', '`+attackerEmail+`', '$argon2id$x', now() - interval '7 days'),
 			('`+emailFifth+`', '`+emailHousehold+`', '`+"\uff49\u0301"+`vy@example.com', '$argon2id$x', now() - interval '6 days')`,
-	)
-	// A second household for Ivy's other spelling, newer.
-	exec(t, db,
-		`INSERT INTO households (id, time_zone) VALUES ('0193a000-0000-7000-8000-0000000000a2', 'UTC')`,
-		`INSERT INTO members (id, household_id, name, colour, language, owner) VALUES
-			('`+emailSixth+`', '0193a000-0000-7000-8000-0000000000a2', 'Ivy', 'magenta', 'en', true)`,
-		`INSERT INTO credentials (member_id, household_id, email, password_hash, created_at) VALUES
-			('`+emailSixth+`', '0193a000-0000-7000-8000-0000000000a2', 'i`+"\u0301"+`vy@example.com', '$argon2id$x', now() - interval '2 days')`,
 	)
 	return url, db
 }
@@ -224,7 +198,7 @@ func TestLiveCredentialsNeverStopTheMigration(t *testing.T) {
 	assert.Equal(t, map[string][2]string{
 		emailGone:   {"email_has_no_stored_form", ""},
 		emailMember: {"another_live_credential_has_its_stored_form", emailFormer},
-		emailSixth:  {"another_live_credential_has_its_stored_form", emailFifth},
+		emailOwner:  {"another_live_credential_has_its_stored_form", emailFifth},
 	}, keptLines(t, rec))
 	for _, part := range []string{"example", "attacker", "xn--", "zo\u00e9", "@"} {
 		assert.NotContains(t, rec.Text(), part, "no email in the log")
@@ -235,10 +209,10 @@ func TestLiveCredentialsNeverStopTheMigration(t *testing.T) {
 	assert.Equal(t, "zo\u00e9@example.com", emailOf(t, db, credential, emailFormer), "already in the stored form: it has it, though newer")
 	assert.Equal(t, "zoe\u0301@example.com", emailOf(t, db, credential, emailMember), "kept as it was")
 	assert.Equal(t, "\u00edvy@example.com", emailOf(t, db, credential, emailFifth), "the older gets the stored form")
-	assert.Equal(t, "i\u0301vy@example.com", emailOf(t, db, credential, emailSixth), "kept as it was")
+	assert.Equal(t, "i\u0301vy@example.com", emailOf(t, db, credential, emailOwner), "kept as it was")
 	var version int
 	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT max(version_id) FROM goose_db_version`).Scan(&version))
-	assert.Equal(t, 31, version)
+	assert.Equal(t, 32, version)
 	var notValid []string
 	rows, err := db.QueryContext(t.Context(), `SELECT conname FROM pg_constraint WHERE conname LIKE '%\_email\_%' AND contype = 'c' AND NOT convalidated ORDER BY conname`)
 	require.NoError(t, err)
@@ -299,7 +273,7 @@ func TestAKeptCredentialAfterTheMigration(t *testing.T) {
 
 	// An update of a kept row that keeps its old email is refused, for that
 	// row alone; another member's update passes.
-	_, err = db.ExecContext(t.Context(), `UPDATE credentials SET password_hash = '$argon2id$y' WHERE member_id = $1`, emailSixth)
+	_, err = db.ExecContext(t.Context(), `UPDATE credentials SET password_hash = '$argon2id$y' WHERE member_id = $1`, emailOwner)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "credentials_email_nfc")
 	_, err = db.ExecContext(t.Context(), `UPDATE credentials SET password_hash = '$argon2id$y' WHERE member_id = $1`, emailFifth)
@@ -307,13 +281,13 @@ func TestAKeptCredentialAfterTheMigration(t *testing.T) {
 
 	// New rows and changed emails are checked.
 	exec(t, db, `INSERT INTO members (id, household_id, name, colour, language, owner) VALUES
-		('0193a000-0000-7000-8000-0000000000b7', '0193a000-0000-7000-8000-0000000000a2', 'Ned', 'lime', 'en', false)`)
+		('0193a000-0000-7000-8000-0000000000b7', '`+emailHousehold+`', 'Ned', 'violet', 'en', false)`)
 	_, err = db.ExecContext(t.Context(), `INSERT INTO credentials (member_id, household_id, email, password_hash) VALUES
-		('0193a000-0000-7000-8000-0000000000b7', '0193a000-0000-7000-8000-0000000000a2', 'ne`+"\u0301"+`d@example.com', '$argon2id$x')`)
+		('0193a000-0000-7000-8000-0000000000b7', '`+emailHousehold+`', 'ne`+"\u0301"+`d@example.com', '$argon2id$x')`)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "credentials_email_nfc")
 	_, err = db.ExecContext(t.Context(), `INSERT INTO credentials (member_id, household_id, email, password_hash) VALUES
-		('0193a000-0000-7000-8000-0000000000b7', '0193a000-0000-7000-8000-0000000000a2', 'me@xn--zz.other.example', '$argon2id$x')`)
+		('0193a000-0000-7000-8000-0000000000b7', '`+emailHousehold+`', 'me@xn--zz.other.example', '$argon2id$x')`)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "credentials_email_unicode_domain")
 	_, err = db.ExecContext(t.Context(), `UPDATE credentials SET email = 'i`+"\u0301"+`vy@example.com' WHERE member_id = $1`, emailFifth)
@@ -331,7 +305,7 @@ func TestADatabaseNotInUTF8StopsTheMigration(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "00023_email_stored_form.go")
 	assert.Contains(t, observability.Err(err).Value.String(), "the database is not in the UTF8 server encoding")
-	assert.Len(t, rec.Find("migration applied"), 22, "up to 00022, then nothing")
+	assert.Len(t, rec.Find("migration applied"), 21, "up to 00022, then nothing")
 }
 
 // The report of review round one: on a deployment that ran the version
@@ -362,7 +336,7 @@ func TestARefusedInviteDoesNotStopTheMigration(t *testing.T) {
 }
 
 // After the migrations, the checks refuse an email that is not NFC or that
-// has a punycode label in its domain, in each of the three tables, whoever
+// has a punycode label in its domain, in both tables, whoever
 // writes it; a punycode-looking local part is not a domain label. A retired
 // credential and a withdrawn invite are not held to them.
 func TestTheChecksRefuseAnEmailOutOfItsStoredForm(t *testing.T) {
@@ -380,8 +354,6 @@ func TestTheChecksRefuseAnEmailOutOfItsStoredForm(t *testing.T) {
 		"credentials": `INSERT INTO credentials (member_id, household_id, email, password_hash) VALUES ('` + emailOwner + `', '` + emailHousehold + `', $1, '$argon2id$x')`,
 		"invites": `INSERT INTO invites (id, household_id, token_hash, email, name, created_at, sent_at, expires_at)
 			VALUES ('` + inviteOther + `', '` + emailHousehold + `', sha256('o'::bytea), $1, 'Sam', now(), now(), now() + interval '1 day')`,
-		"pending_household_confirmations": `INSERT INTO pending_household_confirmations (token_hash, email, name, password_hash, language, time_zone)
-			VALUES (sha256('p'::bytea), $1, 'Max', '$argon2id$x', 'en', 'Europe/Paris')`,
 	}
 	for table, insert := range inserts {
 		for email, constraint := range map[string]string{
@@ -465,7 +437,7 @@ func TestTheResetLinksOfAKeptCredentialAreDeleted(t *testing.T) {
 		(sha256('r1'::bytea), '`+emailMember+`', '`+emailHousehold+`', now() + interval '1 hour'),
 		(sha256('r2'::bytea), '`+emailGone+`', '`+emailHousehold+`', now() + interval '1 hour'),
 		(sha256('r3'::bytea), '`+emailFifth+`', '`+emailHousehold+`', now() + interval '1 hour'),
-		(sha256('r4'::bytea), '`+emailOwner+`', '`+emailHousehold+`', now() + interval '1 hour')`)
+		(sha256('r4'::bytea), '`+emailFormer+`', '`+emailHousehold+`', now() + interval '1 hour')`)
 	rec := run(t, url, migrate.Up)
 	assert.InDelta(t, 2, rec.One("emails put in their stored form").Attrs["password_resets_deleted"], 0)
 	var members []string
@@ -477,7 +449,7 @@ func TestTheResetLinksOfAKeptCredentialAreDeleted(t *testing.T) {
 		members = append(members, m)
 	}
 	require.NoError(t, rows.Err())
-	assert.Equal(t, []string{emailOwner, emailFifth}, members)
+	assert.Equal(t, []string{emailFormer, emailFifth}, members)
 	var forced bool
 	require.NoError(t, db.QueryRowContext(t.Context(), `SELECT relforcerowsecurity FROM pg_class WHERE oid = 'public.password_resets'::regclass`).Scan(&forced))
 	assert.True(t, forced, "row-level security is forced again")
@@ -488,14 +460,13 @@ func TestTheResetLinksOfAKeptCredentialAreDeleted(t *testing.T) {
 // logged by its id, and so is the invite that shares its stored form.
 func TestAnInviteWithNoOwnerToWithdrawItIsLeft(t *testing.T) {
 	url, db := beforeEmailStoredForm(t)
-	const household = "0193a000-0000-7000-8000-0000000000a3"
 	exec(t, db,
-		`INSERT INTO households (id, time_zone) VALUES ('`+household+`', 'UTC')`,
+		`DELETE FROM members`,
 		`INSERT INTO invites (id, household_id, token_hash, email, name, created_at, sent_at, expires_at) VALUES
-			('`+inviteEarlier+`', '`+household+`', sha256('e'::bytea), 'zo`+"é"+`@example.com', 'Zo', now() - interval '2 hours', now() - interval '2 hours', now() + interval '1 day'),
-			('`+inviteLater+`', '`+household+`', sha256('l'::bytea), 'zoe`+"́"+`@example.com', 'Zoe', now() - interval '1 hour', now() - interval '1 hour', now() + interval '1 day'),
-			('`+inviteHidden+`', '`+household+`', sha256('h'::bytea), 'ne`+"ㅤ"+`d@example.com', 'Ned', now(), now(), now() + interval '1 day'),
-			('`+inviteOther+`', '`+household+`', sha256('o'::bytea), 'sam@`+"\uff45"+`xample.com', 'Sam', now(), now(), now() + interval '1 day')`,
+			('`+inviteEarlier+`', '`+emailHousehold+`', sha256('e'::bytea), 'zo`+"é"+`@example.com', 'Zo', now() - interval '2 hours', now() - interval '2 hours', now() + interval '1 day'),
+			('`+inviteLater+`', '`+emailHousehold+`', sha256('l'::bytea), 'zoe`+"́"+`@example.com', 'Zoe', now() - interval '1 hour', now() - interval '1 hour', now() + interval '1 day'),
+			('`+inviteHidden+`', '`+emailHousehold+`', sha256('h'::bytea), 'ne`+"ㅤ"+`d@example.com', 'Ned', now(), now(), now() + interval '1 day'),
+			('`+inviteOther+`', '`+emailHousehold+`', sha256('o'::bytea), 'sam@`+"\uff45"+`xample.com', 'Sam', now(), now(), now() + interval '1 day')`,
 	)
 	ctx, rec := logtest.Context(t, t.Context())
 	require.NoError(t, migrate.Run(ctx, cfg(url), migrate.Up, io.Discard))

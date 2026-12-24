@@ -225,7 +225,7 @@ func TestTheLiveHandshakeSendsTheSessionCookie(t *testing.T) {
 	assert.Equal(t, usedBefore, usedAfter, "nothing was written")
 
 	// Early on, the life is the 30 days.
-	other := s.createHousehold(t, "bea@example.com", "en")
+	other := s.signIn(t, "ada@example.com")
 	_, resp, err = s.dial(t, other)
 	require.NoError(t, err)
 	c = sent(resp)
@@ -365,7 +365,7 @@ func TestLiveCheckStillEndsASessionThatEndedElsewhere(t *testing.T) {
 				ada := ls.createHousehold(t, "ada@example.com", "en")
 				owner := membersAPI{s, ada}
 				kimCookie, kim := s.inviteMember(t, owner, "Kim", "kim@example.com")
-				household := decodeMe(t, ls.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(ada))).Household.Id.String()
+				household := ls.householdID(t).String()
 				l := ls.open(t, kimCookie)
 				ls.liveChecks.Wait(t, 1)
 				if due {

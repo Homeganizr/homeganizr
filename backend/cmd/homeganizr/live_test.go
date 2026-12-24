@@ -270,9 +270,10 @@ func TestLiveMeUpdatedCarriesChosenTimeFormat(t *testing.T) {
 func TestLiveMeUpdatedReachesTheMemberOnly(t *testing.T) {
 	t.Parallel()
 	s := newLiveStack(t, liveConfig())
+	s.alignInviteClock(t)
 	ada := s.createHousehold(t, "ada@example.com", "en")
 	adaPhone := s.signIn(t, "ada@example.com")
-	bea := s.createHousehold(t, "bea@example.com", "en")
+	bea, _ := s.inviteMember(t, membersAPI{s.appStack, ada}, "Bea", "bea@example.com")
 
 	first := s.open(t, ada)
 	second := s.open(t, ada)
@@ -291,7 +292,7 @@ func TestLiveMeUpdatedReachesTheMemberOnly(t *testing.T) {
 		assert.Equal(t, want, got.Me)
 	}
 
-	// The other household's next message is its own: nothing of ada's came
+	// The other member's next message is their own: nothing of ada's came
 	// before it.
 	require.Equal(t, http.StatusOK, s.call(t, http.MethodPatch, "/api/v1/me", `{"language":"es"}`, "Cookie", cookieHeader(bea)).Code)
 	m := other.next(t)
@@ -376,8 +377,9 @@ func TestLiveSignOutEndsOnlyThatSession(t *testing.T) {
 func TestLiveNoticesASessionThatEndedElsewhere(t *testing.T) {
 	t.Parallel()
 	s := newLiveStack(t, liveConfig())
+	s.alignInviteClock(t)
 	ada := s.createHousehold(t, "ada@example.com", "en")
-	bea := s.createHousehold(t, "bea@example.com", "en")
+	bea, _ := s.inviteMember(t, membersAPI{s.appStack, ada}, "Bea", "bea@example.com")
 	expiring := s.open(t, ada)
 	deleted := s.open(t, bea)
 	s.liveChecks.Wait(t, 2)
@@ -522,8 +524,9 @@ func TestLiveLimitsConnectionsPerMember(t *testing.T) {
 	cfg := liveConfig()
 	cfg.Live.MaxConnectionsPerMember = 2
 	s := newLiveStack(t, cfg)
+	s.alignInviteClock(t)
 	ada := s.createHousehold(t, "ada@example.com", "en")
-	bea := s.createHousehold(t, "bea@example.com", "en")
+	bea, _ := s.inviteMember(t, membersAPI{s.appStack, ada}, "Bea", "bea@example.com")
 	first := s.open(t, ada)
 	s.open(t, ada)
 
@@ -575,9 +578,9 @@ func TestLiveShutdownClosesConnections(t *testing.T) {
 	t.Parallel()
 	s := newLiveStack(t, liveConfig())
 	ada := s.createHousehold(t, "ada@example.com", "en")
-	bea := s.createHousehold(t, "bea@example.com", "en")
+	phone := s.signIn(t, "ada@example.com")
 	a := s.open(t, ada)
-	b := s.open(t, bea)
+	b := s.open(t, phone)
 	s.stopHub()
 	assert.Equal(t, websocket.StatusGoingAway, a.closedWith(t))
 	assert.Equal(t, websocket.StatusGoingAway, b.closedWith(t))
@@ -589,8 +592,7 @@ func TestLiveShutdownClosesConnections(t *testing.T) {
 	assert.Equal(t, "unavailable", e.Code)
 }
 
-// The instance holds at most live.max-connections connections, all
-// households together; one more is refused with 503 until one closes. The
+// The instance holds at most live.max-connections connections; one more is refused with 503 until one closes. The
 // refusals are logged at most once a minute, not one line each.
 func TestLiveLimitsConnectionsPerInstance(t *testing.T) {
 	t.Parallel()
@@ -598,12 +600,11 @@ func TestLiveLimitsConnectionsPerInstance(t *testing.T) {
 	cfg.Live.MaxConnections = 2
 	s := newLiveStack(t, cfg)
 	ada := s.createHousehold(t, "ada@example.com", "en")
-	bea := s.createHousehold(t, "bea@example.com", "en")
-	cyd := s.createHousehold(t, "cyd@example.com", "en")
+	phone, tablet := s.signIn(t, "ada@example.com"), s.signIn(t, "ada@example.com")
 	first := s.open(t, ada)
-	s.open(t, bea)
+	s.open(t, phone)
 
-	for _, c := range []*http.Cookie{cyd, ada, cyd} {
+	for _, c := range []*http.Cookie{tablet, ada, tablet} {
 		status, e := s.refused(t, c)
 		assert.Equal(t, http.StatusServiceUnavailable, status)
 		assert.Equal(t, "unavailable", e.Code)
@@ -617,7 +618,7 @@ func TestLiveLimitsConnectionsPerInstance(t *testing.T) {
 
 	require.NoError(t, first.ws.Close(websocket.StatusNormalClosure, ""))
 	require.Eventually(t, func() bool {
-		ws, _, err := s.dial(t, cyd)
+		ws, _, err := s.dial(t, tablet)
 		if err == nil {
 			_ = ws.CloseNow()
 		}

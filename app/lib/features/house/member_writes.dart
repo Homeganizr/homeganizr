@@ -51,7 +51,6 @@ String inviteRefusal(AppLocalizations texts, Refused<Object?> refused) => switch
   'household_full' => texts.membersNoteFull,
   'invite_not_found' => texts.membersNoteGone,
   'invite_daily_limit' => texts.membersNoteDayLimit,
-  'invite_mail_paused' => texts.membersNoteMailPaused,
   // The server is busy for a moment, in its own words.
   'unavailable' => refused.words ?? texts.membersNoteFailed,
   // Any other 429 is a wait.

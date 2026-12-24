@@ -36,7 +36,7 @@ func TestThePasswordResetEmail(t *testing.T) {
 		"unknown language":    {"de", time.Hour, "Choose a new password for Homeganizr", "expires in 1 hour.", "your password stays as it is.", "Choose a new password", "Choose a new password: https://home.example/reset-password#token=the-token"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := &PasswordResetService{mail: &Confirmations{origin: "https://home.example"}, cfg: PasswordResetConfig{Lifetime: c.lifetime}}
+			s := &PasswordResetService{origin: "https://home.example", cfg: PasswordResetConfig{Lifetime: c.lifetime}}
 			m := s.message(passwordResetDelivery{email: "ada@example.com", token: "the-token"}, c.language)
 			assert.Equal(t, "ada@example.com", m.To)
 			assert.Equal(t, c.subject, m.Subject)
@@ -120,18 +120,18 @@ func TestAResetEmailCutShortByShutdown(t *testing.T) {
 			logger, logs := logtest.New(t)
 			root, stop := context.WithCancel(observability.WithLogger(t.Context(), logger))
 			defer stop()
-			pass := confirmationLookupFunc(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) })
+			pass := passTx{}
 			accounts := NewAccountService(AccountDeps{
 				Credentials: resetRecipient{}, Members: resetMembers{}, IdentityTx: pass, HouseholdTx: pass,
 			}, AccountConfig{})
 			sending := make(chan struct{})
-			sender := confirmationSendFunc(func(ctx context.Context, _ mail.Message) error {
+			sender := sendFunc(func(ctx context.Context, _ mail.Message) error {
 				close(sending)
 				<-ctx.Done() // a mail server that never answers
 				return ctx.Err()
 			})
 			resets := &fakeResets{links: map[string]bool{"earlier": true}, discardErr: c.discardErr}
-			s := NewPasswordResetService(accounts, NewConfirmations(root, accounts, sender, "https://home.example"), resets, nil,
+			s := NewPasswordResetService(accounts, NewMailQueue(root, sender), "https://home.example", resets, nil,
 				PasswordResetConfig{Lifetime: time.Hour})
 
 			done := make(chan struct{})
@@ -169,13 +169,13 @@ func TestAResetEmailCutShortByShutdown(t *testing.T) {
 func TestEarlierResetLinksNotRetiredAreLogged(t *testing.T) {
 	logger, logs := logtest.New(t)
 	ctx := observability.WithLogger(t.Context(), logger)
-	pass := confirmationLookupFunc(func(ctx context.Context, fn func(context.Context) error) error { return fn(ctx) })
+	pass := passTx{}
 	accounts := NewAccountService(AccountDeps{
 		Credentials: resetRecipient{}, Members: resetMembers{}, IdentityTx: pass, HouseholdTx: pass,
 	}, AccountConfig{})
-	sender := confirmationSendFunc(func(context.Context, mail.Message) error { return nil })
+	sender := sendFunc(func(context.Context, mail.Message) error { return nil })
 	resets := &fakeResets{links: map[string]bool{"earlier": true}, supersedeErr: errors.New("database gone")}
-	s := NewPasswordResetService(accounts, NewConfirmations(ctx, accounts, sender, "https://home.example"), resets, nil,
+	s := NewPasswordResetService(accounts, NewMailQueue(ctx, sender), "https://home.example", resets, nil,
 		PasswordResetConfig{Lifetime: time.Hour})
 	s.deliver(ctx, passwordResetDelivery{email: "ada@example.com", token: "t", hash: []byte("new")})
 

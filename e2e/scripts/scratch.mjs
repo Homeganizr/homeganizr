@@ -1,14 +1,14 @@
-// A database and a cache of their own for the browser tests, so that they never touch the
-// development data. Used by scripts/e2e.mjs.
+// Databases and a cache of their own for the browser tests, so that they never touch the development data.
 //
-// The database is created and migrated at the start and dropped at the end. It is made inside the Compose PostgreSQL
+// scripts/e2e.mjs makes one migrated database at the start. Each test runs on a copy of it (support/server.ts), because a
+// server has one household only. A copy takes a moment, the migrations take much longer. All are made inside the Compose PostgreSQL
 // that `mise run db:up` starts (the same on a developer machine and on the CI runner). The bootstrap superuser only creates
-// and drops it; the database belongs to the owner role (not a superuser, no BYPASSRLS), which migrates it, so forced
-// row-level security binds the migrations' functions as in production. The backend connects to it as the restricted
+// and drops them; they belong to the owner role (not a superuser, no BYPASSRLS), which migrates the first, so forced
+// row-level security binds the migrations' functions as in production. The backend connects as the restricted
 // application role, so its start-up role check passes as in production. The name carries
 // the Compose project's hash, so two worktrees (each has its own PostgreSQL anyway) can never share one.
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 const repoRoot = new URL("../../", import.meta.url).pathname;
 const backendDir = new URL("../../backend/", import.meta.url).pathname;
@@ -37,7 +37,7 @@ function compose(args, input) {
   return result.stdout;
 }
 
-// Bootstrap superuser (POSTGRES_USER): the only thing here that needs it is creating and dropping the scratch database and granting
+// Bootstrap superuser (POSTGRES_USER): the only thing here that needs it is creating and dropping databases and granting
 // CONNECT; everything else runs as the owner or the application role.
 function psql(sql) {
   compose(
@@ -53,7 +53,7 @@ function migrate(name) {
       stdio: "inherit",
       env: {
         ...env,
-        HOMEGANIZR_MIGRATE_DATABASE_URL: `postgres://${owner}:${ownerPassword}@localhost:${port}/${name}?sslmode=disable`,
+        HOMEGANIZR_MIGRATE_DATABASE_URL: url(owner, ownerPassword, name),
         HOMEGANIZR_MIGRATE_APP_ROLE: appUser,
       },
     });
@@ -66,38 +66,57 @@ function flushCache() {
   compose(["exec", "-T", "valkey", "valkey-cli", "-n", cacheIndex, "flushdb"]);
 }
 
+const url = (user, password, name) => `postgres://${user}:${password}@localhost:${port}/${name}?sslmode=disable`;
+
+/** Drops the migrated database and every copy of it that a stopped test left. */
+const dropAll = (name) =>
+  psql(
+    `SELECT format('DROP DATABASE %I WITH (FORCE)', datname) FROM pg_database WHERE datname = '${name}' OR starts_with(datname, '${name}_copy_') \\gexec\n`,
+  );
+
 /**
- * Creates and migrates the scratch database (dropping a leftover of a crashed run first) and empties the scratch cache.
- * Returns the environment the backend needs to use them, and `drop()` to remove them.
+ * Creates the migrated database (dropping what a crashed run left first) and empties the scratch cache. Returns its name,
+ * for `copyDatabase`, and `drop()` to remove it with its copies.
  */
 export async function createScratch(base) {
   const name = databaseName(base);
-  psql(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE);\nCREATE DATABASE "${name}" OWNER "${owner}";\n`);
+  dropAll(name);
   const drop = () => {
     try {
-      psql(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE);\n`);
+      dropAll(name);
       flushCache();
     } catch (error) {
       console.error(`could not clean up ${name}: ${error.message}`);
     }
   };
   try {
+    psql(`CREATE DATABASE "${name}" OWNER "${owner}";\n`);
     await migrate(name);
-    // the app role may connect to it (the migration grants the tables' rights to the role)
-    psql(`GRANT CONNECT ON DATABASE "${name}" TO "${appUser}";\n`);
     flushCache();
   } catch (error) {
     drop();
     throw error;
   }
+  return { name, drop };
+}
+
+/**
+ * Copies the migrated database `name`. Returns the environment that a backend needs to use the copy, and `drop()` to
+ * remove it.
+ *
+ * @param {string} name
+ */
+export function copyDatabase(name) {
+  const copy = `${name}_copy_${randomBytes(4).toString("hex")}`;
+  psql(
+    `CREATE DATABASE "${copy}" TEMPLATE "${name}" OWNER "${owner}";\nGRANT CONNECT ON DATABASE "${copy}" TO "${appUser}";\n`,
+  );
   const valkey = new URL(env.HOMEGANIZR_VALKEY_URL ?? `redis://localhost:${env.VALKEY_PORT ?? "6379"}/0`);
   valkey.pathname = `/${cacheIndex}`;
   return {
-    name,
-    drop,
+    drop: () => psql(`DROP DATABASE "${copy}" WITH (FORCE);\n`),
     env: {
-      HOMEGANIZR_DATABASE_URL: `postgres://${appUser}:${appPassword}@localhost:${port}/${name}?sslmode=disable`,
-      HOMEGANIZR_MIGRATE_DATABASE_URL: `postgres://${owner}:${ownerPassword}@localhost:${port}/${name}?sslmode=disable`,
+      HOMEGANIZR_DATABASE_URL: url(appUser, appPassword, copy),
       HOMEGANIZR_VALKEY_URL: valkey.toString(),
     },
   };

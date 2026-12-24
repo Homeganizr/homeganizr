@@ -161,8 +161,8 @@ func (c *contract) middleware(next http.Handler) http.Handler {
 			return
 		}
 		ctx = dropAgentIdentity(ctx, c.agents[key])
-		// Signup ignores cookies. Confirmation checks for an active session
-		// without changing the cookie.
+		// The first run ignores the session cookie. Joining and choosing a new
+		// password check for an active session without changing the cookie.
 		if c.secured[key] || route.Operation.Extensions["x-ignore-session"] != true {
 			var ok bool
 			checkOnly := route.Operation.Extensions["x-check-session-only"] == true

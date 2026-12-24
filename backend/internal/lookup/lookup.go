@@ -1,5 +1,5 @@
-// Package lookup carries the email, session token hash, household
-// confirmation, invite or password reset token hash, or access token hash a request presents
+// Package lookup carries the email, session token hash, invite or password
+// reset token hash, or access token hash a request presents
 // before a household is known (and, for a sign-in, the hashes of the device
 // markers its browser carries).
 // The identity transactor scopes each lookup to those values.
@@ -13,8 +13,6 @@ type Presented struct {
 	Email string
 	// SessionHash is the SHA-256 of a session token.
 	SessionHash []byte
-	// ConfirmationHash is the SHA-256 of a household confirmation token.
-	ConfirmationHash []byte
 	// InviteHash is the SHA-256 of an invite link's token.
 	InviteHash []byte
 	// AgentTokenHash is the SHA-256 of a personal access token's secret.
@@ -40,13 +38,6 @@ func WithEmail(ctx context.Context, email string) context.Context {
 func WithSession(ctx context.Context, tokenHash []byte) context.Context {
 	p := From(ctx)
 	p.SessionHash = tokenHash
-	return context.WithValue(ctx, presentedKey{}, p)
-}
-
-// WithConfirmation returns ctx presenting the confirmation hash alongside any existing proof.
-func WithConfirmation(ctx context.Context, tokenHash []byte) context.Context {
-	p := From(ctx)
-	p.ConfirmationHash = tokenHash
 	return context.WithValue(ctx, presentedKey{}, p)
 }
 

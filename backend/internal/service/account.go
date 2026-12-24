@@ -26,7 +26,6 @@ import (
 	"github.com/homeganizr/homeganizr/backend/internal/lookup"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
 	"github.com/homeganizr/homeganizr/backend/internal/store"
-	"github.com/homeganizr/homeganizr/backend/internal/tenant"
 )
 
 // Transactor runs fn in one database transaction: the household transactor
@@ -38,7 +37,6 @@ type Transactor interface {
 // Why a request about an account is refused. The handler turns each into
 // its answer; none of them is a failure of the server.
 var (
-	ErrCreationClosed     = errors.New("household creation is closed on this deployment")
 	ErrInvalidName        = errors.New("the name is empty once trimmed or shows no visible character")
 	ErrNameTooLong        = errors.New("the name is longer than 80 characters")
 	ErrNameUnusable       = errors.New("the name holds control characters")
@@ -52,6 +50,7 @@ var (
 // Which limit refused a request (TooManyError.Limit).
 const (
 	LimitSignIn      = "sign_in"      // too many wrong sign-in tries
+	LimitSetup       = "setup"        // too many wrong setup codes
 	LimitPreview     = "preview"      // too many schedule previews from one member
 	LimitPlaceWrites = "place_writes" // too many changes to places and items from one member
 	LimitSearch      = "search"       // too many searches from one member
@@ -150,25 +149,17 @@ func timeFormatFor(chosen, lang string) i18n.TimeFormat {
 
 // Log keys of the account lines.
 const (
-	keyTimeFormat         = "time_format"
-	keyLimit              = "limit"
-	keyPauseMS            = "pause_ms"
-	keySweptConfirmations = "swept_confirmations"
-	keySweptResets        = "swept_password_resets"
-	keySweptSessions      = "swept_sessions"
-	keySweptThrottles     = "swept_throttles"
-	keySweptRateLimits    = "swept_rate_limits"
+	keyTimeFormat      = "time_format"
+	keyLimit           = "limit"
+	keyPauseMS         = "pause_ms"
+	keySweptResets     = "swept_password_resets"
+	keySweptSessions   = "swept_sessions"
+	keySweptThrottles  = "swept_throttles"
+	keySweptRateLimits = "swept_rate_limits"
 )
 
 // AccountConfig is what the operator decides.
 type AccountConfig struct {
-	// CreationOpen lets anyone who reaches the app create a household.
-	CreationOpen bool
-	// CreationLimit confirmation emails may be requested from one network address per
-	// CreationWindow, and CreationNetworkLimit from one IPv6 /48.
-	CreationLimit        int
-	CreationNetworkLimit int
-	CreationWindow       time.Duration
 	// EmailLimit wrong sign-in tries for one email, from every address
 	// together, within EmailWindow pause that email (the ceiling; see
 	// throttle.go).
@@ -188,16 +179,14 @@ type AccountConfig struct {
 
 // AccountDeps are the account service's collaborators.
 type AccountDeps struct {
-	Households           store.HouseholdRepository
-	Members              store.MemberRepository
-	Credentials          store.CredentialRepository
-	Sessions             store.SessionRepository
-	Throttles            store.ThrottleRepository
-	RateLimits           store.RateLimitRepository
-	PendingConfirmations store.PendingConfirmationRepository
+	Households  store.HouseholdRepository
+	Members     store.MemberRepository
+	Credentials store.CredentialRepository
+	Sessions    store.SessionRepository
+	Throttles   store.ThrottleRepository
+	RateLimits  store.RateLimitRepository
 	// Places gives a new household its Home.
-	Places         store.PlaceRepository
-	ConfirmationTx ConfirmationTransactor
+	Places store.PlaceRepository
 	// PasswordResets is swept with the rest; nil sweeps none.
 	PasswordResets store.PasswordResetRepository
 	// Devices remembers the browsers that signed in (devices.go); nil
@@ -214,8 +203,8 @@ type AccountDeps struct {
 	Events events.Publisher
 }
 
-// AccountService creates households, signs members in and out, and tells
-// who a session belongs to.
+// AccountService signs members in and out, and tells who a session belongs
+// to.
 type AccountService struct {
 	AccountDeps
 	cfg     AccountConfig
@@ -266,54 +255,16 @@ type SignedIn struct {
 	Token string
 }
 
-// NewHousehold is what creating a household takes.
-type NewHousehold struct {
-	Name     string
-	Email    string
-	Password string
-	TimeZone string
-	// Language is the request's language, which becomes the member's.
-	Language string
-	// Client is the network the request came from.
-	Client Client
-}
-
-// CreationOpen reports whether anyone may create a household here.
-func (s *AccountService) CreationOpen() bool { return s.cfg.CreationOpen }
-
 // now is the service's clock, to the microsecond: the precision the
 // database keeps, so that what is saved reads back equal.
 func (s *AccountService) now() time.Time { return s.Now().Truncate(time.Microsecond) }
-
-func (s *AccountService) validateHousehold(in NewHousehold) (store.PendingConfirmationDetails, error) {
-	if !s.cfg.CreationOpen {
-		return store.PendingConfirmationDetails{}, ErrCreationClosed
-	}
-	name, err := cleanPersonName(in.Name)
-	if err != nil {
-		return store.PendingConfirmationDetails{}, err
-	}
-	email, err := StoredEmail(in.Email)
-	if err != nil {
-		return store.PendingConfirmationDetails{}, err
-	}
-	if err := checkNewPassword(in.Password); err != nil {
-		return store.PendingConfirmationDetails{}, err
-	}
-	if !ValidTimeZone(in.TimeZone) {
-		return store.PendingConfirmationDetails{}, ErrInvalidTimeZone
-	}
-	return store.PendingConfirmationDetails{
-		Name: name, Email: email, Language: supportedLanguage(in.Language), TimeZone: in.TimeZone,
-	}, nil
-}
 
 // cleanPersonName is a person's name as it is stored: the space separators
 // (Unicode Zs) at both ends dropped, then 1 to 80 characters with at least
 // one visible base, and no control character, line separator or paragraph
 // separator anywhere, the ends included: nothing else is trimmed away before
-// it is judged. The same rule for a household's first member and an invited
-// one.
+// it is judged. The same rule for the household's owner and an invited
+// member.
 func cleanPersonName(raw string) (string, error) {
 	name := strings.TrimFunc(raw, func(r rune) bool { return unicode.Is(unicode.Zs, r) })
 	switch n := utf8.RuneCountInString(name); {
@@ -346,68 +297,6 @@ func checkNewPassword(password string) error {
 	return nil
 }
 
-func (s *AccountService) completeHousehold(ctx context.Context, hash []byte, details store.PendingConfirmationDetails) (SignedIn, error) {
-	now := s.now()
-	token, tokenHash, err := newSessionToken()
-	if err != nil {
-		return SignedIn{}, err
-	}
-	householdID, err := uuid.NewV7()
-	if err != nil {
-		return SignedIn{}, fmt.Errorf("household id: %w", err)
-	}
-	memberID, err := uuid.NewV7()
-	if err != nil {
-		return SignedIn{}, fmt.Errorf("member id: %w", err)
-	}
-	homeID, err := uuid.NewV7()
-	if err != nil {
-		return SignedIn{}, fmt.Errorf("home id: %w", err)
-	}
-	homeName, homeNameKey, err := newHomeName(details.Language)
-	if err != nil {
-		return SignedIn{}, fmt.Errorf("home name: %w", err)
-	}
-	var (
-		me    Me
-		grant deviceGrant
-	)
-	err = s.ConfirmationTx.DoConfirmation(tenant.With(ctx, householdID), hash, func(ctx context.Context) error {
-		if err := s.PendingConfirmations.Claim(ctx, hash); err != nil {
-			return err
-		}
-		h, err := s.Households.Create(ctx, details.TimeZone, now)
-		if err != nil {
-			return err
-		}
-		m, err := s.Members.Create(ctx, store.NewMember{
-			ID: memberID, Name: details.Name, Colour: MemberColours[0], Language: details.Language, Owner: true, CreatedAt: now,
-		})
-		if err != nil {
-			return err
-		}
-		// Every household has a Home from the start: the top of its places.
-		if _, err := s.Places.CreateHome(ctx, homeID, homeName, homeNameKey, now); err != nil {
-			return err
-		}
-		if err := s.Credentials.Create(ctx, store.Credential{MemberID: memberID, Email: details.Email, PasswordHash: details.PasswordHash}, now); err != nil {
-			return err
-		}
-		if grant, err = s.startSession(ctx, memberID, tokenHash, now, nil); err != nil {
-			return err
-		}
-		me = Me{Member: m, Email: details.Email, Household: h}
-		return nil
-	})
-	if err != nil {
-		return SignedIn{}, err
-	}
-	s.sessionStarted(ctx, householdID, memberID, grant)
-	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "household created",
-		slog.String(observability.KeyHouseholdID, householdID.String()), slog.String(observability.KeyMemberID, memberID.String()))
-	return SignedIn{Me: me, Token: token}, nil
-}
-
 // SignIn signs a member in with their email and password, and starts a new
 // session. A wrong password and an unknown email take the same time, write
 // the same rows and get the same ErrInvalidCredentials. Too many wrong tries
@@ -438,12 +327,7 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 	}
 	// Always in this order, widest first, here and below, so two tries
 	// cannot wait for each other's locks.
-	var keys []throttleKeyed
-	if client.Network != "" {
-		keys = append(keys, throttleKeyed{name: throttleNetwork, key: throttleKey(throttleNetwork, client.Network),
-			rule: throttleRule{threshold: s.cfg.NetworkLimit, window: NetworkWindow}})
-	}
-	keys = append(keys, throttleKeyed{name: throttleAddress, key: throttleKey(throttleAddress, client.Address), rule: throttleRule{threshold: AddressThreshold}})
+	keys := s.clientKeys(client)
 	if !unusable {
 		// For an unusable email no credential is looked up, and no row is
 		// kept for it.
@@ -467,7 +351,6 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 	var (
 		cred          store.Credential
 		found         bool
-		retry         time.Duration
 		before, after []store.Throttle
 	)
 	err = s.IdentityTx.Do(ctx, func(ctx context.Context) error {
@@ -479,8 +362,7 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 		case err != nil:
 			return err
 		case paused > 0:
-			retry = paused
-			return errPaused
+			return &pausedError{wait: paused}
 		}
 		// Whether the email has an account, before any row is created: the
 		// email's own row is protected when it has. The same statement for
@@ -496,52 +378,13 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 				return err
 			}
 		}
-		for _, k := range keys {
-			protected := found && k.name == throttleEmail
-			t, err := s.Throttles.Lock(ctx, k.key)
-			if errors.Is(err, store.ErrNotFound) {
-				// No room could be made: refuse before any row is created,
-				// whether or not the email has an account.
-				if full {
-					return errCountersFull
-				}
-				var created bool
-				t, created, err = s.Throttles.Create(ctx, k.key, protected)
-				if created {
-					s.ceiling.added(tableThrottles, noNamespace, 1)
-				}
-			}
-			if err != nil {
-				return err
-			}
-			if d := pausedFor(t, now); d > 0 {
-				// Paused since the first look. The transaction is rolled
-				// back, so nothing this try wrote stays.
-				retry = d
-				return errPaused
-			}
-			before = append(before, t)
-		}
-		for i, k := range keys {
-			t := countTry(before[i], now, k.rule)
-			// The email's row is a member's exactly when the email has an
-			// account: promoted here when the account came after the row,
-			// demoted when it is gone.
-			t.Protected = found && k.name == throttleEmail
-			if d := pausedFor(t, now); d > 0 {
-				observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "sign-in tries paused",
-					slog.String(keyLimit, k.name), observability.Millis(keyPauseMS, d))
-			}
-			if err := s.Throttles.Save(ctx, t, now); err != nil {
-				return err
-			}
-			after = append(after, t)
-		}
-		return nil
+		before, after, err = s.countTries(ctx, keys, now, full, found)
+		return err
 	})
+	var paused *pausedError
 	switch {
-	case errors.Is(err, errPaused):
-		return SignedIn{}, &TooManyError{Limit: LimitSignIn, RetryAfter: retry}
+	case errors.As(err, &paused):
+		return SignedIn{}, &TooManyError{Limit: LimitSignIn, RetryAfter: paused.wait}
 	case errors.Is(err, errCountersFull):
 		return SignedIn{}, &TooManyError{Limit: LimitSignIn, RetryAfter: s.ceiling.retryAfter(now)}
 	case err != nil:
@@ -636,6 +479,67 @@ func (s *AccountService) SignIn(ctx context.Context, email, password string, cli
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "member signed in",
 		slog.String(observability.KeyHouseholdID, cred.HouseholdID.String()), slog.String(observability.KeyMemberID, cred.MemberID.String()))
 	return SignedIn{Me: me, Token: token}, nil
+}
+
+// clientKeys are the keys a wrong try from client is counted under whatever
+// it is a try at, widest first: its IPv6 /48, if it has one, and its address.
+func (s *AccountService) clientKeys(client Client) []throttleKeyed {
+	var keys []throttleKeyed
+	if client.Network != "" {
+		keys = append(keys, throttleKeyed{name: throttleNetwork, key: throttleKey(throttleNetwork, client.Network),
+			rule: throttleRule{threshold: s.cfg.NetworkLimit, window: NetworkWindow}})
+	}
+	return append(keys, throttleKeyed{name: throttleAddress, key: throttleKey(throttleAddress, client.Address), rule: throttleRule{threshold: AddressThreshold}})
+}
+
+// countTries counts one try under keys, inside an identity transaction, and
+// returns each key's throttle before and after it. It refuses, for the
+// transaction to be rolled back, with a *pausedError when a key is paused, and
+// with errCountersFull when a key has no row and full says that no room could
+// be made for one. emailKnown says that the email among the keys has an
+// account.
+func (s *AccountService) countTries(ctx context.Context, keys []throttleKeyed, now time.Time, full, emailKnown bool) (before, after []store.Throttle, err error) {
+	for _, k := range keys {
+		protected := emailKnown && k.name == throttleEmail
+		t, err := s.Throttles.Lock(ctx, k.key)
+		if errors.Is(err, store.ErrNotFound) {
+			// No room could be made: refuse before any row is created,
+			// whether or not the email has an account.
+			if full {
+				return nil, nil, errCountersFull
+			}
+			var created bool
+			t, created, err = s.Throttles.Create(ctx, k.key, protected)
+			if created {
+				s.ceiling.added(tableThrottles, noNamespace, 1)
+			}
+		}
+		if err != nil {
+			return nil, nil, err
+		}
+		if d := pausedFor(t, now); d > 0 {
+			// Paused since the first look. The transaction is rolled
+			// back, so nothing this try wrote stays.
+			return nil, nil, &pausedError{wait: d}
+		}
+		before = append(before, t)
+	}
+	for i, k := range keys {
+		t := countTry(before[i], now, k.rule)
+		// The email's row is a member's exactly when the email has an
+		// account: promoted here when the account came after the row,
+		// demoted when it is gone.
+		t.Protected = emailKnown && k.name == throttleEmail
+		if d := pausedFor(t, now); d > 0 {
+			observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "sign-in tries paused",
+				slog.String(keyLimit, k.name), observability.Millis(keyPauseMS, d))
+		}
+		if err := s.Throttles.Save(ctx, t, now); err != nil {
+			return nil, nil, err
+		}
+		after = append(after, t)
+	}
+	return before, after, nil
 }
 
 // giveBackUnchecked gives back a try whose password check ended in an error
@@ -733,6 +637,12 @@ type throttleKeyed struct {
 	key  []byte
 	rule throttleRule
 }
+
+// pausedError ends a counting transaction (countTries), rolled back: a pause
+// refuses the try for wait more.
+type pausedError struct{ wait time.Duration }
+
+func (*pausedError) Error() string { return "tries paused" }
 
 // errPaused ends a sign-in's counting transaction, rolled back, when a pause
 // refuses the try; errCountersFull when the try would need a new row in a
@@ -1094,7 +1004,7 @@ func (s *AccountService) load(ctx context.Context, memberID uuid.UUID) (Me, erro
 
 // SweepResult is what one sweep deleted.
 type SweepResult struct {
-	Sessions, Throttles, RateLimits, Confirmations, PasswordResets, Devices int64
+	Sessions, Throttles, RateLimits, PasswordResets, Devices int64
 }
 
 // legacySweepEvery is how often the counters without an end are swept once
@@ -1113,13 +1023,12 @@ const (
 // sweepBatch is how many stale counters one sweep transaction deletes.
 const sweepBatch = 1000
 
-// Sweep deletes expired sessions, household confirmations and password
-// reset links, the devices unused for DeviceLifetime, and the counters that no longer count
-// anything: a throttle untouched for ForgetAfter and not paused (its next
-// wrong try would start from zero anyway), a household-creation window that
-// is over. Each kind is deleted in its own transactions, the counters in
-// batches that pass over any a sign-in or a creation holds, so the sweep
-// never waits for one. Expired sessions are passed over the same way when
+// Sweep deletes expired sessions and password reset links, the devices unused
+// for DeviceLifetime, and the counters that no longer count anything: a
+// throttle untouched for ForgetAfter and not paused (its next wrong try would
+// start from zero anyway), a rate limit's window that is over. Each kind is
+// deleted in its own transactions, the counters in batches that pass over any
+// a request holds, so the sweep never waits for one. Expired sessions are passed over the same way when
 // another transaction holds them (a removal, a sign-out, a password reset,
 // a renewal), and a later run deletes any that are left. serve runs it on a
 // ticker (Sweeper); it logs only the failure of the sweep of counters
@@ -1183,21 +1092,6 @@ func (s *AccountService) Sweep(ctx context.Context) (SweepResult, error) {
 			}
 		}
 	}
-	for s.PendingConfirmations != nil {
-		var n int64
-		err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
-			var err error
-			n, err = s.PendingConfirmations.DeleteExpired(ctx)
-			return err
-		})
-		if err != nil {
-			return SweepResult{}, err
-		}
-		r.Confirmations += n
-		if n < sweepBatch {
-			break
-		}
-	}
 	for s.PasswordResets != nil {
 		var n int64
 		err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
@@ -1245,7 +1139,7 @@ func (s *AccountService) Sweep(ctx context.Context) (SweepResult, error) {
 			var n int64
 			err := s.IdentityTx.Do(ctx, func(ctx context.Context) error {
 				var err error
-				n, err = s.RateLimits.DeleteStaleWithoutEnd(ctx, now.Add(-max(s.cfg.CreationWindow, recipientCooldown, confirmationAttemptWindow, inviteMailWindow, agentTokenFailureWindow, passwordResetWindow)), sweepBatch)
+				n, err = s.RateLimits.DeleteStaleWithoutEnd(ctx, now.Add(-max(linkAttemptWindow, inviteMailWindow, agentTokenFailureWindow, passwordResetWindow)), sweepBatch)
 				return err
 			})
 			if err != nil {
@@ -1301,12 +1195,12 @@ func (w Sweeper) sweepOnce(ctx context.Context) {
 		log.LogAttrs(ctx, slog.LevelError, "sweeping expired sessions and counters failed", observability.Err(err))
 	default:
 		level := slog.LevelDebug
-		if r.Sessions+r.Throttles+r.RateLimits+r.Confirmations+r.PasswordResets+r.Devices > 0 {
+		if r.Sessions+r.Throttles+r.RateLimits+r.PasswordResets+r.Devices > 0 {
 			level = slog.LevelInfo
 		}
 		log.LogAttrs(ctx, level, "expired sessions and counters swept",
 			slog.Int64(keySweptSessions, r.Sessions), slog.Int64(keySweptThrottles, r.Throttles), slog.Int64(keySweptRateLimits, r.RateLimits),
-			slog.Int64(keySweptConfirmations, r.Confirmations), slog.Int64(keySweptResets, r.PasswordResets), slog.Int64(keySweptDevices, r.Devices))
+			slog.Int64(keySweptResets, r.PasswordResets), slog.Int64(keySweptDevices, r.Devices))
 	}
 }
 
@@ -1354,12 +1248,6 @@ func supportedLanguage(lang string) string {
 		}
 	}
 	return Languages[0]
-}
-
-// rateLimitKey is the key a fixed-window counter is stored under.
-func rateLimitKey(limit, value string) []byte {
-	sum := sha256.Sum256([]byte("homeganizr rate limit\x00" + limit + "\x00" + value))
-	return sum[:]
 }
 
 // newSessionToken returns a new session's secret value, as the device keeps

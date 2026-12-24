@@ -126,7 +126,6 @@ func TestPlaceRepositoryKeepsTheOrder(t *testing.T) {
 func TestPlaceNamesAreUniqueIgnoringCase(t *testing.T) {
 	d := newTenancyDB(t)
 	a, _ := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
 	places := NewPlaceRepository()
 	kitchen := d.addRoom(t, a, "Kitchen")
 	hall := d.addRoom(t, a, "Hall")
@@ -151,41 +150,7 @@ func TestPlaceNamesAreUniqueIgnoringCase(t *testing.T) {
 		assert.True(t, at.Add(time.Hour).Equal(r.UpdatedAt))
 		return nil
 	}))
-	// Another household may use the same name.
-	d.addRoom(t, b, "Kitchen")
 	assert.Equal(t, []string{"kitchen", "Hall"}, d.roomNames(t, a))
-}
-
-func TestOneHouseholdCannotReachAnothersPlaces(t *testing.T) {
-	d := newTenancyDB(t)
-	a, _ := d.household(t, "a@example.com")
-	b, actor := d.household(t, "b@example.com")
-	places := NewPlaceRepository()
-	kitchen := d.addRoom(t, a, "Kitchen")
-	hall := d.addRoom(t, a, "Hall")
-	mine := d.addRoom(t, b, "Mine")
-	home := d.home(t, a)
-
-	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
-		list, err := places.List(ctx)
-		require.NoError(t, err)
-		require.Len(t, list, 2, "b sees only its own places")
-		assert.Nil(t, list[0].ParentID)
-		assert.Equal(t, mine, list[1])
-
-		_, err = places.Rename(ctx, kitchen.ID, "Stolen", "stolen", at)
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		assert.ErrorIs(t, places.Delete(ctx, kitchen.ID, actor, at), store.ErrNotFound)
-		_, err = places.RoomOf(ctx, kitchen.ID)
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		_, err = places.Move(ctx, kitchen.ID, mine.ID, at)
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		// A reorder naming a's rooms moves nothing.
-		require.NoError(t, places.Reorder(ctx, home, []uuid.UUID{hall.ID, kitchen.ID, mine.ID}, at.Add(time.Hour)))
-		return nil
-	}))
-	assert.Equal(t, []string{"Kitchen", "Hall"}, d.roomNames(t, a))
-	assert.Equal(t, []string{"Mine"}, d.roomNames(t, b))
 }
 
 func TestPlacesAreHiddenWithoutATenant(t *testing.T) {
@@ -206,7 +171,7 @@ func TestPlacesAreHiddenWithoutATenant(t *testing.T) {
 	assert.Equal(t, 2, n, "the delete reached no row: Home and the kitchen")
 
 	// A household's transaction cannot write a row for another household.
-	b, _ := d.household(t, "b@example.com")
+	b := newID() // another household than the one there is
 	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
 		tx, err := householdTx(ctx)
 		require.NoError(t, err)
@@ -291,7 +256,7 @@ func TestRoomsAddedAtOnceKeepDistinctPlaces(t *testing.T) {
 func TestThePlacesLockIsPerHousehold(t *testing.T) {
 	d := newTenancyDB(t)
 	a, _ := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
+	b := newID() // another household than the one there is
 	places := NewPlaceRepository()
 	held := make(chan struct{})
 	release := make(chan struct{})
@@ -313,22 +278,16 @@ func TestThePlacesLockIsPerHousehold(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("household a did not get its lock in time")
 	}
-	// Another household is not made to wait: its add must finish while a
-	// still holds the lock.
-	home := d.home(t, b)
-	added := make(chan error, 1)
+	// Another household is not made to wait: it gets its lock while a
+	// still holds the other.
+	locked := make(chan error, 1)
 	go func() { // no require in here: it must not call FailNow from this goroutine
-		added <- NewTransactor(d.app).Do(tenant.With(t.Context(), b), func(ctx context.Context) error {
-			places := NewPlaceRepository()
-			if err := places.Lock(ctx); err != nil {
-				return err
-			}
-			_, err := places.Create(ctx, newPlace(home, "Kitchen"))
-			return err
+		locked <- NewTransactor(d.app).Do(tenant.With(t.Context(), b), func(ctx context.Context) error {
+			return NewPlaceRepository().Lock(ctx)
 		})
 	}()
 	select {
-	case err := <-added:
+	case err := <-locked:
 		require.NoError(t, err)
 	case <-time.After(10 * time.Second):
 		close(release)
@@ -442,8 +401,7 @@ func (d tenancyDB) tryPlaces(t *testing.T, hh uuid.UUID, fn func(ctx context.Con
 func TestTheDatabaseHoldsTheTree(t *testing.T) {
 	d := newTenancyDB(t)
 	a, actor := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
-	home, foreign := d.home(t, a), d.addRoom(t, b, "Kitchen")
+	home := d.home(t, a)
 	garage := d.addRoom(t, a, "Garage")
 	shelf := d.addPlace(t, a, garage.ID, "Shelf")
 	box := d.addPlace(t, a, shelf.ID, "Box")
@@ -465,7 +423,7 @@ func TestTheDatabaseHoldsTheTree(t *testing.T) {
 	assert.ErrorIs(t, move(garage.ID, box.ID), store.ErrPlaceInsideItself)
 	assert.ErrorIs(t, move(garage.ID, garage.ID), store.ErrPlaceInsideItself)
 	assert.ErrorIs(t, move(home, garage.ID), store.ErrHomeIsFixed)
-	for name, parent := range map[string]uuid.UUID{"another household's": foreign.ID, "another household's Home": d.home(t, b), "unknown": newID(), "deleted": gone.ID} {
+	for name, parent := range map[string]uuid.UUID{"unknown": newID(), "deleted": gone.ID} {
 		assert.ErrorIs(t, move(shelf.ID, parent), store.ErrPlaceParentNotFound, name)
 		assert.ErrorIs(t, add(parent), store.ErrPlaceParentNotFound, name)
 	}
@@ -706,10 +664,6 @@ func TestFindingARoomReadsOnlyThePath(t *testing.T) {
 	for id := place; id.ParentID != nil && *id.ParentID != d.home(t, hh); {
 		d.fillPlace(t, hh, *id.ParentID, 237)
 		require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT id, parent_id FROM places WHERE id = $1`, *id.ParentID).Scan(&id.ID, &id.ParentID))
-	}
-	for i := range 60 {
-		small, _ := d.household(t, fmt.Sprintf("small%d@example.com", i))
-		d.addRoom(t, small, "Kitchen")
 	}
 	for _, analyzed := range []bool{false, true} {
 		if analyzed {

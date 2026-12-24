@@ -119,10 +119,10 @@ func TestAPanicForOneHouseholdLeavesTheOthersVisited(t *testing.T) {
 	assert.NotContains(t, logs.Text(), jobPanicMarker)
 }
 
-func TestAPanicInADeliveryJobLeavesTheWorkerAndItsQueue(t *testing.T) {
+func TestAPanicInADeliveryJobLeavesTheQueueRunning(t *testing.T) {
 	ctx, logs := logtest.Context(t, t.Context())
 	ctx, cancel := context.WithCancel(ctx)
-	queue := NewConfirmations(ctx, nil, sendNothing{}, "")
+	queue := NewMailQueue(ctx, sendNothing{})
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -134,7 +134,7 @@ func TestAPanicInADeliveryJobLeavesTheWorkerAndItsQueue(t *testing.T) {
 		var slot *mailSlot
 		require.Eventually(t, func() bool {
 			var err error
-			slot, err = queue.reserveMail()
+			slot, err = queue.reserve()
 			return err == nil
 		}, 5*time.Second, time.Millisecond)
 		slot.send(mailJob{run: func(context.Context) {
@@ -144,7 +144,7 @@ func TestAPanicInADeliveryJobLeavesTheWorkerAndItsQueue(t *testing.T) {
 		select {
 		case <-ran:
 		case <-time.After(5 * time.Second):
-			t.Fatal("the worker ran no more jobs")
+			t.Fatal("the queue ran no more jobs")
 		}
 	}
 	cancel()

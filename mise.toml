@@ -58,6 +58,9 @@ HOMEGANIZR_TEST_SUPERUSER_URL = "{{ env.HOMEGANIZR_TEST_SUPERUSER_URL | default(
 HOMEGANIZR_TEST_S3_ENDPOINT = "{{ env.HOMEGANIZR_TEST_S3_ENDPOINT | default(value='http://localhost:' ~ env.S3_PORT) }}"
 HOMEGANIZR_TEST_S3_ACCESS_KEY = "{{ env.HOMEGANIZR_TEST_S3_ACCESS_KEY | default(value='homeganizr') }}"
 HOMEGANIZR_TEST_S3_SECRET_KEY = "{{ env.HOMEGANIZR_TEST_S3_SECRET_KEY | default(value='homeganizr-dev-only') }}"
+# The code of a server's first run. This one is for development: mise run dev starts the backend with it, and
+# mise run app:member gives it. A released server makes its own.
+HOMEGANIZR_SETUP_CODE = "{{ env.HOMEGANIZR_SETUP_CODE | default(value='homeganizr-dev-only') }}"
 # Pictures of a local run, in a folder git ignores.
 HOMEGANIZR_PICTURES_DIR = "{{ env.HOMEGANIZR_PICTURES_DIR | default(value=config_root ~ '/.data/pictures') }}"
 # The role migrations grant their rights to.
@@ -274,7 +277,7 @@ run = [
 ]
 
 [tasks."app:member"]
-description = "Create a household and its member (sam@example.test, or the email given) on the backend that mise run dev started, through Mailpit; prints the password"
+description = "Set up the household of the backend that mise run dev started, with one member (sam@example.test, or the email given); prints the password. A backend has one household only"
 depends = ["worktree:guard"]
 dir = "app"
 usage = 'arg "[email]" default="sam@example.test"'

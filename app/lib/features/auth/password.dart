@@ -15,8 +15,8 @@ PasswordProblem? newPasswordProblem(String password) => switch (password.runes.l
 
 extension PasswordWords on AppLocalizations {
   String passwordProblem(PasswordProblem problem) => switch (problem) {
-    PasswordProblem.tooShort => screensCreatePasswordShort,
-    PasswordProblem.tooLong => screensCreatePasswordLong(max: '$maxPasswordLength'),
+    PasswordProblem.tooShort => screensSetupPasswordShort,
+    PasswordProblem.tooLong => screensSetupPasswordLong(max: '$maxPasswordLength'),
   };
 
   /// For the key of a [PasswordField].

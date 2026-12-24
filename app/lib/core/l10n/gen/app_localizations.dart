@@ -1667,18 +1667,6 @@ abstract class AppLocalizations {
   /// **'New here? Ask someone in your household to add you on the House screen. They will send you a link to set your password.'**
   String get screensSignInHelp;
 
-  /// screens.signIn.startPrompt
-  ///
-  /// In en, this message translates to:
-  /// **'Starting a household of your own?'**
-  String get screensSignInStartPrompt;
-
-  /// screens.signIn.startLink
-  ///
-  /// In en, this message translates to:
-  /// **'Start a new household'**
-  String get screensSignInStartLink;
-
   /// screens.signIn.forgot
   ///
   /// In en, this message translates to:
@@ -1691,221 +1679,155 @@ abstract class AppLocalizations {
   /// **'Or resetget a link by email to choose a new passwordreset: it signs you in without waiting.'**
   String get screensSignInPausedWayOut;
 
-  /// screens.create.kicker
+  /// screens.setup.kicker
   ///
   /// In en, this message translates to:
   /// **'New game'**
-  String get screensCreateKicker;
+  String get screensSetupKicker;
 
-  /// screens.create.title
+  /// screens.setup.title
   ///
   /// In en, this message translates to:
   /// **'Set up your household'**
-  String get screensCreateTitle;
+  String get screensSetupTitle;
 
-  /// screens.create.intro
+  /// screens.setup.intro
   ///
   /// In en, this message translates to:
-  /// **'This starts a brand-new household, with you as its first player.'**
-  String get screensCreateIntro;
+  /// **'A new server, with you as its first player.'**
+  String get screensSetupIntro;
 
-  /// screens.create.joinTitle
+  /// screens.setup.code
   ///
   /// In en, this message translates to:
-  /// **'Joining an existing household?'**
-  String get screensCreateJoinTitle;
+  /// **'Setup code'**
+  String get screensSetupCode;
 
-  /// screens.create.joinText
+  /// screens.setup.codeHint
   ///
   /// In en, this message translates to:
-  /// **'Wrong screen: ask someone there to add you.'**
-  String get screensCreateJoinText;
+  /// **'The server writes it in its log when it starts, unless you chose one in its settings.'**
+  String get screensSetupCodeHint;
 
-  /// screens.create.name
+  /// screens.setup.name
   ///
   /// In en, this message translates to:
   /// **'Your name'**
-  String get screensCreateName;
+  String get screensSetupName;
 
-  /// screens.create.namePlaceholder
+  /// screens.setup.namePlaceholder
   ///
   /// In en, this message translates to:
   /// **'Sam'**
-  String get screensCreateNamePlaceholder;
+  String get screensSetupNamePlaceholder;
 
-  /// screens.create.passwordHint
+  /// screens.setup.passwordHint
   ///
   /// In en, this message translates to:
   /// **'Use 10 to 256 characters. Spaces and words are fine.'**
-  String get screensCreatePasswordHint;
+  String get screensSetupPasswordHint;
 
-  /// screens.create.zoneLine
+  /// screens.setup.zoneLine
   ///
   /// In en, this message translates to:
   /// **'Your days follow b{zone}b'**
-  String screensCreateZoneLine({required String zone});
+  String screensSetupZoneLine({required String zone});
 
-  /// screens.create.zoneChange
+  /// screens.setup.zoneChange
   ///
   /// In en, this message translates to:
   /// **'Change'**
-  String get screensCreateZoneChange;
+  String get screensSetupZoneChange;
 
-  /// screens.create.zoneDone
+  /// screens.setup.zoneDone
   ///
   /// In en, this message translates to:
   /// **'Done'**
-  String get screensCreateZoneDone;
+  String get screensSetupZoneDone;
 
-  /// screens.create.zoneChangeName
+  /// screens.setup.zoneChangeName
   ///
   /// In en, this message translates to:
   /// **'Change time zone'**
-  String get screensCreateZoneChangeName;
+  String get screensSetupZoneChangeName;
 
-  /// screens.create.zoneDoneName
+  /// screens.setup.zoneDoneName
   ///
   /// In en, this message translates to:
   /// **'Done with time zone'**
-  String get screensCreateZoneDoneName;
+  String get screensSetupZoneDoneName;
 
-  /// screens.create.languageChangeName
+  /// screens.setup.languageChangeName
   ///
   /// In en, this message translates to:
   /// **'Change language'**
-  String get screensCreateLanguageChangeName;
+  String get screensSetupLanguageChangeName;
 
-  /// screens.create.languageDoneName
+  /// screens.setup.languageDoneName
   ///
   /// In en, this message translates to:
   /// **'Done with language'**
-  String get screensCreateLanguageDoneName;
+  String get screensSetupLanguageDoneName;
 
-  /// screens.create.zoneLabel
+  /// screens.setup.zoneLabel
   ///
   /// In en, this message translates to:
   /// **'Time zone'**
-  String get screensCreateZoneLabel;
+  String get screensSetupZoneLabel;
 
-  /// screens.create.browserZone
+  /// screens.setup.browserZone
   ///
   /// In en, this message translates to:
   /// **'Browser time zone ({zone})'**
-  String screensCreateBrowserZone({required String zone});
+  String screensSetupBrowserZone({required String zone});
 
-  /// screens.create.languageLine
+  /// screens.setup.languageLine
   ///
   /// In en, this message translates to:
   /// **'Language: b{language}b'**
-  String screensCreateLanguageLine({required String language});
+  String screensSetupLanguageLine({required String language});
 
-  /// screens.create.submit
+  /// screens.setup.submit
   ///
   /// In en, this message translates to:
   /// **'Create household'**
-  String get screensCreateSubmit;
+  String get screensSetupSubmit;
 
-  /// screens.create.haveAccount
+  /// screens.setup.codeMissing
   ///
   /// In en, this message translates to:
-  /// **'Already have an account? signinSign insignin'**
-  String get screensCreateHaveAccount;
+  /// **'Type the setup code first. The server’s log or its settings have it.'**
+  String get screensSetupCodeMissing;
 
-  /// screens.create.nameMissing
+  /// screens.setup.nameMissing
   ///
   /// In en, this message translates to:
   /// **'What should we call you? Add your name to start.'**
-  String get screensCreateNameMissing;
+  String get screensSetupNameMissing;
 
-  /// screens.create.emailInvalid
+  /// screens.setup.emailInvalid
   ///
   /// In en, this message translates to:
   /// **'That email doesn\'t look quite right. Check it and try again.'**
-  String get screensCreateEmailInvalid;
+  String get screensSetupEmailInvalid;
 
-  /// screens.create.passwordShort
+  /// screens.setup.passwordShort
   ///
   /// In en, this message translates to:
   /// **'That password is a bit short. Use at least 10 characters.'**
-  String get screensCreatePasswordShort;
+  String get screensSetupPasswordShort;
 
-  /// screens.create.passwordLong
+  /// screens.setup.passwordLong
   ///
   /// In en, this message translates to:
   /// **'That password is too long. Use at most {max} characters.'**
-  String screensCreatePasswordLong({required String max});
+  String screensSetupPasswordLong({required String max});
 
-  /// screens.create.unavailable
+  /// screens.setup.unavailable
   ///
   /// In en, this message translates to:
-  /// **'Creating a household is not available right now. Try again in a moment.'**
-  String get screensCreateUnavailable;
-
-  /// screens.confirmation.inboxTitle
-  ///
-  /// In en, this message translates to:
-  /// **'Check your inbox'**
-  String get screensConfirmationInboxTitle;
-
-  /// screens.confirmation.inboxIntro
-  ///
-  /// In en, this message translates to:
-  /// **'Open the email for the next step.'**
-  String get screensConfirmationInboxIntro;
-
-  /// screens.confirmation.title
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm your email'**
-  String get screensConfirmationTitle;
-
-  /// screens.confirmation.passwordHint
-  ///
-  /// In en, this message translates to:
-  /// **'Enter the password you chose when you filled out the household form.'**
-  String get screensConfirmationPasswordHint;
-
-  /// screens.confirmation.submit
-  ///
-  /// In en, this message translates to:
-  /// **'Confirm email'**
-  String get screensConfirmationSubmit;
-
-  /// screens.confirmation.alreadySignedIn
-  ///
-  /// In en, this message translates to:
-  /// **'You\'re already signed in. Sign out and reopen the same link to confirm your email.'**
-  String get screensConfirmationAlreadySignedIn;
-
-  /// screens.confirmation.openAccount
-  ///
-  /// In en, this message translates to:
-  /// **'Open signed-in account'**
-  String get screensConfirmationOpenAccount;
-
-  /// screens.confirmation.unusableTitle
-  ///
-  /// In en, this message translates to:
-  /// **'This link can’t be used'**
-  String get screensConfirmationUnusableTitle;
-
-  /// screens.confirmation.unusableIntro
-  ///
-  /// In en, this message translates to:
-  /// **'Fill out the household form again to get a new link.'**
-  String get screensConfirmationUnusableIntro;
-
-  /// screens.confirmation.newLink
-  ///
-  /// In en, this message translates to:
-  /// **'Send a new link'**
-  String get screensConfirmationNewLink;
-
-  /// screens.confirmation.unavailable
-  ///
-  /// In en, this message translates to:
-  /// **'We couldn’t confirm your email right now. Try again in a moment.'**
-  String get screensConfirmationUnavailable;
+  /// **'The household can’t be set up right now. Try again in a moment.'**
+  String get screensSetupUnavailable;
 
   /// screens.join.title
   ///
@@ -2944,12 +2866,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No more invites can be sent from this household today. Try again tomorrow.'**
   String get membersNoteDayLimit;
-
-  /// members.noteMailPaused
-  ///
-  /// In en, this message translates to:
-  /// **'Invite emails are paused for a little while. Try again in an hour.'**
-  String get membersNoteMailPaused;
 
   /// members.noteGone
   ///

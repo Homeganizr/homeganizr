@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"strings"
@@ -63,7 +64,6 @@ func TestDefaultsAreSane(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 20, cfg.Invites.HouseholdMailLimit)
 	assert.Equal(t, 30, cfg.Invites.HouseholdDailyMailLimit, "the household's day")
-	assert.Equal(t, 100, cfg.Invites.DeploymentMailLimit, "the whole deployment's hour")
 	assert.Equal(t, "127.0.0.1:9090", cfg.Metrics.Addr)
 	assert.Equal(t, 5*time.Second, cfg.HTTP.ReadHeaderTimeout)
 	assert.Equal(t, 30*time.Second, cfg.HTTP.ReadTimeout)
@@ -120,12 +120,36 @@ func TestMetricsAndHTTPSettingsFromEnvironment(t *testing.T) {
 func TestInviteMailLimitsComeFromTheEnvironment(t *testing.T) {
 	clearEnv(t)
 	t.Setenv("HOMEGANIZR_DATABASE_URL", "postgres://env")
+	t.Setenv("HOMEGANIZR_INVITES_HOUSEHOLD_MAIL_LIMIT", "5")
 	t.Setenv("HOMEGANIZR_INVITES_HOUSEHOLD_DAILY_MAIL_LIMIT", "7")
-	t.Setenv("HOMEGANIZR_INVITES_DEPLOYMENT_MAIL_LIMIT", "9")
 	cfg, err := config.Load(newFlags(t))
 	require.NoError(t, err)
+	assert.Equal(t, 5, cfg.Invites.HouseholdMailLimit)
 	assert.Equal(t, 7, cfg.Invites.HouseholdDailyMailLimit)
-	assert.Equal(t, 9, cfg.Invites.DeploymentMailLimit)
+}
+
+// The setup code is refused when it could be guessed, spaces around it aside,
+// and neither the error nor the settings in a log line show it.
+func TestTheSetupCodeSetting(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("HOMEGANIZR_DATABASE_URL", "postgres://env")
+	cfg, err := config.Load(newFlags(t))
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Setup.Code, "the server makes one")
+
+	for _, code := range []string{"twelve-chars", strings.Repeat("é", 256)} {
+		t.Setenv("HOMEGANIZR_SETUP_CODE", code)
+		cfg, err = config.Load(newFlags(t))
+		require.NoError(t, err, code)
+		assert.Equal(t, code, string(cfg.Setup.Code))
+		assert.NotContains(t, fmt.Sprintf("%v %+v", cfg.Setup, cfg), code)
+	}
+	for _, code := range []string{"eleven-char", "  eleven-char  ", "   ", strings.Repeat("c", 257)} {
+		t.Setenv("HOMEGANIZR_SETUP_CODE", code)
+		_, err = config.Load(newFlags(t))
+		require.ErrorContains(t, err, "setup.code (HOMEGANIZR_SETUP_CODE) must have 12 to 256 characters")
+		assert.NotContains(t, err.Error(), code+" ")
+	}
 }
 
 func TestNonPositiveLimitsAreRejected(t *testing.T) {
@@ -145,7 +169,6 @@ func TestOutOfBoundsLimitsAreRejected(t *testing.T) {
 	t.Setenv("HOMEGANIZR_DATABASE_URL", "postgres://env")
 	cfg, err := config.Load(newFlags(t))
 	require.NoError(t, err)
-	assert.Equal(t, 50, cfg.Households.CreationNetworkLimit, "the default /48 creation limit")
 	assert.Equal(t, config.LiveConfig{PingInterval: 30 * time.Second, SessionCheckInterval: time.Minute, MaxConnectionsPerMember: 10, MaxConnections: 10000}, cfg.Live, "the live defaults")
 
 	for name, c := range map[string]struct {
@@ -154,12 +177,10 @@ func TestOutOfBoundsLimitsAreRejected(t *testing.T) {
 	}{
 		"sweep too often":           {[]string{"--sweep.interval", "1ms"}, "sweep.interval (HOMEGANIZR_SWEEP_INTERVAL) must be at least one minute"},
 		"email window too long":     {[]string{"--sign-in.email-window", "24h"}, "sign-in.email-window (HOMEGANIZR_SIGN_IN_EMAIL_WINDOW) must be at most one hour"},
-		"no creation network limit": {[]string{"--households.creation-network-limit", "0"}, "households.creation-network-limit (HOMEGANIZR_HOUSEHOLDS_CREATION_NETWORK_LIMIT) must be positive"},
 		"negative email limit":      {[]string{"--sign-in.email-limit", "-1"}, "sign-in.email-limit (HOMEGANIZR_SIGN_IN_EMAIL_LIMIT) must be positive"},
 		"no network limit":          {[]string{"--sign-in.network-limit", "0"}, "sign-in.network-limit (HOMEGANIZR_SIGN_IN_NETWORK_LIMIT) must be positive"},
 		"no counter rows":           {[]string{"--counters.max-rows", "0"}, "counters.max-rows (HOMEGANIZR_COUNTERS_MAX_ROWS) must be positive"},
 		"no daily invite mail":      {[]string{"--invites.household-daily-mail-limit", "0"}, "invites.household-daily-mail-limit (HOMEGANIZR_INVITES_HOUSEHOLD_DAILY_MAIL_LIMIT) must be positive"},
-		"no deployment invite mail": {[]string{"--invites.deployment-mail-limit", "-1"}, "invites.deployment-mail-limit (HOMEGANIZR_INVITES_DEPLOYMENT_MAIL_LIMIT) must be positive"},
 		"no hashing at all":         {[]string{"--passwords.max-concurrent", "0"}, "passwords.max-concurrent (HOMEGANIZR_PASSWORDS_MAX_CONCURRENT) must be positive"},
 		"live pings too often":      {[]string{"--live.ping-interval", "10ms"}, "live.ping-interval (HOMEGANIZR_LIVE_PING_INTERVAL) must be at least one second"},
 		"live checks too often":     {[]string{"--live.session-check-interval", "10ms"}, "live.session-check-interval (HOMEGANIZR_LIVE_SESSION_CHECK_INTERVAL) must be at least one second"},
@@ -341,4 +362,23 @@ func TestPictureStorageSettings(t *testing.T) {
 	}
 	assert.False(t, s3.PlainEndpoint())
 	assert.True(t, with(func(c *config.PicturesConfig) { c.S3.Endpoint = "http://objects.example.test" }).PlainEndpoint())
+}
+
+// A send is given up within a minute (mail.MaxSendTime), so a longer timeout
+// would be a setting that does nothing.
+func TestTheSMTPTimeoutIsAtMostAMinute(t *testing.T) {
+	clearEnv(t)
+	t.Setenv("HOMEGANIZR_DATABASE_URL", "postgres://app@db/app")
+	t.Setenv("HOMEGANIZR_PUBLIC_WEB_ORIGIN", "https://home.example.test")
+	t.Setenv("HOMEGANIZR_SMTP_ADDR", "mail.example.test:587")
+	t.Setenv("HOMEGANIZR_SMTP_FROM", "sender@example.test")
+	for timeout, valid := range map[string]bool{"0s": false, "1s": true, "1m": true, "61s": false} {
+		cfg, err := config.Load(newFlags(t, "--smtp.timeout", timeout))
+		require.NoError(t, err)
+		if err := cfg.ValidateServe(); valid {
+			require.NoError(t, err, timeout)
+		} else {
+			require.ErrorContains(t, err, "HOMEGANIZR_SMTP_TIMEOUT", timeout)
+		}
+	}
 }

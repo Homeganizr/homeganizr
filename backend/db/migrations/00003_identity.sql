@@ -143,7 +143,7 @@ CREATE TABLE sign_in_throttles (
 
 CREATE INDEX sign_in_throttles_updated_at_idx ON sign_in_throttles (updated_at);
 
--- Fixed-window request counters (household creation per network address).
+-- Fixed-window request counters, per network address.
 -- The key is a SHA-256 of the limit's name and the value. Capped by the app
 -- like sign_in_throttles (counters.max-rows).
 CREATE TABLE rate_limits (

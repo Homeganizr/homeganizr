@@ -69,7 +69,7 @@ func TestWritesRacingTheRemovalOfAMember(t *testing.T) {
 		owner := membersAPI{s, adaCookie}
 		kimCookie, kimMe := s.inviteMember(t, owner, "Kim", "kim@example.com")
 		r := race{s: s, ada: tasksAPI{s, adaCookie}, kim: tasksAPI{s, kimCookie},
-			household: kimMe.Household.Id.String(), kimID: kimMe.Member.Id.String()}
+			household: s.householdID(t).String(), kimID: kimMe.Member.Id.String()}
 		r.task = r.ada.create(t, taskBody(t, "Bins", "noDate", "", nil))
 		for _, row := range r.ada.now(t).AnyTime {
 			if row.TaskID == r.task.ID {
@@ -195,7 +195,7 @@ func TestTheRemovalWaitsForATaskWriteInProgress(t *testing.T) {
 			adaCookie := s.createHousehold(t, "ada@example.com", "en")
 			ada := tasksAPI{s, adaCookie}
 			kimCookie, kimMe := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
-			household, kimID := kimMe.Household.Id.String(), kimMe.Member.Id.String()
+			household, kimID := s.householdID(t).String(), kimMe.Member.Id.String()
 			tasksAPI{s, kimCookie}.create(t, taskBody(t, "Kim's", "noDate", "", map[string]any{"assignee_id": kimID}))
 
 			ctx := t.Context()
@@ -291,7 +291,7 @@ func TestRepeatingTaskWritesRacingTheRemovalOfAMember(t *testing.T) {
 		adaCookie := s.createHousehold(t, "ada@example.com", "en")
 		kimCookie, kimMe := s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
 		r := race{s: s, ada: tasksAPI{s, adaCookie}, kim: tasksAPI{s, kimCookie},
-			household: kimMe.Household.Id.String(), kimID: kimMe.Member.Id.String()}
+			household: s.householdID(t).String(), kimID: kimMe.Member.Id.String()}
 		var body map[string]any
 		zone, err := time.LoadLocation("Europe/Paris")
 		require.NoError(t, err)

@@ -75,15 +75,12 @@ void main() {
     });
   }
 
-  for (final from in ['/forgot-password', '/create']) {
-    phoneTest('$from goes back to sign-in, where the system leaves the app', (core) async {
-      core.server.handlers['GET /api/v1/household-creation'] = (_) => json(200, {'open': true});
-      final router = await openApp(core, from);
-      expect(await back(core), isTrue);
-      expect(addressOf(router), '/signin');
-      expect(await back(core), isFalse);
-    });
-  }
+  phoneTest('/forgot-password goes back to sign-in, where the system leaves the app', (core) async {
+    final router = await openApp(core, '/forgot-password');
+    expect(await back(core), isTrue);
+    expect(addressOf(router), '/signin');
+    expect(await back(core), isFalse);
+  });
 
   phoneTest('the editor returns to the screen that opened it, with its filter', (core) async {
     final router = await openApp(core, '/upcoming?who=me', me: member());

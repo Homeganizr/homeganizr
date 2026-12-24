@@ -270,9 +270,8 @@ func TestTheTokenCapHoldsUnderConcurrency(t *testing.T) {
 func TestTokensStayInTheirHousehold(t *testing.T) {
 	d := newTenancyDB(t)
 	a, ada := d.household(t, "ada@example.com")
-	b, bob := d.household(t, "bob@example.com")
+	b := newID() // another household than the one there is
 	adas := d.addToken(t, a, ada, tokenHash("ada"), at)
-	d.addToken(t, b, bob, tokenHash("bob"), at)
 	ctx := t.Context()
 
 	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
@@ -288,7 +287,7 @@ func TestTokensStayInTheirHousehold(t *testing.T) {
 		require.ErrorIs(t, tokens.LockOwner(ctx, ada), store.ErrNotFound)
 		tx, err := householdTx(ctx)
 		require.NoError(t, err)
-		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM agent_tokens`))
+		assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM agent_tokens`))
 		return nil
 	}))
 	// A token for another household's member cannot be written.
@@ -345,11 +344,8 @@ func TestAgentTokenTableRules(t *testing.T) {
 		assert.Equal(t, "23514", pgCode(err), name)
 	}
 	tok := d.addToken(t, hh, member, tokenHash("same"), at)
-	other, otherMember := d.household(t, "b@example.com")
-	_, err := d.superuser.Exec(ctx, insert, newID(), other, otherMember, tokenHash("same"), "t", "read", []string{"get_now"}, at, at.Add(time.Hour))
-	assert.Equal(t, codeUniqueViolation, pgCode(err), "a token hash is unique across the deployment")
-	_, err = d.superuser.Exec(ctx, insert, newID(), other, member, tokenHash("pair"), "t", "read", []string{"get_now"}, at, at.Add(time.Hour))
-	assert.Equal(t, "23503", pgCode(err), "a member of another household")
+	_, err := d.superuser.Exec(ctx, insert, newID(), hh, member, tokenHash("same"), "t", "read", []string{"get_now"}, at, at.Add(time.Hour))
+	assert.Equal(t, codeUniqueViolation, pgCode(err), "a token hash is unique")
 	_, err = d.superuser.Exec(ctx, `UPDATE agent_tokens SET revoked_by = $2 WHERE id = $1`, tok.ID, member)
 	assert.Equal(t, "23514", pgCode(err), "revoked by someone, but not revoked")
 	_, err = d.superuser.Exec(ctx, insert, newID(), hh, member, tokenHash("longest"), "t", "read", []string{strings.Repeat("a", 64)}, at, at.Add(365*24*time.Hour))
@@ -444,7 +440,6 @@ func TestAgentTokenTableRules(t *testing.T) {
 func TestTheHouseholdsLimitsOnAgents(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, _ := d.household(t, "a@example.com")
-	other, _ := d.household(t, "b@example.com")
 	households := NewHouseholdRepository()
 	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
 		st, err := households.GetAgentSettings(ctx)
@@ -480,13 +475,6 @@ func TestTheHouseholdsLimitsOnAgents(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, changed, "an empty change changes nothing")
 		assert.Equal(t, int64(3), st.Version)
-		return nil
-	}))
-	require.NoError(t, d.inHousehold(t, other, func(ctx context.Context) error {
-		st, err := households.GetAgentSettings(ctx)
-		require.NoError(t, err)
-		assert.True(t, st.Enabled, "another household's limits are its own")
-		assert.Zero(t, st.Version)
 		return nil
 	}))
 }

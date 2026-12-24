@@ -1,5 +1,5 @@
 // Package clientaddr decides which network address a request comes from,
-// for the limits kept per address (sign-in tries, household creation).
+// for the limits kept per address (sign-in tries, setup codes).
 //
 // It is the connection's address, unless that address is a trusted proxy
 // (http.trusted-proxies, none by default): then the X-Forwarded-For header

@@ -9,7 +9,7 @@ Run everything through `mise`, from any folder of the repository. Flutter and Da
 | Task | What it does |
 |---|---|
 | `mise run dev` | Runs the backend and the app together, in debug mode, at `http://localhost:$APP_PORT`. In a terminal, `r` is a hot reload and `R` a hot restart. |
-| `mise run app:member` | Creates a household and its member on the running development backend, and prints the password. |
+| `mise run app:member` | Sets up the household of the running development backend, with one member, and prints the password. |
 | `mise run app:setup` | Installs the packages that `pubspec.lock` names. Part of `setup`. |
 | `mise run app:generate` | Makes the API client, the texts, the providers and the JSON code. Part of `generate`. |
 | `mise run app:fmt`, `app:lint`, `app:test` | Format; check format and analyse; test. Parts of `fmt`, `lint` and `test`. |
@@ -28,7 +28,7 @@ The phone builds need tools that `mise` cannot provide. See "Phones and tablets"
 
 1. `mise run db:up` and `mise run migrate`.
 2. `mise run dev`. Open the address that it prints first, not the one that Flutter prints after it.
-3. `mise run app:member` in a second terminal, once for each database. Sign in as `sam@example.test` with the password that it prints.
+3. `mise run app:member` in a second terminal, once for each database: a server has one household. Sign in as `sam@example.test` with the password that it prints.
 
 `APP_PORT` is 5180 in the main checkout. In a linked worktree it is one of the ports of that worktree in `.env`. The links in development emails lead there.
 
@@ -548,12 +548,13 @@ class PlaceItems extends _$PlaceItems with Query<Pages<ItemRow>>, PagedQuery<Ite
 
 ## Session and live connection
 
-**Who is signed in** is `sessionProvider`: `SessionUnknown`, `SignedOut` or `SignedIn`. A screen behind the gate reads `meProvider`. Change the session only through `ref.read(sessionProvider.notifier)`:
+**Who is signed in** is `sessionProvider`: `SessionUnknown`, `NotSetUp`, `SignedOut` or `SignedIn`. A screen behind the gate reads `meProvider`. Change the session only through `ref.read(sessionProvider.notifier)`:
 
 | Call | When |
 |---|---|
 | `signIn(...)`, `signOut()` | The keys of those names. |
-| `enter(send)` | Any other request whose answer brings a session: joining, confirming a household. It answers false when nothing was sent, or when the server was changed meanwhile. |
+| `setUp(request)` | The first run of a server. |
+| `enter(send)` | Any other request whose answer brings a session: joining, a new password. It answers false when nothing was sent, or when the server was changed meanwhile. |
 | `chooseLanguage(code)`, `signOutOthers(send)` | See "Language, and other tabs". |
 | `updated(me)` | A save brought back the member. An older version, or another member, is ignored. |
 
@@ -601,11 +602,12 @@ screenRoute('/tasks', (context, state) => const AllTasksScreen()),
 
 - Use `screenRoute`, not `GoRoute`: screens change without a slide.
 - The routes of tasks, things and house stand behind the gate. Such a screen is built only when a member is signed in. Nobody signed in: the gate leads to `/signin?from=<address>`, and the sign-in comes back. The router does both; a sign-in screen does not navigate.
+- **The first run.** When nobody is signed in, the session also asks whether the server has its household. Until it has one (`NotSetUp`), `requireHousehold` (`core/routing/gates.dart`) leads every address to `/setup`. After that, `/setup` leads to Now.
 - A fixed address stands before one with a parameter: `/tasks/new` before `/tasks/:taskId`.
 
 ### Links from an email
 
-`/confirm`, `/join` and `/reset-password` carry a secret after `#`. It never reaches the router, and it leaves the address when the app starts. `takeEmailLinks()` (`features/auth/links/`) reads it in `main.dart`, before Flutter reads the address, and holds it in memory only. Never log it, store it or put it in an address.
+`/join` and `/reset-password` carry a secret after `#`. It never reaches the router, and it leaves the address when the app starts. `takeEmailLinks()` (`features/auth/links/`) reads it in `main.dart`, before Flutter reads the address, and holds it in memory only. Never log it, store it or put it in an address.
 
 ### Fetch something
 
@@ -623,7 +625,7 @@ class TaskLists extends _$TaskLists with Query<TaskList> {
 ```
 
 - The screen watches `taskListsProvider` and gets an `Answer`: `data`, `failure`, `reading`. Show `data` whenever it is there. For a failure, `errorView(answer, language)` says what to show, and "Try again" calls `tryAgain()`.
-- The options of `query` are documented on it: `staleAfter`, `followsLanguage` for sentences that the server made, `dayOf` for an answer that depends on today, `needsSession: false` for a public read.
+- The options of `query` are documented on it: `staleAfter`, `followsLanguage` for sentences that the server made, `dayOf` for an answer that depends on today.
 - After a write, call `reread()`, or `put(data)` when the write brought the new content back. Do not use `ref.invalidate`: it drops the answer on screen, and the screen goes empty.
 - Name a provider after what it holds (`TaskLists`), not after the screen. Riverpod adds `Provider`.
 - A write goes through `write` (see "How a write and a form are built"). Riverpod tries nothing again by itself (`main.dart`).

@@ -271,10 +271,7 @@ func TestTaskEditorCompletionHistory(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), fmt.Sprintf(`{"date":%q}`, day(4)))
 	assert.NotContains(t, rec.Body.String(), kimMe.Member.Id.String())
 
-	other := tasksAPI{s, s.createHousehold(t, "other@example.com", "en")}
-	for _, p := range []string{path, "/api/v1/tasks/" + uuid.NewString()} {
-		requireRefusal(t, other.do(t, http.MethodGet, p, ""), http.StatusNotFound, "task_not_found")
-	}
+	requireRefusal(t, ada.do(t, http.MethodGet, "/api/v1/tasks/"+uuid.NewString(), ""), http.StatusNotFound, "task_not_found")
 	rec = ada.do(t, http.MethodDelete, path, "")
 	require.Equal(t, http.StatusNoContent, rec.Code, rec.Body.String())
 	requireRefusal(t, ada.do(t, http.MethodGet, path, ""), http.StatusNotFound, "task_not_found")

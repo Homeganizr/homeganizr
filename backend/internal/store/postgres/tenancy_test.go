@@ -170,52 +170,6 @@ func TestTheHouseholdSettingDoesNotOutliveItsTransaction(t *testing.T) {
 	assert.Nil(t, setting)
 }
 
-// Household A's transaction cannot read or write household B's rows, even
-// when its queries name B's ids explicitly.
-func TestAHouseholdTransactionCannotReachAnotherHousehold(t *testing.T) {
-	d := newTenancyDB(t)
-	a, _ := d.household(t, "a@example.com")
-	b, memberB := d.household(t, "b@example.com")
-
-	err := NewTransactor(d.app).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
-		tx, err := householdTx(ctx)
-		require.NoError(t, err)
-		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM households`))
-		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM members`))
-		assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM households WHERE id = $1`, b))
-		assert.Zero(t, count(t, ctx, tx, `SELECT count(*) FROM members WHERE household_id = $1 OR id = $2`, b, memberB))
-
-		tag, err := tx.Exec(ctx, `UPDATE members SET language = 'fr' WHERE id = $1`, memberB)
-		require.NoError(t, err)
-		assert.Zero(t, tag.RowsAffected(), "another household's member cannot be updated")
-		return nil
-	})
-	require.NoError(t, err)
-
-	for name, sql := range map[string]string{
-		"a member into another household": `INSERT INTO members (id, household_id, name, colour, language) VALUES (gen_random_uuid(), $1, 'X', 'lime', 'en')`,
-		"another household":               `INSERT INTO households (id, time_zone) VALUES ($1, 'UTC')`,
-	} {
-		t.Run(name, func(t *testing.T) {
-			target := b
-			if name == "another household" {
-				target = uuid.Must(uuid.NewV7())
-			}
-			err := NewTransactor(d.app).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
-				tx, err := householdTx(ctx)
-				require.NoError(t, err)
-				_, err = tx.Exec(ctx, sql, target)
-				return err
-			})
-			assert.Equal(t, insufficientPrivilege, pgCode(err), "new row violates row-level security")
-		})
-	}
-
-	var lang string
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT language FROM members WHERE id = $1`, memberB).Scan(&lang))
-	assert.Equal(t, "en", lang, "B's member is untouched")
-}
-
 // The application role cannot switch the policies off, change them, or step
 // around them.
 func TestTheApplicationRoleCannotDisableOrBypassThePolicies(t *testing.T) {
@@ -276,10 +230,9 @@ func TestTheApplicationRoleCannotDisableOrBypassThePolicies(t *testing.T) {
 func TestTheSchemaEnforcesUniqueness(t *testing.T) {
 	d := newTenancyDB(t)
 	a, _ := d.household(t, "sam@example.com")
-	b, memberB := d.household(t, "alex@example.com")
 
 	t.Run("an email belongs to one member", func(t *testing.T) {
-		err := NewTransactor(d.app).Do(tenant.With(t.Context(), b), func(ctx context.Context) error {
+		err := NewTransactor(d.app).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
 			tx, err := householdTx(ctx)
 			require.NoError(t, err)
 			_, err = tx.Exec(ctx, `UPDATE credentials SET email = email`) // no UPDATE right
@@ -288,14 +241,14 @@ func TestTheSchemaEnforcesUniqueness(t *testing.T) {
 		})
 		require.Error(t, err, "the failed statement aborted the transaction")
 		other := uuid.Must(uuid.NewV7())
-		err = NewTransactor(d.app).Do(tenant.With(t.Context(), b), func(ctx context.Context) error {
+		err = NewTransactor(d.app).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
 			tx, err := householdTx(ctx)
 			require.NoError(t, err)
-			if _, err := tx.Exec(ctx, `INSERT INTO members (id, household_id, name, colour, language) VALUES ($1, $2, 'Kim', 'lime', 'en')`, other, b); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO members (id, household_id, name, colour, language) VALUES ($1, $2, 'Kim', 'lime', 'en')`, other, a); err != nil {
 				return err
 			}
 			// Stored and compared in the normalised form the server makes.
-			_, err = tx.Exec(ctx, `INSERT INTO credentials (member_id, household_id, email, password_hash) VALUES ($1, $2, 'sam@example.com', '$argon2id$x')`, other, b)
+			_, err = tx.Exec(ctx, `INSERT INTO credentials (member_id, household_id, email, password_hash) VALUES ($1, $2, 'sam@example.com', '$argon2id$x')`, other, a)
 			return err
 		})
 		assert.Equal(t, codeUniqueViolation, pgCode(err))
@@ -304,9 +257,9 @@ func TestTheSchemaEnforcesUniqueness(t *testing.T) {
 	t.Run("an email is stored lower-cased", func(t *testing.T) {
 		insert := func(email string) error {
 			member := uuid.Must(uuid.NewV7())
-			_, err := d.superuser.Exec(t.Context(), `INSERT INTO members (id, household_id, name, colour, language) VALUES ($1, $2, 'Lou', 'sky', 'en')`, member, b)
+			_, err := d.superuser.Exec(t.Context(), `INSERT INTO members (id, household_id, name, colour, language) VALUES ($1, $2, 'Lou', 'sky', 'en')`, member, a)
 			require.NoError(t, err)
-			_, err = d.superuser.Exec(t.Context(), `INSERT INTO credentials (member_id, household_id, email, password_hash) VALUES ($1, $2, $3, '$argon2id$x')`, member, b, email)
+			_, err = d.superuser.Exec(t.Context(), `INSERT INTO credentials (member_id, household_id, email, password_hash) VALUES ($1, $2, $3, '$argon2id$x')`, member, a, email)
 			if err != nil {
 				_, derr := d.superuser.Exec(t.Context(), `DELETE FROM members WHERE id = $1`, member)
 				require.NoError(t, derr)
@@ -320,18 +273,17 @@ func TestTheSchemaEnforcesUniqueness(t *testing.T) {
 		require.NoError(t, insert(strings.ToLower("ÉLODIE.Ünal@Example.COM")))
 	})
 
-	t.Run("a colour is unique within a household, not across", func(t *testing.T) {
-		insert := func(hh uuid.UUID, colour string) error {
-			return NewTransactor(d.app).Do(tenant.With(t.Context(), hh), func(ctx context.Context) error {
+	t.Run("a colour is one member's", func(t *testing.T) {
+		insert := func(colour string) error {
+			return NewTransactor(d.app).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
 				tx, err := householdTx(ctx)
 				require.NoError(t, err)
-				_, err = tx.Exec(ctx, `INSERT INTO members (id, household_id, name, colour, language) VALUES (gen_random_uuid(), $1, 'X', $2, 'en')`, hh, colour)
+				_, err = tx.Exec(ctx, `INSERT INTO members (id, household_id, name, colour, language) VALUES (gen_random_uuid(), $1, 'X', $2, 'en')`, a, colour)
 				return err
 			})
 		}
-		assert.Equal(t, codeUniqueViolation, pgCode(insert(a, "magenta")))
-		require.NoError(t, insert(a, "yellow"))
-		require.NoError(t, insert(b, "yellow"), "another household may use the same colour")
+		assert.Equal(t, codeUniqueViolation, pgCode(insert("magenta")))
+		require.NoError(t, insert("yellow"))
 	})
 
 	t.Run("one owner per household", func(t *testing.T) {
@@ -344,12 +296,12 @@ func TestTheSchemaEnforcesUniqueness(t *testing.T) {
 		assert.Equal(t, codeUniqueViolation, pgCode(err))
 	})
 
-	t.Run("a session cannot pair a member with another household", func(t *testing.T) {
+	t.Run("a session is of a member who exists", func(t *testing.T) {
 		hash := sha256.Sum256([]byte("token"))
 		err := NewTransactor(d.app).Do(tenant.With(t.Context(), a), func(ctx context.Context) error {
 			tx, err := householdTx(ctx)
 			require.NoError(t, err)
-			_, err = tx.Exec(ctx, `INSERT INTO sessions (token_hash, member_id, household_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, hash[:], memberB, a)
+			_, err = tx.Exec(ctx, `INSERT INTO sessions (token_hash, member_id, household_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')`, hash[:], uuid.New(), a)
 			return err
 		})
 		assert.Equal(t, "23503", pgCode(err), "foreign_key_violation")

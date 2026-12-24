@@ -40,8 +40,8 @@ func (c SMTPConfig) Sender() (*mail.SMTP, error) {
 	if c.Mode != MaskedString(mail.Mailpit) && c.Mode != MaskedString(mail.StartTLS) && c.Mode != MaskedString(mail.ImplicitTLS) {
 		errs = append(errs, errors.New("smtp.mode (HOMEGANIZR_SMTP_MODE) is invalid"))
 	}
-	if c.Timeout <= 0 {
-		errs = append(errs, errors.New("smtp.timeout (HOMEGANIZR_SMTP_TIMEOUT) must be positive"))
+	if c.Timeout <= 0 || c.Timeout > mail.MaxSendTime {
+		errs = append(errs, errors.New("smtp.timeout (HOMEGANIZR_SMTP_TIMEOUT) must be positive and at most one minute"))
 	}
 	if (c.Username == "") != (c.Password == "") {
 		errs = append(errs, errors.New("smtp.username and smtp.password (HOMEGANIZR_SMTP_USERNAME and HOMEGANIZR_SMTP_PASSWORD) must be set together"))
@@ -59,10 +59,10 @@ func (c SMTPConfig) Sender() (*mail.SMTP, error) {
 	return sender, nil
 }
 
-// ConfirmationOrigin validates the public web address independently of the
+// PublicOrigin validates the public web address independently of the
 // request's Host header. Insecure cookies and plaintext SMTP require a
 // loopback HTTP origin, as used by the local development stack.
-func (c Config) ConfirmationOrigin() (string, error) {
+func (c Config) PublicOrigin() (string, error) {
 	if c.PublicWebOrigin == "" {
 		return "", errors.New("public-web-origin (HOMEGANIZR_PUBLIC_WEB_ORIGIN) is required")
 	}

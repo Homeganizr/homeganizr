@@ -24,7 +24,7 @@ import (
 //  1. A counter row is PROTECTED when its key names something that exists in
 //     the database and whose survival the limits rest on: a member's email
 //     in sign_in_throttles (an email that has an account), a household's
-//     invite counters, a live link's counter (a pending confirmation, an
+//     invite counters, a live link's counter (an
 //     invite or a password reset token). Protected rows are bounded by what
 //     the database already holds. A protected row is never evicted while it
 //     counts something. In sign_in_throttles only the sweep removes one,
@@ -96,9 +96,9 @@ import (
 // flow on its own: a flow, a namespace (the limit it is counted under, such
 // as LimitAgentTokens), may hold the whole ceiling, and only its own rows
 // count against it and are evicted for it. So a flood through the cheapest
-// endpoint turns over its own rows, and household creation, joining by
+// endpoint turns over its own rows, and joining by
 // invite and password reset go on. The table as a whole can therefore hold
-// the ceiling once for each flow (seven times) in the worst case, plus the
+// the ceiling once for each flow (five times) in the worst case, plus the
 // protected rows. sign_in_throttles has one user and one ceiling.
 //
 // The rows that count are counted by the database at most once per
@@ -109,14 +109,10 @@ import (
 // others created unseen.
 
 // DefaultMaxCounterRows is the default ceiling on the rows of a table, and,
-// in rate_limits, on the rows of each of its seven flows. A row with its
+// in rate_limits, on the rows of each of its five flows. A row with its
 // index entries takes about 200 bytes, so a full sign_in_throttles is about
-// 200 MB and a rate_limits with every flow full about 1.4 GB. A self-hosted
-// household writes a handful of rows a day, and a deployment of a hundred
-// thousand households, each mistyping a password a few times a day, keeps far
-// fewer than a million rows within the hour a row lives (a household's invite
-// day counter lives 24 hours: one row for each household that sent an invite
-// message in the last day).
+// 200 MB and a rate_limits with every flow full about 1 GB. A
+// household writes a handful of rows a day: only a flood comes near it.
 const DefaultMaxCounterRows = 1_000_000
 
 // ceilingRecount is how often the tables are counted again.
@@ -154,10 +150,6 @@ type counterCeiling struct {
 	// sweptAt is when the last sweep started (sweptOnce: there was one).
 	sweptAt   time.Time
 	sweptOnce bool
-	// pausedAt is when the deployment's invite mail limit last refused a
-	// message and was logged (pausedOnce: it was).
-	pausedAt   time.Time
-	pausedOnce bool
 }
 
 type tableRows struct {
@@ -280,25 +272,6 @@ func (c *counterCeiling) refused(ctx context.Context, table, namespace string, n
 			attrs = append(attrs, slog.String(keyNamespace, namespace))
 		}
 		observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "counter table full: no room could be made, requests that need a new row are refused", attrs...)
-	}
-}
-
-// mailPaused logs, at most once per interval, that the deployment's hourly
-// limit on invite mail refused a message, so that the operator sees mail is
-// paused. It carries the limit and nothing about a household, an email or a
-// request.
-func (c *counterCeiling) mailPaused(ctx context.Context, now time.Time, limit int) {
-	c.mu.Lock()
-	warn := !c.pausedOnce || now.Sub(c.pausedAt) >= c.interval
-	if warn {
-		c.pausedAt, c.pausedOnce = now, true
-	}
-	c.mu.Unlock()
-	if warn {
-		// Logged without the request's ids: the line is about the deployment,
-		// and a household or a request it could be traced to would say who
-		// was refused.
-		observability.FromContext(ctx).LogAttrs(observability.WithoutRequest(ctx), slog.LevelWarn, "invite mail paused: the deployment's hourly limit is reached", slog.Int(keyLimit, limit))
 	}
 }
 

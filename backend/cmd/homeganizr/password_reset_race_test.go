@@ -68,7 +68,7 @@ func TestASignInWithTheOldPasswordRacingAReset(t *testing.T) {
 	verifier, err := s.passwords.Hash(t.Context(), newPassword)
 	require.NoError(t, err)
 
-	rec := s.resetDuring(t, me.Household.Id.String(), me.Member.Id.String(), verifier, func() *httptest.ResponseRecorder {
+	rec := s.resetDuring(t, s.householdID(t).String(), me.Member.Id.String(), verifier, func() *httptest.ResponseRecorder {
 		return s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "ada@example.com", testPassword), "X-Forwarded-For", home)
 	})
 	requireRefusal(t, rec, http.StatusUnauthorized, "invalid_credentials")
@@ -84,9 +84,8 @@ func TestASignInWithTheOldPasswordRacingAReset(t *testing.T) {
 
 // A member removed between the delivery worker's lookup of the address and
 // the storing of the link is a member that is not there: nothing is stored,
-// nothing is sent, and nothing is logged as a failure. The worker takes its
-// jobs one at a time, so once the next address's email is sent, the removed
-// member's job is over.
+// nothing is sent, and nothing is logged as a failure, while the next
+// address gets its link.
 func TestARemovalRacingTheResetEmailDeliveryIsSilent(t *testing.T) {
 	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
@@ -95,10 +94,10 @@ func TestARemovalRacingTheResetEmailDeliveryIsSilent(t *testing.T) {
 
 	// The removal holds the member's row until the worker, which has found
 	// the address, waits for it to store the link; then it commits.
-	rec := s.removeDuring(t, kim.Household.Id.String(), kim.Member.Id.String(), func() *httptest.ResponseRecorder {
+	rec := s.removeDuring(t, s.householdID(t).String(), kim.Member.Id.String(), func() *httptest.ResponseRecorder {
 		return s.askReset(t, "kim@example.com")
 	})
-	acceptedSignup(t, rec)
+	requireAccepted(t, rec)
 
 	s.askedReset(t, "ada@example.com")
 	m := s.mailbox.receive(t)

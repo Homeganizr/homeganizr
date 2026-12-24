@@ -131,21 +131,22 @@ func TestAControlCharacterAtAnEdgeIsRefusedOverHTTPAndMCP(t *testing.T) {
 }
 
 // A person's name with a control character or a line or paragraph separator
-// at either edge is refused, not trimmed, at household signup and on an
+// at either edge is refused, not trimmed, at the first run and on an
 // invite; spaces of any width at the ends are still dropped.
 func TestAPersonsNameWithAControlCharacterAtAnEdgeIsRefused(t *testing.T) {
 	t.Parallel()
 	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	fresh := newAppStack(t, appConfig(testHTTPConfig()))
 
 	controls := map[string]string{"start of heading": "\u0001"}
 	maps.Copy(controls, edgeControls)
 	for name, c := range controls {
 		for where, person := range map[string]string{"at the start": c + "Kim", "at the end": "Kim" + c} {
 			t.Run(name+" "+where, func(t *testing.T) {
-				signup := s.call(t, http.MethodPost, requestConfirmationPath,
-					householdBody(t, person, "bea@example.com", testPassword, "Europe/Paris"))
-				requireRefusal(t, signup, http.StatusUnprocessableEntity, "invalid_name")
+				firstRun := fresh.call(t, http.MethodPost, setupPath,
+					setupBody(t, testSetupCode, person, "bea@example.com", testPassword, "Europe/Paris", "en"))
+				requireRefusal(t, firstRun, http.StatusUnprocessableEntity, "invalid_name")
 				invite := ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, person, "kim@example.com"))
 				requireRefusal(t, invite, http.StatusUnprocessableEntity, "invalid_name")
 			})

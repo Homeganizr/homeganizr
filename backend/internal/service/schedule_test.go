@@ -33,6 +33,8 @@ func (h oneHousehold) Create(context.Context, string, time.Time) (store.Househol
 	return store.Household{}, errors.New("not in this test")
 }
 
+func (h oneHousehold) Exists(context.Context) (bool, error) { return true, nil }
+
 func (h oneHousehold) Get(ctx context.Context) (store.Household, error) {
 	id, ok := tenant.From(ctx)
 	if !ok {

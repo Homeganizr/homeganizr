@@ -113,13 +113,25 @@ func (s appStack) asBrowser(t *testing.T, b *browser, method, target, body strin
 	return rec
 }
 
-// newMember creates a household whose first member signs up in a new browser.
+// newMember sets the server up for email in a new browser.
 func (s appStack) newMember(t *testing.T, email string) *browser {
 	t.Helper()
 	b := newBrowser()
-	rec := s.completeSignup(t, "Ada", email, testPassword, "Europe/Paris", "en")
+	rec := s.setUp(t, "Ada", email, testPassword, "Europe/Paris", "en")
 	b.learn(rec)
 	require.NotNil(t, b.session())
+	return b
+}
+
+// invitedMember is someone who joined the household of owner by invite, in a
+// new browser.
+func (s appStack) invitedMember(t *testing.T, owner *browser, name, email string) *browser {
+	t.Helper()
+	membersAPI{s, owner.session()}.invite(t, name, email)
+	rec := s.call(t, http.MethodPost, acceptInvitePath, linkBody(t, inviteToken(t, s.mailbox.receive(t)), testPassword))
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	b := newBrowser()
+	b.learn(rec)
 	return b
 }
 
@@ -410,9 +422,9 @@ func TestAMarkerThatDoesNotMatchTheEmailChangesNothing(t *testing.T) {
 		for _, kind := range []string{"a member", "no account"} {
 			t.Run(sc.name+" for "+kind, func(t *testing.T) {
 				t.Parallel()
-				s := newAppStack(t, proxiedConfig())
+				s := newInviteAppStack(t, proxiedConfig())
 				ada := s.newMember(t, "ada@example.com")
-				bea := s.newMember(t, "bea@example.com")
+				bea := s.invitedMember(t, ada, "Bea", "bea@example.com")
 				email := "ada@example.com"
 				if kind == "no account" {
 					email = "nobody@example.com"
@@ -467,7 +479,7 @@ func TestAMarkerOfAGoneDeviceDoesNotGetPastAPause(t *testing.T) {
 			owner := membersAPI{s, ada.session()}
 			owner.invite(t, "Sam", "sam@example.com")
 			joined := newBrowser()
-			rec := s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, inviteToken(t, s.mailbox.receive(t)), testPassword))
+			rec := s.call(t, http.MethodPost, acceptInvitePath, linkBody(t, inviteToken(t, s.mailbox.receive(t)), testPassword))
 			require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 			joined.learn(rec)
 			require.NotNil(t, deviceCookie(rec), "joining remembers the device")
@@ -528,13 +540,18 @@ func TestEverySessionBelongsToOneDeviceThatSignOutKeeps(t *testing.T) {
 func TestACookieHoldsAtMostFiveMarkers(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, proxiedConfig())
+	s.alignInviteClock(t)
+	owner := s.newMember(t, "ada@example.com")
 	b := newBrowser()
 	for i := range 7 {
+		// One browser signs in as each member in turn: each remembers it. They
+		// leave again, as a household has fewer people than that.
 		email := fmt.Sprintf("m%d@example.com", i)
-		s.newMember(t, email)
-		// One browser signs in as each of them in turn: each remembers it.
-		require.Equal(t, http.StatusOK, s.signInAs(t, b, home, email, testPassword).Code)
+		s.invitedMember(t, owner, "Guest", email)
+		rec := s.signInAs(t, b, home, email, testPassword)
+		require.Equal(t, http.StatusOK, rec.Code)
 		assert.LessOrEqual(t, len(b.markers(t)), device.MaxMarkers)
+		require.Equal(t, http.StatusNoContent, s.asBrowser(t, owner, http.MethodDelete, "/api/v1/members/"+decodeMe(t, rec).Member.Id.String(), "").Code)
 	}
 	assert.Len(t, b.markers(t), device.MaxMarkers)
 }
@@ -560,29 +577,22 @@ func TestAMemberHasAtMostTenDevices(t *testing.T) {
 	assert.Equal(t, http.StatusOK, s.asBrowser(t, browsers[1], http.MethodGet, "/api/v1/me", "").Code)
 }
 
-// A member sees their own devices and removes only those: another member's,
-// another household's and an unknown id are all not found. The device in use
+// A member sees their own devices and removes only those: another member's and
+// an unknown id are both not found. The device in use
 // is refused; a removed device's session ends at once and its marker is gone.
 func TestRemovingDevices(t *testing.T) {
 	t.Parallel()
 	cfg := proxiedConfig()
 	s := newInviteAppStack(t, cfg)
 	ada := s.newMember(t, "ada@example.com")
-	bea := s.newMember(t, "bea@example.com")
-	owner := membersAPI{s, ada.session()}
-	owner.invite(t, "Sam", "sam@example.com")
-	sam := newBrowser()
-	rec := s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, inviteToken(t, s.mailbox.receive(t)), testPassword))
-	require.Equal(t, http.StatusCreated, rec.Code)
-	sam.learn(rec)
+	sam := s.invitedMember(t, ada, "Sam", "sam@example.com")
 
 	mine := s.listDevices(t, ada)
 	require.Len(t, mine, 1)
 	assert.True(t, mine[0].Current)
 	samDevice := s.listDevices(t, sam)[0].Id
-	beaDevice := s.listDevices(t, bea)[0].Id
 
-	for name, id := range map[string]uuid.UUID{"another member's": samDevice, "another household's": beaDevice, "unknown": uuid.New()} {
+	for name, id := range map[string]uuid.UUID{"another member's": samDevice, "unknown": uuid.New()} {
 		r := s.asBrowser(t, ada, http.MethodDelete, "/api/v1/devices/"+id.String(), "")
 		requireRefusal(t, r, http.StatusNotFound, "device_not_found")
 		_ = name

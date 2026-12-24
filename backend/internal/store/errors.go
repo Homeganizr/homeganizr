@@ -14,3 +14,6 @@ var ErrNotFound = errors.New("not found")
 // ErrEmailInUse is returned when a credential's email already belongs to a
 // member of the deployment, without regard to case.
 var ErrEmailInUse = errors.New("email already in use")
+
+// ErrHouseholdExists is returned when the server has its household already.
+var ErrHouseholdExists = errors.New("the household already exists")

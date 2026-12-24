@@ -20,6 +20,7 @@ import (
 
 	"github.com/homeganizr/homeganizr/backend/internal/mail"
 	"github.com/homeganizr/homeganizr/backend/internal/observability"
+	"github.com/homeganizr/homeganizr/backend/internal/service"
 )
 
 const (
@@ -41,11 +42,20 @@ func (s appStack) askReset(t *testing.T, email string, headers ...string) *httpt
 	return s.call(t, http.MethodPost, requestResetPath, resetRequestBody(t, email), headers...)
 }
 
+// requireAccepted checks the one answer of a request that may send an email:
+// 202, no body, no cookie.
+func requireAccepted(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	assert.Empty(t, rec.Body.String())
+	assert.Empty(t, rec.Header().Values("Set-Cookie"))
+}
+
 // askedReset is askReset that must get the one answer: 202, no body, no
 // cookie.
 func (s appStack) askedReset(t *testing.T, email string, headers ...string) {
 	t.Helper()
-	acceptedSignup(t, s.askReset(t, email, headers...))
+	requireAccepted(t, s.askReset(t, email, headers...))
 }
 
 // resetToken is the token of a reset email's link, which keeps it in the
@@ -69,7 +79,7 @@ func tokenHash(t *testing.T, token string) []byte {
 // resetPassword submits the token and the new password.
 func (s appStack) resetPassword(t *testing.T, token, password string, headers ...string) *httptest.ResponseRecorder {
 	t.Helper()
-	return s.call(t, http.MethodPost, resetPasswordPath, confirmBody(t, token, password), headers...)
+	return s.call(t, http.MethodPost, resetPasswordPath, linkBody(t, token, password), headers...)
 }
 
 // From the email to signing in with the new password: the link works once,
@@ -84,7 +94,7 @@ func TestForgottenPasswordFromTheEmailToSigningIn(t *testing.T) {
 	laptopLive, phoneLive := s.open(t, adaCookie), s.open(t, phone)
 
 	rec := s.askReset(t, "  ADA@example.com ", "Accept-Language", "es")
-	acceptedSignup(t, rec)
+	requireAccepted(t, rec)
 	m := s.mailbox.receive(t)
 	assert.Equal(t, "ada@example.com", m.To)
 	assert.Equal(t, "Choisis un nouveau mot de passe pour Homeganizr", m.Subject, "in the member's saved language, not the request's")
@@ -99,7 +109,7 @@ func TestForgottenPasswordFromTheEmailToSigningIn(t *testing.T) {
 	assert.Equal(t, "INFO", sent.Level)
 	assert.NotEmpty(t, sent.Str(observability.KeyMemberID))
 
-	rec = s.call(t, http.MethodPost, resetPasswordPath, confirmBody(t, link, newPassword), "Sec-Fetch-Site", "same-site")
+	rec = s.call(t, http.MethodPost, resetPasswordPath, linkBody(t, link, newPassword), "Sec-Fetch-Site", "same-site")
 	requireRefusal(t, rec, http.StatusForbidden, "cross_origin")
 	requireRefusal(t, s.resetPassword(t, link, "too short"), http.StatusUnprocessableEntity, "password_too_short")
 	assert.Equal(t, 1, s.rows(t, "password_resets"), "a short password leaves the link usable")
@@ -406,7 +416,7 @@ func TestARemovedMembersLinkIsRefused(t *testing.T) {
 	requireRefusal(t, s.resetPassword(t, link, newPassword), http.StatusGone, "password_reset_link_unusable")
 
 	_, err := s.superuser.Exec(t.Context(), `INSERT INTO password_resets (token_hash, member_id, household_id, expires_at)
-		VALUES ($1, $2, $3, now() + interval '1 hour')`, tokenHash(t, link), kim.Member.Id, kim.Household.Id)
+		VALUES ($1, $2, $3, now() + interval '1 hour')`, tokenHash(t, link), kim.Member.Id, s.householdID(t))
 	require.NoError(t, err)
 	requireRefusal(t, s.resetPassword(t, link, newPassword), http.StatusGone, "password_reset_link_unusable")
 	assert.Zero(t, s.rows(t, "sessions WHERE member_id = '"+kim.Member.Id.String()+"'"))
@@ -423,7 +433,7 @@ func TestAResetRacingTheRemovalOfItsMember(t *testing.T) {
 	link := resetToken(t, s.mailbox.receive(t))
 	s.waitForLog(t, "password reset email sent", 1)
 
-	rec := s.removeDuring(t, kim.Household.Id.String(), kim.Member.Id.String(), func() *httptest.ResponseRecorder {
+	rec := s.removeDuring(t, s.householdID(t).String(), kim.Member.Id.String(), func() *httptest.ResponseRecorder {
 		return s.resetPassword(t, link, newPassword)
 	})
 	requireRefusal(t, rec, http.StatusGone, "password_reset_link_unusable")
@@ -519,9 +529,12 @@ func TestAFullDeliveryQueueRefusesEveryResetRequest(t *testing.T) {
 	blocked := make(capturedMail)
 	s := newAppStackWithSender(t, proxiedConfig(), cheapHashing, blocked)
 	s.createHousehold(t, "ada@example.com", "en")
-	// Nobody reads the mailbox now: the worker waits on the member's send,
-	// and the jobs behind it fill the queue.
-	s.askedReset(t, "ada@example.com", "X-Forwarded-For", "198.51.100.1")
+	// Nobody reads the mailbox now: every worker waits on a send to the
+	// member, and the jobs behind them fill the queue.
+	for i := range service.MailWorkers {
+		s.askedReset(t, "ada@example.com", "X-Forwarded-For", fmt.Sprintf("198.51.100.%d", 100+i))
+		s.clock.Advance(time.Minute)
+	}
 	var full *httptest.ResponseRecorder
 	for i := 0; full == nil; i++ {
 		require.Less(t, i, 40, "the queue fills up")
@@ -540,7 +553,9 @@ func TestAFullDeliveryQueueRefusesEveryResetRequest(t *testing.T) {
 	assert.Equal(t, full.Body.String(), rec.Body.String(), "the refusal does not depend on the email")
 	assert.Empty(t, rec.Header().Values("Set-Cookie"))
 
-	assert.Equal(t, "ada@example.com", blocked.receive(t).To)
+	for range service.MailWorkers {
+		assert.Equal(t, "ada@example.com", blocked.receive(t).To)
+	}
 	// Once the queue has drained, the same minute, the recipient is sent
 	// the email: the refused request was not counted against them.
 	from := 200
@@ -549,7 +564,7 @@ func TestAFullDeliveryQueueRefusesEveryResetRequest(t *testing.T) {
 		rec = s.askReset(t, "ada@example.com", "X-Forwarded-For", fmt.Sprintf("198.51.100.%d", from))
 		return rec.Code != http.StatusServiceUnavailable || from == 254
 	}, 10*time.Second, 50*time.Millisecond, "the queue drains")
-	acceptedSignup(t, rec)
+	requireAccepted(t, rec)
 	assert.Equal(t, "ada@example.com", blocked.receive(t).To)
 }
 

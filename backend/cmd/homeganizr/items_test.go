@@ -288,43 +288,6 @@ func TestItemsNeedASignedInMember(t *testing.T) {
 	}
 }
 
-func TestOneHouseholdCannotReachAnothersItemsThroughTheAPI(t *testing.T) {
-	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
-	ada := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	bea := placesAPI{s, s.createHousehold(t, "bea@example.com", "en")}
-	kitchen := ada.create(t, "Kitchen")
-	drill := ada.addItem(t, kitchen.Id, "Drill", `,"quantity":1`)
-	mine := bea.addItem(t, bea.home(t), "Tent", "")
-
-	// The answers are those for something that does not exist.
-	missing := uuid.New()
-	for _, call := range []func(item uuid.UUID) *httptest.ResponseRecorder{
-		func(item uuid.UUID) *httptest.ResponseRecorder {
-			return bea.do(t, http.MethodGet, itemPath(item), "")
-		},
-		func(item uuid.UUID) *httptest.ResponseRecorder {
-			return bea.do(t, http.MethodPatch, itemPath(item), `{"name":"Mine"}`)
-		},
-		func(item uuid.UUID) *httptest.ResponseRecorder {
-			return bea.do(t, http.MethodDelete, itemPath(item), "")
-		},
-		func(item uuid.UUID) *httptest.ResponseRecorder { return bea.count(t, item, 1) },
-		func(item uuid.UUID) *httptest.ResponseRecorder { return bea.moveItem(t, item, mine.PlaceId) },
-	} {
-		assert.Equal(t, requireRefusal(t, call(missing), http.StatusNotFound, "item_not_found"),
-			requireRefusal(t, call(drill.Id), http.StatusNotFound, "item_not_found"))
-	}
-	requireRefusal(t, bea.do(t, http.MethodGet, "/api/v1/places/"+kitchen.Id.String()+"/items", ""), http.StatusNotFound, "place_not_found")
-	requireRefusal(t, bea.do(t, http.MethodPost, itemsPath, itemBody(kitchen.Id, "x", "")), http.StatusUnprocessableEntity, "place_not_found")
-	requireRefusal(t, bea.moveItem(t, mine.Id, kitchen.Id), http.StatusUnprocessableEntity, "place_not_found")
-	assert.Empty(t, bea.found(t, "drill"))
-	assert.Empty(t, bea.found(t, "kitchen"))
-
-	assert.Equal(t, drill, decodeAs[gen.Item](t, ada.do(t, http.MethodGet, itemPath(drill.Id), ""), http.StatusOK), "untouched")
-	assert.Equal(t, []string{"Drill"}, ada.itemsIn(t, kitchen.Id))
-}
-
 func TestSearchFindsItemsAndPlacesWithTheirPath(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
@@ -492,9 +455,8 @@ func TestLiveItemsChangedReachesTheHousehold(t *testing.T) {
 	ada := placesAPI{s.appStack, cookie}
 	home := ada.home(t)
 	garage := ada.create(t, "Garage")
-	otherCookie, phone := s.createHousehold(t, "bea@example.com", "en"), s.signIn(t, "ada@example.com")
-	bea := placesAPI{s.appStack, otherCookie}
-	first, second, other := s.open(t, cookie), s.open(t, phone), s.open(t, otherCookie)
+	other := s.signIn(t, "ada@example.com")
+	first, second := s.open(t, cookie), s.open(t, other)
 	next := func() {
 		t.Helper()
 		for _, l := range []*liveClient{first, second} {
@@ -523,8 +485,6 @@ func TestLiveItemsChangedReachesTheHousehold(t *testing.T) {
 	for _, l := range []*liveClient{first, second} {
 		assert.Equal(t, "places.changed", l.next(t).typ)
 	}
-	bea.create(t, "Mine")
-	assert.Equal(t, "places.changed", other.next(t).typ, "the other household heard only its own")
 }
 
 // Every item tool works for an agent whose token has it; a read-only token

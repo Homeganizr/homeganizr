@@ -190,7 +190,7 @@ func TestAJoinDuringAZoneChangeNeverSharesOneVersionBetweenTwoZones(t *testing.T
 	}
 	joinDone := make(chan joined, 1)
 	go func() {
-		rec := s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, token, testPassword))
+		rec := s.call(t, http.MethodPost, acceptInvitePath, linkBody(t, token, testPassword))
 		if !assert.Equal(t, http.StatusCreated, rec.Code, rec.Body.String()) {
 			joinDone <- joined{}
 			return
@@ -330,41 +330,4 @@ func TestSavesAndZoneChangesAtTheSameMomentKeepOneStatePerVersion(t *testing.T) 
 	defer mu.Unlock()
 	assert.Equal(t, highest, last.Version, "a read after everything has the highest version")
 	assert.Equal(t, "Asia/Tokyo", last.Household.TimeZone)
-}
-
-// The owner-run trigger that adds one to the versions of a household's members
-// when its time zone changes reaches that household only.
-func TestAZoneChangeLeavesTheVersionsOfAnotherHouseholdAsTheyWere(t *testing.T) {
-	t.Parallel()
-	s := newInviteAppStack(t, appConfig(testHTTPConfig()))
-	adaCookie := s.createHousehold(t, "ada@example.com", "en")
-	ada := tasksAPI{s, adaCookie}
-	_, _ = s.inviteMember(t, membersAPI{s, adaCookie}, "Kim", "kim@example.com")
-	bobCookie := s.createHousehold(t, "bob@example.com", "en")
-	bob := tasksAPI{s, bobCookie}
-	_, _ = s.inviteMember(t, membersAPI{s, bobCookie}, "Lee", "lee@example.com")
-
-	versions := func(household string) map[string]int {
-		rows, err := s.superuser.Query(t.Context(), `SELECT id::text, version FROM members WHERE household_id = $1`, household)
-		require.NoError(t, err)
-		out := map[string]int{}
-		for rows.Next() {
-			var id string
-			var v int
-			require.NoError(t, rows.Scan(&id, &v))
-			out[id] = v
-		}
-		require.NoError(t, rows.Err())
-		return out
-	}
-	adaBefore, bobBefore := versions(ada.householdID(t)), versions(bob.householdID(t))
-	require.Len(t, adaBefore, 2)
-	require.Len(t, bobBefore, 2)
-
-	ada.changeZone(t, "Pacific/Auckland")
-
-	assert.Equal(t, bobBefore, versions(bob.householdID(t)), "the other household's members keep their versions")
-	for id, v := range versions(ada.householdID(t)) {
-		assert.Greater(t, v, adaBefore[id], "every member of the household that changed")
-	}
 }

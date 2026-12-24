@@ -184,39 +184,6 @@ func TestRemovingAMemberKeepsTheTasksTheyDeleted(t *testing.T) {
 	assert.Nil(t, deletedBy)
 }
 
-func TestOneHouseholdCannotPauseOrDeleteAnothersTasks(t *testing.T) {
-	d := newTenancyDB(t)
-	a, aMember := d.household(t, "a@example.com")
-	b, bMember := d.household(t, "b@example.com")
-	task, _ := d.addRepeating(t, a, store.TaskFields{Title: "t"})
-	pausedTask, pausedOcc := d.addRepeating(t, a, store.TaskFields{Title: "paused"})
-	tasks := NewTaskRepository()
-	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
-		require.NoError(t, NewOccurrenceRepository().Close(ctx, pausedOcc.ID, store.Action{State: schedule.Discarded, On: tomorrow, By: &aMember, At: at}))
-		_, err := tasks.Pause(ctx, pausedTask.ID, at)
-		return err
-	}))
-
-	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
-		list, err := tasks.ListPaused(ctx)
-		require.NoError(t, err)
-		assert.Empty(t, list, "another household's paused task is not listed")
-		n, err := tasks.CountPaused(ctx)
-		require.NoError(t, err)
-		assert.Zero(t, n, "nor counted")
-
-		_, err = tasks.Pause(ctx, task.ID, at)
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		_, err = tasks.Resume(ctx, task.ID)
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		assert.ErrorIs(t, tasks.Delete(ctx, task.ID, bMember, at), store.ErrNotFound)
-		return nil
-	}))
-	var deletedAt *time.Time
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT deleted_at FROM tasks WHERE id = $1`, task.ID).Scan(&deletedAt))
-	assert.Nil(t, deletedAt)
-}
-
 // The occurrence queries read and change nothing of a deleted task, except
 // Get, which the service needs to tell a deleted task's occurrence from one
 // that never existed (GetOccurrence's comment).

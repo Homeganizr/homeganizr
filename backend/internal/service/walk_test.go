@@ -32,7 +32,7 @@ type board struct {
 	next   map[uuid.UUID]time.Time
 	broken map[uuid.UUID]bool
 	stuck  map[uuid.UUID]bool
-	asked  int // calls to Due
+	asked  int               // calls to Due
 	read   map[uuid.UUID]int // calls to Get, by household: its visits
 	// hold, when set, blocks Hold until it is closed (once).
 	hold chan struct{}

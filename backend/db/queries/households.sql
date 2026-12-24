@@ -8,6 +8,11 @@
 -- exists, by the app's clock (00009).
 INSERT INTO households (id, time_zone, created_at, roll_forward_at) VALUES ($1, $2, $3, $3);
 
+-- name: HouseholdExists :one
+-- Identity transaction, before any household is named: through the owner's
+-- function, which says only whether there is one (00032).
+SELECT public.household_exists()::boolean AS found;
+
 -- name: GetHousehold :one
 SELECT id, time_zone, created_at FROM households WHERE id = $1;
 

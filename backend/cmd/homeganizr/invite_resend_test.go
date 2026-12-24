@@ -104,7 +104,7 @@ func (s appStack) waitUntilRetired(t *testing.T, token string) {
 
 func joinRefused(t *testing.T, s appStack, token string) {
 	t.Helper()
-	requireRefusal(t, s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, token, testPassword)), http.StatusGone, "invite_link_unusable")
+	requireRefusal(t, s.call(t, http.MethodPost, acceptInvitePath, linkBody(t, token, testPassword)), http.StatusGone, "invite_link_unusable")
 }
 
 // A mail server that does not accept the new email leaves the earlier link
@@ -264,9 +264,7 @@ func TestAFailedResendIsStillCounted(t *testing.T) {
 	after := ada.caps(t, "kim@example.com")
 	assert.Equal(t, before.hour+1, after.hour)
 	assert.Equal(t, before.day+1, after.day)
-	assert.Equal(t, before.deployment+1, after.deployment)
-	assert.Equal(t, 1, after.pair, "the household's minute for the mailbox started again")
-	assert.Equal(t, 1, after.delivery, "and so did the deployment's")
+	assert.Equal(t, 1, after.mailbox, "the mailbox's minute started again")
 
 	// The minute holds: the next try is refused, though the first failed.
 	requireRefusal(t, ada.tryResend(t, inv.Id), http.StatusTooManyRequests, "too_many_requests")

@@ -47,43 +47,33 @@ const (
 	// LimitAcceptInvite names the limits on joining with a link.
 	LimitAcceptInvite = "accept_invite"
 
-	// LimitInviteDaily and LimitInviteMailPaused name the two refusals that
-	// are not a short wait (TooManyError.Limit): the household's day, and
-	// the whole deployment's hour.
-	LimitInviteDaily      = "invite_daily"
-	LimitInviteMailPaused = "invite_mail_paused"
+	// LimitInviteDaily names the refusal that is not a short wait
+	// (TooManyError.Limit): the household's day.
+	LimitInviteDaily = "invite_daily"
 
-	limitInviteHousehold   = "invite_household"
+	limitInviteHourly      = "invite_household"
 	limitInviteDaily       = "invite_household_daily"
-	limitInviteDeployment  = "invite_deployment"
 	limitInviteRecipient   = "invite_household_recipient"
-	limitInviteDelivery    = "invite_recipient"
 	limitAcceptInviteToken = "accept_invite_token"
 
 	inviteMailWindow        = time.Hour
 	inviteMailDay           = 24 * time.Hour
-	inviteDeploymentWindow  = time.Hour
 	inviteRecipientCooldown = time.Minute
 
-	// DefaultHouseholdDailyMailLimit and DefaultDeploymentMailLimit are the
-	// defaults of invites.household-daily-mail-limit and
-	// invites.deployment-mail-limit.
+	// DefaultHouseholdDailyMailLimit is the default of
+	// invites.household-daily-mail-limit.
 	DefaultHouseholdDailyMailLimit = 30
-	DefaultDeploymentMailLimit     = 100
 )
 
 // MembershipConfig is what the operator decides about invites.
 type MembershipConfig struct {
 	// InviteLifetime is how long an invite's link works after it was sent.
 	InviteLifetime time.Duration
-	// HouseholdMailLimit invite emails one household may send per hour.
+	// HouseholdMailLimit invite emails the household may send per hour.
 	HouseholdMailLimit int
-	// HouseholdDailyMailLimit invite emails one household may send in the 24
+	// HouseholdDailyMailLimit invite emails the household may send in the 24
 	// hours that start at its first message.
 	HouseholdDailyMailLimit int
-	// DeploymentMailLimit invite emails all households together may send in
-	// the hour that starts at the first message.
-	DeploymentMailLimit int
 }
 
 // InviteRedemptionTransactor scopes a join and its claim to one transaction.
@@ -100,11 +90,11 @@ const removalConfirmationTimeout = 2 * time.Second
 
 // MembershipService manages who belongs to a household: the owner invites,
 // sends again, withdraws and removes; a person joins with the emailed link.
-// Invite emails go through the same bounded delivery queue and worker as the
-// household confirmation emails.
+// Invite emails have a delivery queue of their own.
 type MembershipService struct {
 	accounts *AccountService
-	mail     *Confirmations
+	mail     *MailQueue
+	origin   string
 	invites  store.InviteRepository
 	redeemTx InviteRedemptionTransactor
 	delivery MemberDelivery
@@ -114,10 +104,11 @@ type MembershipService struct {
 	cfg   MembershipConfig
 }
 
-// NewMembershipService returns the service. mail is the delivery queue the
-// confirmation emails use.
-func NewMembershipService(accounts *AccountService, mail *Confirmations, invites store.InviteRepository, tasks TasksLock, redeemTx InviteRedemptionTransactor, delivery MemberDelivery, cfg MembershipConfig) *MembershipService {
-	return &MembershipService{accounts: accounts, mail: mail, invites: invites, tasks: tasks, redeemTx: redeemTx, delivery: delivery, cfg: cfg}
+// NewMembershipService returns the service. mail is the invite
+// emails' own delivery queue, and origin the public web address their links
+// open.
+func NewMembershipService(accounts *AccountService, mail *MailQueue, origin string, invites store.InviteRepository, tasks TasksLock, redeemTx InviteRedemptionTransactor, delivery MemberDelivery, cfg MembershipConfig) *MembershipService {
+	return &MembershipService{accounts: accounts, mail: mail, origin: origin, invites: invites, tasks: tasks, redeemTx: redeemTx, delivery: delivery, cfg: cfg}
 }
 
 // owner returns the signed-in member, inside a household transaction, when
@@ -221,21 +212,21 @@ func (s *MembershipService) Invite(ctx context.Context, name, email, password st
 		return store.Invite{}, err
 	}
 
-	slot, err := s.mail.reserveMail()
+	slot, err := s.mail.reserve()
 	if err != nil {
 		return store.Invite{}, ErrInviteUnavailable
 	}
 	defer slot.release()
 	// Counted only once the refusals that need nothing but the request are
 	// past; a refusal after this point gives the count back.
-	count, err := s.mailLimits(ctx, id.HouseholdID, email)
+	hits, err := s.mailLimits(ctx, id.HouseholdID, email)
 	if err != nil {
 		return store.Invite{}, err
 	}
 	stored := false
 	defer func() {
 		if !stored {
-			s.giveBack(ctx, count)
+			s.giveBack(ctx, hits)
 		}
 	}()
 	token, hash, err := newSessionToken()
@@ -270,9 +261,7 @@ func (s *MembershipService) Invite(ctx context.Context, name, email, password st
 		return store.Invite{}, err
 	}
 	stored = true
-	// A message the deployment-wide cooldown drops still leaves the invite
-	// stored; the owner can send it again later.
-	s.send(ctx, slot, count.deliver, invite, token, hash, false, inviter, from)
+	s.send(ctx, slot, invite, token, hash, false, inviter, from)
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "member invited", slog.String(observability.KeyInviteID, invite.ID.String()))
 	s.accounts.publish(ctx, events.ToMember(id.HouseholdID, inviter.ID), events.Message{Type: events.TypeInvitesChanged})
 	return invite, nil
@@ -307,8 +296,6 @@ func (s *MembershipService) room(ctx context.Context, email string) error {
 // marks the invite as not delivered. The
 // answer is the invite as it stands now, with the link in use and its own
 // end: the new end shows in the list once the new link has taken its place.
-// A message the deployment-wide cooldown drops changes nothing: the link
-// already sent keeps working until its end, and the answer is the same.
 func (s *MembershipService) Resend(ctx context.Context, inviteID uuid.UUID) (store.Invite, error) {
 	id, ok := auth.From(ctx)
 	if !ok {
@@ -334,39 +321,31 @@ func (s *MembershipService) Resend(ctx context.Context, inviteID uuid.UUID) (sto
 	if err != nil {
 		return store.Invite{}, err
 	}
-	slot, err := s.mail.reserveMail()
+	slot, err := s.mail.reserve()
 	if err != nil {
 		return store.Invite{}, ErrInviteUnavailable
 	}
 	defer slot.release()
-	count, err := s.mailLimits(ctx, id.HouseholdID, invite.Email)
+	hits, err := s.mailLimits(ctx, id.HouseholdID, invite.Email)
 	if err != nil {
 		return store.Invite{}, err
 	}
 	renewed := false
 	defer func() {
 		if !renewed {
-			s.giveBack(ctx, count)
+			s.giveBack(ctx, hits)
 		}
 	}()
-	var token string
-	var hash []byte
-	if count.deliver {
-		if token, hash, err = newSessionToken(); err != nil {
-			return store.Invite{}, err
-		}
+	token, hash, err := newSessionToken()
+	if err != nil {
+		return store.Invite{}, err
 	}
 	now := s.accounts.now()
 	err = s.accounts.HouseholdTx.Do(ctx, func(ctx context.Context) error {
 		var err error
-		if count.deliver {
-			// Beside the link in use, which keeps working: the new one
-			// takes its place once its email is accepted.
-			invite, err = s.invites.Propose(ctx, inviteID, hash, now, now.Add(s.cfg.InviteLifetime))
-		} else {
-			// Never a new link without the email that carries it.
-			invite, err = s.invites.Get(ctx, inviteID)
-		}
+		// Beside the link in use, which keeps working: the new one takes its
+		// place once its email is accepted.
+		invite, err = s.invites.Propose(ctx, inviteID, hash, now, now.Add(s.cfg.InviteLifetime))
 		if errors.Is(err, store.ErrNotFound) {
 			return ErrInviteNotFound
 		}
@@ -376,12 +355,8 @@ func (s *MembershipService) Resend(ctx context.Context, inviteID uuid.UUID) (sto
 		return store.Invite{}, err
 	}
 	renewed = true
-	s.send(ctx, slot, count.deliver, invite, token, hash, true, inviter, from)
+	s.send(ctx, slot, invite, token, hash, true, inviter, from)
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "invite sent again", slog.String(observability.KeyInviteID, invite.ID.String()))
-	if !count.deliver {
-		// Nothing was sent, and nothing in the list changes: said as before.
-		s.accounts.publish(ctx, events.ToMember(id.HouseholdID, inviter.ID), events.Message{Type: events.TypeInvitesChanged})
-	}
 	// An email sent changes the list when the mail server accepts it: the
 	// worker says so then (promotePending).
 	return invite, nil
@@ -421,23 +396,15 @@ type rateLimitHit struct {
 	start time.Time
 }
 
-// mailCount is what mailLimits counted for one invite email, and whether the
-// email may be handed to delivery.
-type mailCount struct {
-	deliver bool
-	hits    []rateLimitHit
-}
-
-// errMailRefused rolls back the counts of an email that one of the
-// household's limits refuses.
+// errMailRefused rolls back the counts of an email that a limit refuses.
 var errMailRefused = errors.New("invite email refused by a limit")
 
-// mailboxKey is the value the two recipient counters are keyed by: the
+// mailboxKey is the value the mailbox's counter is keyed by: the
 // stored form of the address (StoredEmail, which every caller has already
 // applied) with the tag after the first plus sign of its local part cut off,
 // so that kim+home@x and kim+work@x are one mailbox for counting mail, and
 // with simple case folding (caseFold), so that "νικος@x" and "νικοσ@x" are
-// one too. It serves only those counters: the invite keeps the stored form
+// one too. It serves only that counter: the invite keeps the stored form
 // whole, and "Already invited" compares it whole. A local part that is empty
 // once cut (+tag@x) keeps its tag.
 func mailboxKey(email string) string {
@@ -453,133 +420,79 @@ func mailboxKey(email string) string {
 	return base + "@" + domain
 }
 
-// mailLimits counts one invite email against the limits, in this order, the
-// same for an invite and for sending again, so that two requests never lock
-// the counters' rows in opposite orders:
+// mailLimits counts one invite email against the household's limits, in this
+// order, the same for an invite and for sending again, so that two requests
+// never lock the counters' rows in opposite orders:
 //
-//  1. the household and the mailbox: one a minute;
-//  2. the household's hour: at most HouseholdMailLimit;
-//  3. the household's day (24 hours from its first message): at most
-//     HouseholdDailyMailLimit;
-//  4. the whole deployment's hour (from its first message): at most
-//     DeploymentMailLimit;
-//  5. the mailbox for the deployment: one a minute, which never refuses.
+//  1. the mailbox: one a minute, two spellings that differ by a plus tag
+//     being one mailbox;
+//  2. the hour: at most HouseholdMailLimit;
+//  3. the day (24 hours from its first message): at most
+//     HouseholdDailyMailLimit.
 //
-// Beyond one of the first four it returns a *TooManyError, nothing is sent
-// and nothing stays counted: the transaction rolls back. The first three
-// are the household's own counts, keyed by the household, and the fourth
-// has one key for the deployment, so a refusal says nothing about any other
-// household's mailboxes nor about whether the address has an account, and
-// the limits run before anything looks the address up. The fourth is the
-// same answer for every household. It is called once every refusal that
-// needs only the request is past; a refusal after it gives the count back
-// (giveBack).
-//
-// The fifth count protects the recipient from several households at once.
-// It never refuses: past it, or when the counters are at their ceiling,
-// no room can be made and no one has mailed the address lately, deliver is
-// false and the email is silently not sent, as signup does; they can send
-// again a minute later. At the ceiling, room is made for that count by
-// evicting the flow's old counters, and only when none can be made is the
-// email not delivered. Two mailbox spellings that differ by a plus tag are
-// one mailbox for the first and the fifth.
-//
-// What a held message tells the owner: for an invite sent again they can
-// notice it (the new end never shows, a delivery mark stays), and that is
-// accepted. A first invite shows nothing in the invite list, the answer or
-// the events, and must stay that way: there, held, refused or accepted, it
-// looks the same, so it is never marked as not delivered (deliver). This
-// does not cover timing on the shared mail worker.
-func (s *MembershipService) mailLimits(ctx context.Context, household uuid.UUID, email string) (mailCount, error) {
+// Beyond one of them it returns a *TooManyError, nothing is sent and nothing
+// stays counted: the transaction rolls back. The mailbox's minute comes
+// first, so that a retry it refuses does not reach the hour. The limits run
+// before anything looks the address up. It is called once every refusal that
+// needs only the request is past; a refusal after it gives back the hits it
+// returns (giveBack).
+func (s *MembershipService) mailLimits(ctx context.Context, household uuid.UUID, email string) ([]rateLimitHit, error) {
 	a := s.accounts
 	now := a.now()
-	mailbox := mailboxKey(email)
-	// The mailbox's minute first: a retry it refuses then does not reach the
-	// household's hour. The first four are the household's own, or the
-	// deployment's, whose signed-in owner is asking: protected, so that
-	// flooding the flow never erases them while their window runs. The
-	// mailbox's count for the deployment is not.
-	type refusing struct {
-		confirmationLimit
-		// limit is what the answer names when this one refuses.
-		limit string
+	// Protected: the household's signed-in owner is asking, so flooding the
+	// flow never erases a count while its window runs.
+	limits := []windowLimit{
+		{key: rateLimitKey(limitInviteRecipient, household.String()+"\x00"+mailboxKey(email)), max: 1, window: inviteRecipientCooldown, protected: true},
+		{key: rateLimitKey(limitInviteHourly, household.String()), max: s.cfg.HouseholdMailLimit, window: inviteMailWindow, protected: true},
+		{key: rateLimitKey(limitInviteDaily, household.String()), max: s.cfg.HouseholdDailyMailLimit, window: inviteMailDay, protected: true},
 	}
-	chain := []refusing{
-		{confirmationLimit{key: rateLimitKey(limitInviteRecipient, household.String()+"\x00"+mailbox), max: 1, window: inviteRecipientCooldown, protected: true}, LimitInvites},
-		{confirmationLimit{key: rateLimitKey(limitInviteHousehold, household.String()), max: s.cfg.HouseholdMailLimit, window: inviteMailWindow, protected: true}, LimitInvites},
-		{confirmationLimit{key: rateLimitKey(limitInviteDaily, household.String()), max: s.cfg.HouseholdDailyMailLimit, window: inviteMailDay, protected: true}, LimitInviteDaily},
-		{confirmationLimit{key: rateLimitKey(limitInviteDeployment, ""), max: s.cfg.DeploymentMailLimit, window: inviteDeploymentWindow, protected: true}, LimitInviteMailPaused},
-	}
-	limits := make([]confirmationLimit, 0, len(chain)+1)
-	for _, l := range chain {
-		limits = append(limits, l.confirmationLimit)
-	}
-	recipient := confirmationLimit{key: rateLimitKey(limitInviteDelivery, mailbox), max: 1, window: inviteRecipientCooldown}
-	full, err := a.roomFor(ctx, LimitInvites, now, append(slices.Clone(limits), recipient))
+	// What the answer names when each refuses.
+	names := []string{LimitInvites, LimitInvites, LimitInviteDaily}
+	full, err := a.roomFor(ctx, LimitInvites, now, limits)
 	if err != nil {
-		return mailCount{}, err
+		return nil, err
 	}
 	var (
-		retry   time.Duration
-		refused string
+		refused *TooManyError
 		created int64
-		count   mailCount
+		hits    []rateLimitHit
 	)
 	err = a.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		count, created, retry, refused = mailCount{}, 0, 0, ""
-		for _, l := range chain {
-			wait, start, err := a.hitLimit(ctx, LimitInvites, l.confirmationLimit, now, full, &created)
+		refused, created, hits = nil, 0, nil
+		for i, l := range limits {
+			wait, start, err := a.hitLimit(ctx, LimitInvites, l, now, full, &created)
 			if err != nil {
 				return err
 			}
 			if wait > 0 {
-				retry, refused = wait, l.limit
+				refused = &TooManyError{Limit: names[i], RetryAfter: wait}
 				return errMailRefused
 			}
-			count.hits = append(count.hits, rateLimitHit{l.key, start})
+			hits = append(hits, rateLimitHit{l.key, start})
 		}
-		wait, start, err := a.hitLimit(ctx, LimitInvites, recipient, now, full, &created)
-		var ceiling *TooManyError
-		if errors.As(err, &ceiling) {
-			// At the counters' ceiling, without a row for the address: not
-			// delivered, rather than an answer that would depend on whether
-			// another household mailed the address lately.
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		count.hits = append(count.hits, rateLimitHit{recipient.key, start})
-		count.deliver = wait == 0
 		return nil
 	})
 	if errors.Is(err, errMailRefused) {
-		if refused == LimitInviteMailPaused {
-			a.ceiling.mailPaused(ctx, now, s.cfg.DeploymentMailLimit)
-		}
-		return mailCount{}, &TooManyError{Limit: refused, RetryAfter: retry}
+		return nil, refused
 	}
 	if err != nil {
-		return mailCount{}, err
+		return nil, err
 	}
 	a.ceiling.added(tableRateLimits, LimitInvites, created)
-	return count, nil
+	return hits, nil
 }
 
 // giveBack takes back what mailLimits counted for a request refused after
 // it (the household's lock was busy, the household was full, the address
-// was already invited, the invite was gone): every count, the household's
-// minute, hour and day, the deployment's hour and the mailbox's minute, is
-// as if the request had not come. It runs even when the request has been cancelled; a failure is
-// logged, and the request keeps its own answer.
-func (s *MembershipService) giveBack(ctx context.Context, count mailCount) {
-	if len(count.hits) == 0 {
-		return
-	}
+// was already invited, the invite was gone): the mailbox's minute, the hour
+// and the day are as if the request had not come. It runs even when the
+// request has been cancelled; a failure is logged, and the request keeps its
+// own answer.
+func (s *MembershipService) giveBack(ctx context.Context, hits []rateLimitHit) {
 	ctx = context.WithoutCancel(ctx)
 	a := s.accounts
 	err := a.IdentityTx.Do(ctx, func(ctx context.Context) error {
-		for _, h := range count.hits {
+		for _, h := range hits {
 			if err := a.RateLimits.GiveBack(ctx, h.key, h.start); err != nil {
 				return err
 			}
@@ -608,14 +521,10 @@ type inviteDelivery struct {
 	invite, household, owner uuid.UUID
 }
 
-// send hands the invite's email to the worker, or gives the reserved place
-// back when the deployment-wide cooldown holds it. from is the owner's
+// send hands the invite's email to the queue. from is the owner's
 // sign-in address; hash is the hash of the link the email carries; resend
 // says that the invite is sent again.
-func (s *MembershipService) send(ctx context.Context, slot *mailSlot, deliver bool, invite store.Invite, token string, hash []byte, resend bool, inviter store.Member, from string) {
-	if !deliver {
-		return
-	}
+func (s *MembershipService) send(ctx context.Context, slot *mailSlot, invite store.Invite, token string, hash []byte, resend bool, inviter store.Member, from string) {
 	job := inviteDelivery{
 		email: invite.Email, token: token, inviter: from, language: inviter.Language,
 		requestID: observability.RequestIDFrom(ctx), days: lifetimeDays(s.cfg.InviteLifetime),
@@ -651,9 +560,7 @@ func lifetimeDays(d time.Duration) int {
 // invite can never be joined whichever link it holds, because joining checks
 // the address.
 //
-// A first invite is never marked, whatever becomes of its email: a mark would
-// tell it apart from one the mailbox's cooldown held, and so tell the owner
-// that another household has just mailed the address (mailLimits).
+// A first invite is never marked, whatever becomes of its email.
 //
 // An invite sent again that still waits in the queue when the worker stops is
 // recorded as not accepted too (drop). A process that is killed records
@@ -685,7 +592,7 @@ func (s *MembershipService) deliver(ctx context.Context, job inviteDelivery) {
 // sent again, records what a refused one records. ctx carries the bound of the whole drain.
 func (s *MembershipService) drop(ctx context.Context, job inviteDelivery) {
 	ctx = observability.WithRequestID(ctx, job.requestID)
-	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "invite email not sent: the mail worker is stopping",
+	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelWarn, "invite email not sent: the mail queue is stopping",
 		slog.String(observability.KeyInviteID, job.invite.String()))
 	if job.resend {
 		s.markFailed(ctx, job)
@@ -697,12 +604,30 @@ var errDeliveryPanicked = errors.New("sending the invite email panicked")
 
 // sendInvite looks the address up and hands the email to the mail server.
 func (s *MembershipService) sendInvite(ctx context.Context, job inviteDelivery) error {
-	used, err := s.mail.hasAccount(ctx, job.email)
+	used, err := s.hasAccount(ctx, job.email)
 	if err != nil {
 		return err
 	}
-	// The SMTP sender applies its configured timeout from this point.
-	return s.mail.sender.Send(ctx, s.message(job, used))
+	return s.mail.deliver(ctx, s.message(job, used))
+}
+
+// hasAccount tells the worker whether an address already belongs to a member.
+// The lookup has its own bounded budget, so the send that follows has the
+// whole of its own.
+func (s *MembershipService) hasAccount(ctx context.Context, email string) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, mailLookupTimeout)
+	defer cancel()
+	a := s.accounts
+	var used bool
+	err := a.IdentityTx.Do(lookup.WithEmail(ctx, email), func(ctx context.Context) error {
+		_, err := a.Credentials.FindByEmail(ctx, email)
+		used = err == nil
+		if errors.Is(err, store.ErrNotFound) {
+			return nil
+		}
+		return err
+	})
+	return used, err
 }
 
 // inviteCleanupTimeout bounds the work the worker does once the mail server
@@ -811,7 +736,7 @@ func (s *MembershipService) message(job inviteDelivery, used bool) mail.Message 
 		return m
 	}
 	m.Text = i18n.RenderPlural(lang, i18n.MailInviteBody, job.days, data)
-	m.Link = s.mail.origin + "/join#token=" + job.token
+	m.Link = s.origin + "/join#token=" + job.token
 	m.LinkText, m.LinkLine = linkLine(lang, i18n.MailInviteLink, m.Link)
 	return m
 }
@@ -827,7 +752,7 @@ func (s *MembershipService) Accept(ctx context.Context, token, password, languag
 		return SignedIn{}, ErrInviteSignedIn
 	}
 	a := s.accounts
-	limits := networkLimits(LimitAcceptInvite, client, confirmationAddressTries, confirmationNetworkTries, confirmationAttemptWindow)
+	limits := networkLimits(LimitAcceptInvite, client, linkAddressTries, linkNetworkTries, linkAttemptWindow)
 	if err := a.checkLimits(ctx, LimitAcceptInvite, limits); err != nil {
 		return SignedIn{}, err
 	}
@@ -853,8 +778,8 @@ func (s *MembershipService) Accept(ctx context.Context, token, password, languag
 		return SignedIn{}, ErrInviteLink
 	}
 	// Only a known, live token can add a counter.
-	perToken := confirmationLimit{key: rateLimitKey(limitAcceptInviteToken, string(hash)), max: confirmationTokenAttempts, window: confirmationAttemptWindow, protected: true}
-	if err := a.checkLimits(ctx, LimitAcceptInvite, []confirmationLimit{perToken}); err != nil {
+	perToken := windowLimit{key: rateLimitKey(limitAcceptInviteToken, string(hash)), max: linkTokenAttempts, window: linkAttemptWindow, protected: true}
+	if err := a.checkLimits(ctx, LimitAcceptInvite, []windowLimit{perToken}); err != nil {
 		return SignedIn{}, err
 	}
 	if err := checkNewPassword(password); err != nil {

@@ -71,7 +71,7 @@ func TestAnotherMembersPasswordIsWrong(t *testing.T) {
 	ada := s.newMember(t, "ada@example.com")
 	owner := membersAPI{s, ada.session()}
 	owner.invite(t, "Sam", "sam@example.com")
-	rec := s.call(t, http.MethodPost, acceptInvitePath, confirmBody(t, inviteToken(t, s.mailbox.receive(t)), "sams own password 1"))
+	rec := s.call(t, http.MethodPost, acceptInvitePath, linkBody(t, inviteToken(t, s.mailbox.receive(t)), "sams own password 1"))
 	require.Less(t, rec.Code, 300, rec.Body.String())
 	requireRefusal(t, s.createToken(t, ada, "sams own password 1"), http.StatusUnprocessableEntity, "wrong_password")
 	assert.Zero(t, s.rows(t, "agent_tokens"))

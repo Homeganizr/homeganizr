@@ -29,6 +29,10 @@ const (
 
 const defaultTimeout = 10 * time.Second
 
+// MaxSendTime is the longest one send may take, whatever the relay does: past
+// it, a silent relay would hold up the emails behind it.
+const MaxSendTime = time.Minute
+
 // The Compose backend connects to Mailpit through this service address.
 const composeMailpitAddr = "mailpit:1025"
 

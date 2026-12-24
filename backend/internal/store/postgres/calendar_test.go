@@ -160,7 +160,7 @@ func TestCalendarTaskTableRules(t *testing.T) {
 func TestMissedOccurrencesAreRecorded(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, _ := d.household(t, "a@example.com")
-	other, _ := d.household(t, "b@example.com")
+	other := newID() // another household than the one there is
 	task, _ := d.addTask(t, hh, store.TaskFields{Title: "t", Schedule: onDay})
 	day := func(n int) schedule.Date { return schedule.Date{Year: 2026, Month: time.December, Day: n} }
 	occurrences := NewOccurrenceRepository()
@@ -221,18 +221,16 @@ func TestMissedOccurrencesAreRecorded(t *testing.T) {
 	assert.Equal(t, 2+store.MaxRecorded, count(t, t.Context(), d.superuser, `SELECT count(*) FROM occurrences WHERE task_id = $1 AND state <> 'open'`, task.ID))
 }
 
-// The job finds the households that are due by the database's clock, soonest
-// first, and nothing else about them; it cannot ask for households that are
-// not due yet. A household moves its own next visit forward only.
+// The job finds the household while it is due by the database's clock, and
+// nothing else about it; it cannot ask for one that is not due yet. The
+// household moves its own next visit forward only.
 func TestTheHouseholdsToRollForward(t *testing.T) {
 	d := newTenancyDB(t)
-	a, _ := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
-	c, _ := d.household(t, "c@example.com")
-	_, err := d.superuser.Exec(t.Context(), `UPDATE households SET roll_forward_at = CASE id
-		WHEN $1::uuid THEN now() - interval '1 hour' WHEN $2::uuid THEN now() - interval '2 hours' ELSE now() + interval '1 hour' END`, a, b)
-	require.NoError(t, err)
-
+	hh, _ := d.household(t, "a@example.com")
+	setNext := func(at string) error {
+		_, err := d.superuser.Exec(t.Context(), `UPDATE households SET roll_forward_at = `+at)
+		return err
+	}
 	due := func() []uuid.UUID {
 		var ids []uuid.UUID
 		require.NoError(t, d.inIdentity(t, func(ctx context.Context) error {
@@ -242,7 +240,10 @@ func TestTheHouseholdsToRollForward(t *testing.T) {
 		}))
 		return ids
 	}
-	assert.Equal(t, []uuid.UUID{b, a}, due(), "the due ones, soonest first")
+	require.NoError(t, setNext(`now() + interval '1 hour'`))
+	assert.Empty(t, due(), "not due yet")
+	require.NoError(t, setNext(`now() - interval '1 hour'`))
+	assert.Equal(t, []uuid.UUID{hh}, due())
 
 	for _, call := range []string{
 		`SELECT public.households_to_roll_forward('infinity')`,
@@ -253,36 +254,9 @@ func TestTheHouseholdsToRollForward(t *testing.T) {
 	}
 	assert.Zero(t, count(t, t.Context(), d.app, `SELECT count(*) FROM households`), "the application role still sees no household without a tenant")
 
-	households := NewHouseholdRepository()
-	later := time.Now().Add(24 * time.Hour)
-	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
-		return deferred(households.SetRollForwardAt(ctx, later, "Europe/Paris"))
-	}))
-	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error { return deferred(households.SetRollForwardAt(ctx, at, "Europe/Paris")) }), "an older time")
-	var stored time.Time
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT roll_forward_at FROM households WHERE id = $1`, a).Scan(&stored))
-	assert.WithinDuration(t, later, stored, time.Microsecond, "never moved back")
-	assert.Equal(t, []uuid.UUID{b}, due())
-	_, err = d.superuser.Exec(t.Context(), `UPDATE households SET roll_forward_at = now() - interval '1 hour' WHERE id = $1`, c)
-	require.NoError(t, err)
-	assert.Equal(t, []uuid.UUID{b, c}, due())
-
-	// A household transaction moves only its own household.
-	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
-		tx, err := householdTx(ctx)
-		if err != nil {
-			return err
-		}
-		tag, err := tx.Exec(ctx, `UPDATE households SET roll_forward_at = now() + interval '1 year' WHERE id = $1`, c)
-		require.NoError(t, err)
-		assert.Zero(t, tag.RowsAffected())
-		return nil
-	}))
-	assert.Equal(t, []uuid.UUID{b, c}, due())
-
-	// Inside a household transaction the function answers nothing, though
-	// households are due: only a transaction that names no household asks.
-	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
+	// Inside a household transaction the function answers nothing, though the
+	// household is due: only a transaction that names no household asks.
+	require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
 		tx, err := householdTx(ctx)
 		if err != nil {
 			return err
@@ -291,23 +265,27 @@ func TestTheHouseholdsToRollForward(t *testing.T) {
 		return nil
 	}))
 
+	households := NewHouseholdRepository()
+	move := func(to time.Time) time.Time {
+		t.Helper()
+		require.NoError(t, d.inHousehold(t, hh, func(ctx context.Context) error {
+			return deferred(households.SetRollForwardAt(ctx, to, "Europe/Paris"))
+		}))
+		var stored time.Time
+		require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT roll_forward_at FROM households`).Scan(&stored))
+		return stored
+	}
+	later := time.Now().Add(24 * time.Hour)
+	assert.WithinDuration(t, later, move(later), time.Microsecond)
+	assert.WithinDuration(t, later, move(at), time.Microsecond, "never moved back")
+	assert.Empty(t, due())
+
 	// The time is a real instant, and the app never writes it more than four
 	// days ahead: a far-future value heals at the next write.
-	_, err = d.superuser.Exec(t.Context(), `UPDATE households SET roll_forward_at = 'infinity' WHERE id = $1`, c)
-	assert.Equal(t, "23514", pgCode(err), "never infinity")
-	require.NoError(t, d.inHousehold(t, c, func(ctx context.Context) error {
-		return deferred(households.SetRollForwardAt(ctx, time.Now().Add(400*24*time.Hour), "Europe/Paris"))
-	}))
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT roll_forward_at FROM households WHERE id = $1`, c).Scan(&stored))
-	assert.WithinDuration(t, time.Now().Add(96*time.Hour), stored, time.Minute, "cut to four days ahead")
-	_, err = d.superuser.Exec(t.Context(), `UPDATE households SET roll_forward_at = now() + interval '1 year' WHERE id = $1`, c)
-	require.NoError(t, err)
-	next := time.Now().Add(20 * time.Hour)
-	require.NoError(t, d.inHousehold(t, c, func(ctx context.Context) error {
-		return deferred(households.SetRollForwardAt(ctx, next, "Europe/Paris"))
-	}))
-	require.NoError(t, d.superuser.QueryRow(t.Context(), `SELECT roll_forward_at FROM households WHERE id = $1`, c).Scan(&stored))
-	assert.WithinDuration(t, time.Now().Add(96*time.Hour), stored, time.Minute, "a wrong far-future value is brought back")
+	assert.Equal(t, "23514", pgCode(setNext(`'infinity'`)), "never infinity")
+	assert.WithinDuration(t, time.Now().Add(96*time.Hour), move(time.Now().Add(400*24*time.Hour)), time.Minute, "cut to four days ahead")
+	require.NoError(t, setNext(`now() + interval '1 year'`))
+	assert.WithinDuration(t, time.Now().Add(96*time.Hour), move(time.Now().Add(20*time.Hour)), time.Minute, "a wrong far-future value is brought back")
 }
 
 // One caller at a time brings a household's tasks up to date: another waits
@@ -317,7 +295,7 @@ func TestTheHouseholdsToRollForward(t *testing.T) {
 func TestTheRollForwardLockIsBoundedAndPerHousehold(t *testing.T) {
 	d := newTenancyDB(t)
 	a, _ := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
+	b := newID() // another household than the one there is
 	lock := NewRollForwardLock(d.app)
 	held, release, done := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	go func() {

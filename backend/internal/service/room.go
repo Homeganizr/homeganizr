@@ -34,7 +34,7 @@ const roomTimeout = 5 * time.Second
 // same statements and evict the same number of rows. own are counters of the same request that need no room here (the
 // request counted them already, or counts them elsewhere) and are never
 // evicted for it.
-func (s *AccountService) roomFor(ctx context.Context, namespace string, now time.Time, limits []confirmationLimit, own ...confirmationLimit) (bool, error) {
+func (s *AccountService) roomFor(ctx context.Context, namespace string, now time.Time, limits []windowLimit, own ...windowLimit) (bool, error) {
 	full, err := s.ceiling.reached(ctx, tableRateLimits, namespace, now, s.countRows(tableRateLimits))
 	if err != nil || !full {
 		return false, err

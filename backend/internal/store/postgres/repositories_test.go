@@ -61,10 +61,10 @@ func TestHouseholdAndMemberRepositories(t *testing.T) {
 		assert.True(t, m.Owner)
 		return nil
 	}))
-	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
+	assert.ErrorIs(t, d.inHousehold(t, b, func(ctx context.Context) error {
 		_, err := households.Create(ctx, "UTC", at)
 		return err
-	}))
+	}), store.ErrHouseholdExists, "a server has one household")
 
 	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
 		h, err := households.Get(ctx)
@@ -85,11 +85,18 @@ func TestHouseholdAndMemberRepositories(t *testing.T) {
 		assert.ErrorIs(t, err, store.ErrNotFound)
 		_, err = members.UpdatePreferences(ctx, memberID, store.MemberPreferences{Language: "en"}, at)
 		assert.ErrorIs(t, err, store.ErrNotFound)
-		h, err := households.Get(ctx)
-		require.NoError(t, err)
-		assert.Equal(t, b, h.ID)
+		_, err = households.Get(ctx)
+		assert.ErrorIs(t, err, store.ErrNotFound)
 		return nil
 	}))
+
+	// Whether there is a household is asked without naming one.
+	exists := func(ctx context.Context) error {
+		found, err := households.Exists(ctx)
+		assert.True(t, found)
+		return err
+	}
+	require.NoError(t, d.inIdentity(t, exists))
 
 	// Outside a household transaction the repositories refuse to run.
 	_, err := households.Get(t.Context())
@@ -138,7 +145,7 @@ func TestCredentialRepository(t *testing.T) {
 	}))
 
 	// Another household does not see this member's credential.
-	b, _ := d.household(t, "b@example.com")
+	b := newID() // another household than the one there is
 	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
 		_, err := credentials.GetByMember(ctx, member)
 		assert.ErrorIs(t, err, store.ErrNotFound)
@@ -159,7 +166,6 @@ func TestCredentialRepository(t *testing.T) {
 		return nil
 	}))
 }
-
 
 func TestSessionRepository(t *testing.T) {
 	// The sweep goes by the database's clock, so this test's times are real.
@@ -217,7 +223,7 @@ func TestSessionRepository(t *testing.T) {
 	assert.Equal(t, 2, count(t, t.Context(), d.superuser, `SELECT count(*) FROM sessions`), "the live sessions are kept")
 
 	// A device signs out through its household.
-	b, _ := d.household(t, "b@example.com")
+	b := newID() // another household than the one there is
 	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
 		gone, err := sessions.End(ctx, ended)
 		require.NoError(t, err)

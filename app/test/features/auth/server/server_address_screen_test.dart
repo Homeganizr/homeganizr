@@ -92,6 +92,19 @@ void main() {
     expect(addressOf(router), '/signin');
   });
 
+  phoneTest('a server without a household: its first run follows, with the way to another server', (core) async {
+    core.server.handlers['GET /api/v1/setup'] = (_) => noContent();
+    final router = await openApp(core, '/');
+    await type(core, 'home.example.org');
+    await press(core, 'button.server');
+    await core.wait();
+    expect(addressOf(router), '/setup');
+    await press(core, 'link.server');
+    expect(addressOf(router), '/server');
+    await press(core, 'link.back');
+    expect(addressOf(router), '/setup');
+  });
+
   for (final (result, words) in [
     (ServerAnswer.none, 'Nothing answers at this address.'),
     (ServerAnswer.untrusted, 'This device does not trust the certificate'),

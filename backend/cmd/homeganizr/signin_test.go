@@ -279,9 +279,9 @@ func TestTheSessionCookieNameFollowsTheSecureSetting(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, dev.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", api.SessionCookieName+"="+d.Value).Code)
 }
 
-// Signing in, requesting a confirmation email and completing signup must
-// all refuse requests from another origin.
-func TestCrossSiteSignInAndCreationAreRefused(t *testing.T) {
+// Signing in refuses requests from another origin. (So does the first run:
+// TestTheFirstRunRefusesAnotherOrigin.)
+func TestCrossSiteSignInIsRefused(t *testing.T) {
 	t.Parallel()
 	s := newAppStack(t, appConfig(testHTTPConfig()))
 	s.createHousehold(t, "ada@example.com", "en")
@@ -296,16 +296,6 @@ func TestCrossSiteSignInAndCreationAreRefused(t *testing.T) {
 			assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 			assert.Equal(t, "cross_origin", decodeError(t, rec).Code)
 			assert.Nil(t, sessionCookie(rec))
-
-			for path, body := range map[string]string{
-				requestConfirmationPath: householdBody(t, "Bea", "bea@example.com", testPassword, "Europe/Paris"),
-				confirmHouseholdPath:    confirmBody(t, "unused-token", testPassword),
-			} {
-				rec = s.call(t, http.MethodPost, path, body, headers...)
-				assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
-				assert.Equal(t, "cross_origin", decodeError(t, rec).Code)
-				assert.Nil(t, sessionCookie(rec))
-			}
 		})
 	}
 	assert.Equal(t, http.StatusOK, s.call(t, http.MethodPost, "/api/v1/session", signInBody(t, "ada@example.com", testPassword), "Sec-Fetch-Site", "same-origin").Code)
@@ -324,15 +314,16 @@ func TestTheSweepDeletesWhatHasExpired(t *testing.T) {
 	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, stranger, "ada@example.com", "guess"))
 
 	s.clock.Advance(29 * 24 * time.Hour)
-	fresh := s.createHousehold(t, "bea@example.com", "en")
-	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, home, "bea@example.com", "guess"))
+	fresh := s.signIn(t, "ada@example.com").cookie
+	require.Equal(t, http.StatusUnauthorized, s.signInFrom(t, home, "ada@example.com", "guess"))
+	s.askedReset(t, "nobody@example.com")
 	s.clock.Advance(2 * 24 * time.Hour)
 
 	r, err := s.sweeper.Accounts.Sweep(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, int64(1), r.Sessions, "the first household's session ended")
-	assert.Equal(t, int64(6), r.Throttles, "both tries' counters are over an hour old")
-	assert.Equal(t, int64(6), r.RateLimits, "signup address, confirmation address, both recipients and both tokens")
+	assert.Equal(t, int64(1), r.Sessions, "the first session ended")
+	assert.Equal(t, int64(7), r.Throttles, "every try is over an hour old: three addresses, alone and with the email, and the email")
+	assert.Equal(t, int64(3), r.RateLimits, "the reset request's address, and its recipient's minute and hour")
 	assert.Equal(t, 1, s.rows(t, "sessions"))
 	assert.Equal(t, http.StatusUnauthorized, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(old)).Code)
 	assert.Equal(t, http.StatusOK, s.call(t, http.MethodGet, "/api/v1/me", "", "Cookie", cookieHeader(fresh)).Code)

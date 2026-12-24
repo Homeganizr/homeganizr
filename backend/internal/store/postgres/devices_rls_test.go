@@ -3,9 +3,10 @@ package postgres
 import (
 	"context"
 	"crypto/sha256"
-	"github.com/jackc/pgx/v5"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -33,7 +34,7 @@ func (d tenancyDB) device(t *testing.T, hh, member uuid.UUID, marker string) (uu
 func TestDevicesAreSeenOnlyThroughTheirHouseholdOrTheirMarker(t *testing.T) {
 	d := newTenancyDB(t)
 	a, memberA := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
+	b := newID() // another household than the one there is
 	id, hash := d.device(t, a, memberA, "marker a")
 	const all = `SELECT count(*) FROM devices`
 
@@ -92,7 +93,7 @@ func TestDevicesAreSeenOnlyThroughTheirHouseholdOrTheirMarker(t *testing.T) {
 func TestDevicesCanBeChangedOnlyInTheAllowedWays(t *testing.T) {
 	d := newTenancyDB(t)
 	a, memberA := d.household(t, "a@example.com")
-	b, memberB := d.household(t, "b@example.com")
+	b, memberB := newID(), newID() // another household than the one there is, and its member
 	id, hash := d.device(t, a, memberA, "marker a")
 
 	t.Run("in a household", func(t *testing.T) {
@@ -138,7 +139,6 @@ func TestDevicesCanBeChangedOnlyInTheAllowedWays(t *testing.T) {
 			return nil
 		})
 		require.NoError(t, err)
-		_ = memberB
 	})
 
 	t.Run("outside a household", func(t *testing.T) {
@@ -189,7 +189,7 @@ func TestDevicesCanBeChangedOnlyInTheAllowedWays(t *testing.T) {
 func TestRemovingADeviceIsLimitedToTheMembersOwn(t *testing.T) {
 	d := newTenancyDB(t)
 	a, memberA := d.household(t, "a@example.com")
-	b, memberB := d.household(t, "b@example.com")
+	b, memberB := newID(), newID() // another household than the one there is, and its member
 	id, hash := d.device(t, a, memberA, "marker a")
 	repo := NewDeviceRepository()
 	now := time.Now()

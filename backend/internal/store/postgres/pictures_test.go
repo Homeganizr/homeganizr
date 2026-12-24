@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -86,7 +85,7 @@ func TestPictureRepository(t *testing.T) {
 func TestWhatMakesNoPicture(t *testing.T) {
 	d := newTenancyDB(t)
 	a, actor := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
+	b := newID() // another household than the one there is
 	kitchen := d.addRoom(t, a, "Kitchen")
 	gone := d.addRoom(t, a, "Gone")
 	drill, lost := d.addItem(t, a, kitchen.ID, "Drill"), d.addItem(t, a, kitchen.ID, "Lost")
@@ -132,75 +131,11 @@ func TestWhatMakesNoPicture(t *testing.T) {
 	assert.ErrorIs(t, create(a, of, keyNumber(3)), store.ErrPictureFilesGone)
 }
 
-func TestOneHouseholdCannotReachAnothersPictures(t *testing.T) {
-	d := newTenancyDB(t)
-	a, _ := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
-	drill := d.addItem(t, a, d.home(t, a), "Drill")
-	theirs := d.addPicture(t, a, store.PictureOf{ItemID: drill.ID}, keyNumber(1))
-	home := d.addPicture(t, a, store.PictureOf{PlaceID: d.home(t, a)}, keyNumber(2))
-	mine := d.addPicture(t, b, store.PictureOf{PlaceID: d.home(t, b)}, keyNumber(3))
-	pictures := NewPictureRepository()
-
-	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
-		n, err := pictures.Count(ctx)
-		require.NoError(t, err)
-		assert.Equal(t, 1, n)
-		_, err = pictures.Get(ctx, theirs.ID)
-		assert.ErrorIs(t, err, store.ErrNotFound)
-		places, err := pictures.OfPlaces(ctx)
-		require.NoError(t, err)
-		assert.Equal(t, map[uuid.UUID]store.Picture{mine.Of.PlaceID: mine}, places)
-		items, err := pictures.OfItems(ctx, []uuid.UUID{drill.ID})
-		require.NoError(t, err)
-		assert.Empty(t, items)
-		for _, of := range []store.PictureOf{theirs.Of, home.Of} {
-			removed, err := pictures.Remove(ctx, of)
-			require.NoError(t, err)
-			assert.False(t, removed)
-		}
-		return nil
-	}))
-
-	// The same with no household named in the statements: only the policies
-	// stand between the two.
-	d.asHousehold(t, b, func(ctx context.Context, tx pgx.Tx) {
-		assert.Equal(t, 1, count(t, ctx, tx, `SELECT count(*) FROM pictures`))
-		tag, err := tx.Exec(ctx, `DELETE FROM pictures`)
-		require.NoError(t, err)
-		assert.EqualValues(t, 1, tag.RowsAffected())
-	})
-	d.asApp(t, t.Context(), func(tx pgx.Tx) {
-		assert.Zero(t, count(t, t.Context(), tx, `SELECT count(*) FROM pictures`), "no household, no picture")
-	})
-	d.plan(t, keyNumber(4), at.Add(time.Hour))
-	for _, sql := range []string{
-		`INSERT INTO pictures (id, household_id, item_id, storage_key, width, height, created_at)
-			VALUES (gen_random_uuid(), '` + a.String() + `', '` + drill.ID.String() + `', '` + keyNumber(4) + `', 1, 1, now())`,
-		`UPDATE pictures SET household_id = '` + a.String() + `'`,
-		`UPDATE pictures SET storage_key = '` + keyNumber(1) + `'`,
-		`SELECT count(*) FROM picture_erasures`,
-		`DELETE FROM picture_erasures`,
-		`UPDATE picture_erasures SET due_at = now()`,
-		`INSERT INTO picture_erasures (storage_key, due_at) VALUES ('` + keyNumber(1) + `', now())`,
-	} {
-		d.asHousehold(t, b, func(ctx context.Context, tx pgx.Tx) {
-			_, err := tx.Exec(ctx, sql)
-			require.Error(t, err, sql)
-			// The refusal of a policy, a missing right or, for the insert, of
-			// the trigger, which does not see the other household's item.
-			assert.Contains(t, []string{insufficientPrivilege, "23503"}, pgCode(err), sql)
-		})
-	}
-}
-
 // Whatever removes the row of a picture writes its files down to be erased, in
 // the same transaction, and the list outlives the household.
 func TestEveryWayAPictureGoesLeavesItsFilesToErase(t *testing.T) {
 	d := newTenancyDB(t)
 	hh, actor := d.household(t, "a@example.com")
-	other, _ := d.household(t, "b@example.com")
-	kept := d.addPicture(t, other, store.PictureOf{PlaceID: d.home(t, other)}, keyNumber(99))
 	room := d.addRoom(t, hh, "Room")
 	inner := d.addPlace(t, hh, room.ID, "Shelf").ID
 	one, two := d.addItem(t, hh, room.ID, "One"), d.addItem(t, hh, room.ID, "Two")
@@ -227,7 +162,6 @@ func TestEveryWayAPictureGoesLeavesItsFilesToErase(t *testing.T) {
 	_, err := d.superuser.Exec(t.Context(), `DELETE FROM households WHERE id = $1`, hh)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{keyNumber(2), keyNumber(4), keyNumber(5)}, d.due(t, at))
-	assert.Equal(t, 1, count(t, t.Context(), d.superuser, `SELECT count(*) FROM pictures WHERE id = $1`, kept.ID))
 }
 
 func TestFilesAreErasedUntilTheyAreGone(t *testing.T) {

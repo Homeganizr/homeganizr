@@ -20,7 +20,10 @@ typedef Handler = FutureOr<ResponseBody> Function(RequestOptions request);
 
 /// Stands in for the server. A request without a handler fails like a lost connection.
 class FakeServer implements HttpClientAdapter {
-  final handlers = <String, Handler>{};
+  final handlers = <String, Handler>{
+    // It has its household, like every server after its first run.
+    'GET /api/v1/setup': (_) => refusal(404, 'not_found'),
+  };
 
   /// What was asked, such as "GET /api/v1/me".
   final requests = <String>[];
@@ -91,7 +94,7 @@ Map<String, Object?> member({
     'time_format': timeFormat,
     'owner': true,
   },
-  'household': {'id': 'home-of-$id', 'time_zone': timeZone},
+  'household': {'time_zone': timeZone},
 };
 
 class FakeSocket implements LiveSocket {

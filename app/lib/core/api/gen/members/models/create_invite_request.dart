@@ -14,10 +14,10 @@ class const CreateInviteRequest({
   @JsonKey(required: true, fromJson: CreateInviteRequest._read_password, toJson: CreateInviteRequest._write_password)
   required final PasswordAgain password,
 
-  /// The person's name; surrounding spaces are removed. The same rule as a household's first member: 1 to 80 characters, with at least one visible one, and no control character, line separator or paragraph separator, at the ends as anywhere. Otherwise refused with 422 and code invalid_name. At most 200 characters as sent, so that spaces around a valid name never make a request invalid.
+  /// The person's name; surrounding spaces are removed. The same rule as the household's owner: 1 to 80 characters, with at least one visible one, and no control character, line separator or paragraph separator, at the ends as anywhere. Otherwise refused with 422 and code invalid_name. At most 200 characters as sent, so that spaces around a valid name never make a request invalid.
   @JsonKey(required: true, disallowNullValue: true) required final String name,
 
-  /// The address to send the invite to, stored and compared in the stored form of an email (see HouseholdSignup's email): another spelling of a waiting invite's address is that address. One that is not an email address in that form, holds an invisible character, or is longer than 254 characters, is refused with 422 and code invalid_email. At most 600 characters as sent.
+  /// The address to send the invite to, stored and compared in the stored form of an email (see SetupRequest's email): another spelling of a waiting invite's address is that address. One that is not an email address in that form, holds an invisible character, or is longer than 254 characters, is refused with 422 and code invalid_email. At most 600 characters as sent.
   @JsonKey(required: true, disallowNullValue: true) required final String email,
 }) with _$CreateInviteRequest {
   factory CreateInviteRequest.fromJson(Map<String, Object?> json) => _$CreateInviteRequestFromJson(json);

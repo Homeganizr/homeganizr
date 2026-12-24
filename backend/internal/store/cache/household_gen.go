@@ -23,6 +23,12 @@ func (r *HouseholdRepository) DeferRollForwardAt(ctx context.Context, at time.Ti
 	return r.next.DeferRollForwardAt(ctx, at)
 }
 
+// Exists passes the call to the next layer. Write it by hand in a sibling
+// file to cache it: the generator then leaves it alone.
+func (r *HouseholdRepository) Exists(ctx context.Context) (bool, error) {
+	return r.next.Exists(ctx)
+}
+
 // Get passes the call to the next layer. Write it by hand in a sibling
 // file to cache it: the generator then leaves it alone.
 func (r *HouseholdRepository) Get(ctx context.Context) (store.Household, error) {

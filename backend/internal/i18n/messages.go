@@ -187,13 +187,13 @@ const (
 	ErrorNotFoundSession            MessageID = "error.not_found.session"
 	ErrorForbiddenRefused           MessageID = "error.forbidden.refused"
 
-	// Signing in and creating a household.
+	// The first run and signing in.
 	ErrorInvalidCredentials         MessageID = "error.invalid_credentials.wrong"
 	ErrorTooManyAttempts            MessageID = "error.too_many_attempts.sign_in"
 	ErrorWrongPassword              MessageID = "error.wrong_password.again"
 	ErrorPasswordTooShort           MessageID = "error.password_too_short.creation"
 	ErrorInvalidTimeZone            MessageID = "error.invalid_time_zone.unknown"
-	ErrorHouseholdCreationClosed    MessageID = "error.household_creation_closed.closed"
+	ErrorWrongSetupCode             MessageID = "error.wrong_setup_code.wrong"
 	ErrorTooManyRequests            MessageID = "error.too_many_requests.wait"
 	ErrorInvalidNameBlank           MessageID = "error.invalid_name.blank"
 	ErrorInvalidNameCharacters      MessageID = "error.invalid_name.characters"
@@ -344,18 +344,7 @@ const (
 )
 
 const (
-	ErrorConfirmationLink     MessageID = "error.confirmation.link_unusable"
-	ErrorConfirmationPassword MessageID = "error.confirmation.password_mismatch"
-	ErrorConfirmationDelivery MessageID = "error.confirmation.delivery_unavailable"
-	ErrorConfirmationSignedIn MessageID = "error.confirmation.already_signed_in"
-
-	MailConfirmationSubject    MessageID = "mail.confirmation.subject"
-	MailConfirmationBody       MessageID = "mail.confirmation.body"
-	MailConfirmationLink       MessageID = "mail.confirmation.link"
-	MailLinkLine               MessageID = "mail.link_line"
-	MailExistingAccountSubject MessageID = "mail.existing_account.subject"
-	MailExistingAccountBody    MessageID = "mail.existing_account.body"
-	MailExistingAccountLink    MessageID = "mail.existing_account.link"
+	MailLinkLine MessageID = "mail.link_line"
 )
 
 // Devices.
@@ -374,7 +363,6 @@ const (
 	ErrorAlreadyInvited       MessageID = "error.already_invited.waiting"
 	ErrorHouseholdFull        MessageID = "error.household_full.limit"
 	ErrorInviteDailyLimit     MessageID = "error.invite_daily_limit.today"
-	ErrorInviteMailPaused     MessageID = "error.invite_mail_paused.hour"
 	ErrorInviteDelivery       MessageID = "error.invite.delivery_unavailable"
 	ErrorInviteLink           MessageID = "error.invite.link_unusable"
 	ErrorInviteSignedIn       MessageID = "error.invite.already_signed_in"

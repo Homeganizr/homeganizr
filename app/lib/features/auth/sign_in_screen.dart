@@ -14,7 +14,6 @@ import '../../core/session/session.dart';
 import '../../design/design.dart';
 import 'auth_layout.dart';
 import 'form_note.dart';
-import 'household_creation.dart';
 import 'password.dart';
 import 'press_start.dart';
 import 'server/server_line.dart';
@@ -127,7 +126,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             }),
           )
         : null;
-    final creationOpen = ref.watch(householdCreationStateProvider.select((answer) => answer.data?.open ?? false));
 
     return AuthLayout(
       compact: false,
@@ -203,24 +201,6 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         const DashedRule(),
         const SizedBox(height: 18),
         ArcadeText(texts.screensSignInHelp, style: type.small),
-        if (creationOpen) ...[
-          const SizedBox(height: 14),
-          ArcadeText.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: '${texts.screensSignInStartPrompt} '),
-                TextLink.span(
-                  context,
-                  texts.screensSignInStartLink,
-                  id: 'create',
-                  url: '/create',
-                  onPressed: () => context.go('/create'),
-                ),
-              ],
-            ),
-            style: type.small,
-          ),
-        ],
         if (!kIsWeb) ...[const SizedBox(height: 14), const ServerLine()],
       ],
     );

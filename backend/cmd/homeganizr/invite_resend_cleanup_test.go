@@ -193,7 +193,7 @@ func TestAResendLooksTheSameToTheOwnerWhetherOrNotTheAddressHasAnAccount(t *test
 	freeFirst := inviteToken(t, s.mailbox.receive(t))
 	taken := ada.invite(t, "Lee", "taken@example.com")
 	takenFirst := inviteToken(t, s.mailbox.receive(t))
-	s.createHousehold(t, "taken@example.com", "en") // an account, after the invite
+	s.addressGetsAnAccount(t, ada, "taken@example.com")
 	live := s.open(t, adaCookie)
 
 	endOf := func(id uuid.UUID) time.Time {

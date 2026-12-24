@@ -90,7 +90,7 @@ func (d tenancyDB) resetRows(t *testing.T) int {
 func TestPasswordResetsShowOnlyWhatIsPresented(t *testing.T) {
 	d := newTenancyDB(t)
 	a, memberA := d.household(t, "a@example.com")
-	b, _ := d.household(t, "b@example.com")
+	b := newID() // another household than the one there is
 	hashA, other := resetHash("a"), resetHash("other")
 	repo := NewPasswordResetRepository()
 

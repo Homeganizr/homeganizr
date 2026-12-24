@@ -38,6 +38,13 @@ func (r *HouseholdRepository) DeferRollForwardAt(ctx context.Context, at time.Ti
 	return err
 }
 
+func (r *HouseholdRepository) Exists(ctx context.Context) (bool, error) {
+	start := time.Now()
+	r0, err := r.next.Exists(ctx)
+	r.log.Observe(ctx, "household", "Exists", start, err)
+	return r0, err
+}
+
 func (r *HouseholdRepository) Get(ctx context.Context) (store.Household, error) {
 	start := time.Now()
 	r0, err := r.next.Get(ctx)

@@ -63,7 +63,7 @@ func (s liveStack) devicesCookieName() string {
 // carries the session and the devices cookie, as a browser sends them.
 func (s liveStack) signedUpWithDevice(t *testing.T, email string) (session *http.Cookie, header string) {
 	t.Helper()
-	rec := s.completeSignup(t, "Ada", email, testPassword, "Europe/Paris", "en")
+	rec := s.setUp(t, "Ada", email, testPassword, "Europe/Paris", "en")
 	session, devices := sessionCookie(rec), deviceCookie(rec)
 	require.NotNil(t, session)
 	require.NotNil(t, devices, "a sign-in on a new device remembers it")

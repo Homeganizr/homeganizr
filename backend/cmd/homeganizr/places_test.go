@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/text/language"
 
 	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 	"github.com/homeganizr/homeganizr/backend/internal/config"
@@ -309,19 +310,12 @@ func TestPlacesNeedASignedInMember(t *testing.T) {
 	assert.Zero(t, s.rows(t, "places"))
 }
 
-// A refusal is in the member's language (their saved language, set from the
-// request's when the household was created).
+// A refusal is in the member's language (the one saved at the first run).
 func TestPlaceMessagesAreTranslated(t *testing.T) {
 	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
-	for lang, api := range map[string]placesAPI{
-		"fr": {s, s.createHousehold(t, "ada@example.com", "fr")},
-		"es": {s, s.createHousehold(t, "bea@example.com", "es")},
-	} {
-		tag := i18n.French
-		if lang == "es" {
-			tag = i18n.Spanish
-		}
+	for lang, tag := range map[string]language.Tag{"fr": i18n.French, "es": i18n.Spanish} {
+		s := newAppStack(t, appConfig(testHTTPConfig()))
+		api := placesAPI{s, s.createHousehold(t, "ada@example.com", lang)}
 		home := api.home(t)
 		room := api.create(t, "Cuisine")
 		for _, tc := range []struct {
@@ -361,9 +355,8 @@ func TestThePlaceLimitHoldsUnderConcurrentAdds(t *testing.T) {
 	s := newAppStack(t, cfg)
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
-	me := decodeMe(t, api.do(t, http.MethodGet, "/api/v1/me", ""))
 	_, err := s.superuser.Exec(t.Context(), `INSERT INTO places (id, household_id, parent_id, name, name_key, position)
-		SELECT gen_random_uuid(), $1, $2, 'Room ' || n, 'room ' || n, n FROM generate_series(0, 1993) AS n`, me.Household.Id, home)
+		SELECT gen_random_uuid(), $1, $2, 'Room ' || n, 'room ' || n, n FROM generate_series(0, 1993) AS n`, s.householdID(t), home)
 	require.NoError(t, err)
 
 	const tries = 24
@@ -397,7 +390,7 @@ func TestThePlaceLimitHoldsUnderConcurrentAdds(t *testing.T) {
 	assert.Equal(t, tries-5, refused, "the others were refused for the limit")
 	assert.Len(t, api.tree(t), 2000, "Home counts")
 	assert.Equal(t, 2000, s.rows(t, "places"))
-	requireDistinctPlaces(t, s, me.Household.Id)
+	requireDistinctPlaces(t, s, s.householdID(t))
 }
 
 // Adds, removals, reorders and renames at once: no lost room, no two rooms
@@ -409,7 +402,6 @@ func TestPlaceOrderHoldsUnderConcurrentChanges(t *testing.T) {
 	s := newAppStack(t, cfg)
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
-	me := decodeMe(t, api.do(t, http.MethodGet, "/api/v1/me", ""))
 
 	var seeded []gen.Place
 	for i := range 10 {
@@ -500,7 +492,7 @@ func TestPlaceOrderHoldsUnderConcurrentChanges(t *testing.T) {
 	for _, n := range added {
 		assert.Contains(t, names, n, "no added room was lost")
 	}
-	requireDistinctPlaces(t, s, me.Household.Id)
+	requireDistinctPlaces(t, s, s.householdID(t))
 
 	// The stored order is the order read, and a reorder of exactly that list
 	// still works.
@@ -533,43 +525,9 @@ func requireDistinctPlaces(t *testing.T, s appStack, household uuid.UUID) {
 	}
 }
 
-func TestOneHouseholdCannotChangeAnothersPlaces(t *testing.T) {
-	t.Parallel()
-	s := newAppStack(t, appConfig(testHTTPConfig()))
-	ada := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	bea := placesAPI{s, s.createHousehold(t, "bea@example.com", "en")}
-	kitchen := ada.create(t, "Kitchen")
-	hall := ada.create(t, "Hall")
-	home := bea.home(t)
-	mine := bea.create(t, "Kitchen") // the same name in another household is fine
-
-	assert.Equal(t, []string{"Kitchen"}, placeNames(bea.rooms(t)))
-	assert.Equal(t, []string{"Kitchen", "Hall"}, placeNames(ada.rooms(t)))
-
-	// bea cannot tell another household's room from one that does not exist.
-	unknown := requireRefusal(t, bea.do(t, http.MethodDelete, "/api/v1/places/"+uuid.New().String(), ""), http.StatusNotFound, "place_not_found")
-	foreign := requireRefusal(t, bea.do(t, http.MethodDelete, "/api/v1/places/"+hall.Id.String(), ""), http.StatusNotFound, "place_not_found")
-	assert.Equal(t, unknown, foreign)
-	renamed := requireRefusal(t, bea.do(t, http.MethodPatch, "/api/v1/places/"+hall.Id.String(), `{"name":"Mine now"}`), http.StatusNotFound, "place_not_found")
-	assert.Equal(t, unknown, renamed)
-	// Neither can she use one as a parent, nor order inside it.
-	noParent := requireRefusal(t, bea.move(t, mine.Id, uuid.New()), http.StatusUnprocessableEntity, "parent_not_found")
-	assert.Equal(t, noParent, requireRefusal(t, bea.move(t, mine.Id, hall.Id), http.StatusUnprocessableEntity, "parent_not_found"))
-	assert.Equal(t, noParent, requireRefusal(t, bea.do(t, http.MethodPost, "/api/v1/places", withParent(hall.Id, `{"name":"Mine"}`)), http.StatusUnprocessableEntity, "parent_not_found"))
-	assert.Equal(t, unknown, requireRefusal(t, bea.move(t, hall.Id, mine.Id), http.StatusNotFound, "place_not_found"))
-	assert.Equal(t, unknown, requireRefusal(t, bea.do(t, http.MethodPut, orderPath(ada.home(t)), orderBody(t, []uuid.UUID{hall.Id, kitchen.Id})), http.StatusNotFound, "place_not_found"))
-	// Neither can she order them, even together with her own.
-	requireRefusal(t, bea.do(t, http.MethodPut, orderPath(home), orderBody(t, []uuid.UUID{hall.Id, kitchen.Id, mine.Id})), http.StatusConflict, "places_changed")
-	requireRefusal(t, bea.do(t, http.MethodPut, orderPath(home), orderBody(t, []uuid.UUID{hall.Id, kitchen.Id})), http.StatusConflict, "places_changed")
-
-	assert.Equal(t, []string{"Kitchen", "Hall"}, placeNames(ada.rooms(t)), "ada's rooms are untouched")
-	assert.Equal(t, []string{"Kitchen"}, placeNames(bea.rooms(t)))
-	assert.Equal(t, 5, s.rows(t, "places"), "two Homes and three rooms")
-}
-
 // Every change reaches every connection of the household, the one that made
 // it included, as a bare signal; the list a browser then reads is the
-// current one; another household hears nothing.
+// current one.
 func TestLivePlacesChangedReachesTheHousehold(t *testing.T) {
 	t.Parallel()
 	s := newLiveStack(t, liveConfig())
@@ -577,10 +535,8 @@ func TestLivePlacesChangedReachesTheHousehold(t *testing.T) {
 	ada := placesAPI{s.appStack, adaCookie}
 	home := ada.home(t)
 	phone := s.signIn(t, "ada@example.com")
-	beaCookie := s.createHousehold(t, "bea@example.com", "en")
-	bea := placesAPI{s.appStack, beaCookie}
 
-	first, second, other := s.open(t, adaCookie), s.open(t, phone), s.open(t, beaCookie)
+	first, second := s.open(t, adaCookie), s.open(t, phone)
 	next := func(l *liveClient, want ...string) {
 		t.Helper()
 		m := l.next(t)
@@ -624,15 +580,9 @@ func TestLivePlacesChangedReachesTheHousehold(t *testing.T) {
 	next(first, "Kitchen", "Attic")
 	next(second, "Kitchen", "Attic")
 
-	// The other household's first message is its own.
-	bea.create(t, "Mine")
-	next2 := other.next(t)
-	require.Equal(t, "places.changed", next2.typ)
-	assert.JSONEq(t, `{"type":"places.changed"}`, string(next2.raw))
-
 	published := s.logs.Find("live event published")
 	require.NotEmpty(t, published)
-	last := published[len(published)-2]
+	last := published[len(published)-1]
 	assert.Equal(t, "household", last.Str("audience"))
 	assert.NotContains(t, s.logs.Text(), "Kitchen")
 	assert.Contains(t, s.scrape(t), `homeganizr_live_events_delivered_total{type="places.changed"}`)
@@ -698,7 +648,7 @@ func TestPlaceWritesAreLimitedPerMember(t *testing.T) {
 	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
 	cfg.Places = config.PlacesConfig{WriteRatePerMinute: 60, WriteBurst: 2}
-	s := newAppStack(t, cfg)
+	s := newInviteAppStack(t, cfg)
 	api := placesAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	home := api.home(t)
 	kitchen := api.create(t, "Kitchen")
@@ -718,8 +668,8 @@ func TestPlaceWritesAreLimitedPerMember(t *testing.T) {
 	}
 	assert.Equal(t, []string{"Kitchen", "Hall"}, placeNames(api.rooms(t)), "limited requests changed nothing, and reading is not limited")
 
-	other := placesAPI{s, s.createHousehold(t, "bea@example.com", "en")}
-	other.create(t, "Kitchen")
+	bea, _ := s.inviteMember(t, membersAPI{s, api.cookie}, "Bea", "bea@example.com")
+	placesAPI{s, bea}.create(t, "Attic")
 
 	// A minute later the bucket has refilled.
 	s.clock.Advance(time.Minute)
@@ -835,8 +785,6 @@ func TestATaskAtAnyPlace(t *testing.T) {
 	box := api.add(t, shelf.Id, "Box")
 	gone := api.add(t, garage.Id, "Gone")
 	require.Equal(t, http.StatusNoContent, api.do(t, http.MethodDelete, "/api/v1/places/"+gone.Id.String(), "").Code)
-	other := placesAPI{s, s.createHousehold(t, "bea@example.com", "en")}
-	theirs := other.add(t, other.create(t, "Attic").Id, "Trunk")
 
 	at := func(id uuid.UUID) map[string]any { return map[string]any{"place_id": id} }
 	requirePlace := func(task taskView, place uuid.UUID) {
@@ -885,7 +833,7 @@ func TestATaskAtAnyPlace(t *testing.T) {
 	// What no task can be at, when created and when edited.
 	unknown := uuid.New()
 	for name, id := range map[string]uuid.UUID{
-		"Home": api.home(t), "another household's": theirs.Id, "deleted": gone.Id, "unknown": unknown,
+		"Home": api.home(t), "deleted": gone.Id, "unknown": unknown,
 	} {
 		t.Log(name)
 		requireRefusal(t, tasks.do(t, http.MethodPost, "/api/v1/tasks", taskBody(t, "x", "noDate", "", at(id))),
@@ -899,7 +847,7 @@ func TestATaskAtAnyPlace(t *testing.T) {
 	assert.Nil(t, cleared.PlaceID)
 	assert.Nil(t, cleared.RoomID)
 
-	// An agent: any depth, and never another household's.
+	// An agent: any depth.
 	session := agent(t, s.served(t), agentsAPI{s, api.cookie}.create(t, `{"name":"Helper","access":"read_write"}`).Secret)
 	body := func(more map[string]any) map[string]any {
 		b := map[string]any{"title": "Oil it well", "schedule": map[string]any{"kind": "oneOff", "when": map[string]any{"mode": "noDate"}}}
@@ -909,8 +857,8 @@ func TestATaskAtAnyPlace(t *testing.T) {
 	failed, text := useTool(t, session, "update_task", map[string]any{"taskId": task.ID, "body": body(at(box.Id))})
 	require.False(t, failed, text)
 	assert.Contains(t, text, box.Id.String())
-	assert.Equal(t, "place_not_found", toolCode(t, session, "update_task", map[string]any{"taskId": task.ID, "body": body(at(theirs.Id))}))
-	assert.Equal(t, "place_not_found", toolCode(t, session, "create_task", map[string]any{"body": body(at(theirs.Id))}))
+	assert.Equal(t, "place_not_found", toolCode(t, session, "update_task", map[string]any{"taskId": task.ID, "body": body(at(unknown))}))
+	assert.Equal(t, "place_not_found", toolCode(t, session, "create_task", map[string]any{"body": body(at(unknown))}))
 	failed, text = useTool(t, session, "create_task", map[string]any{"body": body(at(shelf.Id))})
 	require.False(t, failed, text)
 	assert.Contains(t, text, shelf.Id.String())

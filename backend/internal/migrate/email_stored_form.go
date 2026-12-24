@@ -43,14 +43,13 @@ func goMigrations() []*goose.Migration {
 
 // Keys of the lines the email migration writes.
 const (
-	keyEmailsRewritten      = "emails_rewritten"
-	keyInvitesWithdrawn     = "invites_withdrawn"
-	keyConfirmationsDeleted = "confirmations_deleted"
-	keyCredentialsKept      = "credentials_kept"
-	keyResetsDeleted        = "password_resets_deleted"
-	keyInvitesLeft          = "invites_left"
-	keyReason               = "reason"
-	keyStoredFormKeptBy     = "stored_form_kept_by"
+	keyEmailsRewritten  = "emails_rewritten"
+	keyInvitesWithdrawn = "invites_withdrawn"
+	keyCredentialsKept  = "credentials_kept"
+	keyResetsDeleted    = "password_resets_deleted"
+	keyInvitesLeft      = "invites_left"
+	keyReason           = "reason"
+	keyStoredFormKeptBy = "stored_form_kept_by"
 )
 
 // Why a live credential keeps its old email (the reason of its line).
@@ -70,7 +69,7 @@ var errNotUTF8 = errors.New("the database is not in the UTF8 server encoding, wh
 // rules: NFC, and no domain label (after the last @) that starts with
 // "xn--". They do not compute the form: Go is the only authority on it, and
 // nothing here depends on the database's locale. The lower-case checks of
-// 00003, 00005 and 00008 stay.
+// 00003 and 00008 stay.
 //
 // The checks on credentials and invites are added NOT VALID: the rows that
 // exist are not checked, every row inserted or updated from now on is. That
@@ -86,21 +85,17 @@ var errNotUTF8 = errors.New("the database is not in the UTF8 server encoding, wh
 // credential it keeps, so that a link sent before it answers as an unknown
 // link instead of failing on the check, and such a member cannot ask for a
 // new one (the address they type finds no credential, or the other one).
-// Pending confirmations keep no old email, so their checks are validated.
 var emailStoredFormChecks = []struct {
 	table, name, check string
-	notValid           bool
 }{
-	{"public.credentials", "credentials_email_nfc", `retired_at IS NOT NULL OR email IS NFC NORMALIZED`, true},
-	{"public.credentials", "credentials_email_unicode_domain", `retired_at IS NOT NULL OR email !~ '@([^@.]*\.)*xn--[^@]*$'`, true},
-	{"public.invites", "invites_email_nfc", `deleted_at IS NOT NULL OR email IS NFC NORMALIZED`, true},
-	{"public.invites", "invites_email_unicode_domain", `deleted_at IS NOT NULL OR email !~ '@([^@.]*\.)*xn--[^@]*$'`, true},
-	{"public.pending_household_confirmations", "pending_household_confirmations_email_nfc", `email IS NFC NORMALIZED`, false},
-	{"public.pending_household_confirmations", "pending_household_confirmations_email_unicode_domain", `email !~ '@([^@.]*\.)*xn--[^@]*$'`, false},
+	{"public.credentials", "credentials_email_nfc", `retired_at IS NOT NULL OR email IS NFC NORMALIZED`},
+	{"public.credentials", "credentials_email_unicode_domain", `retired_at IS NOT NULL OR email !~ '@([^@.]*\.)*xn--[^@]*$'`},
+	{"public.invites", "invites_email_nfc", `deleted_at IS NOT NULL OR email IS NFC NORMALIZED`},
+	{"public.invites", "invites_email_unicode_domain", `deleted_at IS NOT NULL OR email !~ '@([^@.]*\.)*xn--[^@]*$'`},
 }
 
-// emailStoredForm rewrites the email of every row of credentials, invites
-// and pending_household_confirmations, retired and withdrawn rows included,
+// emailStoredForm rewrites the email of every row of credentials and
+// invites, retired and withdrawn rows included,
 // into its stored form, then adds the checks. In one transaction, with the
 // tables locked from the first statement, so that no other instance writes
 // an old form between the rewrite and the checks.
@@ -131,9 +126,6 @@ var emailStoredFormChecks = []struct {
 //     the account it would create could not sign in. An invite to withdraw
 //     in a household with no live owner, which only a hand edit can make,
 //     is left as it is and logged at Warn by its id.
-//   - Pending household confirmations may share an email (00005), so none
-//     is dropped for that; one whose email has no stored form is deleted, and
-//     its person can ask again.
 func emailStoredForm(ctx context.Context, tx *sql.Tx) error {
 	var encoding string
 	if err := tx.QueryRowContext(ctx, `SELECT pg_catalog.current_setting('server_encoding')`).Scan(&encoding); err != nil {
@@ -155,16 +147,8 @@ func emailStoredForm(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	rewritten += n
-	n, deleted, err := storeConfirmationEmails(ctx, tx)
-	if err != nil {
-		return err
-	}
-	rewritten += n
 	for _, c := range emailStoredFormChecks {
-		add := `ALTER TABLE ` + c.table + ` ADD CONSTRAINT ` + c.name + ` CHECK (` + c.check + `)`
-		if c.notValid {
-			add += ` NOT VALID`
-		}
+		add := `ALTER TABLE ` + c.table + ` ADD CONSTRAINT ` + c.name + ` CHECK (` + c.check + `) NOT VALID`
 		if _, err := tx.ExecContext(ctx, add); err != nil {
 			return fmt.Errorf("add a check of the stored form: %w", err)
 		}
@@ -174,7 +158,7 @@ func emailStoredForm(ctx context.Context, tx *sql.Tx) error {
 	}
 	observability.FromContext(ctx).LogAttrs(ctx, slog.LevelInfo, "emails put in their stored form",
 		slog.Int(keyEmailsRewritten, rewritten), slog.Int(keyCredentialsKept, kept), slog.Int(keyResetsDeleted, resets),
-		slog.Int(keyInvitesWithdrawn, withdrawn), slog.Int(keyInvitesLeft, left), slog.Int(keyConfirmationsDeleted, deleted))
+		slog.Int(keyInvitesWithdrawn, withdrawn), slog.Int(keyInvitesLeft, left))
 	return nil
 }
 
@@ -203,7 +187,7 @@ func openEmailTables(ctx context.Context, tx *sql.Tx) ([]string, error) {
 	if _, err := tx.ExecContext(ctx, `SET LOCAL search_path = pg_catalog, pg_temp`); err != nil {
 		return nil, fmt.Errorf("set the search path: %w", err)
 	}
-	tables := []string{"public.credentials", "public.invites", "public.pending_household_confirmations", "public.members", "public.password_resets"}
+	tables := []string{"public.credentials", "public.invites", "public.members", "public.password_resets"}
 	for _, table := range tables {
 		if _, err := tx.ExecContext(ctx, `ALTER TABLE `+table+` NO FORCE ROW LEVEL SECURITY`); err != nil {
 			return nil, fmt.Errorf("open a table to its owner: %w", err)
@@ -436,43 +420,4 @@ func later(sent, created time.Time, id string, otherSent, otherCreated time.Time
 	default:
 		return id > otherID
 	}
-}
-
-func storeConfirmationEmails(ctx context.Context, tx *sql.Tx) (rewritten, deleted int, err error) {
-	type row struct {
-		token []byte
-		email string
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT token_hash, email FROM public.pending_household_confirmations ORDER BY token_hash`)
-	if err != nil {
-		return 0, 0, fmt.Errorf("read the household confirmations: %w", err)
-	}
-	var all []row
-	for rows.Next() {
-		var r row
-		if err := rows.Scan(&r.token, &r.email); err != nil {
-			_ = rows.Close()
-			return 0, 0, fmt.Errorf("read the household confirmations: %w", err)
-		}
-		all = append(all, r)
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
-		return 0, 0, fmt.Errorf("read the household confirmations: %w", err)
-	}
-	for _, r := range all {
-		form, err := service.StoredEmail(r.email)
-		switch {
-		case err != nil:
-			if _, err := tx.ExecContext(ctx, `DELETE FROM public.pending_household_confirmations WHERE token_hash = $1`, r.token); err != nil {
-				return 0, 0, fmt.Errorf("delete a household confirmation: %w", err)
-			}
-			deleted++
-		case form != r.email:
-			if _, err := tx.ExecContext(ctx, `UPDATE public.pending_household_confirmations SET email = $1 WHERE token_hash = $2`, form, r.token); err != nil {
-				return 0, 0, fmt.Errorf("store a household confirmation's email: %w", err)
-			}
-			rewritten++
-		}
-	}
-	return rewritten, deleted, nil
 }

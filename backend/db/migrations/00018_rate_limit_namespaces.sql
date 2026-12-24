@@ -1,7 +1,6 @@
 -- +goose Up
 -- Each counter in rate_limits says which flow it belongs to (its namespace:
--- household creation request, joining by invite, failed agent token, ...),
--- so that the ceiling (counters.max-rows) applies to each flow on its own and
+-- joining by invite, failed agent token, ...), so that the ceiling (counters.max-rows) applies to each flow on its own and
 -- one flow's rows never hold up another's. The key is a hash and does not
 -- tell.
 --

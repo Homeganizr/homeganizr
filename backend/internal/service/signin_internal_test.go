@@ -269,7 +269,7 @@ func TestASignInWithTheRightPasswordIsCountedOnlyWhenRefused(t *testing.T) {
 			c.set(f, th, cancel)
 			// A transaction whose work runs and then commits, in a context
 			// that may since have been cancelled.
-			pass := confirmationLookupFunc(func(ctx context.Context, fn func(context.Context) error) error {
+			pass := txFunc(func(ctx context.Context, fn func(context.Context) error) error {
 				if err := ctx.Err(); err != nil {
 					return err
 				}
@@ -308,3 +308,8 @@ func TestASignInWithTheRightPasswordIsCountedOnlyWhenRefused(t *testing.T) {
 		})
 	}
 }
+
+// txFunc is a transaction made of one function.
+type txFunc func(context.Context, func(context.Context) error) error
+
+func (f txFunc) Do(ctx context.Context, fn func(context.Context) error) error { return f(ctx, fn) }

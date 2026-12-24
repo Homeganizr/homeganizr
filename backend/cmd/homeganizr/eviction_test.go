@@ -3,13 +3,14 @@ package main
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/homeganizr/homeganizr/backend/internal/api/gen"
 )
 
 // Tests of "Evict stale counter rows instead of refusing sign-in when the
@@ -80,9 +81,8 @@ func TestPausesSurviveATurnoverOfTheTable(t *testing.T) {
 	cfg := proxiedConfig()
 	cfg.Counters.MaxRows = 9
 	cfg.SignIn.EmailLimit = 6
-	s := newAppStack(t, cfg)
-	s.createHousehold(t, "ada@example.com", "en")
-	s.createHousehold(t, "bea@example.com", "en")
+	s := newInviteAppStack(t, cfg)
+	s.inviteMember(t, membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}, "Bea", "bea@example.com")
 	f := &flooder{s: s}
 
 	// A pair: five wrong tries for Ada from one address.
@@ -200,31 +200,6 @@ func TestSignInsAtTheCeilingAtOnce(t *testing.T) {
 	assert.LessOrEqual(t, s.rows(t, "sign_in_throttles"), ceiling+3*workers+1, "bounded overshoot")
 }
 
-// A household's invite-mail limit holds through a turnover of the flow's
-// rows driven by other households' invitations.
-func TestAHouseholdsInviteMailLimitSurvivesATurnover(t *testing.T) {
-	t.Parallel()
-	cfg := appConfig(testHTTPConfig())
-	cfg.Counters.MaxRows = 12 // the households' own protected rows count too: each has its minute, hour and day, and the deployment has one
-	cfg.Invites.HouseholdMailLimit = 2
-	s := newInviteAppStack(t, cfg)
-	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
-	ada.invite(t, "Kim", "kim@example.com")
-	s.mailbox.receive(t)
-	ada.invite(t, "Lou", "lou@example.com")
-	s.mailbox.receive(t)
-
-	for i := range 3 {
-		other := membersAPI{s, s.createHousehold(t, fmt.Sprintf("owner%d@example.com", i), "en")}
-		other.invite(t, "Guest", fmt.Sprintf("guest%d@example.com", i))
-		s.mailbox.receive(t)
-	}
-	assert.Less(t, s.namespaceUnprotectedRows(t, "invites"), 5, "the flow turned over: five addresses were counted")
-	assert.LessOrEqual(t, s.namespaceRows(t, "invites"), s.protectedNamespaceRows(t, "invites")+1, "the protected counters and the newest address")
-	requireRefusal(t, ada.do(t, http.MethodPost, "/api/v1/invites", inviteBody(t, "Max", "max@example.com")), http.StatusTooManyRequests, "too_many_requests")
-	s.noMail(t)
-}
-
 // protectedNamespaceRows counts the protected rows of one flow.
 func (s appStack) protectedNamespaceRows(t *testing.T, namespace string) int {
 	t.Helper()
@@ -233,12 +208,11 @@ func (s appStack) protectedNamespaceRows(t *testing.T, namespace string) int {
 	return n
 }
 
-// Which counters name something that exists: a live link, a household, a
+// Which counters name something that exists: a live link, the household, a
 // member's email, and nothing a requester can type freely.
 func TestWhichCountersAreProtected(t *testing.T) {
 	t.Parallel()
-	cfg := proxiedConfig()
-	s := newAppStack(t, cfg)
+	s := newInviteAppStack(t, proxiedConfig())
 	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
 	// A request for an address nobody has, and one for a member's: nothing
 	// in a reset request is protected, so that nothing tells them apart.
@@ -246,15 +220,11 @@ func TestWhichCountersAreProtected(t *testing.T) {
 	s.askedReset(t, "ada@example.com", "X-Forwarded-For", "10.1.0.2")
 	resetToken(t, s.mailbox.receive(t))
 	assert.Zero(t, s.protectedNamespaceRows(t, "password_reset_request"))
-	// A household creation request: address and recipient, whoever they are.
-	s.completeSignup(t, "Bea", "bea@example.com", testPassword, "Europe/Paris", "en")
-	assert.Zero(t, s.protectedNamespaceRows(t, "request_household_confirmation"))
-	assert.Equal(t, 2, s.protectedNamespaceRows(t, "confirm_household"), "the live link of each of the two households, and nothing else")
-	// An invite: the household's minute with the mailbox, its hour and its
-	// day, and the deployment's hour, not the deployment-wide mailbox.
-	ada.invite(t, "Kim", "kim@example.com")
-	assert.Equal(t, 4, s.protectedNamespaceRows(t, "invites"))
-	assert.Equal(t, 1, s.namespaceUnprotectedRows(t, "invites"))
+	// An invite: the mailbox's minute, the household's hour and its day.
+	s.inviteMember(t, ada, "Kim", "kim@example.com")
+	assert.Equal(t, 3, s.protectedNamespaceRows(t, "invites"))
+	assert.Zero(t, s.namespaceUnprotectedRows(t, "invites"))
+	assert.Equal(t, 1, s.protectedNamespaceRows(t, "accept_invite"), "the live link, and nothing else")
 }
 
 // liveFillers fills a flow of rate_limits with n counters of other people
@@ -276,47 +246,19 @@ func (s appStack) liveFillers(t *testing.T, namespace string, n int) {
 func TestACooldownSurvivesNewAddressTrafficAtTheCeiling(t *testing.T) {
 	t.Parallel()
 	cfg := proxiedConfig()
-	cfg.Counters.MaxRows = 8
+	cfg.Counters.MaxRows = 12
 	s := newAppStack(t, cfg)
-	s.liveFillers(t, "request_household_confirmation", 8)
-	signup := func(addr, email string) *httptest.ResponseRecorder {
-		return s.call(t, http.MethodPost, requestConfirmationPath, householdBody(t, "Ada", email, testPassword, "Europe/Paris"), "X-Forwarded-For", addr)
-	}
+	s.createHousehold(t, "ada@example.com", "en")
+	s.liveFillers(t, "password_reset_request", 12)
 
-	acceptedSignup(t, signup(home, "victim@example.com"))
-	confirmationToken(t, s.mailbox.receive(t))
+	s.askedReset(t, "ada@example.com", "X-Forwarded-For", home)
+	resetToken(t, s.mailbox.receive(t))
 	for i := range 2 { // fewer than the ceiling's worth of counters since the cooldown started
-		acceptedSignup(t, signup(fmt.Sprintf("10.20.0.%d", i+1), fmt.Sprintf("other%d@example.com", i)))
-		confirmationToken(t, s.mailbox.receive(t))
+		s.askedReset(t, fmt.Sprintf("other%d@example.com", i), "X-Forwarded-For", fmt.Sprintf("10.20.0.%d", i+1))
 	}
-	require.LessOrEqual(t, s.namespaceUnprotectedRows(t, "request_household_confirmation"), 8+2, "the flow is at its ceiling and turning over")
+	require.LessOrEqual(t, s.namespaceUnprotectedRows(t, "password_reset_request"), 12+3, "the flow is at its ceiling and turning over")
 
-	acceptedSignup(t, signup("10.20.1.1", "victim@example.com"))
-	s.noMail(t)
-}
-
-// The same for the deployment-wide minute of an invited address: other
-// households' invitations at the ceiling do not erase it, so a third
-// household inviting the same address inside the minute sends nothing.
-func TestAnInviteCooldownSurvivesOtherInvitationsAtTheCeiling(t *testing.T) {
-	t.Parallel()
-	cfg := appConfig(testHTTPConfig())
-	cfg.Counters.MaxRows = 14 // the households' own rows count against it too
-	s := newInviteAppStack(t, cfg)
-	owners := make([]membersAPI, 4)
-	for i := range owners {
-		owners[i] = membersAPI{s, s.createHousehold(t, fmt.Sprintf("owner%d@example.com", i), "en")}
-	}
-	s.liveFillers(t, "invites", 14)
-	s.clock.Advance(11 * time.Second) // the ceiling counts the table again
-
-	owners[0].invite(t, "Kim", "kim@example.com")
-	s.mailbox.receive(t)
-	for i := 1; i <= 2; i++ {
-		owners[i].invite(t, "Guest", fmt.Sprintf("guest%d@example.com", i))
-		s.mailbox.receive(t)
-	}
-	owners[3].invite(t, "Kim", "kim@example.com")
+	s.askedReset(t, "ada@example.com", "X-Forwarded-For", "10.20.1.1")
 	s.noMail(t)
 }
 
@@ -387,31 +329,24 @@ func TestASignInTryLeavesTheSameCountForAMemberAndAnUnknownEmail(t *testing.T) {
 	assert.Equal(t, ut, mt)
 }
 
-// Households of an outsider's own cannot fill the invites flow with counters
-// that nobody can evict: the household-and-recipient counters they leave
-// behind are protected, but once their minute is over they count nothing and
-// are evicted like any other, so another household's invite still goes out.
+// Protected counters cannot fill the invites flow for good: once a mailbox's
+// minute is over its counter counts nothing and is evicted like any other, so
+// the next invite still goes out.
 func TestProtectedInviteCountersWhoseWindowIsOverDoNotFillTheFlow(t *testing.T) {
 	t.Parallel()
 	cfg := appConfig(testHTTPConfig())
-	cfg.Counters.MaxRows = 20
+	cfg.Counters.MaxRows = 6
 	s := newInviteAppStack(t, cfg)
-	victim := membersAPI{s, s.createHousehold(t, "victim@example.com", "en")}
-	attackers := make([]membersAPI, 3)
-	for i := range attackers {
-		attackers[i] = membersAPI{s, s.createHousehold(t, fmt.Sprintf("attacker%d@example.com", i), "en")}
-	}
-	for i := 1; i <= 4; i++ {
-		attackers[0].invite(t, "G", fmt.Sprintf("e%d@catch.example", i))
+	ada := membersAPI{s, s.createHousehold(t, "ada@example.com", "en")}
+	var guest gen.Invite
+	for i := range 4 {
+		guest = ada.invite(t, "G", fmt.Sprintf("guest%d@example.com", i))
 		s.mailbox.receive(t)
 	}
-	for i := 1; i <= 4; i++ {
-		attackers[1].invite(t, "G", fmt.Sprintf("e%d@catch.example", i))
-	}
-	attackers[2].invite(t, "G", "e1@catch.example")
-	require.Equal(t, 16, s.protectedNamespaceRows(t, "invites"), "the flow is nearly all protected counters")
+	require.Equal(t, 6, s.protectedNamespaceRows(t, "invites"), "four mailboxes, the hour and the day: the flow is full of protected counters")
 
-	s.clock.Advance(2*time.Minute + 11*time.Second) // every minute window is over; the ceiling counts again
-	victim.invite(t, "Kim", "kim@example.com")
+	s.clock.Advance(2*time.Minute + 11*time.Second) // every minute is over; the ceiling counts again
+	ada.withdraw(t, guest.Id)                       // the household is full
+	ada.invite(t, "Kim", "kim@example.com")
 	s.mailbox.receive(t)
 }

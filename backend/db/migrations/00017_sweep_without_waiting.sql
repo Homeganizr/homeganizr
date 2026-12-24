@@ -25,7 +25,7 @@
 -- (the migration role, which is not a superuser): without this policy the
 -- sweep would see the expired sessions but lock, and so delete, none. Only
 -- the owner gets it, for expired sessions alone, in the form of the other two
--- sweeps' lock policies (00005, 00016). It lets the owner lock an expired
+-- sweeps' lock policies (00016). It lets the owner lock an expired
 -- session of any household. Its own WITH CHECK passes no row, but PostgreSQL
 -- ORs permissive UPDATE policies, so with the checks of sessions_household
 -- or sessions_presented_renew (00003, every role) the owner could in

@@ -54,8 +54,8 @@ void main() {
   String? sent() => record.carriedTo(Uri.parse(origin)).header;
 
   test('a request carries the cookies and the name of the app, and nothing that only a browser sends', () async {
-    answer = (request) => reply(request, 200, {'open': true});
-    await container.read(apiProvider).session.getHouseholdCreation();
+    answer = (request) => reply(request, 204, null);
+    await container.read(apiProvider).session.getSetup();
     final headers = requests.single.headers;
     expect(headers['cookie'], ['homeganizr_session=a1; homeganizr_devices=x']);
     expect(headers['user-agent'], [matches(RegExp(r'^Homeganizr/dev \((iPhone|iPad|Android)\)$'))]);
@@ -76,7 +76,7 @@ void main() {
   test('neither the answer nor a failure shows a cookie to the app', () async {
     answer = (request) => reply(request, 200, {'open': true}, cookies: ['homeganizr_session=b2; Path=/']);
     final dio = container.read(dioProvider);
-    final response = await dio.get<Object?>('/api/v1/household-creation');
+    final response = await dio.get<Object?>('/api/v1/things');
     expect(response.headers.map.keys, isNot(contains('set-cookie')));
     expect('${response.requestOptions.headers}', isNot(contains('a1')));
 
@@ -97,7 +97,7 @@ void main() {
     });
     answer = (request) => request.response.redirect(Uri.parse('http://127.0.0.1:${other.port}/'));
 
-    await expectLater(container.read(apiProvider).session.getHouseholdCreation(), throwsA(isA<UnexpectedAnswer>()));
+    await expectLater(container.read(apiProvider).session.getSetup(), throwsA(isA<UnexpectedAnswer>()));
     await expectLater(sendAtOnce(container.read(_raw), 'GET', '/api/v1/me'), throwsA(isA<UnexpectedAnswer>()));
     await expectLater(fetchBytes(container.read(dioProvider), '/api/v1/pictures/a'), throwsA(isA<UnexpectedAnswer>()));
     final lost = Completer<void>();
@@ -199,7 +199,8 @@ void main() {
         }
         await request.response.close();
       };
-      expect((await container.read(apiProvider).session.getHouseholdCreation()).open, isTrue);
+      final answered = await container.read(dioProvider).get<Object?>('/api/v1/things');
+      expect(answered.data, {'open': true});
     });
 
     test('and a picture on a slow line has longer', () async {

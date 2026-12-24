@@ -213,6 +213,19 @@ func (q *Queries) HoldHousehold(ctx context.Context, id uuid.UUID) (uuid.UUID, e
 	return id_2, err
 }
 
+const householdExists = `-- name: HouseholdExists :one
+SELECT public.household_exists()::boolean AS found
+`
+
+// Identity transaction, before any household is named: through the owner's
+// function, which says only whether there is one (00032).
+func (q *Queries) HouseholdExists(ctx context.Context) (bool, error) {
+	row := q.db.QueryRow(ctx, householdExists)
+	var found bool
+	err := row.Scan(&found)
+	return found, err
+}
+
 const householdsToRollForward = `-- name: HouseholdsToRollForward :many
 SELECT id::uuid AS id FROM public.households_to_roll_forward() AS id
 `

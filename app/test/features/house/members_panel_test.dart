@@ -364,7 +364,6 @@ void main() {
     (409, 'household_full', 'A household holds up to five people for now.', 'email'),
     (429, 'too_many_requests', _wait, 'email'),
     (429, 'invite_daily_limit', 'No more invites can be sent from this household today. Try again tomorrow.', 'email'),
-    (429, 'invite_mail_paused', 'Invite emails are paused for a little while. Try again in an hour.', 'email'),
     (429, 'a_new_limit', _wait, 'email'),
     (500, 'internal', 'That did not work. Try again in a moment.', 'email'),
   ]) {

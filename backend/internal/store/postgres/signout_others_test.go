@@ -16,18 +16,17 @@ import (
 
 // Signing out everywhere else marks every device of the member but one, with
 // when and by whom, and erases the marker hashes, in one statement; a device of
-// another member of the household, or of another household, is untouched, and
+// another member is untouched, and
 // the household of the transaction is the only one the function serves.
 func TestSigningOutOtherDevicesMarksThemInOneStatement(t *testing.T) {
 	d := newTenancyDB(t)
 	a, ada := d.household(t, "a@example.com")
-	b, bea := d.household(t, "b@example.com")
+	b := newID() // another household than the one there is
 	pat := d.addMember(t, a, "Pat", "yellow")
 	keep, _ := d.device(t, a, ada, "ada keep")
 	second, _ := d.device(t, a, ada, "ada second")
 	third, _ := d.device(t, a, ada, "ada third")
 	patDevice, _ := d.device(t, a, pat, "pat")
-	beaDevice, _ := d.device(t, b, bea, "bea")
 	repo := NewDeviceRepository()
 	at := time.Now().UTC().Truncate(time.Microsecond)
 
@@ -46,7 +45,7 @@ func TestSigningOutOtherDevicesMarksThemInOneStatement(t *testing.T) {
 	got, err := call[bool](t, d, b, `SELECT public.sign_out_other_devices($1, $2, $3, now())`, a, ada, keep)
 	require.NoError(t, err)
 	assert.False(t, got)
-	for _, id := range []uuid.UUID{keep, second, third, patDevice, beaDevice} {
+	for _, id := range []uuid.UUID{keep, second, third, patDevice} {
 		removed, _, _ := state(id)
 		assert.False(t, removed, "nothing was changed")
 	}
@@ -61,7 +60,7 @@ func TestSigningOutOtherDevicesMarksThemInOneStatement(t *testing.T) {
 		assert.Equal(t, ada, *by, "removed by the member")
 		assert.True(t, erased, "a marked device can never match a marker again")
 	}
-	for name, id := range map[string]uuid.UUID{"the asking device": keep, "another member's": patDevice, "another household's": beaDevice} {
+	for name, id := range map[string]uuid.UUID{"the asking device": keep, "another member's": patDevice} {
 		removed, _, erased := state(id)
 		assert.False(t, removed, name)
 		assert.False(t, erased, name)
@@ -173,15 +172,14 @@ func TestRenewingASessionNeverPassesItsAbsoluteEnd(t *testing.T) {
 func TestEveryOneOfAMembersSessionsEnds(t *testing.T) {
 	d := newTenancyDB(t)
 	a, ada := d.household(t, "a@example.com")
-	b, bea := d.household(t, "b@example.com")
+	b := newID() // another household than the one there is
 	pat := d.addMember(t, a, "Pat", "yellow")
 	device, _ := d.device(t, a, ada, "ada")
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	withDevice, without, patSession, beaSession := sessionHash("with"), sessionHash("without"), sessionHash("pat"), sessionHash("bea")
+	withDevice, without, patSession := sessionHash("with"), sessionHash("without"), sessionHash("pat")
 	d.insertSession(t, a, ada, &device, withDevice, now, now.Add(time.Hour))
 	d.insertSession(t, a, ada, nil, without, now, now.Add(time.Hour))
 	d.insertSession(t, a, pat, nil, patSession, now, now.Add(time.Hour))
-	d.insertSession(t, b, bea, nil, beaSession, now, now.Add(time.Hour))
 	repo := NewSessionRepository()
 
 	require.NoError(t, d.inHousehold(t, a, func(ctx context.Context) error {
@@ -192,8 +190,6 @@ func TestEveryOneOfAMembersSessionsEnds(t *testing.T) {
 		s, err = repo.Find(ctx, without)
 		require.NoError(t, err)
 		assert.Equal(t, uuid.Nil, s.DeviceID)
-		_, err = repo.Find(ctx, beaSession)
-		assert.ErrorIs(t, err, store.ErrNotFound, "another household's session is not seen")
 		return nil
 	}))
 	var ended []store.EndedSession
@@ -208,8 +204,10 @@ func TestEveryOneOfAMembersSessionsEnds(t *testing.T) {
 		hashes = append(hashes, e.TokenHash)
 	}
 	assert.ElementsMatch(t, [][]byte{withDevice, without}, hashes)
-	assert.Equal(t, 2, count(t, t.Context(), d.superuser, `SELECT count(*) FROM sessions`), "Pat's and Bea's remain")
+	assert.Equal(t, 1, count(t, t.Context(), d.superuser, `SELECT count(*) FROM sessions`), "Pat's remains")
 	require.NoError(t, d.inHousehold(t, b, func(ctx context.Context) error {
+		_, err := repo.Find(ctx, patSession)
+		require.ErrorIs(t, err, store.ErrNotFound, "another household's session is not seen")
 		ended, err := repo.EndAllOf(ctx, pat)
 		require.NoError(t, err)
 		assert.Empty(t, ended, "another household's transaction cannot end a member's sessions")

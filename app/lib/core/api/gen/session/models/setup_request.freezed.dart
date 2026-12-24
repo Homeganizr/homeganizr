@@ -3,7 +3,7 @@
 // ignore_for_file: type=lint, type=warning, deprecated_member_use, deprecated_member_use_from_same_package
 // ignore_for_file: unused_element, deprecated_member_use, deprecated_member_use_from_same_package, use_function_type_syntax_for_parameters, unnecessary_const, avoid_init_to_null, invalid_override_different_default_values_named, prefer_expression_function_bodies, annotate_overrides, invalid_annotation_target, unnecessary_question_mark
 
-part of 'household_signup.dart';
+part of 'setup_request.dart';
 
 // **************************************************************************
 // FreezedGenerator
@@ -13,28 +13,28 @@ part of 'household_signup.dart';
 // dart format off
 T _$identity<T>(T value) => value;
 /// @nodoc
-mixin _$HouseholdSignup {
+mixin _$SetupRequest {
 
 
-/// Create a copy of HouseholdSignup
+/// Create a copy of SetupRequest
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
 @pragma('vm:prefer-inline')
-$HouseholdSignupCopyWith<HouseholdSignup> get copyWith => _$HouseholdSignupCopyWithImpl<HouseholdSignup>(this as HouseholdSignup, _$identity);
+$SetupRequestCopyWith<SetupRequest> get copyWith => _$SetupRequestCopyWithImpl<SetupRequest>(this as SetupRequest, _$identity);
 
 
 
 @override
 bool operator ==(Object other) {
-  final _this = this as HouseholdSignup;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is HouseholdSignup&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.email, _this.email) || other.email == _this.email)&&(identical(other.password, _this.password) || other.password == _this.password)&&(identical(other.timeZone, _this.timeZone) || other.timeZone == _this.timeZone));
+  final _this = this as SetupRequest;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SetupRequest&&(identical(other.code, _this.code) || other.code == _this.code)&&(identical(other.name, _this.name) || other.name == _this.name)&&(identical(other.email, _this.email) || other.email == _this.email)&&(identical(other.password, _this.password) || other.password == _this.password)&&(identical(other.timeZone, _this.timeZone) || other.timeZone == _this.timeZone)&&(identical(other.language, _this.language) || other.language == _this.language));
 }
 
 
 @override
 int get hashCode {
-  final _this = this as HouseholdSignup;
-  return Object.hash(runtimeType,_this.name,_this.email,_this.password,_this.timeZone);
+  final _this = this as SetupRequest;
+  return Object.hash(runtimeType,_this.code,_this.name,_this.email,_this.password,_this.timeZone,_this.language);
 }
 
 
@@ -42,11 +42,11 @@ int get hashCode {
 }
 
 /// @nodoc
-abstract mixin class $HouseholdSignupCopyWith<$Res>  {
-  factory $HouseholdSignupCopyWith(HouseholdSignup value, $Res Function(HouseholdSignup) _then) = _$HouseholdSignupCopyWithImpl;
+abstract mixin class $SetupRequestCopyWith<$Res>  {
+  factory $SetupRequestCopyWith(SetupRequest value, $Res Function(SetupRequest) _then) = _$SetupRequestCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(required: true, disallowNullValue: true) String name,@JsonKey(required: true, disallowNullValue: true) String email,@JsonKey(required: true, disallowNullValue: true) String password,@JsonKey(name: "time_zone", required: true, disallowNullValue: true) String timeZone
+@JsonKey(required: true, disallowNullValue: true) String code,@JsonKey(required: true, disallowNullValue: true) String name,@JsonKey(required: true, disallowNullValue: true) String email,@JsonKey(required: true, disallowNullValue: true) String password,@JsonKey(name: "time_zone", required: true, disallowNullValue: true) String timeZone,@JsonKey(required: true, disallowNullValue: true, fromJson: SetupRequest._read_language, toJson: SetupRequest._write_language) Language language
 });
 
 
@@ -54,30 +54,32 @@ $Res call({
 
 }
 /// @nodoc
-class _$HouseholdSignupCopyWithImpl<$Res>
-    implements $HouseholdSignupCopyWith<$Res> {
-  _$HouseholdSignupCopyWithImpl(this._self, this._then);
+class _$SetupRequestCopyWithImpl<$Res>
+    implements $SetupRequestCopyWith<$Res> {
+  _$SetupRequestCopyWithImpl(this._self, this._then);
 
-  final HouseholdSignup _self;
-  final $Res Function(HouseholdSignup) _then;
+  final SetupRequest _self;
+  final $Res Function(SetupRequest) _then;
 
-/// Create a copy of HouseholdSignup
+/// Create a copy of SetupRequest
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? name = null,Object? email = null,Object? password = null,Object? timeZone = null,}) {
-  return _then(HouseholdSignup(
-name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
+@pragma('vm:prefer-inline') @override $Res call({Object? code = null,Object? name = null,Object? email = null,Object? password = null,Object? timeZone = null,Object? language = null,}) {
+  return _then(SetupRequest(
+code: null == code ? _self.code : code // ignore: cast_nullable_to_non_nullable
+as String,name: null == name ? _self.name : name // ignore: cast_nullable_to_non_nullable
 as String,email: null == email ? _self.email : email // ignore: cast_nullable_to_non_nullable
 as String,password: null == password ? _self.password : password // ignore: cast_nullable_to_non_nullable
 as String,timeZone: null == timeZone ? _self.timeZone : timeZone // ignore: cast_nullable_to_non_nullable
-as String,
+as String,language: null == language ? _self.language : language // ignore: cast_nullable_to_non_nullable
+as Language,
   ));
 }
 
 }
 
 
-/// Adds pattern-matching-related methods to [HouseholdSignup].
-extension HouseholdSignupPatterns on HouseholdSignup {
+/// Adds pattern-matching-related methods to [SetupRequest].
+extension SetupRequestPatterns on SetupRequest {
 /// A variant of `map` that fallback to returning `orElse`.
 ///
 /// It is equivalent to doing:
