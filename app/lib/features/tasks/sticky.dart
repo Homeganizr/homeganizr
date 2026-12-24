@@ -16,6 +16,9 @@ class _RenderStickyArea extends RenderProxyBox {}
 
 /// Stays [top] below the top of the window while the page scrolls its [StickyArea] by, as `position: sticky` does. It
 /// needs a [StickyArea] and a scrolling page around it.
+///
+/// Put it right under the row or the column that fills the area. Another box around it would get no press once this one
+/// has moved out of it.
 class Sticky extends SingleChildRenderObjectWidget {
   const Sticky({super.key, this.top = 0, required Widget super.child});
 
@@ -189,11 +192,11 @@ class _StickyPartState extends State<StickyPart> {
           sortKey: const OrdinalSortKey(1),
           child: _UnderHead(head: _head, child: widget.child),
         ),
-        Semantics(
-          container: true,
-          explicitChildNodes: true,
-          sortKey: const OrdinalSortKey(0),
-          child: Sticky(
+        Sticky(
+          child: Semantics(
+            container: true,
+            explicitChildNodes: true,
+            sortKey: const OrdinalSortKey(0),
             child: KeyedSubtree(key: _head, child: widget.head),
           ),
         ),

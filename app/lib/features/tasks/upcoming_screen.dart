@@ -227,14 +227,14 @@ class _UpcomingScreenState extends ConsumerState<UpcomingScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 44,
           children: [
-            SizedBox(
-              width: 300,
-              child: side(
-                0,
-                label: texts.screensUpcomingAsideLabel,
-                Sticky(
-                  top: 28,
-                  child: Column(
+            Sticky(
+              top: 28,
+              child: SizedBox(
+                width: 300,
+                child: side(
+                  0,
+                  label: texts.screensUpcomingAsideLabel,
+                  Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     spacing: ArcadeSpace.s5,
                     children: [

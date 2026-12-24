@@ -256,6 +256,18 @@ void main() {
     await core.tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
   });
 
+  screenTest('a press on a heading that stays at the top never reaches the row under it', size: phone, (core) async {
+    core.server.handlers[_upcoming] = (_) => json(200, _long);
+    final router = await home.openList(core, '/upcoming', me: member());
+    final scroll = core.tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    final title = byId('link.task.2026-12-03/t-Task 5');
+    scroll.jumpTo(scroll.pixels + core.tester.getCenter(title).dy - 30);
+    await core.wait();
+    await core.tester.tapAt(core.tester.getCenter(title));
+    await core.wait();
+    expect(addressOf(router), '/upcoming');
+  });
+
   group('the calendar', () {
     screenTest(
       'it has whole weeks; a planned day is a key, today a link to Now, the others are texts',
@@ -308,6 +320,22 @@ void main() {
         expect(core.tester.getSemantics(byId('link.task.2026-12-05/t-Task 0')), isSemantics(isFocused: true));
       });
     }
+
+    screenTest('the filter and the calendar take presses after the page has moved by more than their height', (
+      core,
+    ) async {
+      core.server.handlers[_upcoming] = (_) => json(200, _long);
+      final router = await home.openList(core, '/upcoming', me: member());
+      for (final day in ['2026-12-07', '2026-12-05']) {
+        await core.tester.tap(byId('button.calendar.$day'));
+        await core.wait(const Duration(milliseconds: 100));
+        await core.wait(const Duration(seconds: 1));
+        expect(core.tester.getSemantics(byId('heading.$day')), isSemantics(isFocused: true));
+      }
+      await core.tester.tap(byId('choice.who.none'));
+      await core.wait();
+      expect(addressOf(router), '/upcoming?who=none');
+    });
 
     screenTest('a reader gets the calendar, then the dates in their order, also after a scroll', (core) async {
       core.server.handlers[_upcoming] = (_) => json(200, _long);
