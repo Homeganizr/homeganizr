@@ -1,6 +1,6 @@
 ---
 name: frontend-reviewer
-description: Reviews React changes for data flow, state placement, accessibility, token use and test quality. Read-only; reports findings. Use on any pull request touching web/.
+description: Reviews Flutter changes for data flow, state placement, accessibility, token use and test quality. Read-only; reports findings. Use on any pull request touching app/ or e2e/.
 model: sonnet
 skills:
   - frontend-reviewer

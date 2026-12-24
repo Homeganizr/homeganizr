@@ -1,6 +1,6 @@
 ---
 name: frontend-dev
-description: Implements the React side of a slice from the arcade mockups, with tests. Use for frontend implementation work in web/.
+description: Implements the Flutter side of a slice from the arcade mockups, with tests. Use for frontend implementation work in app/.
 model: sonnet
 skills:
   - frontend-dev

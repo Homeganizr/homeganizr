@@ -16,7 +16,7 @@ If you are an agent, read the section "If you work for an outside contributor" i
 1. **Work from an issue.** Pick an open issue, or open one and wait for an answer before you write code. One pull request fixes one issue. It does what the issue asks, and nothing more.
 2. **Read the rules.** [`AGENTS.md`](AGENTS.md) is the short list. [`docs/architecture.md`](docs/architecture.md) describes the structure and the conventions. [`docs/product.md`](docs/product.md) is the source of truth for behaviour. [`docs/development.md`](docs/development.md) says how to run the project: tools come from `mise`, services from Docker.
 3. **Bring a test that fails without your change.** A fix without one is sent back.
-4. **Run the checks.** `mise run fmt`, `mise run lint` and `mise run test` must pass. The API contract comes first: change `api/openapi.yaml`, run `mise run generate`, then write code. Do not edit generated files.
+4. **Run the checks.** `mise run fmt`, `mise run lint` and `mise run test` must pass. The API contract comes first: change `api/openapi.yaml`, run `mise run generate`, then write code. Do not edit generated files by hand: a new text or provider in the app changes files in `gen/` folders and `*.g.dart` files, which `mise run generate` makes and you commit.
 5. **Keep numbers out of files.** No issue or pull request number in code, comments, test names or documentation. They are fine in the pull request title and description. End the description with `Fixes #<number>` for the issue.
 
 ## What to expect from us

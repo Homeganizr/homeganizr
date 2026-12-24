@@ -2,9 +2,9 @@
 
 # homeganizr
 
-A web app for running a house: household tasks with flexible scheduling, and no blame.
+An app for running a house: household tasks with flexible scheduling, and no blame. It is written in Flutter: it runs in a browser, and on phones and tablets.
 
-Members can create or join a household, manage members, schedule and act on tasks, and say where things are kept in a tree of places from Now and Upcoming. Tasks can be one-off or repeat after completion or on a calendar. All tasks is still a placeholder. The full screen inventory and planned features are in the [product specification](docs/product.md#screens-in-v1).
+Members can create or join a household, manage members, schedule and act on tasks, and say where things are kept in a tree of places from Now and Upcoming. Tasks can be one-off or repeat after completion or on a calendar. The full screen inventory and planned features are in the [product specification](docs/product.md#screens-in-v1).
 
 ## Getting started
 
@@ -19,18 +19,18 @@ mise run migrate
 mise run dev
 ```
 
-`mise run db:up` starts PostgreSQL, Valkey and Mailpit. In the main checkout, open the app at <http://localhost:5173> and the Mailpit inbox at <http://localhost:8025>. The backend listens on port 8080. In a linked worktree, use the URLs printed by setup. That task writes the worktree's Compose project and port settings to `.env`, so copy the example first and keep the generated file afterward.
+`mise run db:up` starts PostgreSQL, Valkey and Mailpit. In the main checkout, open the app at <http://localhost:5180> and the Mailpit inbox at <http://localhost:8025>. The backend listens on port 8080. In a linked worktree, use the URLs printed by setup. That task writes the worktree's Compose project and port settings to `.env`, so copy the example first and keep the generated file afterward.
 
 ### Common tasks
 
 | Task | What it does |
 |---|---|
-| `mise run generate` | Regenerates API types, MCP tools, typed SQL, repository wrappers and the other generated files. |
-| `mise run test` | Runs the backend tests through gotestsum (one line per package, failures grouped at the end), then the web tests. |
-| `mise run lint`, `mise run build` | Checks and builds the Go backend and React app. Lint includes TypeScript checking; build does not. |
+| `mise run generate` | Regenerates API types, MCP tools, typed SQL, repository wrappers, the app's API client, texts and providers, and the other generated files. |
+| `mise run test` | Runs the backend tests through gotestsum (one line per package, failures grouped at the end), then the Flutter app's tests, then the tests of the CI scripts. |
+| `mise run lint`, `mise run build` | Checks the Go backend, the browser tests and the Flutter app; builds the Flutter app, then the server with the app inside. |
 | `mise run check-generated` | Fails if generated code is out of step with its sources. |
 | `mise run secrets` | Scans the working tree and history reachable from `HEAD`. The hook enabled by setup scans staged changes. |
-| `mise run e2e:install`, `mise run e2e` | Installs the test browser inside the project, then runs the browser tests against a real database and backend (needs Docker). |
+| `mise run e2e:install`, `mise run e2e` | Installs the test browser inside the project, then runs the browser tests against the release build inside the real server, with a real database (needs Docker). Run `e2e:install` again after each `setup`. |
 | `mise run obs:up` | Starts the shared development observability stack from the main checkout. |
 | `mise run db:down` | Removes this checkout's Compose containers and network. Keeps their data volumes. |
 
@@ -55,7 +55,9 @@ The `docs/` folder is an Obsidian vault and plain Markdown; start at [docs/index
 |---|---|
 | `api/` | The OpenAPI contract. Every change starts here. |
 | `backend/` | The Go server. |
-| `web/` | The React app. |
+| `app/` | The Flutter app. Start at `app/README.md`. |
+| `e2e/` | The browser tests. |
+| `deploy/` | The Docker Compose stack for running the app on one host. |
 | `ops/` | Configuration for the observability services. |
 | `docs/` | Product and design documentation. |
 | `design/mockups/` | Static HTML mockups, one folder per design direction. |

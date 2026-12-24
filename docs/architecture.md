@@ -1,6 +1,6 @@
 # Homeganizr — architecture
 
-Status: The Go API and React app serve the [[product#Screens in v1|implemented screens]]. Household isolation, live updates, the scheduling engine and operator observability are in use. A member's agent uses the household through [[mcp#Member access|MCP with a personal access token]].
+Status: The Go API and the Flutter app serve the [[product#Screens in v1|implemented screens]]. Household isolation, live updates, the scheduling engine and operator observability are in use. A member's agent uses the household through [[mcp#Member access|MCP with a personal access token]].
 
 This note describes the backend's layers, conventions and dependencies. The linked notes cover the parts that have their own rules.
 
@@ -28,7 +28,7 @@ This note describes the backend's layers, conventions and dependencies. The link
 | R5 | Every change that another screen needs to know about is pushed over WebSocket, to one member or to the whole household. | Owner |
 | R6 | Mainstream, proven languages and frameworks only. | Owner |
 | R7 | Clear layering with standard patterns: repositories, and a cache layer around database reads that may start as a pass-through. | Owner |
-| R8 | Colours are driven by CSS variables so that colour variants can be offered later by swapping variable values. | Owner |
+| R8 | Colours are driven by semantic colour roles (`app/lib/design/tokens.dart`) so that colour variants can be offered later by swapping the values behind them. | Owner |
 | R9 | Development does not pollute the local system: tools come from mise, services from Docker. | Owner |
 | R10 | The Docker setup includes the database, Redis or an open-source fork, Grafana and Loki. | Owner |
 | R11 | The owner can track the app's performance, including database query performance through a dedicated repository layer. | Owner |
@@ -117,8 +117,8 @@ Wiring, at startup, from configuration:
 ## HTTP server rules
 
 - The public HTTP router sets `Cache-Control: no-store` on responses for `/api` and paths under `/api/`, including refusals and errors.
-- The same server serves the web app, built into the binary (`backend/internal/webui/`), on the same address as the API. It never answers inside `/api` or `/mcp`: an unknown path there gets the API's own not-found answer. A `GET` for any other path that is no file answers the page, so that a reload on a client route works. A missing file under `assets/` answers 404 and never the page, so a stale script never receives HTML.
-- Caching of the web app: files under `assets/` have a hash in their name and are sent with `public, max-age=31536000, immutable`; the page (`index.html`) with `no-store`; any other file with `no-cache`. Web responses carry `X-Content-Type-Options: nosniff`; the page also carries `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`. There is no Content-Security-Policy yet; the built page has no inline script or style, so one would fit.
+- The same server serves the web app, built into the binary (`backend/internal/webui/`), on the same address as the API. It never answers inside `/api` or `/mcp`: an unknown path there gets the API's own not-found answer. A `GET` for any other path that is no file answers the page, so that a reload on a client route works. A missing file answers 404 with `no-store` and never the page, so a stale script or a missing font never receives HTML: that is any path below a top folder of the build, and any path whose last part has a dot.
+- Caching of the web app: Flutter's build does not put a hash in every file name, so every file, the page (`index.html`) included, is sent with `no-cache` and an `ETag` made from its content, and answers 304 when the browser's copy matches, also when a compressing proxy has turned the tag into its weak form. Only `fallback_fonts/**`, whose names carry a version and a hash, is sent with `public, max-age=31536000, immutable`. There is no service worker, so none can keep an old build alive after an upgrade. Web responses carry `X-Content-Type-Options: nosniff`; the page also carries `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and a Content-Security-Policy. The policy is `pagePolicy` in `backend/internal/webui/webui.go`, with the reason for each line beside it: everything comes from the app's own origin, scripts may run WebAssembly (the app and its drawing engine are compiled to it), images and frames may be `blob:` (pictures being chosen, and the label, which is printed from a hidden frame), and nothing may frame the page. A loosening of it is explained in that file. The first visit transfers about 3.9 MB compressed and a second visit about 5 KB (measured on the production stack, 2026-12-24).
 - A binary built without the web files serves the API only. At start it logs `serving the web app built into the binary` or `no web app is built in: serving the API only`.
 - Every request gets a server-generated request id. The server ignores incoming `X-Request-Id` headers.
 - The server sets read, write and idle timeouts, a header size limit (64 KiB), a body size limit (1 MiB) and a per-request deadline (15 s). All are configuration (`http.*`).
@@ -148,7 +148,7 @@ Wiring, at startup, from configuration:
 | Migrations | goose. Plain SQL files, and a Go migration where rows must be rewritten by a rule that lives in Go ([[tenancy#The stored form of an email]]) |
 | WebSocket | `github.com/coder/websocket` |
 | Logging | `log/slog` from the standard library, JSON output |
-| Translations | go-i18n on the server; i18next with react-i18next in the browser |
+| Translations | go-i18n on the server. In the app, catalogues in i18next's JSON format, turned into ARB files and Dart by `app/tool/l10n.dart` and `flutter gen-l10n` ([[translations]]) |
 | Identifiers | UUID version 7 for stored domain IDs. Request IDs use `uuid.NewString()`. |
 | Passwords and sessions | Passwords use Argon2id from `golang.org/x/crypto`. PostgreSQL holds hashes of opaque session tokens. |
 | Scheduling engine | Written in the project on the standard `time` package. No recurrence library: the rule set is small and "repeats after completion" is not something those libraries model. |
@@ -157,17 +157,17 @@ Wiring, at startup, from configuration:
 | Go tests | Standard `testing` with `github.com/stretchr/testify`. Database tests create scratch databases on the configured PostgreSQL server. |
 | Go test runner | gotestsum, a wrapper around `go test`, pinned in `mise.toml`. It prints one line per package and groups failures at the end, and writes the JUnit report CI publishes. |
 | Go lint | golangci-lint |
-| Frontend routing | React Router |
-| Frontend styling | Plain CSS with variables, in CSS modules. No component library. |
-| Frontend tests | Vitest with Testing Library; Playwright for browser tests, run in CI on `main` and on a pull request when asked with the `run-e2e` label |
+| Frontend routing | go_router, with addresses as paths |
+| Frontend styling | Flutter widgets and tokens of our own in `app/lib/design/`, on Material's base. No component library beyond it. |
+| Frontend tests | `flutter test` for widgets and logic; Playwright in Chromium for browser tests, in `e2e/`, run in CI on `main` and on a pull request when asked with the `run-e2e` label |
 | Fonts | Self-hosted through `@fontsource` (Bungee, Silkscreen, Atkinson Hyperlegible); nothing is loaded from a third party at runtime |
-| Frontend build | Vite, React, TypeScript |
-| Client code generation | openapi-typescript for types, openapi-fetch as the typed client |
-| Runtime validation in the browser | Zod, with schemas generated from `api/openapi.yaml` by `@hey-api/openapi-ts` (Zod plugin only, version pinned exactly). Used for WebSocket messages; forms later. |
-| Server data in the browser | TanStack Query |
+| Frontend build | Flutter and Dart, pinned in `mise.toml`; the release build is `app/tool/release.sh`. The app targets the web, iOS and Android from one codebase; see `app/README.md`. |
+| Client code generation | `swagger_parser` makes a dio client with freezed types from `api/openapi.yaml`; `build_runner` makes the providers and JSON code |
+| Reading server data in the app | The generated Dart types. WebSocket messages go through `readLiveMessage`, which ignores a broken frame and a type this build does not know. |
+| Server data in the app | Riverpod, with the `Query` mixin of `app/lib/core/query/` |
 | Tools and tasks | mise (`mise.toml`) |
 | Services | Docker Compose (`compose.yaml`) runs PostgreSQL, Valkey, Mailpit, Grafana, Loki, Alloy and Prometheus for development. `deploy/compose.yaml` is the production stack; see [[deployment#Running with Docker Compose]]. |
-| Image and release | `backend/Dockerfile`, built from the repository root: a Node stage builds the web app, a Go stage builds the binary with the web app inside, and the final image is distroless and runs as a non-root user. `.github/workflows/release.yml` builds and publishes the image when a version tag is pushed; see [[deployment#Releases]]. |
+| Image and release | `backend/Dockerfile`, built from the repository root: a Flutter stage builds the web app, a Go stage builds the binary with the web app inside, and the final image is distroless and runs as a non-root user. `.github/workflows/release.yml` builds and publishes the image when a version tag is pushed; see [[deployment#Releases]]. |
 | Metrics library | `github.com/prometheus/client_golang` |
 | Git hooks | `.githooks/`, enabled by `mise run setup` |
 
@@ -202,7 +202,8 @@ Wiring, at startup, from configuration:
 | `backend/internal/clientaddr/` | The client's network address, with trusted proxies. |
 | `backend/internal/events/` | Event publisher and WebSocket hub. |
 | `backend/db/migrations/`, `backend/db/queries/` | SQL migrations and sqlc queries. An index on a table that already holds rows is built without blocking writes: the migration is marked `-- +goose NO TRANSACTION`, drops the index concurrently if it exists (a concurrent build that failed leaves an invalid index behind, and this lets the migration run again), then creates it concurrently. The down drops it concurrently. |
-| `web/` | The React app; `web/src/api/gen/` holds generated client types, never edited. |
+| `app/` | The Flutter app; `gen/` folders, `*.g.dart` and `*.freezed.dart` are generated, never edited. Its own guide is `app/README.md`. |
+| `e2e/` | The browser tests (Playwright, Chromium). |
 
 ## Pictures
 

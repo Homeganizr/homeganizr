@@ -4,7 +4,7 @@ Read these before working in this repository.
 
 - `docs/workflow.md` describes how work is organised: vertical slices, one pull request per slice, roles. `docs/architecture.md` is the source of truth for structure, layers, libraries and Go conventions.
 - **A feature is a vertical slice.** It is done only when it can be seen and tried in the app. Do not build API surface that no screen uses yet.
-- **Contract first.** Change `api/openapi.yaml`, run `mise run generate`, then write code. Never edit generated files (`*_gen.go`, `gen/` directories).
+- **Contract first.** Change `api/openapi.yaml`, run `mise run generate`, then write code. Never edit generated files (`*_gen.go`, `gen/` directories, `*.g.dart`, `*.freezed.dart`).
 - **Context everywhere** in Go: `ctx` is the first parameter of anything that does I/O, from handler to database call.
 - **Install nothing globally.** Tools come from `mise`, services from Docker.
 - The owner merges pull requests. Agents must leave them open for the owner. Authors never review their own changes.
