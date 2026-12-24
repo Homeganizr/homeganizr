@@ -4717,6 +4717,14 @@
   "@pictureRetry": {
     "description": "picture.retry"
   },
+  "labelDownload": "Download",
+  "@labelDownload": {
+    "description": "label.download"
+  },
+  "labelFailed": "The label could not be made. Try again in a moment.",
+  "@labelFailed": {
+    "description": "label.failed"
+  },
   "comingText": "This screen is not in the app yet.",
   "@comingText": {
     "description": "coming.text"

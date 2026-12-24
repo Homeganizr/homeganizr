@@ -160,7 +160,7 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 - `FocusTarget` (`base/focus_target.dart`) is for a text that the app moves the focus to. It is no stop for the Tab key.
 - A symbol is a shape in `icons.dart`, not a letter: a letter that no font has shows as an empty box.
 - `announce('…')` says a sentence to a screen reader for a change that no note shows. `alert: true` interrupts. The same sentence asked for twice is said twice.
-- `base/web_press_web.dart` works round Flutter's web engine, which holds back a press for up to 200 ms while the semantics tree is on. Read its comment before a change of Flutter version, and try a quick click on the sheet after it.
+- `base/web_press_web.dart` works round Flutter's web engine, which holds back a press for up to 200 ms while the semantics tree is on. Read its comment before a change of Flutter version, and try a quick click on the sheet after it. It also keeps the focus on a control whose row moves up a list: try a held arrow key on the handle of a place too.
 
 ### Names for tests
 
@@ -306,6 +306,8 @@ class PlaceWrites {
 
 - `write` never throws for what the server or the connection does, and it reports what nobody expected. `writeDelete` counts a 404 as done.
 - `after` brings the queries up to date, also after a refusal (its data is then null): `put(data)` when the answer holds the query's new content, `reread()` otherwise. To reread two lists whatever the outcome, reread both in it. When several lists follow the same event, `ref.read(queryHubProvider).event(LiveEvent.items)` rereads them all. Do not wait for the live event of this window's own write. Do not reread the query of the thing that you deleted: its answer is a 404.
+- **A write that can be given up** (a picture) hands its own `CancelToken` to the request. Cancelled, it is `Refused` without words, and it is not reported as a fault.
+- **A write that starts after an `await`** checks the session marked at the press: `final sameSession = ref.read(sessionEpochProvider).mark();`, then `if (!sameSession()) return;` before the write.
 - **Busy** is an `OnceGuard` in the state of the widget that has the key. Only when a write must stay busy after its screen is left, keep the busy ids in a `keepAlive` provider that watches the session's epoch, as `shell/sign_out.dart` does.
 - **A refusal** shows in the `NoteRegion` nearest to the control: the section, the row when only the row is concerned, the dialog when it is open. It goes at the next action.
 - **Several rows or switches that save at the same time** each have their own `OnceGuard`, in the state of the row. They share one `SharedNote` (`core/form/shared_note.dart`) in the state of the panel: `start()` at each press gives back what sets the words, and only the latest request can set them.
@@ -318,7 +320,10 @@ A `Changes` provider holds the changes, and the screen lays them over the query'
 @Riverpod(keepAlive: true)
 class PlaceChanges extends _$PlaceChanges with Changes<PlaceTree> {
   @override
-  List<LaidChange<PlaceTree>> build() => const [];
+  List<LaidChange<PlaceTree>> build() {
+    ref.watch(sessionNumberProvider);
+    return const [];
+  }
 }
 
 // In the write:
@@ -330,6 +335,7 @@ final places = ref.watch(householdPlacesProvider).withChanges(ref.watch(placeCha
 
 - A change stays while its request is on its way, and then until a read that started after the answer has landed. A failed read removes nothing. A refusal takes the change away at once. Another session never sees it.
 - The key names what is changed. A new change with the same key takes the place of the earlier one, so it must say the whole result ("the quantity is 4", not "one more"). Its request waits until the earlier one is answered.
+- A change that waits to be sent (a run of presses on "+") is laid without a write and must be taken back by its owner: when its write starts, or before the next one is laid. Until it is sent, it may be relative ("two more"), because no read can hold it yet. On its way it says the whole result. `features/things/items/counting.dart` does this.
 - When one write shows in several queries, give `shown` one change for each.
 - Done, discard and undo of tasks have their own richer layer in `features/tasks/`, with the same rule.
 
@@ -443,10 +449,10 @@ Work that must reach the server before the session ends is a `BeforeSignOut` job
 
 - `send()` sends what waits at once and gives a future: false when something was not saved. It gives null when nothing is on its way. It is asked again until then, so work added during the wait counts too. All jobs together get 3 seconds.
 - `stop()` gives up what is still on its way, right before the request, and also when the session ends by another road. `lost` tells of an earlier loss that the member has not seen.
-- `kind` is what the sign-in screen says was possibly not saved (`notSavedProvider`).
+- `kind` is what the sign-in screen says was possibly not saved (`notSavedProvider`). Null: it says nothing, as for a new order of places.
 - While `Session.isSigningOut` is true, start nothing new. Add the kind to `notSavedProvider` instead.
 
-`sendAtOnce` (`core/api/api.dart`) is for a request that must survive a closing page: the generated client sends from a timer, which a closing page does not run. `watchWindowProvider` tells when the window is hidden or closed.
+`sendAtOnce` (`core/api/api.dart`) is for a request that must survive a closing page: the generated client sends from a timer, which a closing page does not run. `watchWindowProvider` tells when the window is hidden or closed. `write` carries such a request too, with `(_) async => Item.fromJson(await sendAtOnce(…) as Map<String, Object?>)`: without a change that waits for its turn, it leaves in the moment of the call.
 
 ### Another member
 

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/api/gen/homeganizr_api.dart' show Place;
+import 'package:homeganizr/core/household/places.dart';
 import 'package:homeganizr/core/l10n/l10n.dart';
 import 'package:homeganizr/design/design.dart';
 import 'package:homeganizr/features/things/place_picker/place_picker.dart';
@@ -34,15 +35,23 @@ class _Result {
   bool closed = false;
 }
 
-/// Opens a picker over a screen of the app, with [places] on the server.
+/// Opens a picker over a screen of the app that has no places and no search of its own, with [places] on the server.
+/// They are read before it opens, as on a screen of Things, or with [loaded] false only once it is open.
 Future<_Result> _open(
   Core core,
   Future<Place?> Function(BuildContext context) open, {
   List<Object?>? places,
   String language = 'en',
+  bool loaded = true,
 }) async {
   core.server.handlers[_get] ??= (_) => json(200, places ?? _house);
-  await openApp(core, '/things', me: member(language: language));
+  await openApp(core, '/now', me: member(language: language));
+  if (loaded) {
+    core.show(householdPlacesProvider);
+    await core.wait();
+    await core.wait();
+    expect(core.container.read(householdPlacesProvider).data, isNotNull);
+  }
   final result = _Result();
   unawaited(
     open(core.tester.element(find.byType(ShellPage))).then((place) {
@@ -137,6 +146,26 @@ void main() {
       );
     }, size: size);
   }
+
+  screenTest('with the places already loaded, the focus goes to the place it opens at', (core) async {
+    await _open(core, _choose('cupboard'));
+    expect(core.hasFocus(_step('cupboard')), isTrue);
+  });
+
+  screenTest('with the places still loading, the focus goes to the place it opens at once they are there', (
+    core,
+  ) async {
+    final held = Held();
+    core.server.handlers[_get] = held.call;
+    await _open(core, _choose('cupboard'), loaded: false);
+    expect(find.descendant(of: _dialog, matching: find.byType(LoadingLine)), findsOneWidget);
+    expect(_step('cupboard'), findsNothing);
+    while (held.waiting > 0) {
+      held.answer(json(200, _house));
+      await core.wait();
+    }
+    expect(core.hasFocus(_step('cupboard')), isTrue);
+  });
 
   screenTest('a start that is not there opens Home, and two presses close only the sheet', (core) async {
     final result = await _open(core, _choose('gone'));
@@ -300,7 +329,7 @@ void main() {
 
   screenTest('places that could not be read can be tried again', (core) async {
     core.server.handlers[_get] = (_) => refusal(500, 'internal');
-    await _open(core, _choose(null));
+    await _open(core, _choose(null), loaded: false);
     // The query tries again by itself first.
     await core.wait(const Duration(minutes: 1));
     final retry = byId('button.picker.retry');
