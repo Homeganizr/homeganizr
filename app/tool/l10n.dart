@@ -66,6 +66,16 @@ Map<String, String> convert(Map<String, List<Catalogue>> catalogues) {
   };
   final source = byLanguage[languages.first]!;
 
+  for (final MapEntry(key: language, value: messages) in byLanguage.entries) {
+    for (final MapEntry(:key, value: message) in messages.entries) {
+      message.lostInForms.forEach((form, lost) => problems.add('$language: ${key}_$form lacks the variables $lost'));
+      final original = source[key];
+      if (message.isPlural && original != null && original.showsCount && !message.showsCount) {
+        problems.add('$language: ${key}_other lacks the variable count');
+      }
+    }
+  }
+
   final names = <String, String>{};
   for (final key in source.keys) {
     final other = names[dartName(key)];
@@ -127,6 +137,19 @@ class _Message {
       for (final match in _variable.allMatches(text))
         if (!isPlural || match[1] != 'count') match[1]!,
   };
+
+  /// The variables that some forms of a plural have and others lack.
+  Map<String, Set<String>> get lostInForms => {
+    for (final MapEntry(key: form, value: text) in forms.entries)
+      if (variables.difference({for (final match in _variable.allMatches(text)) match[1]!}) case final lost
+          when lost.isNotEmpty)
+        form: lost,
+  };
+
+  /// Whether the forms that stand for many different numbers say which one it is.
+  bool get showsCount =>
+      ['few', 'many', 'other'].map((form) => forms[form]).nonNulls.every((text) => text.contains('{{count}}'));
+
   late final Set<String> tags = {
     for (final text in forms.values)
       for (final match in _tag.allMatches(text)) match[2]!,

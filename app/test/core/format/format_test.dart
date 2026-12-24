@@ -104,9 +104,13 @@ void main() {
         '8:00 PM',
         '11:59 PM',
       ]);
-      expect(Format('en', timeFormat: TimeFormat.h24).time('20:00'), '20:00');
-      expect(Format('fr', timeFormat: TimeFormat.h12).time('08:00'), '8:00\u00a0AM');
-      expect(Format('es', timeFormat: TimeFormat.h12).time('20:00'), '8:00\u00a0p.\u00a0m.');
+      for (final language in ['en', 'fr', 'es']) {
+        final h24 = Format(language, timeFormat: TimeFormat.h24);
+        expect(['00:00', '08:00', '20:00'].map(h24.time), ['00:00', '08:00', '20:00']);
+      }
+      final (fr12, es12) = (Format('fr', timeFormat: TimeFormat.h12), Format('es', timeFormat: TimeFormat.h12));
+      expect(['08:00', '20:00'].map(fr12.time), ['8:00\u00a0AM', '8:00\u00a0PM']);
+      expect(['08:00', '20:00'].map(es12.time), ['8:00\u00a0a.\u00a0m.', '8:00\u00a0p.\u00a0m.']);
     });
 
     test('until one is chosen, it is the one of the language', () {
