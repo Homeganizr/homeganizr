@@ -23,7 +23,6 @@ dependencies:
   material_ui: ^1.14.0
   pdf: ^3.14.0
   qr: ^3.0.2
-  retrofit: ^4.10.0
   riverpod_annotation: ^4.0.8
   web: ^1.1.1
   web_socket_channel: ^3.0.3
@@ -36,7 +35,6 @@ dev_dependencies:
   freezed: ^4.0.3
   json_serializable: ^6.15.2
   mocktail: ^1.0.5
-  retrofit_generator: ^10.3.4
   riverpod_generator: ^4.0.10
   swagger_parser: ^2.5.0
   zxing2: ^0.2.4

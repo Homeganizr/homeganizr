@@ -24,6 +24,14 @@ void main() {
     '/\n//evil.example',
     '/.//evil.example',
     '/a/..//evil.example',
+    '/%2F/evil.example',
+    '/%5Cevil.example',
+    '/tasks/%09x',
+    '/%FF',
+    '/tasks?who=%FF',
+    '/%25FF/%FF',
+    '/signin',
+    '/signin?from=%2Fhouse',
     'https://evil.example/x',
     'javascript:alert(1)',
     'tasks',
@@ -32,4 +40,21 @@ void main() {
   ]) {
     test('anything else leads to Now: $path', () => expect(returnPath(path), '/now'));
   }
+
+  for (final (address, read) in [
+    ('/house?x=1#frag', '/house?x=1#frag'),
+    ('/things/%FF', '/now'),
+    ('//[', '/now'),
+    ('/signin?from=%FF', '/signin'),
+    ('/tasks?who=%FF#top', '/tasks'),
+    ('/things/caf%C3%A9?q=a%20b', '/things/caf%C3%A9?q=a%20b'),
+    ('/house#token=secret', '/house'),
+    ('/house?x=1#%74oken=secret', '/house?x=1'),
+    ('/house#a=1&Access_Token=secret', '/house'),
+    ('/house#%FF', '/house'),
+  ]) {
+    test('the router reads $address as $read', () => expect(readableAddress(address), read));
+  }
+
+  test('a hash with a token does not come back', () => expect(returnPath('/house#token=secret'), '/house'));
 }

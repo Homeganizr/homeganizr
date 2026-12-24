@@ -10,6 +10,18 @@ external _Storage get _localStorage;
 extension type _Storage._(JSObject _) implements JSObject {
   external String? getItem(String key);
   external void setItem(String key, String value);
+  external void removeItem(String key);
+}
+
+@JS('window.addEventListener')
+external void _addListener(String type, JSFunction listener);
+
+@JS('window.removeEventListener')
+external void _removeListener(String type, JSFunction listener);
+
+extension type _StorageEvent._(JSObject _) implements JSObject {
+  external String? get key;
+  external String? get newValue;
 }
 
 /// Null when nothing is stored, or when the browser refuses its storage.
@@ -28,6 +40,23 @@ void writeStored(String key, String value) {
   } on Object {
     // Blocked or full.
   }
+}
+
+void removeStored(String key) {
+  try {
+    _localStorage.removeItem(key);
+  } on Object {
+    // Blocked: nothing is there.
+  }
+}
+
+/// The browser tells only the other tabs of a change.
+void Function() watchStored(String key, void Function(String? value) changed) {
+  final listener = ((_StorageEvent event) {
+    if (event.key == key) changed(event.newValue);
+  }).toJS;
+  _addListener('storage', listener);
+  return () => _removeListener('storage', listener);
 }
 
 @JS('history.state')

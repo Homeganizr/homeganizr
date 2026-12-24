@@ -219,7 +219,13 @@ AppHandler serveBuild(Directory build, {GzipFiles? files}) {
   final root = build.resolveSymbolicLinksSync();
   final zipped = files ?? GzipFiles();
   return (request) async {
-    final segments = request.uri.pathSegments;
+    final List<String> segments;
+    try {
+      segments = request.uri.pathSegments;
+    } on FormatException {
+      // `/%FF` stands for no text, so it is no file. The app knows what to do with it.
+      return _send(request, File('$root/index.html'), zipped);
+    }
     if (segments.any((s) => s == '..' || s.contains('/') || s.contains(r'\') || s.contains('\u0000'))) {
       return _answer(request, HttpStatus.badRequest, 'Bad address.');
     }
@@ -230,30 +236,34 @@ AppHandler serveBuild(Directory build, {GzipFiles? files}) {
       }
       file = File('$root/index.html');
     }
-    final compressible = _compressed.contains(_extension(file));
-    final gzipped = compressible && _acceptsGzip(request);
-    final stat = file.statSync();
-    final etag = '"${stat.size}-${stat.modified.microsecondsSinceEpoch}${gzipped ? '-gzip' : ''}"';
-    final response = request.response
-      ..headers.set(HttpHeaders.contentTypeHeader, _types[_extension(file)] ?? 'application/octet-stream')
-      // Ask each time: the next build has the same file names.
-      ..headers.set(HttpHeaders.cacheControlHeader, 'no-cache')
-      ..headers.set(HttpHeaders.etagHeader, etag);
-    if (compressible) response.headers.set(HttpHeaders.varyHeader, HttpHeaders.acceptEncodingHeader);
-    if (request.headers.value(HttpHeaders.ifNoneMatchHeader) == etag) {
-      response.statusCode = HttpStatus.notModified;
-      return response.close();
-    }
-    if (gzipped) {
-      final bytes = await zipped.of(file);
-      response
-        ..headers.set(HttpHeaders.contentEncodingHeader, 'gzip')
-        ..contentLength = bytes.length;
-      if (request.method != 'HEAD') response.add(bytes);
-    } else {
-      response.contentLength = stat.size;
-      if (request.method != 'HEAD') await response.addStream(file.openRead());
-    }
-    return response.close();
+    return _send(request, file, zipped);
   };
+}
+
+Future<void> _send(HttpRequest request, File file, GzipFiles zipped) async {
+  final compressible = _compressed.contains(_extension(file));
+  final gzipped = compressible && _acceptsGzip(request);
+  final stat = file.statSync();
+  final etag = '"${stat.size}-${stat.modified.microsecondsSinceEpoch}${gzipped ? '-gzip' : ''}"';
+  final response = request.response
+    ..headers.set(HttpHeaders.contentTypeHeader, _types[_extension(file)] ?? 'application/octet-stream')
+    // Ask each time: the next build has the same file names.
+    ..headers.set(HttpHeaders.cacheControlHeader, 'no-cache')
+    ..headers.set(HttpHeaders.etagHeader, etag);
+  if (compressible) response.headers.set(HttpHeaders.varyHeader, HttpHeaders.acceptEncodingHeader);
+  if (request.headers.value(HttpHeaders.ifNoneMatchHeader) == etag) {
+    response.statusCode = HttpStatus.notModified;
+    return response.close();
+  }
+  if (gzipped) {
+    final bytes = await zipped.of(file);
+    response
+      ..headers.set(HttpHeaders.contentEncodingHeader, 'gzip')
+      ..contentLength = bytes.length;
+    if (request.method != 'HEAD') response.add(bytes);
+  } else {
+    response.contentLength = stat.size;
+    if (request.method != 'HEAD') await response.addStream(file.openRead());
+  }
+  return response.close();
 }

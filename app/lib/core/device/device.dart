@@ -9,6 +9,10 @@ class DeviceStorage {
   const DeviceStorage();
   String? read(String key) => device.readStored(key);
   void write(String key, String value) => device.writeStored(key, value);
+  void remove(String key) => device.removeStored(key);
+
+  /// Tells of each change that another tab makes, until the function that it returns is called.
+  void Function() watch(String key, void Function(String? value) changed) => device.watchStored(key, changed);
 }
 
 /// The time on this device. Everything in core/ reads the time here, so that a test can move it.
