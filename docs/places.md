@@ -95,7 +95,8 @@ The two lists share one page with two tabs, opened from the Things screen. Each 
 
 - Each place page, Home's included, has a "Print label" key. It opens a page with a QR code, the place's name and its path.
 - Printing gives one label, 62 mm wide, with nothing else on the paper (orchestrator's decision on the size).
-- Scanning the code with a phone opens that place in the app. Someone signed out signs in first and then lands on the place. A place that is gone, or of another household, shows the plain "not here any more" state.
+- In the phone app, a "Scan a label" key opens the camera; a label of another server, or a code that is no label, gets one plain line and opens nothing ([[product#The app on a phone or a tablet]]). The code is read on the device, without an outside service.
+- Scanning the code with the phone's own camera opens that place in the web app; "Scan a label" in the phone app opens it there. Someone signed out signs in first and then lands on the place. A place that is gone, or of another household, shows the plain "not here any more" state.
 - The code holds the app's address and the place's identifier, nothing readable. The app draws it on the device; no outside service sees it.
 - Sign-in only ever returns to an address of the app itself.
 
@@ -138,6 +139,7 @@ Owner's decisions of 2026-12-22, from the mockups in `design/mockups/arcade/` ([
 | `/things/items/:itemId` | An item's form; `new` for a new one |
 | `/things/lists` | "Expiring soon"; `?tab=low` for "Running low" |
 | `/things/:placeId/label` | The label |
+| `/things/scan` | Scan a label (phone app only) |
 
 Phone and computer layouts carry equal weight, as everywhere ([[design-brief]]).
 

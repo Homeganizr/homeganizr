@@ -60,7 +60,7 @@ How the code is organised (owner's decisions of 2026-12-06, carried over to Flut
 - **Order and lists come from the server.** A screen does not sort or count; the two exceptions are the Who and Room filters and the search of places already read, which run in the app.
 - **A list only ever holds what its read returned.** Now, Upcoming and All tasks each hold what their endpoint answered; what this window has asked for (complete, discard, undo) is laid over it as an intent. After a write the query is read again, or given the content the write brought back.
 - **A new agent token never enters a query.** It is shown once in its dialog and dropped when the dialog closes ([[mcp#Member access]]).
-- **A failed later read keeps the content.** The screen shows what it has with a note and "Try again", which stays in place and is marked busy while the retry is on its way, so keyboard focus is not lost.
+- **A failed later read keeps the content.** The screen shows what it has with a note and "Try again", which stays in place and is marked busy while the retry is on its way, so keyboard focus is not lost. Two places differ: the panels of House say nothing while they have a list, and Find takes its results away when a search fails.
 - **Writes, forms and dialogs follow one pattern each**, described under "How a write and a form are built" in `app/README.md`.
 
 Scheduling rules exist only on the server. The editor's plain sentence and next-dates preview come from a preview endpoint, so the rules are never written twice. The endpoint is `POST /api/v1/schedule/preview` (MCP tool `preview_schedule`): it takes a schedule and returns the sentence, the note under it and up to three next dates. On creation, the preview accepts the same [[scheduling#Starting from an earlier completion|last-done input]] as the save. Schedule edits wait for a pause in typing before making a request, and the previous preview stays visible while the next one loads.
@@ -91,7 +91,7 @@ What members see is in [[places]]; the database side is in [[tenancy#Places and 
 
 ## Crash recovery
 
-`CrashBoundary` (`app/lib/shell/crash.dart`) reports a failure the app cannot recover from and shows the [[product#Screens in v1|crash recovery screen]] in place of the frame. It uses the texts already loaded and focuses the heading when it opens. Reload retries the current page. Back to Now opens `/now` afresh and goes through the usual session checks.
+`CrashBoundary` (`app/lib/shell/crash.dart`) reports a failure the app cannot recover from and shows the [[product#Screens in v1|crash recovery screen]] in place of the frame. It uses the texts already loaded and focuses the heading when it opens. In a browser, Reload retries the current page. On a phone there is no page to load again, so the app starts again from its first screen. Back to Now opens `/now` afresh and goes through the usual session checks.
 
 ## What is checked, and what is not
 

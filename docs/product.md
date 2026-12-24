@@ -718,7 +718,7 @@ How this is built is in [[tenancy#Password reset]].
 
 A device that has signed in is remembered, so that a stranger who keeps guessing at a member's email cannot keep that member out of a device they already use. The member sees these devices on House and can remove one. Orchestrator's decisions, 2026-12-13, taken while the owner was away and **open to the owner's correction**.
 
-- **What is remembered.** Every way of getting signed in (signing in, confirming a new household, joining by invite, choosing a new password from a link) remembers the browser it happened in, for that member. A browser shared by several people of a household remembers each of them separately, up to five; a sixth takes the place of the one remembered longest ago.
+- **What is remembered.** Every way of getting signed in (signing in, confirming a new household, joining by invite, choosing a new password from a link) remembers the browser or the phone app it happened in, for that member. A browser shared by several people of a household remembers each of them separately, up to five; a sixth takes the place of the one remembered longest ago.
 - **What being remembered gives.** One thing: a remembered device can always try the member's password. None of the waits for wrong tries applies to it ([[#Joining and signing in]], "Too many wrong tries"): not the one for the email, not the ones for the network address or its block, and not the wait when too many sign-ins arrive at once. So whatever anyone does with a member's email from elsewhere, the member still signs in on a device they have used before.
 - **It never replaces the password.** A remembered device is asked for the email and the password like any other. Being remembered signs nobody in.
 - **Its own wrong tries are counted on the device itself**, the same way as for a new device: after 5 wrong tries in a row it waits 1 minute, then 2, 4, 8, and 15 minutes at most; a right password, or an hour without a wrong try, starts the count again. The wait note is the usual one, with the same link to [[#Forgotten password]]. So a remembered device is not a way to guess without limit either.
@@ -733,7 +733,7 @@ A device that has signed in is remembered, so that a stranger who keeps guessing
 **The list** is a panel on House, "Devices", the last one, after "Agents". Each member sees only their own devices; nobody sees another member's, the owner included.
 
 - **One list** for both questions, "where am I signed in" and "which devices are remembered": every device that is signed in is remembered, so they are the same devices.
-- **A line shows** the browser and the system in words ("Firefox on Mac"; "A browser" when the app cannot tell), "This device" on the one being used, whether it is signed in ("Signed in" or "Not signed in"), and the day it was last used ("Last used 12 December", in the member's language). Nothing else: no network address, no place, no exact model.
+- **A line shows** the browser and the system in words ("Firefox on Mac"; "Homeganizr app on iOS" or "Homeganizr app on Android" for the app on a phone or a tablet; "A browser" when the app cannot tell), "This device" on the one being used, whether it is signed in ("Signed in" or "Not signed in"), and the day it was last used ("Last used 12 December", in the member's language). Nothing else: no network address, no place, no exact model.
 - **Order.** This device first, then the others, the most recently used first.
 - **Removing.** Every line but this device's has a "Remove" key. It asks once, naming the device: "Remove Firefox on Mac? It is signed out now and no longer remembered. Signing in there again works as on a new device.", with "Remove device" and "Keep it". The dialog also gives the day the device was last used, and the key's spoken name carries it, so two devices that read the same can be told apart. The device is signed out at once: its open windows go to sign-in ([[#Live updates]]). This device has no such key: "Sign out" is the way to leave it.
 - **Under the list**, one line: "A device you don't use for 90 days leaves this list on its own."
@@ -806,6 +806,23 @@ What a member sees stays current without reloading: a change made by someone els
 
 How this is built, with the messages sent and a diagram of the path of a change, is in [[live-updates#Real-time events]].
 
+## The app on a phone or a tablet
+
+The same app runs on an iPhone, an iPad, and an Android phone or tablet, with the same screens and the same rules. It has run on simulators only; no real phone or tablet has been tried. What differs from a browser:
+
+- **The server address.** Every household has its own server, so the first screen asks for its address: the one the member opens in a browser. The address must be `https`. The app checks that Homeganizr answers there before it goes on, and otherwise says in plain words what is wrong: nothing answers, the device does not trust the server's certificate, the address leads to another one, something else answers, or the server is there but not ready.
+- **Changing the server.** The sign-in screen names the server and has a "Change the server" key; so does the page that says the server cannot be reached. Another address forgets the sign-in of the server before.
+- **Staying signed in** follows the rules of a browser ([[#Joining and signing in]]). The device shows in [[#Devices]] as "Homeganizr app on iOS" or "Homeganizr app on Android".
+- **Scan a label.** A "Scan a label" key on Things opens the camera. A label of the household's server opens its place. A label of another server, or a code that is no label, gets one plain line and nothing opens ([[places#Labels with a code]]).
+- **The label** of a place goes to the system's sheet for sharing and printing.
+- **Pictures** can be taken with the camera or chosen from the device.
+- **Back.** Android's back key and gesture, and a swipe from the left edge on iOS, lead where the screen's own Back or Cancel key leads. On a main screen, Android leaves the app.
+- **Links in an email** open the web app, not the phone app.
+- **No "new version" note** shows on a phone: the app is updated by installing it again.
+- **Away and back.** When the app returns to the front it brings everything up to date on its own, as after a dropped connection ([[#Live updates]]).
+
+How it is built is in [[tenancy#Sessions on a phone or a tablet]] and [[frontend]].
+
 ## Screens in v1
 
 | Screen | Purpose |
@@ -820,17 +837,20 @@ How this is built, with the messages sent and a diagram of the path of a change,
 | House | Manage the household's members, with the owner marked. Rooms are managed on Things. "Household" holds the household's time zone and its limits for agents, changed by the owner and read by everyone ([[#The household]]). Each member also chooses their own language and [[#Time format\|time format]] here. "Agents" holds the member's own tokens ([[#Agent access]]). The last section, "Devices", lists where the member is signed in and the devices remembered for them ([[#Devices]]). The sections come in that order: members, household, language, time format, agents, devices. All six are built; members and invites follow [[#Members and invites]]. |
 | Join a household | Opened from an invite email: set a password and become a member ([[#Members and invites]]). |
 | Forgot your password | Opened from sign-in: ask for a link by email, then choose a new password from the link ([[#Forgotten password]]). |
-| Crash recovery | When the app fails to render, it apologizes in the current language and offers to reload this page or go back to Now. The person chooses when to try either action. See [[frontend#Crash recovery]]. |
+| Your server | Phone app only: the address of the household's server ([[#The app on a phone or a tablet]]). |
+| Scan a label | Phone app only: the camera reads a label and opens its place. |
+| There is no page here | An address the app does not have, with a key to Now. |
+| Crash recovery | When the app fails to render, it apologizes in the current language and offers to reload this page or go back to Now; on a phone, where there is no page to load again, both start the app again from its first screen. The person chooses when to try either action. See [[frontend#Crash recovery]]. |
 
 Phone and computer layouts carry equal weight.
 
 ## Languages
 
-The chosen language applies to screens, the schedule sentence, dates and error messages. A first visit uses the browser's language preferences. A choice already saved on that device applies until sign-in, when the member's saved language takes over. How a time of day is written is a separate choice, the member's [[#Time format|time format]], which starts from the language.
+The chosen language applies to screens, the schedule sentence, dates and error messages. A first visit uses the language preferences of the browser or the device. A choice already saved on that device applies until sign-in, when the member's saved language takes over. How a time of day is written is a separate choice, the member's [[#Time format|time format]], which starts from the language.
 
 English is the source language. French and Spanish are offered from the first version.
 
-The language is chosen on the House screen, and on the create-household screen for someone starting a household. Sign-in follows the device preference and has no language control (owner's decision, 2026-12-05). Each language is named in itself: English, Français, Español. Before sign-in the choice is remembered by the browser. A signed-in member's choice is saved with their account and follows them to every device.
+The language is chosen on the House screen, and on the create-household screen for someone starting a household. Sign-in follows the device preference and has no language control (owner's decision, 2026-12-05). Each language is named in itself: English, Français, Español. Before sign-in the choice is remembered on the device. A signed-in member's choice is saved with their account and follows them to every device.
 
 Translated text keeps the product's voice: plain, friendly, informal (French "tu", Spanish "tú"), in Spanish that is understood in every country, and never blaming.
 
