@@ -2,7 +2,7 @@
 
 The Flutter app that replaces the React app in `web/` once it has every feature. It targets the web first, then phones and tablets. It is online only: no local database.
 
-Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, the sign-in screen and Now (read-only) are in place.
+Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, the sign-in screen, Now (read-only) and House are in place.
 
 ## Commands
 
@@ -268,7 +268,7 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 6. **Semantics.** A part with a heading is a `Semantics` region with the heading's words as its label and `section.<id>` as its identifier. `SectionHeader` makes the heading, `RowList` the list, and each row gets a `ValueKey` with the id of its data.
 7. **Navigation** is `context.go(address)`. Give the same address to the widget's `url`, so that the browser has a real link.
 
-**A form** is described in the next section. Sign-in (`lib/features/auth/sign_in_screen.dart`) is the short kind. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store.
+**A form** is described in the next section. Sign-in (`lib/features/auth/sign_in_screen.dart`) is the short kind. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store. To empty that controller is not enough while its field stays on the screen, because undo and the browser's own field keep the password: replace the field, as `PasswordController` does (`features/house/password_again.dart`).
 
 **Browser password managers** see a field only with `autofillHints`, inside an `AutofillGroup`. Call `TextInput.finishAutofillContext()` when the password was right, not before: it makes the browser offer to keep it. A manager that fills the page as it opens fills the browser's own fields; the app shows and sends the values from the moment the email field has the focus.
 

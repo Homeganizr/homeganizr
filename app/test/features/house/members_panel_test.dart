@@ -4,6 +4,7 @@ import 'package:homeganizr/design/design.dart';
 
 import '../support.dart';
 import 'members_entries.dart';
+import 'password_field.dart';
 
 final _panel = byId('section.members');
 Finder _inPanel(String text) => find.descendant(of: _panel, matching: find.text(text));
@@ -389,6 +390,32 @@ void main() {
       expect(_panel, findsOneWidget);
     });
   }
+
+  for (final (name, answer) in [
+    ('an invite', () => json(201, kim)),
+    ('a wrong password', () => refusal(422, 'wrong_password')),
+    ('a wait', () => refusal(429, 'too_many_attempts')),
+  ]) {
+    screenTest('after $name, undo does not bring the password back', (core) async {
+      await _open(core, more: {_add: (_) => answer()});
+      await _fill(core);
+      await typePassword(core, 'member.password', _secret);
+      await _press(core, 'member.add');
+      expect(core.server.count(_add), 1);
+      expect(await undoneIn(core, 'member.password'), isEmpty);
+    });
+  }
+
+  screenTest('after Enter and a wrong password, the next one can be typed at once', (core) async {
+    await _open(core, more: {_add: (_) => refusal(422, 'wrong_password')});
+    await _fill(core);
+    await typePassword(core, 'member.password', 'not it');
+    await core.tester.testTextInput.receiveAction(TextInputAction.go);
+    await core.wait();
+    expect(_typed(core.tester, 'member.password'), isEmpty);
+    expect(_hasFocus('field.member.password'), isTrue);
+    expect(await typedOnIn(core, 'member.password', _secret), _secret);
+  });
 
   screenTest('one press, one request: Add member twice, then Enter', (core) async {
     final held = Held();

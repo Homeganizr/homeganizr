@@ -34,7 +34,7 @@ class AddMemberForm extends ConsumerStatefulWidget {
 class _AddMemberFormState extends ConsumerState<AddMemberForm> {
   final _name = TextEditingController();
   final _email = TextEditingController();
-  final _password = TextEditingController();
+  final _password = PasswordController();
   final _form = FocusNode(debugLabel: 'add a member', canRequestFocus: false, skipTraversal: true);
   final _sending = OnceGuard();
 
@@ -65,7 +65,7 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
       if (!mounted) return;
       switch (outcome) {
         case Done():
-          for (final field in [_name, _email, _password]) {
+          for (final TextEditingController field in [_name, _email, _password]) {
             field.clear();
           }
           announce(context.l10n.membersInvited(name: name));
@@ -141,18 +141,14 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
               onSubmitted: (_) => _submitFrom(AddMemberField.email),
             ),
             const SizedBox(height: 10),
-            // Only a password that was right is worth keeping, and this one the browser already has.
-            AutofillGroup(
-              onDisposeAction: AutofillContextAction.cancel,
-              child: PasswordAgain(
-                id: 'member.password',
-                controller: _password,
-                focusNode: _problem.node(AddMemberField.password),
-                error: _problem.at(AddMemberField.password),
-                busy: _sending.busy,
-                onChanged: () => _problem.changed(AddMemberField.password),
-                onSubmitted: _submit,
-              ),
+            PasswordAgain(
+              id: 'member.password',
+              controller: _password,
+              focusNode: _problem.node(AddMemberField.password),
+              error: _problem.at(AddMemberField.password),
+              busy: _sending.busy,
+              onChanged: () => _problem.changed(AddMemberField.password),
+              onSubmitted: _submit,
             ),
             const SizedBox(height: 10),
             Align(

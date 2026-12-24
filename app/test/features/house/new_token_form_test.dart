@@ -9,6 +9,7 @@ import 'package:homeganizr/features/house/agent_queries.dart';
 
 import '../support.dart';
 import 'agents_entries.dart' as sent;
+import 'password_field.dart';
 
 const _create = 'POST /api/v1/agent-tokens';
 const _tokens = 'GET /api/v1/agent-tokens';
@@ -171,6 +172,37 @@ void main() {
       expect(fieldOf(core, 'token.name').text, ' Pantry ');
       expect(core.tester.getSemantics(byId('field.token.password')), isSemantics(isFocused: true));
     }
+  });
+
+  for (final (status, code) in [(422, 'wrong_password'), (429, 'too_many_attempts')]) {
+    formTest('after a refusal ($code), undo does not bring the password back', (core) async {
+      await openApp(core, '/house', me: member());
+      core.server.handlers[_create] = (_) => refusal(status, code);
+      await type(core);
+      await typePassword(core, 'token.password', _password);
+      await press(core, 'button.token.create');
+      expect(core.server.count(_create), 1);
+      expect(await undoneIn(core, 'token.password'), isEmpty);
+    });
+  }
+
+  formTest('after a token was made and put away, undo does not bring the password back', (core) async {
+    await openApp(core, '/house', me: member());
+    core.server.handlers[_create] = (_) => _created();
+    await type(core);
+    await press(core, 'button.token.create');
+    await press(core, 'button.token.done');
+    expect(await undoneIn(core, 'token.password'), isEmpty);
+  });
+
+  formTest('after Enter and a wrong password, the next one can be typed at once', (core) async {
+    await openApp(core, '/house', me: member());
+    core.server.handlers[_create] = (_) => refusal(422, 'wrong_password');
+    await type(core, password: 'not it');
+    await core.tester.testTextInput.receiveAction(TextInputAction.go);
+    await core.wait();
+    expect(fieldOf(core, 'token.password').text, isEmpty);
+    expect(await typedOnIn(core, 'token.password', _password), _password);
   });
 
   formTest('another refusal keeps the form with the server\'s words, at the name when it is about it', (core) async {

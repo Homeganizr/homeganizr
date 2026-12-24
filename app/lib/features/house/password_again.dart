@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
 import '../../design/design.dart';
+import 'parts/keep_focus.dart';
 
 /// The longest password that the API takes, counted in characters as it counts them.
 const maxPasswordLength = 256;
@@ -25,6 +26,19 @@ String? passwordRefusal(AppLocalizations texts, Refused<Object?> refused, {requi
       _ => null,
     };
 
+/// Holds what is typed in a [PasswordAgain]. After [clear] the field is a new one.
+///
+/// To empty the text is not enough: the field's undo gives it back, and the browser's own field still holds it.
+class PasswordController extends TextEditingController {
+  int _round = 0;
+
+  @override
+  void clear() {
+    _round++;
+    super.clear();
+  }
+}
+
 /// "Your password", asked again by the forms that open a new way into the household (a token, an invite): the last
 /// field of the form.
 ///
@@ -44,7 +58,7 @@ class PasswordAgain extends StatelessWidget {
 
   /// Its name for tests is `field.<id>`. Two forms on one screen have it, so give each its own ("member.password").
   final String id;
-  final TextEditingController controller;
+  final PasswordController controller;
   final FocusNode focusNode;
 
   /// What the note at the field says: `FormProblem.at`.
@@ -62,24 +76,72 @@ class PasswordAgain extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    return ArcadeTextInput(
-      id: id,
-      label: texts.passwordAgainLabel,
-      hint: texts.passwordAgainLine,
-      controller: controller,
-      focusNode: focusNode,
-      password: true,
-      autocorrect: false,
-      autofillHints: const [AutofillHints.password],
-      textInputAction: TextInputAction.go,
-      busy: busy,
-      error: error,
-      onChanged: (_) => onChanged(),
-      onSubmitted: (_) {
-        // Flutter takes the focus away from a field at Enter; a browser does not.
-        focusNode.requestFocus();
-        onSubmitted();
-      },
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => _FreshField(
+        key: ValueKey(controller._round),
+        node: focusNode,
+        builder: (node) => AutofillGroup(
+          // The browser keeps what was in a field of a group until the group ends. This one ends with the password, and
+          // nothing of it is kept.
+          onDisposeAction: AutofillContextAction.cancel,
+          child: ArcadeTextInput(
+            id: id,
+            label: texts.passwordAgainLabel,
+            hint: texts.passwordAgainLine,
+            controller: controller,
+            focusNode: node,
+            password: true,
+            autocorrect: false,
+            autofillHints: const [AutofillHints.password],
+            textInputAction: TextInputAction.go,
+            busy: busy,
+            error: error,
+            onChanged: (_) => onChanged(),
+            onSubmitted: (_) {
+              // Flutter takes the focus away from a field at Enter; a browser does not.
+              focusNode.requestFocus();
+              onSubmitted();
+            },
+          ),
+        ),
+      ),
     );
   }
+}
+
+/// A field that took the place of another one with the same [node]. When the node has the focus already, neither the new
+/// field nor the browser is told, and nothing can be typed in it. So the field starts without the node, and the focus
+/// comes back to it once it is on the page.
+class _FreshField extends StatefulWidget {
+  const _FreshField({super.key, required this.node, required this.builder});
+
+  final FocusNode node;
+  final Widget Function(FocusNode? node) builder;
+
+  @override
+  State<_FreshField> createState() => _FreshFieldState();
+}
+
+class _FreshFieldState extends State<_FreshField> {
+  late bool _hasNode = !widget.node.hasFocus;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_hasNode) return;
+    // To nowhere. By itself it would go back to what had it before, the key that was pressed.
+    widget.node.unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _hasNode = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        // Not when the person went on to something else meanwhile.
+        if (mounted && keyboardIsNowhere) widget.node.requestFocus();
+      });
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_hasNode ? widget.node : null);
 }

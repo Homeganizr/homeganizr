@@ -34,7 +34,7 @@ class NewTokenForm extends ConsumerStatefulWidget {
 class _NewTokenFormState extends ConsumerState<NewTokenForm> {
   final _place = FocusPlace.placeNode('new token');
   final _name = TextEditingController();
-  final _password = TextEditingController();
+  final _password = house.PasswordController();
   final _problem = FormProblem(_Field.values);
   final _creating = OnceGuard();
   AgentAccess _access = AgentAccess.read;
@@ -223,19 +223,14 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
         const SizedBox(height: ArcadeSpace.s3),
         if (limits != null)
           for (final part in _tools(texts, limits)) ...[part, const SizedBox(height: ArcadeSpace.s3)],
-        // The browser keeps what was in a field of a group until the group ends. This one ends with the form, and
-        // nothing of it is kept.
-        AutofillGroup(
-          onDisposeAction: AutofillContextAction.cancel,
-          child: house.PasswordAgain(
-            id: 'token.password',
-            controller: _password,
-            focusNode: _problem.node(_Field.password),
-            error: _problem.at(_Field.password),
-            busy: busy,
-            onChanged: () => _problem.changed(_Field.password),
-            onSubmitted: _create,
-          ),
+        house.PasswordAgain(
+          id: 'token.password',
+          controller: _password,
+          focusNode: _problem.node(_Field.password),
+          error: _problem.at(_Field.password),
+          busy: busy,
+          onChanged: () => _problem.changed(_Field.password),
+          onSubmitted: _create,
         ),
         const SizedBox(height: ArcadeSpace.s3),
         NoteRegion(
