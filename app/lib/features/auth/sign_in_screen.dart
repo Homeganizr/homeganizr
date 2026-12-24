@@ -2,21 +2,24 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api/server_message.dart';
 import '../../core/l10n/l10n.dart';
+import '../../core/session/not_saved.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
-import '../../shell/shell.dart';
 import 'auth_layout.dart';
+import 'form_note.dart';
+import 'household_creation.dart';
+import 'password.dart';
 import 'press_start.dart';
+import 'typed_email.dart';
 
 enum _Field { email, password }
 
-/// What the note above the fields says, and which field it is about. It is worded when it is drawn. Only [text], the
-/// server's own words, comes as it is.
-typedef _Problem = ({_Field field, bool incomplete, String? text});
+const _forgotPath = '/forgot-password';
 
 /// The sign-in screen. The router leaves it as soon as somebody is signed in, for the address that they asked for.
 ///
@@ -33,8 +36,10 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _password = TextEditingController();
   final _nodes = {for (final field in _Field.values) field: FocusNode()};
   final _sending = OnceGuard();
-  bool _showPassword = false;
-  _Problem? _problem;
+  FormNote<_Field>? _note;
+
+  /// The last refusal was a pause after too many tries.
+  bool _paused = false;
 
   @override
   void dispose() {
@@ -47,9 +52,12 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     super.dispose();
   }
 
-  void _show(_Problem problem) {
-    setState(() => _problem = problem);
-    _nodes[problem.field]!.requestFocus();
+  void _show(FormNote<_Field> note, {bool paused = false}) {
+    setState(() {
+      _note = note;
+      _paused = paused;
+    });
+    _nodes[note.field]!.requestFocus();
   }
 
   /// Enter in a field. Flutter takes the focus away from the field at that key; a browser does not.
@@ -60,12 +68,15 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
 
   void _submit() {
     if (_sending.busy) return;
+    readBrowserFields();
     final email = _email.text.trim();
     final password = _password.text;
     if (email.isEmpty || password.isEmpty) {
-      return _show((field: email.isEmpty ? _Field.email : _Field.password, incomplete: true, text: null));
+      return _show(
+        FormNote((texts) => texts.screensSignInIncomplete, field: email.isEmpty ? _Field.email : _Field.password),
+      );
     }
-    setState(() => _problem = null);
+    setState(() => _note = null);
     unawaited(_sending.run(() => _send(email, password)));
   }
 
@@ -76,47 +87,56 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       if (entered) TextInput.finishAutofillContext();
     } on RequestFailure catch (failure) {
       if (!mounted) return;
-      _show((
-        field: _Field.email,
-        incomplete: false,
-        // The server's words for a refusal: wrong email or password, too many tries.
-        text: failure is ServerMessage && failure.isExpectedRefusal ? failure.text : null,
-      ));
+      // The server's words for a refusal: wrong email or password, too many tries.
+      if (failure is ServerMessage && failure.isExpectedRefusal) {
+        _show(
+          FormNote.server(failure.text, context.l10n, field: _Field.email),
+          paused: failure.code == 'too_many_attempts',
+        );
+      } else {
+        _show(FormNote((texts) => texts.screensSignInUnavailable, field: _Field.email));
+      }
     }
+  }
+
+  /// The email typed here goes along in memory, never in the address.
+  void _forgot() {
+    ref.read(typedEmailProvider.notifier).keep(_email.text);
+    context.go(_forgotPath);
   }
 
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
-    final isWide = context.isWide;
-    final problem = _problem;
-    final said = switch (problem) {
-      null => null,
-      (field: _, incomplete: true, text: _) => texts.screensSignInIncomplete,
-      (field: _, incomplete: false, :final text) => text ?? texts.screensSignInUnavailable,
-    };
-    String? about(_Field field) => problem?.field == field ? said : null;
-    final gap = isWide ? 18.0 : 12.0;
-    final above = isWide ? 22.0 : 14.0;
+    final type = context.type;
+    final gaps = AuthGaps.sunset(context);
+    final note = _note;
+    // A pause is answered the same for every email, and so is this way out of it.
+    final wayOut = _paused && note?.words(texts) != null
+        ? TextSpan(
+            children: richText(texts.screensSignInPausedWayOut, {
+              'reset': (children) => TextLink.span(
+                TextSpan(children: children).toPlainText(),
+                id: 'forgot.paused',
+                url: _forgotPath,
+                onPressed: _forgot,
+                style: type.body,
+              ),
+            }),
+          )
+        : null;
+    final creationOpen = ref.watch(householdCreationStateProvider.select((answer) => answer.data?.open ?? false));
 
     return AuthLayout(
+      compact: false,
+      title: texts.screensSignInTitle,
+      heading: texts.screensSignInWelcome,
+      look: HeadingLook.h1,
+      kicker: texts.screensSignInPlayer,
+      intro: texts.screensSignInIntro,
       children: [
-        if (isWide) SmallLabel(texts.screensSignInPlayer, tint: Tint.yellow),
-        // The lines of the small heading are 2px higher than in the React app.
-        SizedBox(height: isWide ? 10 : 5),
-        ScreenHeading(
-          title: texts.screensSignInTitle,
-          child: Heading(
-            texts.screensSignInWelcome,
-            look: isWide ? HeadingLook.h1 : HeadingLook.h2,
-            level: 1,
-            id: 'page',
-          ),
-        ),
-        SizedBox(height: isWide ? 12 : 5),
-        ArcadeText(texts.screensSignInIntro, style: context.type.bodyDim),
-        NoteRegion(id: 'signin', alert: true, gap: above, child: said == null ? null : Note(said)),
-        SizedBox(height: said == null ? above : gap),
+        const _NotSavedLines(),
+        FormNoteRegion(id: 'signin', note: note, more: wayOut, above: gaps.form, below: gaps.field),
         AutofillGroup(
           // Only a password that was right is worth keeping: see _send.
           onDisposeAction: AutofillContextAction.cancel,
@@ -129,39 +149,32 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 placeholder: texts.screensSignInEmailPlaceholder,
                 controller: _email,
                 focusNode: _nodes[_Field.email],
-                invalidBecause: about(_Field.email),
+                invalidBecause: switch (note.about(_Field.email, texts)) {
+                  final words? when _paused => '$words ${_plain(texts.screensSignInPausedWayOut)}',
+                  final words => words,
+                },
                 keyboardType: TextInputType.emailAddress,
                 autocorrect: false,
                 autofillHints: const [AutofillHints.username, AutofillHints.email],
                 textInputAction: TextInputAction.go,
                 onSubmitted: (_) => _submitFrom(_Field.email),
               ),
-              SizedBox(height: gap),
-              ArcadeTextInput(
-                id: 'password',
+              SizedBox(height: gaps.field),
+              PasswordField(
                 label: texts.screensSignInPassword,
+                words: texts.showHidePassword,
                 controller: _password,
                 focusNode: _nodes[_Field.password],
-                invalidBecause: about(_Field.password),
-                password: !_showPassword,
-                autocorrect: false,
-                autofillHints: const [AutofillHints.password],
+                invalidBecause: note.about(_Field.password, texts),
                 textInputAction: TextInputAction.go,
                 onSubmitted: (_) => _submitFrom(_Field.password),
-                action: ArcadeButton(
-                  id: 'password.show',
-                  label: _showPassword ? texts.screensSignInHide : texts.screensSignInShow,
-                  semanticLabel: _showPassword ? texts.screensSignInHidePassword : texts.screensSignInShowPassword,
-                  size: ButtonSize.sm,
-                  onPressed: () => setState(() => _showPassword = !_showPassword),
-                ),
               ),
             ],
           ),
         ),
-        SizedBox(height: isWide ? 24 : 14),
+        SizedBox(height: gaps.start),
         PressStart(texts.screensSignInPress),
-        SizedBox(height: isWide ? 10 : 6),
+        SizedBox(height: gaps.press),
         Padding(
           padding: const EdgeInsets.only(right: ArcadeDepth.md, bottom: ArcadeDepth.md),
           child: ListenableBuilder(
@@ -177,11 +190,81 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             ),
           ),
         ),
+        const SizedBox(height: 16),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextLink(texts.screensSignInForgot, id: 'forgot', url: _forgotPath, onPressed: _forgot),
+        ),
         const SizedBox(height: 26),
         const DashedRule(),
         const SizedBox(height: 18),
-        ArcadeText(texts.screensSignInHelp, style: context.type.small),
+        ArcadeText(texts.screensSignInHelp, style: type.small),
+        if (creationOpen) ...[
+          const SizedBox(height: 14),
+          ArcadeText.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: '${texts.screensSignInStartPrompt} '),
+                TextLink.span(
+                  texts.screensSignInStartLink,
+                  id: 'create',
+                  url: '/create',
+                  onPressed: () => context.go('/create'),
+                  style: type.small,
+                ),
+              ],
+            ),
+            style: type.small,
+          ),
+        ],
       ],
+    );
+  }
+}
+
+/// A text with tags, without them.
+String _plain(String message) => TextSpan(children: richText(message, const {})).toPlainText();
+
+/// What the last sign-out possibly left unsaved. The region is empty in the first frame, so that a screen reader is
+/// already listening when it fills.
+class _NotSavedLines extends ConsumerStatefulWidget {
+  const _NotSavedLines();
+
+  @override
+  ConsumerState<_NotSavedLines> createState() => _NotSavedLinesState();
+}
+
+class _NotSavedLinesState extends ConsumerState<_NotSavedLines> {
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _ready = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = context.l10n;
+    final lost = ref.watch(notSavedProvider);
+    return NoteRegion(
+      id: 'not-saved',
+      child: !_ready || lost.isEmpty
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: ArcadeSpace.s2,
+              children: [
+                for (final kind in NotSaved.values)
+                  if (lost.contains(kind))
+                    Note(switch (kind) {
+                      NotSaved.count => texts.screensSignInCountNotSaved,
+                      NotSaved.picture => texts.screensSignInPictureNotSaved,
+                    }),
+              ],
+            ),
     );
   }
 }

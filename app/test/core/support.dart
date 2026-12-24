@@ -116,6 +116,25 @@ class FakeStorage implements DeviceStorage {
   String? read(String key) => values[key];
   @override
   void write(String key, String value) => values[key] = value;
+  @override
+  void remove(String key) => values.remove(key);
+
+  final _watchers = <(String, void Function(String?))>[];
+
+  @override
+  void Function() watch(String key, void Function(String? value) changed) {
+    final watcher = (key, changed);
+    _watchers.add(watcher);
+    return () => _watchers.remove(watcher);
+  }
+
+  /// Another tab stores [value].
+  void writeFromTab(String key, String value) {
+    values[key] = value;
+    for (final (watched, changed) in _watchers.toList()) {
+      if (watched == key) changed(value);
+    }
+  }
 }
 
 class _TestTime implements DeviceTime {

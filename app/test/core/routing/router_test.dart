@@ -61,19 +61,17 @@ void main() {
     });
   }
 
-  for (final path in _links) {
-    screenTest('a member can open $path', (core) async {
-      expect(at(await openApp(core, path, me: member())), path);
-      expect(find.byType(ShellPage), findsNothing);
-    });
-  }
+  screenTest('a member can open /reset-password', (core) async {
+    expect(at(await openApp(core, '/reset-password', me: member())), '/reset-password');
+    expect(find.byType(ShellPage), findsNothing);
+  });
 
   screenTest('/ leads to Now', (core) async {
     expect(at(await openApp(core, '/', me: member())), '/now');
   });
 
-  for (final path in _signedOut) {
-    screenTest('a member who opens $path goes to Now', (core) async {
+  for (final path in [..._signedOut, '/confirm', '/join', '/forgot-password']) {
+    screenTest('a member who opens $path without a link goes to Now', (core) async {
       expect(at(await openApp(core, path, me: member())), '/now');
     });
   }
@@ -122,6 +120,30 @@ void main() {
     await core.done(core.session.signIn(email: 'a', password: 'b'));
     await core.wait();
     expect(at(router), '/now');
+  });
+
+  screenTest('after "Sign out", an address of the app, as from the Back key, shows sign-in and nothing of the app', (
+    core,
+  ) async {
+    final router = await openApp(core, '/house', me: member());
+    await core.done(core.session.signOut());
+    await core.wait();
+    router.go('/tasks');
+    await core.wait();
+    expect(at(router), '/signin');
+    expect(find.byType(ShellPage), findsNothing);
+  });
+
+  screenTest('another tab signed out: sign-in, and the next one comes back to the address of this tab', (core) async {
+    final router = await openApp(core, '/house?x=1', me: member());
+    core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
+    core.socket.say('session.ended');
+    await core.wait();
+    await core.wait();
+    expect(router.state.uri.path, '/signin');
+    await core.done(core.session.signIn(email: 'a', password: 'b'));
+    await core.wait();
+    expect(at(router), '/house?x=1');
   });
 
   screenTest('a session that ends by itself comes back to the same place', (core) async {

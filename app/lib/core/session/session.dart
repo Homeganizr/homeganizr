@@ -10,12 +10,16 @@ import '../api/api.dart';
 import '../api/gen/homeganizr_api.dart';
 import '../api/server_message.dart';
 import '../device/device.dart';
+import '../device/tabs.dart';
 import '../device/window.dart';
 import '../l10n/language.dart';
 import '../query/query_hub.dart';
+import '../report_error.dart';
 import 'before_sign_out.dart';
 import 'not_saved.dart';
+import 'pending_language.dart';
 import 'session_epoch.dart';
+import 'signing_out_others.dart';
 
 part 'session.g.dart';
 
@@ -57,12 +61,22 @@ final class SignedIn extends SessionState {
 /// - The epoch. Every request notes it when it starts, and its answer counts only while the epoch is the same.
 /// - The version. Every copy of the member has one. A copy that is not newer than the one held changes nothing,
 ///   whatever the order in which they arrive.
+///
+/// A language that the member chose here, and that the server has not confirmed, lies over every copy. The first copy
+/// that shows the same language confirms it.
 @Riverpod(keepAlive: true)
 class Session extends _$Session {
   /// How long a sign-out, and the check after `session.ended`, wait for the server.
   static const patience = Duration(seconds: 10);
   static const _staleAfter = Duration(minutes: 1);
 
+  late SigningOutOthers _others;
+
+  /// The last copy of the member, as the server sent it. The state shows it with the pending language on top.
+  Me? _held;
+
+  /// Only the latest choice of a language may be taken back.
+  int _choice = 0;
   CancelToken? _reading;
   Duration _readAt = Duration.zero;
   Future<bool>? _check;
@@ -79,6 +93,7 @@ class Session extends _$Session {
   SessionEpoch get _epoch => ref.read(sessionEpochProvider);
   QueryHub get _queries => ref.read(queryHubProvider);
   Duration get _elapsed => ref.read(deviceTimeProvider).elapsed();
+  PendingLanguageStore get _pending => PendingLanguageStore(ref.read(deviceStorageProvider));
   SignOutJobs get _jobs => ref.read(signOutJobsProvider);
   NotSavedKinds get _notSaved => ref.read(notSavedProvider.notifier);
   SessionClient get _server => ref.read(apiProvider).session;
@@ -87,10 +102,12 @@ class Session extends _$Session {
   SessionState build() {
     final epoch = _epoch;
     epoch.onNotSignedIn = (sentIn) {
-      if (sentIn == epoch.number && state is! SignedOut) _end();
+      if (sentIn == epoch.number && state is! SignedOut) _notSignedIn();
     };
+    final others = _others = SigningOutOthers(ref.read(tabLineProvider));
     ref.onDispose(() {
       epoch.onNotSignedIn = null;
+      others.close();
       _reading?.cancel();
     });
     scheduleMicrotask(() => unawaited(refresh()));
@@ -104,19 +121,95 @@ class Session extends _$Session {
     final reading = _reading = CancelToken();
     final sameSession = _epoch.mark();
     if (state case SessionUnknown(failed: true)) state = const SessionUnknown();
-    Me? me;
-    try {
-      me = await _server.getMe(cancelToken: reading);
-    } on Object {
-      // "Not signed in" has ended the session already. Any other failure leaves a member where they are.
+    bool isCurrent() => ref.mounted && reading == _reading && sameSession();
+    var (:me, :nobody) = await _ask(reading);
+    if (nobody && isCurrent() && state is SessionUnknown) {
+      // That was perhaps only the old cookie: see [SigningOutOthers].
+      await _others.settled();
+      if (!isCurrent()) return;
+      (:me, :nobody) = await _ask(reading);
+      if (nobody && isCurrent()) return _end();
     }
-    if (!ref.mounted || reading != _reading || !sameSession()) return;
+    // "Not signed in" has ended the session already. Any other failure leaves a member where they are.
+    if (!isCurrent()) return;
     _reading = null;
     if (me != null) {
       _readAt = _elapsed;
       _found(me);
     } else if (state is SessionUnknown) {
       state = const SessionUnknown(failed: true);
+    }
+  }
+
+  /// Asks the server who the browser is signed in as, never a cache. Without an answer, neither is known.
+  Future<({Me? me, bool nobody})> _ask(CancelToken cancel) async {
+    try {
+      final me = await _server.getMe(
+        cancelToken: cancel,
+        options: Options(headers: {'Cache-Control': 'no-cache'}),
+      );
+      return (me: me, nobody: false);
+    } on ServerMessage catch (refusal) {
+      return (me: null, nobody: refusal.code == 'not_signed_in');
+    } on Object {
+      return (me: null, nobody: false);
+    }
+  }
+
+  /// A request of this session was answered "not signed in". That ends the session at once, unless "Sign out everywhere
+  /// else" is replacing it: then the request may only have carried the old cookie, and the server is asked again.
+  void _notSignedIn() {
+    if (!_others.onItsWay) return _end();
+    // The first read asks again by itself.
+    if (state is SessionUnknown) return;
+    unawaited(
+      ended().then((goesOn) {
+        if (goesOn && ref.mounted) _queries.connected(first: false);
+      }),
+    );
+  }
+
+  /// Sends "Sign out everywhere else". Send it through this and in no other way: until [send] is answered, this window
+  /// and the other tabs of the browser do not take the end of their old session for the end of the new one.
+  Future<T> signOutOthers<T>(Future<T> Function() send) => _others.during(send);
+
+  /// Changes the language at once and remembers it on this device. When a member is signed in, it is also saved on their
+  /// account, in a way that outlives the page. A refusal brings the earlier language back. Without an answer, the choice
+  /// stays, and is sent again when the app starts the next time. It never throws.
+  Future<void> chooseLanguage(String code) async {
+    if (!supportedLanguages.any((one) => one.languageCode == code)) return;
+    final held = _held;
+    if (held == null) return ref.read(currentLanguageProvider.notifier).choose(code);
+    if (state.me?.member.language.toJson() == code) return;
+    _pending.write(PendingLanguage(member: held.member.id, language: code, after: held.version));
+    // Not `_show`: going back to the language of the account is a choice too, until the server has confirmed it. An
+    // earlier save can still be on its way.
+    state = SignedIn(_inLanguage(held, code), _epoch.number);
+    ref.read(currentLanguageProvider.notifier).choose(code);
+    await _saveLanguage(code);
+  }
+
+  Future<void> _saveLanguage(String code) async {
+    final sameSession = _epoch.mark();
+    final choice = _choice += 1;
+    try {
+      final answer = await sendAtOnce(ref, 'PATCH', '/api/v1/me', body: {'language': code});
+      final me = Me.fromJson(answer! as Map<String, Object?>);
+      if (!ref.mounted || !sameSession() || me.member.id != _held?.member.id) return;
+      // The save was stored, so its answer confirms the choice also when a newer copy is here already.
+      if (_pending.read()?.language == me.member.language.toJson()) _pending.clear();
+      if (me.version > _held!.version) return _found(me);
+      _show();
+    } on NoAnswer {
+      // It may have arrived. The choice stays pending.
+    } on RequestFailure {
+      if (!ref.mounted || !sameSession() || choice != _choice) return;
+      // A copy that came meanwhile may have confirmed it.
+      if (_pending.read()?.language != code) return;
+      _pending.clear();
+      _show();
+    } on Object catch (error) {
+      reportError(error, 'language');
     }
   }
 
@@ -224,7 +317,7 @@ class Session extends _$Session {
 
   /// `me.updated` of the live connection.
   void updated(Me me) {
-    if (state.me?.member.id == me.member.id) _found(me);
+    if (_held?.member.id == me.member.id) _found(me);
   }
 
   /// `session.ended` of the live connection. Answers whether the live connection is to open again.
@@ -241,48 +334,81 @@ class Session extends _$Session {
 
   Future<bool> _checkSession() async {
     final sameSession = _epoch.mark();
+    if (_others.onItsWay) await _others.settled();
+    if (!ref.mounted || !sameSession()) return false;
     final cancel = CancelToken();
     final timer = Timer(patience, cancel.cancel);
-    Me? me;
-    try {
-      me = await _server.getMe(cancelToken: cancel);
-    } on Object {
-      // No answer: the next try of the live connection finds out.
-    } finally {
-      timer.cancel();
-    }
+    final (:me, :nobody) = await _ask(cancel);
+    timer.cancel();
     if (!ref.mounted || !sameSession()) return false;
-    if (me != null && me.member.id != state.me?.member.id) {
-      _end(takenOver: true);
+    if (nobody || (me != null && me.member.id != _held?.member.id)) {
+      _end(takenOver: me != null);
       return false;
     }
+    // Without an answer the window stays, and the next try of the live connection finds out.
     if (me != null) _found(me);
     return true;
   }
 
   /// A copy of the member arrived.
   void _found(Me me) {
-    final held = state.me;
+    final held = _held;
     // Another member: another tab signed in. That is a new session, not a change of this one.
-    if (held == null || held.member.id != me.member.id) return _start(me);
-    if (me.version <= held.version) return;
-    state = SignedIn(me, _epoch.number);
+    if (held == null || held.member.id != me.member.id) return _start(me, keepPending: held == null);
+    if (me.version < held.version) return _confirmFromOlder(me);
+    _held = me;
     final before = ref.read(currentLanguageProvider);
-    _useLanguageOf(me);
-    final changed =
-        before != ref.read(currentLanguageProvider) ||
-        held.member.language != me.member.language ||
-        held.member.timeFormat != me.member.timeFormat;
-    if (changed) _queries.languageChanged();
+    _show();
+    final changed = held.member.language != me.member.language || held.member.timeFormat != me.member.timeFormat;
+    // A change of the language on screen tells the queries by itself (`liveUpdates`).
+    if (changed && before == ref.read(currentLanguageProvider)) _queries.languageChanged();
   }
 
-  void _start(Me me) {
+  /// A copy that comes late is not shown. It can still prove that the server stored the pending language, when it is
+  /// not from before the choice.
+  void _confirmFromOlder(Me me) {
+    final pending = _pending.read();
+    if (pending == null || pending.member != me.member.id || pending.language != me.member.language.toJson()) return;
+    if (pending.after case final after? when me.version <= after) return;
+    _pending.clear();
+    _show();
+  }
+
+  /// Shows the copy held, with the pending language on top. A copy that has that language already confirms it.
+  void _show() {
+    var shown = _held!;
+    final pending = _pending.read();
+    if (pending != null && pending.member == shown.member.id) {
+      if (pending.language == shown.member.language.toJson()) {
+        _pending.clear();
+      } else {
+        shown = _inLanguage(shown, pending.language);
+      }
+    }
+    if (shown != state.me) state = SignedIn(shown, _epoch.number);
+    ref.read(currentLanguageProvider.notifier).choose(shown.member.language.toJson());
+  }
+
+  /// Until the member chooses a time format, it follows the language.
+  static Me _inLanguage(Me me, String code) => me.copyWith(
+    member: me.member.copyWith(
+      language: Language.fromJson(code),
+      timeFormat: me.member.chosenTimeFormat ?? (code == 'en' ? TimeFormat.h12 : TimeFormat.h24),
+    ),
+  );
+
+  /// [keepPending]: the app found a member who was signed in already. A language of theirs may still wait for its save.
+  void _start(Me me, {bool keepPending = false}) {
     _jobs.stop();
-    _forget();
+    _forget(keepPending: keepPending);
     _notSaved.clear();
-    _useLanguageOf(me);
-    state = SignedIn(me, _epoch.number);
+    _held = me;
+    _show();
     _queries.sessionStarted();
+    final pending = _pending.read();
+    if (pending == null) return;
+    if (pending.member != me.member.id) return _pending.clear();
+    unawaited(_saveLanguage(pending.language));
   }
 
   /// Nobody is signed in any more. When another member has [takenOver] the browser, they are told nothing of what was on
@@ -300,8 +426,10 @@ class Session extends _$Session {
   }
 
   /// Nothing of the session before reaches the next one.
-  void _forget() {
+  void _forget({bool keepPending = false}) {
     _epoch.next();
+    _held = null;
+    if (!keepPending) _pending.clear();
     _leaving = false;
     _signingOut = null;
     _wait?.stop();
@@ -314,8 +442,6 @@ class Session extends _$Session {
       ..clear()
       ..clearLiveImages();
   }
-
-  void _useLanguageOf(Me me) => ref.read(currentLanguageProvider.notifier).choose(me.member.language.toJson());
 }
 
 /// The member who is signed in, with their household. Null when nobody is.

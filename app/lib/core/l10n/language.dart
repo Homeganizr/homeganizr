@@ -20,7 +20,15 @@ const languageKey = 'homeganizr.language';
 class CurrentLanguage extends _$CurrentLanguage {
   @override
   Locale build() {
-    final remembered = ref.watch(deviceStorageProvider).read(languageKey);
+    final storage = ref.watch(deviceStorageProvider);
+    // Another tab chose a language. It has stored it already.
+    ref.onDispose(
+      storage.watch(languageKey, (code) {
+        final chosen = _supported([if (code != null) Locale(code)]);
+        if (chosen != null && chosen != state) state = chosen;
+      }),
+    );
+    final remembered = storage.read(languageKey);
     return _supported([if (remembered != null) Locale(remembered)]) ??
         _supported(PlatformDispatcher.instance.locales) ??
         supportedLanguages.first;
@@ -28,7 +36,7 @@ class CurrentLanguage extends _$CurrentLanguage {
 
   /// Changes the language at once and remembers it on this device. A code that the app does not have changes nothing.
   ///
-  /// It does not save the choice on the account. That comes with the House screen.
+  /// It does not save the choice on the account: `Session.chooseLanguage` does.
   void choose(String code) {
     final chosen = _supported([Locale(code)]);
     if (chosen == null) return;

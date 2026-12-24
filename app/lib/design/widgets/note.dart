@@ -27,9 +27,16 @@ enum NoteLook {
 ///
 /// Put it in a [NoteRegion] when it comes and goes, so that a screen reader hears it.
 class Note extends StatelessWidget {
-  const Note(this.text, {super.key, this.look = NoteLook.page, this.title, this.action});
+  const Note(String this.text, {super.key, this.look = NoteLook.page, this.title, this.action, this.compact = false})
+    : span = null;
 
-  final String text;
+  /// A note with a link in its words: see `TextLink.span`.
+  const Note.rich(InlineSpan this.span, {super.key, this.look = NoteLook.page, this.title, this.action})
+    : text = null,
+      compact = false;
+
+  final String? text;
+  final InlineSpan? span;
   final NoteLook look;
 
   /// A bold first line.
@@ -38,20 +45,35 @@ class Note extends StatelessWidget {
   /// A key under the words ("Dismiss", "Try again").
   final Widget? action;
 
+  /// An aside with less room, for a form that must fit on the first screen. On a phone its words are small too.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final type = context.type;
-    final style = look == NoteLook.line ? type.text(14, height: 1.4) : type.body;
+    final style = look == NoteLook.line
+        ? type.text(14, height: 1.4)
+        : compact && !context.isWide
+        ? type.small
+        : type.body;
     return _NoteFrame(
       look: look,
+      compact: compact,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: look == NoteLook.aside ? ArcadeSpace.s1 : 0,
+        spacing: look != NoteLook.aside
+            ? 0
+            : compact
+            ? 2
+            : ArcadeSpace.s1,
         children: [
           if (title case final title?) ArcadeText(title, style: type.bodyStrong),
-          ArcadeText(text, style: style.copyWith(color: colors.textStrong)),
+          ArcadeText.rich(
+            span ?? TextSpan(text: text),
+            style: style.copyWith(color: colors.textStrong),
+          ),
           if (action case final action?)
             Padding(
               padding: const EdgeInsets.only(top: ArcadeSpace.s2, right: ArcadeDepth.sm, bottom: ArcadeDepth.sm),
@@ -64,9 +86,10 @@ class Note extends StatelessWidget {
 }
 
 class _NoteFrame extends StatelessWidget {
-  const _NoteFrame({required this.look, required this.child});
+  const _NoteFrame({required this.look, this.compact = false, required this.child});
 
   final NoteLook look;
+  final bool compact;
   final Widget child;
 
   @override
@@ -74,6 +97,7 @@ class _NoteFrame extends StatelessWidget {
     final colors = context.colors;
     final edge = look == NoteLook.line ? 0.0 : 2.0;
     final padding = switch (look) {
+      NoteLook.aside when compact => const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       NoteLook.page || NoteLook.aside => const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       NoteLook.field => const EdgeInsets.symmetric(horizontal: ArcadeSpace.s3, vertical: ArcadeSpace.s2),
       NoteLook.line => const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -155,6 +179,8 @@ class NoteRegion extends StatelessWidget {
 
   /// The room above the note. An empty region takes none: do not put it in a column with a spacing of its own.
   final double gap;
+
+  /// A child with another key is a new note, which a screen reader hears even when it says the same.
   final Widget? child;
 
   @override
@@ -168,7 +194,12 @@ class NoteRegion extends StatelessWidget {
         ? const SizedBox.shrink()
         : Padding(
             padding: EdgeInsets.only(top: gap),
-            child: Semantics(liveRegion: !kIsWeb, container: true, child: child),
+            child: Semantics(
+              key: child!.key == null ? null : ValueKey((NoteRegion, child!.key)),
+              liveRegion: !kIsWeb,
+              container: true,
+              child: child,
+            ),
           ),
   );
 }

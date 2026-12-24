@@ -425,6 +425,7 @@ class PlaceItems extends _$PlaceItems with Query<Pages<ItemRow>>, PagedQuery<Ite
 |---|---|
 | `signIn(...)`, `signOut()` | The keys of those names. |
 | `enter(send)` | Any other request whose answer sets the session cookie: joining, confirming a household. |
+| `chooseLanguage(code)`, `signOutOthers(send)` | See "Language, and other tabs". |
 | `updated(me)` | A save brought back the member. An older version, or another member, is ignored. |
 
 - A session has a number (`SessionEpoch`). Everything that belongs to the last session is dropped when the number changes, and a late answer to it changes nothing. `write` does this for every write. A request sent without it checks this first: `final same = ref.read(sessionEpochProvider).mark();` before the request, `if (!same()) return;` after it.
@@ -452,7 +453,10 @@ Work that must reach the server before the session ends is a `BeforeSignOut` job
 
 When another member takes over, or the session ends, these go by themselves: the screens with their forms and scroll, the dialogs, the answers of queries, and the pictures in memory. **A kept provider of your own does not.** Watch `sessionNumberProvider` in its `build`, and it starts empty in each session.
 
-The sign-in work still adds: a language choice that waits for its save, and the notice between tabs before "Sign out everywhere else".
+### Language, and other tabs
+
+- **`Session.chooseLanguage(code)`** is the one call of a language control for a member. It shows at once, saves on the account and survives a closing page. Until the server confirms it, the choice lies over every copy of the member (`pending_language.dart`); a refusal takes it back. Before sign-in, `currentLanguageProvider.notifier.choose` is enough. Other tabs follow both.
+- **`Session.signOutOthers(send)`** goes around the request of "Sign out everywhere else", and that request is sent in no other way. The server replaces the browser's own session in its answer, so meanwhile this window and the other tabs wait before they ask whether their session is over (`signing_out_others.dart`). What a tab says only delays the question: the server's answer decides.
 
 On phones, storage lasts only while the app runs, and the device does not know the household's time zone (`core/device/device_other.dart`). The work on the phone apps replaces both.
 
@@ -472,7 +476,7 @@ screenRoute('/tasks', (context, state) => const AllTasksScreen()),
 
 ### Links from an email
 
-`/confirm`, `/join` and `/reset-password` carry a secret after `#`. It never reaches the router, and it leaves the address when the app starts. The sign-in work reads it once in `main.dart`, before `runApp`, and holds it in memory only. Never log it, store it or put it in an address.
+`/confirm`, `/join` and `/reset-password` carry a secret after `#`. It never reaches the router, and it leaves the address when the app starts. `takeEmailLinks()` (`features/auth/links/`) reads it in `main.dart`, before Flutter reads the address, and holds it in memory only. Never log it, store it or put it in an address.
 
 ### Fetch something
 

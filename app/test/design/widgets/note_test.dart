@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/design/design.dart';
 
@@ -26,6 +27,17 @@ void main() {
     expect(pressed, isTrue);
     expect(find.text('The picture'), findsOneWidget);
   });
+
+  for (final (width, height) in [(375.0, 67.0), (1280.0, 70.0)]) {
+    testWidgets('a compact aside takes less room at $width', (tester) async {
+      await pumpDesign(
+        tester,
+        const Note('Ask for an invite.', title: 'Joining?', look: NoteLook.aside, compact: true),
+        size: Size(width, 800),
+      );
+      expect(tester.getSize(find.byType(Note)).height, moreOrLessEquals(height, epsilon: 0.5));
+    });
+  }
 
   testWidgets('a region is there before its note', (tester) async {
     await pumpDesign(tester, const NoteRegion(id: 'sign-out'));

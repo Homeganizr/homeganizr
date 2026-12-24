@@ -2,7 +2,10 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/core/l10n/language.dart';
+import 'package:homeganizr/core/session/not_saved.dart';
 import 'package:homeganizr/core/session/session.dart';
+import 'package:homeganizr/features/auth/typed_email.dart';
 import 'package:material_ui/material_ui.dart' show TextField;
 
 import '../support.dart';
@@ -97,7 +100,7 @@ void main() {
 
   for (final (what, answer, said) in <(String, Handler, String)>[
     ('a wrong password', (_) => refusal(401, 'wrong_credentials'), 'Server words.'),
-    ('too many tries', (_) => refusal(429, 'too_many_attempts'), 'Server words.'),
+    ('an address that cannot be one', (_) => refusal(422, 'invalid_email'), 'Server words.'),
     (
       'a fault of the server',
       (_) => refusal(500, 'internal'),
@@ -186,5 +189,109 @@ void main() {
     await core.tester.tap(key);
     await core.wait();
     expect('${addressOf(router)} ${core.storage.values} ${core.state}', isNot(contains('correct horse')));
+  });
+
+  const creation = 'GET /api/v1/household-creation';
+
+  screenTest('too many tries: the way out by email follows the note and carries the typed email', (core) async {
+    core.server.handlers[_signIn] = (_) => refusal(429, 'too_many_attempts');
+    final router = await openApp(core, '/signin');
+    await fill(core);
+    await core.tester.tap(key);
+    await core.wait();
+    final note = byId('note.signin');
+    expect(find.descendant(of: note, matching: find.textContaining('Server words. Or ')), findsOneWidget);
+    expect(
+      core.tester.getSemantics(email),
+      isSemantics(
+        isFocused: true,
+        hint:
+            'Server words. Or get a link by email to choose a new password: '
+            'it signs you in without waiting.',
+      ),
+    );
+    final link = byId('link.forgot.paused');
+    expect(core.tester.getSemantics(link).getSemanticsData().linkUrl, Uri.parse('/forgot-password'));
+    await core.tester.tap(link);
+    await core.wait();
+    expect(addressOf(router), '/forgot-password');
+    expect(core.container.read(typedEmailProvider), 'sam@example.test');
+  });
+
+  screenTest('"Forgot your password?" carries the typed email in memory, until a session starts', (core) async {
+    final router = await openApp(core, '/signin');
+    await fill(core);
+    await core.tester.ensureVisible(byId('link.forgot'));
+    await core.tester.tap(byId('link.forgot'));
+    await core.wait();
+    expect(addressOf(router), '/forgot-password');
+    expect(core.container.read(typedEmailProvider), 'sam@example.test');
+    expect(core.storage.values.values.join(), isNot(contains('sam@')));
+
+    core.server.handlers[_signIn] = (_) => json(200, member());
+    await core.done(core.session.signIn(email: 'sam@example.test', password: 'x'));
+    expect(core.container.read(typedEmailProvider), '');
+  });
+
+  for (final (what, answer, shown) in <(String, Handler, bool)>[
+    ('open', (_) => json(200, {'open': true}), true),
+    ('closed', (_) => json(200, {'open': false}), false),
+    ('unknown', (_) => refusal(500, 'internal'), false),
+  ]) {
+    screenTest('"Start a new household" when creation is $what', (core) async {
+      core.server.handlers[creation] = answer;
+      final router = await openApp(core, '/signin');
+      expect(core.server.count(creation), 1);
+      expect(byId('link.create'), shown ? findsOneWidget : findsNothing);
+      if (!shown) return;
+      await core.tester.ensureVisible(byId('link.create'));
+      await core.tester.tap(byId('link.create'));
+      await core.wait();
+      expect(addressOf(router), '/create');
+    });
+  }
+
+  screenTest('the same note twice is a new note for a screen reader', (core) async {
+    await openApp(core, '/signin');
+    int noteNode() => core.tester.getSemantics(find.text('Enter your email and your password.')).id;
+    await core.tester.tap(key);
+    await core.wait();
+    final first = noteNode();
+    await core.tester.tap(key);
+    await core.wait();
+    expect(noteNode(), isNot(first));
+  });
+
+  screenTest('after a change of language our note is in the new one, and the server\'s has gone', (core) async {
+    core.server.handlers[_signIn] = (_) => refusal(401, 'wrong_credentials');
+    await openApp(core, '/signin');
+    await core.tester.tap(key);
+    await core.wait();
+    core.container.read(currentLanguageProvider.notifier).choose('fr');
+    await core.wait();
+    expect(find.text('Enter your email and your password.'), findsNothing);
+    expect(core.tester.getSemantics(email).getSemanticsData().validationResult, SemanticsValidationResult.invalid);
+    await fill(core);
+    await core.tester.tap(key);
+    await core.wait();
+    expect(find.text('Server words.'), findsOneWidget);
+    core.container.read(currentLanguageProvider.notifier).choose('es');
+    await core.wait();
+    expect(find.text('Server words.'), findsNothing);
+    expect(core.tester.getSemantics(email).getSemanticsData().validationResult, SemanticsValidationResult.none);
+  });
+
+  screenTest('one line for each kind that a sign-out may have lost', (core) async {
+    await openApp(core, '/signin');
+    const count = 'A count may not have been saved.';
+    const picture = 'A picture may not have been saved.';
+    expect(find.text(count), findsNothing);
+    final lost = core.container.read(notSavedProvider.notifier)..add(NotSaved.picture);
+    await core.wait();
+    expect(find.text(count), findsNothing);
+    expect(find.text(picture), findsOneWidget);
+    lost.add(NotSaved.count);
+    await core.wait();
+    expect(core.tester.getTopLeft(find.text(count)).dy, lessThan(core.tester.getTopLeft(find.text(picture)).dy));
   });
 }

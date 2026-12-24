@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../base/arcade_text.dart';
+import '../base/browser_field.dart';
 import '../base/face.dart';
 import '../base/page_text.dart';
 import '../base/pressable.dart';
@@ -130,9 +131,43 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
   FocusNode get _node => widget.focusNode ?? (_ownNode ??= FocusNode());
   bool _hovered = false;
   bool _focused = false;
+  BrowserField? _browser;
+
+  @override
+  void initState() {
+    super.initState();
+    _bind();
+  }
+
+  @override
+  void didUpdateWidget(ArcadeTextInput old) {
+    super.didUpdateWidget(old);
+    final same =
+        old.controller == widget.controller &&
+        old.focusNode == widget.focusNode &&
+        old.id == widget.id &&
+        old.autofillHints?.firstOrNull == widget.autofillHints?.firstOrNull;
+    if (!same) _bind();
+  }
+
+  /// A field that a password manager can fill needs the help of [BrowserField].
+  void _bind() {
+    _browser?.dispose();
+    final hint = widget.preview == null ? widget.autofillHints?.firstOrNull : null;
+    _browser = hint == null
+        ? null
+        : BrowserField(
+            id: 'field.${widget.id}',
+            hint: hint,
+            controller: _controller,
+            node: _node,
+            onFilled: (text) => widget.onChanged?.call(text),
+          );
+  }
 
   @override
   void dispose() {
+    _browser?.dispose();
     _ownController?.dispose();
     _ownNode?.dispose();
     super.dispose();
