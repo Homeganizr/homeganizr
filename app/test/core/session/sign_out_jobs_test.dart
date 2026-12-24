@@ -16,7 +16,7 @@ class _Job extends BeforeSignOut {
   _Job(this.kind, {this.stops = false});
 
   @override
-  final NotSaved kind;
+  final NotSaved? kind;
   final bool stops;
   Completer<bool>? flying;
   bool waits = false;
@@ -55,7 +55,7 @@ void main() {
   const second = Duration(seconds: 1);
   Set<NotSaved> notSaved(Core core) => core.container.read(notSavedProvider);
 
-  _Job job(Core core, {NotSaved kind = NotSaved.count, bool stops = false}) {
+  _Job job(Core core, {NotSaved? kind = NotSaved.count, bool stops = false}) {
     final job = _Job(kind, stops: stops)..press();
     core.container.read(signOutJobsProvider).add(job);
     return job;
@@ -99,6 +99,19 @@ void main() {
     await core.done(leaving);
     expect(core.server.count(_signOut), 1);
     expect(notSaved(core), {NotSaved.count});
+  });
+
+  coreTest('a job without a kind is sent and waited for, and nothing is said of it', (core) async {
+    await open(core);
+    final order = job(core, kind: null)..lost = true;
+    final leaving = core.session.signOut();
+    expect(order.sent, 1);
+    await core.wait(const Duration(milliseconds: 2900));
+    expect(core.server.count(_signOut), 0);
+    await core.wait(const Duration(milliseconds: 100));
+    await core.done(leaving);
+    expect(core.server.count(_signOut), 1);
+    expect(notSaved(core), isEmpty);
   });
 
   coreTest('what a job adds during the wait is waited for, within the same 3 seconds', (core) async {
