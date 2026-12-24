@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import '../session/session_epoch.dart';
 import 'server_check.dart';
 import 'server_check_other.dart' if (dart.library.js_interop) 'server_check_web.dart' as platform;
 import 'server_record.dart';
@@ -20,7 +21,11 @@ ServerRecord serverRecord(Ref ref) => ServerRecord();
 String? serverOrigin(Ref ref) {
   if (kIsWeb) return Uri.base.origin;
   final record = ref.watch(serverRecordProvider);
-  record.onMoved = ref.invalidateSelf;
+  record.onMoved = () {
+    // At once, not at the next frame: what waits to be sent was meant for the server before.
+    ref.read(sessionEpochProvider).next();
+    ref.invalidateSelf();
+  };
   ref.onDispose(() => record.onMoved = null);
   return record.origin;
 }

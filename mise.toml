@@ -349,12 +349,15 @@ dir = "app"
 run = ["dart run tool/phones.dart ios", "flutter build ios --release --no-codesign"]
 
 [tasks."app:android"]
-description = "Build the app for Android (debug): app/build/app/outputs/flutter-apk/app-debug.apk. --sheet builds the component sheet. Needs the Android SDK and Java"
+description = "Build the app for Android (debug): app/build/app/outputs/flutter-apk/app-debug.apk. --sheet builds the component sheet, --only builds for one processor type. Needs the Android SDK and Java"
 dir = "app"
-usage = 'flag "--sheet" help="Open the component sheet instead of the app"'
+usage = '''
+flag "--sheet" help="Open the component sheet instead of the app"
+flag "--only <platform>" help="Build for one processor type alone, such as android-arm64"
+'''
 run = [
   "dart run tool/phones.dart android",
-  "flutter build apk --debug --dart-define=COMPONENT_SHEET=${usage_sheet:-false}",
+  "flutter build apk --debug --dart-define=COMPONENT_SHEET=${usage_sheet:-false} ${usage_only:+--target-platform=$usage_only}",
 ]
 
 [tasks."app:android:release"]

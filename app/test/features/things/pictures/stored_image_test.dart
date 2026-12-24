@@ -91,6 +91,32 @@ void main() {
     await close(core);
   });
 
+  testWidgets('a picture whose session ends while its bytes are on their way is not even decoded', (tester) async {
+    final core = await open(tester);
+    final held = Held();
+    core.server.handlers[_asks] = held.call;
+    await openApp(core, '/part', me: member());
+    await core.wait();
+    final late = image(core, size: 'large');
+    core.server.handlers['GET $_path?size=large'] = held.call;
+    var decoded = 0;
+    Object? failure;
+    late
+        .loadImage(late, (_, {getTargetSize}) {
+          decoded += 1;
+          throw UnimplementedError();
+        })
+        .addListener(ImageStreamListener((_, _) {}, onError: (error, _) => failure = error));
+    await core.wait();
+    expect(held.waiting, 2);
+    core.container.read(sessionEpochProvider).next();
+    held.answerAt(1, pictureAnswer());
+    await load(core);
+    expect(decoded, 0);
+    expect(failure, isA<StateError>());
+    await close(core);
+  });
+
   testWidgets('a picture that did not load is asked for again', (tester) async {
     final core = await open(tester);
     core.server.handlers[_asks] = (_) => refusal(503, 'no');

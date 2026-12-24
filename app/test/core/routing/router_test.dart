@@ -11,6 +11,7 @@ import 'package:homeganizr/features/components_sheet/components_screen.dart';
 import 'package:homeganizr/features/components_sheet/routes.dart';
 import 'package:homeganizr/shell/shell.dart';
 
+import '../../design/support.dart' show byId;
 import '../support.dart';
 
 /// The addresses of a member, each with the heading of its screen.
@@ -232,7 +233,8 @@ void main() {
     await openApp(core, '/house', answer: (_) => refusal(503, 'unavailable'));
     expect(find.text('Could not reach the server to check who is signed in.'), findsOneWidget);
     core.server.handlers['GET /api/v1/me'] = (_) => json(200, member());
-    await core.tester.tap(find.text('Try again'));
+    expect(byId('button.session.server'), findsOneWidget);
+    await core.tester.tap(byId('button.session.retry'));
     await core.wait();
     expect(heading('House'), findsOneWidget);
   });

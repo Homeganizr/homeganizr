@@ -22,12 +22,19 @@ class PlaceholderPage extends StatelessWidget {
             spacing: 12,
             children: [
               Text(text, textAlign: TextAlign.center),
-              if (action case final action?) TextButton(onPressed: onAction, child: Text(action)),
-              if (other case final other?) TextButton(onPressed: onOther, child: Text(other)),
+              if (action case final action?) _key('session.retry', action, onAction),
+              if (other case final other?) _key('session.server', other, onOther),
             ],
           ),
         ),
       ),
+    ),
+  );
+
+  Widget _key(String id, String label, VoidCallback? onPressed) => MergeSemantics(
+    child: Semantics(
+      identifier: 'button.$id',
+      child: TextButton(onPressed: onPressed, child: Text(label)),
     ),
   );
 }

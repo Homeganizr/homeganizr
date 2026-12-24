@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -39,9 +38,11 @@ class _NewTokenOnceState extends ConsumerState<NewTokenOnce> {
 
   /// Whether the last press of "Copy" worked. Null before the first.
   bool? _copied;
+  final _secret = SecretOnScreen()..shows = true;
 
   @override
   void dispose() {
+    _secret.shows = false;
     _field.dispose();
     super.dispose();
   }
@@ -49,10 +50,10 @@ class _NewTokenOnceState extends ConsumerState<NewTokenOnce> {
   Future<void> _copy() async {
     bool copied;
     try {
-      await Clipboard.setData(ClipboardData(text: widget.secret.text));
+      await copySecret(widget.secret.text);
       copied = true;
     } on Object {
-      copied = false; // The browser refused. What it said is not kept.
+      copied = false; // The device refused. What it said is not kept.
     }
     if (!mounted) return;
     setState(() => _copied = copied);

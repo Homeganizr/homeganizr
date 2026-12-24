@@ -110,7 +110,7 @@ final class ServerOriginProvider
   }
 }
 
-String _$serverOriginHash() => r'c77b00627282ffd97bc60293ca8dc3839d874b97';
+String _$serverOriginHash() => r'f848f764d057132e39a34ffc24749efce53431ed';
 
 @ProviderFor(serverCheck)
 final serverCheckProvider = ServerCheckProvider._();

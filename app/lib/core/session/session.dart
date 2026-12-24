@@ -91,7 +91,9 @@ class Session extends _$Session {
   /// The request alone. It can still be on its way in the next session.
   Future<void>? _signOutRequest;
   bool _leaving = false;
-  bool _entering = false;
+
+  /// The request of [enter] that is on its way.
+  Object? _entering;
 
   SessionEpoch get _epoch => ref.read(sessionEpochProvider);
   QueryHub get _queries => ref.read(queryHubProvider);
@@ -106,6 +108,16 @@ class Session extends _$Session {
   SessionState build() {
     // Another server is another session, and nobody is known there yet.
     final origin = ref.watch(serverOriginProvider);
+    _held = null;
+    _reading = null;
+    _check = null;
+    _signingOut = null;
+    _signOutRequest = null;
+    _entering = null;
+    _leaving = false;
+    _wait?.stop();
+    _wait = null;
+    _jobs.stop();
     final epoch = _epoch;
     epoch.onNotSignedIn = (sentIn, {required replaced}) {
       if (sentIn == epoch.number && state is! SignedOut) _notSignedIn(replaced: replaced);
@@ -226,7 +238,7 @@ class Session extends _$Session {
 
   /// The window came back to the front. Another tab may have signed in or out meanwhile.
   void windowShown() {
-    if (_reading != null || _entering || _signingOut != null || _signOutRequest != null) return;
+    if (_reading != null || _entering != null || _signingOut != null || _signOutRequest != null) return;
     if (state is SessionUnknown || _elapsed - _readAt >= _staleAfter) unawaited(refresh());
   }
 
@@ -240,19 +252,25 @@ class Session extends _$Session {
   /// Starts a session with the answer to [send]: a sign-in, a confirmed household, an accepted invite, a new password.
   /// These requests all set the session cookie, so they share one slot. While one is on its way, this answers false and
   /// sends nothing. A failure of [send] goes to the caller. When [send] gives null, no session starts.
+  ///
+  /// What was typed is for the server of this moment. When the member goes to another one meanwhile, this answers false:
+  /// nothing more is sent, and an answer that still comes starts no session.
   Future<bool> enter(Future<Me?> Function() send) async {
-    if (_entering) return false;
-    _entering = true;
+    if (_entering != null) return false;
+    final entering = _entering = Object();
+    final sameServer = _record.mark();
     try {
       // The answer to a sign-out clears the cookie. It may not come after the answer that sets the new one.
       while (_signOutRequest != null) {
         await _signOutRequest!.catchError((Object _) {});
+        if (!sameServer()) return false;
       }
       final me = await send();
+      if (!sameServer()) return false;
       if (me != null && ref.mounted) _start(me);
       return true;
     } finally {
-      _entering = false;
+      if (identical(_entering, entering)) _entering = null;
     }
   }
 
@@ -319,7 +337,7 @@ class Session extends _$Session {
     final request = sendAtOnce(ref, 'DELETE', '/api/v1/session', cancelToken: cancel);
     void over() {
       timer.cancel();
-      _signOutRequest = null;
+      if (identical(_signOutRequest, request)) _signOutRequest = null;
     }
 
     unawaited(request.then((_) => over(), onError: (Object _) => over()));

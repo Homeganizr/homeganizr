@@ -77,7 +77,7 @@ class PasswordAgain extends StatelessWidget {
     final texts = context.l10n;
     // The group stays when the field is replaced. At the end of a group the browser closes whatever field is being typed
     // in, so that must wait until the form goes. Nothing of it is kept then.
-    return AutofillGroup(
+    return PasswordGroup(
       onDisposeAction: AutofillContextAction.cancel,
       child: ListenableBuilder(
         listenable: controller,

@@ -321,13 +321,14 @@ jobs:
         with:
           flutter: true
       - run: mise run app:setup
-      - run: mise run app:android
+      # One processor type is enough to know that it builds, and what the packages ask for.
+      - run: mise run app:android --only android-arm64
       - name: No package brought a permission along
         # The merged manifest is what a phone reads. The last of the three belongs to Android's own library.
-        run: |
-          asked=$(grep -o '<uses-permission[^>]*' app/build/app/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml | grep -o 'android:name="[^"]*"' | cut -d'"' -f2 | sort)
-          printf '%s\n' "$asked"
-          [ "$asked" = "$(printf '%s\n' android.permission.CAMERA android.permission.INTERNET org.homeganizr.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION)" ]
+        run: >-
+          node .github/scripts/android-permissions.mjs
+          app/build/app/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml
+          android.permission.CAMERA android.permission.INTERNET org.homeganizr.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
 
   ci:
     # THE REQUIRED CHECK. The job id is the check name: keep it `ci`, with no `name:` override, and never skip it.

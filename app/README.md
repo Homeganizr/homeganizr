@@ -20,7 +20,7 @@ Run everything through `mise`, from any folder of the repository. Flutter and Da
 | `mise run app:serve [folder]` | Serves a release build on `APP_PORT`, compressed with gzip and with an `ETag` for each file, as a real server does. The default folder is `build/web`. |
 | `mise run app:ios [simulator id]` | Debug build for the iOS simulator. With an id, it is also installed there. `--sheet` builds the component sheet. |
 | `mise run app:ios:release` | Release build for iPhone and iPad, without a signature. |
-| `mise run app:android` | Debug APK, in `build/app/outputs/flutter-apk`. `--sheet` builds the component sheet. |
+| `mise run app:android` | Debug APK, in `build/app/outputs/flutter-apk`. `--sheet` builds the component sheet, `--only android-arm64` builds for one processor type alone. |
 | `mise run app:android:release` | Release APK, in the same folder. |
 
 The phone builds need tools that `mise` cannot provide. See "Phones and tablets".
@@ -64,7 +64,8 @@ final now = await ref.watch(apiProvider).now.getNow();
 
 - **The session** is a cookie. In a browser it is HttpOnly: the browser keeps and sends it, and Dart code never sees it. On a phone, `ServerRecord` (`core/server/server_record.dart`) keeps it in the Keychain or the Keystore, and `SessionAdapter` gives it to a request that goes to the member's own server, and to no other. Do not store it anywhere else, and do not read it in a feature.
 - **The server** is `serverOriginProvider`: the page's own origin in a browser, the address that the member gave on a phone. Watch it, and write no address of your own.
-- **Bytes**, such as a picture, come from `fetchBytes(dio, path)`, which carries the session. Do not open a client of your own: it would lack the session, and could follow a redirect with it.
+- **Bytes**, such as a picture, come from `fetchBytes(dio, path)`, which carries the session. Do not open a client of your own: it would lack the session and the limits, and could follow a redirect with it.
+- **Limits on a phone** are in `SessionAdapter`, for every request: 15 seconds to connect, 60 seconds without a new part of the answer (200 while a picture goes up), and 20 MB for an answer. A frame of the live connection holds 1 MB. A browser has limits of its own.
 - **Language.** Each request names `currentLanguageProvider` in `Accept-Language`.
 - **No secrets in a text.** The generated types have no `toString` of their own (`build.yaml`), because a request can hold a password. Path parameters are encoded by the client: give them as they are.
 - **Failures** are a `RequestFailure` (`server_message.dart`): `ServerMessage` for a refusal, with `text` already in the person's language, `status`, `code` and `field`; `UnexpectedAnswer` for an answer without the contract's error shape; `NoAnswer` for a lost connection. None of them holds a body. Do not log a request or an answer.
@@ -141,6 +142,7 @@ CI builds the debug APK. No job builds for iOS, so run `app:ios` after a change 
 - There are no universal links or app links. Each household has its own domain, and these links need the domain in the app at build time. A link in an email opens the web app.
 
 - The first screen of a phone asks for the address (`features/auth/server/`, `/server`). Until there is one, the router leads every address there. "Change the server" on the sign-in screen opens it again. Another address forgets the session of the server before.
+- Nothing typed for one server goes to another. A change of server ends the session, also for a request that waits: see "A write that starts after an `await`". `Session.enter` checks it for the requests that start a session. A provider that keeps something typed watches `serverOriginProvider`, as `typedEmailProvider` does.
 
 ### Back
 
@@ -167,8 +169,9 @@ Every address stands alone: the router keeps no history. So each inner screen sa
 
 - The app asks for the camera, and on iOS also for the photos and the local network, where a household's server often is. iOS shows the reasons in `ios/Runner/<language>.lproj/InfoPlist.strings`. `Info.plist` holds the English ones again.
 - The `camera` package adds the microphone, the storage and the state of the network to Android. `AndroidManifest.xml` takes them out, and iOS has no reason text for the microphone, so always open a camera with `enableAudio: false`.
-- The session lives in the Keychain and in the Android Keystore. Android puts nothing of the app in a backup or on another device (`res/xml/`).
-- `test/tool/phone_projects_test.dart` checks all this in the project files. A native package can add a permission by itself. The CI job `app-android` compares the merged manifest with a list.
+- The session lives in the Keychain and in the Android Keystore. Android puts nothing of the app in a backup or on another device (`res/xml/`). A backup of an iPhone holds the preferences, with no secret in them, and no other device can read the item of the Keychain.
+- **The app switcher** shows the launch screen in place of the app on iOS (`SceneDelegate.swift`). Android keeps no picture of a screen while a secret can be read on it: a widget that shows one has a `SecretOnScreen` (`design/base/secret_on_screen.dart`), as `PasswordField` does. Before Android 13 this also stops a screenshot of that screen. Copy a secret with `copySecret`: it stays off the preview of the clipboard and off other devices.
+- `test/tool/phone_projects_test.dart` checks all this in the project files. A native package can add a permission by itself. The CI job `app-android` compares the merged manifest with a list (`.github/scripts/android-permissions.mjs`).
 
 ### Icon and launch screen
 
@@ -196,7 +199,7 @@ Every address stands alone: the router keeps no history. So each inner screen sa
 |---|---|
 | `button.dart` | `ArcadeButton`, and `ArcadeButton.link` for a link that looks like a key. `square: true` is for one sign, as the keys beside a quantity |
 | `text_input.dart`, `select.dart`, `time_zone.dart` | `ArcadeTextInput`, `ArcadeSelect`, `TimeZoneRow`, `TimeZonePicker` |
-| `password_field.dart`, `language_keys.dart` | `PasswordField`: a password with its Show key. `LanguageKeys`: the three languages, each named in itself |
+| `password_field.dart`, `language_keys.dart` | `PasswordField`: a password with its Show key. A phone's keyboard learns nothing of it, also while it shows. `LanguageKeys`: the three languages, each named in itself |
 | `text_link.dart` | `TextLink`: a link in the words of the page. `TextLink.span` is one inside a sentence, for `ArcadeText.rich` and `Note.rich` |
 | `number_field.dart`, `date_field.dart`, `time_field.dart` | `ArcadeNumberField`, `ArcadeDateField`, `ArcadeTimeField` |
 | `form_keys.dart`, `keep_clear.dart` | `FormKeys`: the keys at the end of a form. `KeepClear` scrolls a control clear of them; `ShellPage` puts it there |
@@ -341,9 +344,9 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 
 **The Who and Room filter** of the lists of tasks is `TaskFilters` (`lib/features/tasks/task_filters.dart`). Its builder gets the filter: `FilterPanel(filters, label: …)` draws the keys, `filters.matches(assignee: …, room: …)` tests a row, and `EmptyByFilter(filters, …)` stands in place of a list that the filter emptied. The address holds the filter: one entry in the history for each choice. All tasks (`all_tasks_screen.dart`) is the example. Call `ref.watch` in the `build` of the screen, never in this builder: it also runs alone, and the screen would then lose and restart its reads.
 
-**A form** is described in the next section. Sign-in (`lib/features/auth/sign_in_screen.dart`) is the short kind. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store. To empty that controller is not enough while its field stays on the screen, because undo and the browser's own field keep the password: replace the field, as `PasswordController` does (`features/house/password_again.dart`). Replace it inside its `AutofillGroup`: a group that ends closes whatever field is being typed in.
+**A form** is described in the next section. Sign-in (`lib/features/auth/sign_in_screen.dart`) is the short kind. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store. To empty that controller is not enough while its field stays on the screen, because undo and the browser's own field keep the password: replace the field, as `PasswordController` does (`features/house/password_again.dart`). Replace it inside its `PasswordGroup`: a group that ends closes whatever field is being typed in.
 
-**Browser password managers** see a field only with `autofillHints`, inside an `AutofillGroup`. Call `TextInput.finishAutofillContext()` when the password was right, not before: it makes the browser offer to keep it. `BrowserField` keeps the browser's fields and the controllers equal. Call `readBrowserFields()` first in the submit of a form with a password.
+**Browser password managers** see a field only with `autofillHints`, inside an `AutofillGroup`: a `PasswordGroup` when there is a password in it, because Flutter's own group does not tell the keyboard of a phone to learn nothing. Call `TextInput.finishAutofillContext()` when the password was right, not before: it makes the browser offer to keep it. `BrowserField` keeps the browser's fields and the controllers equal. Call `readBrowserFields()` first in the submit of a form with a password.
 
 **A signed-out screen** is built from blocks of `features/auth/`:
 
@@ -530,7 +533,7 @@ class PlaceItems extends _$PlaceItems with Query<Pages<ItemRow>>, PagedQuery<Ite
 | Call | When |
 |---|---|
 | `signIn(...)`, `signOut()` | The keys of those names. |
-| `enter(send)` | Any other request whose answer brings a session: joining, confirming a household. |
+| `enter(send)` | Any other request whose answer brings a session: joining, confirming a household. It answers false when nothing was sent, or when the server was changed meanwhile. |
 | `chooseLanguage(code)`, `signOutOthers(send)` | See "Language, and other tabs". |
 | `updated(me)` | A save brought back the member. An older version, or another member, is ignored. |
 

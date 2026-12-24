@@ -141,7 +141,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
         FormNoteRegion(id: 'signin', note: note, more: wayOut, above: gaps.form, below: gaps.field),
         ListenableBuilder(
           listenable: _sending,
-          builder: (context, _) => AutofillGroup(
+          builder: (context, _) => PasswordGroup(
             // Only a password that was right is worth keeping: see _send.
             onDisposeAction: AutofillContextAction.cancel,
             child: Column(

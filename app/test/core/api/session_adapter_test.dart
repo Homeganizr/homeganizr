@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:dio/io.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/api/api.dart';
 import 'package:homeganizr/core/api/gen/homeganizr_api.dart';
 import 'package:homeganizr/core/api/server_message.dart';
+import 'package:homeganizr/core/api/session_adapter.dart';
 import 'package:homeganizr/core/live/live_socket.dart';
 import 'package:homeganizr/core/server/server_origin.dart';
 import 'package:homeganizr/core/server/server_record.dart';
@@ -147,6 +150,78 @@ void main() {
     expect(requests.single.headers.contentType?.mimeType, 'application/json');
   });
 
+  group('an answer has a limit', () {
+    const short = Duration(milliseconds: 300);
+
+    setUp(() {
+      container.read(dioProvider).httpClientAdapter = SessionAdapter(
+        IOHttpClientAdapter(),
+        record,
+        patience: short,
+        uploadPatience: short * 6,
+        mostBytes: 1000,
+      );
+    });
+
+    Future<void> gaveUp(Future<Object?> request) => expectLater(
+      request.timeout(const Duration(seconds: 5)),
+      throwsA(isA<NoAnswer>().having((failure) => failure.isCancelled, 'cancelled', isFalse)),
+    );
+
+    test('in time, before it starts and between its parts, by every road', () async {
+      for (final sent in ['', 'content-length: 9\r\n\r\n', 'content-length: 9\r\n\r\n{']) {
+        answer = (request) async {
+          if (sent.isEmpty) return;
+          (await request.response.detachSocket(writeHeaders: false)).write('HTTP/1.1 200 OK\r\n$sent');
+        };
+        await gaveUp(container.read(apiProvider).session.getMe());
+        await gaveUp(fetchBytes(container.read(dioProvider), '/api/v1/pictures/a'));
+        await gaveUp(sendAtOnce(container.read(_raw), 'GET', '/api/v1/me'));
+      }
+    });
+
+    test('in size, by every road', () async {
+      answer = (request) => reply(request, 200, {'open': true, 'more': 'x' * 1000});
+      await gaveUp(container.read(apiProvider).session.getMe());
+      await gaveUp(fetchBytes(container.read(dioProvider), '/api/v1/pictures/a'));
+      await gaveUp(sendAtOnce(container.read(_raw), 'GET', '/api/v1/me'));
+    });
+
+    test('but one that comes slowly arrives whole', () async {
+      answer = (request) async {
+        request.response
+          ..headers.contentType = ContentType.json
+          ..bufferOutput = false;
+        for (final part in ['{"open"', ':', 'true', '}']) {
+          request.response.write(part);
+          await request.response.flush();
+          await Future<void>.delayed(short * 0.6);
+        }
+        await request.response.close();
+      };
+      expect((await container.read(apiProvider).session.getHouseholdCreation()).open, isTrue);
+    });
+
+    test('and a picture on a slow line has longer', () async {
+      answer = (request) async {
+        await request.drain<void>();
+        await Future<void>.delayed(short * 2);
+        reply(request, 409, {'code': 'x', 'message': 'No.'});
+      };
+      await expectLater(
+        container.read(apiProvider).places.setPlacePicture(placeId: 'p1', body: Uint8List(2000)),
+        throwsA(isA<ServerMessage>()),
+      );
+    });
+  });
+
+  test('the limits are generous', () {
+    final adapter = SessionAdapter(IOHttpClientAdapter(), record);
+    // The server gives a picture 3 minutes and at most 10 MB.
+    expect(adapter.uploadPatience, greaterThan(const Duration(minutes: 3)));
+    expect(adapter.mostBytes, greaterThan(10 * 1000 * 1000));
+  });
+
   group('the live connection', () {
     LiveSocket open({void Function(Object?)? onFrame, void Function()? onLost}) => openLiveSocket(
       origin,
@@ -172,6 +247,18 @@ void main() {
       expect(headers['origin'], isNull);
       await (await opened.future).close();
       await lost.future;
+    });
+
+    test('ends at a message that no Homeganizr sends', () async {
+      answer = (request) async => (await WebSocketTransformer.upgrade(request))
+        ..add('x' * 900 * 1000)
+        ..add('x' * 1100 * 1000);
+      final frames = <Object?>[];
+      final lost = Completer<void>();
+      open(onFrame: frames.add, onLost: lost.complete);
+      await lost.future.timeout(const Duration(seconds: 10));
+      expect(frames, hasLength(1));
+      expect(requests.single.headers['sec-websocket-extensions'], isNull);
     });
 
     test('can be closed while it is still being made, and then says nothing', () async {

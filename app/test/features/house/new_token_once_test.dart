@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart' show MaterialApp, Scaffold;
 import '../support.dart';
 
 const _secret = 'not a real token';
+const _phone = MethodChannel('homeganizr/secret');
 
 void main() {
   setUpAll(loadFonts);
@@ -18,15 +19,22 @@ void main() {
   /// What reached the clipboard.
   late List<String> copied;
 
+  /// Whether Android was told that a secret shows.
+  late List<Object?> shown;
+
   Future<TextEditingController> show(WidgetTester tester, {required bool allowed, VoidCallback? onDone}) async {
     copied = [];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method != 'Clipboard.setData') return null;
+    shown = [];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_phone, (call) async {
+      if (call.method == 'shows') {
+        shown.add(call.arguments);
+        return null;
+      }
       if (!allowed) throw PlatformException(code: 'copy_fail');
-      copied.add((call.arguments as Map<Object?, Object?>)['text']! as String);
+      copied.add(call.arguments as String);
       return null;
     });
-    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(_phone, null));
     final secret = TextEditingController(text: _secret);
     final heading = FocusNode(skipTraversal: true);
     addTearDown(secret.dispose);
@@ -71,6 +79,13 @@ void main() {
     expect(names.nonNulls.where((name) => name.contains(_secret)), isEmpty);
   });
 
+  testWidgets('Android keeps no picture of it in the list of recent apps', (tester) async {
+    await show(tester, allowed: true);
+    expect(shown, [true]);
+    await tester.pumpWidget(const SizedBox());
+    expect(shown, [true, false]);
+  });
+
   testWidgets('"Copy" puts the token on the clipboard and says "Copied"', (tester) async {
     await show(tester, allowed: true);
     await tester.tap(byId('button.token.copy'));
@@ -79,7 +94,7 @@ void main() {
     expect(find.text('Copied'), findsOneWidget);
   });
 
-  testWidgets('when the browser refuses, the token is selected and a note says to copy by hand', (tester) async {
+  testWidgets('when the device refuses, the token is selected and a note says to copy by hand', (tester) async {
     final secret = await show(tester, allowed: false);
     await tester.tap(byId('button.token.copy'));
     await tester.pumpAndSettle();

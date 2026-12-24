@@ -182,7 +182,7 @@ class _LinkFormState extends ConsumerState<LinkForm> {
           builder: (context, _) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AutofillGroup(
+              PasswordGroup(
                 // Only a password that was accepted is worth keeping: see _send.
                 onDisposeAction: AutofillContextAction.cancel,
                 child: PasswordField(

@@ -21,6 +21,9 @@ class _PhoneSocket implements LiveSocket {
   /// A phone changes its network, and nothing tells the socket. A ping without an answer does.
   static const _ping = Duration(seconds: 30);
 
+  /// Far more than the longest message, `me.updated`. The server never compresses, so a frame cannot grow either.
+  static const _mostBytes = 1000 * 1000;
+
   final void Function(Object? frame) _onFrame;
   final void Function() _onLost;
   final _client = HttpClient()..userAgent = appName();
@@ -33,6 +36,8 @@ class _PhoneSocket implements LiveSocket {
         '$address',
         headers: {HttpHeaders.cookieHeader: ?cookies},
         customClient: _NoRedirects(_client),
+        compression: CompressionOptions.compressionOff,
+        maxPayloadLength: _mostBytes,
       );
       if (_closed) return close();
       _socket!.pingInterval = _ping;

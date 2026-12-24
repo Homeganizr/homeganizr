@@ -9,16 +9,16 @@ part of 'typed_email.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 /// The email typed at sign-in, which `/forgot-password` starts with. In memory only, never in the address. It goes when
-/// a session starts.
+/// a session starts, and it is never offered to another server.
 
 @ProviderFor(TypedEmail)
 final typedEmailProvider = TypedEmailProvider._();
 
 /// The email typed at sign-in, which `/forgot-password` starts with. In memory only, never in the address. It goes when
-/// a session starts.
+/// a session starts, and it is never offered to another server.
 final class TypedEmailProvider extends $NotifierProvider<TypedEmail, String> {
   /// The email typed at sign-in, which `/forgot-password` starts with. In memory only, never in the address. It goes when
-  /// a session starts.
+  /// a session starts, and it is never offered to another server.
   TypedEmailProvider._()
     : super(
         from: null,
@@ -46,10 +46,10 @@ final class TypedEmailProvider extends $NotifierProvider<TypedEmail, String> {
   }
 }
 
-String _$typedEmailHash() => r'6b836e7958984008d07914b1e2acd0bfe81ed27a';
+String _$typedEmailHash() => r'aadd7fa79917257b6b52423f9da551e4b567e511';
 
 /// The email typed at sign-in, which `/forgot-password` starts with. In memory only, never in the address. It goes when
-/// a session starts.
+/// a session starts, and it is never offered to another server.
 
 abstract class _$TypedEmail extends $Notifier<String> {
   String build();

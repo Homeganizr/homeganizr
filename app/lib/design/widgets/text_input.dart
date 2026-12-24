@@ -49,6 +49,7 @@ class ArcadeTextInput extends StatefulWidget {
     this.wellWidth,
     this.multiline = false,
     this.password = false,
+    this.revealed = false,
     this.look = TextInputLook.plain,
     this.enabled = true,
     this.busy = false,
@@ -106,7 +107,12 @@ class ArcadeTextInput extends StatefulWidget {
 
   /// Three lines at first; it grows to eight, then scrolls.
   final bool multiline;
+
+  /// A secret: a phone's keyboard may not learn it or suggest words for it, also while it is [revealed].
   final bool password;
+
+  /// The letters of a [password] show.
+  final bool revealed;
   final TextInputLook look;
   final bool enabled;
 
@@ -302,7 +308,7 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                     canRequestFocus: widget.enabled && widget.preview == null,
                     onChanged: widget.onChanged,
                     onSubmitted: widget.onSubmitted,
-                    obscureText: widget.password,
+                    obscureText: widget.password && !widget.revealed,
                     minLines: widget.multiline ? 3 : 1,
                     maxLines: widget.multiline ? 8 : 1,
                     style: text.copyWith(color: off ? colors.textOff : null),
@@ -320,6 +326,10 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                     inputFormatters: widget.inputFormatters,
                     autocorrect: widget.autocorrect && !widget.password,
                     enableSuggestions: !widget.password,
+                    enableIMEPersonalizedLearning: !widget.password,
+                    // iOS would send a curly quote or a long dash instead of what the member types.
+                    smartQuotesType: widget.password ? SmartQuotesType.disabled : null,
+                    smartDashesType: widget.password ? SmartDashesType.disabled : null,
                     cursorWidth: 1,
                     // Above a phone's keyboard the whole field shows, with its label and its ring, not the caret only.
                     scrollPadding: EdgeInsets.fromLTRB(20, 48, 20, widget.multiline ? 84 : 28),

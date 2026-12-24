@@ -84,6 +84,13 @@ class ServerRecord {
   /// Goes up when a session starts or ends. While it is the same, no answer has replaced the session.
   int get turn => _turn;
 
+  /// For what is typed for this server: call it before you wait, and send only while the function that it returns says
+  /// that the address has not changed since.
+  bool Function() mark() {
+    final move = _move;
+    return () => _move == move;
+  }
+
   /// Ends when the vault holds what the memory holds, or has failed.
   Future<void> get written => _written;
 
