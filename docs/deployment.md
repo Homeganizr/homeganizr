@@ -186,7 +186,8 @@ The stack expects a reverse proxy that you run yourself, in Docker on the same h
 - Pass `Host` and `Origin` through unchanged, and add the visitor's address to `X-Forwarded-For`.
 - Pass `/mcp` with its `Authorization` header. Do not put the proxy's own password protection on this address: it would take that header over.
 - Make sure the proxy sees each visitor's real address. If it sees one gateway address for everyone, the app's limits count every visitor as one.
-- Turn on gzip or Brotli compression: the app sends its files uncompressed. Include `text/javascript` in the compressed types; some proxies leave it out.
+- Turn on gzip or Brotli compression: the app sends its files uncompressed, and the first visit is about 3.9 MB compressed and far more without. Include `text/javascript`, `application/wasm`, `application/json` and `font/ttf` in the compressed types; many proxies leave some of them out.
+- Pass `ETag`, `If-None-Match` and `Content-Security-Policy` through unchanged, and add no cache rule and no second policy of your own for the app's files: the server sets both ([[architecture]]). With them a second visit transfers a few kilobytes.
 - Allow request bodies of about 11 MB and requests that last up to 3 minutes on the picture addresses (`/api/v1/places/…/picture`, `/api/v1/items/…/picture`). Many proxies stop at 1 MB unless told otherwise; the member is then told that the server did not accept a picture this large, and is not offered a retry. A proxy that buffers request bodies writes picture content to its temporary files: keep them on the host's own disk, readable by the proxy only.
 - Keep on the proxy's network only the proxy and the containers it serves.
 
