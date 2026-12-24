@@ -44,4 +44,33 @@ void main() {
       });
     }
   }
+
+  testWidgets('in a taller box its parts share the room, and alone it is as tall as its content', (tester) async {
+    Future<List<double>> pump(double? height) async {
+      await pumpDesign(
+        tester,
+        SizedBox(
+          width: 400,
+          height: height,
+          child: const EmptyState('Nothing planned', text: 'The house can look after itself.', icon: ArcadeIcons.house),
+        ),
+      );
+      final top = tester.getTopLeft(find.byType(EmptyState)).dy;
+      return [
+        for (final part in [
+          find.byType(ArcadeIcon),
+          find.text('Nothing planned'),
+          find.text('The house can look after itself.'),
+        ])
+          tester.getTopLeft(part).dy - top,
+        tester.getSize(find.byType(EmptyState)).height,
+      ];
+    }
+
+    final alone = await pump(null);
+    final tall = await pump(alone.last + 30);
+    expect(tall[0], alone[0]);
+    expect(tall[1], alone[1] + 10);
+    expect(tall[2], alone[2] + 20);
+  });
 }

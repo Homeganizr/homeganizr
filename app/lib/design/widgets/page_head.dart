@@ -7,7 +7,15 @@ import 'type.dart';
 
 /// The title of a screen with its small label, its line of explanation and, on the computer, its main key.
 class PageHead extends StatelessWidget {
-  const PageHead(this.title, {super.key, this.eyebrow, this.sub, this.action, this.look = HeadingLook.mega});
+  const PageHead(
+    this.title, {
+    super.key,
+    this.eyebrow,
+    this.sub,
+    this.action,
+    this.look = HeadingLook.mega,
+    this.aroundTitle,
+  });
 
   final String title;
   final String? eyebrow;
@@ -19,8 +27,12 @@ class PageHead extends StatelessWidget {
   /// Mega for the main screens, h1 for the editor and the other inner screens.
   final HeadingLook look;
 
+  /// Wraps the heading alone, for a screen that moves the focus to it.
+  final Widget Function(Widget heading)? aroundTitle;
+
   @override
   Widget build(BuildContext context) {
+    final heading = Heading(title, look: look, level: 1, id: 'page');
     final titles = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -30,7 +42,7 @@ class PageHead extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 10),
             child: SmallLabel(eyebrow, tint: Tint.yellow),
           ),
-        Heading(title, look: look, level: 1, id: 'page'),
+        aroundTitle?.call(heading) ?? heading,
         if (sub case final sub?)
           Padding(
             padding: const EdgeInsets.only(top: 16),

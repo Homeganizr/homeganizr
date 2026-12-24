@@ -67,7 +67,8 @@ class ArcadeCheckbox extends StatelessWidget {
                 face: colors.stateLit,
                 edge: colors.stateLit,
                 shift: down,
-                shadows: [CssShadow.glow(colors.stateGlow)],
+                // Held down, it goes dark for that moment.
+                shadows: [if (!state.pressed) CssShadow.glow(colors.stateGlow)],
               )
             : FaceLook(
                 face: colors.surfaceCard,

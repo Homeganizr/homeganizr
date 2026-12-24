@@ -265,8 +265,8 @@ List<Spec> extraSpecs(BuildContext context) => [
                   name: 'Sam',
                   leading: MemberMark('Sam', color: MemberColor.yellow),
                   tags: [
-                    Tag('Owner', tint: TagTint.role),
                     Tag('You', tint: TagTint.dim),
+                    Tag('Owner', tint: TagTint.role),
                   ],
                 ),
                 ArcadeRow(
@@ -277,7 +277,13 @@ List<Spec> extraSpecs(BuildContext context) => [
                   tags: const [Tag('Invited')],
                   lines: const ['noor@example.test', 'Link good until Wed 9 Dec'],
                   keys: [
-                    ArcadeButton(id: 'invite.resend', label: 'Send again', size: ButtonSize.sm, onPressed: () {}),
+                    ArcadeButton(
+                      id: 'invite.resend',
+                      label: 'Send again',
+                      variant: ButtonVariant.secondary,
+                      size: ButtonSize.sm,
+                      onPressed: () {},
+                    ),
                     ArcadeButton(
                       id: 'invite.withdraw',
                       label: 'Withdraw',
@@ -398,6 +404,7 @@ class _PasswordState extends State<_Password> {
     action: ArcadeButton(
       id: 'password.show',
       label: _shown ? 'Hide' : 'Show',
+      size: ButtonSize.sm,
       onPressed: () => setState(() => _shown = !_shown),
     ),
   );

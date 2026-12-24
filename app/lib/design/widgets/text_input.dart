@@ -36,6 +36,7 @@ class ArcadeTextInput extends StatefulWidget {
     this.hintBefore = false,
     this.placeholder,
     this.error,
+    this.invalidBecause,
     this.hideLabel = false,
     this.pixelLabel = false,
     this.prefix,
@@ -71,6 +72,10 @@ class ArcadeTextInput extends StatefulWidget {
 
   /// What is wrong, in plain words, in a note under the field. A screen reader hears it when it appears.
   final String? error;
+
+  /// What is wrong, when a note above the fields says it for all of them. The field is marked as wrong and a screen reader
+  /// hears the reason with it. Nothing is drawn here.
+  final String? invalidBecause;
 
   /// The label is read but not drawn, when the words around the field already say what it is.
   final bool hideLabel;
@@ -180,9 +185,9 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                 child: Semantics(
                   identifier: 'field.${widget.id}',
                   label: widget.label,
-                  hint: [?widget.hint, ?widget.error].join(' '),
+                  hint: [?widget.hint, ?widget.error, ?widget.invalidBecause].join(' '),
                   enabled: !off,
-                  validationResult: widget.error == null
+                  validationResult: widget.error == null && widget.invalidBecause == null
                       ? SemanticsValidationResult.none
                       : SemanticsValidationResult.invalid,
                   child: TextField(
@@ -274,7 +279,8 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
                   Expanded(child: well),
                   Padding(
                     padding: const EdgeInsets.only(right: ArcadeDepth.sm, bottom: ArcadeDepth.sm),
-                    child: action,
+                    // Whatever its size, the key is as tall as the field.
+                    child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 44), child: action),
                   ),
                 ],
               )
@@ -286,7 +292,6 @@ class _ArcadeTextInputState extends State<ArcadeTextInput> {
         // It is there before its first error, so that a screen reader hears the error arrive.
         NoteRegion(
           id: 'field.${widget.id}',
-          gap: 6,
           child: widget.error == null ? null : Note(widget.error!, look: NoteLook.field),
         ),
       ],

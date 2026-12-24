@@ -106,7 +106,8 @@ class ArcadeRow extends StatelessWidget {
             columnGap: dense ? ArcadeSpace.s2 : ArcadeSpace.s3,
             rowGap: 10,
             children: [
-              ?leading,
+              // Beside the taller block of an invite, the mark stays with the name.
+              if (leading case final leading?) dashed ? FlexItem(atTop: true, child: leading) : leading,
               FlexItem(
                 basis: 80,
                 grow: true,
@@ -140,6 +141,36 @@ class ArcadeRow extends StatelessWidget {
   }
 }
 
+/// A list of rows, one under the other. A screen reader hears that it is a list and how many rows it has.
+class RowList extends StatelessWidget {
+  const RowList({super.key, this.gap = 10, required this.children});
+
+  final double gap;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    explicitChildNodes: true,
+    role: SemanticsRole.list,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: gap,
+      children: [
+        for (final child in children)
+          Semantics(
+            key: child.key == null ? null : ValueKey((RowList, child.key)),
+            container: true,
+            explicitChildNodes: true,
+            role: SemanticsRole.listItem,
+            child: child,
+          ),
+      ],
+    ),
+  );
+}
+
 /// A person's marker with their initial. Someone who has not joined yet has no colour: a dashed outline.
 class MemberMark extends StatelessWidget {
   const MemberMark(this.name, {super.key, this.color, this.size = 40});
@@ -164,7 +195,10 @@ class MemberMark extends StatelessWidget {
           child: Center(
             child: ArcadeText(
               initialOf(name),
-              style: context.type.display(size * 0.45, color: color == null ? colors.textDim : colors.textOnLit),
+              style: context.type.display(
+                (size * 0.45).ceilToDouble(),
+                color: color == null ? colors.textDim : colors.textOnLit,
+              ),
             ),
           ),
         ),

@@ -268,14 +268,10 @@ class FacePainter extends CustomPainter {
       }
     }
     if (ring case final color?) {
-      canvas.drawDRRect(
-        RRect.fromRectAndRadius(
-          box.inflate(_ringGap + _ringWidth),
-          Radius.circular(look.radius + _ringGap + _ringWidth),
-        ),
-        RRect.fromRectAndRadius(box.inflate(_ringGap), Radius.circular(look.radius + _ringGap)),
-        Paint()..color = color,
-      );
+      // Around square corners a browser's ring is square.
+      RRect line(double away) =>
+          RRect.fromRectAndRadius(box.inflate(away), Radius.circular(look.radius == 0 ? 0 : look.radius + away));
+      canvas.drawDRRect(line(_ringGap + _ringWidth), line(_ringGap), Paint()..color = color);
     }
   }
 

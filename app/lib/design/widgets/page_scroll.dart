@@ -88,7 +88,8 @@ class _PageScrollState extends State<PageScroll> {
           },
           child: PageFocus(
             node: _page,
-            child: SingleChildScrollView(primary: true, child: widget.child),
+            // The grid fills the window under a short page too.
+            child: SizedBox.expand(child: SingleChildScrollView(primary: true, child: widget.child)),
           ),
         ),
       ),

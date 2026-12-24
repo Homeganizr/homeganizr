@@ -21,6 +21,8 @@ class EmptyState extends StatelessWidget {
   /// For a whole page: on the card surface, with more room.
   final bool page;
 
+  static const double _gap = 6;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -31,12 +33,16 @@ class EmptyState extends StatelessWidget {
         dashed: true,
         radius: ArcadeRadius.md,
       ),
-      padding: page ? const EdgeInsets.fromLTRB(20, 40, 20, 36) : const EdgeInsets.fromLTRB(18, 26, 18, 24),
+      padding: page
+          ? const EdgeInsets.fromLTRB(20, 40, 20, 36 - _gap)
+          : const EdgeInsets.fromLTRB(18, 26, 18, 24 - _gap),
       child: SizedBox(
         width: double.infinity,
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          spacing: 6,
+          spacing: _gap,
+          // In a box taller than its content, each part gets the same share of the room after it.
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             if (icon case final icon?)
               Padding(
@@ -58,6 +64,8 @@ class EmptyState extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 10, right: ArcadeDepth.sm),
                 child: action,
               ),
+            // The share after the last part. The gap before it stands in for a part of the padding.
+            const SizedBox.shrink(),
           ],
         ),
       ),

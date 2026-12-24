@@ -163,4 +163,14 @@ void main() {
       expect(FocusManager.instance.primaryFocus!.debugLabel, 'page');
     }
   });
+
+  testWidgets('its grid fills the window under a short page', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: arcadeTheme(),
+        home: const Scaffold(body: PageScroll(child: SizedBox(height: 40))),
+      ),
+    );
+    expect(tester.getSize(find.byType(PageGrid)), const Size(800, 600));
+  });
 }

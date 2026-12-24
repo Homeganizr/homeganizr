@@ -142,6 +142,15 @@ List<Spec> basicSpecs(BuildContext context, double width) => [
             ),
             ArcadeButton(id: 'size.md', label: 'Default', variant: ButtonVariant.secondary, onPressed: () {}),
             ArcadeButton(id: 'size.sm', label: 'Small', size: ButtonSize.sm, onPressed: () {}),
+            for (final (id, sign, label) in const [('fewer', '−', 'One less'), ('more', '+', 'One more')])
+              ArcadeButton(
+                id: 'size.$id',
+                label: sign,
+                semanticLabel: label,
+                square: true,
+                size: ButtonSize.sm,
+                onPressed: () {},
+              ),
           ],
         ),
       ),

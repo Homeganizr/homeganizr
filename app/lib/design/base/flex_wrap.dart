@@ -12,6 +12,7 @@ class FlexItem extends ParentDataWidget<FlexItemData> {
     this.keepContent = false,
     this.maxWidth = double.infinity,
     this.pushToEnd = false,
+    this.atTop = false,
     required super.child,
   });
 
@@ -28,6 +29,9 @@ class FlexItem extends ParentDataWidget<FlexItemData> {
   /// The room that is left goes before it (`margin-left: auto`).
   final bool pushToEnd;
 
+  /// It stands at the top of its line, whatever the others do (`align-self: flex-start`).
+  final bool atTop;
+
   @override
   void applyParentData(RenderObject renderObject) {
     final data = renderObject.parentData! as FlexItemData;
@@ -35,7 +39,8 @@ class FlexItem extends ParentDataWidget<FlexItemData> {
         data.grow == grow &&
         data.keepContent == keepContent &&
         data.maxWidth == maxWidth &&
-        data.pushToEnd == pushToEnd) {
+        data.pushToEnd == pushToEnd &&
+        data.atTop == atTop) {
       return;
     }
     data
@@ -43,7 +48,8 @@ class FlexItem extends ParentDataWidget<FlexItemData> {
       ..grow = grow
       ..keepContent = keepContent
       ..maxWidth = maxWidth
-      ..pushToEnd = pushToEnd;
+      ..pushToEnd = pushToEnd
+      ..atTop = atTop;
     renderObject.parent?.markNeedsLayout();
   }
 
@@ -57,6 +63,7 @@ class FlexItemData extends ContainerBoxParentData<RenderBox> {
   bool keepContent = false;
   double maxWidth = double.infinity;
   bool pushToEnd = false;
+  bool atTop = false;
 }
 
 /// A row that goes on to the next line when it is full, as `display: flex; flex-wrap: wrap` does. [Wrap] has no
@@ -185,6 +192,7 @@ class _RenderFlexWrap extends RenderBox
         }
         final spare = height - item.size.height;
         final dy = switch (_align) {
+          _ when item.data.atTop => 0.0,
           CrossAxisAlignment.center => (spare / 2).floorToDouble(),
           CrossAxisAlignment.end => spare,
           _ => 0.0,

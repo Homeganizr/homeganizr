@@ -48,4 +48,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(lookOf(tester, box).edge, colors.borderLine);
   });
+
+  testWidgets('held down, a ticked one goes dark until the release', (tester) async {
+    await pumpDesign(tester, ArcadeCheckbox(id: 'a', label: 'Done', checked: true, onChanged: (_) {}));
+    final press = await tester.startGesture(tester.getCenter(box));
+    await tester.pump();
+    expect(lookOf(tester, box).shadows, isEmpty);
+    expect(lookOf(tester, box).face, colors.stateLit);
+    await press.up();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(lookOf(tester, box).shadows.single.blur, 14);
+  });
 }

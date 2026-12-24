@@ -43,6 +43,7 @@ class ArcadeButton extends StatelessWidget {
     this.autofocus = false,
     this.ignoreSecondClick = false,
     this.tallTarget = false,
+    this.square = false,
     this.preview,
   }) : linkUrl = null;
 
@@ -68,6 +69,7 @@ class ArcadeButton extends StatelessWidget {
        busy = false,
        expanded = null,
        ignoreSecondClick = false,
+       square = false,
        tallTarget = false;
 
   /// Its name for tests: `button.<id>`, or `link.<id>` for a link.
@@ -104,15 +106,21 @@ class ArcadeButton extends StatelessWidget {
 
   /// Makes room above and below a small key, so that a finger has 44px. The key itself stays as it is.
   final bool tallTarget;
+
+  /// For one sign in place of a word, as the "−" and "+" beside a quantity: 40px wide, with a larger sign. Give it a
+  /// [semanticLabel], and [ButtonSize.sm].
+  final bool square;
   final String? linkUrl;
 
   double get _depth => size == ButtonSize.sm ? ArcadeDepth.sm : ArcadeDepth.md;
   double get _fontSize => switch (size) {
+    _ when square => 18,
     ButtonSize.sm => 12,
     ButtonSize.md => 14,
     ButtonSize.lg => 16,
   };
   double get _padding => switch (size) {
+    _ when square => 0,
     ButtonSize.sm => icon == null ? 12 : 10,
     ButtonSize.md => 18,
     ButtonSize.lg => 24,
@@ -162,6 +170,8 @@ class ArcadeButton extends StatelessWidget {
         final key = Face(
           look: face,
           ringed: state.focused,
+          minWidth: square ? 40 : 0,
+          maxWidth: square ? 40 : double.infinity,
           minHeight: _height,
           padding: EdgeInsets.symmetric(horizontal: _padding),
           child: Align(

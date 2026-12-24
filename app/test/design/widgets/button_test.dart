@@ -87,4 +87,22 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(tester.getSize(find.byType(Face)).height, greaterThan(60));
   });
+
+  testWidgets('a square one is 40 by 34px, whatever its sign', (tester) async {
+    for (final sign in ['−', '+']) {
+      await pumpDesign(
+        tester,
+        ArcadeButton(
+          id: 'more',
+          label: sign,
+          semanticLabel: 'One more',
+          square: true,
+          size: ButtonSize.sm,
+          onPressed: () {},
+        ),
+      );
+      expect(tester.getSize(button), const Size(40, 34));
+      expect(tester.getSemantics(byId('button.more')), isSemantics(label: 'One more', isButton: true));
+    }
+  });
 }

@@ -158,4 +158,17 @@ void main() {
       expect(tester.widget<TextField>(find.byType(TextField)).cursorHeight, height);
     }
   });
+
+  testWidgets('its note stands right under it', (tester) async {
+    await pumpDesign(tester, const ArcadeTextInput(id: 'name', label: 'Name', error: 'A name is needed.'));
+    expect(tester.getTopLeft(find.byType(Note)).dy, tester.getBottomLeft(find.byType(Face).first).dy);
+  });
+
+  testWidgets('a reason that stands elsewhere is heard with the field and not drawn', (tester) async {
+    await pumpDesign(tester, const ArcadeTextInput(id: 'email', label: 'Email', invalidBecause: 'This is not right.'));
+    expect(find.byType(Note), findsNothing);
+    final field = tester.getSemantics(byId('field.email')).getSemanticsData();
+    expect(field.hint, 'This is not right.');
+    expect(field.validationResult, SemanticsValidationResult.invalid);
+  });
 }

@@ -65,11 +65,12 @@ class ArcadeDialog extends StatelessWidget {
           Expanded(
             child: SmallLabel(barLabel, style: type.pixel(12, height: 1.5, color: colors.textOnLit, bold: true)),
           ),
-          for (final _ in [0, 1])
-            Padding(
-              padding: const EdgeInsets.only(left: 1),
-              child: SizedBox.square(dimension: 7, child: ColoredBox(color: colors.textOnLit)),
-            ),
+          Row(
+            spacing: 7.5,
+            children: [
+              for (final _ in [0, 1]) SizedBox.square(dimension: 7, child: ColoredBox(color: colors.textOnLit)),
+            ],
+          ),
         ],
       ),
     );
