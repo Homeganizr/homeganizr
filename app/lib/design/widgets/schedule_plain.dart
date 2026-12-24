@@ -51,11 +51,11 @@ class SchedulePlain extends StatelessWidget {
     this.isEcho = false,
     this.extra,
   }) : sentence = null,
-      note = null,
-      datesLabel = null,
-      dates = const [],
-      more = null,
-      isProblem = false;
+       note = null,
+       datesLabel = null,
+       dates = const [],
+       more = null,
+       isProblem = false;
 
   /// What is wrong with the schedule, told plainly.
   const SchedulePlain.problem({super.key, required this.label, required String this.message, this.extra})

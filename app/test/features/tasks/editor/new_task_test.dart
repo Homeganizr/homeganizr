@@ -1,0 +1,232 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../support.dart';
+import '../entries.dart' as sent;
+import 'editor.dart';
+
+void main() {
+  setUpAll(loadFonts);
+
+  for (final (size, name) in [(phone, 'phone'), (computer, 'computer')]) {
+    for (final language in ['en', 'fr', 'es']) {
+      screenTest('every kind of schedule fits on the $name, in $language', size: size, (core) async {
+        await core.openEditor(language: language);
+        for (final kind in ['afterCompletion', 'calendar', 'oneOff']) {
+          await core.tester.ensureVisible(byId('choice.kind.$kind'));
+          await core.press('choice.kind.$kind');
+          expectWordsApart(core.tester);
+        }
+      });
+    }
+  }
+
+  screenTest('a new task starts empty, with the focus on nothing but its heading, and is posted as it is', size: tall, (
+    core,
+  ) async {
+    core.server.handlers[postTask] = (_) => json(201, saved());
+    final router = await core.openEditor(from: '/house');
+    expect(core.typed('title'), '');
+    expect(core.chosen('choice.kind.oneOff'), isTrue);
+    expect(byId('section.history'), findsNothing);
+    expect(byId('section.life'), findsNothing);
+    await core.type('title', '  Mow  ');
+    await core.type('notes', 'Behind the shed');
+    await core.press('choice.mode.noDate');
+    await core.press('choice.person.alex');
+    await core.press('button.save');
+    expect(core.body(postTask), {
+      'title': 'Mow',
+      'notes': 'Behind the shed',
+      'schedule': sent.oneOff,
+      'miss_policy': 'staysUntilHandled',
+      'assignee_id': 'alex',
+    });
+    expect(addressOf(router), '/house');
+  });
+
+  screenTest('without a title nothing is sent, and the note goes when it is typed', size: tall, (core) async {
+    await core.openEditor();
+    await core.press('button.save');
+    const words = 'A task needs a title with at least one visible character.';
+    expect(find.text(words), findsOneWidget);
+    expect(core.hasFocus('title'), isTrue);
+    expect(core.server.count(postTask), 0);
+    await core.type('title', 'M');
+    expect(find.text(words), findsNothing);
+  });
+
+  group('one request for', () {
+    Future<Held> typedAndHeld(Core core) async {
+      final answer = Held();
+      core.server.handlers[postTask] = answer.call;
+      await core.openEditor();
+      await core.type('title', 'Mow');
+      return answer;
+    }
+
+    screenTest('two presses', size: tall, (core) async {
+      await typedAndHeld(core);
+      await core.pressTwice('button.save');
+      await core.press('button.save');
+      expect(core.server.count(postTask), 1);
+    });
+
+    screenTest('Enter twice, then a press', size: tall, (core) async {
+      final answer = await typedAndHeld(core);
+      await core.enter();
+      expect(core.hasFocus('title'), isTrue);
+      await core.enter();
+      await core.press('button.save');
+      expect(core.server.count(postTask), 1);
+      answer.answer(json(201, saved()));
+      await core.wait();
+      expect(core.server.count(postTask), 1);
+    });
+  });
+
+  screenTest('while the save is on its way nothing can be changed, and a refusal gives the form back', size: tall, (
+    core,
+  ) async {
+    final answer = Held();
+    core.server.handlers[postTask] = answer.call;
+    await core.openEditor();
+    await core.type('title', 'Mow');
+    await core.press('button.save');
+    await core.press('choice.person.alex');
+    await core.press('choice.kind.calendar');
+    expect(core.chosen('choice.person.alex'), isFalse);
+    expect(core.chosen('choice.kind.oneOff'), isTrue);
+    answer.answer(json(500, {'code': 'internal', 'message': 'Secret words.'}));
+    await core.wait();
+    expect(core.words('note.save', 'That did not work. Try again in a moment.'), findsOneWidget);
+    expect(core.typed('title'), 'Mow');
+    await core.press('button.save');
+    expect(byId('note.save'), findsNothing);
+    expect(core.server.count(postTask), 2);
+  });
+
+  screenTest('a save for a later day goes to Now, which can say so', size: tall, (core) async {
+    core.server.handlers[postTask] = (_) => json(201, saved(showsFrom: '2026-12-12'));
+    final router = await core.openEditor(from: '/house');
+    await core.type('title', 'Mow');
+    await core.press('button.save');
+    expect(addressOf(router), '/now');
+  });
+
+  screenTest('a save that is answered after the member has left takes nobody anywhere', size: tall, (core) async {
+    final answer = Held();
+    core.server.handlers[postTask] = answer.call;
+    final router = await core.openEditor(from: '/house');
+    await core.type('title', 'Mow');
+    await core.press('button.save');
+    router.go('/upcoming');
+    await core.wait();
+    answer.answer(json(201, saved(showsFrom: '2026-12-12')));
+    await core.wait();
+    expect(addressOf(router), '/upcoming');
+  });
+
+  for (final key in ['link.back', 'link.cancel']) {
+    screenTest('$key returns to where the editor was opened from', size: tall, (core) async {
+      final router = await core.openEditor(from: '/tasks?q=mow&sort=az');
+      await core.press(key);
+      expect(addressOf(router), '/tasks?q=mow&sort=az');
+    });
+  }
+
+  screenTest('a repeating task: what is missing is said at its field, then the whole rule is posted', size: tall, (
+    core,
+  ) async {
+    core.server.handlers[postTask] = (_) => json(201, saved());
+    await core.openEditor();
+    await core.type('title', 'Mow');
+    await core.press('choice.kind.afterCompletion');
+    await core.type('every', '0');
+    await core.press('button.save');
+    expect(core.hasFocus('every'), isTrue);
+    expect(core.server.count(postTask), 0);
+    await core.type('every', '2');
+    await core.press('toggle.end');
+    await core.press('button.save');
+    expect(find.text('Pick the day it ends, or switch the end off.'), findsOneWidget);
+    await core.type('end', '3/4/2027');
+    await core.press('button.save');
+    expect(core.body(postTask)['schedule'], {
+      'kind': 'afterCompletion',
+      'every': 2,
+      'unit': 'months',
+      'firstDue': today,
+      'end': '2027-03-04',
+    });
+  });
+
+  screenTest('chosen weekdays: one is needed, and the policy follows the kind until it is touched', size: tall, (
+    core,
+  ) async {
+    core.server.handlers[postTask] = (_) => json(201, saved());
+    await core.openEditor();
+    await core.type('title', 'Bins');
+    await core.press('choice.kind.calendar');
+    expect(core.chosen('choice.policy.autoDiscard'), isTrue);
+    await core.press('choice.policy.staysUntilHandled');
+    await core.press('choice.kind.oneOff');
+    await core.press('choice.kind.calendar');
+    expect(core.chosen('choice.policy.staysUntilHandled'), isTrue);
+    await core.press('select.pattern');
+    await core.press('select.pattern.weekdays');
+    await core.press('button.save');
+    expect(find.text('Pick at least one weekday.'), findsOneWidget);
+    expect(core.server.count(postTask), 0);
+    await core.press('choice.weekdays.fri');
+    expect(find.text('Pick at least one weekday.'), findsNothing);
+    await core.press('choice.weekdays.mon');
+    await core.press('button.save');
+    final body = core.body(postTask);
+    expect(body['miss_policy'], 'staysUntilHandled');
+    expect((body['schedule']! as Map)['rule'], {
+      'pattern': 'weekdays',
+      'every': 1,
+      'weekdays': ['mon', 'fri'],
+    });
+  });
+
+  for (final (code, field, at) in [
+    ('invalid_title', null, 'title'),
+    ('invalid_notes', null, 'notes'),
+    ('invalid_schedule', 'oneOff.when.date', 'date'),
+  ]) {
+    screenTest('$code is said at the field, with the focus there', size: tall, (core) async {
+      core.server.handlers[postTask] = (_) => json(422, {'code': code, 'message': 'Server words.', 'field': ?field});
+      await core.openEditor();
+      await core.type('title', 'Mow');
+      await core.press('button.save');
+      expect(find.text('Server words.'), findsOneWidget);
+      expect(core.hasFocus(at), isTrue);
+      expect(byId('note.save'), findsNothing);
+    });
+  }
+
+  screenTest('on a phone the keys are at the foot of the window, and a refusal is scrolled into view', size: phone, (
+    core,
+  ) async {
+    core.server.handlers[postTask] = (_) => json(409, {'code': 'other', 'message': 'Server words.'});
+    await core.openEditor();
+    expect(core.tester.getBottomLeft(byId('button.save')).dy, lessThan(phone.height));
+    await core.type('title', 'Mow');
+    await core.press('button.save');
+    await core.wait(const Duration(seconds: 1));
+    final note = core.tester.getRect(byId('note.save'));
+    expect(note.bottom, lessThan(core.tester.getTopLeft(byId('button.save')).dy));
+    expect(note.top, greaterThan(0));
+  });
+
+  screenTest('on a computer the box and the keys stay in view while the form scrolls', (core) async {
+    await core.openEditor();
+    await core.press('choice.kind.calendar');
+    final before = core.tester.getTopLeft(byId('button.save')).dy;
+    await core.tester.ensureVisible(byId('section.who'));
+    await core.wait(const Duration(seconds: 1));
+    expect(core.tester.getTopLeft(byId('section.what')).dy, lessThan(0));
+    expect(core.tester.getTopLeft(byId('button.save')).dy, inInclusiveRange(0, before));
+  });
+}
