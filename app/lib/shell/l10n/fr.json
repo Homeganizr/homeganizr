@@ -1,0 +1,10 @@
+{
+  "coming": {
+    "text": "Cet écran n'est pas encore dans l'application."
+  },
+  "notFound": {
+    "title": "Il n'y a pas de page ici",
+    "text": "Cette adresse ne mène à aucune page de Homeganizr.",
+    "toNow": "Aller à « À faire »"
+  }
+}

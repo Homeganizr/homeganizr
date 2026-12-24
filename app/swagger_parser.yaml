@@ -1,0 +1,13 @@
+# The client of api/openapi.yaml, written into lib/core/api/gen by `mise run app:generate`.
+swagger_parser:
+  schema_path: ../api/openapi.yaml
+  output_directory: lib/core/api/gen
+  generation:
+    root_api_class_name: HomeganizrApi
+    http_client: retrofit
+    serializer: freezed
+    # A server can be newer than an open window. A value that this build does not know becomes an "unknown" value of
+    # its type, and never an exception.
+    unknown_enum_values: preserve
+    unknown_discriminator_values: preserve
+    page_width: 120

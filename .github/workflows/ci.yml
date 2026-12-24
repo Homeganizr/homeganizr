@@ -24,18 +24,20 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       docs_only: ${{ steps.decide.outputs.docs_only }}
+      app_affected: ${{ steps.decide.outputs.app_affected }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # On a pull request this checks out the merge commit of the pull request into its base; depth 2 brings its two parents.
           fetch-depth: 2
-      - name: Decide whether only documents changed
+      - name: Decide whether only documents changed, and whether the Flutter app is affected
         id: decide
         env:
           EVENT: ${{ github.event_name }}
         run: |
           set -u
           decision=code
+          app=app
           if [ "$EVENT" != pull_request ]; then
             echo "Not a pull request ($EVENT): everything runs."
           # The merge commit has two parents: the base branch tip (first) and the pull request head (second).
@@ -50,12 +52,18 @@ jobs:
             echo "Changed files (merge commit against its base):"
             printf '%s\n' "$files" | sed 's/^/  /'
             decision=$(printf '%s\n' "$files" | sh .github/scripts/docs-only.sh) || decision=code
+            app=$(printf '%s\n' "$files" | sh .github/scripts/app-affected.sh) || app=app
           fi
-          echo "Decision: $decision"
+          echo "Decision: $decision, $app"
           if [ "$decision" = docs-only ]; then
             echo "docs_only=true" >> "$GITHUB_OUTPUT"
           else
             echo "docs_only=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$app" = not-app ]; then
+            echo "app_affected=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "app_affected=true" >> "$GITHUB_OUTPUT"
           fi
 
   secrets:
@@ -84,8 +92,10 @@ jobs:
         id: tools
         with:
           go-cache: checks
-      # The generators read the web dependencies; nothing here reads the Git LFS files (the design screenshots).
+          flutter: true
+      # The generators read the web and the app dependencies; nothing here reads the Git LFS files (the design screenshots).
       - run: mise run setup:web
+      - run: mise run app:setup
       - run: mise run govulncheck
       - run: mise run check-generated
       - run: mise run build
@@ -281,21 +291,39 @@ jobs:
       - run: mise run test:web
       - run: mise run test:scripts
 
+  app:
+    # The Flutter app. Unlike the other jobs, it runs only when the change can affect it (.github/scripts/app-affected.sh).
+    name: app
+    needs: changes
+    if: ${{ needs.changes.outputs.app_affected != 'false' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-tools
+        with:
+          flutter: true
+      - run: mise run app:setup
+      - run: mise run app:lint
+      - run: mise run app:test
+      - run: mise run app:build
+
   ci:
     # THE REQUIRED CHECK. The job id is the check name: keep it `ci`, with no `name:` override, and never skip it.
     # It runs whatever happened before (always) and fails unless every job it needs ended as it should.
-    needs: [changes, secrets, checks, go-lint, go-test, web]
+    needs: [changes, secrets, checks, go-lint, go-test, web, app]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     env:
       # Results go through env, never into the script text.
       CHANGES: ${{ needs.changes.result }}
       DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
+      APP_AFFECTED: ${{ needs.changes.outputs.app_affected }}
       SECRETS: ${{ needs.secrets.result }}
       CHECKS: ${{ needs.checks.result }}
       GO_LINT: ${{ needs.go-lint.result }}
       GO_TEST: ${{ needs.go-test.result }}
       WEB: ${{ needs.web.result }}
+      APP: ${{ needs.app.result }}
     steps:
       - name: Every job succeeded (or the heavy ones were skipped for a docs-only change)
         run: |
@@ -323,8 +351,16 @@ jobs:
               row "$name" "${result:-none}" "FAIL"; fail=1
             fi
           done
+          # The app job must succeed. It may be skipped only when changes itself succeeded and said that the app is not affected.
+          if [ "$APP" = success ]; then
+            row app "$APP" ok
+          elif [ "$APP" = skipped ] && [ "$CHANGES" = success ] && [ "$APP_AFFECTED" = false ]; then
+            row app "$APP" "ok (app not affected)"
+          else
+            row app "${APP:-none}" "FAIL"; fail=1
+          fi
           echo "" | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "docs_only: ${DOCS_ONLY:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "docs_only: ${DOCS_ONLY:-none}, app_affected: ${APP_AFFECTED:-none}" | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$fail" -ne 0 ]; then
             echo "ci gate: FAILED" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 1

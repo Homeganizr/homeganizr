@@ -1,0 +1,157 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:go_router/go_router.dart';
+
+import '../core/l10n/l10n.dart';
+import '../design/design.dart';
+
+/// On every change of screen, the title of the document follows the heading of the page and the focus moves to it, so
+/// that a keyboard and a screen reader know that the screen changed. The first screen leaves the focus where it is.
+///
+/// It stands once around the whole app. A page tells it its heading with [ScreenHeading].
+class RouteChange extends StatefulWidget {
+  const RouteChange({super.key, required this.router, required this.child});
+
+  final GoRouter router;
+  final Widget child;
+
+  @override
+  State<RouteChange> createState() => _RouteChangeState();
+}
+
+class _RouteChangeState extends State<RouteChange> {
+  final _headings = <_ScreenHeadingState>[];
+  String? _path;
+  String? _title;
+
+  /// A new screen is open, and its heading has not had the focus yet.
+  bool _wanted = false;
+
+  /// What had the focus when the screen changed.
+  FocusNode? _before;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.router.routerDelegate.addListener(_onRoute);
+  }
+
+  @override
+  void didUpdateWidget(RouteChange old) {
+    super.didUpdateWidget(old);
+    if (old.router == widget.router) return;
+    old.router.routerDelegate.removeListener(_onRoute);
+    widget.router.routerDelegate.addListener(_onRoute);
+  }
+
+  @override
+  void dispose() {
+    widget.router.routerDelegate.removeListener(_onRoute);
+    super.dispose();
+  }
+
+  /// Another part of the same address (a filter) is the same screen.
+  void _onRoute() {
+    final path = widget.router.routerDelegate.currentConfiguration.uri.path;
+    if (path == _path) return;
+    _wanted = _path != null;
+    _path = path;
+    _before = FocusManager.instance.primaryFocus;
+    WidgetsBinding.instance.ensureVisualUpdate();
+    _changed();
+  }
+
+  /// A heading came, went or changed its words. The page is complete at the end of the frame, and the controls that
+  /// ask for the focus from the start have it a moment later.
+  void _changed() => WidgetsBinding.instance.addPostFrameCallback((_) => scheduleMicrotask(_follow));
+
+  void _follow() {
+    if (!mounted) return;
+    final heading = _headings.where((heading) => heading.isOnTop).lastOrNull;
+    if (heading?.widget.title != _title) setState(() => _title = heading?.widget.title);
+    if (!_wanted || heading == null) return;
+    _wanted = false;
+    final focused = FocusScope.of(heading.context).focusedChild;
+    // The new screen gave the focus to one of its own controls.
+    if (focused != null && !focused.skipTraversal && focused != _before) return;
+    heading.takeFocus();
+  }
+
+  @override
+  Widget build(BuildContext context) => _RouteChangeScope(
+    state: this,
+    child: Title(
+      title: switch (_title) {
+        final page? => context.l10n.appTitleWithPage(page: page),
+        null => context.l10n.appTitle,
+      },
+      color: context.colors.surfacePage,
+      child: widget.child,
+    ),
+  );
+}
+
+class _RouteChangeScope extends InheritedWidget {
+  const _RouteChangeScope({required this.state, required super.child});
+
+  final _RouteChangeState state;
+
+  @override
+  bool updateShouldNotify(_RouteChangeScope old) => false;
+}
+
+/// The first heading of a screen. Its [title] is in the title of the document, and it takes the focus when the screen
+/// opens, unless a control of the screen asked for it (`autofocus`).
+///
+/// `ShellHead` has it. A screen without a `ShellHead` puts it around its own heading, once.
+class ScreenHeading extends StatefulWidget {
+  const ScreenHeading({super.key, required this.title, required this.child});
+
+  final String title;
+  final Widget child;
+
+  @override
+  State<ScreenHeading> createState() => _ScreenHeadingState();
+}
+
+class _ScreenHeadingState extends State<ScreenHeading> {
+  final _node = FocusNode(debugLabel: 'heading of the screen', skipTraversal: true);
+  _RouteChangeState? _app;
+  ModalRoute<Object?>? _route;
+
+  bool get isOnTop => _route?.isCurrent ?? true;
+
+  void takeFocus() {
+    _node.requestFocus();
+    context.findRenderObject()?.showOnScreen();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+    if (_app != null) return;
+    // A test can show a page alone.
+    _app = context.getInheritedWidgetOfExactType<_RouteChangeScope>()?.state;
+    _app?._headings.add(this);
+    _app?._changed();
+  }
+
+  @override
+  void didUpdateWidget(ScreenHeading old) {
+    super.didUpdateWidget(old);
+    if (old.title != widget.title) _app?._changed();
+  }
+
+  @override
+  void dispose() {
+    _app?._headings.remove(this);
+    _app?._changed();
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FocusTarget(node: _node, child: widget.child);
+}

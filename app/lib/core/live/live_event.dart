@@ -1,0 +1,16 @@
+/// The messages of the live connection that only say "this changed". A query names the ones that make it read again.
+enum LiveEvent {
+  /// A place was added, renamed, moved, put in another order or deleted. Its items and its tasks change with it: a list
+  /// that shows either names this event too.
+  places,
+  items,
+  tasks,
+  members,
+  invites,
+
+  /// The household's time zone changed. An event for the tasks follows it.
+  household,
+  agentSettings,
+  agentTokens,
+  devices,
+}

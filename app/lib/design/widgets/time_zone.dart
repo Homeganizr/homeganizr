@@ -1,0 +1,96 @@
+import 'package:flutter/widgets.dart';
+
+import '../base/arcade_text.dart';
+import '../base/bleed.dart';
+import '../theme.dart';
+import 'button.dart';
+import 'select.dart';
+
+/// The time zone in words ("Your days follow Paris") and, beside it, its key. [strong] is the part to show strongly.
+class TimeZoneRow extends StatelessWidget {
+  const TimeZoneRow(this.text, {super.key, this.strong, this.action});
+
+  final String text;
+
+  /// The end of the line, "Paris".
+  final String? strong;
+
+  /// A small key with [ArcadeButton.tallTarget]: "Change" or "Done". The row is no taller for it: what a finger can press
+  /// reaches 5px above and below, into the gaps between the rows.
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) => Bleed(
+    by: EdgeInsets.symmetric(vertical: action == null ? 0 : 5),
+    child: Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 10,
+      runSpacing: 4,
+      children: [
+        ArcadeText.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: text),
+              if (strong case final strong?)
+                TextSpan(
+                  text: ' $strong',
+                  style: TextStyle(color: context.colors.textStrong, fontWeight: FontWeight.w700),
+                ),
+            ],
+          ),
+          style: context.type.small,
+        ),
+        ?action,
+      ],
+    ),
+  );
+}
+
+/// The choice of a time zone: a label over a select of full zone names, and the keys under it.
+class TimeZonePicker extends StatelessWidget {
+  const TimeZonePicker({
+    super.key,
+    this.id = 'time-zone',
+    required this.label,
+    required this.zones,
+    required this.value,
+    required this.onChanged,
+    this.alternate,
+    this.busy = false,
+    this.children = const [],
+  });
+
+  /// The select's name for tests: `select.<id>`.
+  final String id;
+  final String label;
+  final List<String> zones;
+  final String value;
+  final ValueChanged<String>? onChanged;
+
+  /// The name that the device reported when the server does not know it, offered so that the person can choose it.
+  final SelectOption? alternate;
+  final bool busy;
+
+  /// Keys under the choice, when the picker saves by itself.
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 6,
+    children: [
+      ExcludeSemantics(child: ArcadeText(label, style: context.type.fieldLabel)),
+      ArcadeSelect(
+        id: id,
+        label: label,
+        block: true,
+        busy: busy,
+        options: [?alternate, for (final zone in zones) SelectOption(zone)],
+        value: value,
+        onChanged: onChanged,
+      ),
+      ...children,
+    ],
+  );
+}
