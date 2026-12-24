@@ -280,7 +280,7 @@ export function renderComment(facts, model, repo) {
       ];
       const skipped = [];
       if (n.lock > 0) skipped.push(`${lit(n.lock)} lock ${n.lock === 1 ? "file" : "files"} (${LOCK_FILE_NAMES.join(", ")})`);
-      if (n.generated > 0) skipped.push(`${lit(n.generated)} generated ${n.generated === 1 ? "file" : "files"} (files that end in _gen.go, and files in a gen folder)`);
+      if (n.generated > 0) skipped.push(`${lit(n.generated)} generated ${n.generated === 1 ? "file" : "files"} (files that end in _gen.go, .g.dart or .freezed.dart, and files in a gen folder)`);
       if (skipped.length > 0) parts.push(`It skipped by name: ${skipped.join(" and ")}.`);
       if (n.nothing > 0) parts.push(`It had nothing to read in ${lit(n.nothing)} ${n.nothing === 1 ? "file" : "files"} (removed, renamed with the same content, or empty).`);
       add("pass", parts.join(" "));

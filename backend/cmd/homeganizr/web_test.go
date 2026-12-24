@@ -22,6 +22,8 @@ func newWebStack(t *testing.T) stack {
 		"index.html":         {Data: []byte(testIndex)},
 		"assets/app-1a2b.js": {Data: []byte("console.log('app')")},
 		"favicon.svg":        {Data: []byte("<svg/>")},
+
+		"fallback_fonts/notosans/v42/o-0.woff2": {Data: []byte("wOF2")},
 	}, http.HandlerFunc(api.NotFound))
 	require.NoError(t, err)
 	return newStackWithWeb(t, testHTTPConfig(), &pinger{}, web)
@@ -30,11 +32,11 @@ func newWebStack(t *testing.T) stack {
 func TestWebClientRoutesAnswerThePage(t *testing.T) {
 	t.Parallel()
 	s := newWebStack(t)
-	for _, target := range []string{"/", "/rooms/abc", "/rooms/abc/", "/house", "/assetsx", "/api-assets/app.js", "/apix", "/mcpx", "/API/v1/health"} {
+	for _, target := range []string{"/", "/rooms/abc", "/rooms/abc/", "/house", "/assetsx", "/api-assets/app", "/apix", "/mcpx", "/API/v1/health"} {
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			rec := s.do(t, method, target, "")
 			assert.Equal(t, http.StatusOK, rec.Code, method+" "+target)
-			assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"), method+" "+target)
+			assert.Equal(t, "no-cache", rec.Header().Get("Cache-Control"), method+" "+target)
 			assert.Equal(t, "text/html; charset=utf-8", rec.Header().Get("Content-Type"))
 			assert.NotEmpty(t, rec.Header().Get("X-Request-Id"), "the page goes through the same middleware")
 			if method == http.MethodGet {
@@ -87,10 +89,16 @@ func TestWebCacheHeaders(t *testing.T) {
 	t.Parallel()
 	s := newWebStack(t)
 	for target, cache := range map[string]string{
-		"/assets/app-1a2b.js": "public, max-age=31536000, immutable",
-		"/index.html":         "no-store",
-		"/":                   "no-store",
+		"/assets/app-1a2b.js": "no-cache",
+		"/index.html":         "no-cache",
+		"/":                   "no-cache",
 		"/favicon.svg":        "no-cache",
+
+		"/fallback_fonts/notosans/v42/o-0.woff2": "public, max-age=31536000, immutable",
+		// The API's answers are private: kept nowhere, never the web's rule.
+		healthRoute:       "no-store",
+		"/api/v1/missing": "no-store",
+		"/api/v1/now":     "no-store",
 	} {
 		assert.Equal(t, cache, s.do(t, http.MethodGet, target, "").Header().Get("Cache-Control"), target)
 	}
@@ -141,12 +149,12 @@ func TestWithoutAWebAppNonAPIPathsAreNotFound(t *testing.T) {
 	}
 }
 
-// A missing file under assets/, and the directory itself, are the API's
+// A missing file, and a directory of the build itself, are the API's
 // not-found: never the page, never a listing, and not kept by a cache.
-func TestWebAssetsDirectoryAndMissingAssetsAreNotFound(t *testing.T) {
+func TestWebDirectoriesAndMissingFilesAreNotFound(t *testing.T) {
 	t.Parallel()
 	s := newWebStack(t)
-	for _, target := range []string{"/assets", "/assets/", "/assets/missing.js", "/assets/app-OLD.js"} {
+	for _, target := range []string{"/assets", "/assets/", "/assets/missing.js", "/assets/app-OLD.js", "/main.dart.js", "/rooms/a.b"} {
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			rec := s.do(t, method, target, "")
 			assert.Equal(t, http.StatusNotFound, rec.Code, method+" "+target)

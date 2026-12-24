@@ -9,7 +9,7 @@ import 'shell/crash.dart';
 
 void main() {
   // First of all: it takes the secret of a link from an email off the address, before Flutter reads the address. It also
-  // makes the addresses those of the React app: /now, never /#/now.
+  // makes the addresses plain paths: /now, never /#/now.
   takeEmailLinks();
   final binding = WidgetsFlutterBinding.ensureInitialized();
   // On web, Flutter draws on a canvas. Without this line, screen readers and the browser tests find nothing until

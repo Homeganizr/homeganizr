@@ -1,11 +1,11 @@
-// Writes the end-to-end summary in Markdown, from the JSON report that `playwright merge-reports --reporter=json` made.
+// Writes the end-to-end summary in Markdown, from the JSON report of Playwright (e2e/playwright.config.ts).
 // Usage: node e2e-summary.mjs <results.json>   (standard output goes to the job summary)
 // A spec that failed and then passed on its retry makes the run green; it is named here so that it is not forgotten.
 import fs from "node:fs";
 
 const file = process.argv[2];
 if (!file || !fs.existsSync(file)) {
-  console.log("### End-to-end specs\n\nNo merged report was written: the specs did not run to the end.");
+  console.log("### End-to-end specs\n\nNo report was written: the specs did not run to the end.");
   process.exit(0);
 }
 
@@ -25,10 +25,10 @@ const walk = (suite, titles, isFile) => {
 for (const suite of JSON.parse(fs.readFileSync(file, "utf8")).suites ?? []) walk(suite, [], true);
 
 console.log("### End-to-end specs\n");
-console.log(`${specs} specs in the merged report.\n`);
+console.log(`${specs} specs in the report.\n`);
 if (flaky.length === 0) {
   console.log("No spec needed a retry.");
 } else {
-  console.log(`${flaky.length} spec(s) failed and passed on retry (flaky); their traces are in the e2e-shard artifacts and in the merged report:\n`);
+  console.log(`${flaky.length} spec(s) failed and passed on retry (flaky); their traces are in the e2e-report artifact:\n`);
   for (const line of flaky) console.log(`- \`${line}\``);
 }

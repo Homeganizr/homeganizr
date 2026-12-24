@@ -53,7 +53,7 @@ final class CurrentLanguageProvider
   }
 }
 
-String _$currentLanguageHash() => r'3d6e08f4740f8506a30bf2568f1b77d5da3bebbb';
+String _$currentLanguageHash() => r'89366101728e71bd0399186694330de640d68266';
 
 /// The language of every text on screen, and of what the server is asked for.
 ///

@@ -17,19 +17,19 @@ test("documents and agent files alone are docs-only", () => {
 });
 
 test("one path that is code makes the whole change code", () => {
-  assert.equal(decide([".agents/skills/qa/SKILL.md", "web/src/main.ts"]), "code");
+  assert.equal(decide([".agents/skills/qa/SKILL.md", "app/lib/main.dart"]), "code");
   assert.equal(decide([".agents/skills/qa/SKILL.md", ".github/workflows/ci.yml"]), "code");
   assert.equal(decide([".agents/skills/qa/SKILL.md", "skills-lock.json"]), "code");
 });
 
 test("names that only look like the agent folders are code", () => {
-  for (const p of [".agents", ".agentsx/a.md", "web/.agents/skills/a/SKILL.md", ".agents.md", "agents/a.md", "web/README.md"]) {
+  for (const p of [".agents", ".agentsx/a.md", "app/.agents/skills/a/SKILL.md", ".agents.md", "agents/a.md", "app/README.md"]) {
     assert.equal(decide([p]), "code", p);
   }
 });
 
 test("odd input fails towards code", () => {
   assert.equal(decide([]), "code");
-  assert.equal(decide([".agents/../web/src/main.ts"]), "code");
+  assert.equal(decide([".agents/../app/lib/main.dart"]), "code");
   assert.equal(decide(['".agents/skills/\\303\\251.md"']), "code");
 });

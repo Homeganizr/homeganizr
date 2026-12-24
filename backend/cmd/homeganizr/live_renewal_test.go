@@ -59,7 +59,7 @@ func memberID(t *testing.T, s liveStack, c *http.Cookie) string {
 // A browserWindow is a window of the app left open: it holds the session
 // cookie as a browser does (until its Max-Age has run out), keeps one live
 // connection, and opens another with the cookie it holds when the server
-// closes the one it has, as web/src/live/connection.ts does.
+// closes the one it has, as app/lib/core/live/live_connection.dart does.
 type browserWindow struct {
 	s       liveStack
 	cookie  *http.Cookie

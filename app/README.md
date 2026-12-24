@@ -1,8 +1,6 @@
 # Homeganizr app (Flutter)
 
-The Flutter app that replaces the React app in `web/` once it has every feature. It targets the web first, then phones and tablets. It is online only: no local database.
-
-Status: every screen of the React app is in place.
+The app of Homeganizr. It targets the web first, then phones and tablets. It is online only: no local database. In production, the Go server serves its web build.
 
 ## Commands
 
@@ -10,28 +8,34 @@ Run everything through `mise`, from any folder of the repository. Flutter and Da
 
 | Task | What it does |
 |---|---|
-| `mise run app:setup` | Installs the packages that `pubspec.lock` names. Part of `setup`. |
-| `mise run app:run` | Runs the app in debug mode on `APP_PORT`, with hot reload (`r`) and hot restart (`R`). |
+| `mise run dev` | Runs the backend and the app together, in debug mode, at `http://localhost:$APP_PORT`. In a terminal, `r` is a hot reload and `R` a hot restart. |
 | `mise run app:member` | Creates a household and its member on the running development backend, and prints the password. |
+| `mise run app:setup` | Installs the packages that `pubspec.lock` names. Part of `setup`. |
 | `mise run app:generate` | Makes the API client, the texts, the providers and the JSON code. Part of `generate`. |
 | `mise run app:fmt`, `app:lint`, `app:test` | Format; check format and analyse; test. Parts of `fmt`, `lint` and `test`. |
-| `mise run app:build` | Web release in `build/web`. |
-| `mise run app:build:sheet` | The same release with the component sheet, in `build/web-sheet`. |
+| `mise run app:build` | The web release, in `build/web`. |
+| `mise run build:web` | The same, then copied to where the Go server embeds it. Part of `build`. |
+| `mise run app:build:sheet` | A release with the component sheet, in `build/web-sheet`. |
 | `mise run app:serve [folder]` | Serves a release build on `APP_PORT`, compressed with gzip and with an `ETag` for each file, as a real server does. The default folder is `build/web`. |
 | `mise run app:ios <simulator id>` | Debug build with the component sheet, installed on that iOS simulator. |
 
 `app:ios` needs Xcode, which `mise` cannot provide. The native packages come through Swift Package Manager, so CocoaPods is not needed.
 
-### Run the app against the backend
+### Run the app
 
 1. `mise run db:up` and `mise run migrate`.
-2. `mise run dev`. It starts the backend, and the React app beside it.
-3. `mise run app:run` in a second terminal. Open the address that it prints first, not the one that Flutter prints after it.
-4. `mise run app:member`, once for each database. Sign in as `sam@example.test` with the password that it prints.
+2. `mise run dev`. Open the address that it prints first, not the one that Flutter prints after it.
+3. `mise run app:member` in a second terminal, once for each database. Sign in as `sam@example.test` with the password that it prints.
 
-`APP_PORT` is 5180 in the main checkout. In a linked worktree it is `WEB_PORT` + 13000, so each worktree has its own.
+`APP_PORT` is 5180 in the main checkout. In a linked worktree it is one of the ports of that worktree in `.env`. The links in development emails lead there.
 
-`app:run` and `app:serve` use the same port: stop one before you start the other. A change to the route table needs a hot restart, because the router is built once. The links in emails lead to the React app, whose address the development backend knows.
+`dev` and `app:serve` use the same port: stop one before you start the other. A change to the route table needs a hot restart, because the router is built once.
+
+### The release
+
+`tool/release.sh <version>` makes the web release in `build/web`. `mise run app:build` and `backend/Dockerfile` both call it. It gives the app its version, and it removes the files that the app never asks for. There is no service worker, so an old build can never be served after an upgrade.
+
+The browser tests are in `e2e/`, at the root of the repository. They run against the Go server with this release inside.
 
 ## Layout
 
@@ -75,17 +79,19 @@ final now = await ref.watch(apiProvider).now.getNow();
 
 ## Texts
 
-The catalogues of the React app, `web/src/locales/<language>.json`, are the source. `tool/l10n.dart` turns them into ARB files, and `flutter gen-l10n` turns those into Dart, all in `lib/core/l10n/gen/`.
+The catalogues `l10n/en.json`, `fr.json` and `es.json` are the source. They have the i18next format; English comes first. `tool/l10n.dart` turns them into ARB files, and `flutter gen-l10n` turns those into Dart, all in `lib/core/l10n/gen/`. `l10n/GLOSSARY.md` holds the terms chosen in each language, for the app and the server.
 
 `screens.now.title` is `context.l10n.screensNowTitle`: join the parts of the key, and start each part after the first with a capital. An underscore counts as a separator too. Values are named arguments: `context.l10n.appTitleWithPage(page: page)`. All are strings except `count`, so write a number or a date in the person's language first.
 
 **To add a text:**
 
-1. If the React app has it, use its key.
-2. If not, add it to `lib/<folder>/l10n/en.json`, `fr.json` and `es.json` beside the code that shows it (for example `lib/features/tasks/l10n/en.json`), in the i18next format. A key may not exist in the shared catalogues too.
+1. Look for a key that says the same in `l10n/en.json`.
+2. If there is none, add one to the three files, under the part of the app that shows it.
 3. Run `mise run app:generate`.
 
-The script fails when a language lacks a key, when the variables or tags differ between languages, and for i18next syntax that it cannot convert. Plurals use i18next's endings (`_one`, `_other`, and `_many` where the language has it). Each form of a plural needs every variable. Only `count` may be left out, and only in `zero`, `one` and `two`.
+`app:generate` stops and lists every problem: a key that a language lacks (with its English text) or has too much, an empty text, a plural form that a language lacks or does not use, variables or tags that differ from English, and i18next syntax that the script cannot convert. Plurals use i18next's endings: `_one` and `_other`, and `_many` too in French and Spanish. Each form of a plural needs every variable. Only `count` may be left out, and only in `zero`, `one` and `two`.
+
+`test/core/l10n/catalogues_test.dart` fails for the same problems, and also for a text that no code uses, for a letter that Bungee or Silkscreen lacks, and for words written in a widget instead of a catalogue. It sees such words only where they are written straight into a text widget or an argument such as `label:`. The component sheet is not checked: it is in English only.
 
 A text with tags, such as `Signed in as <b>{{name}}</b>`, goes through `richText` (`core/l10n/rich_text.dart`), which gives each tag its style or its link. Never show such a text in a plain `Text`: it holds invisible marks. `plainText` takes them out, for a place that takes no spans.
 
@@ -93,13 +99,13 @@ A text with tags, such as `Signed in as <b>{{name}}</b>`, goes through `richText
 
 | Family | Weights | Use |
 |---|---|---|
-| `Bungee` | 400 | `--font-display` |
-| `Atkinson Hyperlegible` | 400, 700 | `--font-body` |
-| `Silkscreen` | 400, 700 | `--font-pixel` |
+| `Bungee` | 400 | Headings and the labels of keys (`ArcadeFonts.display`) |
+| `Atkinson Hyperlegible` | 400, 700 | Everything that is read (`ArcadeFonts.body`) |
+| `Silkscreen` | 400, 700 | Small labels (`ArcadeFonts.pixel`) |
 | `Atkinson Hyperlegible Ext` | 400, 700 | Fallback only: the letters outside basic Latin |
 
 - Flutter does not join two files into one family. Every text style names the `Ext` family in `fontFamilyFallback`.
-- The files are the React app's own, unpacked to TrueType by `tool/fonts.dart`.
+- The files in `assets/fonts/` are the source: they are committed, and no script makes them. They are the `latin` and `latin-ext` files of the npm packages `@fontsource/bungee`, `@fontsource/silkscreen` and `@fontsource/atkinson-hyperlegible`, version 5.3.1, unpacked from WOFF to TrueType with the glyphs unchanged. To take a new version, unpack its files in the same way, with any WOFF tool, under the same names, and copy the licence too.
 - The family `Roboto` in `pubspec.yaml` is Atkinson Hyperlegible under another name. Without a family of that name, the web engine downloads Roboto from Google at start-up. The engine asks for the file twice, once for each name. A server that sends an `ETag` answers the second time with "not modified", so the file is downloaded once.
 - Flutter on the web cannot use the computer's fonts. For a character that no family has, the engine loads a font from `web/fallback_fonts/`: emoji, symbols, Greek and Cyrillic. Other scripts show as boxes. After a change of Flutter version, run `dart run tool/fallback_fonts.dart` in `app/`; a test fails until you do.
 - The Material icon font is not in the app, so `Icons.…` draws nothing.
@@ -120,12 +126,12 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 
 ## Design system
 
-`lib/design/` holds the look of the app: import `design/design.dart` and nothing else from it. The reference is the React component sheet. The widgets hold no words, no data and no route: they get each text from the screen.
+`lib/design/` holds the look of the app: import `design/design.dart` and nothing else from it. To see the widgets, open the component sheet. The widgets hold no words, no data and no route: they get each text from the screen.
 
 ### Tokens
 
-- Two levels, in `tokens.dart`, as in `web/src/styles/tokens.css`. `ArcadePalette` holds the raw colours. `ArcadeColors` holds the roles. A widget reads a role: `context.colors.stateLit`.
-- A raw colour in any other file fails `test/design/raw_colours_test.dart`. A value that differs from `tokens.css` fails `test/design/tokens_test.dart`: change both files together while both apps exist.
+- `tokens.dart` is the source of every colour, size and text style. It has two levels of colour: `ArcadePalette` holds the raw colours, and `ArcadeColors` holds the roles. A widget reads a role: `context.colors.stateLit`.
+- A raw colour or a colour of the palette in any other file fails `test/design/raw_colours_test.dart`. A role that is no colour of the palette fails `test/design/tokens_test.dart`.
 - Sizes are constants: `ArcadeSpace.s3`, `ArcadeDepth.md`, `ArcadeRadius.sm`, `ArcadeMotion.press`, `ArcadeBreakpoints.wide`. Ask `context.isWide` (640px) and `context.isComputer` (1000px) for the layout.
 - Text styles come from `context.type` (`body`, `small`, `h2`, `label`, …). Each has the fallback fonts. Show a text with `ArcadeText`, not `Text`: it takes exactly the height of the design's lines.
 - `context.reducedMotion` is true when the person asked for less motion. A movement then happens at once; a running bar is not shown.
@@ -199,7 +205,7 @@ In Playwright: `page.locator('[flt-semantics-identifier="button.save"]')`. In a 
 
 ### Add a widget
 
-1. Make one file in `design/widgets/` and export it from `design.dart`. Draw boxes with `Face` (`base/face.dart`): it draws the slab, the bevel, the glow, the dashed edge and the focus ring as the CSS does, and it animates them.
+1. Make one file in `design/widgets/` and export it from `design.dart`. Draw boxes with `Face` (`base/face.dart`): it draws the slab, the bevel, the glow, the dashed edge and the focus ring, and it animates them.
 2. Wrap what can be pressed in `Pressable`. Give it an identifier, a label and a role.
 3. Let it grow: no fixed height around a text. Add it with long French words to `test/design/wrapping_test.dart`, which tries it from 260px and with text twice as large.
 4. Show it on the component sheet, in each of its states (`features/components_sheet/`).
@@ -250,7 +256,7 @@ Below 1000px the page pins them to the foot of the window, above the on-screen k
 - **A crash.** `CrashBoundary` (`crash.dart`) shows an apology in the place of the app when a widget fails to build. Errors go to `reportError` (`core/report_error.dart`): the kind only, in development only.
 - **The menu** is the list in `places.dart`. Now, Upcoming and All tasks carry the filters `who` and `room` to each other. Every "Add task" key calls `goToNewTask`, also there.
 - **The way back.** Every link to the editor of a task calls `openEditor(context, address)` (`way_back.dart`), which tells it the address to return to. The editor reads it with `EditorOrigin.of(state)` and leaves with `returnFromEditor(context, origin)`. It holds after a reload and with the browser's Back, because it is in the `extra` of the route. Put only plain JSON in an `extra`. A redirect drops the `extra`, so the gate writes the way back into the editor's address (`?back=…`) when it leads to sign-in. `EditorOrigin` reads it there too, by the same rule as `from`: an address of this app only.
-- **An app-wide note** has one file in `shell/notes/`, whose region is in every page from the start. `picture_slot.dart` speaks of a picture that was not sent. `new_version_slot.dart` speaks when the server's `hello` names another release than the build's own, which comes from `--dart-define=HOMEGANIZR_VERSION=v1.2.0`. Without it the note never shows. Give a note 16px below it, as `sign_out_slot.dart` does.
+- **An app-wide note** has one file in `shell/notes/`, whose region is in every page from the start. `picture_slot.dart` says that a picture was not sent or not removed, wherever the member has gone since. `new_version_slot.dart` speaks when the server's `hello` names another release than the build's own, which comes from `--dart-define=HOMEGANIZR_VERSION=v1.2.0`. Without it the note never shows. Give a note 16px below it, as `sign_out_slot.dart` does.
 - **"Sign out"** keys share `signOutProvider`: one request, one note on a failure.
 - An address that no route has shows `NotFoundScreen`: in the frame for a member, alone for anybody else.
 - In a test, `openApp` (`test/features/support.dart`) opens the whole app at an address, with the frame. `FakeBrowser` (`test/features/browser.dart`) is the browser's history: what an action added to it, and Back.
@@ -427,7 +433,7 @@ void _save() => unawaited(
 - **Enter in a browser.** `ArcadeTextInput` keeps the focus by itself. Use it for every field, never a `TextField` with an action such as `go`: when the form refuses the text, Flutter's web engine leaves the ring but takes the browser's focus, and typing goes nowhere. A widget test cannot see this: press Enter on a refused field in Chromium and go on typing.
 - **Save and Cancel** are one `FormKeys`. Give it to `ShellPage(menuOnPhone: false, formKeys: …)`, which pins it on a phone, and put the same widget in the page on a computer. The item form places its two keys side by side by itself.
 - **After a save** the screen goes where it was opened from. `Done` and `mounted` are the only checks: with another session the outcome is `Dropped`. A small form in a page (add a place) empties itself instead, puts the focus on its first field (`focusAfterAnswer`) and announces the result.
-- **Leaving with unsaved text asks nothing**, as in the React app: neither its task editor nor its item screen asks. It asks before the page closes only while a picture is on its way.
+- **Leaving with unsaved text asks nothing**, in the task editor and on the item screen. The app asks before the page closes only while a picture is on its way.
 
 ### A dialog that sends
 
@@ -470,7 +476,7 @@ class PlaceItems extends _$PlaceItems with Query<Pages<ItemRow>>, PagedQuery<Ite
 ```
 
 - The answer's data is `Pages`: the `rows` of all the pages read, and `hasMore`. The "Show more" key calls `more()` on the notifier and is busy while `answer.moreBusy`.
-- Every read starts from the first page and brings as many pages as are shown, as in the React app: a live change never shortens the list. `more()` is the same read with one page more.
+- Every read starts from the first page and brings as many pages as are shown: a live change never shortens the list. `more()` is the same read with one page more.
 - When `answer.moreFailed`, show the failure beside the key, not above the list. The key tries again.
 - A change laid over the list uses `pages.withRows(...)`.
 
@@ -615,4 +621,4 @@ screenTest('an empty day says so', (core) async {
 - Build the server's JSON in one file for the feature (`test/features/tasks/entries.dart`). It goes through the generated client, so a field that the contract does not have fails the test.
 - Each screen has a test for: its content and order (`linksIn`) on the phone and the computer; loading, empty and failed; "Try again" and where the focus is after it; each live event that it follows; and one press, one request.
 - `expectWordsApart` finds texts that lie on each other. Try it with French and Spanish too.
-- A widget test does not see the browser. Try the screen in Chromium beside the React app as well, at 375px and 1280px and in the three languages. A signed-in member's own language wins over the browser's: change it on the member. Compare password managers there too.
+- A widget test does not see the browser. Try the screen in Chromium as well, at 375px and 1280px and in the three languages. A signed-in member's own language wins over the browser's: change it on the member. Try a password manager there too.

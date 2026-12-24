@@ -7,7 +7,7 @@
 #
 # A deny-list of what counts as documentation, not an allow-list of code: the change is docs-only only if EVERY path is
 #   docs/**, .claude/**, .agents/**, or AGENTS.md, README.md, CLAUDE.md at the repository root.
-# Everything else is code: .github/**, .githooks/**, a new top-level folder, web/README.md, README.md.bak.
+# Everything else is code: .github/**, .githooks/**, a new top-level folder, app/README.md, README.md.bak.
 # It fails towards running everything: no paths at all, a path that git had to quote (odd characters), an absolute path
 # or one with "..", all mean "code".
 #

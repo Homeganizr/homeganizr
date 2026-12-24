@@ -75,7 +75,7 @@ void main() {
 
   testWidgets('the letters stand where a browser puts them', (tester) async {
     const type = ArcadeType(colors);
-    // Below the top of the box: measured in Chromium on the React app's own styles.
+    // Below the top of the box: measured in Chromium on the same styles in CSS.
     for (final (style, baseline) in [
       (type.logo(20), 17.0),
       (type.h2, 18.0),

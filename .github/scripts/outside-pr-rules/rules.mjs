@@ -71,10 +71,11 @@ export function resolveRunMode(eventName, inputDryRun, inputAskModel) {
 
 // ---- Files ----
 // The lock files are skipped by exact name, in any directory. A file such as `notes.lock` is read like any other file.
-export const LOCK_FILE_NAMES = ["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "go.sum", "mise.lock", "skills-lock.json", "Cargo.lock"];
+export const LOCK_FILE_NAMES = ["package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "go.sum", "mise.lock", "skills-lock.json", "pubspec.lock", "Cargo.lock"];
 export const isLockFile = (p) => LOCK_FILE_NAMES.includes(p.slice(p.lastIndexOf("/") + 1));
-// Generated files, as AGENTS.md says: `*_gen.go` and any file under a directory named `gen`.
-export const isGeneratedFile = (p) => /_gen\.go$/.test(p) || /(^|\/)gen\//.test(p);
+// Generated files, as AGENTS.md says: `*_gen.go`, any file under a directory named `gen`, and the Dart files that build_runner
+// writes beside their source (`*.g.dart`, `*.freezed.dart`).
+export const isGeneratedFile = (p) => /_gen\.go$/.test(p) || /\.(g|freezed)\.dart$/.test(p) || /(^|\/)gen\//.test(p);
 // A renamed file counts under its old path and under its new path, as .github/scripts/docs-only.sh does for the ci gate.
 export const pathsOf = (f) => [f?.filename, f?.previous_filename].filter((x) => typeof x === "string");
 // Lock files and generated files do not count for the size and are not read for numbers. A file is skipped by name only when
@@ -346,10 +347,10 @@ export function protectedGroup(path) {
   const base = p.slice(p.lastIndexOf("/") + 1);
   if (p.startsWith(".github/")) return "workflow";
   if (/(^|\/)\.(agents|claude|codex)\//.test(p) || AGENT_FILE_NAMES.includes(base) || p === ".mcp.json") return "agent";
-  if (p.startsWith(".githooks/") || p.includes("/scripts/") || p.startsWith("scripts/") || p.endsWith(".sh")) return "script";
+  if (p.startsWith(".githooks/") || p.includes("/scripts/") || p.startsWith("scripts/") || p.startsWith("app/tool/") || p.endsWith(".sh")) return "script";
   if (p.startsWith("mise-tasks/") || p.startsWith(".mise-tasks/")) return "script";
   // Every file that the number check skips by name is protected (a test checks this).
-  if (["package.json", "go.mod", ".npmrc"].includes(base) || LOCK_FILE_NAMES.some((n) => n.toLowerCase() === base)) return "deps";
+  if (["package.json", "go.mod", "pubspec.yaml", "pubspec_overrides.yaml", ".npmrc"].includes(base) || LOCK_FILE_NAMES.some((n) => n.toLowerCase() === base)) return "deps";
   if (MISE_FILE_RE.test(base) || /(^|\/)\.mise\//.test(p) || /(^|\/)\.config\/mise\//.test(p)) return "tooling";
   if (p === ".tool-versions" || p === "mise/config.toml" || p === ".gitmodules" || base === ".gitattributes") return "tooling";
   if (p === "compose.yaml" || p.startsWith("ops/") || /^dockerfile/.test(base)) return "tooling";
@@ -385,7 +386,7 @@ export function checkProtected(files, issueText) {
 }
 
 // ---- Check 5: a test file ----
-export const isTestPath = (p) => /_test\.go$/.test(p) || /\.test\.tsx?$/.test(p) || /\.spec\.ts$/.test(p) || p.startsWith("web/e2e/");
+export const isTestPath = (p) => /_test\.go$/.test(p) || /^app\/test\/.*_test\.dart$/.test(p) || p.startsWith("e2e/");
 export const isDocPath = (p) => p.startsWith("docs/") || p.endsWith(".md");
 // Only documents changed when each path of each file, old and new name, is a document path (a code file renamed into docs/ is
 // not a document). A test file counts when a file that is not removed has a test name now: a test file that is only removed

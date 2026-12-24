@@ -94,7 +94,7 @@ class _AddMemberFormState extends ConsumerState<AddMemberForm> {
       _password.clear();
       return _problem.show(words, AddMemberField.password, isHere);
     }
-    // A limit stands at the address too, as in the React app.
+    // A limit stands at the address too.
     final field = refused.code == 'invalid_name' ? AddMemberField.name : AddMemberField.email;
     _problem.show(inviteRefusal(texts, refused), field, isHere);
   }
