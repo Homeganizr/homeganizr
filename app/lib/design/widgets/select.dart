@@ -34,6 +34,7 @@ class ArcadeSelect extends StatefulWidget {
     required this.onChanged,
     this.block = false,
     this.busy = false,
+    this.invalidBecause,
     this.focusNode,
     this.preview,
   });
@@ -52,6 +53,9 @@ class ArcadeSelect extends StatefulWidget {
   /// Fills the width it is given.
   final bool block;
   final bool busy;
+
+  /// Why the choice was refused, when the screen shows it elsewhere: a screen reader hears it here too.
+  final String? invalidBecause;
   final FocusNode? focusNode;
   final PreviewState? preview;
 
@@ -208,6 +212,10 @@ class _ArcadeSelectState extends State<ArcadeSelect> {
               button: true,
               enabled: !off,
               expanded: _open,
+              hint: widget.invalidBecause,
+              validationResult: widget.invalidBecause == null
+                  ? SemanticsValidationResult.none
+                  : SemanticsValidationResult.invalid,
               onTap: onTap,
             ),
             builder: (context, state) {

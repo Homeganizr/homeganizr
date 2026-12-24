@@ -7,7 +7,7 @@ import 'support.dart';
 void _nothing() {}
 
 /// Every widget with the words of a talkative French household. French is about a third longer than English.
-Widget _french() {
+Widget _french(TextEditingController password) {
   const title = 'Sortir les encombrants sur le trottoir avant le passage du camion de la mairie';
   const sentence =
       'Tous les deux mois, le premier mercredi ouvrable du mois, à partir du mercredi 2 décembre et '
@@ -196,6 +196,18 @@ Widget _french() {
       card('discarded', TaskCardStatus.discardedPending),
       for (final look in NoteLook.values)
         Note(sentence, look: look, title: 'Une nouvelle version est prête à être utilisée'),
+      const Note(sentence, look: NoteLook.aside, title: title, compact: true),
+      const Align(
+        alignment: Alignment.centerLeft,
+        child: TextLink('Mot de passe oublié depuis longtemps ?', id: 'link', url: '/', onPressed: _nothing),
+      ),
+      LanguageKeys(legend: 'Langue', value: 'fr', small: true, onChanged: (_) {}),
+      PasswordField(
+        label: 'Mot de passe de la maison',
+        words: (show: 'Afficher', hide: 'Masquer', showName: 'Afficher le mot de passe', hideName: 'Masquer'),
+        controller: password,
+        hint: sentence,
+      ),
       NewVersionNote(
         text: 'Une nouvelle version de l’application est prête.',
         refreshLabel: 'Actualiser la page',
@@ -272,9 +284,11 @@ void main() {
   for (final width in const [260.0, 320.0, 375.0, 1280.0]) {
     for (final scale in const [1.0, 1.3, 2.0]) {
       testWidgets('long French words have their room in $width with text x$scale', (tester) async {
+        final password = TextEditingController();
+        addTearDown(password.dispose);
         await pumpDesign(
           tester,
-          Padding(padding: const EdgeInsets.fromLTRB(16, 16, 24, 16), child: _french()),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 16, 24, 16), child: _french(password)),
           size: Size(width, 2000),
           textScale: scale,
           scrolls: true,

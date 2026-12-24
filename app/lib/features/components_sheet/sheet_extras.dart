@@ -170,6 +170,10 @@ List<Spec> extraSpecs(BuildContext context) => [
               ),
             ),
             Held<String>(
+              initial: 'en',
+              builder: (value, set) => LanguageKeys(legend: 'Language', small: true, value: value, onChanged: set),
+            ),
+            Held<String>(
               initial: 'any',
               builder: (value, set) => SegmentedControl(
                 id: 'rooms-long',
@@ -215,7 +219,17 @@ List<Spec> extraSpecs(BuildContext context) => [
               title: 'Check your inbox',
               look: NoteLook.aside,
             ),
+            Note(
+              'Ask someone who lives there to invite you.',
+              title: 'Joining a household?',
+              look: NoteLook.aside,
+              compact: true,
+            ),
             Note('There is already a Garage in Home.', look: NoteLook.line),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextLink('Forgot your password?', id: 'sample', url: '/forgot-password', onPressed: _nothing),
+            ),
           ],
         ),
       ),
@@ -395,20 +409,19 @@ class _Password extends StatefulWidget {
 }
 
 class _PasswordState extends State<_Password> {
-  bool _shown = false;
+  final _text = TextEditingController(text: 'correct horse');
 
   @override
-  Widget build(BuildContext context) => ArcadeTextInput(
-    id: 'password',
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PasswordField(
     label: 'Password',
-    initialValue: 'correct horse',
-    password: !_shown,
-    action: ArcadeButton(
-      id: 'password.show',
-      label: _shown ? 'Hide' : 'Show',
-      size: ButtonSize.sm,
-      onPressed: () => setState(() => _shown = !_shown),
-    ),
+    words: (show: 'Show', hide: 'Hide', showName: 'Show password', hideName: 'Hide password'),
+    controller: _text,
   );
 }
 

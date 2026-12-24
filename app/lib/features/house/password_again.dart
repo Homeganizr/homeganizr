@@ -5,10 +5,8 @@ import '../../core/form/browser_copies.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
 import '../../design/design.dart';
+import '../auth/password.dart' show maxPasswordLength;
 import 'parts/keep_focus.dart';
-
-/// The longest password that the API takes, counted in characters as it counts them.
-const maxPasswordLength = 256;
 
 /// What is wrong with [password] before it is sent, or null when it can go.
 String? passwordProblem(AppLocalizations texts, String password) => password.isEmpty

@@ -2,7 +2,6 @@ import 'dart:ui';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:homeganizr/features/house/time_zones.dart';
 
 import '../support.dart';
 import 'frame_entries.dart';
@@ -115,11 +114,5 @@ void main() {
     core.socket.say('household.changed');
     await core.wait();
     expect(line('Time zone: Tokyo'), findsOneWidget);
-  });
-
-  test('the choices have today\'s names, UTC and the zone in use, each once', () {
-    final zones = timeZoneChoices('Asia/Calcutta', names: () => ['Europe/Kiev', 'Europe/Kyiv', 'Asia/Tokyo']);
-    expect(zones, ['Asia/Kolkata', 'Asia/Tokyo', 'Europe/Kyiv', 'UTC']);
-    expect(timeZoneChoices('UTC', names: () => const []), contains('Europe/Paris'));
   });
 }

@@ -8,17 +8,17 @@ part of 'settings_writes.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Saves the household's time zone, and the member's own language and time format.
+/// Saves the household's time zone, and the member's own time format. The language is `Session.chooseLanguage`.
 
 @ProviderFor(settingsWrites)
 final settingsWritesProvider = SettingsWritesProvider._();
 
-/// Saves the household's time zone, and the member's own language and time format.
+/// Saves the household's time zone, and the member's own time format. The language is `Session.chooseLanguage`.
 
 final class SettingsWritesProvider
     extends $FunctionalProvider<SettingsWrites, SettingsWrites, SettingsWrites>
     with $Provider<SettingsWrites> {
-  /// Saves the household's time zone, and the member's own language and time format.
+  /// Saves the household's time zone, and the member's own time format. The language is `Session.chooseLanguage`.
   SettingsWritesProvider._()
     : super(
         from: null,

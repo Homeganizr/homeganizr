@@ -11,11 +11,14 @@ typedef WatchWindow = void Function() Function(void Function() gone);
 @Riverpod(keepAlive: true)
 WatchWindow watchWindow(Ref ref) => window.watchWindow;
 
-/// The page in the browser. Both answer false where there is none: on a phone.
+/// The page in the browser. All answer false where there is none: on a phone.
 class BrowserPage {
   const BrowserPage();
 
-  /// Loads the page again.
+  /// Whether there is a page to load again.
+  bool get canReload => window.canReload;
+
+  /// Loads the page again, with the app that the server has now.
   bool reload() => window.reload();
 
   /// Opens an address of the app as a fresh page.

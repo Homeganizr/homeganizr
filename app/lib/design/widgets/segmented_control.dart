@@ -69,6 +69,7 @@ class SegmentedControl extends StatefulWidget {
     this.scroll = false,
     this.busy = false,
     this.reselect = false,
+    this.tall = false,
     this.keys,
   }) : values = const {},
        onValuesChanged = null;
@@ -88,6 +89,7 @@ class SegmentedControl extends StatefulWidget {
   }) : value = null,
        onChanged = null,
        reselect = false,
+       tall = false,
        keys = null;
 
   /// Its name for tests: `choice.<id>`, and `choice.<id>.<value>` for each key.
@@ -102,6 +104,9 @@ class SegmentedControl extends StatefulWidget {
   final Set<String> values;
   final ValueChanged<Set<String>>? onValuesChanged;
   final bool small;
+
+  /// The [small] keys are as tall as a finger needs: for a form.
+  final bool tall;
   final SegmentedLook look;
 
   /// One line that scrolls sideways; an edge with more keys behind it fades. For the filter keys.
@@ -273,6 +278,8 @@ class _SegmentedControlState extends State<SegmentedControl> {
             minWidth: widget.look == SegmentedLook.days ? 40 : 0,
             minHeight: withExamples
                 ? 58
+                : widget.tall
+                ? 44
                 : widget.small
                 ? 34
                 : 40,

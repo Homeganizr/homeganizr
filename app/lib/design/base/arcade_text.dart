@@ -3,16 +3,21 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+import 'linked_text.dart';
+
 /// A line drawn along a text: under it or through it. Flutter's own decorations have no offset and no width in pixels.
 @immutable
 class TextRule {
-  const TextRule(this.color, {required this.fromBaseline, this.width = 2});
+  const TextRule(this.color, {required this.fromBaseline, this.width = 2, this.range});
 
   final Color color;
 
   /// The top of the line, below the baseline (negative: above it), as a share of the font size.
   final double fromBaseline;
   final double width;
+
+  /// The letters that it goes along. Null: the whole text.
+  final TextRange? range;
 }
 
 /// A text of the design. Use it in place of [Text].
@@ -32,7 +37,7 @@ class ArcadeText extends StatelessWidget {
     this.centred = false,
   }) : span = null;
 
-  /// Several styles in one text. [style] gives the height of the lines.
+  /// Several styles in one text, and a link (`TextLink.span`). [style] gives the height of the lines.
   const ArcadeText.rich(
     InlineSpan this.span, {
     super.key,
@@ -64,11 +69,18 @@ class ArcadeText extends StatelessWidget {
     final size = scaler.scale(style.fontSize!);
     final font = FontHeight.of(style, scaler);
     final lead = (size * style.height! - font.total) / 2;
-    return _LineBox(
+    final link = switch (span) {
+      final span? => LinkSpan.find(span),
+      null => null,
+    };
+    final text = _LineBox(
       lineHeight: size * style.height!,
       baseline: (centred ? lead : lead.floorToDouble()) + font.ascent,
       pixel: 1 / MediaQuery.devicePixelRatioOf(context),
-      rule: rule,
+      rule: switch (link) {
+        (final link, final range) => TextRule(link.style!.color!, fromBaseline: 3 / style.fontSize!, range: range),
+        null => rule,
+      },
       fontSize: size,
       child: Text.rich(
         span ?? TextSpan(text: data),
@@ -79,6 +91,8 @@ class ArcadeText extends StatelessWidget {
         semanticsLabel: semanticsLabel,
       ),
     );
+    if (link == null) return text;
+    return LinkedText(sentence: span!.toPlainText(), link: link.$1, range: link.$2, child: text);
   }
 }
 
@@ -198,22 +212,15 @@ class _RenderLineBox extends RenderShiftedBox {
   @override
   double computeMaxIntrinsicHeight(double width) => _exact(super.computeMaxIntrinsicHeight(width));
 
-  /// The text itself. Where a text can be selected, other boxes stand around it.
-  static RenderParagraph? _paragraph(RenderObject box) {
-    RenderParagraph? found;
-    box.visitChildren((child) => found ??= child is RenderParagraph ? child : _paragraph(child));
-    return found;
-  }
-
   @override
   void paint(PaintingContext context, Offset offset) {
     super.paint(context, offset);
     final rule = _rule;
     if (rule == null) return;
-    final text = _paragraph(this);
+    final text = paragraphIn(this);
     if (text == null) return;
-    final length = text.text.toPlainText().length;
-    final boxes = text.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: length));
+    final range = rule.range ?? TextRange(start: 0, end: text.text.toPlainText().length);
+    final boxes = text.getBoxesForSelection(TextSelection(baseOffset: range.start, extentOffset: range.end));
     final shift = (child!.parentData! as BoxParentData).offset;
     final lines = <int, Rect>{};
     for (final box in boxes) {
@@ -229,6 +236,13 @@ class _RenderLineBox extends RenderShiftedBox {
       );
     }
   }
+}
+
+/// The text itself below [box]. Where a text can be selected, other boxes stand around it.
+RenderParagraph? paragraphIn(RenderObject box) {
+  RenderParagraph? found;
+  box.visitChildren((child) => found ??= child is RenderParagraph ? child : paragraphIn(child));
+  return found;
 }
 
 /// The width that [text] takes on one line, at the person's text size.

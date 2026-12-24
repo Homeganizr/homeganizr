@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:flutter/widgets.dart' show SizedBox;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support.dart';
@@ -62,6 +63,28 @@ void main() {
     held.answer(json(200, me(version: 3, language: 'es', timeFormat: 'h24')));
     await core.wait();
     expect(isLit(core, 'choice.language.es'), isTrue);
+  });
+
+  screenTest('a choice that waits for its save wins over an older copy of the member, also after a reload', (
+    core,
+  ) async {
+    core.server.handlers[patch] = Held().call;
+    await openApp(core, '/house', me: me());
+    await press(core, 'choice.language.fr');
+    core.socket.say('me.updated', {'me': me(version: 2)});
+    await core.wait();
+    expect(isLit(core, 'choice.language.fr'), isTrue);
+
+    // The page is loaded again before the save has arrived.
+    final again = Core(core.tester, stored: core.storage.values);
+    addTearDown(again.container.dispose);
+    await core.tester.pumpWidget(const SizedBox());
+    again.server.handlers[patch] = Held().call;
+    await openApp(again, '/house', me: me(version: 2));
+    expect(isLit(again, 'choice.language.fr'), isTrue);
+    expect(find.text('Langue'), findsOneWidget);
+    expect(again.server.count(patch), 1);
+    expect(bodyOf(again.server.sent.lastWhere((request) => request.method == 'PATCH')), {'language': 'fr'});
   });
 
   screenTest('the lit time format can be chosen, and is then a choice of the member', (core) async {

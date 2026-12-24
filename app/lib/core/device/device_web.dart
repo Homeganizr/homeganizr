@@ -10,6 +10,18 @@ external _Storage get _localStorage;
 extension type _Storage._(JSObject _) implements JSObject {
   external String? getItem(String key);
   external void setItem(String key, String value);
+  external void removeItem(String key);
+}
+
+@JS('window.addEventListener')
+external void _addListener(String type, JSFunction listener);
+
+@JS('window.removeEventListener')
+external void _removeListener(String type, JSFunction listener);
+
+extension type _StorageEvent._(JSObject _) implements JSObject {
+  external String? get key;
+  external String? get newValue;
 }
 
 /// Null when nothing is stored, or when the browser refuses its storage.
@@ -30,16 +42,21 @@ void writeStored(String key, String value) {
   }
 }
 
-@JS('Intl.supportedValuesOf')
-external JSArray<JSString> _supportedValuesOf(String key);
-
-/// Empty in a browser that has no list.
-List<String> timeZoneNames() {
+void removeStored(String key) {
   try {
-    return [for (final name in _supportedValuesOf('timeZone').toDart) name.toDart];
+    _localStorage.removeItem(key);
   } on Object {
-    return const [];
+    // Blocked: nothing is there.
   }
+}
+
+/// The browser tells only the other tabs of a change.
+void Function() watchStored(String key, void Function(String? value) changed) {
+  final listener = ((_StorageEvent event) {
+    if (event.key == key) changed(event.newValue);
+  }).toJS;
+  _addListener('storage', listener);
+  return () => _removeListener('storage', listener);
 }
 
 @JS('history.state')
@@ -102,8 +119,3 @@ Duration _offset(String name) {
   );
   return match[1] == '-' ? -size : size;
 }
-
-@JS('location.reload')
-external void _reload();
-
-void reloadPage() => _reload();

@@ -15,6 +15,9 @@ part of 'session.dart';
 /// - The epoch. Every request notes it when it starts, and its answer counts only while the epoch is the same.
 /// - The version. Every copy of the member has one. A copy that is not newer than the one held changes nothing,
 ///   whatever the order in which they arrive.
+///
+/// A language that the member chose here, and that the server has not confirmed, lies over every copy. The first copy
+/// that shows the same language confirms it.
 
 @ProviderFor(Session)
 final sessionProvider = SessionProvider._();
@@ -26,6 +29,9 @@ final sessionProvider = SessionProvider._();
 /// - The epoch. Every request notes it when it starts, and its answer counts only while the epoch is the same.
 /// - The version. Every copy of the member has one. A copy that is not newer than the one held changes nothing,
 ///   whatever the order in which they arrive.
+///
+/// A language that the member chose here, and that the server has not confirmed, lies over every copy. The first copy
+/// that shows the same language confirms it.
 final class SessionProvider extends $NotifierProvider<Session, SessionState> {
   /// The one place that knows who is signed in. The browser keeps the session cookie; this code never sees it.
   ///
@@ -34,6 +40,9 @@ final class SessionProvider extends $NotifierProvider<Session, SessionState> {
   /// - The epoch. Every request notes it when it starts, and its answer counts only while the epoch is the same.
   /// - The version. Every copy of the member has one. A copy that is not newer than the one held changes nothing,
   ///   whatever the order in which they arrive.
+  ///
+  /// A language that the member chose here, and that the server has not confirmed, lies over every copy. The first copy
+  /// that shows the same language confirms it.
   SessionProvider._()
     : super(
         from: null,
@@ -61,7 +70,7 @@ final class SessionProvider extends $NotifierProvider<Session, SessionState> {
   }
 }
 
-String _$sessionHash() => r'a85e6f14d9ded178eb01c2b6f7f6e5e8f7ba945c';
+String _$sessionHash() => r'9740599d131b253a7eec388e55e9f2cc4f728fbb';
 
 /// The one place that knows who is signed in. The browser keeps the session cookie; this code never sees it.
 ///
@@ -70,6 +79,9 @@ String _$sessionHash() => r'a85e6f14d9ded178eb01c2b6f7f6e5e8f7ba945c';
 /// - The epoch. Every request notes it when it starts, and its answer counts only while the epoch is the same.
 /// - The version. Every copy of the member has one. A copy that is not newer than the one held changes nothing,
 ///   whatever the order in which they arrive.
+///
+/// A language that the member chose here, and that the server has not confirmed, lies over every copy. The first copy
+/// that shows the same language confirms it.
 
 abstract class _$Session extends $Notifier<SessionState> {
   SessionState build();

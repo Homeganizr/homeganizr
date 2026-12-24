@@ -1,9 +1,24 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:homeganizr/core/device/device.dart';
+import 'package:homeganizr/core/device/window.dart';
 import 'package:homeganizr/core/live/new_version.dart';
 
 import '../features/support.dart';
+
+/// A page in a browser that counts its reloads.
+class _Page extends BrowserPage {
+  const _Page(this._reloads);
+  final List<int> _reloads;
+
+  @override
+  bool get canReload => true;
+
+  @override
+  bool reload() {
+    _reloads.add(1);
+    return true;
+  }
+}
 
 void main() {
   setUpAll(loadFonts);
@@ -43,7 +58,7 @@ void main() {
       },
       overrides: [
         if (own != null) ownVersionProvider.overrideWithValue(own),
-        reloadPageProvider.overrideWithValue(() => reloads.add(1)),
+        browserPageProvider.overrideWithValue(_Page(reloads)),
       ],
     );
   }

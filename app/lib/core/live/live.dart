@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../api/gen/homeganizr_api.dart';
+import '../l10n/language.dart';
 import '../query/query_hub.dart';
 import '../session/session.dart';
 import 'live_connection.dart';
@@ -80,6 +81,7 @@ void liveUpdates(Ref ref) {
     );
   }
 
+  ref.listen(currentLanguageProvider, (_, _) => queries.languageChanged());
   ref.listen(sessionProvider, (_, state) => follow(state), fireImmediately: true);
   final window = AppLifecycleListener(
     onShow: () {

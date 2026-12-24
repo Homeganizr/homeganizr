@@ -8,14 +8,13 @@ String? readStored(String key) => _kept[key];
 
 void writeStored(String key, String value) => _kept[key] = value;
 
-/// None: the phone apps bring the list.
-List<String> timeZoneNames() => const [];
+void removeStored(String key) => _kept.remove(key);
+
+/// There is no other tab.
+void Function() watchStored(String key, void Function(String? value) changed) => () {};
 
 /// Null: the device cannot tell. The phone apps bring a list of time zones.
 Duration? zoneOffset(String timeZone, DateTime at) => null;
-
-/// An app on a phone is no page: its shop brings the new version.
-const void Function()? reloadPage = null;
 
 /// Only a browser can load the app again on the screen that was open.
 Object? readRouteExtra() => null;

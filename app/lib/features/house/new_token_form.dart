@@ -80,6 +80,7 @@ class _NewTokenFormState extends ConsumerState<NewTokenForm> {
 
   void _create() => unawaited(
     _creating.run(() async {
+      readBrowserFields();
       _problem.clear();
       final texts = context.l10n;
       final name = _name.text.trim();

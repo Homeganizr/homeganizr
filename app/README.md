@@ -2,7 +2,7 @@
 
 The Flutter app that replaces the React app in `web/` once it has every feature. It targets the web first, then phones and tablets. It is online only: no local database.
 
-Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, the sign-in screen, Now and House are in place.
+Status: the project, the API client, the texts, the session, the live connection, the design system, the frame with the menu, the routes (`ComingScreen` stands in for a screen that is not built), the development origin, the CI job, everything before and around the session (sign-in, a new household, the links from emails, sign-out), Now and House are in place.
 
 ## Commands
 
@@ -132,6 +132,8 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 |---|---|
 | `button.dart` | `ArcadeButton`, and `ArcadeButton.link` for a link that looks like a key. `square: true` is for one sign, as the keys beside a quantity |
 | `text_input.dart`, `select.dart`, `time_zone.dart` | `ArcadeTextInput`, `ArcadeSelect`, `TimeZoneRow`, `TimeZonePicker` |
+| `password_field.dart`, `language_keys.dart` | `PasswordField`: a password with its Show key. `LanguageKeys`: the three languages, each named in itself |
+| `text_link.dart` | `TextLink`: a link in the words of the page. `TextLink.span` is one inside a sentence, for `ArcadeText.rich` and `Note.rich` |
 | `number_field.dart`, `date_field.dart`, `time_field.dart` | `ArcadeNumberField`, `ArcadeDateField`, `ArcadeTimeField` |
 | `form_keys.dart`, `keep_clear.dart` | `FormKeys`: the keys at the end of a form. `KeepClear` scrolls a control clear of them; `ShellPage` puts it there |
 | `checkbox.dart`, `toggle.dart` | `ArcadeCheckbox`, `ArcadeToggle` |
@@ -139,7 +141,7 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 | `task_card.dart`, `undo_row.dart`, `list_row.dart` | `TaskCard`, `UndoRow`, `RowList` around the rows of a list, `ArcadeRow` with `MemberMark`, `Tag` and `HandleKey` |
 | `chip.dart`, `time_plate.dart`, `schedule_plain.dart` | `ArcadeChip`, `TimePlate`, `SchedulePlain` |
 | `type.dart`, `section_header.dart`, `page_head.dart`, `panel.dart` | `Heading`, `SmallLabel`, `Logo`, `SectionHeader`, `PageHead`, `Panel` |
-| `note.dart`, `loading.dart`, `empty_state.dart` | `Note`, `NoteRegion`, `NewVersionNote`, `LoadingLine`, `EmptyState` |
+| `note.dart`, `loading.dart`, `empty_state.dart` | `Note` (`Note.rich` for a link in its words; `compact: true` for a low aside), `NoteRegion`, `NewVersionNote`, `LoadingLine`, `EmptyState` |
 | `dialog.dart` | `showConfirmation`, `showArcadeDialog`, `ArcadeDialog` |
 | `page_scroll.dart` | `PageScroll`: the scrolling page of a screen, in a `Scaffold`. `ShellPage` has it |
 | `synthwave_floor.dart` | `SynthwaveFloor`: the magenta floor at the foot of the rail and of the sign-in screen |
@@ -152,7 +154,7 @@ Nothing loads from another host at run time. Keep `--no-web-resources-cdn` on ev
 - **One press, one request.** Two presses can come before the next frame, when nothing shows busy yet. Send through `OnceGuard` (`once_guard.dart`), and give its `busy` to the control. `showConfirmation` does this by itself.
 - `PageScroll` holds the focus while no control has it. So Page Down, Space, Home and End scroll from the start, a tap beside a field closes a phone's keyboard, and the page takes the focus of a control that goes away.
 - A note that comes and goes stands in a `NoteRegion` that is always there, so that a screen reader hears it. Its `gap` is the room above the note (none under a field): do not put the region in a column with a `spacing`, which counts while it is empty too.
-- `ArcadeTextInput.error` draws its note under the field. When one note above the form says it for all the fields, use `invalidBecause`: a screen reader still hears the reason with the field.
+- `ArcadeTextInput.error` draws its note under the field. When one note above the form says it for all the fields, use `invalidBecause`: a screen reader still hears the reason with the field. `PasswordField`, `ArcadeSelect` and `TimeZonePicker` have it too.
 - **Number, date and time fields** take a `value` and an `onChanged`, and correct nothing that is typed: the screen refuses it in its own words.
   - `ArcadeNumberField` hands out the text. Read it with `wholeNumber(text, min: 1, max: 999)`, which gives null for an empty or bad number. `unitText` or `unit` (a select) stands beside it.
   - `ArcadeDateField` (`2026-12-05`) and `ArcadeTimeField` (`20:00`) hand out null while the field is empty and while the text is no date or time yet. `onUnreadable` tells the two apart: an optional date needs it, or "31/02/2026" is saved as no date.
@@ -277,7 +279,14 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 
 **A form** is described in the next section. Sign-in (`lib/features/auth/sign_in_screen.dart`) is the short kind. The controllers and a `OnceGuard` live in the state of the screen. One note above the fields says what went wrong, and the focus goes to the field it is about. A password goes from its controller to the request: never into a provider, a log or a store. To empty that controller is not enough while its field stays on the screen, because undo and the browser's own field keep the password: replace the field, as `PasswordController` does (`features/house/password_again.dart`). Replace it inside its `AutofillGroup`: a group that ends closes whatever field is being typed in.
 
-**Browser password managers** see a field only with `autofillHints`, inside an `AutofillGroup`. Call `TextInput.finishAutofillContext()` when the password was right, not before: it makes the browser offer to keep it. A manager that fills the page as it opens fills the browser's own fields; the app shows and sends the values from the moment the email field has the focus.
+**Browser password managers** see a field only with `autofillHints`, inside an `AutofillGroup`. Call `TextInput.finishAutofillContext()` when the password was right, not before: it makes the browser offer to keep it. `BrowserField` keeps the browser's fields and the controllers equal. Call `readBrowserFields()` first in the submit of a form with a password.
+
+**A signed-out screen** is built from blocks of `features/auth/`:
+
+- `AuthLayout` is the page: the stage, the panel, the heading and the skip link. Put the rooms of `AuthGaps` between its children. When the screen changes at the same address (the form, then "Check your inbox"), give it a new `id`: the heading takes the focus again.
+- `FormNote`, in a `FormNoteRegion`, takes the place of `FormProblem`: one note above the fields, also for a problem of one field. Our words follow a change of language, the server's words go with it, and the same note twice is heard twice.
+- A request that starts a session goes through `Session.enter`, not through `write`.
+- `typedEmailProvider` carries the email typed at sign-in to `/forgot-password`, in memory only.
 
 ## How a write and a form are built
 
@@ -399,7 +408,8 @@ void _save() => unawaited(
 
 - **Read the fields at the press**, inside the save: `_name.text`, or the form's own object. Never send a value that `build` worked out: what was typed since the last frame is not in it.
 - **One problem at a time.** `show(words, field)` puts the words at the field and moves the focus there; `changed(field)` in `onChanged` takes them away. When the person has left the form before the answer comes, `show(words, field, false)` leaves the focus where it is. Give the field `error: _problem.at(field)` and `focusNode: _problem.node(field)`. One function maps the server's `code` or `field` to a field. What maps to nothing is `_problem.general`: show it in a `NoteRegion` by the Save key, or above the fields when the form is short, as sign-in does.
-- **While the save is on its way**, each field and key gets `busy: _saving.busy`: the form is read-only and keeps the focus. Enter in a field takes the focus away, so `onSubmitted` calls `_problem.focus(field)` before it saves.
+- **While the save is on its way**, each field and key gets `busy: _saving.busy`: the form is read-only and keeps the focus. On a phone, Enter in a field takes the focus away, so `onSubmitted` calls `_problem.focus(field)` before it saves.
+- **Enter in a browser.** `ArcadeTextInput` keeps the focus by itself. Use it for every field, never a `TextField` with an action such as `go`: when the form refuses the text, Flutter's web engine leaves the ring but takes the browser's focus, and typing goes nowhere. A widget test cannot see this: press Enter on a refused field in Chromium and go on typing.
 - **Save and Cancel** are one `FormKeys`. Give it to `ShellPage(menuOnPhone: false, formKeys: …)`, which pins it on a phone, and put the same widget in the page on a computer.
 - **After a save** the screen goes where it was opened from. `Done` and `mounted` are the only checks: with another session the outcome is `Dropped`. A small form in a page (add a place) empties itself instead, puts the focus on its first field and announces the result.
 - **Leaving with unsaved text asks nothing**, as in the React app: neither its task editor nor its item screen asks. It asks before the page closes only while a picture is on its way.
@@ -457,6 +467,7 @@ class PlaceItems extends _$PlaceItems with Query<Pages<ItemRow>>, PagedQuery<Ite
 |---|---|
 | `signIn(...)`, `signOut()` | The keys of those names. |
 | `enter(send)` | Any other request whose answer sets the session cookie: joining, confirming a household. |
+| `chooseLanguage(code)`, `signOutOthers(send)` | See "Language, and other tabs". |
 | `updated(me)` | A save brought back the member. An older version, or another member, is ignored. |
 
 - A session has a number (`SessionEpoch`). Everything that belongs to the last session is dropped when the number changes, and a late answer to it changes nothing. `write` does this for every write. A request sent without it checks this first: `final same = ref.read(sessionEpochProvider).mark();` before the request, `if (!same()) return;` after it.
@@ -484,7 +495,10 @@ Work that must reach the server before the session ends is a `BeforeSignOut` job
 
 When another member takes over, or the session ends, these go by themselves: the screens with their forms and scroll, the dialogs, the answers of queries, and the pictures in memory. **A kept provider of your own does not.** Watch `sessionNumberProvider` in its `build`, and it starts empty in each session.
 
-The sign-in work still adds: a language choice that waits for its save, and the notice between tabs before "Sign out everywhere else".
+### Language, and other tabs
+
+- **`Session.chooseLanguage(code)`** is the one call of a language control for a member. It shows at once, saves on the account and survives a closing page. Until the server confirms it, the choice lies over every copy of the member (`pending_language.dart`); a refusal takes it back. Before sign-in, `currentLanguageProvider.notifier.choose` is enough. Other tabs follow both.
+- **`Session.signOutOthers(send)`** goes around the request of "Sign out everywhere else", and that request is sent in no other way. The server replaces the browser's own session in its answer, so meanwhile this window and the other tabs wait before they ask whether their session is over (`signing_out_others.dart`). What a tab says only delays the question: the server's answer decides.
 
 On phones, storage lasts only while the app runs, and the device does not know the household's time zone (`core/device/device_other.dart`). The work on the phone apps replaces both.
 
@@ -504,7 +518,7 @@ screenRoute('/tasks', (context, state) => const AllTasksScreen()),
 
 ### Links from an email
 
-`/confirm`, `/join` and `/reset-password` carry a secret after `#`. It never reaches the router, and it leaves the address when the app starts. The sign-in work reads it once in `main.dart`, before `runApp`, and holds it in memory only. Never log it, store it or put it in an address.
+`/confirm`, `/join` and `/reset-password` carry a secret after `#`. It never reaches the router, and it leaves the address when the app starts. `takeEmailLinks()` (`features/auth/links/`) reads it in `main.dart`, before Flutter reads the address, and holds it in memory only. Never log it, store it or put it in an address.
 
 ### Fetch something
 

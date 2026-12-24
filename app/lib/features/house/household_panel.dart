@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/device/time_zones.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/write.dart';
 import '../../core/session/session.dart';
@@ -11,7 +12,6 @@ import '../../design/design.dart';
 import 'agent_limits.dart';
 import 'parts/keep_focus.dart';
 import 'settings_writes.dart';
-import 'time_zones.dart';
 
 /// "Household": what belongs to the household as a whole. The owner has the controls; every other member reads the same
 /// facts in words.
@@ -120,7 +120,7 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
     final me = ref.watch(meProvider);
     if (me == null) return const SizedBox.shrink();
     final texts = context.l10n;
-    final current = canonicalTimeZone(me.household.timeZone);
+    final current = currentZoneName(me.household.timeZone);
     final city = zoneCity(current);
     final chosen = _chosen;
     return FocusPlace(
@@ -154,7 +154,7 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
               onKeyEvent: _onKey,
               child: TimeZonePicker(
                 label: texts.screensCreateZoneLabel,
-                zones: timeZoneChoices(chosen),
+                zones: ref.watch(deviceTimeZonesProvider).choices(chosen),
                 value: chosen,
                 focusNode: _select,
                 onChanged: (zone) => setState(() => _chosen = zone),

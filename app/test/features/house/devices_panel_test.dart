@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/core/session/session.dart';
 import 'package:homeganizr/design/design.dart';
 
 import '../support.dart';
@@ -340,6 +341,28 @@ void main() {
       core.socket.say('devices.changed');
       await core.wait();
       expect(find.text(result), findsNothing);
+    });
+
+    screenTest('session.ended before the answer leaves this window signed in, at its dialog', size: tall, (core) async {
+      final held = Held();
+      core.server.handlers[others] = held.call;
+      await open(core, [here, laptop]);
+      await press(core, 'devices.sign-out-others');
+      await press(core, 'sign-out-others.confirm');
+      // The browser still sends the old cookie.
+      core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
+      final asked = core.server.count('GET /api/v1/me');
+      core.socket.say('session.ended');
+      await core.wait(const Duration(seconds: 1));
+      expect(core.server.count('GET /api/v1/me'), asked);
+      expect(byId('dialog.sign-out-others'), findsOneWidget);
+      core.server.handlers['GET /api/v1/me'] = (_) => json(200, member());
+      held.answer(noContent());
+      await core.wait();
+      await core.wait();
+      expect(core.server.count('GET /api/v1/me'), asked + 1);
+      expect(core.state, isA<SignedIn>());
+      expect(find.text(result), findsOneWidget);
     });
 
     screenTest('"Keep them" sends nothing; a refusal and no answer in ten seconds stand in the dialog', size: tall, (

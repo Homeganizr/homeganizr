@@ -7,13 +7,16 @@ import '../../design/design.dart';
 
 /// The stage of the screens before sign-in: the wordmark, the half-set sun and the synthwave floor, all decoration but
 /// for the words. On a phone it is a low band, so that the form reaches the first screen; it is lower still on a short
-/// phone.
+/// phone. [compact] makes it a strip with the wordmark alone there.
 class AuthStage extends StatelessWidget {
-  const AuthStage({super.key});
+  const AuthStage({super.key, required this.compact});
+
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    final isStrip = compact && !context.isWide;
     final edge = BorderSide(color: colors.borderLine, width: 2);
     return Container(
       clipBehavior: Clip.hardEdge,
@@ -25,10 +28,15 @@ class AuthStage extends StatelessWidget {
         ),
         border: context.isComputer ? Border(right: edge) : Border(bottom: edge),
       ),
-      child: CustomPaint(
-        painter: _StarsPainter(colors),
-        child: context.isWide ? const _FullStage() : const _SunsetBand(),
-      ),
+      child: isStrip
+          ? Padding(
+              padding: EdgeInsets.fromLTRB(20, 50 + MediaQuery.paddingOf(context).top, 20, 26),
+              child: const _Wordmark(size: 28, near: 2, far: 4),
+            )
+          : CustomPaint(
+              painter: _StarsPainter(colors),
+              child: context.isWide ? const _FullStage() : const _SunsetBand(),
+            ),
     );
   }
 }
@@ -121,9 +129,14 @@ class _SunsetBand extends StatelessWidget {
 
 /// HOMEGANIZR on two hard slabs.
 class _Wordmark extends StatelessWidget {
-  const _Wordmark({required this.size, this.overSun = false});
+  const _Wordmark({required this.size, this.near = 3, double? far, this.overSun = false})
+    : far = far ?? (overSun ? 5 : 6);
 
   final double size;
+
+  /// How far each slab stands out.
+  final double near;
+  final double far;
 
   /// The first slab is dark, so that the letters stand out from the sun.
   final bool overSun;
@@ -131,15 +144,15 @@ class _Wordmark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    TextStyle style(Color ink, Color near, Color far) => context.type.display(
+    TextStyle style(Color ink, Color nearSlab, Color farSlab) => context.type.display(
       size,
       height: 0.95,
       spacing: 0.01,
       color: ink,
       // The first is the lowest, the other way round from CSS.
       shadows: [
-        Shadow(offset: overSun ? const Offset(5, 5) : const Offset(6, 6), color: far),
-        Shadow(offset: const Offset(3, 3), color: near),
+        Shadow(offset: Offset(far, far), color: farSlab),
+        Shadow(offset: Offset(near, near), color: nearSlab),
       ],
     );
     final home = overSun

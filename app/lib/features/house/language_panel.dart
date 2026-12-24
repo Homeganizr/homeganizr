@@ -5,16 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/l10n.dart';
 import '../../core/l10n/language.dart';
+import '../../core/session/session.dart';
 import '../../design/design.dart';
-import 'settings_writes.dart';
 
 /// "Language": one key for each language, named in that language.
 class LanguagePanel extends ConsumerWidget {
   const LanguagePanel({super.key, required this.number});
 
   final int number;
-
-  static const _names = {'en': 'English', 'fr': 'Français', 'es': 'Español'};
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -28,13 +26,10 @@ class LanguagePanel extends ConsumerWidget {
         spacing: ArcadeSpace.s4,
         children: [
           ArcadeText(texts.languageNoteMember, style: context.type.bodyDim),
-          SegmentedControl(
-            id: 'language',
+          LanguageKeys(
             legend: texts.languageLegend,
-            hideLegend: true,
             value: ref.watch(currentLanguageProvider).languageCode,
-            options: [for (final MapEntry(key: code, value: name) in _names.entries) SegmentedOption(code, name)],
-            onChanged: (code) => unawaited(ref.read(settingsWritesProvider).language(code)),
+            onChanged: (code) => unawaited(ref.read(sessionProvider.notifier).chooseLanguage(code)),
           ),
         ],
       ),

@@ -9,6 +9,10 @@ class DeviceStorage {
   const DeviceStorage();
   String? read(String key) => device.readStored(key);
   void write(String key, String value) => device.writeStored(key, value);
+  void remove(String key) => device.removeStored(key);
+
+  /// Tells of each change that another tab makes, until the function that it returns is called.
+  void Function() watch(String key, void Function(String? value) changed) => device.watchStored(key, changed);
 }
 
 /// The time on this device. Everything in core/ reads the time here, so that a test can move it.
@@ -22,9 +26,6 @@ class DeviceTime {
   Duration elapsed() => _running.elapsed;
 }
 
-/// The names of the time zones that the device knows ("Europe/Paris"). Empty when it has no such list.
-List<String> deviceTimeZones() => device.timeZoneNames();
-
 /// How far a time zone is ahead of UTC at a moment, or null when the device does not know the zone.
 typedef ZoneOffset = Duration? Function(String timeZone, DateTime at);
 
@@ -33,10 +34,6 @@ DeviceStorage deviceStorage(Ref ref) => const DeviceStorage();
 
 @Riverpod(keepAlive: true)
 DeviceTime deviceTime(Ref ref) => DeviceTime();
-
-/// Loads the page again, with the app that the server has now. Null on a device that cannot.
-@Riverpod(keepAlive: true)
-void Function()? reloadPage(Ref ref) => device.reloadPage;
 
 /// What the route that the app opens on carried before a reload. Flutter gives the router the address only: without this,
 /// the `extra` of the route would be lost.

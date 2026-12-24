@@ -58,6 +58,7 @@ class TimeZonePicker extends StatelessWidget {
     this.alternate,
     this.busy = false,
     this.focusNode,
+    this.invalidBecause,
     this.children = const [],
   });
 
@@ -75,6 +76,9 @@ class TimeZonePicker extends StatelessWidget {
   /// For a screen that moves the focus to the choice when the picker opens.
   final FocusNode? focusNode;
 
+  /// See [ArcadeSelect.invalidBecause].
+  final String? invalidBecause;
+
   /// Keys under the choice, when the picker saves by itself.
   final List<Widget> children;
 
@@ -91,6 +95,7 @@ class TimeZonePicker extends StatelessWidget {
         block: true,
         busy: busy,
         focusNode: focusNode,
+        invalidBecause: invalidBecause,
         options: [?alternate, for (final zone in zones) SelectOption(zone)],
         value: value,
         onChanged: onChanged,
