@@ -176,10 +176,11 @@ void main() {
     expect(await backWithin(second), isTrue);
     await cycle(const Duration(seconds: 29));
     expect(await backWithin(const Duration(milliseconds: 999)), isFalse);
-    expect(await backWithin(second), isTrue);
+    // A pause is drawn by chance, and can be the whole of its step.
+    expect(await backWithin(const Duration(milliseconds: 1001)), isTrue);
     await cycle(const Duration(seconds: 29));
     expect(await backWithin(const Duration(milliseconds: 1999)), isFalse);
-    expect(await backWithin(const Duration(seconds: 2)), isTrue);
+    expect(await backWithin(const Duration(milliseconds: 2001)), isTrue);
     await cycle(const Duration(seconds: 30));
     expect(await backWithin(second), isTrue);
   });
@@ -255,7 +256,9 @@ void main() {
       await core.wait();
       core.server.handlers[_me] = Held().call;
       core.socket.say('session.ended');
-      await core.wait(const Duration(seconds: 10));
+      await core.wait(const Duration(milliseconds: 9999));
+      expect(core.sockets, hasLength(1));
+      await core.wait(const Duration(milliseconds: 1));
       expect(core.state, isA<SignedIn>());
       expect(core.sockets, hasLength(2));
     });
