@@ -91,6 +91,55 @@ final class DeviceTimeProvider
 
 String _$deviceTimeHash() => r'34d3e98334af02c5461da17b714db29756611357';
 
+/// What the route that the app opens on carried before a reload. Flutter gives the router the address only: without this,
+/// the `extra` of the route would be lost.
+
+@ProviderFor(openedWith)
+final openedWithProvider = OpenedWithProvider._();
+
+/// What the route that the app opens on carried before a reload. Flutter gives the router the address only: without this,
+/// the `extra` of the route would be lost.
+
+final class OpenedWithProvider
+    extends $FunctionalProvider<Object?, Object?, Object?>
+    with $Provider<Object?> {
+  /// What the route that the app opens on carried before a reload. Flutter gives the router the address only: without this,
+  /// the `extra` of the route would be lost.
+  OpenedWithProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'openedWithProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$openedWithHash();
+
+  @$internal
+  @override
+  $ProviderElement<Object?> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  Object? create(Ref ref) {
+    return openedWith(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(Object? value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<Object?>(value),
+    );
+  }
+}
+
+String _$openedWithHash() => r'a40c84c3d1c0f61fd1d9775ea802017e9815f4f8';
+
 @ProviderFor(zoneOffset)
 final zoneOffsetProvider = ZoneOffsetProvider._();
 

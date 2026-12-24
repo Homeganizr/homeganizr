@@ -210,10 +210,11 @@ ShellPage(
 
 - **Title and focus.** On each change of screen, the title of the document follows the heading, and the focus moves to the heading (`route_change.dart`). A control of the new screen with `autofocus` keeps the focus. A change of filter in the same address moves nothing.
 - **The menu** is the list in `places.dart`. Now, Upcoming and All tasks carry the filters `who` and `room` to each other. Every "Add task" key calls `goToNewTask`, also there.
+- **The way back.** Every link to the editor of a task calls `openEditor(context, address)` (`way_back.dart`), which tells it the address to return to. The editor reads it with `EditorOrigin.of(state)` and leaves with `returnFromEditor(context, origin)`. It holds after a reload and with the browser's Back, because it is in the `extra` of the route. Put only plain JSON in an `extra`.
 - **An app-wide note** has one file in `shell/notes/`, whose region is in every page from the start. `new_version_slot.dart` and `picture_slot.dart` are empty: the work that knows when to speak fills its own file, and changes no other. Give a note 16px below it, as `sign_out_slot.dart` does.
 - **"Sign out"** keys share `signOutProvider`: one request, one note on a failure.
 - An address that no route has shows `NotFoundScreen`: in the frame for a member, alone for anybody else.
-- In a test, `openApp` (`test/features/support.dart`) opens the whole app at an address, with the frame.
+- In a test, `openApp` (`test/features/support.dart`) opens the whole app at an address, with the frame. `FakeBrowser` (`test/features/browser.dart`) is the browser's history: what an action added to it, and Back.
 
 ## How a screen is built
 

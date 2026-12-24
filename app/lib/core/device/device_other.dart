@@ -10,3 +10,6 @@ void writeStored(String key, String value) => _kept[key] = value;
 
 /// Null: the device cannot tell. The phone apps bring a list of time zones.
 Duration? zoneOffset(String timeZone, DateTime at) => null;
+
+/// Only a browser can load the app again on the screen that was open.
+Object? readRouteExtra() => null;

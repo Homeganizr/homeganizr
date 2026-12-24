@@ -5,3 +5,4 @@ export 'coming_screen.dart';
 export 'route_change.dart' show ScreenHeading;
 export 'shell_head.dart';
 export 'shell_page.dart';
+export 'way_back.dart' show EditorOrigin, openEditor, returnFromEditor, takeSavedFor;

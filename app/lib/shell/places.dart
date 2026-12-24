@@ -1,13 +1,13 @@
 import 'package:flutter/widgets.dart';
-import 'package:go_router/go_router.dart';
 
 import '../core/l10n/l10n.dart';
 import '../design/design.dart';
+import 'way_back.dart';
 
 const newTaskPath = '/tasks/new';
 
 /// Every "Add task" key goes through here.
-void goToNewTask(BuildContext context) => context.go(newTaskPath);
+void goToNewTask(BuildContext context) => openEditor(context, newTaskPath);
 
 /// The entries of the menu, in their order.
 enum ShellPlace {
