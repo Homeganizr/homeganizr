@@ -46,7 +46,7 @@ class _RenamePlaceFormState extends ConsumerState<RenamePlaceForm> {
     // Not `autofocus`: the key that opened the form has the focus until this frame ends, and then hands it to the page.
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => scheduleMicrotask(() {
-        if (mounted) _problem.focus(_Field.name);
+        if (mounted) _problem.node(_Field.name).requestFocus();
       }),
     );
   }
