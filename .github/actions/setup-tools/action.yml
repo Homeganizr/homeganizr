@@ -10,6 +10,12 @@ inputs:
       immutable and two jobs cannot save the same one. Empty: no Go cache (a job that does not run Go).
     required: false
     default: ""
+  flutter:
+    description: >-
+      "true" installs Flutter too. It is far larger than the other tools together, so a job that does not name it goes
+      without.
+    required: false
+    default: "false"
 outputs:
   go-cache-hit:
     description: "true when the exact key was found, so there is nothing to save"
@@ -23,9 +29,18 @@ outputs:
 runs:
   using: composite
   steps:
+    # For the whole job: a later `mise run` would install a missing tool by itself.
+    - name: Leave Flutter out
+      if: ${{ inputs.flutter != 'true' }}
+      shell: bash
+      run: echo "MISE_DISABLE_TOOLS=flutter" >> "$GITHUB_ENV"
     - uses: jdx/mise-action@138657d3802327733c2c415677eb495ff96a46ca # v5.6.0
       with:
         version: 2026.12.6 # keep in step with the mise that wrote mise.lock; with mise.lock present the action installs tools with --locked
+        # The action's cache key does not say which tools are disabled, so each of the two sets of tools has its own prefix.
+        cache_key_prefix: ${{ inputs.flutter == 'true' && 'mise-flutter-v1' || 'mise-v1' }}
+        # The set with Flutter is over a gigabyte: only a push to main writes it, or pull requests would push the other caches out.
+        cache_save: ${{ inputs.flutter != 'true' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
     - name: Find the Go cache directories
       id: go-dirs
       if: ${{ inputs.go-cache != '' }}
