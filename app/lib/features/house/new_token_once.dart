@@ -104,7 +104,7 @@ class _NewTokenOnceState extends State<NewTokenOnce> {
                 ),
               ),
             ),
-            // Empty, it has the room of the column on both sides, as in the React app: its words push only their own line.
+            // Empty, it has the room of the column on both sides: its words push only their own line.
             NoteRegion(
               id: 'token.copy',
               child: switch (_copied) {

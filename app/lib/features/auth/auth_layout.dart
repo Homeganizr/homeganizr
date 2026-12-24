@@ -70,8 +70,8 @@ class AuthGaps {
 /// The stage and the panel of the screens that a person sees before they are signed in. The panel is under the stage,
 /// and from 1000px beside it.
 ///
-/// It draws the heading, which takes the focus when the screen arrives (see [focusOnOpen]), and the skip link to it. [children] come below:
-/// put the rooms of [AuthGaps] between them.
+/// It draws the heading, which takes the focus when the screen arrives (see [focusOnOpen]), and the skip link to it.
+/// [children] come below: put the rooms of [AuthGaps] between them.
 class AuthLayout extends StatefulWidget {
   const AuthLayout({
     super.key,
@@ -138,8 +138,9 @@ class _AuthLayoutState extends State<AuthLayout> {
     final isComputer = context.isComputer;
     final isWide = context.isWide;
     final gaps = widget.compact ? AuthGaps.compact(context) : AuthGaps.sunset(context);
-    // On the computer at least 420px, and otherwise 1.2 parts for the stage and 1 for the panel.
-    final width = isComputer ? math.max(420.0, context.windowWidth / 2.2) : context.windowWidth;
+    // On the computer at least 420px, and otherwise 1.2 parts for the stage and 1 for the panel. An even number, so that
+    // the margin is whole and the edges of the keys are sharp.
+    final width = isComputer ? math.max(420.0, 2 * (context.windowWidth / 4.4).roundToDouble()) : context.windowWidth;
     final widest = isComputer ? 520.0 : 460.0;
     final margin = math.max(0.0, (width - widest) / 2);
     final stage = AuthStage(compact: widget.compact);

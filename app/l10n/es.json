@@ -55,7 +55,6 @@
       "metaWhenever": "Cuando sea · una vez",
       "loading": "Cargando las tareas…",
       "loadFailed": "No se pudo cargar Ahora.",
-      "retry": "Reintentar",
       "savedLater": "Guardada. Aparecerá en Ahora el {{date}}.",
       "tooLate": "Ya no se puede deshacer.",
       "noteFailed": "No ha funcionado. Inténtalo de nuevo en un momento.",

@@ -113,7 +113,8 @@ class ArcadeButton extends StatelessWidget {
   final bool tallTarget;
 
   /// For one sign in place of a word, as the "−" and "+" beside a quantity: 40px wide, with a larger sign. Give it a
-  /// [semanticLabel], and [ButtonSize.sm]. One with [expanded] is narrower, with a smaller sign. With an [icon], that is the sign, and the [label] is read but not drawn.
+  /// [semanticLabel], and [ButtonSize.sm]. One with [expanded] is narrower, with a smaller sign. With an [icon], that is
+  /// the sign, and the [label] is read but not drawn.
   final bool square;
   final String? linkUrl;
 

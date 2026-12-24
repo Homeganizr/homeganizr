@@ -276,8 +276,8 @@ abstract class Draft with _$Draft {
     );
   }
 
-  /// Which part of the form the server's refusal of the schedule is about, or null when the form shows none. [field] is the path in the refusal; an answer
-  /// without one is placed by the dates in the form.
+  /// Which part of the form the server's refusal of the schedule is about, or null when the form shows none. [field] is
+  /// the path in the refusal; an answer without one is placed by the dates in the form.
   RefusedPart? refusedPart(String today, String? field) {
     if (kept != null) return null;
     switch (kind) {

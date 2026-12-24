@@ -225,13 +225,15 @@ void main() {
       expect(core.chosen('toggle.paused'), isTrue);
     });
 
-    screenTest('a refusal puts the switch back and says why', size: tall, (core) async {
-      core.server.handlers[pause] = (_) => refusal(409, 'other');
-      await core.openEditor(task: _mow);
-      await core.press('toggle.paused');
-      expect(core.chosen('toggle.paused'), isFalse);
-      expect(core.words('note.paused', 'Server words.'), findsOneWidget);
-    });
+    for (final (status, code) in [(409, 'other'), (503, 'unavailable')]) {
+      screenTest('a refusal ($code) puts the switch back and says why', size: tall, (core) async {
+        core.server.handlers[pause] = (_) => refusal(status, code);
+        await core.openEditor(task: _mow);
+        await core.press('toggle.paused');
+        expect(core.chosen('toggle.paused'), isFalse);
+        expect(core.words('note.paused', 'Server words.'), findsOneWidget);
+      });
+    }
 
     screenTest('a pause from elsewhere shows', size: tall, (core) async {
       await core.openEditor(task: _mow);

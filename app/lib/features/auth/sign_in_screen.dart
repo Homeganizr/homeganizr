@@ -138,7 +138,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       children: [
         const _NotSavedLines(),
         FormNoteRegion(id: 'signin', note: note, more: wayOut, above: gaps.form, below: gaps.field),
-        // Open while the request is on its way, as in the React app: what is typed after Enter is not lost.
+        // Open while the request is on its way: what is typed after Enter is not lost.
         AutofillGroup(
           // Only a password that was right is worth keeping: see _send.
           onDisposeAction: AutofillContextAction.cancel,

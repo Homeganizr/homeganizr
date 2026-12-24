@@ -55,6 +55,7 @@ tool/          Dart scripts
   - `core/` imports nothing from `design/`, `shell/` or `features/`.
   - `shell/` imports nothing from `features/`, and a feature imports nothing from another feature.
   - Outside `design/`, import `design/design.dart` and no other file of it.
+  - Nothing in these folders imports a file directly in `lib/`, such as `main.dart`.
 - Import Material from `package:material_ui/material_ui.dart`. `package:flutter/material.dart` is deprecated, and its classes are different types with the same names.
 - The analyser is strict (`analysis_options.yaml`). Lines are 120 characters long.
 - Every dependency has a version range. Generated files (`gen/`, `*.g.dart`, `*.freezed.dart`) are committed and never edited. `mise run check-generated` fails when one is stale, or when its source or its `part` line is gone, and names it. Run it while nobody else generates or edits in the same working tree: a half-written source, or a second generation, makes it fail once.
@@ -288,7 +289,7 @@ Copy `lib/features/tasks/`: Now is the example. One feature is one folder.
 
    `ReadFailedNote` always stands above all three. It says when a later read failed, and the content stays. "Try again" keeps the focus while the query reads.
 
-   Two places differ, as in the React app. The panels of House use `ListRead`: with a list on screen they say nothing of a later failed read. Find takes its results away when a search fails, because old results do not answer a new search.
+   Two places differ. The panels of House use `ListRead`: with a list on screen they say nothing of a later failed read. Find takes its results away when a search fails, because old results do not answer a new search.
 3. **Only the widget that needs a provider watches it.** The parts get their data through the constructor.
 4. **Order and lists come from the server.** Do not sort or count on the screen.
 5. **Texts** come from `context.l10n`, dates and times from `formatProvider`. An unknown value of the contract shows nothing, rather than something wrong.
@@ -346,7 +347,7 @@ class PlaceWrites {
 - **A write that starts after an `await`** checks the session marked at the press: `final sameSession = ref.read(sessionEpochProvider).mark();`, then `if (!sameSession()) return;` before the write.
 - **Busy** is an `OnceGuard` in the state of the widget that has the key. Only when a write must stay busy after its screen is left, keep the busy ids in a `keepAlive` provider that watches the session's epoch, as `shell/sign_out.dart` does.
 - **A refusal** shows in the `NoteRegion` nearest to the control: the section, the row when only the row is concerned, the dialog when it is open. It goes at the next action. A dialog that must close when it is refused, because the reason belongs beside a control of the page, is a `showConfirmation` instead of a `confirmWrite`.
-- **A server that is busy for a moment** (503) has words of its own. `write(…, busyWords: true)` gives them as `Refused.words`, as the React app does for tasks, members and invites. Without it the screen shows its general line.
+- **A server that is busy for a moment** (503) has words of its own. `write(…, busyWords: true)` gives them as `Refused.words`, as the writes of tasks, members, invites, tokens, agent limits and devices do. Without it, as for the delete of a task, the screen shows its general line.
 - **Several rows or switches that save at the same time** each have their own `OnceGuard`, in the state of the row. They share one `SharedNote` (`core/form/shared_note.dart`) in the state of the panel: `start()` at each press gives back what sets the words, and only the latest request can set them.
 
 ### A change shown before the answer
@@ -429,7 +430,7 @@ void _save() => unawaited(
 
 - **Read the fields at the press**, inside the save: `_name.text`, or the form's own object. Never send a value that `build` worked out: what was typed since the last frame is not in it.
 - **One problem at a time.** `show(words, field)` puts the words at the field and moves the focus there; `changed(field)` in `onChanged` takes them away. A late answer never takes the focus from a control that the person has gone on to use: `show(words, field, keyboardStillIn(node))`, with the node of the `FocusPlace` around the form. Give the field `error: _problem.at(field)` and `focusNode: _problem.node(field)`. One function maps the server's `code` or `field` to a field. What maps to nothing is `_problem.general`: show it in a `NoteRegion` by the Save key, or above the fields when the form is short, as sign-in does.
-- **While the save is on its way**, each field and key gets `busy: _saving.busy`: the form is read-only and keeps the focus. Sign-in is the exception, as in the React app: only its key is busy, and what is typed after Enter is not lost. On a phone, Enter in a field takes the focus away, so `onSubmitted` calls `_problem.focus(field)` before it saves. After an answer use `_problem.focusAfterAnswer(field)`, as `show` does: a field that gets the focus while it is read-only stays read-only in a browser.
+- **While the save is on its way**, each field and key gets `busy: _saving.busy`: the form is read-only and keeps the focus. Sign-in is the exception: only its key is busy, and what is typed after Enter is not lost. On a phone, Enter in a field takes the focus away, so `onSubmitted` calls `_problem.focus(field)` before it saves. After an answer use `_problem.focusAfterAnswer(field)`, as `show` does: a field that gets the focus while it is read-only stays read-only in a browser.
 - **Enter in a browser.** `ArcadeTextInput` keeps the focus by itself. Use it for every field, never a `TextField` with an action such as `go`: when the form refuses the text, Flutter's web engine leaves the ring but takes the browser's focus, and typing goes nowhere. A widget test cannot see this: press Enter on a refused field in Chromium and go on typing.
 - **Save and Cancel** are one `FormKeys`. Give it to `ShellPage(menuOnPhone: false, formKeys: …)`, which pins it on a phone, and put the same widget in the page on a computer. The item form places its two keys side by side by itself.
 - **After a save** the screen goes where it was opened from. `Done` and `mounted` are the only checks: with another session the outcome is `Dropped`. A small form in a page (add a place) empties itself instead, puts the focus on its first field (`focusAfterAnswer`) and announces the result.
@@ -519,7 +520,7 @@ When another member takes over, or the session ends, these go by themselves: the
 ### Language, and other tabs
 
 - **`Session.chooseLanguage(code)`** is the one call of a language control for a member. It shows at once, saves on the account and survives a closing page. Until the server confirms it, the choice lies over every copy of the member (`pending_language.dart`); a refusal takes it back. Before sign-in, `currentLanguageProvider.notifier.choose` is enough. Other tabs follow both.
-- **`Session.signOutOthers(send)`** goes around the request of "Sign out everywhere else", and that request is sent in no other way. The server replaces the browser's own session in its answer, so meanwhile this window and the other tabs wait before they ask whether their session is over (`signing_out_others.dart`). What a tab says only delays the question: the server's answer decides. "Sign out" waits for that answer too, for 10 seconds at most: the new cookie would sign the browser in again. When the window is hidden or closed meanwhile, it goes at once.
+- **`Session.signOutOthers(send)`** goes around the request of "Sign out everywhere else", and that request is sent in no other way. The server replaces the browser's own session in its answer, so meanwhile this window and the other tabs wait before they ask whether their session is over (`signing_out_others.dart`). What a tab says only delays the question: the server's answer decides. "Sign out" waits for that answer too, for 10 seconds at most: the new cookie would sign the browser in again. When the window is hidden or closed meanwhile, it goes at once. If the answer to "Sign out everywhere else" of another tab is then still on its way, that answer can sign the browser in again.
 
 On phones, storage lasts only while the app runs, and the device does not know the household's time zone (`core/device/device_other.dart`). The work on the phone apps replaces both.
 

@@ -5,7 +5,8 @@ import '../theme.dart';
 import '../tokens.dart';
 
 /// The keys at the end of a form: [main] saves it, [others] leave it. Below 1000px they stand side by side, and [main]
-/// takes the room that is left; with [equal], all share the line equally. On a computer they stand under each other, as wide as their place.
+/// takes the room that is left; with [equal], all share the line equally. On a computer they stand under each other, as
+/// wide as their place.
 class FormKeys extends StatelessWidget {
   const FormKeys({super.key, required this.main, this.others = const [], this.equal = false});
 

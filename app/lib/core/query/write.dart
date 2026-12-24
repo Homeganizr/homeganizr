@@ -74,7 +74,7 @@ final class Dropped<T> extends Outcome<T> {
 /// have caught up, and go when the write is refused.
 ///
 /// With [busyWords], a server that is busy for a moment (`unavailable`) speaks for itself too: `Refused.words` has its
-/// words. The tasks, the members and the invites do this, as in the React app.
+/// words. The writes of tasks (not the delete), members, invites, tokens, agent limits and devices do this.
 Future<Outcome<T>> write<T>(
   Ref ref,
   Future<T> Function(HomeganizrApi api) send, {

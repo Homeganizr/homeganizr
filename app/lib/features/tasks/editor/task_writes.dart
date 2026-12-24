@@ -22,6 +22,7 @@ class TaskWrites {
     _ref,
     (api) => taskId == null ? api.tasks.createTask(body: input) : api.tasks.updateTask(taskId: taskId, body: input),
     after: (_) => _changed(),
+    busyWords: true,
   );
 
   /// Pauses or resumes a task, whatever is typed in the form.
@@ -41,6 +42,7 @@ class TaskWrites {
       }
       _changed();
     },
+    busyWords: true,
   );
 
   /// The task leaves All tasks and Now at once. Upcoming keeps no answer to show it from.
