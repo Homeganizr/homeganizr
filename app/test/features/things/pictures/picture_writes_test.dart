@@ -15,6 +15,7 @@ import 'package:homeganizr/features/things/items/items_queries.dart';
 import 'package:homeganizr/features/things/pictures/item_picture.dart';
 import 'package:homeganizr/features/things/pictures/picture_device.dart';
 import 'package:homeganizr/features/things/pictures/picture_writes.dart';
+import 'package:homeganizr/features/things/pictures/pictures.dart';
 import 'package:homeganizr/features/things/pictures/uploads.dart';
 import 'package:homeganizr/shell/sign_out.dart';
 
@@ -117,6 +118,22 @@ void main() {
       SystemChannels.accessibility,
       null,
     );
+  });
+
+  pictureTest('a file that comes as another member takes over is not sent in their session', (core, _) async {
+    core.server.handlers[_put] = (_) => saved('p1');
+    final bytes = Completer<Uint8List>();
+    device.next = OfferedFile(name: 'shed.png', type: 'image/png', size: png.length, read: () => bytes.future);
+    await choose(core);
+    core.server.handlers['GET /api/v1/me'] = (_) => json(200, member(id: 'alex'));
+    // Before the next frame, as behind the camera: the page of the first member is still there.
+    final sub = core.container.listen(sessionProvider, (_, _) => bytes.complete(png));
+    await core.done(core.session.refresh());
+    await core.wait();
+    expect(core.state.me?.member.id, 'alex');
+    expect(bytes.isCompleted, isTrue);
+    expect(core.server.count(_put), 0);
+    sub.close();
   });
 
   for (final (status, code) in [

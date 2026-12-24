@@ -270,6 +270,28 @@ void main() {
     ]);
   });
 
+  thingsTest('another member takes over while Save waits for a count: the edit is not sent in their session', (
+    core,
+  ) async {
+    const count = 'POST /api/v1/items/drill/quantity-changes';
+    final held = Held();
+    core.server.handlers[count] = held.call;
+    core.server.handlers[patch] = (_) => json(200, _item());
+    await openDrill(core, _item);
+    core.container.read(countingProvider.notifier).press('drill', name: 'Drill', quantity: 2, by: 1);
+    await core.wait();
+    await type(core, 'item.name', 'Drill 2');
+    await press(core, 'button.item.save');
+    expect((core.server.count(count), core.server.count(patch)), (1, 0));
+    core.server.handlers['GET /api/v1/me'] = (_) => json(200, member(id: 'alex'));
+    await core.done(core.session.refresh());
+    expect(core.state.me?.member.id, 'alex');
+    held.answer(json(200, {..._item(), 'quantity': 3}));
+    await core.wait();
+    await core.wait();
+    expect(core.server.count(patch), 0);
+  });
+
   thingsTest('Save on an item deleted meanwhile says it is gone, though no read has said so', (core) async {
     core.server.handlers[patch] = (_) => refusal(404, 'item_not_found');
     await openDrill(core, _item);

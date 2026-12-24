@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/session/session_epoch.dart';
 import '../../../design/design.dart';
 import 'picture_device.dart';
 import 'pictures.dart';
@@ -105,6 +106,8 @@ class _PictureFieldState extends ConsumerState<PictureField> {
 
   Future<void> _choose({required bool camera}) async {
     if (_off) return;
+    // Behind the camera or the files no frame is drawn: this page can still be there when the session has changed.
+    final sameSession = ref.read(sessionEpochProvider).mark();
     final file = await ref.read(pictureDeviceProvider).choose(camera: camera);
     if (file == null || !mounted || _off) return;
     final texts = context.l10n;
@@ -119,7 +122,7 @@ class _PictureFieldState extends ConsumerState<PictureField> {
     await _read.run(() async {
       try {
         final picked = PickedPicture(await file.read());
-        if (mounted && !widget.locked) widget.onChosen(picked);
+        if (mounted && sameSession() && !widget.locked) widget.onChosen(picked);
       } on Object {
         // The file is gone, or the device refuses it.
         if (mounted) setState(() => _refusal = context.l10n.pictureFailed);

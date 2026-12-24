@@ -13,6 +13,7 @@ import '../../core/household/today.dart';
 import '../../core/l10n/l10n.dart';
 import '../../core/query/confirm_write.dart';
 import '../../core/query/write.dart';
+import '../../core/session/session_epoch.dart';
 import '../../design/design.dart';
 import '../../shell/shell.dart';
 import 'items/counting.dart';
@@ -244,6 +245,7 @@ class _ItemFormState extends ConsumerState<ItemForm> {
       if (stored != null && changes == null) return _replace('$_back?mark=${stored.id}');
 
       // All of this is read now: the member may have left when it is used.
+      final sameSession = ref.read(sessionEpochProvider).mark();
       final writes = ref.read(itemWritesProvider);
       final pictures = ref.read(pictureWritesProvider);
       final report = ref.read(unsentProvider.notifier).reporter();
@@ -258,6 +260,8 @@ class _ItemFormState extends ConsumerState<ItemForm> {
       } else {
         // Presses still on their way go first: a typed quantity is not to be counted on top of.
         await ref.read(countingProvider.notifier).flushItem(stored.id);
+        // Another member may have signed in during the wait: this is not theirs to send.
+        if (!sameSession()) return;
         outcome = await writes.updateItem(stored.id, changes!);
       }
       if (outcome is! Done<Item>) upload?.end(saved: false);
