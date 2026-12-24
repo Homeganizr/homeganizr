@@ -2,9 +2,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// A raw colour: a [Color] made from numbers, a colour of Material's swatches, or a hexadecimal colour in a string.
+/// A raw colour: a [Color] made from numbers, a colour of Material's swatches, a hexadecimal colour in a string, or a
+/// colour of the palette in the place of a role.
 final _raw = RegExp(
-  r'''\bColor\s*(?:\.from\w*\s*)?\(|\b(?:Material|Cupertino)?Colors\.\w+|\bHS[LV]Color\b|['"]#[0-9a-fA-F]{3,8}['"]''',
+  r'''\bColor\s*(?:\.from\w*\s*)?\(|\b(?:Material|Cupertino)?Colors\.\w+|\bHS[LV]Color\b|['"]#[0-9a-fA-F]{3,8}['"]|\.palette\b''',
 );
 
 final _comment = RegExp(r'//.*$', multiLine: true);
@@ -31,6 +32,7 @@ void main() {
     expect(_offences('color: Colors.red.shade200'), hasLength(1));
     expect(_offences('HSLColor.fromAHSL(1, 2, 3, 4)'), hasLength(1));
     expect(_offences("final face = '#ff2e9a';"), hasLength(1));
+    expect(_offences('color: context.colors.palette.cyan'), hasLength(1));
     expect(_offences('color: context.colors.actionFace'), isEmpty);
     expect(_offences('const ArcadeColors()'), isEmpty);
     expect(_offences('final Color face; Color.lerp;'), isEmpty);

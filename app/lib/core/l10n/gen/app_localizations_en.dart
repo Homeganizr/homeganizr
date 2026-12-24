@@ -1276,31 +1276,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get languageNoteMember => 'Saved to your profile, so it follows you to every device. It changes at once.';
 
   @override
-  String get healthChecking => 'Checking the server…';
-
-  @override
-  String healthUnavailable({required String message}) {
-    return 'Server unavailable: $message';
-  }
-
-  @override
-  String get healthNoAnswer => 'The server gave no answer.';
-
-  @override
-  String healthOk({required String status, required String version}) {
-    return 'Server: $status (version $version)';
-  }
-
-  @override
   String get chipNobody => 'Nobody';
 
   @override
   String get chipNoPlace => 'No place';
-
-  @override
-  String dialogSpecimenLabel({required String name}) {
-    return '$name example';
-  }
 
   @override
   String taskCardDoneLabel({required String title}) {
@@ -1342,615 +1321,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String undoNameDiscarded({required String title}) {
     return 'Undo discard: $title';
   }
-
-  @override
-  String get sheetTitle => 'Component sheet · direction arcade';
-
-  @override
-  String get sheetLogoLink => 'Homeganizr, Now';
-
-  @override
-  String get sheetScreensNav => 'Screens';
-
-  @override
-  String get sheetTocLabel => 'On this page';
-
-  @override
-  String get sheetScreensNow => 'Now';
-
-  @override
-  String get sheetScreensUpcoming => 'Upcoming';
-
-  @override
-  String get sheetScreensTasks => 'All tasks';
-
-  @override
-  String get sheetScreensEditor => 'Editor';
-
-  @override
-  String get sheetScreensHouse => 'House';
-
-  @override
-  String get sheetScreensSignIn => 'Sign in';
-
-  @override
-  String get sheetTocColour => 'Colour';
-
-  @override
-  String get sheetTocType => 'Type';
-
-  @override
-  String get sheetTocButtons => 'Buttons';
-
-  @override
-  String get sheetTocCheck => 'Complete control';
-
-  @override
-  String get sheetTocToggle => 'Toggle';
-
-  @override
-  String get sheetTocSeg => 'Segmented';
-
-  @override
-  String get sheetTocCards => 'Option cards';
-
-  @override
-  String get sheetTocFields => 'Input and select';
-
-  @override
-  String get sheetTocChips => 'Chips';
-
-  @override
-  String get sheetTocTask => 'Task row';
-
-  @override
-  String get sheetTocUndo => 'Undo window';
-
-  @override
-  String get sheetTocNewVersion => 'New version';
-
-  @override
-  String get sheetTocEmpty => 'Empty state';
-
-  @override
-  String get sheetTocSection => 'Section header';
-
-  @override
-  String get sheetTocNav => 'Navigation';
-
-  @override
-  String get sheetTocDialog => 'Dialog';
-
-  @override
-  String get sheetTocSchedule => 'Schedule sentence';
-
-  @override
-  String get sheetTocServer => 'Server link';
-
-  @override
-  String get sheetStatesRest => 'Rest';
-
-  @override
-  String get sheetStatesHover => 'Hover';
-
-  @override
-  String get sheetStatesPressed => 'Pressed';
-
-  @override
-  String get sheetStatesFocus => 'Focus';
-
-  @override
-  String get sheetStatesDisabled => 'Disabled';
-
-  @override
-  String get sheetStatesDone => 'Done';
-
-  @override
-  String get sheetStatesSelected => 'Selected';
-
-  @override
-  String get sheetStatesOff => 'Off';
-
-  @override
-  String get sheetStatesOn => 'On';
-
-  @override
-  String get sheetColourTitle => 'Colour';
-
-  @override
-  String get sheetColourNote => 'Indigo surfaces carry everything. Magenta is the one main action, cyan is state (selected, done, current), yellow is kept for focus and small labels. People carry a marker colour; cyan is never a person\'s colour. Shown here are the semantic variables and what they resolve to.';
-
-  @override
-  String get sheetColourSurfaces => 'Surfaces and lines';
-
-  @override
-  String get sheetColourAccents => 'Action, state and accents';
-
-  @override
-  String get sheetColourMembers => 'Member markers · people only, never state';
-
-  @override
-  String get sheetColourText => 'Text';
-
-  @override
-  String get sheetTypeTitle => 'Type';
-
-  @override
-  String get sheetTypeNote => 'Bungee for headings and key labels, Atkinson Hyperlegible for everything you read, Silkscreen for small cabinet labels.';
-
-  @override
-  String get sheetTypeMega => 'Mega · Bungee 44–72';
-
-  @override
-  String get sheetTypeH1 => 'H1 · Bungee 28–40';
-
-  @override
-  String get sheetTypeH2 => 'H2 · Bungee 20';
-
-  @override
-  String get sheetTypeH3 => 'H3 · Bungee 16';
-
-  @override
-  String get sheetTypeTaskTitle => 'Task title · Atkinson 17 bold';
-
-  @override
-  String get sheetTypeBody => 'Body · Atkinson 16';
-
-  @override
-  String get sheetTypeSmall => 'Small · Atkinson 14';
-
-  @override
-  String get sheetTypeLabel => 'Label · Silkscreen 12';
-
-  @override
-  String get sheetTypeSampleMega => 'Now';
-
-  @override
-  String get sheetTypeSampleH1 => 'Task editor';
-
-  @override
-  String get sheetTypeSampleH2 => 'Still open';
-
-  @override
-  String get sheetTypeSampleH3 => 'If the day passes';
-
-  @override
-  String get sheetTypeSampleTaskTitle => 'Water the fiddle-leaf';
-
-  @override
-  String get sheetTypeSampleBody => 'The first Wednesday of the month, every 3 months. Old paint cans go to the depot, not the curb.';
-
-  @override
-  String get sheetTypeSampleSmall => 'Every month after it\'s done';
-
-  @override
-  String sheetTypeSampleLabel({required String date}) {
-    return '$date · From earlier days';
-  }
-
-  @override
-  String get sheetButtonsTitle => 'Buttons';
-
-  @override
-  String get sheetButtonsNote => 'Raised on a hard slab at rest. Pressing slides the face down onto the page and the slab disappears; release pops it back. Disabled sits flush and unlit. Press the “rest” ones.';
-
-  @override
-  String get sheetButtonsPrimary => 'Primary';
-
-  @override
-  String get sheetButtonsSecondary => 'Secondary';
-
-  @override
-  String get sheetButtonsQuiet => 'Quiet';
-
-  @override
-  String get sheetButtonsDiscard => 'Discard · never red, never loud';
-
-  @override
-  String get sheetButtonsSizes => 'Sizes';
-
-  @override
-  String get sheetButtonsSave => 'Save task';
-
-  @override
-  String get sheetButtonsEdit => 'Edit task';
-
-  @override
-  String get sheetButtonsCancel => 'Cancel';
-
-  @override
-  String get sheetButtonsDiscardKey => 'Discard';
-
-  @override
-  String get sheetButtonsAddTask => 'Add task';
-
-  @override
-  String get sheetButtonsDefault => 'Default';
-
-  @override
-  String get sheetButtonsSmall => 'Small';
-
-  @override
-  String get sheetCheckTitle => 'Complete control';
-
-  @override
-  String get sheetCheckNote => 'A raised square key. Done means it stays pressed in and lights up cyan.';
-
-  @override
-  String sheetCheckExample({required String state}) {
-    return 'Example, $state';
-  }
-
-  @override
-  String get sheetToggleTitle => 'Toggle';
-
-  @override
-  String get sheetToggleNote => 'A raised block riding in a sunk track. On: it slides right and the track lights magenta.';
-
-  @override
-  String get sheetToggleLabel => 'Ends on a date';
-
-  @override
-  String get sheetSegTitle => 'Segmented control';
-
-  @override
-  String get sheetSegNote => 'A row of separate keys. The chosen one is latched down and lit; the others stand proud. Filter keys are the small kind, in a row that scrolls sideways on the phone.';
-
-  @override
-  String get sheetSegDefault => 'Default';
-
-  @override
-  String get sheetSegWeekdays => 'Weekdays (multi-select)';
-
-  @override
-  String get sheetSegFilterKeys => 'Filter keys';
-
-  @override
-  String get sheetSegEveryone => 'Everyone';
-
-  @override
-  String get sheetSegMine => 'Mine';
-
-  @override
-  String get sheetSegAnyRoom => 'Any room';
-
-  @override
-  String get sheetSegGarage => 'Garage';
-
-  @override
-  String get sheetSegAttic => 'Attic';
-
-  @override
-  String sheetSegStateExample({required String state}) {
-    return 'Example, $state';
-  }
-
-  @override
-  String get sheetSegDaysMo => 'Mo';
-
-  @override
-  String get sheetSegDaysTu => 'Tu';
-
-  @override
-  String get sheetSegDaysWe => 'We';
-
-  @override
-  String get sheetSegDaysTh => 'Th';
-
-  @override
-  String get sheetSegDaysFr => 'Fr';
-
-  @override
-  String get sheetSegDaysMonday => 'Monday';
-
-  @override
-  String get sheetSegDaysTuesday => 'Tuesday';
-
-  @override
-  String get sheetSegDaysWednesday => 'Wednesday';
-
-  @override
-  String get sheetSegDaysThursday => 'Thursday';
-
-  @override
-  String get sheetSegDaysFriday => 'Friday';
-
-  @override
-  String get sheetCardsTitle => 'Option cards';
-
-  @override
-  String get sheetCardsNote => 'Cards to choose one thing from, each with a lamp, a title and a line saying what it means. The chosen card is latched down and lit; the others stand proud. Arrow keys move the choice.';
-
-  @override
-  String get sheetCardsLegend => 'Kind of task';
-
-  @override
-  String get sheetCardsOneTitle => 'One-off';
-
-  @override
-  String get sheetCardsOneText => 'Happens once, on a day, by a deadline, or whenever.';
-
-  @override
-  String get sheetCardsTwoTitle => 'Repeats after completion';
-
-  @override
-  String get sheetCardsTwoText => 'The clock restarts on the day it actually gets done.';
-
-  @override
-  String sheetCardsStateExample({required String state}) {
-    return 'Example, $state';
-  }
-
-  @override
-  String get sheetFieldsTitle => 'Input and select';
-
-  @override
-  String get sheetFieldsNote => 'You type into a well, so text inputs are sunk into the page. You press a select, so it is raised like a key.';
-
-  @override
-  String get sheetFieldsTitleLabel => 'Title';
-
-  @override
-  String get sheetFieldsTitleValue => 'Clean gutters';
-
-  @override
-  String get sheetFieldsTitleEmpty => 'Title · empty';
-
-  @override
-  String get sheetFieldsTitlePlaceholder => 'What needs doing?';
-
-  @override
-  String get sheetFieldsFocus => 'Focus';
-
-  @override
-  String get sheetFieldsFocusValue => 'Test smoke detectors';
-
-  @override
-  String get sheetFieldsDisabled => 'Disabled';
-
-  @override
-  String get sheetFieldsDisabledValue => 'Change AC filter';
-
-  @override
-  String get sheetFieldsNotes => 'Notes';
-
-  @override
-  String get sheetFieldsNotesValue => 'Filters are on the shelf above the dryer.';
-
-  @override
-  String get sheetFieldsNotesHint => 'Optional. Shown when the task is opened.';
-
-  @override
-  String get sheetFieldsInterval => 'Interval';
-
-  @override
-  String sheetFieldsRoom({required String state}) {
-    return 'Room, $state';
-  }
-
-  @override
-  String get sheetFieldsGarage => 'Garage';
-
-  @override
-  String get sheetFieldsKitchen => 'Kitchen';
-
-  @override
-  String get sheetFieldsAttic => 'Attic';
-
-  @override
-  String get sheetFieldsGarden => 'Garden';
-
-  @override
-  String get sheetChipsTitle => 'Chips';
-
-  @override
-  String get sheetChipsNote => 'Chips are information, not controls, so they lie flat. People carry a coloured initial block; rooms carry a cyan outline.';
-
-  @override
-  String get sheetChipsKitchen => 'Kitchen';
-
-  @override
-  String get sheetChipsGarage => 'Garage';
-
-  @override
-  String get sheetChipsAttic => 'Attic';
-
-  @override
-  String get sheetTaskTitle => 'Task row';
-
-  @override
-  String get sheetTaskNote => 'Same row whether the task is for today or still open from an earlier day: the date is stated in plain text and nothing changes colour. Specimen text only; no task data.';
-
-  @override
-  String get sheetTaskCurb => 'Bulk trash to the curb';
-
-  @override
-  String get sheetTaskCurbMeta => 'First Wednesday, every 3 months';
-
-  @override
-  String get sheetTaskGutters => 'Clean gutters';
-
-  @override
-  String sheetTaskGuttersMeta({required String date}) {
-    return 'Since $date · one-off';
-  }
-
-  @override
-  String get sheetTaskSmoke => 'Test smoke detectors';
-
-  @override
-  String get sheetTaskSmokeMeta => 'The 2nd, every 6 months · nobody, no room';
-
-  @override
-  String get sheetTaskFridge => 'Wipe the fridge shelves';
-
-  @override
-  String get sheetTaskFridgeMeta => 'Done';
-
-  @override
-  String get sheetTaskGarage => 'Garage';
-
-  @override
-  String get sheetTaskGarden => 'Garden';
-
-  @override
-  String get sheetTaskKitchen => 'Kitchen';
-
-  @override
-  String get sheetUndoTitle => 'Undo window';
-
-  @override
-  String sheetUndoNote({required int count}) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      other: 'Completing or discarding never asks first. The row stays where it is for $count seconds with an Undo key, a thin bar drains along its bottom edge, then the row folds away. Discarded rows go dashed and quiet. With reduced motion the bar is not shown.',
-      one: 'Completing or discarding never asks first. The row stays where it is for $count second with an Undo key, a thin bar drains along its bottom edge, then the row folds away. Discarded rows go dashed and quiet. With reduced motion the bar is not shown.',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get sheetUndoPlant => 'Water the fiddle-leaf';
-
-  @override
-  String sheetUndoPlantMeta({required String name}) {
-    return 'Done by $name just now';
-  }
-
-  @override
-  String get sheetUndoGutters => 'Clean gutters';
-
-  @override
-  String sheetUndoGuttersMeta({required String date}) {
-    return 'Since $date · one-off';
-  }
-
-  @override
-  String get sheetUndoGarden => 'Garden';
-
-  @override
-  String get sheetUndoCaption => 'Above: done, pending · discarded, pending';
-
-  @override
-  String get sheetNewVersionTitle => 'New version';
-
-  @override
-  String get sheetNewVersionNote => 'Shown at the top of the page when the server runs a newer release than the open window. It stays until the Refresh key is pressed, which reloads the page once. Nothing reloads by itself, so nothing being typed is lost.';
-
-  @override
-  String get sheetEmptyTitle => 'Empty state';
-
-  @override
-  String get sheetEmptyNote => 'Neutral and warm. It says what is (not) there and, when a filter caused it, offers a way back. It never congratulates, counts or keeps score.';
-
-  @override
-  String get sheetEmptyNothingTitle => 'Nothing planned for today';
-
-  @override
-  String get sheetEmptyNothingText => 'The house can look after itself for a bit.';
-
-  @override
-  String get sheetEmptyNoMatchTitle => 'No tasks match';
-
-  @override
-  String get sheetEmptyNoMatchText => 'Try another word, or clear the filters to see every task.';
-
-  @override
-  String get sheetEmptyShowAll => 'Show every task';
-
-  @override
-  String get sheetSectionTitle => 'Section header';
-
-  @override
-  String get sheetSectionNote => 'A cyan heading over a rule, with a small pixel note on the right.';
-
-  @override
-  String get sheetSectionToday => 'Today';
-
-  @override
-  String get sheetSectionStillOpen => 'Still open';
-
-  @override
-  String get sheetSectionFromEarlier => 'From earlier days';
-
-  @override
-  String get sheetNavTitle => 'Navigation';
-
-  @override
-  String get sheetNavNote => 'On the phone the bottom bar holds Now, Upcoming, All tasks and the magenta Add key at the thumb end; House is a key in the top bar. On the computer all four stack in the left rail and Add task sits in each page header. The current screen is the key held down.';
-
-  @override
-  String get sheetNavExample => 'Navigation example';
-
-  @override
-  String get sheetNavTopBar => 'Phone top bar:';
-
-  @override
-  String get sheetNavRestCurrent => 'Rest · current';
-
-  @override
-  String get sheetDialogTitle => 'Dialog';
-
-  @override
-  String get sheetDialogNote => 'Floats on a magenta slab above a dimmed page. Kept for actions that cannot be undone. Focus moves in, Tab stays inside, Escape closes. The safe choice is the plain key; the copy states what happens and nothing else.';
-
-  @override
-  String get sheetDialogBar => 'Delete task';
-
-  @override
-  String get sheetDialogHeading => 'Delete this task?';
-
-  @override
-  String get sheetDialogKeep => 'Keep it';
-
-  @override
-  String get sheetDialogDelete => 'Delete task';
-
-  @override
-  String get sheetDialogBody => 'strongBulk trash to the curbstrong leaves every list and nothing new turns up. This cannot be undone. If you only need a break from it, pause it instead.';
-
-  @override
-  String get sheetDialogOpenReal => 'Open it for real';
-
-  @override
-  String get sheetDialogDemo => 'This is a demonstration; nothing is deleted.';
-
-  @override
-  String get sheetScheduleTitle => 'Schedule sentence';
-
-  @override
-  String get sheetScheduleNote => 'The server restates a schedule in plain words, with its secondary note and next dates, in the chosen language. The task editor will show it under the schedule fields. Each sample below is asked of the server as it is.';
-
-  @override
-  String get sheetScheduleSamplesOneOffDay => 'Once, on a day';
-
-  @override
-  String get sheetScheduleSamplesOneOffNoDate => 'Once, no date';
-
-  @override
-  String get sheetScheduleSamplesAfterCompletion => 'After completion';
-
-  @override
-  String get sheetScheduleSamplesInterval => 'Every N weeks';
-
-  @override
-  String get sheetScheduleSamplesWeekdays => 'Weekdays';
-
-  @override
-  String get sheetScheduleSamplesDayOfMonth => 'Day of the month';
-
-  @override
-  String get sheetScheduleSamplesNthWeekday => 'Nth weekday';
-
-  @override
-  String get sheetScheduleSamplesInvalid => 'A schedule the server cannot use';
-
-  @override
-  String get sheetServerTitle => 'Server link';
-
-  @override
-  String get sheetServerNote => 'Development only. Proves the link to the API; it is not part of any screen.';
 
   @override
   String get calendarOrdinalFirst => 'first';
@@ -2232,6 +1602,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get pickerChooseHere => 'Choose this place';
+
+  @override
+  String get pickerDate => 'Choose a date';
+
+  @override
+  String get pickerTime => 'Choose a time';
+
+  @override
+  String get pickerDayFirst => 'dd/mm/yyyy';
+
+  @override
+  String get pickerMonthFirst => 'mm/dd/yyyy';
+
+  @override
+  String get pickerTimeFormat24 => 'hh:mm';
+
+  @override
+  String get pickerTimeFormat12 => 'hh:mm AM';
+
+  @override
+  String get pickerPreviousMonth => 'Previous month';
+
+  @override
+  String get pickerNextMonth => 'Next month';
+
+  @override
+  String get pickerClear => 'Clear';
+
+  @override
+  String get pickerHour => 'Hour';
+
+  @override
+  String get pickerMinute => 'Minute';
+
+  @override
+  String get pickerSet => 'Set';
 
   @override
   String get membersTitle => 'Members';
@@ -3279,6 +2685,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get labelPrint => 'Print';
 
   @override
+  String get labelDownload => 'Download';
+
+  @override
+  String get labelShare => 'Share';
+
+  @override
+  String get labelFailed => 'The label could not be made. Try again in a moment.';
+
+  @override
   String get pictureTitle => 'Picture';
 
   @override
@@ -3380,6 +2795,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get pictureRetry => 'Try again in a moment.';
 
   @override
+  String get notFoundTitle => 'There is no page here';
+
+  @override
+  String get notFoundText => 'This address does not lead to a page of Homeganizr.';
+
+  @override
+  String get notFoundToNow => 'Go to Now';
+
+  @override
   String get serverTitle => 'Your server';
 
   @override
@@ -3433,15 +2857,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get serverChange => 'Change the server';
 
   @override
-  String get labelDownload => 'Download';
-
-  @override
-  String get labelShare => 'Share';
-
-  @override
-  String get labelFailed => 'The label could not be made. Try again in a moment.';
-
-  @override
   String get cameraRefused => 'The camera is not allowed. Allow it for Homeganizr in the settings of this device.';
 
   @override
@@ -3467,52 +2882,4 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get scanClose => 'Close';
-
-  @override
-  String get comingText => 'This screen is not in the app yet.';
-
-  @override
-  String get notFoundTitle => 'There is no page here';
-
-  @override
-  String get notFoundText => 'This address does not lead to a page of Homeganizr.';
-
-  @override
-  String get notFoundToNow => 'Go to Now';
-
-  @override
-  String get pickerDate => 'Choose a date';
-
-  @override
-  String get pickerTime => 'Choose a time';
-
-  @override
-  String get pickerDayFirst => 'dd/mm/yyyy';
-
-  @override
-  String get pickerMonthFirst => 'mm/dd/yyyy';
-
-  @override
-  String get pickerTimeFormat24 => 'hh:mm';
-
-  @override
-  String get pickerTimeFormat12 => 'hh:mm AM';
-
-  @override
-  String get pickerPreviousMonth => 'Previous month';
-
-  @override
-  String get pickerNextMonth => 'Next month';
-
-  @override
-  String get pickerClear => 'Clear';
-
-  @override
-  String get pickerHour => 'Hour';
-
-  @override
-  String get pickerMinute => 'Minute';
-
-  @override
-  String get pickerSet => 'Set';
 }

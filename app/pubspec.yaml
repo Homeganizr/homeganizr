@@ -59,7 +59,7 @@ flutter:
     - assets/fonts/atkinson-hyperlegible-LICENSE.txt
     - assets/fonts/noto-LICENSE.txt
 
-  # The families, weights and subsets that web/src/main.tsx imports. tool/fonts.dart made the files.
+  # README.md says where the files come from.
   fonts:
     - family: Bungee
       fonts:

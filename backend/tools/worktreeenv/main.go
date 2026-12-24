@@ -125,12 +125,11 @@ func doEnsure(ctx context.Context, top, envPath string) error {
 		state = "written"
 	}
 	fmt.Printf("linked worktree: Compose project %s (block %s)\n", v[nameKey], state)
-	fmt.Printf("  web       http://localhost:%s\n", v["WEB_PORT"])
+	fmt.Printf("  app       http://localhost:%s\n", v["APP_PORT"])
 	fmt.Printf("  backend   http://localhost:%s   metrics 127.0.0.1:%s\n", v["BACKEND_PORT"], v["METRICS_PORT"])
 	fmt.Printf("  postgres  127.0.0.1:%s   valkey 127.0.0.1:%s\n", v["POSTGRES_PORT"], v["VALKEY_PORT"])
 	fmt.Printf("  mailpit   http://localhost:%s   SMTP 127.0.0.1:%s\n", v["MAILPIT_WEB_PORT"], v["MAILPIT_SMTP_PORT"])
 	fmt.Printf("  s3        127.0.0.1:%s\n", v["S3_PORT"])
-	fmt.Printf("  e2e       http://localhost:%s   screenshots :%s\n", v["E2E_PORT"], v["SCREENSHOT_PORT"])
 	return nil
 }
 

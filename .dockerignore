@@ -1,20 +1,22 @@
 # The Dockerfile (backend/Dockerfile) builds from the repository root and reads
-# backend/ and web/ only. Send nothing else to the daemon (or a remote BuildKit
+# backend/ and app/ only. Send nothing else to the daemon (or a remote BuildKit
 # cache), and never any secret file or local build output.
 *
 !backend/
-!web/
+!app/
 
-# Dependencies and build output are rebuilt in the image, never taken from here.
-**/node_modules
-web/dist
-web/coverage
-web/screenshots
-web/blob-report
-web/playwright-report
-web/test-results
+# Build output is made again in the image, never taken from here.
+app/build
+app/.dart_tool
 backend/bin
 backend/internal/webui/dist
+
+# The web release needs none of these.
+app/android
+app/ios
+app/test
+**/.idea
+**/.DS_Store
 
 # Secrets and local settings.
 **/.env

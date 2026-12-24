@@ -154,6 +154,43 @@ void main() {
     expect(language(core), 'fr');
   });
 
+  coreTest('a save answered after another member signed in leaves the new member as they are', (core) async {
+    final save = await open(core);
+    core.server.handlers['DELETE /api/v1/session'] = (_) => noContent();
+    core.server.handlers['POST /api/v1/session'] = (_) => json(200, member(id: 'alex', language: 'es'));
+    final choosing = core.session.chooseLanguage('fr');
+    await core.done(core.session.signOut());
+    await core.done(core.session.signIn(email: 'alex@example.test', password: 'p'));
+    save.answer(json(200, member(version: 9, language: 'fr')));
+    await core.done(choosing);
+    expect((core.state.me!.member.id, core.state.me!.version), ('alex', 1));
+    expect((language(core), pending(core)), ('es', null));
+  });
+
+  coreTest('a save answered in the next session of the same member does not confirm the choice made there', (
+    core,
+  ) async {
+    final save = await open(core);
+    core.server.handlers['DELETE /api/v1/session'] = (_) => noContent();
+    core.server.handlers['POST /api/v1/session'] = (_) => json(200, member(version: 3, language: 'es'));
+    final first = core.session.chooseLanguage('fr');
+    await core.done(core.session.signOut());
+    await core.done(core.session.signIn(email: 'sam@example.test', password: 'p'));
+    core.session.chooseLanguage('fr').ignore();
+    save.answer(json(200, member(version: 2, language: 'fr')));
+    await core.done(first);
+    expect((language(core), pending(core)), ('fr', stored('sam', 'fr', after: 3)));
+  });
+
+  coreTest("a save's answer about another member is ignored: the cookie changed hands in another tab", (core) async {
+    final save = await open(core);
+    final choosing = core.session.chooseLanguage('fr');
+    save.answer(json(200, member(id: 'alex', version: 9, language: 'fr')));
+    await core.done(choosing);
+    expect((core.state.me!.member.id, core.state.me!.version), ('sam', 1));
+    expect((language(core), pending(core)), ('fr', stored('sam', 'fr')));
+  });
+
   coreTest('another member who took over does not inherit it', (core) async {
     await open(core);
     core.session.chooseLanguage('fr').ignore();

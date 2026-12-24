@@ -154,7 +154,7 @@ void expectWordsApart(WidgetTester tester, {Finder? within}) {
           ink.bottom > holder.bottom + slack ||
           ink.left < holder.left - 1 ||
           ink.right > holder.right + 1;
-      // The letters of a heading may hang a little below their line, as in the CSS: its lines are that close.
+      // The letters of a heading may hang a little below their line: the lines of the design are that close.
       if (own != null && out(own, size * 0.2)) problems.add('"$text" $ink stands out of its box $own');
       if (face != null && out(face, 0)) problems.add('"$text" $ink stands out of its face $face');
       if (ink.left < 0 || ink.right > window) problems.add('"$text" $ink leaves the window');

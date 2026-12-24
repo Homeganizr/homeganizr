@@ -7,8 +7,7 @@ import 'sheet_extras.dart';
 import 'sheet_parts.dart';
 import 'sheet_rows.dart';
 
-/// Shows every shared widget in each of its states. The first groups are those of the React app's sheet, in the same
-/// order and with the same words. The groups after them show what that sheet does not have.
+/// Shows every shared widget in each of its states.
 ///
 /// It needs no server and no sign-in. Its words are in English only and stay in the code.
 class ComponentsScreen extends StatefulWidget {
@@ -115,7 +114,6 @@ class _Top extends StatelessWidget {
         const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // The React page sets the logo in a line of its body text, which is taller.
             Padding(padding: EdgeInsets.only(bottom: 4), child: Logo()),
             SizedBox(height: 10),
             SmallLabel('Component sheet · direction arcade', tint: Tint.yellow, headingLevel: 1),

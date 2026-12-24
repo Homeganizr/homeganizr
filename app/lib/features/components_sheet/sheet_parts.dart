@@ -160,7 +160,7 @@ class Swatch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final color = colors.byCssName[token]!;
+    final color = colors.byName[token]!;
     int channel(double value) => (value * 255).round();
     return Face(
       look: FaceLook(face: colors.surfaceCard, edge: colors.borderLine, radius: ArcadeRadius.md),

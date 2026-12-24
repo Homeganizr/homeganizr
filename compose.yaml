@@ -160,7 +160,8 @@ services:
       HOMEGANIZR_MIGRATE_DATABASE_URL: postgres://${POSTGRES_OWNER_USER:-homeganizr_owner}:${POSTGRES_OWNER_PASSWORD:-homeganizr_owner}@postgres:5432/${POSTGRES_DB:-homeganizr}?sslmode=disable
       HOMEGANIZR_MIGRATE_APP_ROLE: ${POSTGRES_APP_USER:-homeganizr_app}
       HOMEGANIZR_VALKEY_URL: redis://valkey:6379/0
-      HOMEGANIZR_PUBLIC_WEB_ORIGIN: ${HOMEGANIZR_PUBLIC_WEB_ORIGIN:-http://localhost:${WEB_PORT:-5173}}
+      # The image serves the app itself, on the port published below.
+      HOMEGANIZR_PUBLIC_WEB_ORIGIN: ${HOMEGANIZR_PUBLIC_WEB_ORIGIN:-http://localhost:${BACKEND_PORT:-8080}}
       HOMEGANIZR_SMTP_ADDR: mailpit:1025
       HOMEGANIZR_SMTP_FROM: homeganizr@example.test
       HOMEGANIZR_SMTP_MODE: mailpit

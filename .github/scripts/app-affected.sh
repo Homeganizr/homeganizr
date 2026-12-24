@@ -5,8 +5,8 @@
 # Prints exactly one word on standard output: "app" or "not-app". The reason goes to standard error.
 #
 # The app is affected when ANY path is one of
-#   app/**, or what the app is generated from: api/openapi.yaml, web/src/locales/**
-#   what one of its tests compares its colours and sizes with: web/src/styles/tokens.css
+#   app/**, or what the app is generated from: api/openapi.yaml
+#   what one of its tests reads, the list of the agent tools: backend/internal/toolcatalog/**
 #   what it is built with: mise.toml, mise.lock
 #   what runs the job: .github/** (this workflow, its scripts and the composite action)
 # It fails towards running the job: no paths at all, a path that git had to quote (odd characters), an absolute path or
@@ -23,7 +23,7 @@ while IFS= read -r path || [ -n "$path" ]; do
       echo app
       exit 0
       ;;
-    app/* | app | api/openapi.yaml | web/src/locales/* | web/src/styles/tokens.css | mise.toml | mise.lock | .github/*)
+    app/* | app | api/openapi.yaml | backend/internal/toolcatalog/* | mise.toml | mise.lock | .github/*)
       echo "app: $path" >&2
       echo app
       exit 0

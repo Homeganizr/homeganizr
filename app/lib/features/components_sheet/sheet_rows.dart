@@ -8,7 +8,7 @@ import 'sheet_parts.dart';
 
 const _narrow = BoxConstraints(maxWidth: 560);
 
-/// The rows, the banners, the menu and the dialog: the rest of the React app's sheet.
+/// The rows, the banners, the menu and the dialog.
 List<Spec> rowSpecs(BuildContext context) => [
   Spec(
     id: 'task',

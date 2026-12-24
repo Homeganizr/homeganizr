@@ -302,26 +302,32 @@ class _ArcadeSelectState extends State<ArcadeSelect> {
       top: goesUp ? at.dy - 6 - height : at.dy + keySize.height + 10,
       width: width,
       height: height,
+      // The list lies over the page, outside its text. In a browser, a press outside the text of a page takes the focus
+      // from everything in that page. The select would lose it as the button goes down, and the list would close before
+      // the button comes up. So for the page's text, which has this group, the list counts as inside.
       child: TapRegion(
-        groupId: _region,
-        child: Semantics(
-          container: true,
-          explicitChildNodes: true,
-          role: SemanticsRole.menu,
-          identifier: 'select.${widget.id}.list',
-          label: widget.label,
-          child: Face(
-            look: FaceLook(
-              face: colors.surfaceCard,
-              edge: colors.borderKey,
-              shadows: [CssShadow.slab(ArcadeDepth.md, colors.keySlab)],
-            ),
-            child: ListView.builder(
-              controller: _list,
-              padding: EdgeInsets.zero,
-              itemExtent: _rowHeight,
-              itemCount: widget.options.length,
-              itemBuilder: (context, index) => _option(context, index),
+        groupId: SelectableRegion,
+        child: TapRegion(
+          groupId: _region,
+          child: Semantics(
+            container: true,
+            explicitChildNodes: true,
+            role: SemanticsRole.menu,
+            identifier: 'select.${widget.id}.list',
+            label: widget.label,
+            child: Face(
+              look: FaceLook(
+                face: colors.surfaceCard,
+                edge: colors.borderKey,
+                shadows: [CssShadow.slab(ArcadeDepth.md, colors.keySlab)],
+              ),
+              child: ListView.builder(
+                controller: _list,
+                padding: EdgeInsets.zero,
+                itemExtent: _rowHeight,
+                itemCount: widget.options.length,
+                itemBuilder: (context, index) => _option(context, index),
+              ),
             ),
           ),
         ),

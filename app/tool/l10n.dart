@@ -1,14 +1,17 @@
-// Makes the ARB files that `flutter gen-l10n` reads.
-//
-// The source of the texts is the React app's catalogues, web/src/locales/<language>.json. A text that only this app
-// needs is in lib/**/l10n/<language>.json, in the same format. app/README.md says how to add one.
+// Makes the ARB files that `flutter gen-l10n` reads, from the catalogues in l10n/. app/README.md says how to add a text.
 import 'dart:convert';
 import 'dart:io';
 
 /// The first language is the source: the others have its keys, its variables and its tags.
 const languages = ['en', 'fr', 'es'];
 
-const _shared = '../web/src/locales';
+/// The plural forms that each language needs, from its CLDR rules. French and Spanish use `many` from a million.
+const pluralForms = {
+  'en': {'one', 'other'},
+  'fr': {'one', 'many', 'other'},
+  'es': {'one', 'many', 'other'},
+};
+
 const _output = 'lib/core/l10n/gen';
 
 /// Around the name of a tag in a converted text. They are private-use characters and not `<` and `>`, so that a name
@@ -20,20 +23,11 @@ const tagEnd = '\uE002';
 const _pluralForms = {'zero': '=0', 'one': 'one', 'two': 'two', 'few': 'few', 'many': 'many', 'other': 'other'};
 
 void main() {
-  final own = Directory('lib').listSync(recursive: true).whereType<File>().map((file) => file.path).toList()..sort();
-  final catalogues = {
-    for (final language in languages)
-      language: [
-        (name: '$_shared/$language.json', text: File('$_shared/$language.json').readAsStringSync()),
-        for (final path in own)
-          if (path.endsWith('/l10n/$language.json')) (name: path, text: File(path).readAsStringSync()),
-      ],
-  };
   final Map<String, String> files;
   try {
-    files = convert(catalogues);
+    files = convert({for (final language in languages) language: File('l10n/$language.json').readAsStringSync()});
   } on CatalogueException catch (error) {
-    stderr.writeln('The catalogues cannot be converted:\n${error.problems.map((p) => '  $p').join('\n')}');
+    stderr.writeln('The catalogues in l10n/ cannot be converted:\n${error.problems.map((p) => '  $p').join('\n')}');
     exit(1);
   }
   Directory(_output).createSync(recursive: true);
@@ -50,20 +44,16 @@ class CatalogueException implements Exception {
   String toString() => problems.join('\n');
 }
 
-typedef Catalogue = ({String name, String text});
-
 /// `screens.now.title` becomes `screensNowTitle`, and `agents.tools.create_item` becomes `agentsToolsCreateItem`.
 String dartName(String key) {
   final [first, ...rest] = key.split(RegExp('[._-]'));
   return [first, for (final part in rest) part.substring(0, 1).toUpperCase() + part.substring(1)].join();
 }
 
-/// The ARB file of each language. Throws a [CatalogueException] that lists every problem.
-Map<String, String> convert(Map<String, List<Catalogue>> catalogues) {
+/// The ARB file of each language, from its catalogue. Throws a [CatalogueException] that lists every problem.
+Map<String, String> convert(Map<String, String> catalogues) {
   final problems = <String>[];
-  final byLanguage = {
-    for (final language in languages) language: _read(language, catalogues[language] ?? const [], problems),
-  };
+  final byLanguage = {for (final language in languages) language: _read(language, catalogues[language]!, problems)};
   final source = byLanguage[languages.first]!;
 
   for (final MapEntry(key: language, value: messages) in byLanguage.entries) {
@@ -84,8 +74,9 @@ Map<String, String> convert(Map<String, List<Catalogue>> catalogues) {
   }
 
   for (final MapEntry(key: language, value: messages) in byLanguage.entries.skip(1)) {
-    for (final key in source.keys) {
-      if (!messages.containsKey(key)) problems.add('$language: $key is missing');
+    for (final MapEntry(:key, value: original) in source.entries) {
+      if (messages.containsKey(key)) continue;
+      problems.add('$language: $key is missing. ${languages.first} has "${original.forms['other']}"');
     }
     for (final MapEntry(:key, value: message) in messages.entries) {
       final original = source[key];
@@ -172,32 +163,24 @@ class _Message {
       .replaceAllMapped(_tag, (match) => '${match[1]!.isEmpty ? tagOpen : tagEnd}${match[2]}$tagClose');
 }
 
-Map<String, _Message> _read(String language, List<Catalogue> files, List<String> problems) {
+Map<String, _Message> _read(String language, String catalogue, List<String> problems) {
   final texts = <String, String>{};
-  for (final file in files) {
-    void add(String prefix, Map<String, Object?> node) {
-      for (final MapEntry(key: name, :value) in node.entries) {
-        final key = '$prefix$name';
-        switch (value) {
-          case final Map<String, Object?> child:
-            add('$key.', child);
-          case final String text when texts.containsKey(key):
-            problems.add('$language: $key is in two files; the second is ${file.name} ("$text")');
-          case final String text:
-            texts[key] = text;
-          default:
-            problems.add('$language: $key is not a text');
-        }
+  void add(String prefix, Map<String, Object?> node) {
+    for (final MapEntry(key: name, :value) in node.entries) {
+      final key = '$prefix$name';
+      switch (value) {
+        case final Map<String, Object?> child:
+          add('$key.', child);
+        case final String text:
+          texts[key] = text;
+          if (text.trim().isEmpty) problems.add('$language: $key is empty');
+        default:
+          problems.add('$language: $key is not a text');
       }
     }
-
-    final Object? content = jsonDecode(file.text);
-    if (content is Map<String, Object?>) {
-      add('', content);
-    } else {
-      problems.add('$language: ${file.name} is not an object');
-    }
   }
+
+  add('', jsonDecode(catalogue) as Map<String, Object?>);
 
   final messages = <String, _Message>{};
   for (final key in texts.keys) {
@@ -205,6 +188,16 @@ Map<String, _Message> _read(String language, List<Catalogue> files, List<String>
     final (base, form) = _plural(key, texts);
     (messages[base] ??= _Message({}, isPlural: form != null)).forms[form ?? 'other'] = text;
     _check(language, key, text, problems);
+  }
+  final needed = pluralForms[language]!;
+  for (final MapEntry(:key, value: message) in messages.entries) {
+    if (!message.isPlural) continue;
+    for (final form in needed.difference(message.forms.keys.toSet())) {
+      problems.add('$language: ${key}_$form is missing. The language needs the plural forms ${needed.join(', ')}');
+    }
+    for (final form in message.forms.keys.toSet().difference(needed)) {
+      problems.add('$language: ${key}_$form is a plural form that the language does not use');
+    }
   }
   return messages;
 }

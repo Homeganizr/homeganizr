@@ -1677,35 +1677,6 @@
   "@languageNoteMember": {
     "description": "language.noteMember"
   },
-  "healthChecking": "Checking the server…",
-  "@healthChecking": {
-    "description": "health.checking"
-  },
-  "healthUnavailable": "Server unavailable: {message}",
-  "@healthUnavailable": {
-    "description": "health.unavailable",
-    "placeholders": {
-      "message": {
-        "type": "String"
-      }
-    }
-  },
-  "healthNoAnswer": "The server gave no answer.",
-  "@healthNoAnswer": {
-    "description": "health.noAnswer"
-  },
-  "healthOk": "Server: {status} (version {version})",
-  "@healthOk": {
-    "description": "health.ok",
-    "placeholders": {
-      "status": {
-        "type": "String"
-      },
-      "version": {
-        "type": "String"
-      }
-    }
-  },
   "chipNobody": "Nobody",
   "@chipNobody": {
     "description": "chip.nobody"
@@ -1713,15 +1684,6 @@
   "chipNoPlace": "No place",
   "@chipNoPlace": {
     "description": "chip.noPlace"
-  },
-  "dialogSpecimenLabel": "{name} example",
-  "@dialogSpecimenLabel": {
-    "description": "dialog.specimenLabel",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
   },
   "taskCardDoneLabel": "Done: {title}",
   "@taskCardDoneLabel": {
@@ -1786,831 +1748,6 @@
         "type": "String"
       }
     }
-  },
-  "sheetTitle": "Component sheet · direction arcade",
-  "@sheetTitle": {
-    "description": "sheet.title"
-  },
-  "sheetLogoLink": "Homeganizr, Now",
-  "@sheetLogoLink": {
-    "description": "sheet.logoLink"
-  },
-  "sheetScreensNav": "Screens",
-  "@sheetScreensNav": {
-    "description": "sheet.screensNav"
-  },
-  "sheetTocLabel": "On this page",
-  "@sheetTocLabel": {
-    "description": "sheet.tocLabel"
-  },
-  "sheetScreensNow": "Now",
-  "@sheetScreensNow": {
-    "description": "sheet.screens.now"
-  },
-  "sheetScreensUpcoming": "Upcoming",
-  "@sheetScreensUpcoming": {
-    "description": "sheet.screens.upcoming"
-  },
-  "sheetScreensTasks": "All tasks",
-  "@sheetScreensTasks": {
-    "description": "sheet.screens.tasks"
-  },
-  "sheetScreensEditor": "Editor",
-  "@sheetScreensEditor": {
-    "description": "sheet.screens.editor"
-  },
-  "sheetScreensHouse": "House",
-  "@sheetScreensHouse": {
-    "description": "sheet.screens.house"
-  },
-  "sheetScreensSignIn": "Sign in",
-  "@sheetScreensSignIn": {
-    "description": "sheet.screens.signIn"
-  },
-  "sheetTocColour": "Colour",
-  "@sheetTocColour": {
-    "description": "sheet.toc.colour"
-  },
-  "sheetTocType": "Type",
-  "@sheetTocType": {
-    "description": "sheet.toc.type"
-  },
-  "sheetTocButtons": "Buttons",
-  "@sheetTocButtons": {
-    "description": "sheet.toc.buttons"
-  },
-  "sheetTocCheck": "Complete control",
-  "@sheetTocCheck": {
-    "description": "sheet.toc.check"
-  },
-  "sheetTocToggle": "Toggle",
-  "@sheetTocToggle": {
-    "description": "sheet.toc.toggle"
-  },
-  "sheetTocSeg": "Segmented",
-  "@sheetTocSeg": {
-    "description": "sheet.toc.seg"
-  },
-  "sheetTocCards": "Option cards",
-  "@sheetTocCards": {
-    "description": "sheet.toc.cards"
-  },
-  "sheetTocFields": "Input and select",
-  "@sheetTocFields": {
-    "description": "sheet.toc.fields"
-  },
-  "sheetTocChips": "Chips",
-  "@sheetTocChips": {
-    "description": "sheet.toc.chips"
-  },
-  "sheetTocTask": "Task row",
-  "@sheetTocTask": {
-    "description": "sheet.toc.task"
-  },
-  "sheetTocUndo": "Undo window",
-  "@sheetTocUndo": {
-    "description": "sheet.toc.undo"
-  },
-  "sheetTocNewVersion": "New version",
-  "@sheetTocNewVersion": {
-    "description": "sheet.toc.newVersion"
-  },
-  "sheetTocEmpty": "Empty state",
-  "@sheetTocEmpty": {
-    "description": "sheet.toc.empty"
-  },
-  "sheetTocSection": "Section header",
-  "@sheetTocSection": {
-    "description": "sheet.toc.section"
-  },
-  "sheetTocNav": "Navigation",
-  "@sheetTocNav": {
-    "description": "sheet.toc.nav"
-  },
-  "sheetTocDialog": "Dialog",
-  "@sheetTocDialog": {
-    "description": "sheet.toc.dialog"
-  },
-  "sheetTocSchedule": "Schedule sentence",
-  "@sheetTocSchedule": {
-    "description": "sheet.toc.schedule"
-  },
-  "sheetTocServer": "Server link",
-  "@sheetTocServer": {
-    "description": "sheet.toc.server"
-  },
-  "sheetStatesRest": "Rest",
-  "@sheetStatesRest": {
-    "description": "sheet.states.rest"
-  },
-  "sheetStatesHover": "Hover",
-  "@sheetStatesHover": {
-    "description": "sheet.states.hover"
-  },
-  "sheetStatesPressed": "Pressed",
-  "@sheetStatesPressed": {
-    "description": "sheet.states.pressed"
-  },
-  "sheetStatesFocus": "Focus",
-  "@sheetStatesFocus": {
-    "description": "sheet.states.focus"
-  },
-  "sheetStatesDisabled": "Disabled",
-  "@sheetStatesDisabled": {
-    "description": "sheet.states.disabled"
-  },
-  "sheetStatesDone": "Done",
-  "@sheetStatesDone": {
-    "description": "sheet.states.done"
-  },
-  "sheetStatesSelected": "Selected",
-  "@sheetStatesSelected": {
-    "description": "sheet.states.selected"
-  },
-  "sheetStatesOff": "Off",
-  "@sheetStatesOff": {
-    "description": "sheet.states.off"
-  },
-  "sheetStatesOn": "On",
-  "@sheetStatesOn": {
-    "description": "sheet.states.on"
-  },
-  "sheetColourTitle": "Colour",
-  "@sheetColourTitle": {
-    "description": "sheet.colour.title"
-  },
-  "sheetColourNote": "Indigo surfaces carry everything. Magenta is the one main action, cyan is state (selected, done, current), yellow is kept for focus and small labels. People carry a marker colour; cyan is never a person's colour. Shown here are the semantic variables and what they resolve to.",
-  "@sheetColourNote": {
-    "description": "sheet.colour.note"
-  },
-  "sheetColourSurfaces": "Surfaces and lines",
-  "@sheetColourSurfaces": {
-    "description": "sheet.colour.surfaces"
-  },
-  "sheetColourAccents": "Action, state and accents",
-  "@sheetColourAccents": {
-    "description": "sheet.colour.accents"
-  },
-  "sheetColourMembers": "Member markers · people only, never state",
-  "@sheetColourMembers": {
-    "description": "sheet.colour.members"
-  },
-  "sheetColourText": "Text",
-  "@sheetColourText": {
-    "description": "sheet.colour.text"
-  },
-  "sheetTypeTitle": "Type",
-  "@sheetTypeTitle": {
-    "description": "sheet.type.title"
-  },
-  "sheetTypeNote": "Bungee for headings and key labels, Atkinson Hyperlegible for everything you read, Silkscreen for small cabinet labels.",
-  "@sheetTypeNote": {
-    "description": "sheet.type.note"
-  },
-  "sheetTypeMega": "Mega · Bungee 44–72",
-  "@sheetTypeMega": {
-    "description": "sheet.type.mega"
-  },
-  "sheetTypeH1": "H1 · Bungee 28–40",
-  "@sheetTypeH1": {
-    "description": "sheet.type.h1"
-  },
-  "sheetTypeH2": "H2 · Bungee 20",
-  "@sheetTypeH2": {
-    "description": "sheet.type.h2"
-  },
-  "sheetTypeH3": "H3 · Bungee 16",
-  "@sheetTypeH3": {
-    "description": "sheet.type.h3"
-  },
-  "sheetTypeTaskTitle": "Task title · Atkinson 17 bold",
-  "@sheetTypeTaskTitle": {
-    "description": "sheet.type.taskTitle"
-  },
-  "sheetTypeBody": "Body · Atkinson 16",
-  "@sheetTypeBody": {
-    "description": "sheet.type.body"
-  },
-  "sheetTypeSmall": "Small · Atkinson 14",
-  "@sheetTypeSmall": {
-    "description": "sheet.type.small"
-  },
-  "sheetTypeLabel": "Label · Silkscreen 12",
-  "@sheetTypeLabel": {
-    "description": "sheet.type.label"
-  },
-  "sheetTypeSampleMega": "Now",
-  "@sheetTypeSampleMega": {
-    "description": "sheet.type.sampleMega"
-  },
-  "sheetTypeSampleH1": "Task editor",
-  "@sheetTypeSampleH1": {
-    "description": "sheet.type.sampleH1"
-  },
-  "sheetTypeSampleH2": "Still open",
-  "@sheetTypeSampleH2": {
-    "description": "sheet.type.sampleH2"
-  },
-  "sheetTypeSampleH3": "If the day passes",
-  "@sheetTypeSampleH3": {
-    "description": "sheet.type.sampleH3"
-  },
-  "sheetTypeSampleTaskTitle": "Water the fiddle-leaf",
-  "@sheetTypeSampleTaskTitle": {
-    "description": "sheet.type.sampleTaskTitle"
-  },
-  "sheetTypeSampleBody": "The first Wednesday of the month, every 3 months. Old paint cans go to the depot, not the curb.",
-  "@sheetTypeSampleBody": {
-    "description": "sheet.type.sampleBody"
-  },
-  "sheetTypeSampleSmall": "Every month after it's done",
-  "@sheetTypeSampleSmall": {
-    "description": "sheet.type.sampleSmall"
-  },
-  "sheetTypeSampleLabel": "{date} · From earlier days",
-  "@sheetTypeSampleLabel": {
-    "description": "sheet.type.sampleLabel",
-    "placeholders": {
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "sheetButtonsTitle": "Buttons",
-  "@sheetButtonsTitle": {
-    "description": "sheet.buttons.title"
-  },
-  "sheetButtonsNote": "Raised on a hard slab at rest. Pressing slides the face down onto the page and the slab disappears; release pops it back. Disabled sits flush and unlit. Press the “rest” ones.",
-  "@sheetButtonsNote": {
-    "description": "sheet.buttons.note"
-  },
-  "sheetButtonsPrimary": "Primary",
-  "@sheetButtonsPrimary": {
-    "description": "sheet.buttons.primary"
-  },
-  "sheetButtonsSecondary": "Secondary",
-  "@sheetButtonsSecondary": {
-    "description": "sheet.buttons.secondary"
-  },
-  "sheetButtonsQuiet": "Quiet",
-  "@sheetButtonsQuiet": {
-    "description": "sheet.buttons.quiet"
-  },
-  "sheetButtonsDiscard": "Discard · never red, never loud",
-  "@sheetButtonsDiscard": {
-    "description": "sheet.buttons.discard"
-  },
-  "sheetButtonsSizes": "Sizes",
-  "@sheetButtonsSizes": {
-    "description": "sheet.buttons.sizes"
-  },
-  "sheetButtonsSave": "Save task",
-  "@sheetButtonsSave": {
-    "description": "sheet.buttons.save"
-  },
-  "sheetButtonsEdit": "Edit task",
-  "@sheetButtonsEdit": {
-    "description": "sheet.buttons.edit"
-  },
-  "sheetButtonsCancel": "Cancel",
-  "@sheetButtonsCancel": {
-    "description": "sheet.buttons.cancel"
-  },
-  "sheetButtonsDiscardKey": "Discard",
-  "@sheetButtonsDiscardKey": {
-    "description": "sheet.buttons.discardKey"
-  },
-  "sheetButtonsAddTask": "Add task",
-  "@sheetButtonsAddTask": {
-    "description": "sheet.buttons.addTask"
-  },
-  "sheetButtonsDefault": "Default",
-  "@sheetButtonsDefault": {
-    "description": "sheet.buttons.default"
-  },
-  "sheetButtonsSmall": "Small",
-  "@sheetButtonsSmall": {
-    "description": "sheet.buttons.small"
-  },
-  "sheetCheckTitle": "Complete control",
-  "@sheetCheckTitle": {
-    "description": "sheet.check.title"
-  },
-  "sheetCheckNote": "A raised square key. Done means it stays pressed in and lights up cyan.",
-  "@sheetCheckNote": {
-    "description": "sheet.check.note"
-  },
-  "sheetCheckExample": "Example, {state}",
-  "@sheetCheckExample": {
-    "description": "sheet.check.example",
-    "placeholders": {
-      "state": {
-        "type": "String"
-      }
-    }
-  },
-  "sheetToggleTitle": "Toggle",
-  "@sheetToggleTitle": {
-    "description": "sheet.toggle.title"
-  },
-  "sheetToggleNote": "A raised block riding in a sunk track. On: it slides right and the track lights magenta.",
-  "@sheetToggleNote": {
-    "description": "sheet.toggle.note"
-  },
-  "sheetToggleLabel": "Ends on a date",
-  "@sheetToggleLabel": {
-    "description": "sheet.toggle.label"
-  },
-  "sheetSegTitle": "Segmented control",
-  "@sheetSegTitle": {
-    "description": "sheet.seg.title"
-  },
-  "sheetSegNote": "A row of separate keys. The chosen one is latched down and lit; the others stand proud. Filter keys are the small kind, in a row that scrolls sideways on the phone.",
-  "@sheetSegNote": {
-    "description": "sheet.seg.note"
-  },
-  "sheetSegDefault": "Default",
-  "@sheetSegDefault": {
-    "description": "sheet.seg.default"
-  },
-  "sheetSegWeekdays": "Weekdays (multi-select)",
-  "@sheetSegWeekdays": {
-    "description": "sheet.seg.weekdays"
-  },
-  "sheetSegFilterKeys": "Filter keys",
-  "@sheetSegFilterKeys": {
-    "description": "sheet.seg.filterKeys"
-  },
-  "sheetSegEveryone": "Everyone",
-  "@sheetSegEveryone": {
-    "description": "sheet.seg.everyone"
-  },
-  "sheetSegMine": "Mine",
-  "@sheetSegMine": {
-    "description": "sheet.seg.mine"
-  },
-  "sheetSegAnyRoom": "Any room",
-  "@sheetSegAnyRoom": {
-    "description": "sheet.seg.anyRoom"
-  },
-  "sheetSegGarage": "Garage",
-  "@sheetSegGarage": {
-    "description": "sheet.seg.garage"
-  },
-  "sheetSegAttic": "Attic",
-  "@sheetSegAttic": {
-    "description": "sheet.seg.attic"
-  },
-  "sheetSegStateExample": "Example, {state}",
-  "@sheetSegStateExample": {
-    "description": "sheet.seg.stateExample",
-    "placeholders": {
-      "state": {
-        "type": "String"
-      }
-    }
-  },
-  "sheetSegDaysMo": "Mo",
-  "@sheetSegDaysMo": {
-    "description": "sheet.seg.days.mo"
-  },
-  "sheetSegDaysTu": "Tu",
-  "@sheetSegDaysTu": {
-    "description": "sheet.seg.days.tu"
-  },
-  "sheetSegDaysWe": "We",
-  "@sheetSegDaysWe": {
-    "description": "sheet.seg.days.we"
-  },
-  "sheetSegDaysTh": "Th",
-  "@sheetSegDaysTh": {
-    "description": "sheet.seg.days.th"
-  },
-  "sheetSegDaysFr": "Fr",
-  "@sheetSegDaysFr": {
-    "description": "sheet.seg.days.fr"
-  },
-  "sheetSegDaysMonday": "Monday",
-  "@sheetSegDaysMonday": {
-    "description": "sheet.seg.days.monday"
-  },
-  "sheetSegDaysTuesday": "Tuesday",
-  "@sheetSegDaysTuesday": {
-    "description": "sheet.seg.days.tuesday"
-  },
-  "sheetSegDaysWednesday": "Wednesday",
-  "@sheetSegDaysWednesday": {
-    "description": "sheet.seg.days.wednesday"
-  },
-  "sheetSegDaysThursday": "Thursday",
-  "@sheetSegDaysThursday": {
-    "description": "sheet.seg.days.thursday"
-  },
-  "sheetSegDaysFriday": "Friday",
-  "@sheetSegDaysFriday": {
-    "description": "sheet.seg.days.friday"
-  },
-  "sheetCardsTitle": "Option cards",
-  "@sheetCardsTitle": {
-    "description": "sheet.cards.title"
-  },
-  "sheetCardsNote": "Cards to choose one thing from, each with a lamp, a title and a line saying what it means. The chosen card is latched down and lit; the others stand proud. Arrow keys move the choice.",
-  "@sheetCardsNote": {
-    "description": "sheet.cards.note"
-  },
-  "sheetCardsLegend": "Kind of task",
-  "@sheetCardsLegend": {
-    "description": "sheet.cards.legend"
-  },
-  "sheetCardsOneTitle": "One-off",
-  "@sheetCardsOneTitle": {
-    "description": "sheet.cards.oneTitle"
-  },
-  "sheetCardsOneText": "Happens once, on a day, by a deadline, or whenever.",
-  "@sheetCardsOneText": {
-    "description": "sheet.cards.oneText"
-  },
-  "sheetCardsTwoTitle": "Repeats after completion",
-  "@sheetCardsTwoTitle": {
-    "description": "sheet.cards.twoTitle"
-  },
-  "sheetCardsTwoText": "The clock restarts on the day it actually gets done.",
-  "@sheetCardsTwoText": {
-    "description": "sheet.cards.twoText"
-  },
-  "sheetCardsStateExample": "Example, {state}",
-  "@sheetCardsStateExample": {
-    "description": "sheet.cards.stateExample",
-    "placeholders": {
-      "state": {
-        "type": "String"
-      }
-    }
-  },
-  "sheetFieldsTitle": "Input and select",
-  "@sheetFieldsTitle": {
-    "description": "sheet.fields.title"
-  },
-  "sheetFieldsNote": "You type into a well, so text inputs are sunk into the page. You press a select, so it is raised like a key.",
-  "@sheetFieldsNote": {
-    "description": "sheet.fields.note"
-  },
-  "sheetFieldsTitleLabel": "Title",
-  "@sheetFieldsTitleLabel": {
-    "description": "sheet.fields.titleLabel"
-  },
-  "sheetFieldsTitleValue": "Clean gutters",
-  "@sheetFieldsTitleValue": {
-    "description": "sheet.fields.titleValue"
-  },
-  "sheetFieldsTitleEmpty": "Title · empty",
-  "@sheetFieldsTitleEmpty": {
-    "description": "sheet.fields.titleEmpty"
-  },
-  "sheetFieldsTitlePlaceholder": "What needs doing?",
-  "@sheetFieldsTitlePlaceholder": {
-    "description": "sheet.fields.titlePlaceholder"
-  },
-  "sheetFieldsFocus": "Focus",
-  "@sheetFieldsFocus": {
-    "description": "sheet.fields.focus"
-  },
-  "sheetFieldsFocusValue": "Test smoke detectors",
-  "@sheetFieldsFocusValue": {
-    "description": "sheet.fields.focusValue"
-  },
-  "sheetFieldsDisabled": "Disabled",
-  "@sheetFieldsDisabled": {
-    "description": "sheet.fields.disabled"
-  },
-  "sheetFieldsDisabledValue": "Change AC filter",
-  "@sheetFieldsDisabledValue": {
-    "description": "sheet.fields.disabledValue"
-  },
-  "sheetFieldsNotes": "Notes",
-  "@sheetFieldsNotes": {
-    "description": "sheet.fields.notes"
-  },
-  "sheetFieldsNotesValue": "Filters are on the shelf above the dryer.",
-  "@sheetFieldsNotesValue": {
-    "description": "sheet.fields.notesValue"
-  },
-  "sheetFieldsNotesHint": "Optional. Shown when the task is opened.",
-  "@sheetFieldsNotesHint": {
-    "description": "sheet.fields.notesHint"
-  },
-  "sheetFieldsInterval": "Interval",
-  "@sheetFieldsInterval": {
-    "description": "sheet.fields.interval"
-  },
-  "sheetFieldsRoom": "Room, {state}",
-  "@sheetFieldsRoom": {
-    "description": "sheet.fields.room",
-    "placeholders": {
-      "state": {
-        "type": "String"
-      }
-    }
-  },
-  "sheetFieldsGarage": "Garage",
-  "@sheetFieldsGarage": {
-    "description": "sheet.fields.garage"
-  },
-  "sheetFieldsKitchen": "Kitchen",
-  "@sheetFieldsKitchen": {
-    "description": "sheet.fields.kitchen"
-  },
-  "sheetFieldsAttic": "Attic",
-  "@sheetFieldsAttic": {
-    "description": "sheet.fields.attic"
-  },
-  "sheetFieldsGarden": "Garden",
-  "@sheetFieldsGarden": {
-    "description": "sheet.fields.garden"
-  },
-  "sheetChipsTitle": "Chips",
-  "@sheetChipsTitle": {
-    "description": "sheet.chips.title"
-  },
-  "sheetChipsNote": "Chips are information, not controls, so they lie flat. People carry a coloured initial block; rooms carry a cyan outline.",
-  "@sheetChipsNote": {
-    "description": "sheet.chips.note"
-  },
-  "sheetChipsKitchen": "Kitchen",
-  "@sheetChipsKitchen": {
-    "description": "sheet.chips.kitchen"
-  },
-  "sheetChipsGarage": "Garage",
-  "@sheetChipsGarage": {
-    "description": "sheet.chips.garage"
-  },
-  "sheetChipsAttic": "Attic",
-  "@sheetChipsAttic": {
-    "description": "sheet.chips.attic"
-  },
-  "sheetTaskTitle": "Task row",
-  "@sheetTaskTitle": {
-    "description": "sheet.task.title"
-  },
-  "sheetTaskNote": "Same row whether the task is for today or still open from an earlier day: the date is stated in plain text and nothing changes colour. Specimen text only; no task data.",
-  "@sheetTaskNote": {
-    "description": "sheet.task.note"
-  },
-  "sheetTaskCurb": "Bulk trash to the curb",
-  "@sheetTaskCurb": {
-    "description": "sheet.task.curb"
-  },
-  "sheetTaskCurbMeta": "First Wednesday, every 3 months",
-  "@sheetTaskCurbMeta": {
-    "description": "sheet.task.curbMeta"
-  },
-  "sheetTaskGutters": "Clean gutters",
-  "@sheetTaskGutters": {
-    "description": "sheet.task.gutters"
-  },
-  "sheetTaskGuttersMeta": "Since {date} · one-off",
-  "@sheetTaskGuttersMeta": {
-    "description": "sheet.task.guttersMeta",
-    "placeholders": {
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "sheetTaskSmoke": "Test smoke detectors",
-  "@sheetTaskSmoke": {
-    "description": "sheet.task.smoke"
-  },
-  "sheetTaskSmokeMeta": "The 2nd, every 6 months · nobody, no room",
-  "@sheetTaskSmokeMeta": {
-    "description": "sheet.task.smokeMeta"
-  },
-  "sheetTaskFridge": "Wipe the fridge shelves",
-  "@sheetTaskFridge": {
-    "description": "sheet.task.fridge"
-  },
-  "sheetTaskFridgeMeta": "Done",
-  "@sheetTaskFridgeMeta": {
-    "description": "sheet.task.fridgeMeta"
-  },
-  "sheetTaskGarage": "Garage",
-  "@sheetTaskGarage": {
-    "description": "sheet.task.garage"
-  },
-  "sheetTaskGarden": "Garden",
-  "@sheetTaskGarden": {
-    "description": "sheet.task.garden"
-  },
-  "sheetTaskKitchen": "Kitchen",
-  "@sheetTaskKitchen": {
-    "description": "sheet.task.kitchen"
-  },
-  "sheetUndoTitle": "Undo window",
-  "@sheetUndoTitle": {
-    "description": "sheet.undo.title"
-  },
-  "sheetUndoNote": "{count, plural, one{Completing or discarding never asks first. The row stays where it is for {count} second with an Undo key, a thin bar drains along its bottom edge, then the row folds away. Discarded rows go dashed and quiet. With reduced motion the bar is not shown.} other{Completing or discarding never asks first. The row stays where it is for {count} seconds with an Undo key, a thin bar drains along its bottom edge, then the row folds away. Discarded rows go dashed and quiet. With reduced motion the bar is not shown.}}",
-  "@sheetUndoNote": {
-    "description": "sheet.undo.note",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
-  "sheetUndoPlant": "Water the fiddle-leaf",
-  "@sheetUndoPlant": {
-    "description": "sheet.undo.plant"
-  },
-  "sheetUndoPlantMeta": "Done by {name} just now",
-  "@sheetUndoPlantMeta": {
-    "description": "sheet.undo.plantMeta",
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "sheetUndoGutters": "Clean gutters",
-  "@sheetUndoGutters": {
-    "description": "sheet.undo.gutters"
-  },
-  "sheetUndoGuttersMeta": "Since {date} · one-off",
-  "@sheetUndoGuttersMeta": {
-    "description": "sheet.undo.guttersMeta",
-    "placeholders": {
-      "date": {
-        "type": "String"
-      }
-    }
-  },
-  "sheetUndoGarden": "Garden",
-  "@sheetUndoGarden": {
-    "description": "sheet.undo.garden"
-  },
-  "sheetUndoCaption": "Above: done, pending · discarded, pending",
-  "@sheetUndoCaption": {
-    "description": "sheet.undo.caption"
-  },
-  "sheetNewVersionTitle": "New version",
-  "@sheetNewVersionTitle": {
-    "description": "sheet.newVersion.title"
-  },
-  "sheetNewVersionNote": "Shown at the top of the page when the server runs a newer release than the open window. It stays until the Refresh key is pressed, which reloads the page once. Nothing reloads by itself, so nothing being typed is lost.",
-  "@sheetNewVersionNote": {
-    "description": "sheet.newVersion.note"
-  },
-  "sheetEmptyTitle": "Empty state",
-  "@sheetEmptyTitle": {
-    "description": "sheet.empty.title"
-  },
-  "sheetEmptyNote": "Neutral and warm. It says what is (not) there and, when a filter caused it, offers a way back. It never congratulates, counts or keeps score.",
-  "@sheetEmptyNote": {
-    "description": "sheet.empty.note"
-  },
-  "sheetEmptyNothingTitle": "Nothing planned for today",
-  "@sheetEmptyNothingTitle": {
-    "description": "sheet.empty.nothingTitle"
-  },
-  "sheetEmptyNothingText": "The house can look after itself for a bit.",
-  "@sheetEmptyNothingText": {
-    "description": "sheet.empty.nothingText"
-  },
-  "sheetEmptyNoMatchTitle": "No tasks match",
-  "@sheetEmptyNoMatchTitle": {
-    "description": "sheet.empty.noMatchTitle"
-  },
-  "sheetEmptyNoMatchText": "Try another word, or clear the filters to see every task.",
-  "@sheetEmptyNoMatchText": {
-    "description": "sheet.empty.noMatchText"
-  },
-  "sheetEmptyShowAll": "Show every task",
-  "@sheetEmptyShowAll": {
-    "description": "sheet.empty.showAll"
-  },
-  "sheetSectionTitle": "Section header",
-  "@sheetSectionTitle": {
-    "description": "sheet.section.title"
-  },
-  "sheetSectionNote": "A cyan heading over a rule, with a small pixel note on the right.",
-  "@sheetSectionNote": {
-    "description": "sheet.section.note"
-  },
-  "sheetSectionToday": "Today",
-  "@sheetSectionToday": {
-    "description": "sheet.section.today"
-  },
-  "sheetSectionStillOpen": "Still open",
-  "@sheetSectionStillOpen": {
-    "description": "sheet.section.stillOpen"
-  },
-  "sheetSectionFromEarlier": "From earlier days",
-  "@sheetSectionFromEarlier": {
-    "description": "sheet.section.fromEarlier"
-  },
-  "sheetNavTitle": "Navigation",
-  "@sheetNavTitle": {
-    "description": "sheet.nav.title"
-  },
-  "sheetNavNote": "On the phone the bottom bar holds Now, Upcoming, All tasks and the magenta Add key at the thumb end; House is a key in the top bar. On the computer all four stack in the left rail and Add task sits in each page header. The current screen is the key held down.",
-  "@sheetNavNote": {
-    "description": "sheet.nav.note"
-  },
-  "sheetNavExample": "Navigation example",
-  "@sheetNavExample": {
-    "description": "sheet.nav.example"
-  },
-  "sheetNavTopBar": "Phone top bar:",
-  "@sheetNavTopBar": {
-    "description": "sheet.nav.topBar"
-  },
-  "sheetNavRestCurrent": "Rest · current",
-  "@sheetNavRestCurrent": {
-    "description": "sheet.nav.restCurrent"
-  },
-  "sheetDialogTitle": "Dialog",
-  "@sheetDialogTitle": {
-    "description": "sheet.dialog.title"
-  },
-  "sheetDialogNote": "Floats on a magenta slab above a dimmed page. Kept for actions that cannot be undone. Focus moves in, Tab stays inside, Escape closes. The safe choice is the plain key; the copy states what happens and nothing else.",
-  "@sheetDialogNote": {
-    "description": "sheet.dialog.note"
-  },
-  "sheetDialogBar": "Delete task",
-  "@sheetDialogBar": {
-    "description": "sheet.dialog.bar"
-  },
-  "sheetDialogHeading": "Delete this task?",
-  "@sheetDialogHeading": {
-    "description": "sheet.dialog.heading"
-  },
-  "sheetDialogKeep": "Keep it",
-  "@sheetDialogKeep": {
-    "description": "sheet.dialog.keep"
-  },
-  "sheetDialogDelete": "Delete task",
-  "@sheetDialogDelete": {
-    "description": "sheet.dialog.delete"
-  },
-  "sheetDialogBody": "strongBulk trash to the curbstrong leaves every list and nothing new turns up. This cannot be undone. If you only need a break from it, pause it instead.",
-  "@sheetDialogBody": {
-    "description": "sheet.dialog.body"
-  },
-  "sheetDialogOpenReal": "Open it for real",
-  "@sheetDialogOpenReal": {
-    "description": "sheet.dialog.openReal"
-  },
-  "sheetDialogDemo": "This is a demonstration; nothing is deleted.",
-  "@sheetDialogDemo": {
-    "description": "sheet.dialog.demo"
-  },
-  "sheetScheduleTitle": "Schedule sentence",
-  "@sheetScheduleTitle": {
-    "description": "sheet.schedule.title"
-  },
-  "sheetScheduleNote": "The server restates a schedule in plain words, with its secondary note and next dates, in the chosen language. The task editor will show it under the schedule fields. Each sample below is asked of the server as it is.",
-  "@sheetScheduleNote": {
-    "description": "sheet.schedule.note"
-  },
-  "sheetScheduleSamplesOneOffDay": "Once, on a day",
-  "@sheetScheduleSamplesOneOffDay": {
-    "description": "sheet.schedule.samples.oneOffDay"
-  },
-  "sheetScheduleSamplesOneOffNoDate": "Once, no date",
-  "@sheetScheduleSamplesOneOffNoDate": {
-    "description": "sheet.schedule.samples.oneOffNoDate"
-  },
-  "sheetScheduleSamplesAfterCompletion": "After completion",
-  "@sheetScheduleSamplesAfterCompletion": {
-    "description": "sheet.schedule.samples.afterCompletion"
-  },
-  "sheetScheduleSamplesInterval": "Every N weeks",
-  "@sheetScheduleSamplesInterval": {
-    "description": "sheet.schedule.samples.interval"
-  },
-  "sheetScheduleSamplesWeekdays": "Weekdays",
-  "@sheetScheduleSamplesWeekdays": {
-    "description": "sheet.schedule.samples.weekdays"
-  },
-  "sheetScheduleSamplesDayOfMonth": "Day of the month",
-  "@sheetScheduleSamplesDayOfMonth": {
-    "description": "sheet.schedule.samples.dayOfMonth"
-  },
-  "sheetScheduleSamplesNthWeekday": "Nth weekday",
-  "@sheetScheduleSamplesNthWeekday": {
-    "description": "sheet.schedule.samples.nthWeekday"
-  },
-  "sheetScheduleSamplesInvalid": "A schedule the server cannot use",
-  "@sheetScheduleSamplesInvalid": {
-    "description": "sheet.schedule.samples.invalid"
-  },
-  "sheetServerTitle": "Server link",
-  "@sheetServerTitle": {
-    "description": "sheet.server.title"
-  },
-  "sheetServerNote": "Development only. Proves the link to the API; it is not part of any screen.",
-  "@sheetServerNote": {
-    "description": "sheet.server.note"
   },
   "calendarOrdinalFirst": "first",
   "@calendarOrdinalFirst": {
@@ -3051,6 +2188,54 @@
   "pickerChooseHere": "Choose this place",
   "@pickerChooseHere": {
     "description": "picker.chooseHere"
+  },
+  "pickerDate": "Choose a date",
+  "@pickerDate": {
+    "description": "picker.date"
+  },
+  "pickerTime": "Choose a time",
+  "@pickerTime": {
+    "description": "picker.time"
+  },
+  "pickerDayFirst": "dd/mm/yyyy",
+  "@pickerDayFirst": {
+    "description": "picker.dayFirst"
+  },
+  "pickerMonthFirst": "mm/dd/yyyy",
+  "@pickerMonthFirst": {
+    "description": "picker.monthFirst"
+  },
+  "pickerTimeFormat24": "hh:mm",
+  "@pickerTimeFormat24": {
+    "description": "picker.timeFormat24"
+  },
+  "pickerTimeFormat12": "hh:mm AM",
+  "@pickerTimeFormat12": {
+    "description": "picker.timeFormat12"
+  },
+  "pickerPreviousMonth": "Previous month",
+  "@pickerPreviousMonth": {
+    "description": "picker.previousMonth"
+  },
+  "pickerNextMonth": "Next month",
+  "@pickerNextMonth": {
+    "description": "picker.nextMonth"
+  },
+  "pickerClear": "Clear",
+  "@pickerClear": {
+    "description": "picker.clear"
+  },
+  "pickerHour": "Hour",
+  "@pickerHour": {
+    "description": "picker.hour"
+  },
+  "pickerMinute": "Minute",
+  "@pickerMinute": {
+    "description": "picker.minute"
+  },
+  "pickerSet": "Set",
+  "@pickerSet": {
+    "description": "picker.set"
   },
   "membersTitle": "Members",
   "@membersTitle": {
@@ -4577,6 +3762,18 @@
   "@labelPrint": {
     "description": "label.print"
   },
+  "labelDownload": "Download",
+  "@labelDownload": {
+    "description": "label.download"
+  },
+  "labelShare": "Share",
+  "@labelShare": {
+    "description": "label.share"
+  },
+  "labelFailed": "The label could not be made. Try again in a moment.",
+  "@labelFailed": {
+    "description": "label.failed"
+  },
   "pictureTitle": "Picture",
   "@pictureTitle": {
     "description": "picture.title"
@@ -4721,6 +3918,18 @@
   "@pictureRetry": {
     "description": "picture.retry"
   },
+  "notFoundTitle": "There is no page here",
+  "@notFoundTitle": {
+    "description": "notFound.title"
+  },
+  "notFoundText": "This address does not lead to a page of Homeganizr.",
+  "@notFoundText": {
+    "description": "notFound.text"
+  },
+  "notFoundToNow": "Go to Now",
+  "@notFoundToNow": {
+    "description": "notFound.toNow"
+  },
   "serverTitle": "Your server",
   "@serverTitle": {
     "description": "server.title"
@@ -4794,18 +4003,6 @@
   "@serverChange": {
     "description": "server.change"
   },
-  "labelDownload": "Download",
-  "@labelDownload": {
-    "description": "label.download"
-  },
-  "labelShare": "Share",
-  "@labelShare": {
-    "description": "label.share"
-  },
-  "labelFailed": "The label could not be made. Try again in a moment.",
-  "@labelFailed": {
-    "description": "label.failed"
-  },
   "cameraRefused": "The camera is not allowed. Allow it for Homeganizr in the settings of this device.",
   "@cameraRefused": {
     "description": "camera.refused"
@@ -4841,69 +4038,5 @@
   "scanClose": "Close",
   "@scanClose": {
     "description": "scan.close"
-  },
-  "comingText": "This screen is not in the app yet.",
-  "@comingText": {
-    "description": "coming.text"
-  },
-  "notFoundTitle": "There is no page here",
-  "@notFoundTitle": {
-    "description": "notFound.title"
-  },
-  "notFoundText": "This address does not lead to a page of Homeganizr.",
-  "@notFoundText": {
-    "description": "notFound.text"
-  },
-  "notFoundToNow": "Go to Now",
-  "@notFoundToNow": {
-    "description": "notFound.toNow"
-  },
-  "pickerDate": "Choose a date",
-  "@pickerDate": {
-    "description": "picker.date"
-  },
-  "pickerTime": "Choose a time",
-  "@pickerTime": {
-    "description": "picker.time"
-  },
-  "pickerDayFirst": "dd/mm/yyyy",
-  "@pickerDayFirst": {
-    "description": "picker.dayFirst"
-  },
-  "pickerMonthFirst": "mm/dd/yyyy",
-  "@pickerMonthFirst": {
-    "description": "picker.monthFirst"
-  },
-  "pickerTimeFormat24": "hh:mm",
-  "@pickerTimeFormat24": {
-    "description": "picker.timeFormat24"
-  },
-  "pickerTimeFormat12": "hh:mm AM",
-  "@pickerTimeFormat12": {
-    "description": "picker.timeFormat12"
-  },
-  "pickerPreviousMonth": "Previous month",
-  "@pickerPreviousMonth": {
-    "description": "picker.previousMonth"
-  },
-  "pickerNextMonth": "Next month",
-  "@pickerNextMonth": {
-    "description": "picker.nextMonth"
-  },
-  "pickerClear": "Clear",
-  "@pickerClear": {
-    "description": "picker.clear"
-  },
-  "pickerHour": "Hour",
-  "@pickerHour": {
-    "description": "picker.hour"
-  },
-  "pickerMinute": "Minute",
-  "@pickerMinute": {
-    "description": "picker.minute"
-  },
-  "pickerSet": "Set",
-  "@pickerSet": {
-    "description": "picker.set"
   }
 }

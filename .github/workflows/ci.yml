@@ -68,7 +68,7 @@ jobs:
 
   secrets:
     # Always runs, documents included: a document or an agent file can hold a leaked secret. Needs nothing, starts at once.
-    # It also runs the one test that has to run for a change to documents and agent files only: the `web` job, which runs
+    # It also runs the one test that has to run for a change to documents and agent files only: the `scripts` job, which runs
     # the script tests, is skipped for such a change.
     name: secrets
     runs-on: ubuntu-latest
@@ -86,6 +86,9 @@ jobs:
     needs: changes
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
+    env:
+      # The version that the build gives to the app and to the server, and that the test of the embedded files looks for.
+      HOMEGANIZR_VERSION: ${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-tools
@@ -93,12 +96,18 @@ jobs:
         with:
           go-cache: checks
           flutter: true
-      # The generators read the web and the app dependencies; nothing here reads the Git LFS files (the design screenshots).
-      - run: mise run setup:web
+      # The generators need the app's packages; nothing here reads the Git LFS files (the design screenshots).
       - run: mise run app:setup
       - run: mise run govulncheck
       - run: mise run check-generated
+      # The one release build of the app in this workflow. This job runs for every change that is not only documents, so also
+      # for a change to the app alone.
       - run: mise run build
+      - name: The server holds the app that was just built
+        working-directory: backend
+        env:
+          HOMEGANIZR_REQUIRE_WEB: "1"
+        run: go test ./internal/webui -run '^TestEmbeddedFiles$' -count=1
       # Only main writes the cache, so a pull request cannot plant one that main or another pull request restores.
       # This entry holds the Go build of the backend; the e2e workflow restores it.
       - name: Save the Go caches
@@ -278,21 +287,22 @@ jobs:
           path: ${{ steps.tools.outputs.go-cache-dirs }}
           key: ${{ steps.tools.outputs.go-cache-key }}
 
-  web:
-    name: web
+  scripts:
+    # What needs Node only: the tests of the CI scripts, and the format and types of the browser tests (the e2e workflow runs those).
+    name: scripts
     needs: changes
     if: ${{ needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-tools
-      - run: mise run setup:web
-      - run: mise run lint:web
-      - run: mise run test:web
       - run: mise run test:scripts
+      - run: mise run setup:e2e
+      - run: mise run lint:e2e
 
   app:
     # The Flutter app. Unlike the other jobs, it runs only when the change can affect it (.github/scripts/app-affected.sh).
+    # It does not build the app: the checks job does, and it runs whenever this one does.
     name: app
     needs: changes
     if: ${{ needs.changes.outputs.app_affected != 'false' }}
@@ -305,7 +315,6 @@ jobs:
       - run: mise run app:setup
       - run: mise run app:lint
       - run: mise run app:test
-      - run: mise run app:build
 
   app-android:
     # The app on Android builds. It needs no cache: Gradle and its packages come fresh, so no pull request can plant one.
@@ -333,7 +342,7 @@ jobs:
   ci:
     # THE REQUIRED CHECK. The job id is the check name: keep it `ci`, with no `name:` override, and never skip it.
     # It runs whatever happened before (always) and fails unless every job it needs ended as it should.
-    needs: [changes, secrets, checks, go-lint, go-test, web, app, app-android]
+    needs: [changes, secrets, checks, go-lint, go-test, scripts, app, app-android]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     env:
@@ -345,7 +354,7 @@ jobs:
       CHECKS: ${{ needs.checks.result }}
       GO_LINT: ${{ needs.go-lint.result }}
       GO_TEST: ${{ needs.go-test.result }}
-      WEB: ${{ needs.web.result }}
+      SCRIPTS: ${{ needs.scripts.result }}
       APP: ${{ needs.app.result }}
       APP_ANDROID: ${{ needs.app-android.result }}
     steps:
@@ -365,7 +374,7 @@ jobs:
             if [ "$result" = success ]; then row "$name" "$result" ok; else row "$name" "${result:-none}" "FAIL"; fail=1; fi
           done
           # The heavy jobs must succeed. They may be skipped only when changes itself succeeded and said "docs only".
-          for pair in "checks=$CHECKS" "go-lint=$GO_LINT" "go-test=$GO_TEST" "web=$WEB"; do
+          for pair in "checks=$CHECKS" "go-lint=$GO_LINT" "go-test=$GO_TEST" "scripts=$SCRIPTS"; do
             name=${pair%%=*}; result=${pair#*=}
             if [ "$result" = success ]; then
               row "$name" "$result" ok

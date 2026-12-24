@@ -41,7 +41,7 @@ void main() {
     }
   }
 
-  testWidgets('it has the groups of the React sheet, in the same order, then its own', (tester) async {
+  testWidgets('it has its groups, in their order', (tester) async {
     await _pump(tester, const Size(1280, 800));
     final titles = [
       for (final header in tester.widgetList<ExplainedHeader>(find.byType(ExplainedHeader))) header.title,

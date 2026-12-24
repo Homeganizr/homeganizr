@@ -1298,31 +1298,10 @@ class AppLocalizationsFr extends AppLocalizations {
   String get languageNoteMember => 'Enregistré dans ton profil : il te suit sur tous tes appareils. Le changement est immédiat.';
 
   @override
-  String get healthChecking => 'Vérification du serveur…';
-
-  @override
-  String healthUnavailable({required String message}) {
-    return 'Serveur indisponible : $message';
-  }
-
-  @override
-  String get healthNoAnswer => 'Le serveur n\'a pas répondu.';
-
-  @override
-  String healthOk({required String status, required String version}) {
-    return 'Serveur : $status (version $version)';
-  }
-
-  @override
   String get chipNobody => 'Personne';
 
   @override
   String get chipNoPlace => 'Aucun endroit';
-
-  @override
-  String dialogSpecimenLabel({required String name}) {
-    return '$name (exemple)';
-  }
 
   @override
   String taskCardDoneLabel({required String title}) {
@@ -1364,616 +1343,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String undoNameDiscarded({required String title}) {
     return 'Annuler : $title écartée';
   }
-
-  @override
-  String get sheetTitle => 'Feuille de composants · direction arcade';
-
-  @override
-  String get sheetLogoLink => 'Homeganizr, À faire';
-
-  @override
-  String get sheetScreensNav => 'Écrans';
-
-  @override
-  String get sheetTocLabel => 'Sur cette page';
-
-  @override
-  String get sheetScreensNow => 'À faire';
-
-  @override
-  String get sheetScreensUpcoming => 'À venir';
-
-  @override
-  String get sheetScreensTasks => 'Toutes les tâches';
-
-  @override
-  String get sheetScreensEditor => 'Éditeur';
-
-  @override
-  String get sheetScreensHouse => 'Maison';
-
-  @override
-  String get sheetScreensSignIn => 'Connexion';
-
-  @override
-  String get sheetTocColour => 'Couleur';
-
-  @override
-  String get sheetTocType => 'Typographie';
-
-  @override
-  String get sheetTocButtons => 'Boutons';
-
-  @override
-  String get sheetTocCheck => 'Case « terminer »';
-
-  @override
-  String get sheetTocToggle => 'Interrupteur';
-
-  @override
-  String get sheetTocSeg => 'Segmenté';
-
-  @override
-  String get sheetTocCards => 'Cartes de choix';
-
-  @override
-  String get sheetTocFields => 'Champ et liste';
-
-  @override
-  String get sheetTocChips => 'Pastilles';
-
-  @override
-  String get sheetTocTask => 'Ligne de tâche';
-
-  @override
-  String get sheetTocUndo => 'Fenêtre d\'annulation';
-
-  @override
-  String get sheetTocNewVersion => 'Nouvelle version';
-
-  @override
-  String get sheetTocEmpty => 'État vide';
-
-  @override
-  String get sheetTocSection => 'En-tête de section';
-
-  @override
-  String get sheetTocNav => 'Navigation';
-
-  @override
-  String get sheetTocDialog => 'Boîte de dialogue';
-
-  @override
-  String get sheetTocSchedule => 'Phrase de planification';
-
-  @override
-  String get sheetTocServer => 'Lien serveur';
-
-  @override
-  String get sheetStatesRest => 'Repos';
-
-  @override
-  String get sheetStatesHover => 'Survol';
-
-  @override
-  String get sheetStatesPressed => 'Appuyé';
-
-  @override
-  String get sheetStatesFocus => 'Focus';
-
-  @override
-  String get sheetStatesDisabled => 'Inactif';
-
-  @override
-  String get sheetStatesDone => 'Fait';
-
-  @override
-  String get sheetStatesSelected => 'Sélectionné';
-
-  @override
-  String get sheetStatesOff => 'Désactivé';
-
-  @override
-  String get sheetStatesOn => 'Activé';
-
-  @override
-  String get sheetColourTitle => 'Couleur';
-
-  @override
-  String get sheetColourNote => 'Les surfaces indigo portent tout. Le magenta est l\'unique action principale, le cyan indique un état (sélectionné, terminé, en cours), le jaune est réservé au focus et aux petites étiquettes. Chaque personne a une couleur de repère ; le cyan n\'est jamais la couleur d\'une personne. Voici les variables sémantiques et ce qu\'elles valent.';
-
-  @override
-  String get sheetColourSurfaces => 'Surfaces et lignes';
-
-  @override
-  String get sheetColourAccents => 'Action, état et accents';
-
-  @override
-  String get sheetColourMembers => 'Repères des membres · les personnes seulement, jamais un état';
-
-  @override
-  String get sheetColourText => 'Texte';
-
-  @override
-  String get sheetTypeTitle => 'Typographie';
-
-  @override
-  String get sheetTypeNote => 'Bungee pour les titres et les étiquettes clés, Atkinson Hyperlegible pour tout ce qui se lit, Silkscreen pour les petites étiquettes de borne d\'arcade.';
-
-  @override
-  String get sheetTypeMega => 'Méga · Bungee 44–72';
-
-  @override
-  String get sheetTypeH1 => 'H1 · Bungee 28–40';
-
-  @override
-  String get sheetTypeH2 => 'H2 · Bungee 20';
-
-  @override
-  String get sheetTypeH3 => 'H3 · Bungee 16';
-
-  @override
-  String get sheetTypeTaskTitle => 'Titre de tâche · Atkinson 17 gras';
-
-  @override
-  String get sheetTypeBody => 'Texte · Atkinson 16';
-
-  @override
-  String get sheetTypeSmall => 'Petit · Atkinson 14';
-
-  @override
-  String get sheetTypeLabel => 'Étiquette · Silkscreen 12';
-
-  @override
-  String get sheetTypeSampleMega => 'À faire';
-
-  @override
-  String get sheetTypeSampleH1 => 'Modifier la tâche';
-
-  @override
-  String get sheetTypeSampleH2 => 'En attente';
-
-  @override
-  String get sheetTypeSampleH3 => 'Si le jour passe';
-
-  @override
-  String get sheetTypeSampleTaskTitle => 'Arroser le ficus lyrata';
-
-  @override
-  String get sheetTypeSampleBody => 'Le premier mercredi du mois, tous les 3 mois. Les vieux pots de peinture vont à la déchetterie, pas sur le trottoir.';
-
-  @override
-  String get sheetTypeSampleSmall => 'Chaque mois, une fois qu\'elle est faite';
-
-  @override
-  String sheetTypeSampleLabel({required String date}) {
-    return '$date · Des jours précédents';
-  }
-
-  @override
-  String get sheetButtonsTitle => 'Boutons';
-
-  @override
-  String get sheetButtonsNote => 'En relief sur un socle dur au repos. Quand on appuie, la face descend sur la page et le socle disparaît ; au relâchement, il remonte. Inactif reste à plat et éteint. Appuie sur ceux au « repos ».';
-
-  @override
-  String get sheetButtonsPrimary => 'Principal';
-
-  @override
-  String get sheetButtonsSecondary => 'Secondaire';
-
-  @override
-  String get sheetButtonsQuiet => 'Discret';
-
-  @override
-  String get sheetButtonsDiscard => 'Écarter · jamais rouge, jamais bruyant';
-
-  @override
-  String get sheetButtonsSizes => 'Tailles';
-
-  @override
-  String get sheetButtonsSave => 'Enregistrer';
-
-  @override
-  String get sheetButtonsEdit => 'Modifier';
-
-  @override
-  String get sheetButtonsCancel => 'Annuler';
-
-  @override
-  String get sheetButtonsDiscardKey => 'Écarter';
-
-  @override
-  String get sheetButtonsAddTask => 'Ajouter une tâche';
-
-  @override
-  String get sheetButtonsDefault => 'Par défaut';
-
-  @override
-  String get sheetButtonsSmall => 'Petit';
-
-  @override
-  String get sheetCheckTitle => 'Case « terminer »';
-
-  @override
-  String get sheetCheckNote => 'Une touche carrée en relief. Fait veut dire qu\'elle reste enfoncée et s\'allume en cyan.';
-
-  @override
-  String sheetCheckExample({required String state}) {
-    return 'Exemple, $state';
-  }
-
-  @override
-  String get sheetToggleTitle => 'Interrupteur';
-
-  @override
-  String get sheetToggleNote => 'Un bloc en relief qui glisse dans un rail enfoncé. Activé : il glisse à droite et le rail s\'allume en magenta.';
-
-  @override
-  String get sheetToggleLabel => 'Se termine à une date';
-
-  @override
-  String get sheetSegTitle => 'Contrôle segmenté';
-
-  @override
-  String get sheetSegNote => 'Une rangée de touches séparées. La touche choisie est enfoncée et allumée ; les autres restent en relief. Les touches de filtre sont les petites, dans une rangée qui défile sur le côté sur téléphone.';
-
-  @override
-  String get sheetSegDefault => 'Par défaut';
-
-  @override
-  String get sheetSegWeekdays => 'Jours de la semaine (choix multiple)';
-
-  @override
-  String get sheetSegFilterKeys => 'Touches de filtre';
-
-  @override
-  String get sheetSegEveryone => 'Tout le monde';
-
-  @override
-  String get sheetSegMine => 'Moi';
-
-  @override
-  String get sheetSegAnyRoom => 'Toutes les pièces';
-
-  @override
-  String get sheetSegGarage => 'Garage';
-
-  @override
-  String get sheetSegAttic => 'Grenier';
-
-  @override
-  String sheetSegStateExample({required String state}) {
-    return 'Exemple, $state';
-  }
-
-  @override
-  String get sheetSegDaysMo => 'Lu';
-
-  @override
-  String get sheetSegDaysTu => 'Ma';
-
-  @override
-  String get sheetSegDaysWe => 'Me';
-
-  @override
-  String get sheetSegDaysTh => 'Je';
-
-  @override
-  String get sheetSegDaysFr => 'Ve';
-
-  @override
-  String get sheetSegDaysMonday => 'Lundi';
-
-  @override
-  String get sheetSegDaysTuesday => 'Mardi';
-
-  @override
-  String get sheetSegDaysWednesday => 'Mercredi';
-
-  @override
-  String get sheetSegDaysThursday => 'Jeudi';
-
-  @override
-  String get sheetSegDaysFriday => 'Vendredi';
-
-  @override
-  String get sheetCardsTitle => 'Cartes de choix';
-
-  @override
-  String get sheetCardsNote => 'Des cartes pour choisir une seule chose, chacune avec un voyant, un titre et une ligne qui dit ce que cela veut dire. La carte choisie est enfoncée et allumée ; les autres restent en relief. Les flèches déplacent le choix.';
-
-  @override
-  String get sheetCardsLegend => 'Type de tâche';
-
-  @override
-  String get sheetCardsOneTitle => 'Une fois';
-
-  @override
-  String get sheetCardsOneText => 'Une seule fois : un jour précis, avant une date limite, ou quand on veut.';
-
-  @override
-  String get sheetCardsTwoTitle => 'Se répète une fois faite';
-
-  @override
-  String get sheetCardsTwoText => 'Le compte repart le jour où elle est vraiment faite.';
-
-  @override
-  String sheetCardsStateExample({required String state}) {
-    return 'Exemple, $state';
-  }
-
-  @override
-  String get sheetFieldsTitle => 'Champ et liste déroulante';
-
-  @override
-  String get sheetFieldsNote => 'On écrit dans un puits, donc les champs de texte sont enfoncés dans la page. On appuie sur une liste déroulante, donc elle est en relief comme une touche.';
-
-  @override
-  String get sheetFieldsTitleLabel => 'Titre';
-
-  @override
-  String get sheetFieldsTitleValue => 'Nettoyer les gouttières';
-
-  @override
-  String get sheetFieldsTitleEmpty => 'Titre · vide';
-
-  @override
-  String get sheetFieldsTitlePlaceholder => 'Qu\'y a-t-il à faire ?';
-
-  @override
-  String get sheetFieldsFocus => 'Focus';
-
-  @override
-  String get sheetFieldsFocusValue => 'Tester les détecteurs de fumée';
-
-  @override
-  String get sheetFieldsDisabled => 'Inactif';
-
-  @override
-  String get sheetFieldsDisabledValue => 'Changer le filtre de la clim';
-
-  @override
-  String get sheetFieldsNotes => 'Notes';
-
-  @override
-  String get sheetFieldsNotesValue => 'Les filtres sont sur l\'étagère au-dessus du sèche-linge.';
-
-  @override
-  String get sheetFieldsNotesHint => 'Facultatif. Affiché à l\'ouverture de la tâche.';
-
-  @override
-  String get sheetFieldsInterval => 'Intervalle';
-
-  @override
-  String sheetFieldsRoom({required String state}) {
-    return 'Pièce, $state';
-  }
-
-  @override
-  String get sheetFieldsGarage => 'Garage';
-
-  @override
-  String get sheetFieldsKitchen => 'Cuisine';
-
-  @override
-  String get sheetFieldsAttic => 'Grenier';
-
-  @override
-  String get sheetFieldsGarden => 'Jardin';
-
-  @override
-  String get sheetChipsTitle => 'Pastilles';
-
-  @override
-  String get sheetChipsNote => 'Les pastilles informent, elles ne se commandent pas : elles restent donc à plat. Les personnes portent un bloc d\'initiale coloré ; les pièces, un contour cyan.';
-
-  @override
-  String get sheetChipsKitchen => 'Cuisine';
-
-  @override
-  String get sheetChipsGarage => 'Garage';
-
-  @override
-  String get sheetChipsAttic => 'Grenier';
-
-  @override
-  String get sheetTaskTitle => 'Ligne de tâche';
-
-  @override
-  String get sheetTaskNote => 'La même ligne, que la tâche soit pour aujourd\'hui ou en attente depuis un jour précédent : la date est écrite simplement et rien ne change de couleur. Texte d\'exemple seulement, aucune donnée de tâche.';
-
-  @override
-  String get sheetTaskCurb => 'Sortir les encombrants sur le trottoir';
-
-  @override
-  String get sheetTaskCurbMeta => 'Premier mercredi, tous les 3 mois';
-
-  @override
-  String get sheetTaskGutters => 'Nettoyer les gouttières';
-
-  @override
-  String sheetTaskGuttersMeta({required String date}) {
-    return 'Depuis le $date · une seule fois';
-  }
-
-  @override
-  String get sheetTaskSmoke => 'Tester les détecteurs de fumée';
-
-  @override
-  String get sheetTaskSmokeMeta => 'Le 2 du mois, tous les 6 mois · personne, aucune pièce';
-
-  @override
-  String get sheetTaskFridge => 'Essuyer les étagères du frigo';
-
-  @override
-  String get sheetTaskFridgeMeta => 'Terminée';
-
-  @override
-  String get sheetTaskGarage => 'Garage';
-
-  @override
-  String get sheetTaskGarden => 'Jardin';
-
-  @override
-  String get sheetTaskKitchen => 'Cuisine';
-
-  @override
-  String get sheetUndoTitle => 'Fenêtre d\'annulation';
-
-  @override
-  String sheetUndoNote({required int count}) {
-    String _temp0 = intl.Intl.pluralLogic(
-      count,
-      locale: localeName,
-      many: 'Terminer ou écarter ne demande jamais confirmation. La ligne reste en place pendant $count de secondes avec une touche Annuler, une fine barre se vide le long de son bord inférieur, puis la ligne se replie. Les lignes écartées passent en pointillés et se font discrètes. Avec le mouvement réduit, la barre n\'est pas affichée.',
-      other: 'Terminer ou écarter ne demande jamais confirmation. La ligne reste en place pendant $count secondes avec une touche Annuler, une fine barre se vide le long de son bord inférieur, puis la ligne se replie. Les lignes écartées passent en pointillés et se font discrètes. Avec le mouvement réduit, la barre n\'est pas affichée.',
-      one: 'Terminer ou écarter ne demande jamais confirmation. La ligne reste en place pendant $count seconde avec une touche Annuler, une fine barre se vide le long de son bord inférieur, puis la ligne se replie. Les lignes écartées passent en pointillés et se font discrètes. Avec le mouvement réduit, la barre n\'est pas affichée.',
-    );
-    return '$_temp0';
-  }
-
-  @override
-  String get sheetUndoPlant => 'Arroser le ficus lyrata';
-
-  @override
-  String sheetUndoPlantMeta({required String name}) {
-    return 'Terminée par $name à l\'instant';
-  }
-
-  @override
-  String get sheetUndoGutters => 'Nettoyer les gouttières';
-
-  @override
-  String sheetUndoGuttersMeta({required String date}) {
-    return 'Depuis le $date · une seule fois';
-  }
-
-  @override
-  String get sheetUndoGarden => 'Jardin';
-
-  @override
-  String get sheetUndoCaption => 'Ci-dessus : terminée, bientôt retirée · écartée, bientôt retirée';
-
-  @override
-  String get sheetNewVersionTitle => 'Nouvelle version';
-
-  @override
-  String get sheetNewVersionNote => 'Affichée en haut de la page quand le serveur fait tourner une version plus récente que la fenêtre ouverte. Elle reste jusqu\'à ce qu\'on appuie sur la touche Actualiser, qui recharge la page une seule fois. Rien ne se recharge tout seul : ce qu\'on est en train de saisir n\'est pas perdu.';
-
-  @override
-  String get sheetEmptyTitle => 'État vide';
-
-  @override
-  String get sheetEmptyNote => 'Neutre et chaleureux. Il dit ce qui est (ou n\'est pas) là et, quand c\'est un filtre qui en est la cause, propose un chemin de retour. Il ne félicite jamais, ne compte rien et ne tient aucun score.';
-
-  @override
-  String get sheetEmptyNothingTitle => 'Rien de prévu aujourd\'hui';
-
-  @override
-  String get sheetEmptyNothingText => 'La maison peut se débrouiller seule un moment.';
-
-  @override
-  String get sheetEmptyNoMatchTitle => 'Aucune tâche ne correspond';
-
-  @override
-  String get sheetEmptyNoMatchText => 'Essaie un autre mot, ou retire les filtres pour voir toutes les tâches.';
-
-  @override
-  String get sheetEmptyShowAll => 'Afficher toutes les tâches';
-
-  @override
-  String get sheetSectionTitle => 'En-tête de section';
-
-  @override
-  String get sheetSectionNote => 'Un titre cyan au-dessus d\'un filet, avec une petite note en pixels à droite.';
-
-  @override
-  String get sheetSectionToday => 'Aujourd\'hui';
-
-  @override
-  String get sheetSectionStillOpen => 'En attente';
-
-  @override
-  String get sheetSectionFromEarlier => 'Des jours précédents';
-
-  @override
-  String get sheetNavTitle => 'Navigation';
-
-  @override
-  String get sheetNavNote => 'Sur téléphone, la barre du bas contient À faire, À venir, Tâches et la touche magenta Créer, côté pouce ; Maison est une touche de la barre du haut. Sur ordinateur, les quatre s\'empilent dans le rail de gauche et Créer une tâche se trouve dans chaque en-tête de page. L\'écran actuel est la touche enfoncée.';
-
-  @override
-  String get sheetNavExample => 'Exemple de navigation';
-
-  @override
-  String get sheetNavTopBar => 'Barre du haut sur téléphone :';
-
-  @override
-  String get sheetNavRestCurrent => 'Repos · actuel';
-
-  @override
-  String get sheetDialogTitle => 'Boîte de dialogue';
-
-  @override
-  String get sheetDialogNote => 'Flotte sur un socle magenta au-dessus d\'une page assombrie. Réservée aux actions irréversibles. Le focus y entre, Tab reste à l\'intérieur, Échap la ferme. Le choix prudent est la touche simple ; le texte dit ce qui se passe, rien de plus.';
-
-  @override
-  String get sheetDialogBar => 'Supprimer la tâche';
-
-  @override
-  String get sheetDialogHeading => 'Supprimer cette tâche ?';
-
-  @override
-  String get sheetDialogKeep => 'La garder';
-
-  @override
-  String get sheetDialogDelete => 'Supprimer la tâche';
-
-  @override
-  String get sheetDialogBody => 'strongSortir les encombrants sur le trottoirstrong disparaît de toutes les listes et rien de nouveau n\'apparaît. Cette action est irréversible. Si tu veux juste souffler un peu, mets-la plutôt en pause.';
-
-  @override
-  String get sheetDialogOpenReal => 'L\'ouvrir pour de vrai';
-
-  @override
-  String get sheetDialogDemo => 'Ceci est une démonstration ; rien n\'est supprimé.';
-
-  @override
-  String get sheetScheduleTitle => 'Phrase de planification';
-
-  @override
-  String get sheetScheduleNote => 'Le serveur reformule une planification en mots simples, avec sa note et les prochaines dates, dans la langue choisie. L\'éditeur de tâche l\'affichera sous les champs de planification. Chaque exemple ci-dessous est demandé tel quel au serveur.';
-
-  @override
-  String get sheetScheduleSamplesOneOffDay => 'Une fois, un jour précis';
-
-  @override
-  String get sheetScheduleSamplesOneOffNoDate => 'Une fois, sans date';
-
-  @override
-  String get sheetScheduleSamplesAfterCompletion => 'Après avoir été faite';
-
-  @override
-  String get sheetScheduleSamplesInterval => 'Toutes les N semaines';
-
-  @override
-  String get sheetScheduleSamplesWeekdays => 'Jours de la semaine';
-
-  @override
-  String get sheetScheduleSamplesDayOfMonth => 'Jour du mois';
-
-  @override
-  String get sheetScheduleSamplesNthWeekday => 'Un jour précis de la semaine dans le mois';
-
-  @override
-  String get sheetScheduleSamplesInvalid => 'Une planification inutilisable pour le serveur';
-
-  @override
-  String get sheetServerTitle => 'Lien serveur';
-
-  @override
-  String get sheetServerNote => 'Développement seulement. Prouve la liaison avec l\'API ; ne fait partie d\'aucun écran.';
 
   @override
   String get calendarOrdinalFirst => 'premier';
@@ -2255,6 +1624,42 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get pickerChooseHere => 'Choisir cet endroit';
+
+  @override
+  String get pickerDate => 'Choisir une date';
+
+  @override
+  String get pickerTime => 'Choisir une heure';
+
+  @override
+  String get pickerDayFirst => 'jj/mm/aaaa';
+
+  @override
+  String get pickerMonthFirst => 'mm/jj/aaaa';
+
+  @override
+  String get pickerTimeFormat24 => 'hh:mm';
+
+  @override
+  String get pickerTimeFormat12 => 'hh:mm AM';
+
+  @override
+  String get pickerPreviousMonth => 'Mois précédent';
+
+  @override
+  String get pickerNextMonth => 'Mois suivant';
+
+  @override
+  String get pickerClear => 'Effacer';
+
+  @override
+  String get pickerHour => 'Heure';
+
+  @override
+  String get pickerMinute => 'Minute';
+
+  @override
+  String get pickerSet => 'Valider';
 
   @override
   String get membersTitle => 'Membres';
@@ -3305,6 +2710,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String get labelPrint => 'Imprimer';
 
   @override
+  String get labelDownload => 'Télécharger';
+
+  @override
+  String get labelShare => 'Partager';
+
+  @override
+  String get labelFailed => 'L\'étiquette n\'a pas pu être créée. Réessaie dans un instant.';
+
+  @override
   String get pictureTitle => 'Photo';
 
   @override
@@ -3406,6 +2820,15 @@ class AppLocalizationsFr extends AppLocalizations {
   String get pictureRetry => 'Réessaie dans un instant.';
 
   @override
+  String get notFoundTitle => 'Il n\'y a pas de page ici';
+
+  @override
+  String get notFoundText => 'Cette adresse ne mène à aucune page de Homeganizr.';
+
+  @override
+  String get notFoundToNow => 'Aller à « À faire »';
+
+  @override
   String get serverTitle => 'Ton serveur';
 
   @override
@@ -3459,15 +2882,6 @@ class AppLocalizationsFr extends AppLocalizations {
   String get serverChange => 'Changer de serveur';
 
   @override
-  String get labelDownload => 'Télécharger';
-
-  @override
-  String get labelShare => 'Partager';
-
-  @override
-  String get labelFailed => 'L\'étiquette n\'a pas pu être créée. Réessaie dans un instant.';
-
-  @override
   String get cameraRefused => 'L\'appareil photo n\'est pas autorisé. Autorise-le pour Homeganizr dans les réglages de cet appareil.';
 
   @override
@@ -3493,52 +2907,4 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get scanClose => 'Fermer';
-
-  @override
-  String get comingText => 'Cet écran n\'est pas encore dans l\'application.';
-
-  @override
-  String get notFoundTitle => 'Il n\'y a pas de page ici';
-
-  @override
-  String get notFoundText => 'Cette adresse ne mène à aucune page de Homeganizr.';
-
-  @override
-  String get notFoundToNow => 'Aller à « À faire »';
-
-  @override
-  String get pickerDate => 'Choisir une date';
-
-  @override
-  String get pickerTime => 'Choisir une heure';
-
-  @override
-  String get pickerDayFirst => 'jj/mm/aaaa';
-
-  @override
-  String get pickerMonthFirst => 'mm/jj/aaaa';
-
-  @override
-  String get pickerTimeFormat24 => 'hh:mm';
-
-  @override
-  String get pickerTimeFormat12 => 'hh:mm AM';
-
-  @override
-  String get pickerPreviousMonth => 'Mois précédent';
-
-  @override
-  String get pickerNextMonth => 'Mois suivant';
-
-  @override
-  String get pickerClear => 'Effacer';
-
-  @override
-  String get pickerHour => 'Heure';
-
-  @override
-  String get pickerMinute => 'Minute';
-
-  @override
-  String get pickerSet => 'Valider';
 }
