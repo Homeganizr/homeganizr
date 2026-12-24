@@ -20,6 +20,9 @@ class AgentLimitsState extends _$AgentLimitsState with Query<AgentSettings> {
   Future<AgentSettings> read(HomeganizrApi api, CancelToken cancel) async =>
       _newest(await api.agents.getAgentSettings(cancelToken: cancel));
 
+  @override
+  void put(AgentSettings data, {bool then = true}) => super.put(_newest(data), then: then);
+
   AgentSettings _newest(AgentSettings incoming) => switch (state.data) {
     final held? when held.version > incoming.version => held,
     _ => incoming,

@@ -283,6 +283,8 @@ class _OpenDialog extends InheritedWidget {
 /// [onConfirm] does the work. Both keys are busy while it runs, and one press runs it once. The dialog closes when it
 /// ends well. When it throws, the dialog stays and says [errorText].
 ///
+/// [confirmLook] is for a change that takes nothing away.
+///
 /// Answers true when the person confirmed and the work is done.
 Future<bool> showConfirmation(
   BuildContext context, {
@@ -293,6 +295,7 @@ Future<bool> showConfirmation(
   String? strong,
   required String keepLabel,
   required String confirmLabel,
+  ButtonVariant confirmLook = ButtonVariant.discard,
   required Future<void> Function() onConfirm,
   required String Function(Object error) errorText,
 }) async {
@@ -318,7 +321,7 @@ Future<bool> showConfirmation(
             ArcadeButton(
               id: '$id.confirm',
               label: confirmLabel,
-              variant: ButtonVariant.discard,
+              variant: confirmLook,
               busy: guard.busy,
               onPressed: () => unawaited(
                 guard.run(() async {

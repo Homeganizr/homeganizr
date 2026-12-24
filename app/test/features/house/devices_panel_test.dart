@@ -146,4 +146,234 @@ void main() {
     await core.wait();
     expect(names(core.tester), ['Chrome on Windows', 'Safari on iOS']);
   });
+
+  const tall = Size(1280, 3000);
+  const others = 'POST /api/v1/devices/sign-out-others';
+  String delete(String id) => 'DELETE /api/v1/devices/$id';
+  String? focused() => FocusManager.instance.primaryFocus?.debugLabel;
+
+  Future<void> press(Core core, String id) async {
+    await core.tester.tap(byId('button.$id'));
+    await core.wait();
+  }
+
+  /// Opens House with [devices], which the test can change.
+  Future<void> open(Core core, List<Map<String, Object?>> devices) async {
+    core.server.handlers[_devices] = (_) => json(200, devices);
+    await openApp(core, '/house', me: member());
+  }
+
+  /// What a screen reader heard last from the panel.
+  Future<String> said(Core core) async {
+    await core.wait(const Duration(milliseconds: 100));
+    return core.tester.getSemantics(byId('said.devices')).label;
+  }
+
+  group('"Remove"', () {
+    screenTest('asks first with the name and the day, and "Keep it" sends nothing', size: tall, (core) async {
+      final before = {...laptop, 'id': 'before', 'last_used_at': '2020-01-10T09:00:00Z'};
+      await open(core, [here, laptop, before]);
+      await press(core, 'device.before.remove');
+      final dialog = byId('dialog.remove-device');
+      final words = [
+        for (final text in core.tester.widgetList<RichText>(
+          find.descendant(of: dialog, matching: find.byType(RichText)),
+        ))
+          text.text.toPlainText().replaceAll('\u00a0', ' '),
+      ].join('\n');
+      expect(words, contains('Remove Firefox on Mac?'));
+      expect(words, contains('Last used 10 January 2020.\nIt is signed out now and no longer remembered.'));
+      await press(core, 'remove-device.keep');
+      expect(dialog, findsNothing);
+      expect(core.server.count(delete('before')), 0);
+      expect(focused(), 'remove before');
+    });
+
+    screenTest('two presses send one request; the row leaves, it is said, and the next key has the focus', size: tall, (
+      core,
+    ) async {
+      final devices = [here, laptop, phoneOfSam];
+      final held = Held();
+      core.server.handlers[delete('laptop')] = held.call;
+      await open(core, devices);
+      await press(core, 'device.laptop.remove');
+      await core.tester.tap(byId('button.remove-device.confirm'));
+      await core.tester.tap(byId('button.remove-device.confirm'));
+      await core.wait();
+      expect(core.server.count(delete('laptop')), 1);
+      expect(byId('dialog.remove-device'), findsOneWidget);
+      devices.removeAt(1);
+      held.answer(noContent());
+      await core.wait();
+      expect(byId('dialog.remove-device'), findsNothing);
+      expect(names(core.tester), ['Chrome on Windows', 'Safari on iOS']);
+      expect(focused(), 'remove phone');
+      expect(await said(core), 'Firefox on Mac removed.');
+    });
+
+    screenTest('the list comes later than the answer; after the last key the panel has the focus', size: tall, (
+      core,
+    ) async {
+      await open(core, [here, laptop]);
+      final list = Held();
+      core.server.handlers[_devices] = list.call;
+      // Somebody else was faster: that is done too.
+      core.server.handlers[delete('laptop')] = (_) => refusal(404, 'device_not_found');
+      await press(core, 'device.laptop.remove');
+      await press(core, 'remove-device.confirm');
+      expect(byId('dialog.remove-device'), findsNothing);
+      expect(focused(), 'remove laptop');
+      expect(find.text('Server words.'), findsNothing);
+      list.answer(json(200, [here]));
+      await core.wait();
+      expect(names(core.tester), ['Chrome on Windows']);
+      expect(focused(), 'devices');
+    });
+
+    screenTest('a refusal stands in the dialog, and the key works again', size: tall, (core) async {
+      final devices = [here, laptop];
+      core.server.handlers[delete('laptop')] = (_) => refusal(429, 'too_many_requests');
+      await open(core, devices);
+      await press(core, 'device.laptop.remove');
+      await press(core, 'remove-device.confirm');
+      expect(find.descendant(of: byId('dialog.remove-device'), matching: find.text('Server words.')), findsOneWidget);
+      core.server.handlers[delete('laptop')] = (_) => refusal(500, 'internal');
+      await press(core, 'remove-device.confirm');
+      expect(find.text('That did not work. Try again in a moment.'), findsOneWidget);
+      core.server.handlers[delete('laptop')] = (_) => noContent();
+      devices.removeLast();
+      await press(core, 'remove-device.confirm');
+      expect(byId('dialog.remove-device'), findsNothing);
+      expect(core.server.count(delete('laptop')), 3);
+    });
+
+    screenTest(
+      'the server says that it is this device: the dialog closes and the reason stands under the list',
+      size: tall,
+      (core) async {
+        core.server.handlers[delete('laptop')] = (_) => refusal(409, 'current_device');
+        await open(core, [here, laptop]);
+        final reads = core.server.count(_devices);
+        await press(core, 'device.laptop.remove');
+        await press(core, 'remove-device.confirm');
+        expect(byId('dialog.remove-device'), findsNothing);
+        expect(find.descendant(of: byId('note.devices.answer'), matching: find.text('Server words.')), findsOneWidget);
+        expect(core.server.count(_devices), reads + 1);
+        expect(await said(core), isEmpty);
+        // It goes at the next action.
+        await press(core, 'device.laptop.remove');
+        expect(find.text('Server words.'), findsNothing);
+      },
+    );
+
+    screenTest('a device removed in another window closes its dialog, and the next key has the focus', size: tall, (
+      core,
+    ) async {
+      final devices = [here, laptop, phoneOfSam];
+      await open(core, devices);
+      await press(core, 'device.laptop.remove');
+      devices.removeAt(1);
+      core.socket.say('devices.changed');
+      await core.wait();
+      await core.wait();
+      expect(byId('dialog.remove-device'), findsNothing);
+      expect(focused(), 'remove phone');
+      expect(core.server.count(delete('laptop')), 0);
+    });
+
+    screenTest('a row that leaves without the keyboard moves nothing', size: tall, (core) async {
+      final devices = [here, laptop, phoneOfSam];
+      await open(core, devices);
+      await press(core, 'device.phone.remove');
+      await press(core, 'remove-device.keep');
+      devices.removeAt(1);
+      core.socket.say('devices.changed');
+      await core.wait();
+      expect(names(core.tester), hasLength(2));
+      expect(focused(), 'remove phone');
+    });
+
+    screenTest('an answer after the session has ended says nothing', size: tall, (core) async {
+      final held = Held();
+      core.server.handlers[delete('laptop')] = held.call;
+      await open(core, [here, laptop]);
+      await press(core, 'device.laptop.remove');
+      await press(core, 'remove-device.confirm');
+      core.server.handlers['GET /api/v1/me'] = (_) => notSignedIn();
+      core.socket.say('session.ended');
+      await core.wait();
+      final reads = core.server.count(_devices);
+      held.answer(refusal(409, 'current_device'));
+      await core.wait();
+      await core.wait();
+      expect(core.tester.takeException(), isNull);
+      expect(find.text('Server words.'), findsNothing);
+      expect(byId('dialog.remove-device'), findsNothing);
+      expect(core.server.count(_devices), reads);
+    });
+  });
+
+  group('"Sign out everywhere else"', () {
+    const result = 'Signed out everywhere else.';
+
+    screenTest('two presses send one request; it is said, shown, and gone when another device joins', size: tall, (
+      core,
+    ) async {
+      final devices = [here, laptop, phoneOfSam];
+      final held = Held();
+      core.server.handlers[others] = held.call;
+      await open(core, devices);
+      await press(core, 'devices.sign-out-others');
+      await core.tester.tap(byId('button.sign-out-others.confirm'));
+      await core.tester.tap(byId('button.sign-out-others.confirm'));
+      await core.wait();
+      expect(core.server.count(others), 1);
+      // No way out while it is on its way.
+      await core.tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await core.wait();
+      expect(byId('dialog.sign-out-others'), findsOneWidget);
+      devices.removeRange(1, 3);
+      held.answer(noContent());
+      await core.wait();
+      expect(byId('dialog.sign-out-others'), findsNothing);
+      expect(names(core.tester), ['Chrome on Windows']);
+      expect(find.text(result), findsOneWidget);
+      expect(await said(core), result);
+      final key = core.tester.getSemantics(signOutOthers).getSemanticsData();
+      expect(key.flagsCollection.isFocused.toBoolOrNull(), isTrue);
+
+      devices.add(phoneOfSam);
+      core.socket.say('devices.changed');
+      await core.wait();
+      expect(find.text(result), findsNothing);
+    });
+
+    screenTest('"Keep them" sends nothing; a refusal and no answer in ten seconds stand in the dialog', size: tall, (
+      core,
+    ) async {
+      await open(core, [here, laptop]);
+      await press(core, 'devices.sign-out-others');
+      await press(core, 'sign-out-others.keep');
+      expect(core.server.count(others), 0);
+
+      core.server.handlers[others] = (_) => refusal(429, 'too_many_requests');
+      await press(core, 'devices.sign-out-others');
+      await press(core, 'sign-out-others.confirm');
+      final dialog = byId('dialog.sign-out-others');
+      expect(find.descendant(of: dialog, matching: find.text('Server words.')), findsOneWidget);
+      core.server.handlers[others] = Held().call;
+      await press(core, 'sign-out-others.confirm');
+      expect(find.text('Server words.'), findsNothing);
+      await core.wait(const Duration(seconds: 10));
+      expect(
+        find.descendant(of: dialog, matching: find.text('That did not work. Try again in a moment.')),
+        findsOneWidget,
+      );
+      expect(find.text(result), findsNothing);
+      core.server.handlers[others] = (_) => noContent();
+      await press(core, 'sign-out-others.confirm');
+      expect(dialog, findsNothing);
+      expect(find.text(result), findsOneWidget);
+    });
+  });
 }

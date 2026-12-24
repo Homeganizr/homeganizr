@@ -23,12 +23,13 @@ class FormProblem<F extends Enum> extends ChangeNotifier {
   /// The words that belong to no field: they stand in the note by the Save key.
   String? get general => _field == null ? _words : null;
 
-  /// Says [words] at [field] and moves the focus there. Without a field, the focus stays.
-  void show(String words, [F? field]) {
+  /// Says [words] at [field] and moves the focus there. Without a field, the focus stays. It also stays with [moveFocus]
+  /// false: for an answer that comes when the person has gone on to something else.
+  void show(String words, [F? field, bool moveFocus = true]) {
     _words = words;
     _field = field;
     notifyListeners();
-    if (field != null) focus(field);
+    if (field != null && moveFocus) focus(field);
   }
 
   /// The field was changed: what was said about it goes.

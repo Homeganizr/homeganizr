@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/design/design.dart';
 
 import '../support.dart';
 import 'agents_entries.dart' as agents;
@@ -94,8 +95,13 @@ void main() {
             '/house',
             me: me(name: name, language: language, timeZone: 'America/Argentina/ComodRivadavia'),
           );
-          await core.tester.tap(byId('button.time-zone.change'));
-          await core.wait();
+          // Everything that opens, and the note of an empty form for a token.
+          for (final id in ['time-zone.change', 'agents.tools', 'token.tools', 'token.create']) {
+            await core.tester.tap(byId('button.$id'));
+            await core.wait();
+          }
+          expect(byId('toggle.token.tool.get_now'), findsOneWidget);
+          expect(byId('toggle.agents.tool.get_now'), findsOneWidget);
           expect(byId('select.time-zone'), findsOneWidget);
           for (final id in ['row.invite.kim', 'row.token.id-$name', 'row.device.there']) {
             expect(byId(id), findsOneWidget);
@@ -105,6 +111,11 @@ void main() {
           }
           final foot = core.tester.getRect(byId('button.house.sign-out'));
           expect(foot.right, lessThanOrEqualTo(size.width - 16));
+          await core.tester.tap(byId('button.member.remove.noor'));
+          await core.wait();
+          final dialog = find.byType(ArcadeDialog);
+          expectWordsApart(core.tester, within: dialog);
+          expect(core.tester.getRect(dialog).right, lessThanOrEqualTo(size.width));
         }, size: Size(size.width, 6000));
       }
     }

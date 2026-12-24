@@ -6,20 +6,34 @@ import '../../design/design.dart';
 import 'agent_queries.dart';
 import 'agent_tokens.dart';
 import 'new_token_form.dart';
+import 'parts/announcer.dart';
 
 /// What agent access is, where the household's limits are, the member's own tokens, and "New token".
-class AgentsPanel extends ConsumerWidget {
+class AgentsPanel extends ConsumerStatefulWidget {
   const AgentsPanel({super.key, required this.number});
 
   final int number;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AgentsPanel> createState() => _AgentsPanelState();
+}
+
+class _AgentsPanelState extends ConsumerState<AgentsPanel> {
+  final _announcer = Announcer();
+
+  @override
+  void dispose() {
+    _announcer.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final texts = context.l10n;
     final off = ref.watch(agentLimitsStateProvider.select((answer) => answer.data?.enabled == false));
     return Panel(
       id: 'agents',
-      number: number,
+      number: widget.number,
       title: texts.agentsTitle,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -33,8 +47,9 @@ class AgentsPanel extends ConsumerWidget {
                 ArcadeText(line, style: context.type.bodyDim),
             ],
           ),
-          const AgentTokensSection(),
-          const NewTokenForm(),
+          AgentTokensSection(announcer: _announcer),
+          NewTokenForm(announcer: _announcer),
+          AnnouncerRegion(_announcer, id: 'agents'),
         ],
       ),
     );

@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeganizr/design/design.dart';
 
 import '../support.dart';
 import 'members_entries.dart';
@@ -66,6 +67,48 @@ Future<void> _focus(Core core, String id) async {
 }
 
 String _said(WidgetTester tester) => tester.getSemantics(byId('said.members')).label;
+
+Finder _editor(String id) => find.descendant(of: byId('field.$id'), matching: find.byType(EditableText));
+String _typed(WidgetTester tester, String id) => tester.widget<EditableText>(_editor(id)).controller.text;
+bool _isBusy(WidgetTester tester, String id) =>
+    tester.widget<ArcadeButton>(find.byWidgetPredicate((w) => w is ArcadeButton && w.id == id)).busy;
+
+/// Presses the key [id] twice before the next frame.
+Future<void> _pressTwice(Core core, String id) async {
+  // The page first ends its scroll to a field that was typed in.
+  await core.wait(const Duration(milliseconds: 300));
+  await core.tester.ensureVisible(_keyOf(id));
+  await core.wait();
+  await core.tester.tap(_keyOf(id));
+  await core.tester.tap(_keyOf(id));
+  await core.wait();
+}
+
+Future<void> _press(Core core, String id) async {
+  // The page first ends its scroll to a field that was typed in.
+  await core.wait(const Duration(milliseconds: 300));
+  await core.tester.ensureVisible(_keyOf(id));
+  await core.wait();
+  await core.tester.tap(_keyOf(id));
+  await core.wait();
+}
+
+const _secret = 'correct horse';
+
+Future<void> _fill(Core core, {String name = 'Kim', String email = 'kim@example.test', String word = _secret}) async {
+  await core.tester.enterText(_editor('member.name'), name);
+  await core.tester.enterText(_editor('member.email'), email);
+  await core.tester.enterText(_editor('member.password'), word);
+  await core.wait();
+}
+
+const _add = 'POST /api/v1/invites';
+const _again = 'POST /api/v1/invites/kim/resend';
+const _withdraw = 'DELETE /api/v1/invites/kim';
+const _remove = 'DELETE /api/v1/members/noor';
+const _wait = 'Too many invites sent just now. Wait a little and try again.';
+
+Future<void> _untilSaid(Core core) => core.wait(const Duration(milliseconds: 200));
 
 void main() {
   setUpAll(loadFonts);
@@ -266,5 +309,318 @@ void main() {
     await core.wait();
     expect(_inPanel('Loading the members…'), findsNothing);
     expect(_rows(core.tester), ['sam']);
+  });
+
+  screenTest('adding sends the trimmed values, empties the form, focuses the name, says it, and reads again', (
+    core,
+  ) async {
+    final lists = await _open(core);
+    core.server.handlers[_add] = (_) {
+      lists.invites = [kim];
+      return json(201, kim);
+    };
+    await _fill(core, name: '  Kim\u00a0', email: ' kim@example.test ');
+    await _press(core, 'member.add');
+    expect(core.server.sent.last.method, 'GET');
+    final sent = core.server.sent.lastWhere((request) => request.method == 'POST');
+    expect(sent.data, {'name': 'Kim', 'email': 'kim@example.test', 'password': _secret});
+    for (final id in ['member.name', 'member.email', 'member.password']) {
+      expect(_typed(core.tester, id), isEmpty, reason: id);
+    }
+    expect(_hasFocus('field.member.name'), isTrue);
+    expect(_rows(core.tester), ['sam', 'noor', 'kim']);
+    await _untilSaid(core);
+    expect(_said(core.tester), 'Kim invited. Sending the email with the link.');
+  });
+
+  screenTest('adding with a field left empty, or a password too long, says so and sends nothing', (core) async {
+    await _open(core);
+    await _press(core, 'member.add');
+    expect(_inPanel('A name needs at least one visible character, up to 80.'), findsOneWidget);
+    expect(_hasFocus('field.member.name'), isTrue);
+    await core.tester.enterText(_editor('member.name'), 'Kim');
+    await core.wait();
+    expect(_inPanel('A name needs at least one visible character, up to 80.'), findsNothing);
+    await _press(core, 'member.add');
+    expect(_inPanel('That does not look like an email address.'), findsOneWidget);
+    expect(_hasFocus('field.member.email'), isTrue);
+    await _fill(core, word: '');
+    await _press(core, 'member.add');
+    expect(_inPanel('Type your password to go on.'), findsOneWidget);
+    expect(_hasFocus('field.member.password'), isTrue);
+    await _fill(core, word: 'x' * 257);
+    await _press(core, 'member.add');
+    expect(_inPanel('That password is too long. Use at most 256 characters.'), findsOneWidget);
+    expect(core.server.count(_add), 0);
+  });
+
+  for (final (status, code, note, field) in [
+    (422, 'invalid_name', 'Server words.', 'name'),
+    (422, 'invalid_email', 'That does not look like an email address.', 'email'),
+    (409, 'already_invited', 'Already invited. Use Send again on their invite.', 'email'),
+    (409, 'household_full', 'A household holds up to five people for now.', 'email'),
+    (429, 'too_many_requests', _wait, 'email'),
+    (429, 'invite_daily_limit', 'No more invites can be sent from this household today. Try again tomorrow.', 'email'),
+    (429, 'invite_mail_paused', 'Invite emails are paused for a little while. Try again in an hour.', 'email'),
+    (429, 'a_new_limit', _wait, 'email'),
+    (500, 'internal', 'That did not work. Try again in a moment.', 'email'),
+  ]) {
+    screenTest('adding refused ($code): a note at the $field, and what was typed stays', (core) async {
+      await _open(core, more: {_add: (_) => refusal(status, code)});
+      await _fill(core);
+      await _press(core, 'member.add');
+      expect(find.descendant(of: byId('note.field.member.$field'), matching: find.text(note)), findsOneWidget);
+      expect(_hasFocus('field.member.$field'), isTrue);
+      expect(_typed(core.tester, 'member.name'), 'Kim');
+      expect(_typed(core.tester, 'member.email'), 'kim@example.test');
+    });
+  }
+
+  for (final (status, code, note) in [
+    (422, 'wrong_password', "That password isn't right. Check it and try again."),
+    (429, 'too_many_attempts', 'Server words.'),
+  ]) {
+    screenTest('the password refused ($code): it goes and takes the focus, the rest stays, still signed in', (
+      core,
+    ) async {
+      await _open(core, more: {_add: (_) => refusal(status, code)});
+      await _fill(core);
+      await _press(core, 'member.add');
+      expect(find.descendant(of: byId('note.field.member.password'), matching: find.text(note)), findsOneWidget);
+      expect(_typed(core.tester, 'member.password'), isEmpty);
+      expect(_hasFocus('field.member.password'), isTrue);
+      expect(_typed(core.tester, 'member.name'), 'Kim');
+      expect(_typed(core.tester, 'member.email'), 'kim@example.test');
+      expect(_panel, findsOneWidget);
+    });
+  }
+
+  screenTest('one press, one request: Add member twice, then Enter', (core) async {
+    final held = Held();
+    await _open(core, more: {_add: held.call});
+    await _fill(core);
+    await _pressTwice(core, 'member.add');
+    await core.tester.showKeyboard(_editor('member.password'));
+    await core.tester.testTextInput.receiveAction(TextInputAction.go);
+    await core.wait();
+    expect(core.server.count(_add), 1);
+    expect(_isBusy(core.tester, 'member.add'), isTrue);
+    held.answer(json(201, kim));
+    await core.wait();
+    expect(core.server.count(_add), 1);
+    expect(_isBusy(core.tester, 'member.add'), isFalse);
+  });
+
+  screenTest('an invite that is answered late leaves the focus where the owner went on to', (core) async {
+    final held = Held();
+    await _open(core, invites: [robin], more: {_add: held.call});
+    await _fill(core);
+    await _press(core, 'member.add');
+    await _focus(core, 'button.invite.resend.robin');
+    held.answer(json(201, kim));
+    await core.wait();
+    expect(_hasFocus('button.invite.resend.robin'), isTrue);
+  });
+
+  for (final (code, field) in [('household_full', 'email'), ('wrong_password', 'password')]) {
+    screenTest('a refusal that comes late ($code) shows its note and leaves the focus too', (core) async {
+      final held = Held();
+      await _open(core, invites: [robin], more: {_add: held.call});
+      await _fill(core);
+      await _press(core, 'member.add');
+      await _focus(core, 'button.invite.resend.robin');
+      held.answer(refusal(422, code));
+      await core.wait();
+      expect(find.descendant(of: byId('note.field.member.$field'), matching: find.byType(Note)), findsOneWidget);
+      expect(_hasFocus('button.invite.resend.robin'), isTrue);
+    });
+  }
+
+  screenTest('an answer for an earlier session says nothing and reads nothing for the next member', (core) async {
+    final held = Held();
+    await _open(core, more: {_add: held.call});
+    await _fill(core);
+    await _press(core, 'member.add');
+    core.server.handlers['GET /api/v1/me'] = (_) => json(200, member(id: 'bea'));
+    core.server.handlers['POST /api/v1/session'] = (_) => json(200, member(id: 'bea'));
+    core.server.handlers['DELETE /api/v1/session'] = (_) => noContent();
+    await core.done(core.session.signOut());
+    await core.wait();
+    await core.done(core.session.signIn(email: 'bea@example.test', password: 'another'));
+    await core.wait();
+    final reads = core.server.requests.length;
+    held.answer(json(201, kim));
+    await core.wait();
+    await _untilSaid(core);
+    expect(core.server.requests.length, reads);
+    expect(find.textContaining('Kim invited'), findsNothing);
+  });
+
+  screenTest('Send again: one request, the focus stays, and it is said', (core) async {
+    final held = Held();
+    await _open(core, invites: [kim], more: {_again: held.call});
+    await _focus(core, 'button.invite.resend.kim');
+    await _pressTwice(core, 'invite.resend.kim');
+    expect(core.server.count(_again), 1);
+    expect(_isBusy(core.tester, 'invite.resend.kim'), isTrue);
+    expect(_isBusy(core.tester, 'invite.withdraw.kim'), isFalse);
+    held.answer(json(200, kim));
+    await core.wait();
+    await _untilSaid(core);
+    expect(_said(core.tester), 'Sending the invite to Kim again.');
+    expect(_hasFocus('button.invite.resend.kim'), isTrue);
+    expect(core.server.count(_again), 1);
+  });
+
+  for (final (status, code, note) in [
+    (429, 'too_many_requests', _wait),
+    (429, 'invite_daily_limit', 'No more invites can be sent from this household today. Try again tomorrow.'),
+    (404, 'invite_not_found', "That invite isn't waiting anymore."),
+    (500, 'internal', 'That did not work. Try again in a moment.'),
+  ]) {
+    screenTest('Send again refused ($code) says so under the list', (core) async {
+      await _open(core, invites: [kim], more: {_again: (_) => refusal(status, code)});
+      await _press(core, 'invite.resend.kim');
+      expect(find.descendant(of: byId('note.members.invites'), matching: find.text(note)), findsOneWidget);
+    });
+  }
+
+  screenTest('the note under the list is about the latest request only', (core) async {
+    final held = Held();
+    await _open(core, invites: [kim], more: {_again: held.call, _add: (_) => json(201, robin)});
+    await _press(core, 'invite.resend.kim');
+    await _fill(core, name: 'Robin', email: 'robin@example.test');
+    await _press(core, 'member.add');
+    held.answer(refusal(429, 'too_many_requests'));
+    await core.wait();
+    expect(_inPanel(_wait), findsNothing);
+    core.server.handlers[_again] = (_) => refusal(429, 'too_many_requests');
+    await _press(core, 'invite.resend.kim');
+    expect(_inPanel(_wait), findsOneWidget);
+    await _fill(core, name: 'Robin', email: 'robin@example.test');
+    await _press(core, 'member.add');
+    expect(_inPanel(_wait), findsNothing);
+  });
+
+  screenTest('Withdraw: at once, one request, said, and the focus goes to the next invite, then to the name', (
+    core,
+  ) async {
+    final held = Held();
+    final lists = await _open(
+      core,
+      invites: [kim, robin],
+      more: {_withdraw: held.call, 'DELETE /api/v1/invites/robin': (_) => noContent()},
+    );
+    await _pressTwice(core, 'invite.withdraw.kim');
+    expect(byId('dialog.member.remove'), findsNothing);
+    expect(core.server.count(_withdraw), 1);
+    lists.invites = [robin];
+    held.answer(noContent());
+    await core.wait();
+    expect(_rows(core.tester), ['sam', 'noor', 'robin']);
+    expect(_hasFocus('button.invite.resend.robin'), isTrue);
+    await _untilSaid(core);
+    expect(_said(core.tester), 'Invite for Kim withdrawn.');
+    lists.invites = [];
+    await _press(core, 'invite.withdraw.robin');
+    expect(_hasFocus('field.member.name'), isTrue);
+  });
+
+  screenTest('a withdrawal that is answered late leaves the focus where the owner went on to', (core) async {
+    final held = Held();
+    final lists = await _open(core, invites: [kim], more: {_withdraw: held.call});
+    await _press(core, 'invite.withdraw.kim');
+    await core.tester.showKeyboard(_editor('member.email'));
+    await core.wait();
+    lists.invites = [];
+    held.answer(noContent());
+    await core.wait();
+    expect(_rows(core.tester), ['sam', 'noor']);
+    expect(_hasFocus('field.member.email'), isTrue);
+  });
+
+  screenTest('Remove asks first, and Keep sends nothing', (core) async {
+    await _open(core);
+    await _pressTwice(core, 'member.remove.noor');
+    expect(byId('dialog.member.remove'), findsOneWidget);
+    expect(find.text('Remove Noor?'), findsOneWidget);
+    expect(
+      find.text(
+        'Noor will no longer be able to sign in. Their tasks stay, with nobody on them. This cannot be undone.',
+      ),
+      findsOneWidget,
+    );
+    await core.tester.tap(_keyOf('member.remove.keep'));
+    await core.wait();
+    expect(byId('dialog.member.remove'), findsNothing);
+    expect(core.server.count(_remove), 0);
+    expect(_hasFocus('button.member.remove.noor'), isTrue);
+  });
+
+  screenTest('confirmed: one request, the dialog closes, it is said, and the focus goes to the next Remove', (
+    core,
+  ) async {
+    final held = Held();
+    final lists = await _open(core, members: [sam, noor, lee], more: {_remove: held.call});
+    await _press(core, 'member.remove.noor');
+    await core.tester.tap(_keyOf('member.remove.confirm'));
+    await core.tester.tap(_keyOf('member.remove.confirm'));
+    await core.wait();
+    expect(byId('dialog.member.remove'), findsOneWidget);
+    lists.members = [sam, lee];
+    held.answer(noContent());
+    await core.wait();
+    expect(core.server.count(_remove), 1);
+    expect(byId('dialog.member.remove'), findsNothing);
+    expect(_rows(core.tester), ['sam', 'lee']);
+    expect(_hasFocus('button.member.remove.lee'), isTrue);
+    await _untilSaid(core);
+    expect(_said(core.tester), 'Noor removed.');
+  });
+
+  screenTest('a refused removal keeps the dialog, with a note; one already gone counts as removed', (core) async {
+    final lists = await _open(core, more: {_remove: (_) => refusal(500, 'internal')});
+    await _press(core, 'member.remove.noor');
+    await core.tester.tap(_keyOf('member.remove.confirm'));
+    await core.wait();
+    expect(
+      find.descendant(
+        of: byId('dialog.member.remove'),
+        matching: find.text('That did not work. Try again in a moment.'),
+      ),
+      findsOneWidget,
+    );
+    core.server.handlers[_remove] = (_) => refusal(404, 'member_not_found');
+    lists.members = [sam];
+    await core.tester.tap(_keyOf('member.remove.confirm'));
+    await core.wait();
+    expect(byId('dialog.member.remove'), findsNothing);
+    expect(_rows(core.tester), ['sam']);
+    expect(_hasFocus('field.member.name'), isTrue);
+  });
+
+  screenTest('a member removed elsewhere closes the dialog about them, but not before an answer on its way', (
+    core,
+  ) async {
+    final held = Held();
+    final lists = await _open(core, members: [sam, noor, lee], more: {_remove: held.call});
+    await _press(core, 'member.remove.lee');
+    lists.members = [sam, noor];
+    core.socket.say('members.changed');
+    await core.wait();
+    expect(byId('dialog.member.remove'), findsNothing);
+    expect(_hasFocus('field.member.name'), isTrue);
+
+    await _press(core, 'member.remove.noor');
+    await core.tester.tap(_keyOf('member.remove.confirm'));
+    await core.wait();
+    lists.members = [sam];
+    core.socket.say('members.changed');
+    await core.wait();
+    expect(byId('dialog.member.remove'), findsOneWidget);
+    held.answer(refusal(503, 'unavailable'));
+    await core.wait();
+    expect(byId('dialog.member.remove'), findsNothing);
+    expect(_hasFocus('field.member.name'), isTrue);
   });
 }

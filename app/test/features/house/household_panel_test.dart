@@ -49,6 +49,66 @@ void main() {
     expect(core.server.requests.where((request) => request.startsWith('PATCH')), isEmpty);
   });
 
+  const patch = 'PATCH /api/v1/household';
+  Future<void> chooseTokyo(Core core) async {
+    await press(core, 'button.time-zone.change');
+    await press(core, 'select.time-zone');
+    await press(core, 'select.time-zone.Asia/Tokyo');
+    await press(core, 'button.time-zone.save');
+  }
+
+  screenTest('a new zone asks once; two presses send one request; then it is announced and Change has the focus', (
+    core,
+  ) async {
+    final held = Held();
+    core.server.handlers[patch] = held.call;
+    await openApp(core, '/house', me: me());
+    await chooseTokyo(core);
+    expect(find.text('Change the time zone to Tokyo?'), findsOneWidget);
+    expect(hasFocus(core, 'button.time-zone.keep'), isTrue);
+    expect(core.server.count(patch), 0);
+
+    await core.tester.tap(byId('button.time-zone.confirm'));
+    await core.tester.tap(byId('button.time-zone.confirm'), warnIfMissed: false);
+    await core.wait();
+    expect(core.server.count(patch), 1);
+    expect(core.server.sent.last.data, {'time_zone': 'Asia/Tokyo'});
+
+    core.server.handlers['GET /api/v1/me'] = (_) => json(200, me(version: 2, timeZone: 'Asia/Tokyo'));
+    held.answer(json(200, {'id': 'home', 'time_zone': 'Asia/Tokyo'}));
+    await core.wait();
+    expect(byId('dialog.time-zone'), findsNothing);
+    expect(byId('select.time-zone'), findsNothing);
+    expect(line('Time zone: Tokyo'), findsOneWidget);
+    expect(hasFocus(core, 'button.time-zone.change'), isTrue);
+    await core.wait(const Duration(milliseconds: 100));
+    expect(core.tester.getSemantics(byId('said.time-zone')).label, 'Time zone changed to Tokyo.');
+  });
+
+  screenTest('Keep sends nothing and leaves the picker with the choice', (core) async {
+    await openApp(core, '/house', me: me());
+    await chooseTokyo(core);
+    await press(core, 'button.time-zone.keep');
+    expect(core.tester.getSemantics(byId('select.time-zone')).value, 'Asia/Tokyo');
+    expect(core.server.count(patch), 0);
+  });
+
+  for (final (name, answer, words) in [
+    ('a refusal', () => refusal(422, 'invalid_time_zone'), 'Server words.'),
+    ('a server error', () => refusal(500, 'internal'), 'That could not be saved. Try again in a moment.'),
+  ]) {
+    screenTest('$name closes the dialog and stands in the panel; the picker keeps the choice', (core) async {
+      core.server.handlers[patch] = (_) => answer();
+      await openApp(core, '/house', me: me());
+      await chooseTokyo(core);
+      await press(core, 'button.time-zone.confirm');
+      expect(byId('dialog.time-zone'), findsNothing);
+      expect(find.descendant(of: byId('note.time-zone'), matching: find.text(words)), findsOneWidget);
+      expect(core.tester.getSemantics(byId('select.time-zone')).value, 'Asia/Tokyo');
+      expect(line('Time zone: Paris'), findsOneWidget);
+    });
+  }
+
   screenTest('a time zone changed in another window shows here', (core) async {
     await openApp(core, '/house', me: me());
     core.server.handlers['GET /api/v1/me'] = (_) => json(200, me(version: 2, timeZone: 'Asia/Tokyo'));

@@ -111,7 +111,7 @@ void main() {
     screenTest('it starts with Read-only, 90 days and every tool that reads', (core) async {
       await open(core);
       expect(core.tester.getSemantics(byId('choice.token.access.read')), isSemantics(isChecked: true));
-      expect(core.tester.getSemantics(byId('choice.token.days.90')), isSemantics(isChecked: true));
+      expect(core.tester.getSemantics(byId('choice.token.days.days90')), isSemantics(isChecked: true));
       expect(find.text('3 tools chosen'), findsOneWidget);
       final name = core.tester.getTopLeft(byId('field.token.name')).dy;
       final password = core.tester.getTopLeft(byId('field.token.password')).dy;

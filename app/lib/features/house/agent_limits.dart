@@ -1,13 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/gen/homeganizr_api.dart';
+import '../../core/form/shared_note.dart';
 import '../../core/format/format.dart';
 import '../../core/l10n/l10n.dart';
+import '../../core/query/write.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
 import 'agent_queries.dart';
 import 'agent_section.dart';
+import 'agent_writes.dart';
+import 'parts/announcer.dart';
 import 'parts/keep_focus.dart';
 import 'parts/list_read.dart';
 import 'tool_labels.dart';
@@ -23,11 +29,15 @@ class AgentLimits extends ConsumerStatefulWidget {
 
 class _AgentLimitsState extends ConsumerState<AgentLimits> {
   final _place = FocusPlace.placeNode('what agents may do');
+  final _announcer = Announcer();
+  final _note = SharedNote();
   bool _open = false;
 
   @override
   void dispose() {
     _place.dispose();
+    _announcer.dispose();
+    _note.dispose();
     super.dispose();
   }
 
@@ -41,13 +51,28 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
       children: [
         ListRead(
           id: 'agent-limits',
-          answer: ref.watch(agentLimitsStateProvider),
+          answer: ref.watch(agentLimitsStateProvider).withChanges(ref.watch(agentLimitChangesProvider)),
           loading: texts.agentsLimitsLoading,
           failed: texts.agentsLimitsLoadFailed,
           retry: texts.agentsLimitsRetry,
           onRetry: () => ref.read(agentLimitsStateProvider.notifier).tryAgain(),
           place: _place,
-          builder: _limits,
+          builder: (context, limits) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _limits(context, limits),
+              ListenableBuilder(
+                listenable: _note,
+                builder: (context, _) => NoteRegion(
+                  id: 'agents',
+                  gap: ArcadeSpace.s3,
+                  child: _note.words == null ? null : Note(_note.words!, look: NoteLook.field),
+                ),
+              ),
+              AnnouncerRegion(_announcer, id: 'agent-limits'),
+            ],
+          ),
         ),
       ],
     );
@@ -63,7 +88,14 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
       spacing: ArcadeSpace.s3,
       children: [
         if (owner) ...[
-          ArcadeToggle(id: 'agents', label: texts.agentsLimitsMasterSwitch, value: settings.enabled, onChanged: (_) {}),
+          _LimitSwitch(
+            id: 'agents',
+            label: texts.agentsLimitsMasterSwitch,
+            value: settings.enabled,
+            note: _note,
+            send: (on) => ref.read(agentWritesProvider).switchAccess(on: on),
+            onDone: (on) => _announcer.say(on ? texts.agentsLimitsAnnounceOn : texts.agentsLimitsAnnounceOff),
+          ),
           if (!settings.enabled) ArcadeText(texts.agentsLimitsOffLine, style: context.type.body),
         ] else ...[
           ArcadeText(settings.enabled ? texts.agentsLimitsOnLine : texts.agentsLimitsOffLine, style: context.type.body),
@@ -92,12 +124,19 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
                       ? Align(
                           key: ValueKey(tool.name),
                           alignment: AlignmentDirectional.centerStart,
-                          child: ArcadeToggle(
+                          child: _LimitSwitch(
                             id: 'agents.tool.${tool.name}',
                             label: toolLabel(texts, tool.name),
                             value: !off.contains(tool.name),
                             dimmed: !settings.enabled,
-                            onChanged: (_) {},
+                            note: _note,
+                            send: (on) => ref.read(agentWritesProvider).switchTool(tool.name, on: on),
+                            onDone: (on) {
+                              final name = toolLabel(texts, tool.name);
+                              _announcer.say(
+                                on ? texts.agentsLimitsToolOn(tool: name) : texts.agentsLimitsToolOff(tool: name),
+                              );
+                            },
                           ),
                         )
                       : _ToolLine(
@@ -122,6 +161,69 @@ class _AgentLimitsState extends ConsumerState<AgentLimits> {
         : texts.agentsLimitsSomeOff(tools: ref.watch(formatProvider).list(names));
     return '$tools ${texts.agentsLimitsOwnerOnly}';
   }
+}
+
+/// A switch that saves at once. It is busy alone: the others can be pressed meanwhile.
+class _LimitSwitch extends StatefulWidget {
+  const _LimitSwitch({
+    required this.id,
+    required this.label,
+    required this.value,
+    this.dimmed = false,
+    required this.note,
+    required this.send,
+    required this.onDone,
+  });
+
+  final String id;
+  final String label;
+  final bool value;
+  final bool dimmed;
+  final SharedNote note;
+  final Future<Outcome<Object?>> Function(bool on) send;
+  final ValueChanged<bool> onDone;
+
+  @override
+  State<_LimitSwitch> createState() => _LimitSwitchState();
+}
+
+class _LimitSwitchState extends State<_LimitSwitch> {
+  final _saving = OnceGuard();
+
+  @override
+  void dispose() {
+    _saving.dispose();
+    super.dispose();
+  }
+
+  void _change(bool on) => unawaited(
+    _saving.run(() async {
+      final failed = context.l10n.agentsLimitsNoteFailed;
+      final onDone = widget.onDone;
+      final say = widget.note.start();
+      switch (await widget.send(on)) {
+        case Done():
+          onDone(on);
+        case Refused(:final words):
+          say(words ?? failed);
+        case Dropped():
+      }
+    }),
+  );
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([_saving, widget.note]),
+    builder: (context, _) => ArcadeToggle(
+      id: widget.id,
+      label: widget.label,
+      value: widget.value,
+      dimmed: widget.dimmed,
+      busy: _saving.busy,
+      hint: widget.note.words,
+      onChanged: _change,
+    ),
+  );
 }
 
 /// A tool and whether it is allowed, for a member who cannot change it.

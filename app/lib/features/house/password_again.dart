@@ -2,42 +2,28 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../core/l10n/l10n.dart';
+import '../../core/query/write.dart';
 import '../../design/design.dart';
 
 /// The longest password that the API takes, counted in characters as it counts them.
 const maxPasswordLength = 256;
 
-/// What the note at the password field says. It is worded when it is drawn.
-sealed class PasswordProblem {
-  const PasswordProblem();
+/// What is wrong with [password] before it is sent, or null when it can go.
+String? passwordProblem(AppLocalizations texts, String password) => password.isEmpty
+    ? texts.passwordAgainNeeded
+    : password.runes.length > maxPasswordLength
+    ? texts.screensCreatePasswordLong(max: '$maxPasswordLength')
+    : null;
 
-  /// What is wrong with [password] before it is sent, or null when it can go.
-  static PasswordProblem? before(String password) => password.isEmpty
-      ? const PasswordNeeded()
-      : password.runes.length > maxPasswordLength
-      ? const PasswordTooLong()
-      : null;
-}
-
-final class PasswordNeeded extends PasswordProblem {
-  const PasswordNeeded();
-}
-
-final class PasswordTooLong extends PasswordProblem {
-  const PasswordTooLong();
-}
-
-/// The server refused it.
-final class PasswordWrong extends PasswordProblem {
-  const PasswordWrong();
-}
-
-/// The server's own words, for a wait after too many tries.
-final class PasswordRefused extends PasswordProblem {
-  const PasswordRefused(this.text);
-
-  final String text;
-}
+/// What the server said about the password, or null when it refused something else. Empty the field then: the other
+/// fields stay.
+String? passwordRefusal(AppLocalizations texts, Refused<Object?> refused, {required String failed}) =>
+    switch (refused.code) {
+      'wrong_password' => texts.passwordAgainWrong,
+      // A wait after too many tries, in the server's own words.
+      'too_many_attempts' => refused.words ?? failed,
+      _ => null,
+    };
 
 /// "Your password", asked again by the forms that open a new way into the household (a token, an invite): the last
 /// field of the form.
@@ -50,7 +36,7 @@ class PasswordAgain extends StatelessWidget {
     required this.id,
     required this.controller,
     required this.focusNode,
-    required this.problem,
+    required this.error,
     required this.busy,
     required this.onChanged,
     required this.onSubmitted,
@@ -60,12 +46,14 @@ class PasswordAgain extends StatelessWidget {
   final String id;
   final TextEditingController controller;
   final FocusNode focusNode;
-  final PasswordProblem? problem;
+
+  /// What the note at the field says: `FormProblem.at`.
+  final String? error;
 
   /// The form's request is on its way: the field keeps the focus and does not change.
   final bool busy;
 
-  /// Something was typed: take the [problem] away.
+  /// Something was typed: `FormProblem.changed`.
   final VoidCallback onChanged;
 
   /// Enter. The field has the focus again when this is called.
@@ -85,13 +73,7 @@ class PasswordAgain extends StatelessWidget {
       autofillHints: const [AutofillHints.password],
       textInputAction: TextInputAction.go,
       busy: busy,
-      error: switch (problem) {
-        null => null,
-        PasswordNeeded() => texts.passwordAgainNeeded,
-        PasswordTooLong() => texts.screensCreatePasswordLong(max: '$maxPasswordLength'),
-        PasswordWrong() => texts.passwordAgainWrong,
-        PasswordRefused(:final text) => text,
-      },
+      error: error,
       onChanged: (_) => onChanged(),
       onSubmitted: (_) {
         // Flutter takes the focus away from a field at Enter; a browser does not.

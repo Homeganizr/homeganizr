@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/l10n.dart';
 import '../../core/l10n/language.dart';
 import '../../design/design.dart';
+import 'settings_writes.dart';
 
 /// "Language": one key for each language, named in that language.
 class LanguagePanel extends ConsumerWidget {
@@ -31,8 +34,7 @@ class LanguagePanel extends ConsumerWidget {
             hideLegend: true,
             value: ref.watch(currentLanguageProvider).languageCode,
             options: [for (final MapEntry(key: code, value: name) in _names.entries) SegmentedOption(code, name)],
-            // The save is not built yet.
-            onChanged: (_) {},
+            onChanged: (code) => unawaited(ref.read(settingsWritesProvider).language(code)),
           ),
         ],
       ),

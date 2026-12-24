@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/core/form/form_problem.dart';
 
@@ -20,5 +21,29 @@ void main() {
     expect((problem.at(_Field.notes), problem.general), (null, 'It was not saved.'));
     problem.clear();
     expect(problem.general, isNull);
+  });
+
+  testWidgets('the focus goes to the field, unless the person has gone on to something else', (tester) async {
+    final problem = FormProblem(_Field.values);
+    final elsewhere = FocusNode();
+    addTearDown(problem.dispose);
+    addTearDown(elsewhere.dispose);
+    await tester.pumpWidget(
+      Column(
+        children: [
+          Focus(focusNode: problem.node(_Field.name), child: const SizedBox()),
+          Focus(focusNode: elsewhere, child: const SizedBox()),
+        ],
+      ),
+    );
+    elsewhere.requestFocus();
+    await tester.pump();
+    problem.show('Too long.', _Field.name, false);
+    await tester.pump();
+    expect(problem.at(_Field.name), 'Too long.');
+    expect(elsewhere.hasFocus, isTrue);
+    problem.show('Too long.', _Field.name);
+    await tester.pump();
+    expect(problem.node(_Field.name).hasFocus, isTrue);
   });
 }

@@ -1,10 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/gen/homeganizr_api.dart';
 import '../../core/l10n/l10n.dart';
+import '../../core/query/confirm_write.dart';
+import '../../core/query/query.dart';
+import '../../core/query/write.dart';
 import '../../design/design.dart';
 import 'devices_query.dart';
+import 'devices_writes.dart';
+import 'parts/announcer.dart';
 import 'parts/day_label.dart';
 import 'parts/keep_focus.dart';
 import 'parts/list_read.dart';
@@ -48,17 +55,125 @@ class DevicesPanel extends ConsumerStatefulWidget {
 
 class _DevicesPanelState extends ConsumerState<DevicesPanel> {
   final _place = FocusPlace.placeNode('devices');
+  final _announcer = Announcer();
+
+  /// The "Remove" keys, by device.
+  final _nodes = <String, FocusNode>{};
+
+  /// The device that the member last chose to remove. Its key can go while the dialog still has the keyboard.
+  String? _removing;
+
+  /// What the server said about the last request, when the dialog has closed.
+  String? _note;
+  bool _othersSignedOut = false;
 
   @override
   void dispose() {
     _place.dispose();
+    _announcer.dispose();
+    for (final node in _nodes.values) {
+      node.dispose();
+    }
     super.dispose();
+  }
+
+  FocusNode _node(String id) => _nodes.putIfAbsent(id, () => FocusNode(debugLabel: 'remove $id'));
+
+  /// The devices with a "Remove" key, in their order.
+  static List<String> _others(List<Device>? devices) => [
+    for (final device in devices ?? const <Device>[])
+      if (!device.current) device.id,
+  ];
+
+  /// The key after that of [id], or else before it. The panel when there is none.
+  FocusNode _nextTo(String id, List<String> was, List<String> now) {
+    final at = was.indexOf(id);
+    for (final other in [...was.skip(at + 1), ...was.take(at).toList().reversed]) {
+      if (now.contains(other)) return _node(other);
+    }
+    return _place;
+  }
+
+  void _onDevices(Answer<List<Device>>? before, Answer<List<Device>> after) {
+    if (after.data == null || identical(after.data, before?.data)) return;
+    final was = _others(before?.data);
+    final now = _others(after.data);
+    // "Signed out everywhere else" says that there is no other device.
+    if (now.length > was.length) setState(() => _othersSignedOut = false);
+    for (final id in was) {
+      if (now.contains(id)) continue;
+      final node = _node(id);
+      if (node.hasPrimaryFocus) {
+        _nextTo(id, was, now).requestFocus();
+      } else if (id == _removing) {
+        moveKeyboard(_nextTo(id, was, now), scope: node);
+      }
+    }
+  }
+
+  /// [row] is the context of the device's row: the dialog closes when the device goes meanwhile.
+  Future<void> _remove(BuildContext row, Device device, String name, String lastUsed) async {
+    final texts = context.l10n;
+    setState(() => _note = null);
+    final was = _others(ref.read(myDevicesProvider).data);
+    await confirmWrite(
+      row,
+      id: 'remove-device',
+      barLabel: texts.devicesRemoveBar,
+      title: texts.devicesRemoveTitle(name: name),
+      text: '${texts.devicesRemoveWhen(date: DayLabel.together(lastUsed))}\n${texts.devicesRemoveText}',
+      keepLabel: texts.devicesKeepKey,
+      confirmLabel: texts.devicesRemoveConfirmKey,
+      failedText: texts.devicesNoteFailed,
+      send: () async {
+        _removing = device.id;
+        setState(() => _othersSignedOut = false);
+        final outcome = await ref.read(deviceWritesProvider).remove(device.id);
+        if (!mounted) return outcome;
+        switch (outcome) {
+          case Done():
+            _announcer.say(texts.devicesRemovedSaid(name: name));
+          case Refused(code: 'current_device', :final words):
+            // There is nothing more to ask: the list is read again and has no such key.
+            setState(() => _note = words ?? texts.devicesNoteFailed);
+            return const Dropped<void>();
+          case Refused() || Dropped():
+        }
+        return outcome;
+      },
+    );
+    if (!mounted) return;
+    final now = _others(ref.read(myDevicesProvider).data);
+    if (!now.contains(device.id)) moveKeyboard(_nextTo(device.id, was, now), scope: _node(device.id));
+  }
+
+  Future<void> _signOutOthers() async {
+    final texts = context.l10n;
+    setState(() {
+      _note = null;
+      _othersSignedOut = false;
+    });
+    final done = await confirmWrite(
+      context,
+      id: 'sign-out-others',
+      barLabel: texts.devicesSignOutOthersKey,
+      title: texts.devicesSignOutOthersTitle,
+      text: texts.devicesSignOutOthersText,
+      keepLabel: texts.devicesSignOutOthersKeep,
+      confirmLabel: texts.devicesSignOutOthersKey,
+      failedText: texts.devicesNoteFailed,
+      send: () => ref.read(deviceWritesProvider).signOutOthers(),
+    );
+    if (!done || !mounted) return;
+    setState(() => _othersSignedOut = true);
+    _announcer.say(texts.devicesSignedOutOthers);
   }
 
   @override
   Widget build(BuildContext context) {
     final texts = context.l10n;
     final answer = ref.watch(myDevicesProvider);
+    ref.listen(myDevicesProvider, _onDevices);
     return Panel(
       id: 'devices',
       number: widget.number,
@@ -76,7 +191,7 @@ class _DevicesPanelState extends ConsumerState<DevicesPanel> {
               retry: texts.devicesRetry,
               onRetry: ref.read(myDevicesProvider.notifier).tryAgain,
               place: _place,
-              builder: (context, devices) => _DeviceList(devices),
+              builder: (context, devices) => _DeviceList(devices, removeNode: _node, onRemove: _remove),
             ),
             // It needs no list, so it is there while the list loads and when it could not be read.
             Padding(
@@ -87,11 +202,21 @@ class _DevicesPanelState extends ConsumerState<DevicesPanel> {
                   id: 'devices.sign-out-others',
                   label: texts.devicesSignOutOthersKey,
                   size: ButtonSize.sm,
-                  // Not built yet: the question and the request.
-                  onPressed: null,
+                  onPressed: () => unawaited(_signOutOthers()),
                 ),
               ),
             ),
+            NoteRegion(
+              id: 'devices.answer',
+              gap: ArcadeSpace.s2,
+              child: _note == null ? null : Note(_note!, look: NoteLook.field),
+            ),
+            if (_othersSignedOut)
+              Padding(
+                padding: const EdgeInsets.only(top: ArcadeSpace.s2),
+                child: ArcadeText(texts.devicesSignedOutOthers, style: context.type.bodyDim),
+              ),
+            AnnouncerRegion(_announcer, id: 'devices'),
           ],
         ),
       ),
@@ -99,10 +224,14 @@ class _DevicesPanelState extends ConsumerState<DevicesPanel> {
   }
 }
 
+typedef _OnRemove = void Function(BuildContext row, Device device, String name, String lastUsed);
+
 class _DeviceList extends ConsumerWidget {
-  const _DeviceList(this.devices);
+  const _DeviceList(this.devices, {required this.removeNode, required this.onRemove});
 
   final List<Device> devices;
+  final FocusNode Function(String id) removeNode;
+  final _OnRemove onRemove;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -121,6 +250,8 @@ class _DeviceList extends ConsumerWidget {
                   device: device,
                   name: deviceName(texts, device),
                   lastUsed: day.dayMonth(device.lastUsedAt),
+                  removeNode: device.current ? null : removeNode(device.id),
+                  onRemove: onRemove,
                 ),
             ],
           ),
@@ -131,13 +262,22 @@ class _DeviceList extends ConsumerWidget {
 }
 
 class _DeviceRow extends StatelessWidget {
-  const _DeviceRow({super.key, required this.device, required this.name, required this.lastUsed});
+  const _DeviceRow({
+    super.key,
+    required this.device,
+    required this.name,
+    required this.lastUsed,
+    required this.removeNode,
+    required this.onRemove,
+  });
 
   final Device device;
   final String name;
 
   /// "12 December"
   final String lastUsed;
+  final FocusNode? removeNode;
+  final _OnRemove onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -159,8 +299,8 @@ class _DeviceRow extends StatelessWidget {
             semanticLabel: texts.devicesRemoveName(name: name, date: lastUsed),
             variant: ButtonVariant.discard,
             size: ButtonSize.sm,
-            // Not built yet: the question and the request.
-            onPressed: null,
+            focusNode: removeNode,
+            onPressed: () => onRemove(context, device, name, lastUsed),
           ),
       ],
     );

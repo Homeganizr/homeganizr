@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/l10n/l10n.dart';
+import '../../core/query/write.dart';
 import '../../core/session/session.dart';
 import '../../design/design.dart';
 import 'agent_limits.dart';
+import 'parts/announcer.dart';
 import 'parts/keep_focus.dart';
+import 'settings_writes.dart';
 import 'time_zones.dart';
 
 /// "Household": what belongs to the household as a whole. The owner has the controls; every other member reads the same
@@ -38,31 +43,71 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
   final _change = FocusNode(debugLabel: 'change the time zone');
   final _select = FocusNode(debugLabel: 'time zones');
 
+  final _announcer = Announcer();
+  final _asking = OnceGuard();
+
   /// The zone in the open picker, or null while it is closed.
   String? _chosen;
+
+  /// Why the last save was refused.
+  String? _problem;
 
   @override
   void dispose() {
     _place.dispose();
     _change.dispose();
     _select.dispose();
+    _announcer.dispose();
+    _asking.dispose();
     super.dispose();
   }
 
   void _open(String current) {
-    setState(() => _chosen = current);
+    setState(() {
+      _chosen = current;
+      _problem = null;
+    });
     moveKeyboard(_select, scope: _place);
   }
 
   void _close() {
-    setState(() => _chosen = null);
+    setState(() {
+      _chosen = null;
+      _problem = null;
+    });
     moveKeyboard(_change, scope: _place);
   }
 
-  void _save(String current) {
+  Future<void> _save(String current) async {
+    final zone = _chosen!;
+    setState(() => _problem = null);
     // The household has this zone already: nothing to ask.
-    if (_chosen == current) _close();
-    // Another zone asks first and is then saved. The save is not built yet.
+    if (zone == current) return _close();
+    final texts = context.l10n;
+    final city = zoneCity(zone);
+    // Not `confirmWrite`: a refusal closes this dialog and stands beside the picker, where another zone can be chosen.
+    Outcome<Object?>? outcome;
+    await showConfirmation(
+      context,
+      id: 'time-zone',
+      barLabel: texts.householdConfirmBar,
+      title: texts.householdConfirmTitle(zone: city),
+      text: texts.householdConfirmText(zone: city),
+      keepLabel: texts.householdKeepKey(zone: zoneCity(current)),
+      confirmLabel: texts.householdConfirmKey,
+      confirmLook: ButtonVariant.primary,
+      onConfirm: () async => outcome = await ref.read(settingsWritesProvider).timeZone(zone),
+      errorText: (_) => texts.householdNoteFailed,
+    );
+    if (!mounted) return;
+    switch (outcome) {
+      case Done():
+        _announcer.say(context.l10n.householdChanged(zone: city));
+        _close();
+      case Refused(:final words):
+        setState(() => _problem = words ?? context.l10n.householdNoteFailed);
+      case Dropped() || null:
+    }
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -85,7 +130,6 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
       node: _place,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: ArcadeSpace.s3,
         children: [
           TimeZoneRow(
             // The city ends the line in every language.
@@ -104,7 +148,8 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
                   )
                 : null,
           ),
-          if (me.member.owner && chosen != null)
+          if (me.member.owner && chosen != null) ...[
+            const SizedBox(height: ArcadeSpace.s3),
             Focus(
               canRequestFocus: false,
               skipTraversal: true,
@@ -128,7 +173,7 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
                           label: texts.householdSaveKey,
                           variant: ButtonVariant.primary,
                           size: ButtonSize.sm,
-                          onPressed: () => _save(current),
+                          onPressed: () => unawaited(_asking.run(() => _save(current))),
                         ),
                         ArcadeButton(
                           id: 'time-zone.cancel',
@@ -142,6 +187,13 @@ class _TimeZoneSectionState extends ConsumerState<_TimeZoneSection> {
                 ],
               ),
             ),
+          ],
+          NoteRegion(
+            id: 'time-zone',
+            gap: ArcadeSpace.s3,
+            child: _problem == null ? null : Note(_problem!, look: NoteLook.field),
+          ),
+          AnnouncerRegion(_announcer, id: 'time-zone'),
         ],
       ),
     );

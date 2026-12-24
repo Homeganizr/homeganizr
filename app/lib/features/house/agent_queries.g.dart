@@ -53,7 +53,7 @@ final class AgentLimitsStateProvider
   }
 }
 
-String _$agentLimitsStateHash() => r'425f37f1782bf2d4546bbed59dd31e1396357580';
+String _$agentLimitsStateHash() => r'67cfa2df6cd5d67de7ac349114c720fefc68ea6b';
 
 /// What the household lets agents do, with the list of all the tools.
 ///
