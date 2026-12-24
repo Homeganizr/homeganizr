@@ -38,7 +38,6 @@ BACKEND_PORT = "{{ env.BACKEND_PORT | default(value='8080') }}"
 METRICS_PORT = "{{ env.METRICS_PORT | default(value='9090') }}"
 # The app in development (mise run dev): the one address to open. The links of emails lead there too.
 APP_PORT = "{{ env.APP_PORT | default(value='5180') }}"
-E2E_PORT = "{{ env.E2E_PORT | default(value='5199') }}"
 MAILPIT_SMTP_PORT = "{{ env.MAILPIT_SMTP_PORT | default(value='1025') }}"
 MAILPIT_WEB_PORT = "{{ env.MAILPIT_WEB_PORT | default(value='8025') }}"
 S3_PORT = "{{ env.S3_PORT | default(value='7070') }}"
@@ -69,20 +68,15 @@ FLUTTER_SUPPRESS_ANALYTICS = "true"
 DASH__SUPPRESS_ANALYTICS = "true"
 
 [tasks.setup]
-description = "Enable git hooks and Git LFS, fetch LFS files, install the web and the Flutter app's dependencies"
+description = "Enable git hooks and Git LFS, fetch LFS files, install the dependencies of the Flutter app and of the browser tests"
 run = [
   "git config core.hooksPath .githooks",
   "git lfs install --local --skip-repo",
   "git lfs pull",
-  "mise run setup:web",
   "mise run setup:e2e",
   "mise run app:setup",
   "mise run worktree:env",
 ]
-
-[tasks."setup:web"]
-description = "Install the web dependencies (npm ci). The part of setup that CI jobs without Go and without hooks run on their own"
-run = "npm --prefix web ci"
 
 [tasks."setup:e2e"]
 description = "Install what the browser tests need (npm ci in e2e/)"
@@ -102,7 +96,7 @@ depends = ["worktree:guard"]
 run = "cd backend && go run ./tools/worktreeenv clean"
 
 [tasks.generate]
-description = "Generate server code, MCP tools, sqlc code, client types and the Flutter app's code"
+description = "Generate server code, MCP tools, sqlc code and the Flutter app's code"
 run = [
   "oapi-codegen -config api/oapi-codegen.yaml api/openapi.yaml",
   "cd backend && go run ./tools/mcpgen -catalog internal/toolcatalog/catalog_gen.go",
@@ -113,7 +107,6 @@ run = [
   "cd backend && go run ./tools/repogen",
   # Our own error texts, after every other generator (their output is read too).
   "cd backend && go run ./tools/errgen",
-  "npm --prefix web run generate",
   # Last: the Flutter app's client and texts (app/lib/**/gen, *.g.dart, *.freezed.dart).
   "mise run app:generate",
 ]
@@ -182,7 +175,7 @@ run = [
 ]
 
 [tasks."build:web"]
-description = "Build the Flutter app for the web, release mode (app/build/web), and copy it into backend/internal/webui/dist, where go:embed reads it (git-ignored)"
+description = "Build the Flutter app for the web, release mode (app/build/web), then copy it into backend/internal/webui/dist, where go:embed reads it (git-ignored)"
 run = [
   { task = "app:build" },
   "find backend/internal/webui/dist -mindepth 1 ! -name .gitkeep -delete",
@@ -190,12 +183,12 @@ run = [
 ]
 
 [tasks.test]
-description = "Run the backend, web and Flutter app tests (test:go, test:web, then app:test; the first failure stops the run)"
+description = "Run the backend, Flutter app and CI script tests (test:go, app:test, then test:scripts; the first failure stops the run)"
 # A run list, not depends: depends would run both at once with their output mixed. Same order and failure semantics as before.
 run = [
   { task = "test:go" },
-  { task = "test:web" },
   { task = "app:test" },
+  { task = "test:scripts" },
 ]
 
 [tasks."test:go"]
@@ -203,27 +196,21 @@ description = "Run the backend tests (against the PostgreSQL that mise run db:up
 depends = ["worktree:guard"]
 run = "cd backend && gotestsum --format pkgname -- ./..."
 
-[tasks."test:web"]
-description = "Run the web unit tests"
-run = "npm --prefix web test"
-
 [tasks."test:scripts"]
 description = "Run the unit tests of the CI scripts (.github/scripts, node:test, no dependency)"
 run = "node --test '.github/scripts/**/*.test.mjs'"
 
 [tasks.fmt]
-description = "Format web sources and configuration with Prettier, and the Flutter app with dart format"
+description = "Format the browser tests with Prettier, and the Flutter app with dart format"
 run = [
-  "npm --prefix web run prettier -- --write",
   "npm --prefix e2e run prettier -- --write",
   { task = "app:fmt" },
 ]
 
 [tasks.lint]
-description = "Lint the backend, the web app and the Flutter app (lint:go, lint:web, lint:e2e, then app:lint; the first failure stops the run)"
+description = "Lint the backend, the browser tests and the Flutter app (lint:go, lint:e2e, then app:lint; the first failure stops the run)"
 run = [
   { task = "lint:go" },
-  { task = "lint:web" },
   { task = "lint:e2e" },
   { task = "app:lint" },
 ]
@@ -231,14 +218,6 @@ run = [
 [tasks."lint:go"]
 description = "Lint the backend"
 run = "cd backend && golangci-lint run ./..."
-
-[tasks."lint:web"]
-description = "Check web formatting, lint the code and type-check it"
-run = [
-  "npm --prefix web run prettier -- --check",
-  "npm --prefix web run lint",
-  "npm --prefix web run typecheck",
-]
 
 [tasks."lint:e2e"]
 description = "Check the browser tests' formatting and types"
@@ -251,7 +230,7 @@ run = [
 description = "Regenerate and fail if generated files change (content hash and git diff) or a storage stub remains"
 run = """
 set -e
-gen='backend/internal/api/gen backend/internal/store/postgres/gen web/src/api/gen app/lib/core/api/gen app/lib/core/l10n/gen backend/internal/mcp/fixture/gen backend/internal/mcp/fixture/tools_gen.go'
+gen='backend/internal/api/gen backend/internal/store/postgres/gen app/lib/core/api/gen app/lib/core/l10n/gen backend/internal/mcp/fixture/gen backend/internal/mcp/fixture/tools_gen.go'
 # every *_gen.go directly in a backend/internal package or in a backend/internal/store package: repogen's layers and mcpgen's backend/internal/mcp/tools_gen.go
 repogen() { find backend/internal backend/internal/store -maxdepth 2 -name '*_gen.go' | sort -u; }
 # build_runner writes its output beside each source of the Flutter app
@@ -313,7 +292,7 @@ run = [
 ]
 
 [tasks."app:build"]
-description = "Build the Flutter app for the web, release mode (app/build/web)"
+description = "Build the Flutter app for the web, release mode (app/build/web), and leave the server's copy alone: what app:serve serves"
 # The version is the server's own (see build): the app compares the two to tell that a new version is out.
 run = "app/tool/release.sh \"${HOMEGANIZR_VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}\""
 
@@ -352,7 +331,7 @@ dir = "backend"
 run = "govulncheck ./..."
 
 [tasks."e2e:install"]
-description = "Download the browser of the browser tests into e2e/node_modules (project-local, run once)"
+description = "Download the browser of the browser tests into e2e/node_modules (project-local; setup empties that folder, so run it again after)"
 run = "npm --prefix e2e run e2e:install"
 
 [tasks.e2e]

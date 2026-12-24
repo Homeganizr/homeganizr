@@ -52,7 +52,7 @@ const (
 )
 
 // portNames are the port variables of a block, in port order.
-var portNames = []string{"POSTGRES_PORT", "VALKEY_PORT", "BACKEND_PORT", "METRICS_PORT", "APP_PORT", "E2E_PORT", "MAILPIT_SMTP_PORT", "MAILPIT_WEB_PORT", "S3_PORT"}
+var portNames = []string{"POSTGRES_PORT", "VALKEY_PORT", "BACKEND_PORT", "METRICS_PORT", "APP_PORT", "MAILPIT_SMTP_PORT", "MAILPIT_WEB_PORT", "S3_PORT"}
 
 // derivedKeys follow the ports; an assignment outside the managed block can override them.
 var derivedKeys = []string{"HOMEGANIZR_ADDR", metricsAddrKey, "HOMEGANIZR_VALKEY_URL", "HOMEGANIZR_DATABASE_URL", "HOMEGANIZR_MIGRATE_DATABASE_URL", "HOMEGANIZR_TEST_SUPERUSER_URL", "HOMEGANIZR_BACKEND_URL"}

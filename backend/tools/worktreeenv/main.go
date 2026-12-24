@@ -130,7 +130,6 @@ func doEnsure(ctx context.Context, top, envPath string) error {
 	fmt.Printf("  postgres  127.0.0.1:%s   valkey 127.0.0.1:%s\n", v["POSTGRES_PORT"], v["VALKEY_PORT"])
 	fmt.Printf("  mailpit   http://localhost:%s   SMTP 127.0.0.1:%s\n", v["MAILPIT_WEB_PORT"], v["MAILPIT_SMTP_PORT"])
 	fmt.Printf("  s3        127.0.0.1:%s\n", v["S3_PORT"])
-	fmt.Printf("  e2e       http://localhost:%s\n", v["E2E_PORT"])
 	return nil
 }
 

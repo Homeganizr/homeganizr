@@ -15,7 +15,9 @@ export default defineConfig({
   workers: 4,
   timeout: 60_000,
   expect: { timeout: 10_000 },
-  reporter: process.env.CI ? [["list"], ["blob"]] : [["list"]],
+  reporter: process.env.CI
+    ? [["list"], ["html", { open: "never" }], ["json", { outputFile: "test-results/results.json" }]]
+    : [["list"]],
   use: {
     ...devices["Desktop Chrome"],
     baseURL: origin,

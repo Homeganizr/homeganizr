@@ -9,7 +9,6 @@ useDefault = true
 description = "Dependencies and build output"
 paths = [
   '''(^|/)node_modules/''',
-  '''^web/dist/''',
   '''^bin/''',
   '''^app/build/''',
   '''^app/\.dart_tool/''',

@@ -269,12 +269,12 @@ test("escape: the verdict of a model that tries a hash through the whole path pr
 });
 
 test("escape of a path: nothing can leave a code span", () => {
-  for (const input of ["a`b", "a\nb", "<img>", "[x](y)", "\uFF20user", "a b", "\u202Eevil", "x".repeat(500), "web/src/ok-file_1.tsx"]) {
+  for (const input of ["a`b", "a\nb", "<img>", "[x](y)", "\uFF20user", "a b", "\u202Eevil", "x".repeat(500), "app/lib/ok-file_1.tsx"]) {
     const out = escapePath(input);
     assert.match(out, /^[A-Za-z0-9._/+-]+$|^\(unnamed\)$/, JSON.stringify(input));
     assert.ok(out.length <= 100);
   }
-  assert.equal(escapePath("web/src/ok-file_1.tsx"), "web/src/ok-file_1.tsx");
+  assert.equal(escapePath("app/lib/ok-file_1.tsx"), "app/lib/ok-file_1.tsx");
   assert.equal(escapePath(""), "(unnamed)");
   assert.equal(escapePath(5), "(unnamed)");
 });
@@ -643,7 +643,7 @@ test("comment: each Passed text is on the list of allowed texts, and each names 
 });
 
 test("comment: a generated file that changed with the contract is an open item, and the comment never says that no protected file changed", () => {
-  const facts = baseFacts({ protected: { state: "open", total: 1, hits: [{ path: "web/src/api/gen/zod.gen.ts", group: "generated_contract", issueMatch: true }] } });
+  const facts = baseFacts({ protected: { state: "open", total: 1, hits: [{ path: "app/lib/core/api/gen/models/task.dart", group: "generated_contract", issueMatch: true }] } });
   const out = renderComment(facts, okModel(), REPO);
   assert.match(out.body, /A person looks:\*\* Generated files changed together with the contract/);
   assert.match(out.body, /generated files that changed with the contract/);

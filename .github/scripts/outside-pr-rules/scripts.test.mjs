@@ -1039,13 +1039,13 @@ test("gather: the old blob ids are read only when they can change the result, an
   assert.equal(asked.length, 0);
   // lock files and generated files are not read (they are skipped by name); a rename into or out of them is read
   const named = [
-    pure(1, { filename: "web/yarn.lock", previous_filename: "web/old/yarn.lock" }),
-    pure(2, { filename: "web/gen/a.ts", previous_filename: "web/gen/b.ts" }),
-    pure(3, { filename: "web/gen/c.ts", previous_filename: "web/c.ts" }),
-    pure(4, { filename: "web/d.ts", previous_filename: "web/gen/d.ts" }),
+    pure(1, { filename: "app/yarn.lock", previous_filename: "app/old/yarn.lock" }),
+    pure(2, { filename: "app/gen/a.ts", previous_filename: "app/gen/b.ts" }),
+    pure(3, { filename: "app/gen/c.ts", previous_filename: "app/c.ts" }),
+    pure(4, { filename: "app/d.ts", previous_filename: "app/gen/d.ts" }),
   ];
   await withPreviousBlobs(api, `/repos/${REPO}`, BASE_SHA, named, 4);
-  assert.deepEqual(asked, [`/repos/${REPO}/contents/web/c.ts?ref=${BASE_SHA}`, `/repos/${REPO}/contents/web/gen/d.ts?ref=${BASE_SHA}`]);
+  assert.deepEqual(asked, [`/repos/${REPO}/contents/app/c.ts?ref=${BASE_SHA}`, `/repos/${REPO}/contents/app/gen/d.ts?ref=${BASE_SHA}`]);
   // no usable base commit: no read at all, and every rename stays not read
   asked.length = 0;
   const none = await withPreviousBlobs(api, `/repos/${REPO}`, undefined, many.slice(0, 3), 3);

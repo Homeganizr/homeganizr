@@ -39,11 +39,11 @@ function timed(label, run) {
 }
 
 function main() {
-  const FILES = ["web/a.css", "web/a.scss", "web/a.ts", "web/a.tsx", "web/a.svg", "web/a.html", "docs/a.md"];
+  const FILES = ["app/a.css", "app/a.scss", "app/a.ts", "app/a.tsx", "app/a.svg", "app/a.html", "docs/a.md"];
   const NONCE = "0123456789abcdef0123456789abcdef";
   for (const { label, text } of hostile()) {
     for (const filename of FILES) timed(`findNumbers ${filename} ${label}`, () => findNumbers([withCounts({ filename, status: "added", changes: 1, patch: patchOf(text) })]));
-    timed(`findNumbers many lines ${label}`, () => findNumbers([withCounts({ filename: "web/a.css", status: "added", changes: 1, patch: `@@ -1 +1 @@\n${text.match(/.{1,40}/gs)?.map((l) => `+${l.replace(/\n/g, " ")}`).join("\n")}` })]));
+    timed(`findNumbers many lines ${label}`, () => findNumbers([withCounts({ filename: "app/a.css", status: "added", changes: 1, patch: `@@ -1 +1 @@\n${text.match(/.{1,40}/gs)?.map((l) => `+${l.replace(/\n/g, " ")}`).join("\n")}` })]));
     timed(`isContinuationLine ${label}`, () => isContinuationLine(text));
     // the patterns without the line limit: they are linear on their own, the limit is a second guard
     for (const filename of ["a.css", "a.ts"]) timed(`colourRanges without a limit ${filename} ${label}`, () => colourRanges(filename, text, null, Infinity));

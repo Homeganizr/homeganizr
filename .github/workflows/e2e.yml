@@ -1,8 +1,8 @@
 name: e2e
 # Browser tests do not run on every push. They run on main, and on a pull
 # request when the run-e2e label is added (the label is removed again at once,
-# so adding it again re-runs them). The specs run in 6 shards (see the matrix of the shard job); the job named e2e at the end is the one check that is
-# green only when every shard passed, and the place where the merged report is.
+# so adding it again re-runs them). The job named e2e builds the app and the server and runs every spec: it is the
+# check, and it keeps the report.
 on:
   push:
     branches: [main]
@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   label:
-    # Runs first and alone: the only job that may write to the pull request. Several shards removing the label would race.
+    # Runs first and alone: the only job that may write to the pull request, so the job that runs its code cannot.
     name: remove the run-e2e label
     if: github.event_name == 'push' || github.event.label.name == 'run-e2e'
     runs-on: ubuntu-latest
@@ -45,110 +45,47 @@ jobs:
           PR: ${{ github.event.pull_request.html_url }}
         run: gh pr edit "$PR" --remove-label run-e2e
 
-  shard:
-    name: e2e shard ${{ matrix.shard }}/${{ matrix.total }}
+  e2e:
+    # THE e2e CHECK. Not cancelled() rather than the default: a skipped job would look like a passed check, so this one runs
+    # after a label job that failed too, and fails at its first step. It does not run when the workflow was not asked to
+    # (an unrelated label), and a cancelled run stops it.
+    name: e2e
     needs: label
-    # The same condition as the label job: an unrelated label starts nothing.
-    if: github.event_name == 'push' || github.event.label.name == 'run-e2e'
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event.label.name == 'run-e2e') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        # Playwright cuts the test list into contiguous slices of equal test COUNT, not equal time, and the few specs that
-        # wait out a real cooldown (about a minute each) sit in two places of that list. Six slices keep those clusters apart
-        # from the rest. total is the number of slices: keep it equal to the length of the shard list.
-        shard: [1, 2, 3, 4, 5, 6]
-        total: [6]
     steps:
+      - name: The label job must have passed
+        env:
+          LABEL: ${{ needs.label.result }}
+        run: |
+          echo "label job: $LABEL"
+          [ "$LABEL" = success ]
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The Go cache entry written by the checks job of the ci workflow on main (it holds the build of the backend), never written here.
       - uses: ./.github/actions/setup-tools
+        id: tools
         with:
           go-cache: checks
+          flutter: true
       # No Git LFS files are read by the specs.
-      - run: mise run setup:web
-      - name: Install the Playwright browser inside the project (web/node_modules)
+      - run: mise run setup:e2e
+      - name: Install the Playwright browser inside the project (e2e/node_modules)
         run: mise run e2e:install
-      - name: End-to-end specs (one slice)
-        env:
-          SHARD: ${{ matrix.shard }}/${{ matrix.total }}
-        run: mise run e2e -- --shard="$SHARD"
-      - name: Keep this shard's blob report and traces
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-shard-${{ matrix.shard }}
-          path: |
-            web/blob-report
-            web/test-results
-          if-no-files-found: ignore
-          retention-days: 7
-
-  e2e:
-    # THE e2e CHECK: green only when every shard passed. Runs after the shards whatever their result, but not when the
-    # workflow was not asked to run (an unrelated label).
-    name: e2e
-    needs: [label, shard]
-    if: ${{ always() && (github.event_name == 'push' || github.event.label.name == 'run-e2e') }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    env:
-      LABEL: ${{ needs.label.result }}
-      SHARDS: ${{ needs.shard.result }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-tools
-      # The merge uses the project's Playwright (web/node_modules), the version that wrote the blobs.
-      - run: mise run setup:web
-      - name: Download the shards' blob reports
-        if: ${{ !cancelled() }}
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: e2e-shard-*
-          path: shards
-      - name: Merge the blob reports into one HTML and one JSON report
-        id: merge
-        if: ${{ !cancelled() }}
-        run: |
-          mkdir -p web/all-blobs
-          # The blob names carry the shard number (report-1.zip ... report-6.zip), so the files of the shards do not collide.
-          # upload-artifact roots the artifact at the least common ancestor of its two paths: shards/e2e-shard-N/web/blob-report/
-          # when the shard had a test-results folder, shards/e2e-shard-N/ itself when it had none. Find the blobs in both
-          # layouts by name, and skip everything under test-results (its trace.zip files are not blobs).
-          find shards -type f -name 'report*.zip' -not -path '*/test-results/*' -exec cp {} web/all-blobs/ \;
-          ls web/all-blobs
-          if ! ls web/all-blobs/*.zip > /dev/null 2>&1; then
-            if [ "$SHARDS" = success ]; then
-              echo "::error::Every shard passed but no blob report was found in the downloaded artifacts: the report cannot be merged."
-              find shards -type f | head -50
-              exit 1
-            fi
-            echo "No blob report to merge: no shard got as far as running specs."
-            exit 0
-          fi
-          cd web
-          PLAYWRIGHT_HTML_OPEN=never PLAYWRIGHT_HTML_OUTPUT_DIR=../merged-report/html PLAYWRIGHT_JSON_OUTPUT_FILE=../merged-report/results.json \
-            npx playwright merge-reports --reporter=html,json ./all-blobs
+      # Builds the app and the server first, as they are released.
+      - name: End-to-end specs
+        run: mise run e2e
       - name: Name the flaky specs in the job summary
-        if: ${{ !cancelled() }}
-        run: node .github/scripts/e2e-summary.mjs merged-report/results.json >> "$GITHUB_STEP_SUMMARY"
-      - name: Keep the merged report
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
+        run: node .github/scripts/e2e-summary.mjs e2e/test-results/results.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the report and the traces
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-report
-          path: merged-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
           if-no-files-found: ignore
           retention-days: 7
-      - name: Every shard must have passed
-        # always(): a cancelled run must not leave this check green.
-        if: ${{ always() }}
-        run: |
-          echo "label job: $LABEL, shards: $SHARDS"
-          if [ "$LABEL" != success ] || [ "$SHARDS" != success ]; then
-            echo "The end-to-end specs did not all pass: see the shard jobs and the e2e-report artifact." >&2
-            exit 1
-          fi
