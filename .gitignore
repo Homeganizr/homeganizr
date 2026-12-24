@@ -27,3 +27,8 @@ docs/.trash/
 # Production stack: the real settings and the dump folder (deploy/.env.example stays in git)
 /deploy/.env
 /deploy/backups/
+
+# Settings of one person's computer, such as an Apple account (app/README.md), and Apple's API keys
+mise.local.toml
+mise.*.local.toml
+*.p8

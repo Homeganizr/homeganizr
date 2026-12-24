@@ -74,6 +74,15 @@ void main() {
     expect(_ios('Runner.xcodeproj/project.pbxproj'), isNot(contains('DEVELOPMENT_TEAM')));
   });
 
+  test('a person can sign the iOS app under an identifier of their own, without a change to the project', () {
+    final identifiers = RegExp(r'PRODUCT_BUNDLE_IDENTIFIER = (.+);')
+        .allMatches(_ios('Runner.xcodeproj/project.pbxproj'))
+        .map((match) => match[1]!)
+        .where((identifier) => !identifier.endsWith('RunnerTests'));
+    expect(identifiers, hasLength(3));
+    expect(identifiers, everyElement(r'"$(HOMEGANIZR_IOS_BUNDLE_ID:default=org.homeganizr.app)"'));
+  });
+
   test('git ignores the keys that sign a release', () {
     final ignored = File('android/.gitignore').readAsLinesSync();
     expect(ignored, containsAll(['key.properties', '**/*.keystore', '**/*.jks']));
