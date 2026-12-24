@@ -26,6 +26,8 @@ void main() {
     unawaited(
       showArcadeDialog<void>(
         frame.context,
+        // A request of it is on its way: then it does not close by itself when the screen below it goes.
+        canClose: () => false,
         builder: (_) => const ArcadeDialog(id: 'mine', barLabel: 'Bar', title: 'Of Sam'),
       ),
     );

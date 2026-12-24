@@ -1,4 +1,6 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeganizr/design/design.dart';
 import 'package:material_ui/material_ui.dart';
@@ -91,6 +93,58 @@ void main() {
     await tester.pump();
     expect(node.hasFocus, isFalse);
   });
+
+  testWidgets('a screen reader hears that a busy or fixed one is read-only, and not that it is disabled', (
+    tester,
+  ) async {
+    for (final (busy, readOnly) in [(false, false), (true, false), (false, true)]) {
+      await pumpDesign(tester, ArcadeTextInput(id: 'a', label: 'A', busy: busy, readOnly: readOnly));
+      expect(
+        tester.getSemantics(byId('field.a')),
+        isSemantics(isTextField: true, isEnabled: true, isReadOnly: busy || readOnly),
+      );
+    }
+  });
+
+  testWidgets('the app that moves the focus to it leaves the caret; the Tab key selects its text', (tester) async {
+    final node = FocusNode();
+    final text = TextEditingController(text: 'sam@example.test');
+    addTearDown(node.dispose);
+    addTearDown(text.dispose);
+    await pumpDesign(tester, ArcadeTextInput(id: 'a', label: 'A', focusNode: node, controller: text));
+    text.selection = const TextSelection.collapsed(offset: 3);
+    node.requestFocus();
+    await tester.pump();
+    expect(text.selection, const TextSelection.collapsed(offset: 3));
+    node.unfocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    expect(node.hasFocus, isTrue);
+    expect(text.selection.textInside(text.text), 'sam@example.test');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('the click that gives a value to copy the focus selects all of it; the next one puts the caret', (
+    tester,
+  ) async {
+    final text = TextEditingController(text: 'https://house.example/mcp');
+    addTearDown(text.dispose);
+    await pumpDesign(tester, ArcadeTextInput(id: 'a', label: 'A', readOnly: true, controller: text));
+    for (final all in [true, false]) {
+      await tester.tap(find.byType(TextField), kind: PointerDeviceKind.mouse);
+      await tester.pump(const Duration(seconds: 1));
+      expect(text.selection.textInside(text.text), all ? text.text : '');
+    }
+  }, variant: TargetPlatformVariant.desktop());
+
+  testWidgets('a finger that gives a value to copy the focus selects all of it', (tester) async {
+    final text = TextEditingController(text: 'https://house.example/mcp');
+    addTearDown(text.dispose);
+    await pumpDesign(tester, ArcadeTextInput(id: 'a', label: 'A', readOnly: true, controller: text));
+    await tester.tap(find.byType(TextField));
+    await tester.pump(const Duration(seconds: 1));
+    expect(text.selection.textInside(text.text), text.text);
+  }, variant: TargetPlatformVariant.mobile());
 
   testWidgets('large text fits', (tester) async {
     await pumpDesign(

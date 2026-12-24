@@ -346,6 +346,20 @@ void main() {
     expect(core.server.count(_now), 1);
   });
 
+  coreTest('nor does another try of a read that failed before the write', (core) async {
+    core.server.handlers[_now] = (_) => refusal(500, 'internal');
+    await open(core);
+    final kept = core.show(keptProvider);
+    await core.wait();
+    core.server.handlers[_now] = (_) => now('2026-12-01');
+    core.container
+        .read(keptProvider.notifier)
+        .put(const Now(today: '2026-12-05', dueToday: [], stillOpen: [], anyTime: []), then: false);
+    await core.wait(const Duration(seconds: 10));
+    expect((kept.read().data!.today, kept.read().failure), ('2026-12-05', null));
+    expect(core.server.count(_now), 1);
+  });
+
   group("the household's day", () {
     const zone = Duration(hours: 1);
     final overrides = [zoneOffsetOverride(zone)];
